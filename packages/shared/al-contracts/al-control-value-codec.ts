@@ -499,32 +499,36 @@ export type ALDeliveryCarrier = 'rtc' | 'ws';
 /** The one enumeration of `ALDeliveryCarrier` values, for a decoder that must find the matching one. */
 export const AL_DELIVERY_CARRIERS: readonly ALDeliveryCarrier[] = ['rtc', 'ws'];
 
-const AL_NACK_REASONS: readonly ALNackReason[] = [
-    'duplicate',
-    'gap',
-    'resync-required',
-    'expired',
-    'unauthorized',
-    'no-route',
-    'overloaded',
-    'stale',
-    'not-yet-in-sync',
-    'membership-fenced',
-    'no-leader',
-    'held-by-other',
-    'unsupported',
-    'no-publish-grant',
-    'not-subscribed',
-    'before-entry',
-    'identity-conflict'
-];
+/** Keyed by every reason, so a new `ALNackReason` fails to compile here until the decoder admits it. */
+const AL_NACK_REASONS: Readonly<Record<ALNackReason, true>> = {
+    duplicate: true,
+    gap: true,
+    'resync-required': true,
+    expired: true,
+    unauthorized: true,
+    'no-route': true,
+    overloaded: true,
+    stale: true,
+    'not-yet-in-sync': true,
+    'membership-fenced': true,
+    'no-leader': true,
+    'held-by-other': true,
+    unsupported: true,
+    'no-publish-grant': true,
+    'not-subscribed': true,
+    'before-entry': true,
+    'identity-conflict': true
+};
 
 function decodeNackReason(value: unknown): ALNackReason {
-    const reason = AL_NACK_REASONS.find((candidate) => candidate === value);
-    if (reason === undefined) {
+    if (!isALNackReason(value)) {
         throw new TypeError('Control NACK reason is invalid');
     }
-    return reason;
+    return value;
+}
+
+function isALNackReason(value: unknown): value is ALNackReason {
+    return Object.keys(AL_NACK_REASONS).some((reason) => reason === value);
 }
 
 function decodeReceiptPhase(value: unknown): ALReceiptPayload['phase'] {
