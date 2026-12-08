@@ -74,7 +74,7 @@ function createDefaultBrowserServerClockSession(
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,
         renewalDiagnostics: input.renewalDiagnostics,
-        // A tab whose socket was replaced by another tab of the same session keeps its clock over HTTP.
+        // While the socket is not open, as between a drop and its reconnect, the clock is renewed over HTTP.
         renewClock: () =>
             input.readSocket()?.readyState === 1
                 ? clock.refresh((signal, nowMonotonicMs) =>

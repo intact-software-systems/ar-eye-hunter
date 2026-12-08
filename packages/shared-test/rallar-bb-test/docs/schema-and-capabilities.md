@@ -1287,10 +1287,11 @@ the sender's IndexedDB and the `auth.session` in `localStorage`, under a control
 login screen, and its recipe connects with `rallar` `{ username: '', password: '', restoreSession: true }`, so it
 restores the sender's session rather than signing in afresh. Over the RTC carriers its connect waits for one ready
 peer, as the sender's and the receiver's do, since both pages are one session and so one peer. The two pages are never connected at once: the
-server keeps one WebSocket per auth session and a second upgrade closes the first with `connection-replaced`, after
-which the first page reconnects and replaces the second. The lane therefore starts the receiver, runs the sender's
-recipe, closes the sender's page from Playwright, and only then runs the successor's recipe, whose prologue waits out
-the owner page's last work lease before its connect; no control command closes a page. For `flush-on-hide` the lane
+server keeps one WebSocket per auth session and a second upgrade closes the first with `connection-replaced`, which
+ends the first page's connect: it does not reconnect, and the second page sends what the first had admitted
+(`full-stack-two-page-session.spec.ts`). These scenarios are about a page that closed, so the lane starts the
+receiver, runs the sender's recipe, closes the sender's page from Playwright, and only then runs the successor's
+recipe, whose prologue waits out the owner page's last work lease before its connect; no control command closes a page. For `flush-on-hide` the lane
 ends the sender's page instead by firing its `freeze` event, waiting 250 ms and crashing it over CDP (`Page.crash`), so
 no `pagehide` listener and no later timer of that page runs. No `reset` runs on a successor
 page, since it would clear the storage both pages share. Each scenario opens its own successor, which owns the session

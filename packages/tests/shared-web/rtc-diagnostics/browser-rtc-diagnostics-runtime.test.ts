@@ -129,7 +129,8 @@ describe('Rallar RTC diagnostics', () => {
             reconnectEnabled: false,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
     });
 

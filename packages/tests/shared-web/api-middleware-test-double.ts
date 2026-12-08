@@ -177,7 +177,8 @@ function createWebSocketQueueBoxDouble(
             reconnectEnabled: false,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         })),
         close: vi.fn<RallarBrowserMiddleware['webSocketQueueBox']['close']>(() => Promise.resolve()),
         onAnyInboxMessageDo: vi.fn(() => queueBox),

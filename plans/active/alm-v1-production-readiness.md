@@ -3671,6 +3671,115 @@ and added one row to the matrix.
     Unblocked by: nothing; after item 37 by order. Meets:
     `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates (item 10) and
     `docs/rallar-alm-limits.md`.
+39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
+    2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
+    connect (Recommended)".
+    - What `main` did before: the newer tab held the socket, the older tab kept the durable-owner
+      lock, and a durable `ws` send from either tab expired. It needed a channel that declares
+      `local-outbox` or `local-inbox`; neither game declares one.
+    - What #1070 builds: the close the server sends a replaced socket (code 1000,
+      `connection-replaced`) ends that tab's connect
+      (`packages/shared-web/browser/session/session-connection-lifecycle.ts`). Its lock is released,
+      and the tab that connected last owns the session's durable work and sends what the replaced tab
+      had admitted. A send from the replaced tab is refused at the call until it connects again, and
+      every handle it holds for a send that had not ended reads `unobservable` at once (one lifecycle
+      participant, `registerBrowserDeliveryLifecycle`; a disconnect and a lost server clock leave
+      handles as they were). The application learns it from the `close` lifecycle event it already
+      got, followed by `disconnected` with reason `connection-replaced`; no public type changed.
+    - The build added internal state, which ruling 17 accepts: a `replaced` flag in the WS health
+      and a lifecycle flag that refuses an operation's on-demand connect until the application calls
+      `rallar.connect()`. The limits page states it under "Delivery and repeats". A connect ends
+      once (ruling 18): a disconnect that a replaced or server-clock end overtook before it ran ends
+      nothing, so the application hears the end that came first.
+    - No server code, no stored row, no registry line, no wire field.
+    - Proof: `tests/playwright/rallar-black-box/full-stack-two-page-session.spec.ts`, the test of
+      draft #1067 taken over and rewritten to the wanted behaviour, in the in-memory full-stack lane;
+      unit tests in `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts` and
+      `packages/tests/shared-web/composition/browser-lifecycle-composition.test.ts`.
+    - Not covered by a test: an RTC send with two tabs open, three tabs, a browser without the Locks
+      API, one session in two browser profiles, a `local-checkpoint` or `local-inbox` send, and two
+      builds side by side.
+    - The design file `plans/active/alm-two-tab-socket-owner.md` is deleted by #1070, which finishes
+      it. Its other candidates were not chosen; the waiting-tab candidate (A2) is by ruling only.
+    - The rulings, copied from the controller session's record and not reworded:
+    - **Ruling as shown, "3. Two tabs of one session: what to do about the observed behaviour".**
+      - Question: "The two-page test is written (draft #1067, test only, passes on main in 27.5 s) and it observed the failure that was read from the code. With two pages of one session open in one browser: alone, the first page holds the socket and the durable-owner lock and its durable ws send is submitted, received and acknowledged. When the second page connects, the server gives it the socket and closes the first page's as 'connection-replaced'; the first page does not reconnect (8 s later or after the sends), and the durable-owner lock stays with the first page, as read from both pages. After that a durable ws send from the first page and one from the second page both answer not-ready and expire; the receiver gets only the send made while the first page was alone. I read the test's assertions myself; I have not run it. What do you want done about the behaviour?"
+      - "Fix for 1.0, design first (Recommended)": A session writes a short design of how the socket and the durable owner are kept on one page (the candidates and what each breaks), and it comes to you before any code. It adds a slice to the 1.0 queue; until it lands every session with two tabs loses its durable ws sends.
+      - "Stated limit for 1.0": The limits page says that a session open in two tabs gets no durable ws sends while both stay open, the test pins it, and nothing is built for 1.0.
+      - "Backlog": The test merges as the record of the behaviour; neither a fix nor a limits-page statement is made now.
+      - Answer: "Fix for 1.0, design first (Recommended)"
+    - **Ruling as shown, "4. When the design is written".**
+      - Question: "You ruled the two-tab behaviour is fixed for 1.0, design first. This morning's order has the paused drafts next (#1044, #1046, #1030), and the other new slices wait until those are in. The R10 session has the code paths of this defect loaded now. When should its design be written?"
+      - "Design next, before the drafts (Recommended)": The R10 session writes the design now, as a document only, and it comes to you; #1044 resumes when the design is handed in. The build is scheduled by your answer to the design.
+      - "Design after the drafts": #1044, #1046 and #1030 go first; the design is written with the other new slices, by a session that reads the code paths again then.
+      - Answer: "Design next, before the drafts (Recommended)"
+    - **Ruling as shown, "9. The two-page test (#1067) until the fix".**
+      - Question: "Draft #1067 holds the two-page test (one Playwright spec, about 30 s, plus one package.json line that puts it in the in-memory full-stack lane the release gate runs). It passes on main because it asserts the defect as observed: durable ws sends from both pages expire. When the two-tab fix lands, those assertions must be rewritten to the wanted behaviour. What should happen to the test until then?"
+      - "Hold it for the fix (Recommended)": #1067 stays a draft; the fix slice takes the test over, rewrites the assertions to the wanted behaviour and lands them together. Nothing in the gate pins the defect meanwhile.
+      - "Merge it now, in the gate lane": The test lands as it is and every ready pull request runs it (about 30 s more); it pins today's behaviour, so the fix must change it, and a change of that behaviour by accident turns the gate red.
+      - "Merge it now, as a manual suite": The test lands but is registered in tests/manual-suites.json, so no lane runs it; it is a record that can be run by hand until the fix takes it over.
+      - Answer: "Hold it for the fix (Recommended)"
+    - **Ruling as shown, "10. Does ruling 3 stand with the narrower reach".**
+      - Question: "A correction to what I showed you before you ruled 'Fix for 1.0, design first'. My option text said that until the fix lands 'every session with two tabs loses its durable ws sends'. The design (draft #1070) reads it narrower, from the code, not run: the full failure needs a channel that declares local-outbox or local-inbox. Neither game declares one: Relic's commands are local-checkpoint, which the new tab still sends, unsaved, and AR Eye keeps its session per tab by default. Today the failure is met by the black-box app and by any application that declares a durable lane. The design's recommended fix is small: one browser file, no server code, no stored row, no wire change. With that narrower reach, does your ruling stand?"
+      - "Yes, still fix for 1.0 (Recommended)": The fix is one browser file and removes a failure every application with a durable lane would meet; I put the design's questions to you next.
+      - "Stated limit for 1.0 instead": Nothing is built: the limits page says a session open in two tabs gets no durable ws sends while both stay open, #1067's test pins it, and the design is kept for after 1.0.
+      - "Fix, but after the drafts": The ruling stands, but the build waits behind #1044, #1046 and #1030 instead of being scheduled now; I still put the design's questions to you next.
+      - Answer: "Yes, still fix for 1.0 (Recommended)"
+    - **Ruling as shown, "11. The two-tab design (design question 1 of #1070)".**
+      - Question: "With two tabs of one session open, the newer tab has the socket and the older tab keeps the durable-owner lock, so durable ws sends from both expire (#1067). How should the socket and the owner be kept on one page? (The design's question 1, draft #1070; its recommendation first. None of the four adds, moves or widens a database write on an incoming path; none changes server code.)"
+      - "End the replaced tab's connect (Recommended)": The newer tab becomes the owner at once and sends what the older tab left; the older tab is disconnected and its sends are refused at the call. One browser file; no new state, no row, channel or wire change.
+      - "Replaced tab stays a waiting tab": The older tab hands the lock over but keeps admitting durable sends, which the newer tab sends. It is what the API reference describes. Ownership must become reversible in four shared files and two browser files, and a checkpoint is restored while the page that wrote it still holds its rows.
+      - "Owner tab retakes the socket": The older tab reconnects and the newer tab loses its socket. Small, but the tab the user just opened receives nothing, and one session in two browser profiles replaces itself without end.
+      - "Owner sends through the other tab": The lock and the socket stay apart and frames cross tabs. A new protocol between tabs, and two builds stop hearing each other.
+      - Answer: "End the replaced tab's connect (Recommended)"
+    - **Ruling as shown, "12. The API reference's promise (design question 2)".**
+      - Question: "The API reference says a tab with no socket still sends durable messages through the owner (docs/rallar-api-reference.md:1646-1653). Ending the replaced tab's connect removes that for a replaced tab. What happens to the promise?"
+      - "Reword the reference with the build (Recommended)": It says a replaced tab is disconnected and what it had admitted is sent by the tab that replaced it.
+      - "Reword, and state it on the limits page": The same, plus an entry that a replaced tab cannot send.
+      - "Reword now, waiting tab on the backlog": The same rewording, and the waiting-tab design is recorded in plans/backlog.md for after 1.0.
+      - Answer: "Reword the reference with the build (Recommended)"
+    - **Ruling as shown, "13. What the application is told (design question 3)".**
+      - Question: "With the replaced tab's connect ended, how does an application learn that its tab was replaced?"
+      - "The close event it already gets (Recommended)": rallar.ws.onLifecycle already delivers the close with code 1000 and reason connection-replaced. No public type changes.
+      - "A typed state": A named state on the public surface, so a game can show 'open in another tab' without matching a reason string. It changes the public API snapshots and the bundle measure.
+      - Answer: "The close event it already gets (Recommended)"
+    - The controller's note after entry 13, as written: Design question 4 (where #1067's test runs) was not put again: entry 9 above already answers it, "Hold it for the fix (Recommended)".
+    - **Ruling as shown, "14. When the two-tab fix is built".**
+      - Question: "The two-tab design is answered: end the replaced tab's connect, reword the API reference with the build, and the application learns it from the close event it already gets. The build is one browser file (browser-transport-runtime.ts) plus #1067's test rewritten to the wanted behaviour and the reference text; its first step reads what an open handle on the replaced page reports and whether Relic or AR Eye reconnects on its own after a drop. When is it built?"
+      - "Now, before #1044 (Recommended)": The R10 session builds it next while it has the code paths loaded, test first; #1053's point 1 is written with it. #1044 resumes when the fix is handed off.
+      - "After the three drafts": #1053's point 1 is written now and lands; #1044, #1046 and #1030 go first, and the fix is built after them, before the pose-frame slice.
+      - "With the other new slices": The fix joins the list after the pose-frame slice, #1037 and #1029; a session reads the code paths again then.
+      - Answer: "Now, before #1044 (Recommended)"
+    - **Ruling as shown, "15. Open handles on the replaced tab".**
+      - Question: "The two-tab fix ends the replaced tab's connect. A send that tab had made and that was not settled yet keeps an open handle there, and that tab can no longer hear how it ends: today's code would let the handle read 'expired' at the message's deadline even when the newer tab delivered it, and leave a handle with no deadline open until sign-out. (This is what rallar.disconnect() does to open handles today; the fix makes a replaced tab meet it. Read from the code by the R10 session before any product change.) What should those handles report?"
+      - "End them as unobservable at once (Recommended)": When a connect ends as replaced, every open handle on that tab ends at once as the existing state 'unobservable' ("The observation was lost before a terminal settlement."). No false 'expired', no handle left open. One lifecycle participant and a unit test in shared-web; no public type, no row, no wire field. A later connect on that tab does not follow those sends again.
+      - "Leave them as a disconnect leaves them": No code. 'expired' at the deadline even when the message was delivered, and no end without a deadline; the API reference says so.
+      - "Leave them, and state it on the limits page": The same, plus a limits-page entry.
+      - Answer: "End them as unobservable at once (Recommended)"
+    - The rulings on the build of 2026-12-05, copied from the record of the session that built it
+      and not reworded:
+    - **Ruling as shown, "17. New state in the two-tab build".**
+      - Question: "#1070, two tabs: to make a replaced tab's sends "refused at the call", the build needed internal state, though the option you ruled said "no new state". Without it, the replaced page reconnected itself on its next send, took the socket back, and the room presence was lost (the spec showed this). The state is a `replaced` flag in internal WS health, plus a lifecycle flag that refuses an operation's on-demand connect until the app calls rallar.connect() itself. There is no public type, row, wire or server change. Do you accept this?"
+      - "Accept as built (Recommended)": Keep both internal flags. The spec is green and the PR text discloses them. Nothing else changes.
+      - "Accept, state it on limits page": Same code, plus a limits-page entry: a replaced tab stays disconnected until the application calls rallar.connect().
+      - "Refuse; rethink first": Hold #1070. A session puts a different way to keep the replaced tab from reconnecting to you before any more code.
+      - Answer: "Accept, state it on limits page"
+    - **Ruling as shown, "18. Double end".**
+      - Question: "#1070: if an application calls rallar.disconnect() synchronously inside its listener for the replaced tab's `close`, it hears `disconnected` twice: first `connection-replaced`, then `rallar-disconnect`. A disconnect that races a lost server clock can already do the same today. No test covers either case. What should happen?"
+      - "Fix both now, in #1070 (Recommended)": A connect ends once: whichever end comes second is dropped, for both the replaced and the server-clock case. Test first, one shared-web file, no public type change; the bundle grows a few bytes.
+      - "Fix only the replaced case": Only the race this PR adds is closed; the older server-clock race stays as it is.
+      - "Leave it, state it": No code. The PR and the API reference say an app can hear disconnected twice if it disconnects inside the close listener.
+      - Answer: "Fix both now, in #1070 (Recommended)"
+    - **Ruling as shown, "19. Limits text".**
+      - Question: "#1070: the limits page's receipt-row entry under "Upgrade skew" was changed beyond the point you ruled on. It used to say that row corruption holds "for two tabs of one session on two builds for as long as both stay open". It now says it holds "for a tab of one build that takes over the session's durable work from a tab of the other build", and it adds a sentence that starts "Two tabs of one session are not connected side by side since #1070". This was read from the code and never run on two builds. Do you accept the new wording?"
+      - "Accept as written (Recommended)": The entry stays as it now reads, and the PR says it was read from the code, not run on two builds.
+      - "Revert to point 1 only": The entry goes back to main's wording, except for moving point 1 to Closed, so it overstates the two-tab case until someone runs it on two builds.
+      - Answer: "Accept as written (Recommended)"
+    - **Ruling as shown, "20. Ready".**
+      - Question: "#1070: once the limits-page entry and the fix for a connect ending twice are in and the spec is green again, should I mark it ready? My brief from the controller said the PR stays a draft, but I can't reach the controller ("session not found"). Marking it ready starts the broad Branch Release Gate, and I would stay with that run until it passes or a concrete blocker comes up. Merging stays yours."
+      - "Mark ready, stay with the gate (Recommended)": I mark it ready once, after those two changes and their checks, and watch the run for this head until the required gate result is in. Then I report back. No merge.
+      - "Keep it a draft": I push the two changes and leave the PR in draft for the controller or you to mark ready later.
+      - Answer: "Mark ready, stay with the gate (Recommended)"
 
 ### Notes for the maintainer, not queued
 
@@ -6103,7 +6212,7 @@ here; the controller session relayed the answers. Each is a stored-row change on
     settles the "not determined" of point 1. The reach, read from the code and not run: a channel
     that declares `local-outbox` or `local-inbox`. The limits page now states point 1 as "Change
     ruled; not started", with the ruled change. The pull request that builds the change corrects
-    the entry again. The three rulings of 2026-12-05 that set this entry, as the maintainer was
+    the entry again: #1070 moves it to the page's Closed section (queue item 39). The three rulings of 2026-12-05 that set this entry, as the maintainer was
     shown them and answered them, copied from the controller's record and not reworded:
     - **#1053's position.** Question: "#1053 (documents only: #1035's four upgrade-skew points on the
       limits page) has points 2, 3 and 4 done as stated limits and its draft checks green. Its point 1
