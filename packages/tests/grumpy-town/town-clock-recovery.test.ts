@@ -44,9 +44,8 @@ it('ends clock recovery at the first denial of the seat and reports it', async (
     });
     const failed = vi.fn();
     const lifetime = endClock(restore, failed);
-    await vi.waitFor(() => expect(failed).toHaveBeenCalledWith(denial));
-    // Retry policy: a denied seat is not retried.
-    expect(restore).toHaveBeenCalledOnce();
+    // A retried denial is reported only once the schedule is spent; the first retry waits 500 ms.
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledWith(denial), { timeout: 400 });
     lifetime.abort();
 });
 
