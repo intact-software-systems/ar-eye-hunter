@@ -609,7 +609,7 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         return captured.candidateSessionIds;
     };
     const service = createDefaultWsQueueBoxServerService({
-        capturedRecipientEligibilityFilters: !rechecksAudience ? undefined : { durable: recheck, local: recheck, socket: recheck },
+        capturedRecipientEligibilityFilters: !rechecksAudience ? undefined : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck },
         inboundVolatileStores: undefined,
         outbox,
         socket: socketServer,

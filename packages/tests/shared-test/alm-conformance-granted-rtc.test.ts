@@ -223,7 +223,7 @@ describe('the granted rtc cells', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
             scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
             scenarioId.startsWith('room-rtc-') || scenarioId === 'server-ordered-entry' ||
-            scenarioId === 'granted-topic-send-without-grant';
+            scenarioId === 'granted-topic-send-without-grant' || scenarioId === 'hand-over-frozen-unsubscribed';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });
             const named = createAlmConformanceRecipes(toConformanceInput(carrier));

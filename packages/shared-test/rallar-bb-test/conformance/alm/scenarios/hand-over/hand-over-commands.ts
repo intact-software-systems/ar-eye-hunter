@@ -50,6 +50,26 @@ export function toHandedOverToWsAssertions(step: AlmConformanceMessageStepInput)
     return toAcknowledgedFactAssertions(step, HANDED_OVER_FACTS);
 }
 
+/**
+ * The publication `name`, observed `acknowledged` by `toPublishOnceCommands`, was handed from its RTC leg to WS on
+ * `not-ready` attempts (D56).
+ */
+export function toPublicationHandedOverToWsAssertions(
+    step: AlmConformanceStepInput,
+    name: string
+): readonly RallarBlackBoxTestCommand[] {
+    return HANDED_OVER_FACTS.map(([field, expected]) =>
+        toResultAssertion({
+            step,
+            name: `assert-${name}-${field.replaceAll('.', '-')}`,
+            resultName: `${name}-observe`,
+            field,
+            operator: 'equals',
+            expected
+        })
+    );
+}
+
 /** The send of `step.index` was handed from its RTC leg to WS after admission, for whichever reason. */
 export function toHandedOverLegAssertions(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
     return toAcknowledgedFactAssertions(step, HANDED_OVER_LEG_FACTS);

@@ -3,7 +3,7 @@ import {
     type ObservableKeyedValueListener
 } from '@shared/cache/RepositoryInterfaces.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
-import type { PersistenceErrorHandler } from '@shared/cache/store-backed/write-behind-observable-latest-repository.ts';
+import type { PersistenceErrorListener } from '@shared/cache/store-backed/write-behind-observable-latest-repository.ts';
 
 export {
     createRallarDataFacade,
@@ -33,7 +33,7 @@ export interface RallarDataStoreOptions<V> {
     readonly isValid?: (value: V) => boolean;
     readonly equals?: ValueEqualityChecker<V>;
     readonly expireAtFor?: (value: V) => number;
-    readonly onPersistenceError?: PersistenceErrorHandler<string, V>;
+    readonly onPersistenceError?: PersistenceErrorListener<string, V>;
 }
 
 export interface RallarDataStoreDefinition<V> {

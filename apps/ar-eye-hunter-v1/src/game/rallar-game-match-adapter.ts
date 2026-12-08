@@ -2,7 +2,7 @@ import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-r
 import {
     createRallarGameLanePresets,
     createRallarGameMatch,
-    type RallarGameEnvelopeHandler,
+    type RallarGameEnvelopeListener,
     type RallarGameHostCapability,
     type RallarGameLaneIds,
     type RallarGameMatchHandle,
@@ -64,13 +64,13 @@ export interface ArenaRallarGameMatchConfig {
     readonly rallar: RallarGameRallarFacade;
     readonly roomId?: string;
     readonly readSnapshot: () => ArenaSnapshot | undefined;
-    readonly onPresence?: RallarGameEnvelopeHandler<GameRealtimeMessage>;
-    readonly onInput?: RallarGameEnvelopeHandler<GameRealtimeMessage>;
-    readonly onIntent?: RallarGameEnvelopeHandler<GameRealtimeMessage>;
-    readonly onSnapshot?: RallarGameEnvelopeHandler<ArenaSnapshot>;
-    readonly onEvent?: RallarGameEnvelopeHandler<GameRealtimeMessage>;
-    readonly onLive?: RallarGameEnvelopeHandler<ArenaDirectorPoseFrame>;
-    readonly onSyncRequest?: RallarGameEnvelopeHandler<object>;
+    readonly onPresence?: RallarGameEnvelopeListener<GameRealtimeMessage>;
+    readonly onInput?: RallarGameEnvelopeListener<GameRealtimeMessage>;
+    readonly onIntent?: RallarGameEnvelopeListener<GameRealtimeMessage>;
+    readonly onSnapshot?: RallarGameEnvelopeListener<ArenaSnapshot>;
+    readonly onEvent?: RallarGameEnvelopeListener<GameRealtimeMessage>;
+    readonly onLive?: RallarGameEnvelopeListener<ArenaDirectorPoseFrame>;
+    readonly onSyncRequest?: RallarGameEnvelopeListener<object>;
 }
 
 export function createArenaRallarGameMatch(

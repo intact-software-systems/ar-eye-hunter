@@ -9,7 +9,7 @@ import type {
     RallarGameMatchPhase,
     RallarGameMatchStatus,
     RallarGameRecoveryState,
-    RallarGameStatusHandler
+    RallarGameStatusListener
 } from './rallar-game-match-status.ts';
 
 export namespace RallarGameMatchStatusRuntime {
@@ -129,8 +129,8 @@ export class RallarGameMatchStatusRuntime {
         this.refresh();
     }
 
-    onStatus(handler: RallarGameStatusHandler): () => void {
-        return this.notifications.subscribeAndNotify(handler, this.currentStatus).unsubscribe;
+    onStatus(listener: RallarGameStatusListener): () => void {
+        return this.notifications.subscribeAndNotify(listener, this.currentStatus).unsubscribe;
     }
 
     private updateRecoveryForDirector(directorStatus: RallarDirectorStatus): void {
