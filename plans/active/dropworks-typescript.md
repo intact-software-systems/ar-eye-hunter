@@ -272,6 +272,12 @@ Progress:
   of the seat record stays app policy).
 - Not ours, verified at `a6529d0`: `check:browser-bundles` already fails for `browser/rallar.ts` and
   `rallar-room-lobby.ts`.
+- 4a evidence: the API v1 medium-scale and formation gates passed on `b5e68bb`. Grumpy Town's
+  manual browser suite for succession and transport ran 40 of 50 green; the same 7 of the 10
+  failures fail at `a6529d0` (before 4a) in this container, and the other 3 passed 18 of 18 runs both
+  at `a6529d0` and at 4a, so no Grumpy regression is evidenced.
+- 4b-1 review fixes (`b5e68bb`): a seat another tab stored is kept instead of redeeming a second one
+  (RED first); the checkpoint test checks optimistic revisions across two saves again.
 
 ### Slice 5 (next): tooling and CI closure
 
