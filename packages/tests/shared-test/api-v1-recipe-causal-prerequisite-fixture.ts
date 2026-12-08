@@ -1,6 +1,6 @@
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { readApiV1Recipe } from './api-v1-recipe-test-fixture.ts';
@@ -44,7 +44,7 @@ export const AUTH_OUTPUTS: ApiJsonObject = {
     bobAuthHeader: 'Bearer bob-test'
 };
 
-export function runRecipeSegment(input: RecipeSegmentInput): ReturnType<typeof executeBlackBox> {
+export function runRecipeSegment(input: RecipeSegmentInput): ReturnType<typeof runBlackBox> {
     const recipe = readApiV1Recipe(`tests/api-v1/${input.recipe}.json`);
     const steps = recipe.steps ?? [];
     const start = steps.findIndex(({ name }) => name === input.start);
@@ -52,7 +52,7 @@ export function runRecipeSegment(input: RecipeSegmentInput): ReturnType<typeof e
     if (start < 0 || end < start) {
         throw new Error(`Missing semantic recipe segment ${input.recipe}: ${input.start}..${input.end}`);
     }
-    return executeBlackBox(
+    return runBlackBox(
         toExecutableInteractions({
             ...recipe,
             variables: {

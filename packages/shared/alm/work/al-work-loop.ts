@@ -95,10 +95,10 @@ export interface ALWorkReadySelection {
     readonly earliestDueAtMs: number | undefined;
 }
 
-/** Per-batch private evidence, delivered after the handler's mandatory lifecycle; never a release receipt. */
+/** Per-batch private evidence, delivered after the loop's mandatory lifecycle; never a release receipt. */
 export type ALWorkObservationDeferral = (publish: () => void) => void;
 
-export interface ALWorkHandlerDependencies<TSuccession = never> {
+export interface ALWorkLoopDependencies<TSuccession = never> {
     readonly batchObservations?: typeof ALWorkBatchObservations;
 
     readonly workerId: string;
@@ -111,9 +111,9 @@ export interface ALWorkHandlerDependencies<TSuccession = never> {
     readonly pageSize: number;
     /**
      * Decides when the engine should run a batch. A non-negative safe integer (epoch ms) at or before
-     * `nowMs`, the handler's one clock reading for the round, starts one; a later value only
+     * `nowMs`, the loop's one clock reading for the round, starts one; a later value only
      * reschedules; undefined means no work. Owners whose eligibility rules defer rows pass their own
-     * probe so deferred rows never advertise as due. The handler remembers each answer, so this reads
+     * probe so deferred rows never advertise as due. The loop remembers each answer, so this reads
      * storage far less often than the engine asks.
      */
     readonly readNextReadyAtMs: (port: ALWorkQueuePort, nowMs: number) => Promise<number | undefined>;
@@ -139,7 +139,7 @@ export interface ALWorkHandlerDependencies<TSuccession = never> {
      * Runs one claim. The instant the batch's run loop started comes with it -- after the selection
      * and the reservation, before the first claim runs -- so an owner that reports per-claim timing
      * measures the wait behind earlier claims against the same moment the batch diagnostics do. A
-     * claim that may commit this owner's work rows calls `ALWorkHandler.claimCommitted()` before it
+     * claim that may commit this owner's work rows calls `ALWorkLoop.claimCommitted()` before it
      * runs, or the batch's end could restore an answer that misses those rows.
      */
     readonly runClaim: (
@@ -165,7 +165,7 @@ export interface ALWorkHandlerDependencies<TSuccession = never> {
     readonly storageHealth?: ALStorageHealth;
     /**
      * The session ownership a durable lane's work runs under. While another runtime owns it, this
-     * handler joins no engine round, runs no batch and announces its commits instead. Absent on a lane
+     * loop joins no engine round, runs no batch and announces its commits instead. Absent on a lane
      * no other runtime drains (the server's, a memory lane's), which owns its work from construction.
      */
     readonly durableOwnership?: ALDurableWorkLaneOwnership;
@@ -316,8 +316,8 @@ interface ALWorkBatchEnd {
  * Generic ALM work loop: the port owns reservation and retry policy, this owns the engine task and
  * the batch lifecycle, and `ALWorkReadinessMemory` owns how long a probe's answer stands.
  */
-export class ALWorkHandler<TSuccession = never> {
-    private readonly dependencies: ALWorkHandlerDependencies<TSuccession>;
+export class ALWorkLoop<TSuccession = never> {
+    private readonly dependencies: ALWorkLoopDependencies<TSuccession>;
     private batch: Promise<void> | undefined;
     private readonly retainedReleases = new Set<Promise<void>>();
     private bootstrapped = false;
@@ -335,7 +335,7 @@ export class ALWorkHandler<TSuccession = never> {
     private readonly shutdown = new AbortController();
     private readonly engine: ALWorkEngineMembership;
 
-    constructor(dependencies: ALWorkHandlerDependencies<TSuccession>) {
+    constructor(dependencies: ALWorkLoopDependencies<TSuccession>) {
         this.dependencies = dependencies;
         this.readiness = new ALWorkReadinessMemory(dependencies.readinessMemoryMs);
         this.turns = new BoundedTurnQueue({
@@ -429,7 +429,7 @@ export class ALWorkHandler<TSuccession = never> {
      * Runs the task in the running batch's turn, between two of its claims: after the claim in flight and the expedited
      * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
      * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
-     * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the handler is
+     * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the loop is
      * disposed -- and when any one step of the batch (a claim with its successor, an expedited claim, the finalize sweep
      * and selection, or the release flush) holds it past `AL_WORK_TURN_MAX_WAIT_MS`. The bound is per step: a chain of
      * steps can hold a turn longer, and its wait behind other turns counts toward no bound. Neither a claim nor a turn may wait for a turn it hands: the
@@ -633,7 +633,7 @@ export class ALWorkHandler<TSuccession = never> {
             releaseDurationMs: 0
         };
         // Reading work time may retire the connection synchronously when calibration expires.
-        // No reservation may start after that callback disposed this handler.
+        // No reservation may start after that callback disposed this loop.
         if (this.shutdown.signal.aborted) {
             return { progress, run: undefined, startedAtMs, completedKeys: new Set() };
         }

@@ -532,14 +532,14 @@ moved or changed test.
     },
     {
       "id": "alm-ingress-wake-reaches-followup-batch",
-      "domain": "ALM inbound work handler wake-on-admission",
+      "domain": "ALM inbound work loop wake-on-admission",
       "owner": "Rallar shared maintainers",
-      "summary": "A committed ingress admission reaches the work handler's existing engine wake even while a batch it started is still running, and the newly admitted row is drained by a batch the handler runs itself after that batch rather than by a later engine tick (S2a ruling R-S2a-6).",
+      "summary": "A committed ingress admission reaches the work loop's existing engine wake even while a batch it started is still running, and the newly admitted row is drained by a batch the work loop runs itself after that batch rather than by a later engine tick (S2a ruling R-S2a-6).",
       "semanticCoverage": "packages/tests/shared/alm/inbound/al-inbound-work-selection.test.ts#pin: a commit reaches the engine wake, and lands at the latest in the second batch after one already running",
       "coverageRelation": "The test holds a first admission's dispatch open behind a gate, admits a second message while that batch is still running, counts the queueEngine.wake spy across both admissions, then releases the gate and proves the second message dispatches without the test ever starting or ticking the engine itself.",
       "interactionRequirement": {
         "interactionKind": "count",
-        "ownedPort": "InboxOutboxEngine.wake called by ALWorkHandler.committed()",
+        "ownedPort": "InboxOutboxEngine.wake called by ALWorkLoop.committed()",
         "observableEffect": "Each of the two admissions' own commits calls wake exactly once, including the admission that lands while a batch is already running.",
         "requiredConstraint": "wake must be reached from every ingress admission's own commit, not only from a batch's own completion, or a commit landing mid-batch could go unnoticed until an unrelated engine tick.",
         "failureRationale": "Without the per-admission wake count, a regression that dropped the mid-batch wake call would still let the second message dispatch eventually through the follow-up batch's own completion wake, hiding the exact regression this pin exists to catch."
@@ -2864,10 +2864,10 @@ moved or changed test.
       "owner": "Shared Test maintainers",
       "summary": "Topology exact event-revision assertions complete before websocket close or logout is admitted; a wrong event revision suppresses every trailing cleanup observation.",
       "semanticCoverage": "packages/tests/shared-test/state-write-recipe-evidence.test.ts#executes the topology exact-revision assertions before every cleanup step",
-      "coverageRelation": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real executeBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision.",
+      "coverageRelation": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real runBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision.",
       "interactionRequirement": {
         "interactionKind": "order",
-        "ownedPort": "executeBlackBox assertion execution and owned SET output admission in recipe order",
+        "ownedPort": "runBlackBox assertion execution and owned SET output admission in recipe order",
         "observableEffect": "Successful exact revision assertions admit trailing cleanup observations; a failing revision leaves every cleanup observation absent.",
         "requiredConstraint": "Complete all terminal exact revision assertions before admitting websocket close or logout stages, and stop their admission when an assertion fails.",
         "failureRationale": "A passing report or a later failure alone could conceal cleanup admitted before evidence is checked, leaving a run without the required exact revision proof."
@@ -5039,7 +5039,7 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "summary": "After each pass the publication stage hands the session engine the earliest next opportunity of its lanes, and clears its readiness once every lane is idle, so an idle stage costs the engine no pacing work (D470).",
       "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#wakes the engine at the earliest next opportunity and not at all once every lane is idle",
-      "coverageRelation": "The test stages on a 100 ms and a 300 ms lane on a real engine driven by executeOnce, runs the passes at the start, at +100 and at +300, and reads the readiness the stage handed the engine after each pass: +100, then +300, then none.",
+      "coverageRelation": "The test stages on a 100 ms and a 300 ms lane on a real engine driven by runOnce, runs the passes at the start, at +100 and at +300, and reads the readiness the stage handed the engine after each pass: +100, then +300, then none.",
       "interactionRequirement": {
         "interactionKind": "order",
         "ownedPort": "InboxOutboxEngine wakeAt(taskId, readyAtMs) for the al-outbound-publication-stage task",
@@ -6241,11 +6241,11 @@ moved or changed test.
       "domain": "ALM work handling",
       "owner": "Rallar shared maintainers",
       "summary": "A work claim that ends on a corrupt record prints one line naming its work row and the corruption; a designed end and a retried failure print nothing.",
-      "semanticCoverage": "packages/tests/shared/alm/work/al-work-handler.test.ts#prints one line naming the row and the corruption when a claim ends on a corrupt record",
-      "coverageRelation": "The handler runs three claims that throw ALAdmissionCorruptionError, NonRetryableException and a plain error; the test reads their released outcomes and every call the handler made to its error log.",
+      "semanticCoverage": "packages/tests/shared/alm/work/al-work-loop.test.ts#prints one line naming the row and the corruption when a claim ends on a corrupt record",
+      "coverageRelation": "The work loop runs three claims that throw ALAdmissionCorruptionError, NonRetryableException and a plain error; the test reads their released outcomes and every call the work loop made to its error log.",
       "interactionRequirement": {
         "interactionKind": "count",
-        "ownedPort": "console.error, the work handler's operator log",
+        "ownedPort": "console.error, the work loop's operator log",
         "observableEffect": "An operator reads the line in the process's error output; a claim dropped as corrupt leaves no other trace.",
         "requiredConstraint": "Exactly one line, for the claim that threw ALAdmissionCorruptionError, carrying the fixed text, its work row's key and the error; none for a NonRetryableException or a retried failure.",
         "failureRationale": "The released outcomes are the same with or without the line, so only the log port shows that a corrupt end is reported and that a designed end, such as an expired copy's, is not reported as corrupt."
@@ -9137,7 +9137,7 @@ moved or changed test.
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Shared Test maintainers",
-      "rationale": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real executeBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision. This occurrence reads authored executable recipe data, not implementation source or an internal call graph.",
+      "rationale": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real runBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision. This occurrence reads authored executable recipe data, not implementation source or an internal call graph.",
       "semanticCoverage": "packages/tests/shared-test/state-write-recipe-evidence.test.ts#executes the topology exact-revision assertions before every cleanup step"
     },
     {
@@ -9665,7 +9665,7 @@ moved or changed test.
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar shared maintainers",
-      "rationale": "The count-of-one after the held admission's own commit is the only witness that admitting inbound work reaches the engine wake through ALWorkHandler.committed(), not merely through the batch it starts.",
+      "rationale": "The count-of-one after the held admission's own commit is the only witness that admitting inbound work reaches the engine wake through ALWorkLoop.committed(), not merely through the batch it starts.",
       "semanticCoverage": "packages/tests/shared/alm/inbound/al-inbound-work-selection.test.ts#pin: a commit reaches the engine wake, and lands at the latest in the second batch after one already running"
     },
     {
@@ -13299,15 +13299,15 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared/alm/inbound/control/is-al-same-receipt-statement-encode-count.test.ts#encodes nothing for honest controls: absent proofs, or pairwise different proofs"
     },
     {
-      "id": "test-structure-coupling-19463086df2a5723",
-      "path": "packages/tests/shared/alm/work/al-work-handler.test.ts",
+      "id": "test-structure-coupling-8cea6dfd3c965897",
+      "path": "packages/tests/shared/alm/work/al-work-loop.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "alm-work-corrupt-claim-prints-one-line",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar shared maintainers",
       "rationale": "The line is the requirement, ruled by the maintainer for R15, and nothing else observes it: the exact call list proves one line for the corrupt claim and none for the other two.",
-      "semanticCoverage": "packages/tests/shared/alm/work/al-work-handler.test.ts#prints one line naming the row and the corruption when a claim ends on a corrupt record"
+      "semanticCoverage": "packages/tests/shared/alm/work/al-work-loop.test.ts#prints one line naming the row and the corruption when a claim ends on a corrupt record"
     },
     {
       "id": "test-structure-coupling-5f408c8178c52364",

@@ -81,7 +81,7 @@ interface AssertEvidence {
 const SUCCESS = 'SUCCESS';
 const FAILURE = 'FAILURE';
 
-export function executeAssertInteraction(
+export function runAssertInteraction(
     interaction: AssertInteractionInput,
     config: AssertExecutionConfig,
     context: unknown

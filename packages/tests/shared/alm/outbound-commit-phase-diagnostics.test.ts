@@ -147,7 +147,7 @@ it('charges the drain its own commit rather than leaving it on the next send', a
 
     expect(pending.verdict).toEqual({ kind: 'pending' });
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return commitPhasesOf(diagnostics).filter((event) => event.origin === 'drain').length;
     }).toBeGreaterThan(0);
     const [drained] = commitPhasesOf(diagnostics).filter((event) => event.origin === 'drain');

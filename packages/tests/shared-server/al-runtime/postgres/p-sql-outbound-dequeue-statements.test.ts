@@ -201,7 +201,7 @@ describe('the PostgreSQL outbound lane on a dequeued row', () => {
             await lane.stores.workQueue.enqueue(row);
         }
 
-        await lane.engine.executeOnce();
+        await lane.engine.runOnce();
 
         await expect.poll(() => lane.native.sent.length).toBe(rows.length);
         const start = phases['authority-read-start']!;

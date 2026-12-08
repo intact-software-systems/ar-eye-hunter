@@ -127,6 +127,11 @@ export interface WsCapturedRecipientEligibilityFilters {
     readonly local: WsCapturedRecipientEligibilityFilter;
     /** The candidates whose socket on this instance is open and scope-eligible; reads nothing. */
     readonly socket: WsCapturedRecipientEligibilityFilter;
+    /**
+     * The candidates the room's audience holds before a topic's subscriptions narrow it: authorized members whose
+     * session is live, with a live connection generation anywhere.
+     */
+    readonly roomAudience: WsCapturedRecipientEligibilityFilter;
 }
 
 export type WsOutboxDeliveryOutcome =

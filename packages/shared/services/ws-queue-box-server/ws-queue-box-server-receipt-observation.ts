@@ -13,7 +13,7 @@ import type {
     ALOutboundReceiptFacts,
     ALOutboundReceiptWorkObservation
 } from '../../alm/outbound/lane/al-outbound-receipt-observation.ts';
-import type { ALWorkObservationDeferral } from '../../alm/work/al-work-handler.ts';
+import type { ALWorkObservationDeferral } from '../../alm/work/al-work-loop.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { WsServerLiveSendResult } from './ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerInboundAuthority } from './ws-queue-box-server-inbound-authority.ts';

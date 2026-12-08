@@ -74,7 +74,7 @@ async function sendPose(page: LivePage, resourceId: string, seq: number) {
 /** Runs the lane's next opportunity: one engine pass at its next boundary. */
 async function runNextOpportunity(page: LivePage): Promise<void> {
     vi.setSystemTime(Date.now() + POSE_PUBLICATION.cadenceMs);
-    await page.engine.executeOnce();
+    await page.engine.runOnce();
     await page.engine.stop();
 }
 

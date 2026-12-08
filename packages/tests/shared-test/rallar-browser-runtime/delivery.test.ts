@@ -1803,6 +1803,8 @@ it.each(
     }).find((entry) => entry.scenarioId === scenarioId)!;
     const commands = scenario.sender.commands.filter((command) =>
         command.kind === 'messages.send' ||
+        // Keep the recipe's ordered-track refill interval between sends 1 and 299.
+        (command.kind === 'wait' && command.match.topic === 'rallar.black-box.alm.pause') ||
         (command.kind === 'messages.observe' && command.commandId?.includes('observe-admitted')) ||
         (command.kind === 'assert' && command.commandId?.includes('assert-admitted'))
     );

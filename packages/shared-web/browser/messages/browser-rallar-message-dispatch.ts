@@ -23,6 +23,8 @@ import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundEnqueueResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { describeOrderedTrackRateRefusal } from '@shared/alm/outbound/admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
+import { toALOrderedTrackRateTrackId } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -139,7 +141,7 @@ export class BrowserRallarMessageDispatch {
             });
             return;
         }
-        void this.writeLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
+        void this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
     }
 
     /**
@@ -154,12 +156,12 @@ export class BrowserRallarMessageDispatch {
         const refusal = this.readAdmissionRefusal(delivery);
         const { stampAtOpportunity } = delivery.publication;
         if (refusal !== undefined || stampAtOpportunity === undefined) {
-            await this.writeLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
+            await this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
             return;
         }
         const stamped = { ...delivery, ...stampAtOpportunity(delivery.message) };
         const stampedRefusal = this.readAdmissionRefusal(stamped);
-        await this.writeLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
+        await this.admitOfferedLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
     }
 
     private verifyCapture(delivery: BrowserRallarMessageDispatch.Delivery): void {
@@ -186,13 +188,50 @@ export class BrowserRallarMessageDispatch {
                 resolveRequiredRtcCaptureFailure(delivery.requestedConfiguration, delivery.rtcCapture);
     }
 
+    /** Charge before any track wait. First admission, storage downgrade and fallback share this offer. */
+    private async admitOfferedLeg(
+        delivery: BrowserRallarMessageDispatch.Delivery,
+        lifetime: BrowserDeliverySettlements.Epoch,
+        refusal: CapturedMessageAdmission | undefined
+    ): Promise<void> {
+        const { message, context } = delivery;
+        const canAdmit = refusal === undefined ||
+            (delivery.canFallback && isALDeliveryAdmissionFallbackVerdict(refusal.verdict));
+        const trackKey = canAdmit ? toALOrderedTrackRateTrackId(message) : undefined;
+        if (trackKey === undefined) {
+            await this.writeOrderedLeg(delivery, lifetime, refusal);
+            return;
+        }
+
+        const ledger = context.middleware.orderedTrackRate;
+        const msgId = message.id.msgId;
+        const denied = ledger.beginOffer({ msgId, trackKey, nowMs: context.serverTime.readWorkEpochMs() });
+        if (denied !== undefined) {
+            const rejected = toUnadmittedAdmission(message, {
+                kind: 'refused',
+                reason: 'capacity',
+                limit: denied.limit,
+                detail: describeOrderedTrackRateRefusal(denied)
+            });
+            await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
+            return;
+        }
+
+        try {
+            await this.writeOrderedLeg(delivery, lifetime, refusal);
+        }
+        finally {
+            ledger.endOffer(msgId);
+        }
+    }
+
     /**
      * One carrier leg, in its track's order where it has one (`writeTurnLeg`). A leg that can send a sequence of
      * its track to WS first -- a fallback send's first RTC leg, with its admission-time fallback, and any WS first
      * admission -- runs in its track's order with the track's hand-overs, so it finds every lower leg of the track
      * the fallback owner holds (ruling 9). A leg already refused admits nothing on either carrier, so it settles at once.
      */
-    private async writeLeg(
+    private async writeOrderedLeg(
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
@@ -504,7 +543,7 @@ function writeCongestionHandOverDiagnostic(
 
 /**
  * The track a WS first admission mints its next sequence on, so every lower leg of it still on RTC is handed over
- * first, inside the leg's track order (`writeLeg`); none for a refused leg or a handed-over copy, which keeps its
+ * first, inside the leg's track order (`writeOrderedLeg`); none for a refused leg or a handed-over copy, which keeps its
  * sequence.
  */
 function toWsMintTrackKey(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
-import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
+import { walkMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import type { MutationAstNode } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
@@ -161,14 +161,14 @@ describe(
         });
 
         it('runs abrupt update and test phases only after normal or continue outcomes', () => {
-            expect(executeCompletion(classicFor('BreakStatement', 'ReturnStatement')))
+            expect(walkCompletion(classicFor('BreakStatement', 'ReturnStatement')))
                 .toBe('normal');
             expect(
-                executeCompletion(classicFor('ContinueStatement', 'ReturnStatement'))
+                walkCompletion(classicFor('ContinueStatement', 'ReturnStatement'))
             ).toBe('return');
-            expect(executeCompletion(doWhile('BreakStatement', 'ThrowStatement')))
+            expect(walkCompletion(doWhile('BreakStatement', 'ThrowStatement')))
                 .toBe('normal');
-            expect(executeCompletion(doWhile('ContinueStatement', 'ThrowStatement')))
+            expect(walkCompletion(doWhile('ContinueStatement', 'ThrowStatement')))
                 .toBe('throw');
         });
     }
@@ -218,8 +218,8 @@ function validateInvocations(
     });
 }
 
-function executeCompletion(root: MutationAstNode): string {
-    const paths = executeMutationPaths(root, [undefined], {
+function walkCompletion(root: MutationAstNode): string {
+    const paths = walkMutationPaths(root, [undefined], {
         lexical: () => undefined,
         nestedFunctions: 'skip',
         statesEqual: () => true,

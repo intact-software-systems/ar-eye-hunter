@@ -6,7 +6,7 @@ import {
 } from '../LatestRepository.ts';
 import {
     ObservableValueEventType,
-    type ObservableKeyedValueErrorHandler,
+    type ObservableKeyedValueErrorListener,
     type ObservableKeyedValueEvent,
     type ObservableKeyedValueListener,
     type ObservableKeyedValues,
@@ -29,7 +29,7 @@ export type ObservableLatestRepositoryOptions<K, V> = Readonly<
         ttlMs?: number;
         isValid?: (value: V) => boolean;
         equals?: ValueEqualityChecker<V>;
-        onObserverError?: ObservableKeyedValueErrorHandler<K, V>;
+        onObserverError?: ObservableKeyedValueErrorListener<K, V>;
     }
 >;
 

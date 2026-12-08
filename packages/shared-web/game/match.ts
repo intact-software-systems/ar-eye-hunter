@@ -140,8 +140,8 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
             isStopped: () => this.status.isStopped,
             readFreshDirectorStatus: () => this.status.readFreshDirectorStatus(),
             createEnvelope: (kind, payload, options) => this.routing.createEnvelope(kind, payload, options),
-            routeEnvelope: async (envelope, kind, handler) => {
-                await this.routing.routeEnvelope(envelope, kind, handler);
+            routeEnvelope: async (envelope, kind, listener) => {
+                await this.routing.routeEnvelope(envelope, kind, listener);
             },
             routeRelayEnvelope: async (input) => await this.routing.routeRelayEnvelope(input),
             syncRequested: (atEpochMs) => this.status.recordSyncRequest(atEpochMs)
@@ -156,8 +156,8 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
             readRoomTarget: () => this.readRoomTarget(),
             readFreshDirectorStatus: () => this.status.readFreshDirectorStatus(),
             createEnvelope: (kind, payload, options) => this.routing.createEnvelope(kind, payload, options),
-            routeEnvelope: async (envelope, kind, handler) => {
-                await this.routing.routeEnvelope(envelope, kind, handler);
+            routeEnvelope: async (envelope, kind, listener) => {
+                await this.routing.routeEnvelope(envelope, kind, listener);
             },
             sendReliableSnapshot: async (envelope) => await this.directorRelay.sendSnapshot(envelope),
             realtimeEgressChanged: (state) => this.status.setRealtimeEgress(state)
@@ -254,8 +254,8 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
             publishEvent: (event, options) => this.write(() => this.directorRelay.publishEvent(event, options)),
             publishLive: (value) => this.write(() => this.liveChannel.publish(value)),
             requestSync: (payload) => this.directorRelay.requestSync(payload),
-            onPresence: (handler) => this.routing.onPresence(handler),
-            onStatus: (handler) => this.status.onStatus(handler)
+            onPresence: (listener) => this.routing.onPresence(listener),
+            onStatus: (listener) => this.status.onStatus(listener)
         };
     }
 

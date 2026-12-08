@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { decodeALControlMessage, type ALOrderingReportPayload } from '../../../al-contracts/al-control.ts';
-import type { ALWorkClaimRun } from '../../work/al-work-handler.ts';
+import type { ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import {
     toALOutboundMessageFence,

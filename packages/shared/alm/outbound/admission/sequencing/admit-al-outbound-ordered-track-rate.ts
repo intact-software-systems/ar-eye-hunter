@@ -33,14 +33,18 @@ function toOrderedTrackRateRefusedPlan<TPrepared>(
     plan: ALOutboundDispatchPlan<TPrepared>,
     refusal: ALOrderedTrackRate.Refusal
 ): ALOutboundDispatchPlan<TPrepared> {
-    const { limits } = refusal;
     return {
         msg: plan.msg,
-        dropReason: `The ordered track's rate refused the send (${refusal.limit}): ${limits.sendsPerSecond} sends a ` +
-            `second on this track, burst ${limits.burst}; next in ${refusal.waitMs} ms.`,
+        dropReason: describeOrderedTrackRateRefusal(refusal),
         dropReasonCode: 'capacity',
         capacityLimit: refusal.limit,
         lane: 'volatile',
         preparedMessages: []
     };
+}
+
+export function describeOrderedTrackRateRefusal(refusal: ALOrderedTrackRate.Refusal): string {
+    const { limits } = refusal;
+    return `The ordered track's rate refused the send (${refusal.limit}): ${limits.sendsPerSecond} sends a ` +
+        `second on this track, burst ${limits.burst}; next in ${refusal.waitMs} ms.`;
 }

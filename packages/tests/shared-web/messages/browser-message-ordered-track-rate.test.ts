@@ -107,7 +107,7 @@ async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
 }
 
 /** Both carriers charge the one ledger, as a connect's WS client and RTC overlay do, and log each admission. */
-async function openOrderedTrackFixture(): Promise<OrderedTrackFixture> {
+async function openOrderedTrackFixture(allowImplicitUserTopics = true): Promise<OrderedTrackFixture> {
     const orderedTrackRate = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
     const snapshot = createOriginSnapshot([SESSION_ID, 'b', 'c'], 4);
     setRallarFacadeRoomSnapshots([snapshot]);
@@ -124,6 +124,7 @@ async function openOrderedTrackFixture(): Promise<OrderedTrackFixture> {
     mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: SESSION_ID, clientId: SESSION_ID },
         middleware: {
+            wsTopicPolicy: { allowImplicitUserTopics },
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, carrierGap) => record('rtc', await rtc.manager.enqueueLegIfAbsent(message, carrierGap)),
                 handOverOutbox: async (msgId) => await rtc.manager.handOver(msgId)
@@ -131,7 +132,7 @@ async function openOrderedTrackFixture(): Promise<OrderedTrackFixture> {
             webSocketQueueBox: {
                 enqueueOutboxIfAbsent: async (message) => record('ws', await ws.enqueueOutboxIfAbsent(message))
             },
-            orderedTrackRateLimits: orderedTrackRate.limits
+            orderedTrackRate
         }
     });
     const facade = createRallarTestFacade();
@@ -169,6 +170,28 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         vi.useRealTimers();
     });
 
+    it.each(['rtc', 'rtc-with-ws-fallback', 'ws-then-rtc'] as const)(
+        'refuses the third concurrent %s send even when a prior ordering report read takes a refill interval',
+        async (strategy) => {
+            // An uncarried WS topic exercises admission-time fallback to the RTC ordering wait.
+            const carriers = await openOrderedTrackFixture(strategy !== 'ws-then-rtc');
+            const reports = carriers.rtc.resources.admissionStore;
+            const read = reports.readPendingReportSeqs.bind(reports);
+            vi.spyOn(reports, 'readPendingReportSeqs')
+                .mockImplementationOnce(read)
+                .mockImplementationOnce((track) => {
+                    vi.setSystemTime(Date.now() + 600);
+                    return read(track);
+                });
+
+            const handles = await Promise.all(['one', 'two', 'three'].map((text) => carriers.send(strategy, text)));
+            const outcomes = await Promise.all(handles.map((handle) => handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })));
+
+            expect(outcomes.map(({ lifecycle }) => lifecycle.state)).toEqual(['queued', 'queued', 'rejected']);
+            expect(outcomes[2]?.lifecycle.evidence).toMatchObject({ failure: ORDERED_TRACK_RATE_FAILURE, attempts: [] });
+        }
+    );
+
     it.each(ORDERED_STRATEGIES)(
         'ends the third send of one burst rejected for the ordered track rate on %s, with no carrier attempt',
         async (strategy) => {
@@ -191,8 +214,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
             const firstCarrier = strategy === 'ws' || strategy === 'ws-then-rtc' ? 'ws' : 'rtc';
             expect(carriers.admissions.map(({ carrier, verdict }) => [carrier, verdict.kind])).toEqual([
                 [firstCarrier, 'admitted'],
-                [firstCarrier, 'admitted'],
-                [firstCarrier, 'refused']
+                [firstCarrier, 'admitted']
             ]);
             expect(readWrittenMsgIds(carriers)).not.toContain(refused.msgId);
         }
@@ -253,8 +275,7 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         });
         expect(carriers.admissions.map(({ message, verdict }) => [message.ordering?.orderingKey, verdict.kind])).toEqual([
             [roomTrack, 'admitted'],
-            [roomTrack, 'admitted'],
-            [roomTrack, 'refused']
+            [roomTrack, 'admitted']
         ]);
     });
 
@@ -274,7 +295,6 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         ).toEqual([
             [{ mode: 'broadcast', scope: 'world' }, 7, 'admitted'],
             [{ mode: 'broadcast', scope: 'world' }, 8, 'admitted'],
-            [{ mode: 'broadcast', scope: 'world' }, 9, 'refused'],
             [expect.objectContaining({ groupRef: ORIGIN_ROOM }), 1, 'admitted']
         ]);
     });

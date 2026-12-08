@@ -288,7 +288,7 @@ async function readOwnControl(
     matches: (control: ALPeerControlMessage) => boolean
 ): Promise<ALMessage> {
     await expect.poll(async () => {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         return readSentControls(fixture).some(({ control }) => matches(control));
     }).toBe(true);
     return readSentControls(fixture).find(({ control }) => matches(control))!.msg;

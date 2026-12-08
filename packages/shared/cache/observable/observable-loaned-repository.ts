@@ -2,7 +2,7 @@ import type { LoanedValueValidityChecker } from '../LoanedValue.ts';
 import {
     ObservableValueEventType,
     type LoanedRepositoryRefresh,
-    type ObservableKeyedValueErrorHandler,
+    type ObservableKeyedValueErrorListener,
     type ObservableKeyedValueEvent,
     type ObservableKeyedValueListener,
     type ObservableKeyedValues,
@@ -18,7 +18,7 @@ export interface ObservableLoanedRepositoryOptions<K, V> {
     readonly ttlMs?: number;
     readonly isValid?: LoanedValueValidityChecker<V>;
     readonly equals?: ValueEqualityChecker<V>;
-    readonly onObserverError?: ObservableKeyedValueErrorHandler<K, V>;
+    readonly onObserverError?: ObservableKeyedValueErrorListener<K, V>;
 }
 
 export class ObservableLoanedRepository<K, V> implements PullKeyedValues<K, V>, ObservableKeyedValues<K, V> {

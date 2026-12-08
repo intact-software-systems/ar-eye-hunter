@@ -65,6 +65,9 @@ export interface BrowserTransportRuntimePort {
     shutdown(reason?: string): void;
 }
 
+/** What a call that needs this page's connection is refused with while the page has none. */
+export const RALLAR_NOT_CONNECTED_MESSAGE = 'Rallar is not connected. Call rallar.connect() first.';
+
 export namespace BrowserTransportRuntime {
     /** One connect's middleware as the facade holds it, and the checkpoints its page lifecycle flushes. */
     export interface Construction {
@@ -150,7 +153,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     public requireMiddleware(): ApiMiddleware {
         const middleware = this.readMiddleware();
         if (!middleware) {
-            throw new Error('Rallar is not connected. Call rallar.connect() first.');
+            throw new Error(RALLAR_NOT_CONNECTED_MESSAGE);
         }
 
         return middleware;

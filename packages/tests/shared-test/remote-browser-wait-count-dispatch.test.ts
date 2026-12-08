@@ -6,19 +6,19 @@ import {
 
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import {
-    createDefaultExecutionDependencies,
-    type BlackBoxExecutionDependencies
+    createDefaultRunDependencies,
+    type BlackBoxRunDependencies
 } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
 import type { RallarRemoteBrowserConfig } from '../../shared-test/black-box-runner/remote-browser/resolve-rallar-remote-browser-config.ts';
 import type { RtcProvider } from '../../shared-test/black-box-runner/rtc-provider.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { FakeRemoteBrowserControlServer } from './fake-remote-browser-control-server.ts';
 
 interface RemoteWsRunOptions {
     readonly rallarRemoteBrowser: RallarRemoteBrowserConfig;
-    readonly dependencies: BlackBoxExecutionDependencies;
+    readonly dependencies: BlackBoxRunDependencies;
 }
 
 interface RemoteRtcRunOptions {
@@ -109,7 +109,7 @@ function createWsOptions(server: FakeRemoteBrowserControlServer, runId: string):
             timeoutMs: 500,
             pollIntervalMs: 1
         },
-        dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+        dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
     };
 }
 
@@ -136,7 +136,7 @@ function createRtcOptions(server: FakeRemoteBrowserControlServer, runId: string)
 describe('remote browser count dispatch', () => {
     it('counts frames on a remote WebSocket wait', async () => {
         const server = new FakeRemoteBrowserControlServer();
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 wsOpen,
                 toWsSend(2, {}),
@@ -169,7 +169,7 @@ describe('remote browser count dispatch', () => {
 
     it('counts frames on a remote WebSocket send', async () => {
         const server = new FakeRemoteBrowserControlServer();
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 wsOpen,
                 toWsSend(2, {}),
@@ -195,7 +195,7 @@ describe('remote browser count dispatch', () => {
 
     it('counts frames on a remote RTC wait', async () => {
         const server = new FakeRemoteBrowserControlServer();
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 rtcConnect,
                 toRtcSend(2, {}),
@@ -232,7 +232,7 @@ describe('remote browser count dispatch', () => {
 
     it('counts frames on a remote RTC send', async () => {
         const server = new FakeRemoteBrowserControlServer();
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 rtcConnect,
                 toRtcSend(2, {}),

@@ -7,8 +7,8 @@ import {
     vi
 } from 'vitest';
 
-import type { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import type { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import {
@@ -27,7 +27,7 @@ afterEach(() => vi.useRealTimers());
 describe('API-v1 reconfigure landing causal prerequisite', () => {
     it.each([5, 2])('waits past the active baseline for an advanced layout with requested degree %i', async (degreeLimit) => {
         const http = createLandingHttpPort([{ version: 1, degreeLimit: 5 }, { version: 2, degreeLimit }]);
-        const pending = executeLanding(http.fetch);
+        const pending = runLanding(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -46,7 +46,7 @@ describe('API-v1 reconfigure landing causal prerequisite', () => {
         'fails within the original deadline for an $name and never repeats commands',
         async ({ version, degreeLimit }) => {
             const http = createLandingHttpPort([{ version, degreeLimit }]);
-            const pending = executeLanding(http.fetch);
+            const pending = runLanding(http.fetch);
             await vi.runAllTimersAsync();
             const report = await pending;
 
@@ -58,7 +58,7 @@ describe('API-v1 reconfigure landing causal prerequisite', () => {
     );
 });
 
-function executeLanding(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
+function runLanding(fetch: BlackBoxFetch): ReturnType<typeof runBlackBox> {
     return runRecipeSegment({
         recipe: 'api-v1-reconfigure-landing-concurrency',
         start: 'twoReconfiguresLandAtOnce',

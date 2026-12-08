@@ -62,7 +62,7 @@ describe('Rallar middleware queue registration completeness', () => {
             published.push(msg.id.msgId);
         });
         createRallarMiddlewareQueueRegistration(engine).registerExactTasks(input);
-        // The runtime's own work handler is the only registered owner now; it claims admit-message
+        // The runtime's own work loop is the only registered owner now; it claims admit-message
         // rows and, once committed, the WS_OUTBOX rows those commits create, in separate batch passes.
         const message = newALUnicastMessage({
             createdAtEpochMs: Date.now(),
@@ -117,7 +117,7 @@ describe('Rallar middleware queue registration completeness', () => {
         onTestFinished(() => {
             vi.restoreAllMocks();
         });
-        // The service's own work handler registers on whatever engine it is built with; give it the
+        // The service's own work loop registers on whatever engine it is built with; give it the
         // engine this test observes so the registered owner is the one the middleware also drives.
         const input = createQueueTaskInput(undefined, engine);
         const published: string[] = [];

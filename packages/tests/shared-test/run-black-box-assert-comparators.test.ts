@@ -1,11 +1,12 @@
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 function assertStep(input: {
-    actual: unknown;
-    expectFields: Record<string, unknown>;
+    actual: ApiJsonValue;
+    expectFields: ApiJsonObject;
     name?: string;
-}): Record<string, unknown> {
+}) {
     return {
         ASSERT: {
             request: {
@@ -19,9 +20,9 @@ function assertStep(input: {
     };
 }
 
-describe('executeBlackBox ASSERT expect.comparators', () => {
+describe('runBlackBox ASSERT expect.comparators', () => {
     it('passes when every comparator on the resolved actual holds', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: {
                     stats: { memberCount: 5, onlineMemberCount: 3 },
@@ -48,7 +49,7 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     });
 
     it('collects every failing comparator instead of stopping at the first', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: {
                     stats: { memberCount: 0 },
@@ -78,7 +79,7 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     });
 
     it('combines comparators with a body comparison and placeholder bounds', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -121,7 +122,7 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     // placeholder resolver used to skip the whole entry and the comparator
     // compared against the literal "{expectedVersion}".
     it('resolves a placeholder bound on equals, which collides with a transform key', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -161,7 +162,7 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     });
 
     it('fails an equals placeholder bound when the values differ', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -199,7 +200,7 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     });
 
     it('fails an entry without any known comparator key', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { value: 1 },
                 expectFields: {
@@ -216,7 +217,7 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     });
 
     it('supports compatible-complete comparison from ASSERT expects', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: {
                     members: [
@@ -243,9 +244,9 @@ describe('executeBlackBox ASSERT expect.comparators', () => {
     });
 });
 
-describe('executeBlackBox ASSERT path comparators', () => {
+describe('runBlackBox ASSERT path comparators', () => {
     it('compares a resolved value for equality and inequality', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { denial: { code: 'forbidden-role', status: 403 } },
                 expectFields: {
@@ -267,7 +268,7 @@ describe('executeBlackBox ASSERT path comparators', () => {
     // The reason this comparator family exists: a denial recipe asserting only
     // the status cannot tell a correct denial from a differently-wrong one.
     it('reports the mismatching code rather than only that something differed', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { denial: { code: 'member-not-active' } },
                 expectFields: { comparators: [{ path: 'denial.code', equals: 'forbidden-role' }] },
@@ -283,7 +284,7 @@ describe('executeBlackBox ASSERT path comparators', () => {
     });
 
     it('compares structured values by deep equality', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { identity: { groupRevision: 9, presenceRevision: 2 } },
                 expectFields: {
@@ -299,7 +300,7 @@ describe('executeBlackBox ASSERT path comparators', () => {
     });
 
     it('asserts a path is present without constraining its value', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { activationStatus: { condition: 'active' } },
                 expectFields: { comparators: [{ path: 'activationStatus.condition', exists: true }] },
@@ -315,7 +316,7 @@ describe('executeBlackBox ASSERT path comparators', () => {
     // An absent path is the assertion here, so it must not be reported as an
     // unresolvable path the way every other comparator treats it.
     it('asserts a path is absent', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { group: { lifecycleState: 'active' } },
                 expectFields: { comparators: [{ path: 'group.activationStatus', exists: false }] },
@@ -329,7 +330,7 @@ describe('executeBlackBox ASSERT path comparators', () => {
     });
 
     it('fails when a path asserted absent is present', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { group: { activationStatus: { condition: 'degraded' } } },
                 expectFields: { comparators: [{ path: 'group.activationStatus', exists: false }] },
@@ -343,7 +344,7 @@ describe('executeBlackBox ASSERT path comparators', () => {
     });
 
     it('fails when a path asserted present is absent', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [assertStep({
                 actual: { group: {} },
                 expectFields: { comparators: [{ path: 'group.activationStatus', exists: true }] },

@@ -17,7 +17,7 @@ import {
     ALReceiptRecordWorker
 } from '@shared/alm/receipt-record/al-receipt-record-worker.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
-import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
+import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-loop.ts';
 import { computeALWorkEntry } from '@shared/alm/work/compute-al-work-entry.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -131,7 +131,7 @@ function setNowMs(fixture: WorkerFixture, nowMs: number): void {
  */
 async function runRounds(fixture: Pick<WorkerFixture, 'engine'>): Promise<void> {
     for (let round = 0; round < 2; round += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

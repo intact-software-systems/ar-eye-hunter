@@ -6,9 +6,8 @@ import {
     vi
 } from 'vitest';
 
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import { evaluateScenarioTransform } from '../../shared-test/black-box-runner/execution/black-box-output-transform.ts';
-import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { withPollUntil } from '../../shared-test/black-box-runner/execution/with-poll-until.ts';
 import {
     createRallarRtcClientEventDispatcher,
@@ -21,6 +20,7 @@ import {
     waitForRtcMessageAbsence,
     waitForRtcMessageCount
 } from '../../shared-test/black-box-runner/rtc/rtc-wait-expectations.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { waitForWsMessageCount } from '../../shared-test/black-box-runner/ws/wait-for-ws-message-count.ts';
 import { waitForWsMessage, waitForWsMessageAbsence } from '../../shared-test/black-box-runner/ws/ws-wait-expectations.ts';
 
@@ -29,24 +29,24 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('black-box execution dependencies', () => {
+describe('black-box run dependencies', () => {
     it('uses the scenario clock and ID source for transforms', () => {
         const context = { correlation: {}, dependencies: { now: () => 1234, createUuid: () => 'owned-id' } };
         expect(evaluateScenarioTransform({ context, transform: { op: 'timestamp' } })).toBe(1234);
         expect(evaluateScenarioTransform({ context, transform: { op: 'uuid' } })).toBe('owned-id');
     });
 
-    it('uses the execution clock for report timestamps and the ID source for correlation', async () => {
-        const report = await executeBlackBox([{ SET: { request: { output: 'value', value: 1 }, response: {} }, setValue: {} }], 0, {
-            dependencies: { ...createDefaultExecutionDependencies(), now: () => 1234, createUuid: () => 'owned-id' }
+    it('uses the run clock for report timestamps and the ID source for correlation', async () => {
+        const report = await runBlackBox([{ SET: { request: { output: 'value', value: 1 }, response: {} }, setValue: {} }], 0, {
+            dependencies: { ...createDefaultRunDependencies(), now: () => 1234, createUuid: () => 'owned-id' }
         });
         expect(report.resultsList[0]).toMatchObject({ startedAtEpochMs: 1234, endedAtEpochMs: 1234 });
         expect(JSON.stringify(report)).toContain('bb-run-owned-id');
     });
 
-    it('sends an HTTP step through the fetch port of its execution dependencies', async () => {
+    it('sends an HTTP step through the fetch port of its run dependencies', async () => {
         const requests: string[] = [];
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [{
                 HTTP: { request: { method: 'GET', path: 'http://runner.invalid/status' }, response: { statusCode: 200 } },
                 readStatus: {}
@@ -69,7 +69,7 @@ describe('black-box execution dependencies', () => {
 
     it('captures the global fetch once at the default composition root', async () => {
         vi.stubGlobal('fetch', async (input: RequestInfo | URL) => Response.json({ capturedUrl: String(input) }));
-        const dependencies = createDefaultExecutionDependencies();
+        const dependencies = createDefaultRunDependencies();
         vi.unstubAllGlobals();
 
         const response = await dependencies.fetch('http://runner.invalid/captured');
@@ -82,7 +82,7 @@ describe('black-box execution dependencies', () => {
         const result = await withPollUntil({
             request: { poll: { maxAttempts: 2, stableForMs: 10, backoffMs: 0 } },
             now: () => now,
-            execute: async () => {
+            attempt: async () => {
                 now += 10;
                 return { status: 'SUCCESS' };
             }
@@ -96,7 +96,7 @@ for (const transport of ['RTC', 'WS'] as const) {
         vi.useFakeTimers();
         let now = 0;
         const context = {
-            dependencies: { ...createDefaultExecutionDependencies(), now: () => now },
+            dependencies: { ...createDefaultRunDependencies(), now: () => now },
             rtcMessages: {},
             wsMessages: {},
             rtcConnections: {},
@@ -155,7 +155,7 @@ it('captures the selected UUID method with its native receiver', () => {
     const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
     try {
         Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => first });
-        const dependencies = createDefaultExecutionDependencies();
+        const dependencies = createDefaultRunDependencies();
         Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => second });
         expect(dependencies.createUuid()).toBe(first);
     }
@@ -175,7 +175,7 @@ for (const transport of ['RTC', 'WS'] as const) {
             vi.useFakeTimers();
             let now = 0;
             const context = {
-                dependencies: { ...createDefaultExecutionDependencies(), now: () => now },
+                dependencies: { ...createDefaultRunDependencies(), now: () => now },
                 rtcMessages: {},
                 wsMessages: {},
                 rtcConnections: {},

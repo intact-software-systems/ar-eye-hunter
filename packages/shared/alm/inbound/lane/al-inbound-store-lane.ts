@@ -16,14 +16,14 @@ import {
 } from '../../work/al-durable-work-ownership.ts';
 import {
     AL_WORK_PROBE_EVERY_ROUND,
-    ALWorkHandler,
+    ALWorkLoop,
     toALWorkOutcome,
     type ALWorkBatchDiagnostics,
     type ALWorkClaimResult,
     type ALWorkDiagnostics,
     type ALWorkObservationDeferral,
     type ALWorkReadySelection
-} from '../../work/al-work-handler.ts';
+} from '../../work/al-work-loop.ts';
 import {
     createALWorkQueuePort,
     type ALWorkClaim,
@@ -134,7 +134,7 @@ export class ALInboundStoreLane {
     private readonly delivery: ALInboundAdmittedDelivery;
     private readonly gapRenewal: ALInboundGapRenewal;
     private readonly workSelector: ALInboundWorkSelector;
-    private readonly work: ALWorkHandler<ALInboundOrderedDelivery.Position>;
+    private readonly work: ALWorkLoop<ALInboundOrderedDelivery.Position>;
     private readonly storageRecovery: ALStorageRecoveryReporter | undefined;
     private readonly removeForeignCommitListener: (() => void) | undefined;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
@@ -167,7 +167,7 @@ export class ALInboundStoreLane {
             lane: input.lane,
             onRotationCompleted: (rotation) => this.recordCompletedRotation(rotation)
         });
-        this.work = this.createWorkHandler(workPort, workType);
+        this.work = this.createWorkLoop(workPort, workType);
         this.removeForeignCommitListener = input.durableWorkOwnership?.onForeignCommit(
             workType,
             () => this.applyForeignCommit()
@@ -691,12 +691,12 @@ export class ALInboundStoreLane {
         });
     }
 
-    private createWorkHandler(
+    private createWorkLoop(
         workPort: ALWorkQueuePort,
         workType: string
-    ): ALWorkHandler<ALInboundOrderedDelivery.Position> {
+    ): ALWorkLoop<ALInboundOrderedDelivery.Position> {
         const { input, dependencies } = this;
-        return new ALWorkHandler<ALInboundOrderedDelivery.Position>({
+        return new ALWorkLoop<ALInboundOrderedDelivery.Position>({
             timers: createDefaultBackgroundTimers(),
             workerId: input.workerId,
             port: workPort,

@@ -288,7 +288,7 @@ class RtcControlHandoffFixture {
     ): Promise<void> {
         this.dependencies.releaseFirstBatch();
         for (let pass = 0; pass < 20; pass += 1) {
-            await this.dependencies.queueEngine.executeOnce();
+            await this.dependencies.queueEngine.runOnce();
             await Promise.resolve();
         }
         const elapsedBeforeWaitMs = performance.now() - admission.startedAtMonotonicMs;
@@ -297,7 +297,7 @@ class RtcControlHandoffFixture {
         );
         expect(remainingPeerBudgetMs).toBeGreaterThan(0);
         await expect.poll(async () => {
-            await this.dependencies.queueEngine.executeOnce();
+            await this.dependencies.queueEngine.runOnce();
             return {
                 admissionCompleted: this.hasCompletedAdmission(admission.signal),
                 rtcDelivered: this.dependencies.observations.rtcDeliveredAtMs !== undefined,
@@ -322,7 +322,7 @@ class RtcControlHandoffFixture {
     async releaseControlLocksAndExpectExactDrain(): Promise<void> {
         this.dependencies.locks.release();
         await expect.poll(async () => {
-            await this.dependencies.queueEngine.executeOnce();
+            await this.dependencies.queueEngine.runOnce();
             return this.dependencies.socket.sent
                 .map(decodePersistedALMessage)
                 .filter((message) => message.payload.typeId.startsWith('al.control.')).length;

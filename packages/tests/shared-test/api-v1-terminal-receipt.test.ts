@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { createDefaultExecutionDependencies } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { waitForWsMessage, type WsInteractionResponse } from '@shared-test/black-box-runner/ws/ws-wait-expectations.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
@@ -34,7 +34,7 @@ async function runTerminalWait(frames: readonly ApiJsonValue[]) {
         interaction,
         config: { interaction },
         context: {
-            dependencies: createDefaultExecutionDependencies(),
+            dependencies: createDefaultRunDependencies(),
             wsMessages: { wsAlicePrimary: frames.map((data) => ({ data })) }
         }
     });

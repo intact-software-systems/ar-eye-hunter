@@ -121,6 +121,8 @@ export namespace WsQueueBoxClientService {
         readonly reconnectAttempts: number;
         readonly maxReconnectAttempts: number;
         readonly reconnectExhausted: boolean;
+        /** The server closed this socket because a later connect of the session took its place; no reconnect follows. */
+        readonly replaced: boolean;
     }
 
     export interface ReconnectStatus {
@@ -129,6 +131,7 @@ export namespace WsQueueBoxClientService {
         generation: number;
         attempts: number;
         exhausted: boolean;
+        replaced: boolean;
     }
 
     export interface Input {

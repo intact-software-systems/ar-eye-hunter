@@ -37,7 +37,7 @@ it.each(['schedule', 'pass', 'task'] as const)('starts no timer or work when clo
         engine.wake();
     }
     else {
-        await engine.executeOnce();
+        await engine.runOnce();
     }
     await stopping;
     expect(attempted).toBe(false);

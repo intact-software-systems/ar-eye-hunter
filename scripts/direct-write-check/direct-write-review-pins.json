@@ -342,16 +342,16 @@
     "queueWriteCallers packages/shared/alm/receipt-record/al-receipt-record-worker.ts#releaseALReceiptRecordWork": {
       "class": "downstream-work"
     },
-    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.claimExpedited": {
+    "queueWriteCallers packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited": {
       "class": "downstream-work"
     },
-    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.finalizeExhaustedWork": {
+    "queueWriteCallers packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.finalizeExhaustedWork": {
       "class": "downstream-work"
     },
-    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.flushReleases": {
+    "queueWriteCallers packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.flushReleases": {
       "class": "downstream-work"
     },
-    "queueWriteCallers packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.releaseRetainedClaim": {
+    "queueWriteCallers packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.releaseRetainedClaim": {
       "class": "downstream-work"
     },
     "queueWriteCallers packages/shared/alm/work/al-work-queue-port.ts#createALWorkQueuePort.retainIfAbsent": {

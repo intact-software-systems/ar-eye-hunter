@@ -20,7 +20,7 @@ it('reads a re-stated row once and claims it once before the batch\'s next claim
     open();
 
     await expect.poll(() => harness.log).toContain('run:parked');
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.log).toEqual(['run:in-flight', 'read:parked', 'run:parked']);
 });
 
@@ -32,7 +32,7 @@ it('reads at most a page of expedited rows before the batch\'s next claim, and r
     open();
 
     await expect.poll(() => harness.log).toHaveLength(7);
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.log).toEqual(['run:in-flight', 'read:a', 'read:b', 'run:a', 'read:c', 'run:b', 'run:c']);
 });
 
@@ -44,7 +44,7 @@ it('reruns an expedited row in its own place, ahead of a row parked after it, an
     const openInFlight = harness.hold('a-in-flight');
     await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'a-in-flight'));
     await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'z-selected'));
-    harness.handler.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
     await expect.poll(() => harness.log).toContain('run:a-in-flight');
 
     await retainExpedited(harness, ['first']);
@@ -54,7 +54,7 @@ it('reruns an expedited row in its own place, ahead of a row parked after it, an
     openFirst();
 
     await expect.poll(() => harness.log).toContain('run:z-selected');
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.log).toEqual([
         'run:a-in-flight',
         'read:first',
@@ -87,7 +87,7 @@ it('reads nothing for a row named while no batch runs: the batch its commit star
     await retainExpedited(harness, ['idle']);
 
     await expect.poll(() => harness.log).toContain('run:idle');
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.log).toEqual(['run:idle']);
 });
 
@@ -95,11 +95,11 @@ it('runs a row the batch already holds once, though it was named while that clai
     const harness = createExpediteHarness(16);
     const open = await startBatchHeldOn(harness, 'taken');
 
-    harness.handler.expedite([newWorkEntry('AL_TEST', 'taken').key], MAX_RUNS);
+    harness.workLoop.expedite([newWorkEntry('AL_TEST', 'taken').key], MAX_RUNS);
     open();
 
     await expect.poll(() => harness.log).toContain('read:taken');
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.log).toEqual(['run:taken', 'read:taken']);
 });
 
@@ -113,7 +113,7 @@ it('gives an expedited row that keeps answering retry its runs, then leaves its 
 
     await expect.poll(async () => (await harness.queue.getItem(newWorkEntry('AL_TEST', 'parked').key))?.status)
         .toBe(EntityStatus.RETRY);
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.log).toEqual(['run:in-flight', 'read:parked', 'run:parked', 'run:parked', 'run:parked']);
 });
 
@@ -127,15 +127,15 @@ it('states each run of an expedited row to that run: the first run, then each re
 
     await expect.poll(async () => (await harness.queue.getItem(newWorkEntry('AL_TEST', 'parked').key))?.status)
         .toBe(EntityStatus.RETRY);
-    await harness.handler.dispose();
+    await harness.workLoop.dispose();
     expect(harness.claimRuns).toEqual(['in-flight:claimed:1', 'parked:expedited:1', 'parked:expedited:2', 'parked:expedited:3']);
 });
 
-it('runs an expedited row no more once the handler is disposed', async () => {
+it('runs an expedited row no more once the work loop is disposed', async () => {
     const harness = createExpediteHarness(16);
     const disposals: Promise<void>[] = [];
     harness.answers.set('parked', () => {
-        disposals.push(harness.handler.dispose());
+        disposals.push(harness.workLoop.dispose());
         return { status: 'retry' };
     });
     const open = await startBatchHeldOn(harness, 'in-flight');
@@ -152,7 +152,7 @@ it('refuses an expedited row given no run', async () => {
     const harness = createExpediteHarness(16);
     const open = await startBatchHeldOn(harness, 'in-flight');
 
-    expect(() => harness.handler.expedite([newWorkEntry('AL_TEST', 'parked').key], 0))
+    expect(() => harness.workLoop.expedite([newWorkEntry('AL_TEST', 'parked').key], 0))
         .toThrow('An expedited row is given at least one run');
     open();
 });

@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALParsedControlMessage } from '../../../al-contracts/al-control.ts';
 import { toALMessageTrace } from '../../../al-contracts/trace/to-al-message-trace.ts';
-import type { ALWorkClaimRun } from '../../work/al-work-handler.ts';
+import type { ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundRuntimeDiagnosticsSink

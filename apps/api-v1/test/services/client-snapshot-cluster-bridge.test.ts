@@ -127,7 +127,7 @@ for (
                     });
                 }
                 await stores.workQueue.enqueue(entry);
-                await publisherEngine.executeOnce();
+                await publisherEngine.runOnce();
                 for (let attempt = 0; attempt < 100 && (await stores.workQueue.getItem(entry.key))?.status !== EntityStatus.COMPLETED; attempt++) {
                     await new Promise((resolve) => setTimeout(resolve, 10));
                 }

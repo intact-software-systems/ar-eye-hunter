@@ -119,12 +119,12 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
     });
     await restarted.ready();
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return sent;
     }).toEqual(['captured']);
     const duplicate = await restarted.enqueueIfAbsent(original);
     expect(duplicate.verdict).toEqual({ kind: 'duplicate' });
-    await engine.executeOnce();
+    await engine.runOnce();
     expect(sent).toEqual(['captured']);
     expect((await restartedStore.readSentMessage(original.id.msgId))?.msg.constraints?.expiresAtMs).toBe(1_800_000_001_000);
 });

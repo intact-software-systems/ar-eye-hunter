@@ -77,7 +77,7 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
 
         clock.nowMs += ACK_TIMEOUT_MS + 1;
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return countCopies(server.sockets.r2, MSG);
         }).toBe(2);
         await pollRetrySettled(server);
@@ -97,7 +97,8 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
             capturedRecipientEligibilityFilters: {
                 durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
                 local: keepAll,
-                socket: keepAll
+                socket: keepAll,
+                roomAudience: keepAll
             }
         });
         await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
@@ -106,7 +107,7 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
         left.add('r2');
         clock.nowMs += ACK_TIMEOUT_MS + 1;
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
         }).toBe('complete');
         await pollRetrySettled(server);
@@ -154,14 +155,14 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
         try {
             clock.nowMs = admittedAtMs + ACK_TIMEOUT_MS;
             await expect.poll(async () => {
-                await server.engine.executeOnce();
+                await server.engine.runOnce();
                 return arrived;
             }).toBe(true);
             expect((await server.record.read(REF)).right?.head.phase).toBe('timed-out');
 
             clock.nowMs = admittedAtMs + ACK_TIMEOUT_MS / 4 + ACK_TIMEOUT_MS;
             await expect.poll(async () => {
-                await server.engine.executeOnce();
+                await server.engine.runOnce();
                 return (await server.store.readReceiptState(REF))?.attempts;
             }).toBe(attemptsBeforeTheTimer + 1);
             await pollRetrySettled(server);
@@ -205,11 +206,11 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
 
         clock.nowMs += ACK_TIMEOUT_MS + 1;
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return (await server.record.read(REF)).right?.head.phase;
         }).toBe('complete');
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
         }).toBe('complete');
         await pollRowEnded(toRowEndedPoll(server));
@@ -238,7 +239,7 @@ describe('an admitted of a client\'s outbox-fanned send', () => {
         const copy = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: sentAtMs, lifetimeMs: LIFETIME_MS });
         expect((await server.service.acceptIncomingMessage(copy, ORIGIN)).right?.kind).toBe('duplicate');
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return readOriginReceipts([server.sockets.o], MSG).map(({ receipt }) => receipt.confirmedRecipientPeerIds);
         }).toEqual([[], ['r1']]);
 
@@ -304,7 +305,7 @@ async function admitRoomMessage(
     expect((await server.service.acceptIncomingMessage(sent, ORIGIN)).right?.kind).toBe('admitted');
     clock.nowMs += timing.dequeueDelayMs;
     await expect.poll(async () => {
-        await server.engine.executeOnce();
+        await server.engine.runOnce();
         return [countCopies(server.sockets.r1, MSG), countCopies(server.sockets.r2, MSG)];
     }).toEqual([1, 1]);
 }
@@ -315,7 +316,7 @@ function toRowEndedPoll(server: RetransmissionServer): RowEndedPoll {
         store: server.store,
         msgId: MSG,
         advance: async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
         },
         timeoutMs: MEMORY_POLL_TIMEOUT_MS
     };
@@ -324,7 +325,7 @@ function toRowEndedPoll(server: RetransmissionServer): RowEndedPoll {
 /** Every repair hint the retry wrote has run, and every send a retransmission prepared has been made. */
 async function pollRetrySettled(server: RetransmissionServer): Promise<void> {
     await expect.poll(async () => {
-        await server.engine.executeOnce();
+        await server.engine.runOnce();
         const rows = await Promise.all((await server.outbox.getAllKeys()).map((key) => server.outbox.getItem(key)));
         const work = await Promise.all(
             rows.flatMap((row) => row?.key.topicId === 'AL_OUTBOUND' ? [row] : []).map(async (row) => ({

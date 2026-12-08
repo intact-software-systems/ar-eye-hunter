@@ -127,11 +127,11 @@ to this file as an entry's is, including whether any entry or exception moved to
 `DIRECT_WRITE_EXCEPTION_STATES` changed together. A write that widens beyond what an exception records needs the
 maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exception never covers a new write.
 
-| Exception                                         | State      | Open conditions | Approval and rulings, answered 2026-11-28 unless dated                                                                                                                  |
-| ------------------------------------------------- | ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alm-receipt-record/confirmation-row`             | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
-| `alm-inbound-admission/parked-message`            | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"; on 2026-11-29, "Keep it under the approved store (Recommended)"          |
-| `alm-outbound-admission/pending-ack-refused-list` | `approved` | none            | on 2026-12-03, question A of R10, "Widen the row (Recommended)"; scope "Yes, covered (Recommended)"                                                                     |
+| Exception                                         | State      | Open conditions | Approval and rulings, answered 2026-11-28 unless dated                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alm-receipt-record/confirmation-row`             | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)"; on 2026-11-29, question 5 of the T1 design, "Approve, written exception (Recommended)"; on 2026-12-08, B6 receipt end, "Approve, R2/R3 still govern (Recommended)" |
+| `alm-inbound-admission/parked-message`            | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"; on 2026-11-29, "Keep it under the approved store (Recommended)"                                                                                                                                                                              |
+| `alm-outbound-admission/pending-ack-refused-list` | `approved` | none            | on 2026-12-03, question A of R10, "Widen the row (Recommended)"; scope "Yes, covered (Recommended)"                                                                                                                                                                                                                                         |
 
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
 AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
@@ -775,13 +775,14 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           "incomingPaths": [
             "A session's ACK frame: onControlMessage (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count, or ALReceiptRecord.countAhead for an ACK of a server publication that finds no head and that the server's pending row proves.",
             "A recipient's outside-audience NACK of a server publication: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .writeOutsideAudienceNack -> ALReceiptRecord.count, or countAhead when no head exists.",
-            "The server's own not-sent record, on an incoming NACK or repair control addressed to the server: acceptServerControl -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> .readRepairAuthority -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience -> WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count or countAhead. Of the six call sites of writeOutsideAudience, in five methods, this is the one on an incoming path; the others are excluded below. writeOutsideAudience is a tracked write owner, so a new method that calls it fails the check."
+            "The server's own not-sent record, on an incoming NACK or repair control addressed to the server: acceptServerControl -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> .readRepairAuthority -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience -> WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count or countAhead. Of the six call sites of writeOutsideAudience, in five methods, this is the one on an incoming path; the others are excluded below, but for the dequeue's record of a frozen non-subscriber, the next path. writeOutsideAudience is a tracked write owner, so a new method that calls it fails the check.",
+            "The server's not-sent record of a frozen non-subscriber at a dequeue (B6). It is a downstream path, listed among these incoming paths because this list is the exception's covered-path list and the maintainer approved this path explicitly on 2026-11-29 (ruling \"Frozen non-subscriber (B6)\"): packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime (its readDequeueAuthority callback, at an outbox row's dequeue) -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-dequeue-authority.ts#WsQueueBoxServerDequeueAuthority.readDequeueAuthority, which reads .readUnroutedFrozenRecipients (beside the durable re-check, in .readAudienceAtDequeue) into its dropped sessions; then the same callback -> packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience -> WsQueueBoxServerReceiptAggregation.acceptControlMessage -> .acceptAck -> .writeConfirmation -> ALReceiptRecord.count or countAhead. It records outside only the frozen recipients of a frozen-audience row (a granted topic) that its route left out of the admitted audience and that the room's audience holds connected (a live session of an active member with a live connection generation, before the topic's subscriptions narrow it); a left-out frozen recipient the room does not hold connected stays expected. The same row as the paths above, written the same way, at the same call site of writeOutsideAudience. A count that completes the receipt, here or at a later subscriber's ACK frame (acceptControlMessage -> .acceptAck -> .endReceipt), reaches ALReceiptRecord.end, which writes the ended head and the AL_RECEIPT_ENDED row; before B6 such a receipt ended timed-out from the deadline worker. That end is not covered by this exception: it stays under the store's R2 and R3 rulings (see excludedPaths), and the maintainer approved B6 receipts ending on the ACK path on 2026-12-08 (ruling \"B6 receipt end on the ACK path\")."
           ],
           "excludedPaths": [
             "The receipt record's open (head and AL_RECEIPT_DEADLINE row) and end (ended head and AL_RECEIPT_ENDED row), and their work rows: ruled R2 (decide with the inbound store) and R3 (measure first), not covered.",
             "The receipt worker's claims and releases of AL_RECEIPT_DEADLINE and AL_RECEIPT_ENDED rows (packages/shared/alm/receipt-record/al-receipt-record-worker.ts): downstream work started by a queue row.",
             "The repair window's count of unrecorded outside recipients: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeUnrecordedOutside, reached only for a repair whose trigger is ack-timeout (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeRepairView), which work started by a queue row requests: downstream. It calls ALReceiptRecord.count, so it is among the computed callers, and it is not covered.",
-            "The server's not-sent record at a dequeue or a retry: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime (readDequeueAuthority, at an outbox row's dequeue), packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendPreparedRecipient (a claimed send attempt), and WsQueueBoxServerService.planRepairMessage when repair work, not an incoming control, asks for it: downstream.",
+            "The server's not-sent record at a dequeue or a retry: packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime (readDequeueAuthority, at an outbox row's dequeue), packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendPreparedRecipient (a claimed send attempt), and WsQueueBoxServerService.planRepairMessage when repair work, not an incoming control, asks for it: downstream. At the dequeue, the record of a frozen non-subscriber is covered (the path above, ruling \"Frozen non-subscriber (B6)\"); every other dequeue drop, a re-check's, is not.",
             "A count entered by a cluster notice (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience, called by packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts) or by a socket opening (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow): question 10 of the AppInbox review was answered on 2026-11-29, \"Both are incoming\", so these are incoming writes of this store. They are not covered by this exception: the maintainer ruled \"Incoming, store stays under review (Recommended)\", so they stay with the store, under review, until its own ruling."
           ],
           "criteria": [
@@ -982,6 +983,48 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
               "recommended": "State it as a limit, always count it (Recommended)",
               "answer": "State it as a limit, always count it (Recommended)",
               "answeredOn": "2026-11-28"
+            },
+            {
+              "topic": "Frozen non-subscriber (B6)",
+              "question": "T1 design, question 5 of 7 (#1006). B6: a frozen recipient that holds no subscription, handed over to WS, stays expected and unconfirmed, so the receipt reads timed-out. Over RTC such a recipient answers not-subscribed and is recorded outside. The fix writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for incoming database mutations\". It widens the receipt-record confirmation rows (store alm-receipt-record, under review) that WsQueueBoxServerTrackOrder.writeOutsideAudience writes at a dequeue, to the frozen sessions that the delivery narrowing excludes. The registry lists that dequeue path among the excluded paths of the approved exception alm-receipt-record/confirmation-row, so no approval covers it today. AppInbox instead: one AppInbox transaction per narrowed frozen recipient, not measured. How should B6 close?",
+              "options": [
+                {
+                  "label": "Approve, written exception (Recommended)",
+                  "description": "Approve the widening on the dequeue path, as a written exception."
+                },
+                {
+                  "label": "Through AppInbox",
+                  "description": "Through AppInbox."
+                },
+                {
+                  "label": "No write, a stated limit",
+                  "description": "Do not write, and state B6 as a limit."
+                }
+              ],
+              "recommended": "Approve, written exception (Recommended)",
+              "answer": "Approve, written exception (Recommended)",
+              "answeredOn": "2026-11-29"
+            },
+            {
+              "topic": "B6 receipt end on the ACK path",
+              "question": "This writes outside AppInbox (T1 slice 3, B6). The rule it departs from: AppInbox is mandatory for every incoming database mutation. With B6, a handed-over frozen send whose non-subscriber is now counted outside can complete its receipt, so the receipt end (the ended head and the AL_RECEIPT_ENDED row, written by ALReceiptRecord.end) now runs on the incoming ACK path (acceptControlMessage → acceptAck → writeConfirmation → endReceipt). Before, such receipts ended timed-out from the deadline worker. The end write already exists on this path for ordinary ACKs, and is under your R2 (decide with the inbound store) and R3 (measure first) rulings. AppInbox instead: not measured. Do you approve B6 receipts ending on the ACK path?",
+              "options": [
+                {
+                  "label": "Approve, R2/R3 still govern (Recommended)",
+                  "description": "B6 receipts end on the ACK path through the existing end write; the registry and PR record this, and the end stays under R2 and R3 (not covered by the confirmation-row exception)."
+                },
+                {
+                  "label": "Keep B6 ends on the deadline worker",
+                  "description": "The outside count never completes the receipt on the ACK path; B6 receipts still end at the deadline, so the handed-over send would not read acknowledged at once. B6's acceptance would need to change."
+                },
+                {
+                  "label": "Route the end through AppInbox first",
+                  "description": "Hold slice 3 until the receipt end moves into AppInbox (cost not measured; R3 asks to measure first)."
+                }
+              ],
+              "recommended": "Approve, R2/R3 still govern (Recommended)",
+              "answer": "Approve, R2/R3 still govern (Recommended)",
+              "answeredOn": "2026-12-08"
             }
           ]
         }
@@ -2050,7 +2093,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The receipt record's worker releases its claimed deadline and ended work rows through the ALM work-queue port's releaseAll, and counts an ended row the queue gives up on; a queue row or the engine's timer starts it."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.claimExpedited",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited",
       "class": "downstream-work",
       "count": 1,
       "methods": [
@@ -2059,7 +2102,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The ALM work engine claims rows a commit expedited, inside a batch the engine runs, through the ALM work-queue port's claimObserved."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.finalizeExhaustedWork",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.finalizeExhaustedWork",
       "class": "downstream-work",
       "count": 1,
       "methods": [
@@ -2068,7 +2111,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The ALM work engine finalizes rows that spent their attempts, inside a batch the engine runs, through the ALM work-queue port's finalizeExhausted."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.flushReleases",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.flushReleases",
       "class": "downstream-work",
       "count": 1,
       "methods": [
@@ -2077,7 +2120,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The ALM work engine releases a batch's claims through the ALM work-queue port's releaseAll, inside a batch the engine runs."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.releaseRetainedClaim",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.releaseRetainedClaim",
       "class": "downstream-work",
       "count": 1,
       "methods": [

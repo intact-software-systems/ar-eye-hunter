@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WebSocketServer } from 'ws';
 
 import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 
@@ -99,7 +99,7 @@ describe('API-v1 RTC RTT recipe execution', () => {
                     WS: { request: { action: 'open', connection, url: `ws://127.0.0.1:${address.port}/${connection}` }, response: {} },
                     [`open-${connection}`]: { type: 'ws.open' }
                 }));
-                const result = await executeBlackBox([...setup, ...opens, ...structuredClone(reportSteps)], 0, { failFast: true });
+                const result = await runBlackBox([...setup, ...opens, ...structuredClone(reportSteps)], 0, { failFast: true });
                 expect(result, JSON.stringify(result.results)).toMatchObject({ summary: { failure: 0 } });
                 await vi.waitFor(() => expect(reports).toHaveLength(1));
                 expect(reports[0].connection).toBe(`/${testCase.connections[sessionIds[0] === 'a-session' ? 0 : 1]}`);

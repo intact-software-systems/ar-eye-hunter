@@ -1,7 +1,7 @@
 import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
-import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
+import { walkMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import { decodeMutationAstNode, type MutationAstNode } from '../mutation-ast.ts';
 
 describe('Mutation route owner execution state contracts', () => {
@@ -10,7 +10,7 @@ describe('Mutation route owner execution state contracts', () => {
       first || second || third || fourth || fifth || last;
     }`);
         let lastVisits = 0;
-        const paths = executeMutationPaths(root, [undefined], {
+        const paths = walkMutationPaths(root, [undefined], {
             lexical: () => undefined,
             nestedFunctions: 'skip',
             statesEqual: () => true,
@@ -34,7 +34,7 @@ describe('Mutation route owner execution state contracts', () => {
       marker();
     }`);
         let markerVisits = 0;
-        const paths = executeMutationPaths(root, [undefined], {
+        const paths = walkMutationPaths(root, [undefined], {
             lexical: () => undefined,
             nestedFunctions: 'skip',
             statesEqual: () => true,
@@ -58,7 +58,7 @@ describe('Mutation route owner execution state contracts', () => {
         right;
       }
     }`);
-        const paths = executeMutationPaths(root, [''], {
+        const paths = walkMutationPaths(root, [''], {
             lexical: () => undefined,
             nestedFunctions: 'skip',
             visit: (node, state) =>

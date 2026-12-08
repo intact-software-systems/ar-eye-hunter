@@ -13,7 +13,7 @@ import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connect
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
-import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { AL_ORDERED_TRACK_RATE_LIMITS, ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -32,11 +32,12 @@ export type MiddlewareTestOverrides =
         readonly [
             K in Exclude<
                 keyof RallarBrowserMiddleware,
-                'volatileBudget' | 'orderingCounters' | 'congestionEpisodes' | 'outboundDiagnostics' | 'groupStateDiagnostics'
+                'orderedTrackRate' | 'volatileBudget' | 'orderingCounters' | 'congestionEpisodes' | 'outboundDiagnostics' | 'groupStateDiagnostics'
             >
         ]?: Partial<RallarBrowserMiddleware[K]>;
     }
     & {
+        readonly orderedTrackRate?: RallarBrowserMiddleware['orderedTrackRate'];
         readonly volatileBudget?: RallarBrowserMiddleware['volatileBudget'];
         readonly orderingCounters?: RallarBrowserMiddleware['orderingCounters'];
         readonly congestionEpisodes?: RallarBrowserMiddleware['congestionEpisodes'];
@@ -97,7 +98,7 @@ export function createDefaultApiMiddlewareTestDouble(
                     settlements: { ws: () => {}, rtc: () => {} }
                 }),
             publicationStageLimits: { ...AL_PUBLICATION_STAGE_LIMITS, ...middlewareOverrides.publicationStageLimits },
-            orderedTrackRateLimits: { ...AL_ORDERED_TRACK_RATE_LIMITS, ...middlewareOverrides.orderedTrackRateLimits },
+            orderedTrackRate: middlewareOverrides.orderedTrackRate ?? new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS),
             wsTopicPolicy: { ...NO_DECLARATIONS, ...middlewareOverrides.wsTopicPolicy },
             outboundDiagnostics: middlewareOverrides.outboundDiagnostics ?? createPassThroughALOutboundRuntimeDiagnosticsSink(),
             groupStateDiagnostics: middlewareOverrides.groupStateDiagnostics ?? createPassThroughGroupStateSnapshotChangeSink()
@@ -138,7 +139,7 @@ function createStorageAvailabilityDouble(
         });
 }
 
-// A real engine a test built (to drive with `executeOnce` on its own clock) passes through as it is, for the
+// A real engine a test built (to drive with `runOnce` on its own clock) passes through as it is, for the
 // reason the storage availability does.
 function createQboxEngineDouble(
     override: Partial<RallarBrowserMiddleware['qboxEngine']> = {}
@@ -176,7 +177,8 @@ function createWebSocketQueueBoxDouble(
             reconnectEnabled: false,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         })),
         close: vi.fn<RallarBrowserMiddleware['webSocketQueueBox']['close']>(() => Promise.resolve()),
         onAnyInboxMessageDo: vi.fn(() => queueBox),

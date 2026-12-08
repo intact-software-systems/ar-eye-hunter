@@ -66,12 +66,31 @@ export class ALOrderedTrackRate {
     readonly limits: ALOrderedTrackRateLimits;
     private readonly tracks = new LatestRepository<string, ALOrderedTrackRateTrack>({ evictsPerWindow: 0 });
 
+    /** First admissions still running, including their admission-time fallback after a bucket has refilled. */
+    readonly #offeredTracksByMsgId = new Map<string, string>();
+
     constructor(limits: ALOrderedTrackRateLimits) {
         assertALOrderedTrackRateLimits(limits);
         this.limits = limits;
     }
 
+    /** Reserve a token until the sender's carrier admission and any immediate fallback finish. */
+    beginOffer(input: ALOrderedTrackRate.Charge): ALOrderedTrackRate.Refusal | undefined {
+        const refusal = this.charge(input).left;
+        if (refusal === undefined) {
+            this.#offeredTracksByMsgId.set(input.msgId, input.trackKey);
+        }
+        return refusal;
+    }
+
+    endOffer(msgId: string): void {
+        this.#offeredTracksByMsgId.delete(msgId);
+    }
+
     charge(input: ALOrderedTrackRate.Charge): Either<ALOrderedTrackRate.Refusal, ALOrderedTrackRate.Charged> {
+        if (this.#offeredTracksByMsgId.get(input.msgId) === input.trackKey) {
+            return Either.ofRight('already-charged');
+        }
         this.tracks.deleteExpiredAt(input.nowMs);
         const track = this.tracks.readAt(input.trackKey, input.nowMs) ?? this.createTrack(input.nowMs);
         if (track.chargedMsgIds.includes(input.msgId)) {
