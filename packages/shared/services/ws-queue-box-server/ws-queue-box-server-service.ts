@@ -543,6 +543,9 @@ export class WsQueueBoxServerService {
                 await this.trackOrder.readTrackOrderAuthority(message, batch),
             readDequeueAuthority: async (message, entry) => {
                 const read = await this.dequeueAuthority.readDequeueAuthority(message, entry);
+                if (read === 'expired') {
+                    return read;
+                }
                 await this.trackOrder.writeOutsideAudience(message, read.dropped, 'durable');
                 return read.authority;
             },

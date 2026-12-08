@@ -335,13 +335,18 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             evidence?.recordStage('dequeue-supersedence');
             return authority;
         });
-        await settleAllInOrder<ALOutboundDequeueAuthority | boolean | undefined>(
+        await settleAllInOrder<ALOutboundDequeueAuthority | 'expired' | boolean | undefined>(
             [dequeueAuthority, superseded],
             (failure) => failure instanceof ALAdmissionCorruptionError
         );
         if (await superseded) {
             this.recordTiming(member, 'admission-read-end', 'superseded');
             return { kind: 'superseded' };
+        }
+        const authority = await dequeueAuthority;
+        if (authority === 'expired') {
+            this.recordTiming(member, 'admission-read-end', 'expired');
+            return { kind: 'expired' };
         }
         const runtime = this.dependencies.runtime;
         this.recordTiming(member, 'admission-read-end', 'dispatch');
@@ -350,7 +355,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             kind: 'dispatch',
             dispatch: {
                 msg,
-                dequeueAuthority: await dequeueAuthority,
+                dequeueAuthority: authority,
                 batchPredecessorSeqs,
                 planner: runtime.planDequeuedMessage,
                 intent: 'dequeue',
@@ -372,7 +377,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     private async readDequeuedAuthority(
         member: ALOutboundDequeuedAdmission.Member<TPrepared>,
         msg: ALMessage
-    ): Promise<ALOutboundDequeueAuthority | undefined> {
+    ): Promise<ALOutboundDequeueAuthority | 'expired' | undefined> {
         const { readDequeueAuthority } = this.dependencies.runtime;
         if (readDequeueAuthority === undefined) {
             return undefined;
@@ -441,6 +446,13 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     private async finishDequeuedAdmission(input: ALOutboundDequeuedFinishInput<TPrepared>): Promise<ALWorkOutcome> {
         const { member, read, commits, index } = input;
         const admission = await read;
+        if (admission?.kind === 'expired') {
+            member.evidence?.recordAdmission('expired');
+            recordALOutboundClaimAdmissionVerdict(member.observation, {
+                kind: 'expired',
+                detail: EXPIRED_ADMISSION_DETAIL
+            });
+        }
         if (admission?.kind !== 'dispatch') {
             return { status: 'completed' };
         }
@@ -527,10 +539,13 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     }
 }
 
-/** What a dequeued row's read decided: superseded already, or the dispatch it commits. */
+/** What a dequeued row's read decided: superseded or expired already, or the dispatch it commits. */
 type ALOutboundDequeuedRead<TPrepared> =
     | Readonly<{ kind: 'superseded'; }>
+    | Readonly<{ kind: 'expired'; }>
     | Readonly<{ kind: 'dispatch'; dispatch: ALOutboundDispatchAdmission.Input<TPrepared>; }>;
+
+const EXPIRED_ADMISSION_DETAIL = 'The sent admission expired with its message before the dequeue read it';
 
 interface ALOutboundDequeuedReadInput<TPrepared> {
     readonly member: ALOutboundDequeuedAdmission.Member<TPrepared>;

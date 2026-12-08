@@ -122,17 +122,21 @@ export class WsQueueBoxServerDequeueAuthority {
         this.dependencies = dependencies;
     }
 
+    /** `expired`: the row's sent admission expired with its message before this attempt read it. */
     async readDequeueAuthority(
         message: ALMessage,
         entry: ResourceEntry
-    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead> {
+    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead | 'expired'> {
         const { admissionStore, readProducerProvenance } = this.dependencies;
         if (entry.typeId !== EnqueuedType.WS_OUTBOX) {
             throw toDequeueCorruption(entry, 'Unexpected WS outbox row type');
         }
         const facts = await admissionStore.readDequeueAdmissionFacts(message, entry);
-        if (facts.sentAdmission) {
+        if (facts.sentAdmission === 'retained') {
             return await this.readAdmittedAuthority(message, entry);
+        }
+        if (facts.sentAdmission === 'expired') {
+            return 'expired';
         }
         if (entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || facts.canonicalIdentity) {
             throw toDequeueCorruption(entry, 'Canonical identity has no sent admission');
@@ -151,17 +155,14 @@ export class WsQueueBoxServerDequeueAuthority {
         };
     }
 
-    /** An admission that expired with its message between this row's reads admits nobody to the attempt. */
+    /** `expired`: the admission expired with its message between this row's reads. */
     private async readAdmittedAuthority(
         message: ALMessage,
         entry: ResourceEntry
-    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead> {
+    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead | 'expired'> {
         const policy = await this.readCapturedPolicy(message, entry, undefined);
         if (policy === undefined) {
-            return {
-                authority: { admittedAudience: [], audienceJudged: false, recipientScope: undefined },
-                dropped: []
-            };
+            return 'expired';
         }
         const audience = await this.readCurrentAudience(message, policy, 'durable');
         return {

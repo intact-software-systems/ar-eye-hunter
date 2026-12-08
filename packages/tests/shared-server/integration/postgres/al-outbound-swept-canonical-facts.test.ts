@@ -165,13 +165,15 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
             .toEqual(['AL_OUTBOUND_MESSAGE', 'AL_OUTBOUND_IDENTITY']);
     });
 
-    it('answers the captured policy of a message whose sent admission the sweep deleted at its deadline as expired while the database\'s clock is ahead of the instance\'s', async () => {
+    it('answers the dequeue facts and captured policy of a message whose sent admission the sweep deleted at its deadline as expired while the database\'s clock is ahead of the instance\'s', async () => {
         freezeInstanceClockBehindDatabase();
         const swept = await admit('sent-swept', SHORT_LIVED_MS, ADMISSION_ENDS_AT_DEADLINE);
         await sweep(swept);
         await new PSqlRuntimeStateRepository(sql!).deleteExpired(swept.store.namespace);
         expect(await readSentAdmissionCount(sql!, swept)).toBe(0);
 
+        await expect(swept.store.readDequeueAdmissionFacts(swept.message, swept.canonical)).resolves
+            .toEqual({ sentAdmission: 'expired', canonicalIdentity: false });
         await expect(swept.store.readCapturedPolicy(swept.message, swept.canonical)).resolves.toBeUndefined();
     });
 
@@ -184,6 +186,8 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
               and store_key = ${toALOutboundSentMessageKey(lost.store.namespace, lost.message.id.msgId)}
         `;
 
+        await expect(lost.store.readDequeueAdmissionFacts(lost.message, lost.canonical)).resolves
+            .toEqual({ sentAdmission: 'absent', canonicalIdentity: true });
         await expect(lost.store.readCapturedPolicy(lost.message, lost.canonical)).rejects
             .toBeInstanceOf(ALAdmissionCorruptionError);
     });

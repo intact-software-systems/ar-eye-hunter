@@ -89,6 +89,24 @@ describe('outbound reads of a reference whose facts the store expired on its own
         await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.canonical)).resolves.toBeUndefined();
     });
 
+    it('answers the dequeue facts of a message whose sent admission expired with it at its deadline as expired', async () => {
+        const fixture = await admit(ADMISSION_ENDS_AT_DEADLINE);
+        vi.setSystemTime(INSTANCE_NOW_MS + MESSAGE_TTL_MS);
+
+        await expect(fixture.store.readDequeueAdmissionFacts(fixture.message, fixture.canonical)).resolves
+            .toMatchObject({ sentAdmission: 'expired' });
+    });
+
+    it('still reads a missing sent admission as absent while the message\'s deadline has not been reached', async () => {
+        const fixture = await admit(ADMISSION_ENDS_AT_DEADLINE);
+        vi.setSystemTime(INSTANCE_NOW_MS + MESSAGE_TTL_MS - 1);
+
+        await expect(fixture.store.readDequeueAdmissionFacts({
+            ...fixture.message,
+            id: { ...fixture.message.id, msgId: `${fixture.message.id.msgId}-never-admitted` }
+        }, fixture.canonical)).resolves.toMatchObject({ sentAdmission: 'absent' });
+    });
+
     it('still reads a missing sent admission as corrupt while the message\'s deadline has not been reached', async () => {
         const fixture = await admit(ADMISSION_ENDS_AT_DEADLINE);
         vi.setSystemTime(INSTANCE_NOW_MS + MESSAGE_TTL_MS - 1);

@@ -429,7 +429,10 @@ export class ALOutboundAdmissionReads<TPrepared> {
         return stored !== undefined;
     }
 
-    /** A dequeued row's sent admission and its row's canonical identity, read together. */
+    /**
+     * A dequeued row's sent admission and its row's canonical identity, read together. Only a row that names a
+     * canonical identity and has no admission reads whether it expired, so a producer row reads nothing more.
+     */
     async readDequeueAdmissionFacts(
         session: ALAdmissionReadSession,
         message: ALMessage,
@@ -440,7 +443,14 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readQueueItem(session, toALOutboundIdentityKey(entry.key))
         ]);
         this.assertSentMessageScope(message.id.msgId, stored);
-        return { sentAdmission: stored !== undefined, canonicalIdentity: identity !== undefined };
+        const canonicalIdentity = identity !== undefined;
+        if (stored !== undefined) {
+            return { sentAdmission: 'retained', canonicalIdentity };
+        }
+        const namesCanonicalIdentity = entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || canonicalIdentity;
+        const expired = namesCanonicalIdentity &&
+            await this.isSentAdmissionExpired(entry, resolveALMessageExpireAtMs(message));
+        return { sentAdmission: expired ? 'expired' : 'absent', canonicalIdentity };
     }
 
     async readCapturedPolicy(input: ReadALOutboundCapturedPolicyInput): Promise<ALOutboundCapturedPolicy | undefined> {

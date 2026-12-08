@@ -216,7 +216,8 @@ export type ALOutboundOutgoingDecision<TPrepared> =
  * canonical identity exists.
  */
 export interface ALOutboundDequeueAdmissionFacts {
-    readonly sentAdmission: boolean;
+    /** `expired`: a row that names a canonical identity lost its admission with its message at the deadline. */
+    readonly sentAdmission: 'retained' | 'expired' | 'absent';
     readonly canonicalIdentity: boolean;
 }
 

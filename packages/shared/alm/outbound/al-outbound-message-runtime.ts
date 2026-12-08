@@ -87,10 +87,11 @@ export interface ALOutboundDequeueAuthority {
 }
 
 /** Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. */
+/** `expired`: the row's sent admission expired with its message before the read, so nothing remains to send. */
 export type ALOutboundDequeueAuthorityReader = (
     message: ALMessage,
     entry: ResourceEntry
-) => Promise<ALOutboundDequeueAuthority | undefined>;
+) => Promise<ALOutboundDequeueAuthority | 'expired' | undefined>;
 
 /** The delay a carrier names on a `not-ready` submission, on both carriers: a full channel or socket may drain within it. */
 export const AL_SUBMISSION_NOT_READY_RETRY_MS = 50;
