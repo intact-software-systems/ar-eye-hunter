@@ -2008,8 +2008,10 @@ Notes on the rows that need them:
   replay, `admission-outcome` carries `fromPeerId`, and a retained control's replay records the
   verdict it reached. A first forward dropped with no forwarding plan, and a pending forward whose
   deadline passes before any replay, are still not reported (`plans/backlog.md`). The lapsed held
-  row is built in #1057: the lane that released it states it from memory at the deadline. The socket
-  decision's reason and the two leftovers stay queued.
+  row is built in #1057: the lane that released it states it from memory at the deadline. The rest
+  is built in #1116: the socket decision's `notAdmittedReason`, an ingress test of an unavailable
+  store, and a log line for each `LISTEN` the notification listener makes again, read once in the
+  database-session recipe; which path then carried the delivery stays unread (`plans/backlog.md`).
 - **C5.** A released row's `next_ts` is written from the API process's clock
   (`p-sql-queue-box.ts`) and the next claim compares it with PostgreSQL's `now()` (read on
   2026-12-02), so each retry comes early or late by the drift between the two clocks. The expiry
@@ -2552,7 +2554,7 @@ Product and receipt behaviour:
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
-| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Queued: item 28                                                     |
+| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
 | The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
 | A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
 | A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
@@ -2638,7 +2640,7 @@ Lane, harness and hosted:
 | About 160 refused room creates a full lane run (`backlog`)                      | read; count not redone         | Queued: item 1                        |
 | The restart proof has no reload witness in the lane (`backlog`)                 | read                           | Queued: item 1                        |
 | The lost-race outbox write is unmeasured (`backlog`)                            | read                           | Queued: item 7                        |
-| The database-session recipe's delivery path is unread (`backlog`)               | read                           | Queued: item 28                       |
+| The database-session recipe's delivery path is unread (`backlog`)               | read                           | Built in #1116; the path: `backlog`   |
 | Hosted workers share the api host with the API (`backlog`)                      | read                           | Queued: item 7                        |
 | No hosted 15-agent delivery pass on record (campaign targets)                   | not checked                    | Queued: item 7                        |
 | Whether the live API returns Metered ICE servers (campaign targets)             | read; not settled              | Queued: item 7                        |
@@ -2710,7 +2712,7 @@ triage, with its class now and where it ends:
 | G6  | Should | Queued: item 1                                                                                                                 |
 | G8  | Should | Built: item 31 (#1117)                                                                                                         |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
-| C4  | Should | Three fields built in #1048 and the held row in #1057; the rest queued: item 28                                                |
+| C4  | Should | Three fields built in #1048, the held row in #1057 and the rest in #1116; which path a delivery took after a cut: `backlog`    |
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
@@ -3556,24 +3558,33 @@ and added one row to the matrix.
     which changed the same multicast folder, is on `main`. Meets:
     `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts`, the relay's forward
     retry in `packages/shared/multicast/` and the bundle budgets. Browser stores only.
-28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4).** R14 ruled on
-    2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader counts and logs
-    each exhausted outbox row by type, the admin read reports it, and the runbook has the line; and
-    of C4, a relayed forward that later ends refused is reported, `admission-outcome` carries
-    `fromPeerId`, and a retained control's replay records its verdict. Built in #1057 by the ruling
-    of 2026-12-04, "Build it with no new stored row (Recommended)": a browser lane states `expired`
-    to the handle and the `held-send-expired` outbound diagnostic at the deadline of a send it
-    released held, from memory; no row, column or write is added. Two more rulings of 2026-12-04
-    shape it: "Should the WS server's lane also state a held send's deadline?", answered "Browser
-    lanes only (Recommended)"; and "should the ALM smoke cell `deadline-expiry` wait for the new
-    `held-send-expired` diagnostic over `rtc`?", answered "Add the wait (Recommended)". Still
-    queued: the socket-decision timing carries the `not-admitted` reason, with the missing
-    ingress test of an unavailable store (`storage-unavailable`); and each re-subscribe of the
-    notification listener is logged and one local run of the database-session recipe read. Unblocked
-    by: nothing; #1018 and #1019 for the socket ingress part. Meets:
-    `packages/shared/services/outbox-queue-reader.ts` and its composition,
-    `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the pub/sub bridge
-    and the runbook. Counting writes no row.
+28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4). Done: #1116.**
+    R14 ruled on 2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader
+    counts and logs each exhausted outbox row by type, the admin read reports it, and the runbook
+    has the line; and of C4, a relayed forward that later ends refused is reported,
+    `admission-outcome` carries `fromPeerId`, and a retained control's replay records its verdict.
+    Built in #1057 by the ruling of 2026-12-04, "Build it with no new stored row (Recommended)": a
+    browser lane states `expired` to the handle and the `held-send-expired` outbound diagnostic at
+    the deadline of a send it released held, from memory; no row, column or write is added. Two more
+    rulings of 2026-12-04 shape it: "Should the WS server's lane also state a held send's
+    deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
+    `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
+    the wait (Recommended)". Built in #1116, as built: a business message's
+    `business-socket-decision` record carries `notAdmittedReason`, the reason `admission-outcome`
+    states, required and `undefined` for every other outcome (an ACK never ends `not-admitted` at
+    socket ingress, so its record has none); an ingress test sends a receipted room message to a
+    store that throws `ALStorageUnavailableError` and reads `not-admitted`, `storage-unavailable`
+    recorded and no frame sent (it passed on main but for the field; no server store raises that
+    error, so the PostgreSQL store's failure stays `Callback onMessage failed:`); and the PostgreSQL
+    QueueBox bridge logs `PostgreSQL QueueBox notification listener subscribed again`, with the
+    channel and the count of subscriptions, for each `LISTEN` after the first, and the live WS
+    notice and AppInbox completion notice listeners log `PostgreSQL live WS notice listener
+    subscribed again` and `PostgreSQL AppInbox completion notice listener subscribed again` the same
+    way. One local cluster run's database-session recipe logged the first with `subscriptions: 2`
+    before the recipient's ACK of the second broadcast. Unblocked by: nothing; #1018 and #1019 for
+    the socket ingress part. Meets: `packages/shared/services/outbox-queue-reader.ts` and its
+    composition, `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the
+    pub/sub bridge and the runbook. Counting writes no row.
 29. **A latest-wins ordered track stalls on a sequence superseded before it was sent (R7).** Red
     first, then one of the backlog's two options. The receiver-side rule, a `superseded` repair
     answer read as an omission, also covers a server-originated latest-wins send that the server's

@@ -16,12 +16,14 @@ import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-r
 import type { ALAdmissionMemoryState } from '@shared/alm/al-admission-backend.ts';
 import { readALInboundMessageOwner } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import { EntityStatus, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
     type WsQueueBoxServerCapacityLimits
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from '../alm/inbound-runtime-test-fixture.ts';
@@ -545,6 +547,45 @@ describe('WS server bounded and authorized admission', () => {
         await expect(fixture.service.acceptIncomingMessage(message, 'session-1')).rejects.toThrow('park write failed');
 
         expect(fixture.parkLosses.getLostParks()).toBe(1);
+    });
+
+    it('answers a send its store cannot persist not-admitted, storage-unavailable, records why, and sends its client nothing', async () => {
+        const observations: WsQueueBoxServerReceiptObservation[] = [];
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            receiptObserver: (observation) => observations.push(observation)
+        });
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: false,
+            authorize: async () => ({ authorized: true, roomAudience: { recipientPeerIds: ['session-1', 'session-2'], snapshotVersion: 1 } })
+        });
+        vi.spyOn(fixture.admissionStore, 'commitBundle').mockRejectedValue(
+            new ALStorageUnavailableError({ cause: 'transaction-failed', detail: 'the inbound store is offline' })
+        );
+        const message: ALMessage = {
+            ...createRoomMessage(),
+            constraints: { expiresAtMs: Date.now() + 60_000 },
+            delivery: { reliability: 'at-least-once', ack: 'receiver' }
+        };
+
+        await fixture.socket.receive(JSON.stringify(message));
+
+        expect(observations).toEqual([expect.objectContaining({
+            kind: 'business-socket-decision',
+            msgId: 'message-1',
+            connectionId: 'session-1',
+            fromPeerId: 'session-1',
+            outcome: 'not-admitted',
+            notAdmittedReason: 'storage-unavailable',
+            rejectionCode: undefined
+        })]);
+        expect(fixture.socket.sent).toEqual([]);
+        expect(fixture.delivered).toEqual([]);
+        expect(fixture.admission.data.size).toBe(0);
+        expect(await fixture.admission.workQueue.getAllKeys()).toEqual([]);
+        expect((await fixture.service.acceptIncomingMessage(message, 'session-1')).right).toEqual({
+            kind: 'not-admitted',
+            reason: 'storage-unavailable'
+        });
     });
 
     it('does not parse an oversized native wire message or admit its decoded equivalent', async () => {
