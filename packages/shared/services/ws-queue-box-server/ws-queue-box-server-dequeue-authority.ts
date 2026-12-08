@@ -104,6 +104,12 @@ export namespace WsQueueBoxServerDequeueAuthority {
         readonly judged: boolean;
     }
 
+    /** The durable re-check of a sent admission's audience, and the frozen recipients its route left out (B6). */
+    export interface AudienceAtDequeue {
+        readonly audience: CurrentAudience;
+        readonly unrouted: readonly string[];
+    }
+
     /**
      * A dequeued row's authority, and the sessions its attempt sends nothing that its receipt records outside: the
      * admitted ones the re-check dropped, and the frozen ones the route left out that the room holds connected.
@@ -137,8 +143,7 @@ export class WsQueueBoxServerDequeueAuthority {
         const facts = await admissionStore.readDequeueAdmissionFacts(message, entry);
         if (facts.sentAdmission) {
             const policy = await this.readCapturedPolicy(message, entry, undefined);
-            const audience = await this.readCurrentAudience(message, policy, 'durable');
-            const unrouted = await this.readUnroutedFrozenRecipients(message, policy);
+            const { audience, unrouted } = await this.readAudienceAtDequeue(message, policy);
             return {
                 authority: {
                     admittedAudience: audience.eligible,
@@ -166,6 +171,22 @@ export class WsQueueBoxServerDequeueAuthority {
             authority: { ...authority, admittedAudience: audience.eligible, audienceJudged: audience.judged },
             dropped: audience.dropped
         };
+    }
+
+    /**
+     * A sent admission's audience at its dequeue: the durable re-check, and the frozen recipients its route left out.
+     * The two reads are independent and run together, so the dequeue settles within one read deadline, half the lease
+     * that claimed the row, as a dequeue with the re-check alone does.
+     */
+    async readAudienceAtDequeue(
+        message: ALMessage,
+        authority: WsQueueBoxServerDequeueAuthority.AudienceAuthority
+    ): Promise<WsQueueBoxServerDequeueAuthority.AudienceAtDequeue> {
+        const [audience, unrouted] = await Promise.all([
+            this.readCurrentAudience(message, authority, 'durable'),
+            this.readUnroutedFrozenRecipients(message, authority)
+        ]);
+        return { audience, unrouted };
     }
 
     /**

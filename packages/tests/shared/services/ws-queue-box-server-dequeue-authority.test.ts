@@ -97,6 +97,26 @@ describe('the frozen recipients a dequeue records outside the receipt though its
         await expect(createAuthority(true, undefined).readUnroutedFrozenRecipients(frozenFeedEvent(), FROZEN_ADMITTED)).resolves.toEqual([]);
     });
 
+    it('reads the re-check and the left-out recipients together, so the dequeue rejects within one read deadline', async () => {
+        const timers = createManualTimers(1_000);
+        const settlesAt4900: WsCapturedRecipientEligibilityFilter = (captured) =>
+            new Promise((resolve) => timers.schedule(() => resolve(captured.candidateSessionIds), 4_900));
+        const never: WsCapturedRecipientEligibilityFilter = () => new Promise(() => undefined);
+        const authority = createAuthority(true, { durable: settlesAt4900, local: keepsB, socket: keepsB, roomAudience: never }, timers);
+        const settlements: string[] = [];
+
+        const read = authority.readAudienceAtDequeue(frozenFeedEvent(), FROZEN_ADMITTED);
+        read.then(() => settlements.push('resolved'), () => settlements.push('rejected'));
+        await timers.advance(4_999);
+        expect(settlements).toEqual([]);
+        await timers.advance(1);
+        // The joined rejection settles a few promise turns after the deadline timer; a read after 9.9 s is still pending.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(settlements).toEqual(['rejected']);
+        await expect(read).rejects.toBeInstanceOf(WsCapturedAudienceReadDeadlineError);
+    });
+
     it('rejects at the read deadline, so the row retries', async () => {
         const timers = createManualTimers(1_000);
         const authority = createAuthority(true, { ...KEEPS_B_AND_D, roomAudience: () => new Promise(() => undefined) }, timers);
