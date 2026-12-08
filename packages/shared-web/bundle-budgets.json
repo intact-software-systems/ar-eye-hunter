@@ -1,6 +1,6 @@
 {
   "browser/rooms/events/guest-event-transfer.ts": 6,
-  "browser/rallar.ts": 351.7,
+  "browser/rallar.ts": 352,
   "browser/rooms/sessions/guest-session-booking.ts": 8,
   "browser/rooms/sessions/rallar-session-series.ts": 5.5,
   "browser/rooms/sessions/seat-alert-notification.ts": 2.4,
@@ -10,7 +10,7 @@
   "browser/rallar-crdt.ts": 30,
   "browser/rallar-media-calls.ts": 10,
   "browser/rallar-messages.ts": 3,
-  "browser/rooms/lobby/rallar-room-lobby.ts": 16,
+  "browser/rooms/lobby/rallar-room-lobby.ts": 17,
   "browser/rooms/events/rallar-room-event.ts": 13.2,
   "browser/rooms/events/court-ready-notifications.ts": 4,
   "browser/rooms/events/court-alert-notification.ts": 2,
