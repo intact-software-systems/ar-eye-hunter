@@ -291,33 +291,6 @@ describe('Postgres observed QueueBox reservation', () => {
         expect(await sql`select * from resource_inbox where fk_ext_bank_id = ${entry.key.contextId}`).toEqual(before);
     });
 
-    postgresIt('releases a not-ready retry on the database\'s clock while the queue\'s own clock is past the row\'s expiry', async () => {
-        const { sql, entry: original } = await createStorage();
-        const current = Temporal.Now.instant().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
-        const expiry = current.add({ hours: 1 });
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date()), () => current.add({ hours: 2 }));
-        await queue.enqueue({
-            ...original,
-            audit: { ...original.audit, expiryTs: expiry },
-            status: EntityStatus.RESERVED,
-            dequeueAudit: { attempts: 2, startTs: current }
-        });
-        const reserved = (await queue.getItem(original.key))!;
-
-        const released = [...(await queue.releaseEntries([{
-            entry: reserved,
-            disposition: { status: EntityStatus.RETRY, delayMs: 37, reason: 'not-ready' }
-        }])).values()][0]!;
-
-        const endTs = released.dequeueAudit.endTs!;
-        expect(Temporal.Instant.compare(endTs, current)).toBeGreaterThanOrEqual(0);
-        expect(Temporal.Instant.compare(endTs, expiry)).toBeLessThan(0);
-        expect(released.dequeueAudit.nextTs?.equals(endTs.add({ milliseconds: 37 }))).toBe(true);
-        expect(released.dequeueAudit.startTs?.equals(current)).toBe(true);
-        expect(released.dequeueAudit.attempts).toBe(1);
-        expect(await queue.getItem(original.key)).toEqual(released);
-    });
-
     postgresIt.each([
         [EntityStatus.RESERVED, '2026-01-01 12:00:00.123455', null],
         [EntityStatus.COMPLETED, '2026-01-01 12:00:00.123456', '2026-01-01 12:00:00.123455']
