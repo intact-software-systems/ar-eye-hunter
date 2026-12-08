@@ -1244,27 +1244,19 @@ describe('QueueBoxPubSubBridge', () => {
         const entry = { ...createWsOutboxEntry(), status: EntityStatus.RESERVED };
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
-        const wakeQueueEngine = vi.fn();
-        const send = vi.fn(sentLiveResult);
+        const sends: WsServerLiveSendInputDto[] = [];
         const orderingReports: OrderingReportSend[] = [];
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: createTestQueueBoxPubSubWsService({
-                outbox,
-                admissionExpired: true,
-                sendToTargetsWithResult: send,
-                orderingReports
-            }),
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, admissionExpired: true, sends, orderingReports }),
             bridge,
             channel: 'queuebox-events',
-            publisherId: 'local',
-            wakeQueueEngine
+            publisherId: 'local'
         });
 
         await bridge.subscriber!(toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: undefined }));
-        expect(send).not.toHaveBeenCalled();
+        expect(sends).toEqual([]);
         expect(orderingReports).toEqual([]);
         expect((await outbox.getItem(entry.key))?.status).toBe(EntityStatus.RESERVED);
-        expect(wakeQueueEngine).not.toHaveBeenCalled();
     });
 
     it('reports only exact durable outbox key receives through the optional wake seam', async () => {
