@@ -1173,9 +1173,10 @@ Final small round (2026-12-03, on `9319bb10d`):
   registers the delivery lifecycle. While held, a live durable RTC send of that connect waits for the listing, and
   the lane announces its commits as a non-owner.
 - **Not closed here.** A resumed send still has no handle; its end is read only from the diagnostic (ruling 4).
-- **Bundles.** Fix round 1 merged with `main` fe53d5180 measured the facade at 353.185 KiB against main's 352.4,
-  so its budget is 353.2, and the headless agent at 456.899 KiB against main's 456, so its budget is 456.9 (before
-  the fix round: 352.878 and 456.575 on code equal to `main` de62da324).
+- **Bundles.** Fix round 1 merged with `main` fe53d5180 measured the facade at 353.453 KiB against main's 352.4,
+  so its budget is 353.5, and the headless agent at 457.028 KiB against main's 456, so its budget is 457.1 (353.185
+  and 456.899 before the resumed-send watch left the outbound runtime for the line backstop; before the fix round:
+  352.878 and 456.575 on code equal to `main` de62da324).
 - **Validation.** `npm run typecheck` and `typecheck:tests` pass; both Vitest projects (`test:unit:main` showed two
   cell-structure reds, fixed by reading the outcomes from the cell's mark, and 179 unhandled rejections in facade tests,
   fixed in the shared API middleware double); `check:direct-writes` +0 -0 ~0 (a read-only prefix export first read as
