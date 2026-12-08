@@ -23,6 +23,7 @@ import {
 interface BurstGroupSnapshotInput {
     readonly sessions: readonly ApiJsonObject[];
     readonly invalid: string;
+    readonly dwellWritten: boolean;
 }
 
 beforeEach(() => {
@@ -47,7 +48,8 @@ describe('API-v1 debounce causal prerequisite', () => {
         expect(report.summary.failure).toBe(0);
         expect(report.resultsByName.allIssuedBurstSessionsAreVisible[0].actual.body.causalRevision).toEqual({ groupRevision: 8, presenceRevision: 6 });
         expect(http.requests.filter(({ method }) => method === 'PUT').map(({ atEpochMs }) => atEpochMs)).toEqual([0, 500, 1000, 1500]);
-        expect(http.requests.filter(({ path }) => path === GROUP_PATH).map(({ atEpochMs }) => atEpochMs)).toEqual([2000, 2250]);
+        expect(http.requests.filter(({ path }) => path === GROUP_PATH).map(({ atEpochMs }) => atEpochMs)).toEqual([2000, 2250, 2250, 2400]);
+        expect(http.requests.filter(({ path }) => path.endsWith('/formation')).at(-1)?.atEpochMs).toBeGreaterThanOrEqual(2400);
     });
 
     it.each([
@@ -84,6 +86,7 @@ describe('API-v1 debounce causal prerequisite', () => {
         expect(report.resultsByName.boundedReplanCoversTheWholeBurst[0].status).toBe('FAILURE');
         expect(report.summary.durationMs).toBeLessThanOrEqual(14000);
         expect(http.requests.filter(({ method }) => method === 'PUT')).toHaveLength(4);
+        expect(report.resultsByName.burstLayoutDwellWritesItsStatus).toBeUndefined();
         expect(report.resultsByName.nothingPendsAfterTheReplan).toBeUndefined();
     });
 });
@@ -110,8 +113,9 @@ function createDebounceHttpPort(invalid = ''): RecipeHttpPort {
             });
         }
         if (path === GROUP_PATH) {
-            const incomplete = groupReads++ === 0 && !invalid;
-            return Response.json(toBurstGroupSnapshot({ sessions: incomplete ? sessions.slice(0, 5) : observed, invalid }));
+            const index = groupReads++;
+            const incomplete = index === 0 && !invalid;
+            return Response.json(toBurstGroupSnapshot({ sessions: incomplete ? sessions.slice(0, 5) : observed, invalid, dwellWritten: index >= 3 }));
         }
         if (path.endsWith('/topology')) {
             return Response.json(toBurstTopology(invalid));
@@ -152,9 +156,17 @@ function toBurstGroupSnapshot(input: BurstGroupSnapshotInput): ApiJsonObject {
         version: input.invalid === 'old accepted identity' ? 1 : 2,
         state: input.invalid === 'inactive accepted identity' ? 'inactive' : 'active'
     };
+    const coverageBasisLayoutIdentity = input.dwellWritten ? acceptedLayoutIdentity : { groupRevision: 3, presenceRevision: 2, version: 1, state: 'active' };
     return {
         ...snapshot,
-        group: { groupId: 'causal-group', lifecycleState: 'active', formationEpoch: 3, snapshotVersion: 8, acceptedLayoutIdentity }
+        group: {
+            groupId: 'causal-group',
+            lifecycleState: 'active',
+            formationEpoch: 3,
+            snapshotVersion: 8,
+            acceptedLayoutIdentity,
+            activationStatus: { condition: 'failed', coverageBasisLayoutIdentity }
+        }
     };
 }
 
