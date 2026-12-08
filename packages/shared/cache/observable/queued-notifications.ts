@@ -4,7 +4,7 @@ import type { Unsubscribe } from '../RepositoryInterfaces.ts';
 
 export namespace QueuedNotifications {
     export type Listener<T> = (event: T) => void | Promise<void>;
-    export type ErrorHandler<T> = (error: Error, event: T) => void | Promise<void>;
+    export type ErrorListener<T> = (error: Error, event: T) => void | Promise<void>;
 }
 
 /** Captures each event's audience and awaits its observers before delivering the next event. */
@@ -12,9 +12,9 @@ export class QueuedNotifications<T extends { readonly type: string; }> {
     private readonly listenersByType = new Map<T['type'] | undefined, Map<QueuedNotifications.Listener<T>, number>>();
     private registrationGeneration = 0;
     private queue: Promise<void> = Promise.resolve();
-    private readonly onObserverError: QueuedNotifications.ErrorHandler<T> | undefined;
+    private readonly onObserverError: QueuedNotifications.ErrorListener<T> | undefined;
 
-    constructor(onObserverError?: QueuedNotifications.ErrorHandler<T>) {
+    constructor(onObserverError?: QueuedNotifications.ErrorListener<T>) {
         this.onObserverError = onObserverError;
     }
 

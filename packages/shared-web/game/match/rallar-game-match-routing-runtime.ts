@@ -11,7 +11,7 @@ import {
     type RallarGameSequenceTracker
 } from '../envelopes.ts';
 import type {
-    RallarGameEnvelopeHandler,
+    RallarGameEnvelopeListener,
     RallarGameMatchConfig,
     RallarGameRallarFacade
 } from './rallar-game-match-contracts.ts';
@@ -130,13 +130,13 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
     async routeEnvelope<T>(
         envelope: RallarGameEnvelope<T>,
         kind: RallarGameEnvelopeKind,
-        handler: RallarGameEnvelopeHandler<T> | undefined
+        listener: RallarGameEnvelopeListener<T> | undefined
     ): Promise<void> {
         if (
             !this.input.status.isStopped &&
             this.acceptEnvelope(envelope, kind, { senderId: envelope.senderId })
         ) {
-            await handler?.(envelope);
+            await listener?.(envelope);
         }
     }
 
@@ -217,11 +217,11 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         if (input.kind === 'snapshot') {
             this.input.status.recordSnapshot(input.message.data.sentAtEpochMs);
         }
-        await input.handler?.(input.message.data);
+        await input.listener?.(input.message.data);
     }
 
-    onPresence(handler: RallarGameEnvelopeHandler<TPresence>): () => void {
-        return this.presenceNotifications.subscribe(handler).unsubscribe;
+    onPresence(listener: RallarGameEnvelopeListener<TPresence>): () => void {
+        return this.presenceNotifications.subscribe(listener).unsubscribe;
     }
 
     private async routeRealtimePresence(
