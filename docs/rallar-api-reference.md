@@ -2753,8 +2753,8 @@ after a release that delivered nothing completed it (a retried copy that
 arrives after the copy that closed the gap was admitted and before the release
 completes is answered nothing and recorded, as while the gap stands, and the
 release confirms it only if it delivers; one recorded after the release
-committed is answered only at its next retry, and does not hold back the
-completion; one that arrives after the message's
+committed is answered only at its next retry, and its record before the
+completion's write does not hold back the completion; one that arrives after the message's
 deadline is answered nothing: its admission finds it expired before it writes);
 a copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or
 was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
