@@ -262,7 +262,7 @@ async function readRoomCheckpoint(
         if (result.status === 'not-found') {
             return context.json({ error: `Group not found: ${roomRef.groupId}` }, 404);
         }
-        const stored = await dependencies.findRoomCheckpointEntry(roomRef);
+        const stored = await dependencies.findGroupCheckpointEntry(roomRef);
         context.header('Cache-Control', 'private, no-store');
         return context.json({ checkpoint: stored?.value.checkpoint ?? null } satisfies RoomCheckpoint.Read);
     }

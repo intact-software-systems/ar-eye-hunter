@@ -8,6 +8,7 @@ import {
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
 import { RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import { GROUP_CHECKPOINTS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-checkpoint-storage.ts';
 import {
     GROUP_CONNECT_TRIGGER_LATCHES_NAMESPACE,
     toGroupConnectTriggerStorageKey
@@ -17,7 +18,6 @@ import {
     SUBSCRIPTIONS_NAMESPACE
 } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStatePublicationGrantStorageKey } from '@shared-server/rallar-system/group-state/persistence/publication/group-publication-grant-storage-key.ts';
-import { ROOM_CHECKPOINTS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/room-checkpoint-storage.ts';
 import { groupStateTopicSubscriptionStorageKey } from '@shared-server/rallar-system/group-state/persistence/subscription/group-topic-subscription-storage-key.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
@@ -116,8 +116,8 @@ describe('transactional deletion of room-owned rows', () => {
         await commitRetention(fixture, computed);
 
         expect(await fixture.repository.findGroup(RETENTION_REF)).toBeUndefined();
-        expect(await fixture.runtime.findEntry(ROOM_CHECKPOINTS_NAMESPACE, ownedCheckpoint)).toBeUndefined();
-        expect(await fixture.runtime.findEntry(ROOM_CHECKPOINTS_NAMESPACE, foreignCheckpoint)).toBeDefined();
+        expect(await fixture.runtime.findEntry(GROUP_CHECKPOINTS_NAMESPACE, ownedCheckpoint)).toBeUndefined();
+        expect(await fixture.runtime.findEntry(GROUP_CHECKPOINTS_NAMESPACE, foreignCheckpoint)).toBeDefined();
     }, 30_000);
 
     it('rolls back group retirement and child deletion when an observed save revision loses', async () => {
@@ -197,7 +197,7 @@ async function seedLatch(fixture: RetentionDatabaseFixture, groupRef: typeof RET
 async function seedCheckpoint(fixture: RetentionDatabaseFixture, groupRef: typeof RETENTION_REF): Promise<string> {
     const key = groupStateGroupStorageKey(groupRef);
     const value = JSON.stringify({ ...groupRef, checkpoint: { revision: 1, value: { drawing: 'bridge' } } });
-    await fixture.runtime.upsert({ namespace: ROOM_CHECKPOINTS_NAMESPACE, key, value, expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP });
+    await fixture.runtime.upsert({ namespace: GROUP_CHECKPOINTS_NAMESPACE, key, value, expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP });
     return key;
 }
 

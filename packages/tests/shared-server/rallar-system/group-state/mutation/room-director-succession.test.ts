@@ -46,7 +46,7 @@ async function createCourt(database = new GroupBarrierRepository()): Promise<Tes
     }
     const metadata = async () => (await requireSnapshot(database, 'court')).group.metadata;
     const checkpoint = async () =>
-        (await createTestGroupStateRepository(database).findRoomCheckpointEntry(groupRef('court')))?.value.checkpoint;
+        (await createTestGroupStateRepository(database).findGroupCheckpointEntry(groupRef('court')))?.value.checkpoint;
     return { writer, writerAt, base, owner, player, metadata, checkpoint };
 }
 

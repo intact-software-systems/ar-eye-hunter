@@ -34,7 +34,7 @@ test('a member reads the room checkpoint, and null before the first save', async
         strictReadAuthorization: true,
         session: createLiveGroupStateRouteAuthSession('alice'),
         readGroupSnapshot: foundSnapshot(createGroupStateRouteSnapshot('room-1', ['alice'])),
-        findRoomCheckpointEntry: async (ref) => {
+        findGroupCheckpointEntry: async (ref) => {
             reads.push(ref);
             return stored ? storedCheckpoint(ref) : undefined;
         }
@@ -57,7 +57,7 @@ test('strict reads refuse a non-member before the checkpoint row is read', async
         strictReadAuthorization: true,
         session: createLiveGroupStateRouteAuthSession('mallory'),
         readGroupSnapshot: foundSnapshot(createGroupStateRouteSnapshot('room-1', ['alice'])),
-        findRoomCheckpointEntry: () => Promise.reject(new Error('A refused reader reached the checkpoint row'))
+        findGroupCheckpointEntry: () => Promise.reject(new Error('A refused reader reached the checkpoint row'))
     });
 
     const response = await app.request(CHECKPOINT_PATH, { headers: { authorization: 'Bearer token' } });
@@ -84,7 +84,7 @@ test('a seated room guest reads the checkpoint, and an unseated one is refused',
             source: 'durable',
             snapshot: { ...snapshot, members: seated ? [seat] : [] }
         }),
-        findRoomCheckpointEntry: async (ref) => storedCheckpoint(ref)
+        findGroupCheckpointEntry: async (ref) => storedCheckpoint(ref)
     });
 
     const admitted = await app.request(CHECKPOINT_PATH, { headers });
@@ -99,7 +99,7 @@ test('a seated room guest reads the checkpoint, and an unseated one is refused',
 test('a missing group answers 404 without reading a checkpoint', async () => {
     const { app } = createGroupStateRouteTestRuntime({
         readGroupSnapshot: async () => ({ status: 'not-found', source: 'durable' }),
-        findRoomCheckpointEntry: () => Promise.reject(new Error('A missing group reached the checkpoint row'))
+        findGroupCheckpointEntry: () => Promise.reject(new Error('A missing group reached the checkpoint row'))
     });
 
     const response = await app.request(CHECKPOINT_PATH);

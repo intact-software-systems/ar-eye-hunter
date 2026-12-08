@@ -1,4 +1,4 @@
-import type { GroupMutationCommand, GroupTopicSubscriptionOperation } from '../group-mutation-contracts.ts';
+import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 import {
     isGroupAdmissionDecisionOperation,
     isGroupAdmissionPolicyReadOperation,
@@ -109,7 +109,7 @@ export function readsGroupSessionReservations(operation: GroupMutationCommand['o
 }
 
 /** Only a checkpoint save compares the room's stored checkpoint, so no other command pays for the row. */
-export function readsRoomCheckpoint(command: GroupMutationCommand): boolean {
+export function readsGroupCheckpoint(command: GroupMutationCommand): boolean {
     return command.operation === 'updateGroup' && command.input.roomCheckpoint !== undefined;
 }
 
@@ -121,36 +121,4 @@ export function groupSessionIntentPrincipal(command: GroupMutationCommand): stri
     return readsGroupSessionReservations(command.operation) && 'targetPrincipalId' in command
         ? command.targetPrincipalId
         : null;
-}
-
-/** Subscribe and unsubscribe read their own (session, topic) row. */
-export function readsTopicSubscriptionTarget(
-    command: GroupMutationCommand
-): command is Extract<GroupMutationCommand, { operation: GroupTopicSubscriptionOperation; }> {
-    return command.operation === 'subscribeGroupTopic' || command.operation === 'unsubscribeGroupTopic';
-}
-
-/**
- * The commands that assert a connection generation read the session's live client-state rows to compare it: subscribe,
- * unsubscribe and a presence connect.
- */
-export function readsTargetClientSessions(
-    command: GroupMutationCommand
-): command is Extract<GroupMutationCommand, { operation: GroupTopicSubscriptionOperation | 'connectPresence'; }> {
-    return readsTopicSubscriptionTarget(command) || command.operation === 'connectPresence';
-}
-
-/**
- * Every subscription row of the target is read exactly by the group-row writes that may delete them in their own
- * batch: a grant or revoke naming subscribe, every departure, and every activation (a join or an upsert). Those are the
- * writes after which an orphan row a cross-server race left behind must not survive.
- */
-export function readsTargetPrincipalSubscriptions(command: GroupMutationCommand): boolean {
-    return ((command.operation === 'grantGroupPublication' || command.operation === 'revokeGroupPublication') &&
-        command.input.subscribe) ||
-        command.operation === 'removeGroupMember' ||
-        command.operation === 'banGroupMember' ||
-        command.operation === 'joinGroup' ||
-        command.operation === 'acceptGroupInvite' ||
-        command.operation === 'upsertMember';
 }

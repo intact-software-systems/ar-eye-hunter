@@ -108,7 +108,7 @@ describe('permanently retired scoped identities', () => {
             includePresenceSummary: true,
             includeLifecyclePolicy: false,
             includeSessionReservations: false,
-            includeRoomCheckpoint: false,
+            includeGroupCheckpoint: false,
             sessionIntentPrincipalId: null,
             includeGroupSnapshot: false,
             authSessionId: null,

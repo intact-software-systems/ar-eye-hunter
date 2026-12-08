@@ -3,15 +3,15 @@ import { GroupStateRepository } from '../../persistence/group-state-repository.t
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupSessionIntentPrincipal } from './group-mutation-read-scope.ts';
 import {
+    readsGroupCheckpoint,
     readsGroupSessionReservations,
-    readsRoomCheckpoint,
     readsTargetPublicationGrant
 } from './group-mutation-read-scope.ts';
 
 export interface SequentialRelatedEntries {
     readonly sessionIntent: GroupMutationRead['sessionIntent'];
     readonly sessionReservations: GroupMutationRead['sessionReservations'];
-    readonly roomCheckpoint: GroupMutationRead['roomCheckpoint'];
+    readonly checkpoint: GroupMutationRead['checkpoint'];
     readonly actorMemberEntry: GroupMutationRead['actorMemberEntry'] | undefined;
     readonly targetMemberEntry: GroupMutationRead['targetMemberEntry'] | undefined;
     readonly targetAdmission: GroupMutationRead['targetAdmission'] | undefined;
@@ -86,8 +86,8 @@ export async function readGroupMutationRelatedEntries({
         intentPrincipalId !== null
             ? repository.findSessionIntentEntry(command.aggregateRef, intentPrincipalId)
             : Promise.resolve(undefined),
-        readsRoomCheckpoint(command)
-            ? repository.findRoomCheckpointEntry(command.aggregateRef)
+        readsGroupCheckpoint(command)
+            ? repository.findGroupCheckpointEntry(command.aggregateRef)
             : Promise.resolve(undefined)
     ]);
     return {
@@ -101,7 +101,7 @@ export async function readGroupMutationRelatedEntries({
         targetPublicationGrant: values[7],
         sessionReservations: values[8] ?? null,
         sessionIntent: values[9] ?? null,
-        roomCheckpoint: values[10] ?? null
+        checkpoint: values[10] ?? null
     };
 }
 

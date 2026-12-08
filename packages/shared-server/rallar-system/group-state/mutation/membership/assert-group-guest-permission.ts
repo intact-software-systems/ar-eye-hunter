@@ -4,7 +4,7 @@ import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room
 
 import type { PersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
 import { GroupMutationAuthorizationError } from '../../group-mutation-authority.ts';
-import { resolveRoomDirectorUpdate } from '../aggregate/room-director-update.ts';
+import { resolveGroupDirectorUpdate } from '../aggregate/group-director-update.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 
 interface GuestPermissionInput {
@@ -78,7 +78,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             // The director fence independently checks the current appointment, epoch and absence of unrelated edits.
             if (
                 mode === 'room' &&
-                resolveRoomDirectorUpdate(command.input) !== null
+                resolveGroupDirectorUpdate(command.input) !== null
             ) {
                 return;
             }

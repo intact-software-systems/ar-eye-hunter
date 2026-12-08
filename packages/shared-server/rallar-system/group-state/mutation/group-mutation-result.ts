@@ -35,6 +35,7 @@ import { GroupPolicyDeniedError } from '../policy/group-policy-result.ts';
 import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type { GroupPlannedLayoutRow, PlannedLayoutPromotion } from './aggregate/compute-planned-layout-promotion.ts';
 import type {
+    GroupCheckpointWrite,
     GroupGuardCandidate,
     GroupLayoutTombstones,
     GroupMutationCommand,
@@ -49,7 +50,6 @@ import type {
     GroupTopicSubscriptionDeleteEffect,
     PresenceAdmissionCandidate,
     PresenceGuardCandidate,
-    RoomCheckpointWrite,
     SubscriptionGuardCandidate
 } from './group-mutation-contracts.ts';
 import { GroupAlreadyExistsError, GroupMutationRejectedError } from './group-mutation-contracts.ts';
@@ -75,7 +75,7 @@ export interface GroupMutationWriteInput {
     readonly revisedLobby?: RoomLobby;
     readonly sessionIntentEffects?: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite?: GroupSessionReservationWrite;
-    readonly roomCheckpointWrite?: RoomCheckpointWrite;
+    readonly checkpointWrite?: GroupCheckpointWrite;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
@@ -197,7 +197,7 @@ export function computeGroupMutationWriteResult(
         lobbyEffects: [...lobby.effects, ...standbyLobby.effects],
         sessionIntentEffects: [...(input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects), ...standby.effects],
         sessionReservationWrite,
-        roomCheckpointWrite: input.roomCheckpointWrite ?? null,
+        checkpointWrite: input.checkpointWrite ?? null,
         guard: input.guard,
         members: input.members,
         initialPresenceSummary: input.initialPresenceSummary,
