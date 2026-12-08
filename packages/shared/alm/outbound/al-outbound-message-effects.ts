@@ -27,6 +27,7 @@ import type {
 import type { ALOutboundPendingAdmission } from './al-outbound-pending-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
 import { writeALOutboundRelayForwardDiagnostic } from './lane/write-al-outbound-relay-forward-diagnostic.ts';
+import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundMessageEffects {
@@ -81,24 +82,20 @@ export class ALOutboundMessageEffects<TPrepared> {
             authority
         });
         if (skip) {
-            this.settleSkippedAdmission(skip, msg, pending);
+            this.settleSkippedAdmission(skip, msg);
             return skip.outcome;
         }
         await this.commitPendingMessage(effect.entry, { msg, pending }, evidence);
         return { status: 'completed' };
     }
 
-    private settleSkippedAdmission(
-        skip: ALOutboundRetainedAdmissionSkip,
-        msg: ALMessage,
-        pending: ALOutboundPendingAdmission<TPrepared>
-    ): void {
+    private settleSkippedAdmission(skip: ALOutboundRetainedAdmissionSkip, msg: ALMessage): void {
         if (!skip.settlement) {
             return;
         }
         this.dependencies.settlements(skip.settlement);
         if (skip.outcome.status === 'completed') {
-            this.writeRelayForwardEnd(msg, pending, toALOutboundSkippedAdmissionVerdict(skip.settlement));
+            this.writeRelayForwardEnd(msg, toALOutboundSkippedAdmissionVerdict(skip.settlement));
         }
     }
 
@@ -127,20 +124,16 @@ export class ALOutboundMessageEffects<TPrepared> {
             verdict: result.computed.verdict,
             trackedReceiptAlgo: result.computed.trackedReceiptAlgo
         });
-        this.writeRelayForwardEnd(msg, pending, result.computed.verdict);
+        this.writeRelayForwardEnd(msg, result.computed.verdict);
     }
 
     /**
      * A relay's forward retained pending ends here, so its refusal is stated as the forward's own enqueue would be. A
-     * runtime without `isRelayForward` (WS client and server) holds only its own sends.
+     * runtime without `relayForward` (WS client and server) holds only its own sends.
      */
-    private writeRelayForwardEnd(
-        msg: ALMessage,
-        pending: ALOutboundPendingAdmission<TPrepared>,
-        verdict: ALDeliveryAdmissionVerdict | undefined
-    ): void {
+    private writeRelayForwardEnd(msg: ALMessage, verdict: ALDeliveryAdmissionVerdict | undefined): void {
         const runtime = this.dependencies.runtime;
-        if (verdict !== undefined && runtime.isRelayForward?.(pending.preparedMessages) === true) {
+        if (verdict !== undefined && isALOutboundRelayForwardRow(msg.id.senderId, runtime.relayForward?.peerId)) {
             writeALOutboundRelayForwardDiagnostic(runtime.diagnostics, msg, verdict);
         }
     }

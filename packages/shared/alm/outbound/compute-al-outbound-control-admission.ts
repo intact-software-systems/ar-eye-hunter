@@ -102,10 +102,10 @@ export interface ALControlAdmissionRead {
      */
     readonly isRoomRepairedRelayedGapNack: boolean;
     /**
-     * The relay this owner is when the row is its forward record, another sender's copy it forwarded, which its children
-     * answer addressed to it; `undefined` for a row of the owner's own send, and for an owner that never relays.
+     * This owner's own peer when it relays others' copies, which a child of a row another sender owns (its forward
+     * record) answers addressed to; `undefined` for an owner that never relays.
      */
-    readonly relayForwardPeerId: string | undefined;
+    readonly relayPeerId: string | undefined;
     /** The sender's wait for its own hop to first answer for the message; absent when it waits on none. */
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly history: ALControlHistory;

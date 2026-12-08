@@ -631,15 +631,12 @@ export namespace ALOutboundMessageRuntime {
         readonly attemptIdentity: string;
     }
 
-    /** An owner that relays others' copies: the peer it relays as, and its relay forward retry. */
+    /**
+     * How an owner relays others' copies: a row another sender owns is its forward record (its end and its children's
+     * answers are the relay's, addressed to `peerId`), and `planRetry` is its forward retry narrowed to child hops.
+     */
     export interface RelayForward<TPrepared> {
-        /** This owner's own peer, which a child addresses its answer to a forwarded copy to. */
         readonly peerId: string;
-        /**
-         * The relay forward retry's plan for a copy this relay forwarded, narrowed to the child hops `toPeerIds`: what
-         * the relay's receipt schedule re-sends to a child that answered not yet in sync. Undefined when no route
-         * forwards the copy now.
-         */
         planRetry(msg: ALMessage, toPeerIds: readonly string[]): Promise<ALOutboundDispatchPlan<TPrepared> | undefined>;
     }
 
@@ -729,15 +726,7 @@ export namespace ALOutboundMessageRuntime {
             msg: ALMessage,
             preparedMessages: readonly TPrepared[]
         ) => Promise<PendingAdmissionAuthority>;
-        /**
-         * Whether a retained admission's prepared copies are a relay's forward, whose end a replay states in the relay
-         * forward family. Absent, the owner never relays (WS client and server): every retained admission is its own send.
-         */
-        readonly isRelayForward?: (preparedMessages: readonly TPrepared[]) => boolean;
-        /**
-         * How this owner relays others' copies: a row another sender owns is its forward record. Absent, the owner
-         * never relays (WS client and server): every row is its own send.
-         */
+        /** Absent, the owner never relays (WS client and server): every row is its own send. */
         readonly relayForward?: RelayForward<TPrepared>;
         /** Read before a dequeued message plans, with the sequences its batch claimed beside it. */
         readonly readDequeuedAdmissionAuthority?: (

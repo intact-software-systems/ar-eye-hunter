@@ -2,15 +2,11 @@ import type { ALPeerControlMessage } from '../../../al-contracts/al-control.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
 
 /**
- * The relay whose forward record a row is: an owner that relays keeps a row another sender owns only for a copy it
- * forwarded, so that row names the owner's own peer. A row of the owner's own send, and every row of an owner that never
- * relays, names none.
+ * Whether a row is a relay's forward record: an owner that relays keeps a row another sender owns only for a copy it
+ * forwarded. A row of the owner's own send, and every row of an owner that never relays, is none.
  */
-export function resolveALOutboundRelayForwardPeerId(
-    senderId: string,
-    relayPeerId: string | undefined
-): string | undefined {
-    return relayPeerId !== undefined && relayPeerId !== senderId ? relayPeerId : undefined;
+export function isALOutboundRelayForwardRow(senderId: string, relayPeerId: string | undefined): boolean {
+    return relayPeerId !== undefined && relayPeerId !== senderId;
 }
 
 /**
@@ -20,10 +16,10 @@ export function resolveALOutboundRelayForwardPeerId(
  * addressed to another owner.
  */
 export function isALOutboundRelayChildControl(read: ALControlAdmissionRead): boolean {
-    const { parsed } = read;
-    return isRelayChildAnswer(parsed) && read.relayForwardPeerId !== undefined &&
-        parsed.payload.toPeerId === read.relayForwardPeerId &&
-        read.sent?.policy.ackTracking?.nextHopPeerIds.includes(parsed.payload.fromPeerId) === true;
+    const { parsed, sent, relayPeerId } = read;
+    return sent !== undefined && isALOutboundRelayForwardRow(sent.reference.senderId, relayPeerId) &&
+        isRelayChildAnswer(parsed) && parsed.payload.toPeerId === relayPeerId &&
+        sent.policy.ackTracking?.nextHopPeerIds.includes(parsed.payload.fromPeerId) === true;
 }
 
 /** What a relay's child answers a forwarded copy with that the relay's own row admits: an ACK, or not yet in sync. */

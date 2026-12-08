@@ -27,7 +27,6 @@ import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts'
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
-import { resolveALOutboundRelayForwardPeerId } from './control/resolve-al-outbound-relay-forward-peer-id.ts';
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
 import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import { toALOutboundEndReceiptBundle } from './control/to-al-outbound-end-receipt-bundle.ts';
@@ -47,6 +46,8 @@ import {
     toALOutboundReadMessageEndBundle,
     type ALOutboundMessageEndRead
 } from './message-end/to-al-outbound-message-end-bundle.ts';
+import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
+import { toALOutboundLateChildPeerIds } from './relay-forward/to-al-outbound-late-child-peer-ids.ts';
 import { toALOutboundAckTimeoutEffectId, toALOutboundEffectId } from './to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
@@ -196,13 +197,12 @@ export class ALOutboundRepairAdmission<TPrepared> {
         pending: ALOutboundPendingAckSnapshot
     ): readonly string[] | undefined {
         return this.isRelayForwardRow(msg)
-            ? toLateChildRetriedPeerIds(read, pending)
+            ? toALOutboundLateChildPeerIds(read, pending)
             : toOwedRetriedPeerIds(read, pending);
     }
 
-    /** A row another sender owns, which this relay keeps only for the copy it forwarded. */
     private isRelayForwardRow(msg: ALMessage): boolean {
-        return resolveALOutboundRelayForwardPeerId(msg.id.senderId, this.dependencies.relayPeerId) !== undefined;
+        return isALOutboundRelayForwardRow(msg.id.senderId, this.dependencies.relayPeerId);
     }
 
     /** A room send this composition plans no repair for: only its own hop speaks for it. */
@@ -480,26 +480,6 @@ function toOwedRetriedPeerIds<TPrepared>(
     return read.plan !== undefined && !read.plan.dropReason
         ? toALOutboundReceiptClasses(pending).unconfirmedPeerIds
         : undefined;
-}
-
-/**
- * A relay cannot re-plan the copy it forwarded, which only its origin can: its forward row re-sends only to the child
- * hops that answered not yet in sync while the receipt still owes their recipient; undefined for none. Every other child
- * got the copy, and the origin's own retry carries anything the relay never forwarded.
- */
-function toLateChildRetriedPeerIds<TPrepared>(
-    read: ALOutboundRepairReadDto<TPrepared>,
-    pending: ALOutboundPendingAckSnapshot
-): readonly string[] | undefined {
-    const owedPeerIds = toALOutboundReceiptClasses(pending).unconfirmedPeerIds;
-    const childPeerIds = read.storedMessage?.policy.ackTracking?.nextHopPeerIds ?? [];
-    const lateChildPeerIds = read.nacks
-        .filter((nack) =>
-            nack.reason === 'not-yet-in-sync' && childPeerIds.includes(nack.fromPeerId) &&
-            owedPeerIds.includes(nack.logicalRecipientPeerId)
-        )
-        .map((nack) => nack.fromPeerId);
-    return lateChildPeerIds.length === 0 ? undefined : [...new Set(lateChildPeerIds)];
 }
 
 /** The repair hint a charged window commits for the peers it retries, once per window. */

@@ -15,10 +15,10 @@ import type {
     ALOutboundRepairRequest,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
-import { resolveALOutboundRelayForwardPeerId } from './control/resolve-al-outbound-relay-forward-peer-id.ts';
 import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
+import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import {
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairHintEffectId,
@@ -155,10 +155,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             return;
         }
         // A relay's forwarded copy re-plans only through its own forward: the origin's re-plan here finds no route.
-        const relayPeerId = this.dependencies.relayForward?.peerId;
         if (
             request.trigger === 'ack-timeout' &&
-            resolveALOutboundRelayForwardPeerId(msg.id.senderId, relayPeerId) !== undefined
+            isALOutboundRelayForwardRow(msg.id.senderId, this.dependencies.relayForward?.peerId)
         ) {
             await this.retryRelayForward(read, request, attemptIdentity);
             return;

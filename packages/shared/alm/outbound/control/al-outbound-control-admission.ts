@@ -69,7 +69,6 @@ import {
     type ALOutboundControlAdmissionResult,
     type ALOutboundRecipientAuthentication
 } from './read-al-outbound-recipient-proof.ts';
-import { resolveALOutboundRelayForwardPeerId } from './resolve-al-outbound-relay-forward-peer-id.ts';
 import { writeALOutboundTimeoutCompletions } from './write-al-outbound-timeout-completions.ts';
 
 export interface ALOutboundPendingControl {
@@ -363,6 +362,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 source,
                 carrier: this.carrier,
                 hopPeerIds: this.hopPeerIds,
+                relayPeerId: this.relayPeerId,
                 targetMsgId,
                 nowMs,
                 owner,
@@ -375,31 +375,19 @@ export class ALOutboundControlAdmission<TPrepared> {
 
     /**
      * The retained send, and, read from its canonical copy: for one that tracks no receipt and holds no receipt row, who
-     * may ask for its repair; for a gap NACK a relay re-sends, whether the send is a room send. A row another sender owns
-     * is this relay's forward record.
+     * may ask for its repair; for a gap NACK a relay re-sends, whether the send is a room send.
      */
     private async readSentSurface(
         session: ALAdmissionReadSession,
         parsed: ALPeerControlMessage,
         pending: ALControlAdmissionRead['pending']
-    ): Promise<
-        Pick<
-            ALControlAdmissionRead,
-            'sent' | 'unreceiptedRepairAudience' | 'isRoomRepairedRelayedGapNack' | 'relayForwardPeerId'
-        >
-    > {
+    ): Promise<Pick<ALControlAdmissionRead, 'sent' | 'unreceiptedRepairAudience' | 'isRoomRepairedRelayedGapNack'>> {
         const msgId = controlTargetMsgId(parsed);
         const sent = await this.reads.readStoredMessage(session, msgId);
         const msg = readsALOutboundCanonicalRepairFacts({ sent, pending }, parsed)
             ? (await this.reads.readSentMessage(session, msgId))?.msg
             : undefined;
-        return {
-            sent,
-            ...toALOutboundCanonicalRepairFacts({ sent, pending }, parsed, msg),
-            relayForwardPeerId: sent === undefined
-                ? undefined
-                : resolveALOutboundRelayForwardPeerId(sent.reference.senderId, this.relayPeerId)
-        };
+        return { sent, ...toALOutboundCanonicalRepairFacts({ sent, pending }, parsed, msg) };
     }
 
     /** The control's own history, and the ACK history the hop view reads whatever kind of control this is. */
