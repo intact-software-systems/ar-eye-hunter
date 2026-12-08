@@ -165,9 +165,9 @@ function validateALInboundGapNackHop(nack: ALNackPayload, relayGrant: number): r
     ];
 }
 
-/** The recipient's track key, the sequence it expected and the ranges it misses, all of which the origin repairs by. */
+/** The recipient's track key and the sequence it expected, which the origin repairs by with the gap's ranges. */
 function hasGapOrderingHints(nack: ALNackPayload): boolean {
-    return nack.orderingKey !== undefined && nack.expectedSeq !== undefined && nack.missingRanges !== undefined;
+    return nack.orderingKey !== undefined && nack.expectedSeq !== undefined;
 }
 
 function rejectInboundNack(message: string): ALMessageRejection {

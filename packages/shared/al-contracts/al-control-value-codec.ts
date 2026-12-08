@@ -140,6 +140,10 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
         ['orderingKey', 'expectedSeq', 'missingRanges', 'gapRequestNumber', 'relayHopsLeft', 'serverSnapshotVersion']
     );
     const reason = decodeNackReason(record.reason);
+    const missingRanges = decodeOptionalSeqRanges(record, 'missingRanges', 'NACK missing ranges');
+    if (reason === 'gap' && !namesMissingRange(missingRanges)) {
+        throw new TypeError('NACK missing ranges are required on a gap');
+    }
     return {
         ...decodeControlRoute(record, 'NACK'),
         logicalRecipientPeerId: decodeControlIdentifier(
@@ -150,7 +154,7 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
         reason,
         ...decodeOptionalIdentifier(record, 'orderingKey', 'NACK ordering key'),
         ...decodeOptionalNumber(record, 'expectedSeq', 'NACK expected sequence'),
-        ...decodeOptionalSeqRanges(record, 'missingRanges', 'NACK missing ranges'),
+        ...missingRanges,
         ...decodeGapOnlyNumber(record, reason === 'gap', {
             key: 'gapRequestNumber',
             misplaced: 'NACK gap request number is required on a gap and refused on any other reason',
@@ -367,9 +371,9 @@ function decodeOptionalNumber(
 }
 
 /**
- * A `missing-seq` request names at least one missing range; a repair request of any other reason names none. NACKs are
- * not held to it: the WS server observes every track, so its `expired` or `overloaded` NACK for a copy on a gapped
- * track carries that gap.
+ * A `missing-seq` request and a gap NACK name at least one missing range; a repair request of any other reason names
+ * none. A NACK of another reason may name ranges: the WS server observes every track, so its `expired` or `overloaded`
+ * NACK for a copy on a gapped track carries that gap.
  */
 function namesMissingRange(decoded: Readonly<Record<string, readonly ALSeqRange[]>>): boolean {
     return (decoded.missingRanges?.length ?? 0) > 0;
