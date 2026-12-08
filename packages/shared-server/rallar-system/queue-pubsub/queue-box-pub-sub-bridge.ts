@@ -8,6 +8,7 @@ import {
     decodeALOutboundIdentityEntry,
     toALOutboundIdentityKey
 } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
+import { readALOutboundReferenceExpiredInStore } from '@shared/alm/outbound/al-outbound-canonical-storage.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundReceiptFacts } from '@shared/alm/outbound/lane/al-outbound-receipt-observation.ts';
 import type { ALWorkObservationDeferral } from '@shared/alm/work/al-work-loop.ts';
@@ -193,6 +194,8 @@ interface ResolveResourceEntryFromPubSubMessageDependencies {
     readonly loadByKey: (
         key: QueueBoxPubSubMessageKey
     ) => Promise<ResourceEntry | undefined>;
+    /** Whether the store's own clock has reached the deadline: the message's rows then expire with it there. */
+    readonly readDeadlineReachedInStore: (expiresAtMs: number) => Promise<boolean>;
     readonly timing?: RallarTimingSink;
 }
 
@@ -428,6 +431,8 @@ async function receiveQueueBoxPubSubMessage(
     const entry = await resolveResourceEntryFromPubSubMessage(message, {
         clock: options.clock,
         loadByKey: async (key) => await options.wsQBoxServerService.outbox.getItem(key),
+        readDeadlineReachedInStore: async (expiresAtMs) =>
+            await readALOutboundReferenceExpiredInStore(options.wsQBoxServerService.outbox, { expiresAtMs }),
         timing: options.timing
     });
     if (!entry) {
@@ -648,6 +653,9 @@ async function resolveResourceEntryFromPubSubMessage(
         return undefined;
     }
     if (!entry) {
+        if (await options.readDeadlineReachedInStore(message.expiresAtMs)) {
+            return undefined;
+        }
         recordPubSubTiming({
             timing: options.timing,
             operation: 'key-load-miss',
@@ -699,6 +707,9 @@ async function readLiveCanonicalIdentityForNotice(
         return false;
     }
     if (!identityEntry) {
+        if (await options.readDeadlineReachedInStore(message.expiresAtMs)) {
+            return false;
+        }
         throw new ALAdmissionCorruptionError(
             JSON.stringify(entry.key),
             new TypeError('Live cluster canonical identity is missing')
