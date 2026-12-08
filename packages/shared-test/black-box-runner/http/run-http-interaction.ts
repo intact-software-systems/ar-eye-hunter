@@ -65,7 +65,7 @@ export function runHttpInteraction(input: RunHttpInteractionInput): Promise<any>
         return withPollUntil({
             now: input.now,
             request: input.interaction.request,
-            execute: () => runHttpAttempts(input)
+            attempt: () => runHttpAttempts(input)
         });
     }
 

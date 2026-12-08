@@ -10,7 +10,7 @@ import {
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundControlAdmissionDiagnostic } from '@shared/alm/outbound/control/write-al-outbound-control-admission-diagnostic.ts';
-import type { ALWorkClaimRun } from '@shared/alm/work/al-work-handler.ts';
+import type { ALWorkClaimRun } from '@shared/alm/work/al-work-loop.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
 

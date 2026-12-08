@@ -6,7 +6,7 @@ import type {
     ALOutboundSettledSendResult
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundReceiptFacts } from '../../alm/outbound/lane/al-outbound-receipt-observation.ts';
-import type { ALWorkObservationDeferral } from '../../alm/work/al-work-handler.ts';
+import type { ALWorkObservationDeferral } from '../../alm/work/al-work-loop.ts';
 import { EnqueuedType } from '../../api/api-config.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';

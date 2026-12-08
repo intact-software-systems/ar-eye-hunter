@@ -5,7 +5,7 @@ import { NonRetryableException } from '../../queuebox/resource-inbox/create-defa
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
-import type { ALWorkAttemptResult } from '../work/al-work-handler.ts';
+import type { ALWorkAttemptResult } from '../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionStore,
@@ -147,7 +147,7 @@ export class ALOutboundMessageEffects<TPrepared> {
 
     /**
      * A throwing carrier, admission read or receipt read still ends the attempt this owner already
-     * stated: without this the work handler reschedules and the retry restates `attempt-started`
+     * stated: without this the work loop reschedules and the retry restates `attempt-started`
      * under the same id, leaving the first attempt open forever.
      */
     async writePreparedMessage(send: ALOutboundMessageEffects.PreparedSend<TPrepared>): Promise<ALWorkAttemptResult> {

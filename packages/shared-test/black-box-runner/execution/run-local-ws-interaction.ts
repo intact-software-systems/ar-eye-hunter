@@ -117,7 +117,7 @@ function sendWs(input: LocalWsInput): Promise<WsInteractionResult> {
     return Promise.resolve(toWsSuccessStatus(config, interaction, { connection: connectionName, ...details }));
 }
 
-export function executeLocalWsInteraction(
+export function runLocalWsInteraction(
     interaction: WsInteraction,
     config: WsInteractionConfig,
     context: LocalWsContext

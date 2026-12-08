@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { toALMessageTrace } from '../../../al-contracts/trace/to-al-message-trace.ts';
-import { toALWorkFailureOutcome, type ALWorkAttemptResult } from '../../work/al-work-handler.ts';
+import { toALWorkFailureOutcome, type ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALOutboundAdmissionStore } from '../admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../admission/al-outbound-admission-validation.ts';
 import {
@@ -57,7 +57,7 @@ export async function resolveALOutboundCompletedTrackIndexEndCause<TPrepared>(
     return commit?.status === 'fulfilled' ? commit.value : undefined;
 }
 
-/** A failed attempt ends its row only when the work handler settles the failure non-retryable. */
+/** A failed attempt ends its row only when the work loop settles the failure non-retryable. */
 export function toALOutboundFailedTrackIndexEndCause(error: Error): 'failed' | undefined {
     return toALWorkFailureOutcome(error).status === 'non-retryable' ? 'failed' : undefined;
 }

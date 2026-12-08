@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarRtcClientFromRuntime,
     createRallarRtcProviderFromDataChannelFactory,
@@ -8,6 +7,7 @@ import {
     toRallarRtcClientArgs,
     type RallarRtcMessageCodec
 } from '../../../shared-test/black-box-runner/rallar-rtc-provider.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarRtcRuntimeFromDataChannelFactory sends encoded messages and decodes received messages', async () => {
     const listeners: Record<string, Array<(event: any) => void>> = {};
@@ -239,7 +239,7 @@ test('createRallarRtcProviderFromDataChannelFactory supports scenario execution 
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -350,7 +350,7 @@ test('createRallarRtcProviderFromDataChannelFactory supports custom wire message
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -435,7 +435,7 @@ test('createRallarRtcProviderFromDataChannelFactory records close event when cus
         connect: () => dataChannel
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -505,7 +505,7 @@ test('createRallarRtcProviderFromRuntime supports rtc.wait expect.close with fla
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -590,7 +590,7 @@ test('createRallarRtcProviderFromDataChannelFactory reports failure when data ch
 
     const provider = createRallarRtcProviderFromDataChannelFactory({ now: Date.now, connect: () => dataChannel });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -656,7 +656,7 @@ test('createRallarRtcProviderFromDataChannelFactory reports failure when message
 
     const provider = createRallarRtcProviderFromDataChannelFactory({ now: Date.now, connect: () => dataChannel });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -762,7 +762,7 @@ test('createRallarRtcProviderFromDataChannelFactory reports connect failure when
 
     const provider = createRallarRtcProviderFromDataChannelFactory({ now: Date.now, waitForOpen: true, openTimeoutMs: 50, connect: () => dataChannel });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -813,7 +813,7 @@ test('createRallarRtcProviderFromDataChannelFactory reports connect failure when
 
     const provider = createRallarRtcProviderFromDataChannelFactory({ now: Date.now, waitForOpen: true, openTimeoutMs: 1000, connect: () => dataChannel });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -878,7 +878,7 @@ test('createRallarRtcProviderFromDataChannelFactory reports connect failure when
 
     const provider = createRallarRtcProviderFromDataChannelFactory({ now: Date.now, waitForOpen: true, openTimeoutMs: 1000, connect: () => dataChannel });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -1026,7 +1026,7 @@ test('createRallarRtcProviderFromDataChannelFactory preserves fallback close han
 
     const provider = createRallarRtcProviderFromDataChannelFactory({ now: Date.now, connect: () => dataChannel, waitForOpen: true, openTimeoutMs: 1000 });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {

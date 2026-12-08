@@ -5,7 +5,7 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../../al-contracts/trace/to-al-message-trace.ts';
 import { isALRelayedNackReason, type ALRelayedNackReason } from '../../delivery/is-al-relayed-nack-reason.ts';
 import type { ALWorkBatchObservations } from '../../work/al-work-batch-observations.ts';
-import type { ALWorkObservationDeferral } from '../../work/al-work-handler.ts';
+import type { ALWorkObservationDeferral } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';

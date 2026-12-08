@@ -8,7 +8,7 @@ import {
     type ResourceEntryKeyString
 } from '../../queuebox/ResourceEntry.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
-import type { ALWorkReadySelection } from '../work/al-work-handler.ts';
+import type { ALWorkReadySelection } from '../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '../work/al-work-queue-port.ts';
 import { resolveALWorkEntryDueAtMs, resolveALWorkEntryReadyAt } from '../work/read-al-work-ready-at.ts';
 import type { ALInboundAdmissionStore, ALInboundDurableEffect } from './al-inbound-admission-store.ts';
@@ -134,7 +134,7 @@ interface ALInboundWorkSelectorDependencies {
 
 export interface ALInboundWorkSelector {
     /**
-     * The readiness probe the handler asks for. The port reports every retained row as due; inbound
+     * The readiness probe the work loop asks for. The port reports every retained row as due; inbound
      * eligibility defers rows whose predecessor or consumer is missing, so the rotation answers instead:
      * it reads pages until one holds work it can claim, or until the rotation is back at the head of NEW.
      */

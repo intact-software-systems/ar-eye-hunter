@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 async function startHttpServer(
     handler: (request: IncomingMessage, response: ServerResponse) => void
@@ -66,9 +66,9 @@ function json(response: ServerResponse, statusCode: number, body: ApiJsonValue):
     response.end(JSON.stringify(body));
 }
 
-describe('executeBlackBox', () => {
+describe('runBlackBox', () => {
     it('reports only the explicit rallar-signaling RTC provider name', async () => {
-        const report = await executeBlackBox([], 0, {
+        const report = await runBlackBox([], 0, {
             failFast: true
         });
 
@@ -77,7 +77,7 @@ describe('executeBlackBox', () => {
     });
 
     it('supports SET output and placeholder resolution', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -120,7 +120,7 @@ describe('executeBlackBox', () => {
     });
 
     it('supports exact object placeholder values', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -166,7 +166,7 @@ describe('executeBlackBox', () => {
     });
 
     it('supports ASSERT success with compatible comparison', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -212,7 +212,7 @@ describe('executeBlackBox', () => {
     });
 
     it('reports ASSERT failure', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     ASSERT: {
@@ -244,7 +244,7 @@ describe('executeBlackBox', () => {
     });
 
     it('supports failFast false', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     ASSERT: {
@@ -288,7 +288,7 @@ describe('executeBlackBox', () => {
     });
 
     it('continues after a non-blocking convergence failure and gates on a later successful attempt', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     ASSERT: {
@@ -344,7 +344,7 @@ describe('executeBlackBox', () => {
     });
 
     it('fails a convergence assertion when a causal history regresses', async () => {
-        const report = await executeBlackBox([
+        const report = await runBlackBox([
             {
                 ASSERT: {
                     request: {
@@ -376,7 +376,7 @@ describe('executeBlackBox', () => {
     });
 
     it('resolves transform-backed assert actual values with a missing-observation fallback', async () => {
-        const report = await executeBlackBox([
+        const report = await runBlackBox([
             {
                 ASSERT: {
                     request: {
@@ -409,7 +409,7 @@ describe('executeBlackBox', () => {
     });
 
     it('records missing direct assert observations without aborting the final assertion', async () => {
-        const report = await executeBlackBox([
+        const report = await runBlackBox([
             {
                 ASSERT: {
                     request: {
@@ -432,7 +432,7 @@ describe('executeBlackBox', () => {
     });
 
     it('continues after a failed non-blocking parallel convergence poll', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     PARALLEL: {
@@ -487,7 +487,7 @@ describe('executeBlackBox', () => {
     });
 
     it('defers output-extraction failures inside a non-blocking parallel poll', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     PARALLEL: {
@@ -543,7 +543,7 @@ describe('executeBlackBox', () => {
     });
 
     it('supports variables in placeholders', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -585,7 +585,7 @@ describe('executeBlackBox', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [
                     {
                         HTTP: {
@@ -703,7 +703,7 @@ describe('executeBlackBox', () => {
         (globalThis as any).WebSocket = FakeWebSocket;
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [
                     {
                         WS: {
@@ -774,7 +774,7 @@ describe('executeBlackBox', () => {
     });
 
     it('extracts outputs from RTC provider send results', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -827,7 +827,7 @@ describe('executeBlackBox', () => {
     });
 
     it('fails a successful step when configured output extraction is missing', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {
@@ -873,7 +873,7 @@ describe('executeBlackBox', () => {
     });
 
     it('supports ASSERT expected outcome sets', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     ASSERT: {

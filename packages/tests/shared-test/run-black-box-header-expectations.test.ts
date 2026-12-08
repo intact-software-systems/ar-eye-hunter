@@ -1,6 +1,7 @@
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 async function tryStartHttpServer(
     handler: (request: IncomingMessage, response: ServerResponse) => void
@@ -18,7 +19,7 @@ async function tryStartHttpServer(
     }
     catch (error) {
         const code = typeof error === 'object' && error !== null && 'code' in error
-            ? String((error as { code?: unknown; }).code)
+            ? String(error.code)
             : '';
         if (code === 'EPERM' || code === 'EACCES') {
             return undefined;
@@ -50,7 +51,7 @@ function revisionHeaderHandler(_request: IncomingMessage, response: ServerRespon
     response.end(JSON.stringify({ stateRevision: 7 }));
 }
 
-function httpStep(path: string, expectFields: Record<string, unknown>): Record<string, unknown> {
+function httpStep(path: string, expectFields: ApiJsonObject) {
     return {
         HTTP: {
             request: {
@@ -65,7 +66,7 @@ function httpStep(path: string, expectFields: Record<string, unknown>): Record<s
     };
 }
 
-describe('executeBlackBox HTTP expect.headers', () => {
+describe('runBlackBox HTTP expect.headers', () => {
     it('matches exact values and type tokens with case-insensitive names', async () => {
         const server = await tryStartHttpServer(revisionHeaderHandler);
         if (!server) {
@@ -73,7 +74,7 @@ describe('executeBlackBox HTTP expect.headers', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/state`, {
                     status: 200,
                     headers: {
@@ -102,7 +103,7 @@ describe('executeBlackBox HTTP expect.headers', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/state`, {
                     status: 200,
                     headers: {
@@ -136,7 +137,7 @@ describe('executeBlackBox HTTP expect.headers', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/state`, {
                     status: 200,
                     headers: {

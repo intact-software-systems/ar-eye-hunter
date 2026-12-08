@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 function assertStepWithPoll(poll: ApiJsonObject | undefined): ApiJsonObject {
     return {
@@ -18,11 +18,11 @@ function assertStepWithPoll(poll: ApiJsonObject | undefined): ApiJsonObject {
     };
 }
 
-describe('executeBlackBox poll-until on non-HTTP steps', () => {
+describe('runBlackBox poll-until on non-HTTP steps', () => {
     // Before this, `assert` had no retry loop at all, so a recipe waiting on a
     // value had to sleep for a fixed period and hope.
     it('retries a failing assert step for the declared bound', async () => {
-        const report: any = await executeBlackBox(
+        const report: any = await runBlackBox(
             [assertStepWithPoll({ maxAttempts: 3, backoffMs: 1, backoffMultiplier: 1 })],
             0,
             { failFast: false }
@@ -34,14 +34,14 @@ describe('executeBlackBox poll-until on non-HTTP steps', () => {
     });
 
     it('runs an assert step once when it declares no poll', async () => {
-        const report: any = await executeBlackBox([assertStepWithPoll(undefined)], 0, { failFast: false });
+        const report: any = await runBlackBox([assertStepWithPoll(undefined)], 0, { failFast: false });
 
         expect(report.summary.failure).toBe(1);
         expect(report.resultsList[0].pollAttempts).toBeUndefined();
     });
 
     it('reports the attempt count when the condition converges', async () => {
-        const report: any = await executeBlackBox(
+        const report: any = await runBlackBox(
             [{
                 ASSERT: {
                     request: {

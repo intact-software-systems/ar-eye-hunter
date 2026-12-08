@@ -6,7 +6,7 @@ import {
     toConfig
 } from '../../json-compare/compare-json-values.ts';
 import { toBoundedWsWaitMessages } from '../artifacts/with-bounded-artifact-report-results.ts';
-import type { BlackBoxExecutionDependencies } from '../execution/black-box-scenario-context.ts';
+import type { BlackBoxRunDependencies } from '../execution/black-box-scenario-context.ts';
 import type { LocalWsRequest } from '../execution/local-websocket-session.ts';
 import { toDecodedJsonStringPaths } from '../expectations/to-decoded-json-string-paths.ts';
 import type { WaitObservationSource } from '../expectations/wait-observation-source.ts';
@@ -69,7 +69,7 @@ export interface WsMessageObservation {
 }
 
 export interface WsWaitContext {
-    readonly dependencies: BlackBoxExecutionDependencies;
+    readonly dependencies: BlackBoxRunDependencies;
     readonly wsMessages: Record<string, WsMessageObservation[] | undefined>;
     readonly wsCloseEvents?: Record<string, unknown[] | undefined>;
     wsObservationLoss?: Record<string, number>;

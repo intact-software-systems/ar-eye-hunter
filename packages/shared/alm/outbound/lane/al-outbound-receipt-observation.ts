@@ -8,7 +8,7 @@ import type { ALWorkBatchObservations } from '../../work/al-work-batch-observati
 import type {
     ALWorkAttemptResult,
     ALWorkObservationDeferral
-} from '../../work/al-work-handler.ts';
+} from '../../work/al-work-loop.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import type { ALOutboundDispatchPhase, ALOutboundMessageRuntime } from '../al-outbound-message-runtime.ts';
 
@@ -84,7 +84,7 @@ export namespace ALOutboundReceiptWorkEvidence {
         | 'send';
 }
 
-/** One callback's private evidence buffer; publishing never claims the work handler released its claim. */
+/** One callback's private evidence buffer; publishing never claims the work loop released its claim. */
 export class ALOutboundReceiptWorkEvidence {
     private readonly facts: ALOutboundReceiptWorkEvidence.Facts;
     private stage: ALOutboundReceiptWorkEvidence.Stage = 'claim';

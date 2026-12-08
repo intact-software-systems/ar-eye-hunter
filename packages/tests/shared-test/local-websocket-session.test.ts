@@ -1,4 +1,4 @@
-import { createDefaultExecutionDependencies } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import type { LocalWsMessage } from '@shared-test/black-box-runner/execution/local-websocket-frame.ts';
 import {
     closeWs,
@@ -103,7 +103,7 @@ function readCompletedSnapshots(): LocalWsMessage['data'][] {
 beforeEach(() => {
     TestWebSocket.instances.length = 0;
     vi.stubGlobal('WebSocket', TestWebSocket);
-    context = { dependencies: createDefaultExecutionDependencies(), wsConnections: {}, wsMessages: {}, wsCloseEvents: {} };
+    context = { dependencies: createDefaultRunDependencies(), wsConnections: {}, wsMessages: {}, wsCloseEvents: {} };
 });
 afterEach(async () => {
     await closeWs(interaction, config, context);
@@ -474,7 +474,7 @@ it('completes a co-member view page as the view of the principal it names', asyn
 });
 
 it('observes generation-specific unicast hydration even after the same revision was broadcast', async () => {
-    context = { ...context, dependencies: { ...createDefaultExecutionDependencies(), now: () => 1000 } };
+    context = { ...context, dependencies: { ...createDefaultRunDependencies(), now: () => 1000 } };
     vi.spyOn(Date, 'now').mockReturnValue(1000);
     const socket = await openSession();
     const publication = topologyPages({ targets: { mode: 'broadcast', scope: 'room', groupRef } });

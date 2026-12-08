@@ -144,15 +144,35 @@ jobs:
             echo "run_games=false" >> "$GITHUB_OUTPUT"
           fi
 
+  alm-changes:
+    name: Detect ALM lane changes
+    if: ${{ !cancelled() && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_full_scope: ${{ steps.detect.outputs.run_full_scope }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Detect changes that can change the ALM lane
+        id: detect
+        run: node scripts/alm-lane-selection.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
+
   release-gate:
     name: Release Gate
     needs:
       - governance-gate
       - validation-evidence
+      - alm-changes
     if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.validation-evidence.outputs.mode == 'broad' }}
     uses: ./.github/workflows/release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
+      # The ALM lane's full scope over its required carriers runs unless every changed path is one that cannot change
+      # the lane; a failed detection leaves the output empty, which runs it.
+      alm_full_scope: ${{ needs.alm-changes.outputs.run_full_scope != 'false' }}
       # A repository-wide reformat re-keys every changed-scope finding at once, so the two
       # changed-range checks cannot pass on that one commit. The label passes an empty base,
       # which is the same configuration the main-push deploy path already uses.

@@ -8,7 +8,7 @@ import { settleAllInOrder } from '../../../resilience/settle-all-in-order.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
-import type { ALWorkAttemptResult, ALWorkBatchDiagnostics } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult, ALWorkBatchDiagnostics } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionStore,
@@ -501,7 +501,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     }
 
     /**
-     * The breaker's whole accounting for one admitted row: the work handler turns a rejection and a thrown
+     * The breaker's whole accounting for one admitted row: the work loop turns a rejection and a thrown
      * store error alike into an outcome, so an attempt that never returns still owes a charge. A typed
      * `retry` (no current route for the row) is an expected outcome and charges nothing.
      */
