@@ -3572,10 +3572,11 @@ and added one row to the matrix.
     recorded and no frame sent (it passed on main but for the field; no server store raises that
     error, so the PostgreSQL store's failure stays `Callback onMessage failed:`); and the PostgreSQL
     QueueBox bridge logs `PostgreSQL QueueBox notification listener subscribed again`, with the
-    channel and the count of subscriptions, for each `LISTEN` after the first. One local cluster
-    run's database-session recipe logged it with `subscriptions: 2` before the recipient's ACK of the
-    second broadcast. Unblocked by: nothing; #1018 and #1019 for the socket ingress part. Meets:
-    `packages/shared/services/outbox-queue-reader.ts` and its composition,
+    channel and the count of subscriptions, for each `LISTEN` after the first, and the live WS
+    notice listener logs `PostgreSQL live WS notice listener subscribed again` the same way. One
+    local cluster run's database-session recipe logged the first with `subscriptions: 2` before the
+    recipient's ACK of the second broadcast. Unblocked by: nothing; #1018 and #1019 for the socket
+    ingress part. Meets: `packages/shared/services/outbox-queue-reader.ts` and its composition,
     `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the pub/sub bridge
     and the runbook. Counting writes no row.
 29. **A latest-wins ordered track stalls on a sequence superseded before it was sent (R7).** Red

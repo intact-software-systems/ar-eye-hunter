@@ -481,18 +481,18 @@ On the server:
   `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
   never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
   it explains a missing delivery after the fact and is no alarm.
-- Always on, on a server with `database.pubSub` `postgres`: `PostgreSQL QueueBox notification
-  listener subscribed again`, with `{ channel, subscriptions }`, each time the QueueBox
-  notification listener (channel `ws-channel`) makes its `LISTEN` again after a lost database
-  session
-  ([`create-postgres-queue-pub-sub-bridge.ts`](../apps/api-v1/src/db/create-postgres-queue-pub-sub-bridge.ts)).
-  The first `LISTEN`, at start, is the `listener-subscribe` timing record instead
-  (`RALLAR_TIMING_LOGS`). Each `LISTEN` sends the instance's signed-in sessions a view resync
+- Always on, on a server with `database.pubSub` `postgres`: one line each time a notification
+  listener makes its `LISTEN` again after a lost database session, with `{ channel, subscriptions }`
+  ([`create-postgres-resubscription-log.ts`](../apps/api-v1/src/db/create-postgres-resubscription-log.ts)):
+  `PostgreSQL QueueBox notification listener subscribed again` for the QueueBox listener (channel
+  `ws-channel`), and `PostgreSQL live WS notice listener subscribed again` for the live WS notice
+  listener (channel `ws-live-notice`). Neither logs its first `LISTEN`, at start; the QueueBox
+  listener's is the `listener-subscribe` timing record (`RALLAR_TIMING_LOGS`). Each `LISTEN` sends
+  the instance's signed-in sessions a view resync
   ([`write-view-resync.ts`](../packages/shared-server/rallar-system/websocket/write-view-resync.ts)),
-  so they read again what the notifications lost with the session would have told them. One line
-  after a database restart or failover is expected; lines that keep coming mean the instance keeps
-  losing its database sessions: check the database's availability and its connection limits. The
-  live WS notice listener (channel `ws-live-notice`) makes its `LISTEN` again with no line.
+  so they read again what the notifications lost with the session would have told them. A pair of
+  lines after a database restart or failover is expected; lines that keep coming mean the instance
+  keeps losing its database sessions: check the database's availability and its connection limits.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
   [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
   but api-v1 wires none, and no setting turns it on.

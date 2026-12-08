@@ -9,6 +9,7 @@ import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import type { ApiV1DatabaseNotificationPort } from './api-v1-database-lifecycle.ts';
+import { createPostgresResubscriptionLog } from './create-postgres-resubscription-log.ts';
 import { fragmentPostgresNativeFrame, PostgresNativeFrameFragments } from './postgres-native-frame-fragments.ts';
 
 export interface ManagedLiveWsNoticeTransport extends LiveWsNoticeTransport {
@@ -51,6 +52,10 @@ export function createPostgresLiveWsNoticeTransport(
                 stages.forEach((stage) => stage.clear());
                 await repair.stop();
             });
+            const logResubscription = createPostgresResubscriptionLog(
+                'PostgreSQL live WS notice listener subscribed again',
+                channel
+            );
             await notification.listen(channel, async (payload) => {
                 if (stopped || computeUtf8ByteLength(payload) >= MAX_LIVE_WS_NOTICE_BYTES) {
                     return;
@@ -69,6 +74,7 @@ export function createPostgresLiveWsNoticeTransport(
                     await onNotice(notice);
                 }
             }, () => {
+                logResubscription();
                 stages.forEach((stage) => stage.clear());
                 if (!stopped) {
                     onSubscribed?.();

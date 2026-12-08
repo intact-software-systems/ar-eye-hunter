@@ -262,3 +262,32 @@ test('PostgreSQL queue pub/sub bridge logs one line for each LISTEN it makes aga
         warnings.mockRestore();
     }
 });
+
+test('PostgreSQL live WS notice transport logs one line for each LISTEN it makes again after its first', async () => {
+    const subscribed: Array<() => void> = [];
+    const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const transport = createPostgresLiveWsNoticeTransport({
+            notify: () => Promise.resolve(),
+            listen: (_channel, _onMessage, onSubscribed) => {
+                if (onSubscribed !== undefined) {
+                    subscribed.push(onSubscribed);
+                }
+                return Promise.resolve();
+            }
+        }, () => 100);
+        await transport.subscribe('ws-live-notice', () => undefined);
+        assert.equal(subscribed.length, 1);
+        subscribed[0]();
+        assert.deepEqual(warnings.mock.calls, []);
+        subscribed[0]();
+        subscribed[0]();
+        assert.deepEqual(warnings.mock.calls, [
+            ['PostgreSQL live WS notice listener subscribed again', { channel: 'ws-live-notice', subscriptions: 2 }],
+            ['PostgreSQL live WS notice listener subscribed again', { channel: 'ws-live-notice', subscriptions: 3 }]
+        ]);
+    }
+    finally {
+        warnings.mockRestore();
+    }
+});
