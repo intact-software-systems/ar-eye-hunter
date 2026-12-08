@@ -1,6 +1,6 @@
 import { BoardViewport } from './board/board-viewport.ts';
+import { connectDropButton } from './board/connect-drop-button.ts';
 import { DrawingInput } from './board/drawing-input.ts';
-import { connectDropButton } from './board/drop-button.ts';
 import { DropSimulation } from './board/drop-simulation.ts';
 import { FIXED_CHALLENGES, resolveChallenge } from './challenges/challenge-catalog.ts';
 import { toWorldMotion } from './challenges/challenge-world.ts';

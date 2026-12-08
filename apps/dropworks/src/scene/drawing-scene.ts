@@ -7,7 +7,7 @@ import type {
 } from '../challenges/challenge-world.ts';
 import { BOARD_SIZE } from '../drawing/ink.ts';
 import type { BoardStroke } from '../drawing/ink.ts';
-import { addChallengePieces } from './challenge-pieces.ts';
+import { addChallengePieces } from './add-challenge-pieces.ts';
 import { paintStroke } from './paint-stroke.ts';
 
 export type SceneEdition = 'painted' | 'blueprint' | 'print';

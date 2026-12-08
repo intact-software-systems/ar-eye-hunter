@@ -10,9 +10,9 @@ import * as THREE from 'three';
 
 import type { ChallengeWorld } from '../challenges/challenge-world.ts';
 import { resolvePostcardLayout } from '../challenges/postcard-layout.ts';
-import { addDrawbridgePieces } from './drawbridge-pieces.ts';
-import { addPostcardScenery } from './postcard-scenery.ts';
-import { addSetDressing } from './set-dressing.ts';
+import { addDrawbridgePieces } from './add-drawbridge-pieces.ts';
+import { addPostcardScenery } from './add-postcard-scenery.ts';
+import { addSetDressing } from './add-set-dressing.ts';
 import {
     addBar,
     addDisc,
