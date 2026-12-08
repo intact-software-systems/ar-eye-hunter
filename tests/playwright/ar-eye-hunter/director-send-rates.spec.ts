@@ -327,6 +327,9 @@ function toCaptureSummary(captures: readonly PageFrameCapture[]) {
                 frame
             ) => [`${frame.carrier} ${frame.direction} ${frame.kind}`, 1, frame.frameBytes])
         ),
+        largestDirectorFrameBytes: computeLargest(
+            pageCapture.frames.map((frame) => [`${frame.carrier} ${frame.direction} ${frame.kind}`, frame.frameBytes])
+        ),
         lanes: computeTotals(
             pageCapture.lanes.map((lane) => [`${lane.lane} ${lane.direction}`, lane.frames, lane.bytes])
         ),
@@ -344,6 +347,14 @@ function computeTotals(
         totals[key] = { frames: total.frames + frames, bytes: total.bytes + bytes };
     }
     return totals;
+}
+
+function computeLargest(entries: readonly (readonly [key: string, bytes: number])[]): Record<string, number> {
+    const largest: Record<string, number> = {};
+    for (const [key, bytes] of entries) {
+        largest[key] = Math.max(largest[key] ?? 0, bytes);
+    }
+    return largest;
 }
 
 function writeRunReport(report: object, testInfo: TestInfo): void {
