@@ -29,6 +29,28 @@ export interface ALDurableWorkOwnership {
     onForeignCommit(workType: string, listener: (rows: ALWorkCommittedRows) => void): () => void;
 }
 
+/** Settles `true` once `ownership` is owned, or `false` when `signal` aborts before it is. */
+export async function awaitALDurableWorkOwned(
+    ownership: ALDurableWorkOwnership,
+    signal: AbortSignal
+): Promise<boolean> {
+    if (ownership.isOwned() || signal.aborted) {
+        return ownership.isOwned();
+    }
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const onAbort = () => resolve(false);
+    signal.addEventListener('abort', onAbort, { once: true });
+    const subscription = ownership.owned.onChangeDo(() => {
+        if (ownership.isOwned()) {
+            resolve(true);
+        }
+    });
+    const owned = await promise;
+    subscription.unsubscribe();
+    signal.removeEventListener('abort', onAbort);
+    return owned;
+}
+
 /** One durable lane's place in its session's ownership: the work type its commits are announced under. */
 export interface ALDurableWorkLaneOwnership {
     readonly ownership: ALDurableWorkOwnership;

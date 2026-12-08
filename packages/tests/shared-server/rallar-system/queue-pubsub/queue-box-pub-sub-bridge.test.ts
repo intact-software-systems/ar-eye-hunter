@@ -725,6 +725,7 @@ describe('QueueBoxPubSubBridge', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['early', 'late'],
             admittedConnectionGenerationIds: generations
         };
@@ -782,6 +783,7 @@ describe('QueueBoxPubSubBridge', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['late'],
             admittedConnectionGenerationIds: { late: 'subscription-generation-late' }
         };
@@ -1738,6 +1740,7 @@ describe('the captured audience of a cluster publication', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['committed-session']
         };
         await installQueueBoxPubSubBridge({
@@ -1788,6 +1791,7 @@ describe('the captured audience of a cluster publication', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['committed-session']
         };
         await installQueueBoxPubSubBridge({
@@ -1957,6 +1961,7 @@ function createTestQueueBoxPubSubWsService(
                 retryTracking: null,
                 repairTracking: null,
                 supersedenceTracking: null,
+                fallbackCarrier: null,
                 admittedAudience: await input.readAudience?.(message, entry),
                 ...(input.recipientScope === undefined ? {} : { recipientScope: input.recipientScope }),
                 ...(input.capturedGenerations === undefined

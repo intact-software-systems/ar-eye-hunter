@@ -425,7 +425,7 @@ describe('the committed canonical message handed to dispatch', () => {
         const claims = holdOutboundClaims(stores);
         const members = [createOutboundMessage('handoff-group-a'), createOutboundMessage('handoff-group-b')];
 
-        const results = await runtime.enqueueAllIfAbsent(members);
+        const results = await runtime.enqueueAllIfAbsent(members, null);
 
         expect(results.map((result) => result.verdict)).toMatchObject([
             { kind: 'admitted', durable: true },

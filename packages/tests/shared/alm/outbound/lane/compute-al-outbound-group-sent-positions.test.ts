@@ -248,6 +248,7 @@ function storedRow(
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             ...(admittedAudience === undefined ? {} : { admittedAudience })
         },
         creationExpiry: 'creation-expiry',

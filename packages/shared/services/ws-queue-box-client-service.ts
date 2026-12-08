@@ -594,7 +594,7 @@ export class WsQueueBoxClientService {
             }));
         }
 
-        return await this.outboundRuntime.enqueueAllIfAbsent(messages);
+        return await this.outboundRuntime.enqueueAllIfAbsent(messages, null);
     }
 
     /**

@@ -73,6 +73,7 @@ export namespace BrowserRallarMessagesController {
 }
 
 export class BrowserRallarMessagesController {
+    private readonly dispatch: BrowserRallarMessageDispatch;
     private readonly sender: BrowserRallarMessageSender;
     public readonly subscriptions: BrowserRallarMessageSubscriptions;
     public readonly operations: RallarMessagesOperations;
@@ -87,7 +88,13 @@ export class BrowserRallarMessagesController {
             maxStreams: EDGE_ORDER_MAX_SEND_STREAMS,
             acknowledgedSettleMs: EDGE_ORDER_ACKNOWLEDGED_SETTLE_MS
         });
-        const sender = createMessageSender(input, inputValidator, edgeOrderStreams);
+        this.dispatch = new BrowserRallarMessageDispatch({
+            deliveries: input.deliveries,
+            sessionDeliveries: input.sessionDeliveries,
+            publicationStages: input.publicationStages,
+            readPublicationPermissions: input.readPublicationPermissions
+        });
+        const sender = createMessageSender(input, this.dispatch, inputValidator, edgeOrderStreams);
         this.sender = sender;
         const sendReply: RallarMessageReplySender = async (request, payload, options) =>
             await sender.sendReply(request, payload, options);
@@ -125,6 +132,14 @@ export class BrowserRallarMessagesController {
             }
         );
         this.crdtTransport = createRallarCrdtMessageTransport(this.operations);
+    }
+
+    /**
+     * Watches the RTC sends with a WS fallback that a reload resumed (P4), once this page owns the session's durable
+     * work in `context`'s connect.
+     */
+    watchResumedSends(context: ApiMiddleware): void {
+        void this.dispatch.watchResumedLegs(context);
     }
 
     private createOperations(
@@ -171,18 +186,14 @@ export class BrowserRallarMessagesController {
 
 function createMessageSender(
     input: BrowserRallarMessagesController.Input,
+    dispatch: BrowserRallarMessageDispatch,
     inputValidator: BrowserMessageInputValidator,
     edgeOrderStreams: EdgeOrderSendStreams
 ): BrowserRallarMessageSender {
     return new BrowserRallarMessageSender({
         creation: input.creation,
         deliveries: input.deliveries,
-        dispatch: new BrowserRallarMessageDispatch({
-            deliveries: input.deliveries,
-            sessionDeliveries: input.sessionDeliveries,
-            publicationStages: input.publicationStages,
-            readPublicationPermissions: input.readPublicationPermissions
-        }),
+        dispatch,
         sessionDeliveries: input.sessionDeliveries,
         inputValidator,
         edgeOrderStreams,

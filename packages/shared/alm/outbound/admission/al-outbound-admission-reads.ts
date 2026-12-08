@@ -64,6 +64,7 @@ import {
     toALOutboundOriginMessageKey,
     toALOutboundRepairAttemptKey,
     toALOutboundSentMessageKey,
+    toALOutboundSentMessagePrefix,
     toALOutboundVersionKey,
     type ALOutboundPendingAckRef
 } from './al-outbound-admission-keys.ts';
@@ -663,6 +664,17 @@ export class ALOutboundAdmissionReads<TPrepared> {
             toALOutboundSentMessageKey(this.namespace, msgId),
             (value) => decodeALOutboundSentMessage(value, msgId)
         );
+    }
+
+    /** Every sent row of this pair's namespace, each decoded under the msgId its key names. */
+    async listStoredMessages(session: ALAdmissionReadSession): Promise<readonly ALStoredOutboundMessage[]> {
+        this.readOperationCount += 1;
+        const prefix = toALOutboundSentMessagePrefix(this.namespace);
+        const rows = await session.list(
+            prefix,
+            (value, key) => decodeALOutboundSentMessage(value, key.slice(prefix.length))
+        );
+        return rows.map(({ value }) => value);
     }
 
     /** The message fence, read from a session snapshot or from inside an open admission write. */

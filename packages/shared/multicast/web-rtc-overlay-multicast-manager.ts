@@ -411,6 +411,11 @@ export class WebRtcOverlayMulticastManager {
         await this.outboundRuntime.handOver(msgId);
     }
 
+    /** The resumed sends of this carrier that hand over to WS after admission (P4), once it owns the durable work. */
+    async readResumedFallbacks(): Promise<readonly ALMessage[]> {
+        return await this.outboundRuntime.readResumedFallbacks();
+    }
+
     async enqueueIfAbsent(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
         const [result] = await this.enqueueAllIfAbsent([msg]);
         return result!;
@@ -422,8 +427,9 @@ export class WebRtcOverlayMulticastManager {
      */
     async enqueueAllIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
         const refusals = msgs.map((msg) => this.toUnsignedPublicationRefusal(msg));
-        const carried = (await this.enqueueCarriedIfAbsent(msgs.filter((_, index) => refusals[index] === undefined)))
-            .values();
+        const carried =
+            (await this.enqueueCarriedIfAbsent(msgs.filter((_, index) => refusals[index] === undefined), null))
+                .values();
         return msgs.map((_, index) => refusals[index] ?? carried.next().value!);
     }
 
@@ -432,7 +438,7 @@ export class WebRtcOverlayMulticastManager {
      * an inbound message its admission already bounded, so it passes the circuit breaker but spends no send quota.
      */
     async handoffControlMessages(msgs: readonly ALMessage[]): Promise<void> {
-        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs);
+        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs, null);
         for (const result of results) {
             const error = toRtcControlHandoffError(result);
             if (error !== undefined) {
@@ -492,7 +498,7 @@ export class WebRtcOverlayMulticastManager {
             }
         }
         if (availability?.kind !== 'unavailable') {
-            const [result] = await this.enqueueCarriedIfAbsent([msg]);
+            const [result] = await this.enqueueCarriedIfAbsent([msg], carrierGap === 'hand-over' ? 'ws' : null);
             return result!;
         }
         return WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
@@ -502,8 +508,14 @@ export class WebRtcOverlayMulticastManager {
         });
     }
 
-    /** An already-open circuit spends no quota token; local quota refusals never enter failure accounting. */
-    private async enqueueCarriedIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+    /**
+     * An already-open circuit spends no quota token; local quota refusals never enter failure accounting. A
+     * `fallbackCarrier` is recorded with each admission, so a send a reload resumed still hands over to it.
+     */
+    private async enqueueCarriedIfAbsent(
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (msgs.length === 0) {
             return [];
         }
@@ -517,7 +529,7 @@ export class WebRtcOverlayMulticastManager {
         }
         return await this.orderingReports.admitAfterReports(
             msgs,
-            async () => await this.enqueueThroughCircuitBreaker(msgs)
+            async () => await this.enqueueThroughCircuitBreaker(msgs, fallbackCarrier)
         );
     }
 
@@ -542,11 +554,12 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private async enqueueThroughCircuitBreaker(
-        msgs: readonly ALMessage[]
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
-            () => this.outboundRuntime.enqueueAllIfAbsent(msgs),
+            () => this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier),
             (results) => results.every(isRtcEnqueueBreakerSuccess)
         );
         return either.fold(

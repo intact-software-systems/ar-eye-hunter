@@ -59,7 +59,7 @@ describe('outbound storage unavailability', () => {
         const results = await runtime.enqueueAllIfAbsent([
             createOutboundMessage('storage-group-1'),
             createOutboundMessage('storage-group-2')
-        ]);
+        ], null);
 
         expect(results.map((result) => result.verdict.kind)).toEqual([
             'storage-unavailable',

@@ -164,6 +164,25 @@ export class BrowserRallarDeliveryRegistry {
     }
 
     /**
+     * Observes an RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), which no caller holds a handle for,
+     * and watches it as `watchFallback` does a live leg. A msgId this page already observes keeps its own entry and
+     * watch: undefined.
+     */
+    watchResumed(candidate: BrowserMessageFallbackCandidate): RallarMessageHandle | undefined {
+        const { message, context } = candidate;
+        if (this.entries.has(message.id.msgId)) {
+            return undefined;
+        }
+        const handle = this.open({
+            message,
+            carrier: 'rtc',
+            readDeadlineEpochMs: () => context.serverTime.readWindow().right?.latestEpochMs
+        });
+        this.fallback.watch(candidate);
+        return handle;
+    }
+
+    /**
      * Runs a task of an ordering track's WS work -- a fallback send's first RTC leg, any other WS first admission, a
      * hand-over -- after every one given for the track before it, so the WS pair admits the track's sequences in
      * ascending order (ruling 9).
