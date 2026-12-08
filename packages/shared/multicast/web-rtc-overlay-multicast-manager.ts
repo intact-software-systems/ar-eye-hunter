@@ -85,6 +85,7 @@ import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
+    planRtcCarrierGapHandling,
     toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
     toRtcHeldMessageAuthority,
@@ -432,9 +433,8 @@ export class WebRtcOverlayMulticastManager {
      */
     async enqueueAllIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
         const refusals = msgs.map((msg) => this.toUnsignedPublicationRefusal(msg));
-        const carried =
-            (await this.enqueueCarriedIfAbsent(msgs.filter((_, index) => refusals[index] === undefined), null))
-                .values();
+        const accepted = msgs.filter((_, index) => refusals[index] === undefined);
+        const carried = (await this.enqueueCarriedIfAbsent(accepted, null)).values();
         return msgs.map((_, index) => refusals[index] ?? carried.next().value!);
     }
 
@@ -1031,7 +1031,13 @@ export class WebRtcOverlayMulticastManager {
         gap: Extract<RtcOutboundCarrierAvailability, { kind: 'unavailable'; }>,
         alreadyOwned: boolean
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const handling = this.planCarrierGapHandling(msg, gap.admission);
+        const handling = planRtcCarrierGapHandling(msg, {
+            admission: gap.admission,
+            selfPeerId: this.connectionService.input.sessionId,
+            connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
+            nowMs: this.clock.nowMs(),
+            qosProvider: this.qosProvider
+        });
         if (
             !isRtcCarrierGapHeld({
                 message: msg,
@@ -1046,21 +1052,6 @@ export class WebRtcOverlayMulticastManager {
             throw new NotReadyException(50, gap.reason);
         }
         return toRtcCarrierGapHeldDispatchPlan(msg, handling.effective);
-    }
-
-    private planCarrierGapHandling(msg: ALMessage, admission: RtcRoomSnapshotAdmission): ALMessageHandlingPlan {
-        const potential = admission.kind === 'authorized' ? admission.memberPeerIds : [];
-        const context = {
-            selfPeerId: this.connectionService.input.sessionId,
-            connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
-            groupMemberPeerIds: potential,
-            overlayNeighborPeerIds: potential
-        };
-        return planALMessageHandling(
-            msg,
-            { ...context, nowMs: this.clock.nowMs() },
-            resolveALQosNormalizationInput(msg, { ...context, direction: 'outbound' }, this.qosProvider)
-        );
     }
 
     private planOutboundDispatch(
