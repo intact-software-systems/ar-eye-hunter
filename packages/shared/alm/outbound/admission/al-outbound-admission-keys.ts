@@ -14,12 +14,7 @@ export function toALOutboundVersionKey(namespace: string, senderId: string): str
 }
 
 export function toALOutboundSentMessageKey(namespace: string, msgId: string): string {
-    return `${toALOutboundSentMessagePrefix(namespace)}${msgId}`;
-}
-
-/** The prefix every sent row of a namespace is keyed under, followed by its msgId. */
-export function toALOutboundSentMessagePrefix(namespace: string): string {
-    return `${namespace}:sent:`;
+    return `${namespace}:sent:${msgId}`;
 }
 
 /**
