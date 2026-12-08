@@ -1,7 +1,7 @@
-import { directorUpdateIntent } from '@shared-server/rallar-system/group-state/mutation/aggregate/room-director-update.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
+import { resolveRoomDirectorUpdate } from '@shared-server/rallar-system/group-state/mutation/aggregate/room-director-update.ts';
 import { canUpdateGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-governance-policy.ts';
 import { GroupPolicyDeniedError } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
 import {
@@ -108,7 +108,7 @@ export function createGroupStateRouteAuthorization(
             // The AppInbox checks seat eligibility and director authority against the revision it writes.
             const lobbyOperation = request.roomLobby?.operation;
             if (
-                lobbyOperation !== 'release' && lobbyOperation !== 'wait' && !directorUpdateIntent(request)
+                lobbyOperation !== 'release' && lobbyOperation !== 'wait' && resolveRoomDirectorUpdate(request) === null
             ) {
                 await assertCanUpdateGroup(principalId, ref, dependencies);
             }

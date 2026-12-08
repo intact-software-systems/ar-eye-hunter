@@ -48,9 +48,9 @@ import {
     requireGroup
 } from '../group-mutation-result.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
-import { directorUpdateIntent, refuseDirectorChange } from './room-director-update.ts';
 import { computeGroupDeadlineChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
+import { resolveRoomDirectorUpdate, validateRoomDirectorUpdate } from './room-director-update.ts';
 
 const RALLAR_GROUP_JOIN_CODE_VERSION = 1;
 
@@ -83,17 +83,16 @@ export function computeUpdate(
     if (lobbyRefusal !== null) {
         return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: lobbyRefusal });
     }
-    const intent = directorUpdateIntent(command.input);
-    if (intent) {
-        const snapshot = toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs);
-        const refusal = refuseDirectorChange({
+    const directorUpdate = resolveRoomDirectorUpdate(command.input);
+    if (directorUpdate !== null) {
+        const [issue] = validateRoomDirectorUpdate({
             update: command.input,
-            snapshot,
-            intent,
+            snapshot: toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs),
+            directorUpdate,
             nowEpochMs: facts.attemptAtEpochMs
         });
-        if (refusal) {
-            return rejected({ command, read, facts, ...refusal });
+        if (issue) {
+            return rejected({ command, read, facts, ...issue });
         }
     }
     else if (!privateParticipation) {
