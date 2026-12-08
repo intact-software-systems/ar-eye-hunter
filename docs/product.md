@@ -188,7 +188,7 @@ UTC deadlines retain their published times. A director disconnect preserves the 
 ## Saving a room checkpoint
 
 The appointed room director can save the application's latest state as the room checkpoint. Use
-`rooms.saveCheckpoint(roomRef, { expectedDirectorEpoch: appointment.epoch, expectedRevision, value }, requestId)`.
+`rooms.saveCheckpoint({ room: roomRef, save: { expectedDirectorEpoch: appointment.epoch, expectedRevision, value }, requestId })`.
 Revision zero makes the first save. Each accepted save resolves to `{ revision, value }` with the next revision.
 The value is a JSON object of at most 64 KiB. Rallar stores it without interpreting it; the application owns its format.
 Retry a save with its original request ID.
