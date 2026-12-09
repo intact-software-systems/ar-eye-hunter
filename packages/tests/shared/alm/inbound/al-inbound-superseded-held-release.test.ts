@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -37,11 +38,16 @@ interface SupersededHoldRuntime {
     admit(msg: ALMessage): Promise<void>;
 }
 
-function createRuntime(carrier: ALDeliveryCarrier, storage: InboundTestStorage): SupersededHoldRuntime {
+function createRuntime(
+    carrier: ALDeliveryCarrier,
+    storage: InboundTestStorage,
+    orderingObserver: ALOrderingObserver = 'addressed'
+): SupersededHoldRuntime {
     const name = `inbound-superseded-held-${carrier}-${storage}`;
     const resyncs: ALInboundResyncRequired[] = [];
     const fixture = createInboundTestRuntime({
         carrier,
+        orderingObserver,
         stores: createInboundTestStores({ namespace: name, storage, observer: createPassThroughIndexedDbOperationObserver() }),
         effectWorkerId: name,
         onResyncRequired: (resync) => resyncs.push(resync)
@@ -260,6 +266,21 @@ function toRecordedCopy(msgId: string, seq: number, priorSeq: number, superseden
     return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
 }
 
+/** Origin `sender`'s WS-leg copy, naming the last sequence it sent the track over WS, as the WS server reads it. */
+function toWsLegCopy(msgId: string, seq: number, carrierPriorSeq: number, supersedenceKey?: string): ALMessage {
+    const message = createInboundTestMessage({ msgId, seq, supersedenceKey });
+    return {
+        ...message,
+        ordering: { ...message.ordering!, priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq }
+    };
+}
+
+/** The copy as its observer reads its prior: the record's prior at a session, the carrier prior at the WS server. */
+const COPY_BY_OBSERVER: Readonly<Record<ALOrderingObserver, typeof toRecordedCopy>> = {
+    addressed: toRecordedCopy,
+    'every-track': toWsLegCopy
+};
+
 type RecordedArrival = readonly [msgId: string, seq: number, priorSeq: number, supersedenceKey?: string];
 
 /**
@@ -272,29 +293,63 @@ describe('a held message a newer message of its key replaced, on a track whose r
         [
             {
                 name: 'the newer message waited on the replaced one',
+                observer: 'addressed',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'replacing'],
                 lastContiguousSeq: 7
             },
             {
                 name: 'a message of no key waited on the replaced one',
+                observer: 'addressed',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['sixth', 6, 5], ['replacing', 8, 6, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'sixth', 'replacing'],
                 lastContiguousSeq: 8
             },
             {
                 name: 'the replaced message waited on the gap-closing copy',
+                observer: 'addressed',
                 arrivals: [['first', 1, 0], ['replaced', 4, 2, 'feed'], ['replacing', 6, 4, 'feed'], ['second', 2, 1]],
                 delivered: ['first', 'second', 'replacing'],
                 lastContiguousSeq: 6
+            },
+            // Two WS-leg copies name one carrier prior where copy 4 was handed over to WS after copy 5 was sent there.
+            // The gap-closing copy carries the position through 4 and onto the deleted 5 by the next-sequence rule, so
+            // the newer message is released at the prior its record names, not the one its rewrite set.
+            {
+                name: 'a stored copy below the deleted sequence carries the position onto it, at the WS server',
+                observer: 'every-track',
+                arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['fourth', 4, 3], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
+                delivered: ['first', 'third', 'fourth', 'replacing'],
+                lastContiguousSeq: 7
+            },
+            {
+                name: 'that stored copy arrives after the newer message, at the WS server',
+                observer: 'every-track',
+                arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['fourth', 4, 3], ['third', 3, 1]],
+                delivered: ['first', 'third', 'fourth', 'replacing'],
+                lastContiguousSeq: 7
+            },
+            {
+                name: 'the newer message waited on the replaced one, at the WS server',
+                observer: 'every-track',
+                arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
+                delivered: ['first', 'third', 'replacing'],
+                lastContiguousSeq: 7
             }
-        ] satisfies readonly { name: string; arrivals: readonly RecordedArrival[]; delivered: string[]; lastContiguousSeq: number; }[]
+        ] satisfies readonly {
+            name: string;
+            observer: ALOrderingObserver;
+            arrivals: readonly RecordedArrival[];
+            delivered: string[];
+            lastContiguousSeq: number;
+        }[]
     )(
         'moves the track past the deleted sequence when the gap closes: $name',
-        async ({ arrivals, delivered, lastContiguousSeq }) => {
-            const runtime = createRuntime('ws', 'memory');
+        async ({ observer, arrivals, delivered, lastContiguousSeq }) => {
+            const runtime = createRuntime('ws', 'memory', observer);
+            const toCopy = COPY_BY_OBSERVER[observer];
             for (const [msgId, seq, priorSeq, supersedenceKey] of arrivals) {
-                await runtime.admit(toRecordedCopy(msgId, seq, priorSeq, supersedenceKey));
+                await runtime.admit(toCopy(msgId, seq, priorSeq, supersedenceKey));
             }
 
             expect((await runtime.fixture.stores.admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now()))?.lastContiguousSeq)
@@ -309,7 +364,7 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 resyncs: 0
             });
 
-            await runtime.admit(toRecordedCopy('next', lastContiguousSeq + 2, lastContiguousSeq));
+            await runtime.admit(toCopy('next', lastContiguousSeq + 2, lastContiguousSeq));
             await runInboundWorkDueNow(runtime.fixture);
             expect((await readOutcome(runtime)).delivered).toEqual([...delivered, 'next']);
         }
