@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALRepairControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 
 import {
     acceptMeshLayout,
@@ -150,6 +151,34 @@ describe('a latest-wins ordered track whose next sends to one first hop the carr
     });
 });
 
+describe('a latest-wins ordered track whose superseded sequence a member asked repaired', () => {
+    useFakeClock();
+
+    it('names the other member past it: the targeted repair serves only the member that asked', async () => {
+        const mesh = createTreeMesh(STAR_TREE);
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+        await exchangeUntilQuiet(mesh);
+        const release = holdChannelFull(mesh, 'c');
+        const superseded = createLatestWinsFrame(2);
+        await enqueueAndDrain(mesh.origin.manager, superseded);
+        await exchangeUntilQuiet(mesh);
+        const copiesToB = readCopiesTo(mesh, 'b', superseded);
+        expect((await requestRepairFromB(mesh, superseded)).kind).toBe('committed');
+        await vi.advanceTimersByTimeAsync(200);
+        expect(readCopiesTo(mesh, 'b', superseded)).toBe(copiesToB + 1);
+        await exchangeUntilQuiet(mesh);
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(3));
+        release();
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(readDelivered(mesh, 'b')).toEqual([1, 2, 3]);
+        expect(readDelivered(mesh, 'c')).toEqual([1, 3]);
+    });
+});
+
 describe('a latest-wins ordered track whose relay tree changed between a superseded send and its replacement', () => {
     useFakeClock();
 
@@ -225,6 +254,18 @@ async function sendBehindFullChannelToB(mesh: LayoutMesh): Promise<readonly numb
     release();
     await vi.advanceTimersByTimeAsync(5_000);
     return replaced;
+}
+
+/** `b` asks the origin to send `message` again. */
+async function requestRepairFromB(mesh: LayoutMesh, message: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    return await mesh.origin.manager.acceptControlMessage(newALRepairControlMessage(
+        { v: 4, msgId: `repair-${message.id.msgId}`, ts: Date.now(), senderId: 'b', traceId: message.id.traceId },
+        { msgId: message.id.msgId, fromPeerId: 'b', toPeerId: 'a', reason: 'retransmit', observedAtEpochMs: Date.now() }
+    ));
+}
+
+function readCopiesTo(mesh: LayoutMesh, peerId: string, message: ALMessage): number {
+    return mesh.origin.channels[peerId]!.sent.filter((sent) => sent.id.msgId === message.id.msgId).length;
 }
 
 /** The sequences a member delivered, in order. */

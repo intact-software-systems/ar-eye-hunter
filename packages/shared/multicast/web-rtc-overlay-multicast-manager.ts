@@ -99,6 +99,10 @@ import {
     toRtcPlannedOutboundDispatch,
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
+import {
+    toRtcServedRecipientPeerIds,
+    type ToRtcServedRecipientPeerIdsInput
+} from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import {
     OverlayMulticastDispatchPlan,
@@ -200,6 +204,12 @@ interface RtcOriginAdmittedMessage {
     readonly availability: RtcOutboundCarrierAvailability;
     readonly policy: ALQosNormalizationResult;
     readonly message: ALMessage;
+}
+
+/** A targeted repair's room authority, with the layouts it routes the repaired copy over. */
+interface RtcTargetedRepairAdmission {
+    readonly admission: RtcRoomSnapshotAdmission;
+    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
 }
 
 export namespace WebRtcOverlayMulticastManager {
@@ -1242,7 +1252,7 @@ export class WebRtcOverlayMulticastManager {
             return undefined;
         }
 
-        const admission = this.readTargetedRepairAdmission(msg, peerId);
+        const { admission, layouts } = this.readTargetedRepairAdmission(msg, peerId);
         if (admission.kind === 'unauthorized' || admission.kind === 'pending') {
             return {
                 dropReason: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
@@ -1252,16 +1262,22 @@ export class WebRtcOverlayMulticastManager {
                 preparedMessages: []
             };
         }
-        return this.planTargetedRepairCopy(msg, peerId, repair);
+        // The peer relays its copy onward as any first hop does, so the copy serves the recipients of its subtree.
+        const selfPeerId = this.connectionService.input.sessionId;
+        return {
+            ...this.planTargetedRepairCopy(msg, peerId, repair),
+            servedRecipientPeerIds: toRtcServedRecipientPeerIds({ msg, selfPeerId, nextHopPeerIds: [peerId], layouts })
+        };
     }
 
-    private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcRoomSnapshotAdmission {
+    private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcTargetedRepairAdmission {
         const roomRef = readALTargetGroupRef(msg);
         const { overlayId, layoutChanges } = this.readOutboundObservation(msg);
-        return computeRtcRoomSnapshotAdmission({
+        const overlay = overlayId ? this.overlayCache.read(overlayId) : undefined;
+        const admission = computeRtcRoomSnapshotAdmission({
             message: msg,
             snapshot: roomRef ? this.readGroupSnapshotByRef(roomRef) : undefined,
-            overlay: overlayId ? this.overlayCache.read(overlayId) : undefined,
+            overlay,
             layoutChanges,
             selfPeerId: this.connectionService.input.sessionId,
             fromPeerId: undefined,
@@ -1269,6 +1285,7 @@ export class WebRtcOverlayMulticastManager {
             ingressHopVerdict: 'judged',
             nowMs: this.clock.nowMs()
         });
+        return { admission, layouts: toALLayoutPlanningContext(admission, overlay) };
     }
 
     private planTargetedRepairCopy(
