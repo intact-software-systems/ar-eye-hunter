@@ -84,10 +84,7 @@ export function createRecipeConsoleControlExecutionApi(
                         token,
                         fetchFn
                     });
-                    return resolution.flatMap<ControlRequestFailure, RallarBlackBoxDistributedTargetResolution>(
-                        Either.ofLeft,
-                        (value) => decodeControlExecutionTargetResolution(value).mapLeft(toUndecodableReply)
-                    );
+                    return decodeControlReply(resolution, decodeControlExecutionTargetResolution);
                 },
                 writeAuthorization,
                 request.signal
@@ -152,10 +149,7 @@ export function createRecipeConsoleControlExecutionApi(
                         token,
                         fetchFn
                     });
-                    return bundle.flatMap<ControlRequestFailure, ControlDistributedRunArtifactBundle>(
-                        Either.ofLeft,
-                        (value) => decodeControlExecutionArtifactBundle(value).mapLeft(toUndecodableReply)
-                    );
+                    return decodeControlReply(bundle, decodeControlExecutionArtifactBundle);
                 },
                 artifactAuthorization,
                 request.signal
@@ -189,16 +183,24 @@ export function createRecipeConsoleControlExecutionApi(
         const result = await input.transport.response(
             async (token, fetchFn) => {
                 const distributedRun = await operation(token, fetchFn);
-                return distributedRun.flatMap<ControlRequestFailure, ControlDistributedRunSnapshot>(
-                    Either.ofLeft,
-                    (value) => decodeControlExecutionRun(value).mapLeft(toUndecodableReply)
-                );
+                return decodeControlReply(distributedRun, decodeControlExecutionRun);
             },
             writeAuthorization,
             signal
         );
         return result.value;
     }
+}
+
+/** A refused request passes through; a reply that parsed is decoded into the document it promises. */
+function decodeControlReply<Reply, Value>(
+    reply: Either<ControlRequestFailure, Reply>,
+    decode: (value: Reply) => Either<Error, Value>
+): Either<ControlRequestFailure, Value> {
+    return reply.flatMap<ControlRequestFailure, Value>(
+        Either.ofLeft,
+        (value) => decode(value).mapLeft(toUndecodableReply)
+    );
 }
 
 /** A reply that parsed but is not the document the control server promises. */
