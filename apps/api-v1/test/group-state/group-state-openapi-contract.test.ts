@@ -96,6 +96,12 @@ const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
         ] }
     },
     {
+        path: `${GROUP_ID_PATH}/checkpoint`,
+        method: 'get',
+        status: '200',
+        responseSchema: { reference: 'RoomCheckpointRead' }
+    },
+    {
         path: `${GROUP_ID_PATH}/events`,
         method: 'get',
         status: '200',

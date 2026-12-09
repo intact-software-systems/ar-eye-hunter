@@ -151,3 +151,19 @@ it('describes the WS topic policy on /api/config exactly as the server states it
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ ...route, from: {} }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ from: route.from }] })).toBe(false);
 });
+
+it('describes checkpoint saves as standalone group updates', () => {
+    const validate = addFormats(new Ajv({ strict: false, formats: { int64: true } })).compile({
+        $ref: '#/components/schemas/UpdateGroupRequest',
+        components
+    });
+    const save = { roomCheckpoint: { expectedDirectorEpoch: 1, expectedRevision: 0, value: {} } };
+    expect(validate(save)).toBe(true);
+    expect(validate({ ...save, actorPrincipalId: 'alice', actorSessionId: 'seat', reason: 'save' })).toBe(true);
+    expect(validate({ ...save, displayName: 'New name' })).toBe(false);
+    expect(validate({ ...save, metadata: {} })).toBe(false);
+    expect(validate({ displayName: 'New name', metadata: {} })).toBe(true);
+    const lastRevision = { ...save.roomCheckpoint, expectedRevision: Number.MAX_SAFE_INTEGER - 1 };
+    expect(validate({ roomCheckpoint: lastRevision })).toBe(true);
+    expect(validate({ roomCheckpoint: { ...lastRevision, expectedRevision: Number.MAX_SAFE_INTEGER } })).toBe(false);
+});
