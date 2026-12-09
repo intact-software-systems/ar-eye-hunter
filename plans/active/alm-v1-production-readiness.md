@@ -1824,7 +1824,7 @@ Notes on the rows that need them:
 | -- | -------------------------------------------------- | ---------------------- | ------- |
 | G1 | The full scope gates only `ws`                     | D702, D794             | Blocker |
 | G2 | Four known intermittent cells                      | D761, D763, backlog    | Blocker |
-| G3 | Open issues on or near ALM paths                   | #797, #799, #745, #896 | Should  |
+| G3 | Open issues on or near ALM paths                   | #797, #799, #745, #896 | Closed  |
 | G4 | Newer families run on the local lane only          | D505, D521, D731       | Should  |
 | G5 | No upgrade window was run against a previous build | D733                   | Should  |
 | G6 | The lane cannot say what a sender wrote            | D691, D730             | Should  |
@@ -1960,6 +1960,11 @@ Notes on the rows that need them:
   `package.json`). By the ruling "I close two, queue two (Recommended)", the session closed #797
   and #799 the same day, each with a comment that names the run, and #745 and #896 join queue item
   1, each read against the lane's flake ledger. G3 closes when all four are settled.
+  Read on 2026-12-09. #745: the Relic case was fixed by #743 and the WS dequeue case by #831 (one
+  clock reading per round); neither is a lane cell, so neither has a ledger entry. #896: its three
+  problems were fixed by #898, #897 and #899; `rtc/two-agent/churn-bounded-tracks` already records
+  the second. One later readiness timeout over rtc-with-ws-fallback (run 47580548133,
+  `paced-capacity`) has no established cause. G3 is closed.
 - **G4.** The four-role, `granted-rtc`, relayed-renewal and lost-stream-start cells are withheld
   from hosted manifests 18 and 22. A static hosted manifest cannot name each role's principal. The
   cells the carrier matrix adds are `full` scope only and withheld from the hosted manifests too
@@ -2752,7 +2757,7 @@ triage, with its class now and where it ends:
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
 | P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) built in #1042                            |
-| G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                                           |
+| G3  | Closed | #797 and #799 closed on 2026-12-02; #745 and #896 closed on 2026-12-09 as fixed (#743 and #831; #898, #897 and #899)           |
 | G4  | Should | Queued: item 4                                                                                                                 |
 | G5  | Should | Queued: item 8                                                                                                                 |
 | G6  | Should | Queued: item 1                                                                                                                 |
@@ -3222,8 +3227,7 @@ and added one row to the matrix.
    budget rise put to the maintainer when measured; the lane's fixed users, which carry principal
    state across runs, and about 160 refused room creates a run, removed by having only the
    start-state owner ensure the room; a full-scope cell that witnesses an ordered track's minted
-   sequence across a reload; a cell assertion on congestion episodes, before G1's count starts; and
-   #745 and #896, each read against the lane's flake ledger (G3).
+   sequence across a reload; and a cell assertion on congestion episodes, before G1's count starts.
 2. **Fallback continuity (T1).** Design first, because R5 needs a protocol change. The acceptance is
    a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
    every receipt, and survives a reload. It closes four of the matrix's unproven proofs, and a fifth
