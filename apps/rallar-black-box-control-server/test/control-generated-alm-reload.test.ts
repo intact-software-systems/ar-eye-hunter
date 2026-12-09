@@ -360,7 +360,7 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
 // to WS instead (rtc-with-ws-fallback), the local lane proves it.
 const REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS = repairExhausted.carriers.filter((carrier) => {
     const cell = ALM_CARRIER_MATRIX['repair-budget-exhausted'].cells[carrier];
-    return cell.kind === 'stated' && cell.outcome.kind === 'undelivered';
+    return cell.outcome.kind === 'undelivered';
 });
 
 for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {

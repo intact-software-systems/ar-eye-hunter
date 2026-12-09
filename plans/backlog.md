@@ -171,6 +171,7 @@ and it has no status list.
   `writeCarrierOutboxAdmission` and skips the admission of a send already
   terminal, so a cancel that lands while the carrier is admitting the value
   stops that admission instead of reading `cancelled` while the carrier sends.
+  Queued as item 40 of `plans/active/alm-v1-production-readiness.md` (ruled on 2026-12-09: its own queue item after T1 slice 5c, shown with evidence first).
 - The publication stage's passes still run one at a time and a pass ends only
   once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
   so a submit held past a sibling lane's cadence delays that sibling's later

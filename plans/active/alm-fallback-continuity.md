@@ -347,7 +347,7 @@ meets these files:
 - the control-server reload test;
 - `EXPECTED_CELL_CARRIERS` in `alm-carrier-matrix.test.ts`.
 
-**Matrix proofs closed.** Slice 5 closes four `unproven` proofs, all on the `rtc-with-ws-fallback` cell:
+**Matrix proofs closed.** Slice 5 closes four `unproven` proofs, all in `rtc-with-ws-fallback` cells:
 
 - `ordered-gap-repair`
 - `repair-budget-exhausted`
@@ -1311,9 +1311,9 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
   recipients cued the first, sends 3 and 4, observes send 2 `acknowledged` and asserts the matrix cell's outcome
   facts (`handed-to-ws`, `after-admission`, `not-ready`, read by `toAlmCarrierOutcomeFacts`), then lifts the hold.
   Both receivers read the four sends once, in order. The run showed the outcome the matrix states, so
-  `EXPECTED_OUTCOMES` did not move. The control-server reload model replays the exhaustion over `ws` and `rtc`
-  only (`ALM_CONFORMANCE_SINGLE_HOP_CARRIERS`): its fixture models a held fallback that hands over, and the
-  strategy's evidence is the lane's.
+  `EXPECTED_OUTCOMES` did not move. The control-server reload model replays the exhaustion over the carriers
+  whose `repair-budget-exhausted` cell is `undelivered`, read from the matrix (today `ws` and `rtc`): over the strategy
+  the cell hands over, and the strategy's evidence is the lane's.
 - **`fenced-catch-up`.** Over the strategy the receiver refuses the floored copy `not-yet-in-sync`, and the send is
   delivered once after the move; the cell does not assert which carrier delivered it. A first version asserted
   `acknowledged` on the strategy as on `ws`; that wait timed out at 10 s, and the run's log records only the command
@@ -1346,7 +1346,8 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
   the strategy, since `handed-over-send-held-on-ws.test.ts` already pins that it reads `submitted` past the cell's
   10 s window.
 - **Not done here.** This file stays: rulings 17 and 18 place slices 5b and 5c before T1 closes. The cancel that lands
-  while the carrier admits a send (joined to queue item 2 on 2026-12-02) is placed by no slice of this plan.
+  while the carrier admits a send (joined to queue item 2 on 2026-12-02) is not this plan's: it is the readiness
+  plan's queue item 40 (ruled on 2026-12-09: its own queue item after T1 slice 5c, shown with evidence first).
 
 ## 8. Slices, in order, and the files each meets
 

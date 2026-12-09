@@ -836,7 +836,7 @@ for rows a producer writes straight to the outbox are Slice 5's. Slice 4 is
 complete.
 
 As amended (T1, `plans/active/alm-fallback-continuity.md`): the three residual
-windows are closed but for stated limits. The WS server sends the origin a live
+windows are closed but for stated limits and the case slice 5b fixes, below. The WS server sends the origin a live
 ordering report of each WS-leg sequence once its dequeue published it, naming
 the audience the route captured and the sessions it sent nothing; the origin
 records each audience member the report does not name dropped at that sequence,

@@ -99,7 +99,7 @@ it:
    The live-id refusal (#1018) is a draft and own-stream supersedence (#1019) is ready, and no
    limit is enforced (S7). Password verifiers are derived at 600,000 PBKDF2-SHA256 iterations since
    #1013.
-6. **Carrier parity is uneven where it matters most.** The carrier matrix is on `main` (#922): 23
+6. **Carrier parity is uneven where it matters most.** The carrier matrix is on `main` (#922): 31
    capabilities by three carriers, each cell a typed outcome with its proof, and 3 proofs marked
    `unproven`, of the 16 it merged with (7 after #973 and #1010; T1 slice 5 closed four). Most
    differences between WS and RTC follow from what each carrier is and should stay. The ones that do
@@ -2415,10 +2415,8 @@ These should be closed:
   - slice 5c: a `local-checkpoint` send with a WS fallback that a reload resumed is not listed, so it
     never hands over ("Reproduce, build first (Recommended)").
 
-  Since 2026-12-02 item 2 also carries a cancel that lands while the carrier admits a send: the
-  handle reads `cancelled` and the carrier sends anyway, because the dispatch checks only the
-  connect epoch around the admission (read in `browser-rallar-message-dispatch.ts`). No slice of
-  T1's plan has placed it.
+  The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
+  T1's: it is queue item 40 (ruled on 2026-12-09: its own queue item after T1 slice 5c, shown with evidence first).
 - **T2.** Closed by #939, which reverses D553 for this shape. The maintainer ruled on
   2026-11-27: refuse on `rtc`, hand to WS on `rtc-with-ws-fallback` (D789). A granted unicast
   that asks a receipt of an addressee holding no `subscribe` grant in the page's cached room, or
@@ -2453,11 +2451,11 @@ These should be closed:
   1.0 (the table above). It is a public contract change: `RallarMessageReplyOutcome` has a fifth
   member. One edge #930 states: a reply envelope that server code builds by hand, naming such a
   request on another topic, is kept by the reply slot and read by no wait.
-- **T4.** Delivered by #922: `ALM_CARRIER_MATRIX` states 26 capabilities by three carriers, each
+- **T4.** Delivered by #922: `ALM_CARRIER_MATRIX` states 31 capabilities by three carriers, each
   cell a typed outcome with its proofs or a `not-applicable` with its reason. It merged with 20;
   #930, #939 and #943 added one row each (it read 22 on `main` at `8d6d07993`), #1002 added
   `ordered-track-past-its-rate`, and #1026 added the three topic-policy rows of A7, none with an
-  `unproven` proof. The conformance catalogue reads its carriers and its carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
+  `unproven` proof; it reads 31 on `main` at `bc103165a`. The conformance catalogue reads its carriers and its carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
   leaves out a cell the matrix names. It merged with 16 proofs marked `unproven`. What remained was 7,
   in 6 cells (checked in the matrix file at `5593e6a`, after #973, at `ba2b97d`, which #952 last
   changed without moving the count, and again after #1010; since #973 only #992 changed the file,
@@ -2557,7 +2555,7 @@ Product and receipt behaviour:
 
 | Leftover                                                                                      | Checked                                   | Outcome                                                             |
 | --------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
-| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Queued: item 2                                                      |
+| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Queued: item 40                                                     |
 | The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
@@ -2671,7 +2669,7 @@ The QoS addendum and the QoS product plan:
 | The 60 s presence expiry sweep (addendum, `backlog`)                                 | read    | Limit: Delivery and repeats                                     |
 | A rolling-deploy hold on an unrecorded predecessor (addendum)                        | read    | Dropped: no instance predates Slice 5 under today's deploy rule |
 | No browser lane asserts Relic's mid-round entry (addendum)                           | read    | Queued: item 9                                                  |
-| `repair-exhausted` over `rtc-with-ws-fallback` is not asserted (addendum, `backlog`) | read    | Queued: item 2                                                  |
+| `repair-exhausted` over `rtc-with-ws-fallback` is not asserted (addendum, `backlog`) | read    | Built: T1 slice 5 (#1131)                                       |
 | The principal path of the dequeue cost probe is unmeasured (addendum, `backlog`)     | read    | Queued: item 7                                                  |
 | A flush on hide before a phone freezes the page, H5 (QoS plan)                       | read    | Limit: Outside 1.0                                              |
 | A commit batch window (QoS plan)                                                     | read    | Dropped: a conditional optimisation with no measured need       |
@@ -3205,8 +3203,7 @@ and added one row to the matrix.
      with a WS fallback that a reload resumed; the resumed listing reads the checkpoint pair too,
      with a bundle measure.
 
-   Joined on 2026-12-02 and not placed by any slice: a cancel that lands while the carrier admits a
-   send reads `cancelled` while the carrier sends.
+   The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09.
 3. **The server-peer send and the left member's send (T5, T6).** T5 follows decision 16, ruled:
    route the send over WS under `rtc-with-ws-fallback`. T6 traces
    how a `pending-authority` hold ends, then states one end at the origin and adds the left-sender
@@ -3852,6 +3849,13 @@ and added one row to the matrix.
       - "Mark ready, stay with the gate (Recommended)": I mark it ready once, after those two changes and their checks, and watch the run for this head until the required gate result is in. Then I report back. No merge.
       - "Keep it a draft": I push the two changes and leave the PR in draft for the controller or you to mark ready later.
       - Answer: "Mark ready, stay with the gate (Recommended)"
+40. **A cancel that lands while the carrier admits a send.** The handle reads `cancelled` and the
+    carrier sends anyway: the dispatch checks only the connect epoch around the admission (read in
+    `browser-rallar-message-dispatch.ts`, not reproduced). Ruled on 2026-12-09: its own queue item,
+    after T1 slice 5c, shown with evidence first: a red test on `main` before any fix. The backlog's
+    fix (`writeCapturedMessage` reads the registry's lifecycle before `writeCarrierOutboxAdmission`
+    and skips a send already terminal) is a proposal until that test exists. Unblocked by: T1 slice
+    5c. Meets: `packages/shared-web/browser/messages/`.
 
 ### Notes for the maintainer, not queued
 
