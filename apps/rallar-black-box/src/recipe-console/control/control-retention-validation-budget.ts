@@ -4,6 +4,7 @@ import {
     type ControlRetentionPlanLimit
 } from '@shared-test/rallar-bb-test/control-retention.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import type { PlainJsonValue } from '@shared/repository/compare-plain-json.ts';
 
 type ValidationBudget = {
     collectionItems: number;
@@ -12,18 +13,9 @@ type ValidationBudget = {
     seen: Set<object>;
 };
 
-/** A JSON value whose record fields may also be undefined; canonical JSON leaves those fields out. */
-export type ControlRetentionResponseJson =
-    | null
-    | boolean
-    | number
-    | string
-    | readonly ControlRetentionResponseJson[]
-    | { readonly [key: string]: ControlRetentionResponseJson | undefined; };
-
 export function assertControlRetentionResponseBudget(
     value: unknown
-): asserts value is ControlRetentionResponseJson {
+): asserts value is PlainJsonValue {
     assertBudgetedJson(value, 0, {
         collectionItems: 0,
         nodes: 0,
@@ -36,7 +28,7 @@ function assertBudgetedJson(
     value: unknown,
     depth: number,
     budget: ValidationBudget
-): asserts value is ControlRetentionResponseJson {
+): asserts value is PlainJsonValue {
     if (depth > CONTROL_RETENTION_PLAN_LIMITS.canonicalDepth) {
         limit('canonicalDepth');
     }
@@ -79,7 +71,7 @@ function assertBudgetedJson(
 }
 
 function visitArray(
-    value: readonly ControlRetentionResponseJson[],
+    value: readonly PlainJsonValue[],
     depth: number,
     budget: ValidationBudget
 ): void {

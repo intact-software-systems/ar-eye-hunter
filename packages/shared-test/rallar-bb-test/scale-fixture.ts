@@ -1,5 +1,7 @@
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import type { PlainJsonRecord } from '@shared/repository/compare-plain-json.ts';
 
+import type { ControlDistributedRunSnapshot } from './control-snapshots.ts';
 import type { DistributedRunArtifactFiles } from './distributed-artifact-analysis.ts';
 import type { RallarBlackBoxDistributedRunManifest } from './distributed-run.ts';
 
@@ -45,9 +47,6 @@ export interface RecipeConsoleScaleFixtureNeedles {
 }
 
 type ScalePosition = 'first' | 'middle' | 'last';
-// A field JSON.stringify writes; an undefined field is left out of the line.
-type ScaleArtifactField = object | string | number | boolean | null | undefined;
-type ScaleArtifactRow = Readonly<Record<string, ScaleArtifactField>>;
 
 interface ScaleCounts {
     readonly events: number;
@@ -164,7 +163,7 @@ function toScaleArtifactFiles(plan: ScaleFixturePlan): DistributedRunArtifactFil
     };
 }
 
-function toJsonLines(count: number, toRow: (index: number) => ScaleArtifactRow): string {
+function toJsonLines(count: number, toRow: (index: number) => PlainJsonRecord): string {
     return Array.from({ length: count }, (_, index) => JSON.stringify(toRow(index))).join('\n');
 }
 
@@ -254,7 +253,10 @@ function toScaleManifest(): RallarBlackBoxDistributedRunManifest {
     };
 }
 
-function toScaleDistributedRun(manifest: RallarBlackBoxDistributedRunManifest, counts: ScaleCounts): ScaleArtifactRow {
+function toScaleDistributedRun(
+    manifest: RallarBlackBoxDistributedRunManifest,
+    counts: ScaleCounts
+): ControlDistributedRunSnapshot {
     return {
         distributedRunId: DISTRIBUTED_RUN_ID,
         controlRunId: CONTROL_RUN_ID,
@@ -301,7 +303,7 @@ function toScaleDistributedRun(manifest: RallarBlackBoxDistributedRunManifest, c
     };
 }
 
-function toScaleControlRun(counts: ScaleCounts): ScaleArtifactRow {
+function toScaleControlRun(counts: ScaleCounts): PlainJsonRecord {
     return {
         runId: CONTROL_RUN_ID,
         createdAtEpochMs: STARTED_AT_EPOCH_MS - 1_000,
@@ -338,7 +340,7 @@ function toScaleArtifactSummary(counts: ScaleCounts): Readonly<Record<string, nu
     };
 }
 
-function toScaleReport(summary: Readonly<Record<string, number>>): ScaleArtifactRow {
+function toScaleReport(summary: Readonly<Record<string, number>>): PlainJsonRecord {
     return {
         schemaVersion: ARTIFACT_SCHEMA_VERSION,
         artifactSchemaVersion: ARTIFACT_SCHEMA_VERSION,
@@ -353,7 +355,7 @@ function toScaleReport(summary: Readonly<Record<string, number>>): ScaleArtifact
     };
 }
 
-function toScaleFailures(summary: Readonly<Record<string, number>>): ScaleArtifactRow {
+function toScaleFailures(summary: Readonly<Record<string, number>>): PlainJsonRecord {
     return {
         summary,
         failures: [{
@@ -369,7 +371,7 @@ function toScaleFailures(summary: Readonly<Record<string, number>>): ScaleArtifa
     };
 }
 
-function toScaleMetadata(summary: Readonly<Record<string, number>>): ScaleArtifactRow {
+function toScaleMetadata(summary: Readonly<Record<string, number>>): PlainJsonRecord {
     return {
         schemaVersion: ARTIFACT_SCHEMA_VERSION,
         artifactSchemaVersion: ARTIFACT_SCHEMA_VERSION,
@@ -382,7 +384,7 @@ function toScaleMetadata(summary: Readonly<Record<string, number>>): ScaleArtifa
     };
 }
 
-function toScaleResultRow(index: number, results: ScaleSourceStream): ScaleArtifactRow {
+function toScaleResultRow(index: number, results: ScaleSourceStream): PlainJsonRecord {
     const failed = index === 0;
     const startedAtEpochMs = toScaleResultStartedAtEpochMs(index);
     return {
@@ -416,7 +418,7 @@ function toScaleResultRow(index: number, results: ScaleSourceStream): ScaleArtif
     };
 }
 
-function toScaleEventRow(index: number, plan: ScaleFixturePlan): ScaleArtifactRow {
+function toScaleEventRow(index: number, plan: ScaleFixturePlan): PlainJsonRecord {
     const diagnostic = index === plan.events.positions.middle;
     const needle = resolveNeedle(index, plan.events);
     return {
