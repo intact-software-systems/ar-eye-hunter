@@ -16,11 +16,13 @@ import {
 
 import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
+    createOriginLatestWinsFrame,
     createOriginOverlay,
     createOriginReceiverMulticast,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     enqueueAndDrain,
+    readCopies,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
@@ -38,22 +40,29 @@ interface RelayChain {
     readonly child: RtcRelayOverlayFixture;
     readonly frame: ALMessage;
     readonly answer: ChildAnswer;
+    readonly tree: SessionNextHops;
     /** How many frames of each directed edge the exchange already carried, and whether the child caught up. */
     readonly state: { down: number; up: number; toOrigin: number; childInSync: boolean; };
 }
 
 const CHAIN: SessionNextHops = { a: ['c'], c: ['a', 'd'], d: ['c'] };
+/** The relay `c` forwards to `d` and to a second child `e`. */
+const TWO_CHILDREN: SessionNextHops = { a: ['c'], c: ['a', 'd', 'e'], d: ['c'], e: ['c'] };
 const NOT_OWNER = 'AL control is addressed to another outbound message owner';
 
-/** The origin `a` sends one at-least-once frame through the relay `c` to its child `d`. */
-async function forwardThroughRelay(answer: ChildAnswer): Promise<RelayChain> {
-    const snapshot = createOriginSnapshot(['a', 'c', 'd'], 4);
-    const origin = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: ['c'], nextHopsBySessionId: CHAIN });
+/** The origin `a` sends `frame` through the relay `c` to its child `d`, and to every other child `tree` gives `c`. */
+async function forwardThroughRelay(
+    answer: ChildAnswer,
+    tree: SessionNextHops = CHAIN,
+    frame: ALMessage = createOriginReceiverMulticast(`relay-${answer}`)
+): Promise<RelayChain> {
+    const snapshot = createOriginSnapshot(Object.keys(tree), 4);
+    const origin = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: ['c'], nextHopsBySessionId: tree });
     const relay = createRtcRelayOverlayFixture({
         selfPeerId: 'c',
         snapshot,
-        neighbourPeerIds: ['a', 'd'],
-        initialOverlay: createOriginOverlay(CHAIN.c!, CHAIN)
+        neighbourPeerIds: tree.c!,
+        initialOverlay: createOriginOverlay(tree.c!, tree)
     });
     // Awaiting the promotion, the child still holds a layout without `c` accepted, and the one that names it planned.
     const awaitsPromotion = answer === 'awaits-layout-promotion';
@@ -61,21 +70,30 @@ async function forwardThroughRelay(answer: ChildAnswer): Promise<RelayChain> {
         selfPeerId: 'd',
         snapshot,
         neighbourPeerIds: ['c'],
-        initialOverlay: createOriginOverlay(awaitsPromotion ? [] : ['c'], CHAIN)
+        initialOverlay: createOriginOverlay(awaitsPromotion ? [] : ['c'], tree)
     });
     if (awaitsPromotion) {
-        child.acceptPlannedOverlay(toAcceptedLayout(snapshot, toPromotedLayout(CHAIN), 'd').overlay);
+        child.acceptPlannedOverlay(toAcceptedLayout(snapshot, toPromotedLayout(tree), 'd').overlay);
     }
-    const frame = createOriginReceiverMulticast(`relay-${answer}`);
-    await enqueueAndDrain(origin.manager, frame);
-    await relay.receive(origin.channels.c!.sent.find((sent) => sent.id.msgId === frame.id.msgId)!, 'a');
-    return { origin, relay, child, frame, answer, state: { down: 0, up: 0, toOrigin: 0, childInSync: false } };
+    const chain = { origin, relay, child, frame, answer, tree, state: { down: 0, up: 0, toOrigin: 0, childInSync: false } };
+    await sendThroughRelay(chain, frame);
+    return chain;
+}
+
+/** The origin sends `frame`, and the relay receives the origin's first copy of it. */
+async function sendThroughRelay(chain: RelayChain, frame: ALMessage): Promise<void> {
+    await enqueueAndDrain(chain.origin.manager, frame);
+    await chain.relay.receive(chain.origin.channels.c!.sent.find((sent) => sent.id.msgId === frame.id.msgId)!, 'a');
 }
 
 /** The child catches up: it promotes the layout it holds planned, or its room reaches the frame's snapshot floor. */
 function catchUpChild(chain: RelayChain): void {
     if (chain.answer === 'awaits-layout-promotion') {
-        const promoted = toAcceptedLayout(createOriginSnapshot(['a', 'c', 'd'], 4), toPromotedLayout(CHAIN), 'd');
+        const promoted = toAcceptedLayout(
+            createOriginSnapshot(Object.keys(chain.tree), 4),
+            toPromotedLayout(chain.tree),
+            'd'
+        );
         chain.child.acceptSnapshotPromotion(promoted.snapshot, promoted.overlay);
     }
     chain.state.childInSync = true;
@@ -88,7 +106,7 @@ function catchUpChild(chain: RelayChain): void {
 async function exchange(chain: RelayChain, totalMs: number): Promise<void> {
     const { state } = chain;
     for (let elapsedMs = 0; elapsedMs <= totalMs; elapsedMs += 500) {
-        const down = await readCopiesToChild(chain);
+        const down = await chain.relay.readSent('d');
         for (const copy of chain.answer === 'never' ? [] : down.slice(state.down)) {
             // A room floor above the child's snapshot makes it answer behind its room authority.
             const carried = chain.answer === 'awaits-room-snapshot' && !state.childInSync
@@ -218,6 +236,37 @@ describe('a relay\'s copy to a child that answers not yet in sync, or never', ()
         expect(readSettlementKinds(chain, 'relay').filter((kind) => kind === 'receipt-exhausted')).toHaveLength(1);
         expect(await chain.relay.readOutboundReceipt(receipt)).toMatchObject({ attempts: 3, ackedPeerIds: [] });
         expect(chain.child.delivered).toEqual([]);
+    });
+
+    // The relay's forwarding plan names the recipients each copy serves; the re-send keeps them aligned with its copies.
+    it('a relay with two children re-sends only to the child that answered not yet in sync', async () => {
+        const chain = await forwardThroughRelay('awaits-layout-promotion', TWO_CHILDREN);
+
+        await exchange(chain, 1_000);
+        expect(await readChildAnswers(chain)).toEqual(['not-yet-in-sync']);
+        catchUpChild(chain);
+        await exchange(chain, 3_000);
+
+        expect(await readCopiesToChild(chain)).toHaveLength(2);
+        expect(await readChildAnswers(chain)).toEqual(['not-yet-in-sync', 'ack']);
+        expect(chain.child.delivered.map((message) => message.id.msgId)).toEqual([chain.frame.id.msgId]);
+        expect(readCopies(await chain.relay.readSent('e'), chain.frame)).toBe(1);
+    });
+
+    it('a latest-wins frame the child answered not yet in sync is not re-sent once superseded: the child gets its replacement alone', async () => {
+        const replacement = createOriginLatestWinsFrame(2, 'all-logical-recipients');
+        const chain = await forwardThroughRelay('awaits-layout-promotion', CHAIN, createOriginLatestWinsFrame(1, 'all-logical-recipients'));
+
+        await exchange(chain, 1_000);
+        await sendThroughRelay(chain, replacement);
+        await exchange(chain, 1_000);
+        expect(await readChildAnswers(chain)).toEqual(['not-yet-in-sync', 'not-yet-in-sync']);
+        catchUpChild(chain);
+        await exchange(chain, 10_000);
+
+        expect(await readCopiesToChild(chain)).toHaveLength(1);
+        expect(chain.child.delivered.map((message) => message.ordering?.seq)).toEqual([2]);
+        expect(await readChildAnswers(chain)).not.toContain('gap');
     });
 
     it('a NACK the child repeats before the relay\'s window re-sends nothing beyond that window', async () => {
