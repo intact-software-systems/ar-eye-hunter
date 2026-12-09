@@ -331,7 +331,13 @@ describe('a typed send addressed to one peer over RTC (Q11, C7)', () => {
                     strategy
                 }, COMMAND_CHANNEL)
             )
-                .rejects.toMatchObject({ issues: [{ path: '$.scope', code: 'unsupported' }] });
+                .rejects.toMatchObject({
+                    issues: [{
+                        path: '$.scope',
+                        code: 'unsupported',
+                        message: 'A peer-addressed RTC send names its room: its scope is room.'
+                    }]
+                });
             expect(admitted).toEqual([]);
         }
     );
@@ -355,6 +361,27 @@ describe('a typed send addressed to the server, which is no RTC peer (T5, C9)', 
             expect(handle.lifecycle().evidence.carrierFallback).toBeUndefined();
             expect(fixture.handedOver).toEqual([]);
             expect(readCarriers(fixture)).toEqual(['ws']);
+        }
+    );
+
+    // T5: under the fallback strategy a send to the server takes the checks `ws` applies, in its room as outside it.
+    it.each(
+        (['ws', 'rtc-with-ws-fallback'] as const).flatMap((strategy) =>
+            [
+                [strategy, 'a next hop', { nextHopPeerIds: ['peer-c'] }],
+                [strategy, 'an overlay', { overlayId: 'overlay-1' }],
+                [strategy, 'a fan-out limit', { fanoutLimit: 2 }],
+                [strategy, 'a principal scope', { scope: 'principal', principalId: 'principal-1' }]
+            ] as const
+        )
+    )(
+        'gives a send to the server in its room on %s that carries %s the answer ws gives',
+        async (strategy, _name, extra) => {
+            const fixture = createPeerFallbackFixture(ADMITTED);
+            const handle = await fixture.send(strategy, SERVER, { roomRef: ROOM_REF, ...extra });
+
+            expect(readCarriers(fixture)).toEqual(['ws']);
+            expect(fixture.admissions[0]!.message.targets).toEqual({ mode: 'unicast', toPeerId: SERVER, groupRef: ROOM_REF });
         }
     );
 
@@ -566,8 +593,12 @@ interface PeerFallbackFixture {
 
 interface PeerSendAudience {
     readonly roomRef?: GroupRef;
-    readonly scope?: 'world';
+    readonly scope?: 'world' | 'principal';
+    readonly principalId?: string;
     readonly topicId?: string;
+    readonly nextHopPeerIds?: readonly string[];
+    readonly overlayId?: string;
+    readonly fanoutLimit?: number;
 }
 
 /** The room the page has as its default and current room, if any. */
