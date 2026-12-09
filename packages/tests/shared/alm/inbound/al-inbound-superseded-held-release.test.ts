@@ -285,6 +285,18 @@ const COPY_BY_OBSERVER: Readonly<Record<ALOrderingObserver, typeof toRecordedCop
 
 type RecordedArrival = readonly [msgId: string, seq: number, priorSeq: number, supersedenceKey?: string];
 
+/** The arrivals whose buffered slot the track still stores. */
+async function readStoredMsgIds(runtime: SupersededHoldRuntime, arrivals: readonly RecordedArrival[]): Promise<string[]> {
+    const stored: string[] = [];
+    for (const [msgId, seq] of arrivals) {
+        const slot = await runtime.fixture.stores.admissionStore.readBufferedRelease({ trackKey: TRACK_KEY, seq, nowMs: Date.now() });
+        if (slot !== undefined) {
+            stored.push(msgId);
+        }
+    }
+    return stored;
+}
+
 /**
  * A track whose record skips sequences for this receiver: the replaced message waited on a prior below the sequence
  * just under it, so the copy that closes the gap reaches the deleted sequence only through the newer message's slot,
@@ -298,21 +310,24 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 observer: 'addressed',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'replacing'],
-                lastContiguousSeq: 7
+                lastContiguousSeq: 7,
+                letGo: []
             },
             {
                 name: 'a message of no key waited on the replaced one',
                 observer: 'addressed',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['sixth', 6, 5], ['replacing', 8, 6, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'sixth', 'replacing'],
-                lastContiguousSeq: 8
+                lastContiguousSeq: 8,
+                letGo: []
             },
             {
                 name: 'the replaced message waited on the gap-closing copy',
                 observer: 'addressed',
                 arrivals: [['first', 1, 0], ['replaced', 4, 2, 'feed'], ['replacing', 6, 4, 'feed'], ['second', 2, 1]],
                 delivered: ['first', 'second', 'replacing'],
-                lastContiguousSeq: 6
+                lastContiguousSeq: 6,
+                letGo: []
             },
             // Two WS-leg copies, 4 and 5, name one carrier prior.
             // The gap-closing copy carries the position through 4 and onto the deleted 5 by the next-sequence rule, so
@@ -322,21 +337,24 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 observer: 'every-track',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['fourth', 4, 3], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'fourth', 'replacing'],
-                lastContiguousSeq: 7
+                lastContiguousSeq: 7,
+                letGo: []
             },
             {
                 name: 'that stored copy arrives after the newer message, at the WS server',
                 observer: 'every-track',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['fourth', 4, 3], ['third', 3, 1]],
                 delivered: ['first', 'third', 'fourth', 'replacing'],
-                lastContiguousSeq: 7
+                lastContiguousSeq: 7,
+                letGo: []
             },
             {
                 name: 'the newer message waited on the replaced one, at the WS server',
                 observer: 'every-track',
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'replacing'],
-                lastContiguousSeq: 7
+                lastContiguousSeq: 7,
+                letGo: []
             },
             // A chain of deleted slots whose lowest is the sequence just above the gap-closing copy: the next-sequence
             // rule carries the position onto that lowest one, which is neither the top deleted sequence the newest
@@ -346,14 +364,16 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 observer: 'addressed',
                 arrivals: [['first', 1, 0], ['third', 3, 2, 'feed'], ['fifth', 5, 3, 'feed'], ['sixth', 6, 5, 'feed'], ['second', 2, 1]],
                 delivered: ['first', 'second', 'sixth'],
-                lastContiguousSeq: 6
+                lastContiguousSeq: 6,
+                letGo: []
             },
             {
                 name: 'two deleted slots, the lower just above the gap-closing copy, at the WS server',
                 observer: 'every-track',
                 arrivals: [['first', 1, 0], ['fourth', 4, 3, 'feed'], ['sixth', 6, 4, 'feed'], ['eighth', 8, 6, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'eighth'],
-                lastContiguousSeq: 8
+                lastContiguousSeq: 8,
+                letGo: []
             },
             {
                 name: 'the older deleted message arrived after the newer deleted one, a stored copy just below it',
@@ -367,7 +387,8 @@ describe('a held message a newer message of its key replaced, on a track whose r
                     ['fifth', 5, 1]
                 ],
                 delivered: ['first', 'fifth', 'sixth', 'eleventh'],
-                lastContiguousSeq: 11
+                lastContiguousSeq: 11,
+                letGo: []
             },
             {
                 name: 'a message of no key waited on the upper deleted slot',
@@ -381,7 +402,8 @@ describe('a held message a newer message of its key replaced, on a track whose r
                     ['third', 3, 1]
                 ],
                 delivered: ['first', 'third', 'seventh', 'ninth'],
-                lastContiguousSeq: 9
+                lastContiguousSeq: 9,
+                letGo: []
             },
             // Each of two commits deleted a slot the earlier rewrite already waited past: three deleted sequences.
             {
@@ -398,7 +420,8 @@ describe('a held message a newer message of its key replaced, on a track whose r
                     ['sixth', 6, 5, 'feed']
                 ],
                 delivered: ['first', 'third', 'fifth', 'sixth', 'eleventh'],
-                lastContiguousSeq: 11
+                lastContiguousSeq: 11,
+                letGo: []
             },
             {
                 name: 'a message of no key rewritten past two deleted slots, held copies above it, at the WS server',
@@ -414,7 +437,8 @@ describe('a held message a newer message of its key replaced, on a track whose r
                     ['third', 3, 2, 'feed']
                 ],
                 delivered: ['first', 'second', 'third', 'seventh', 'eighth', 'tenth'],
-                lastContiguousSeq: 10
+                lastContiguousSeq: 10,
+                letGo: []
             },
             {
                 name: 'one commit deletes two slots of the key, an omission then reaching the lower',
@@ -430,7 +454,18 @@ describe('a held message a newer message of its key replaced, on a track whose r
                     ['fifth', 5, 3, 'feed']
                 ],
                 delivered: ['first', 'second', 'third', 'fifth', 'ninth', 'tenth'],
-                lastContiguousSeq: 10
+                lastContiguousSeq: 10,
+                letGo: []
+            },
+            // A record that contradicts itself: 6 names 1 for this receiver, yet 3 and 4 were sent to it. The release
+            // of 6 steps over the held 3 and 4, which hold no delivery row, so 6 does not wait on them.
+            {
+                name: 'a slot released above held copies the track lets go of',
+                observer: 'addressed',
+                arrivals: [['first', 1, 0], ['third', 3, 2], ['fourth', 4, 3], ['sixth', 6, 1]],
+                delivered: ['first', 'sixth'],
+                lastContiguousSeq: 6,
+                letGo: ['third', 'fourth']
             }
         ] satisfies readonly {
             name: string;
@@ -438,10 +473,11 @@ describe('a held message a newer message of its key replaced, on a track whose r
             arrivals: readonly RecordedArrival[];
             delivered: string[];
             lastContiguousSeq: number;
+            letGo: string[];
         }[]
     )(
         'moves the track past the deleted sequence when the gap closes: $name',
-        async ({ observer, arrivals, delivered, lastContiguousSeq }) => {
+        async ({ observer, arrivals, delivered, lastContiguousSeq, letGo }) => {
             const runtime = createRuntime('ws', 'memory', observer);
             const toCopy = COPY_BY_OBSERVER[observer];
             for (const [msgId, seq, priorSeq, supersedenceKey] of arrivals) {
@@ -459,6 +495,7 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 controlRows: 0,
                 resyncs: 0
             });
+            expect(await readStoredMsgIds(runtime, arrivals)).toEqual(letGo);
 
             await runtime.admit(toCopy('next', lastContiguousSeq + 2, lastContiguousSeq));
             await runInboundWorkDueNow(runtime.fixture);
