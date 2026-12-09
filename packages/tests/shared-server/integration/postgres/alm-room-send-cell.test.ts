@@ -50,8 +50,8 @@ const OBSERVATION_TAIL_MS = 4_000;
 
 const RUN_BUDGET_MS = 30_000;
 
-/** The tables an instance's stores and queues write. */
-const RUN_TABLES = ['resource_inbox', 'runtime_state_store'];
+/** The tables an instance's stores and queues write, and the AppInbox results table the run's row census reads. */
+const RUN_TABLES = ['resource_inbox', 'resource_inbox_results', 'runtime_state_store'];
 
 /**
  * What every run here must show whatever the machine's timing: nothing asserted depends on how fast an answer came
@@ -65,7 +65,7 @@ describe('ALM room-send cell on PostgreSQL', () => {
     postgresIt(
         'writes every copy of two publishers\' ordered sends in order and completes each receipt across three instances',
         async () => {
-            const { observations: run, record } = await runSmallCell({
+            const { observations: run, record, database } = await runSmallCell({
                 ordering: 'ordering-key',
                 delayMs: 0,
                 senderRecovery: 'none',
@@ -75,6 +75,9 @@ describe('ALM room-send cell on PostgreSQL', () => {
             expectEverySendWrittenAndReceipted(run);
             await expectEveryReceiptEndedCompleteInTheSharedRecord(run, record);
             expectEveryCopyWrittenInTrackOrder(run);
+            // Each ended receipt leaves its terminal WS outbox row.
+            expect(database.rowCensus.some(({ table, kind }) => table === 'resource_inbox' && kind.startsWith('WS_OUTBOX ')))
+                .toBe(true);
             expect(run.resends).toEqual([]);
             expect(run.sendEnds).toEqual([]);
         },
@@ -184,6 +187,7 @@ describe('ALM room-send cell on PostgreSQL', () => {
 interface SmallCellRun {
     readonly observations: RoomSendCellObservations;
     readonly record: ALReceiptRecord;
+    readonly database: RoomSendDatabaseFigures;
 }
 
 async function runSmallCell(
@@ -217,13 +221,17 @@ async function runSmallCell(
     expect(tail.loopLag.ticks).toBeGreaterThan(0);
     expect(run.right!.runtime.applicationPoolMaxConnections).toBe(API_V1_DEFAULTS.database.applicationPool.maxConnections);
     expectTheDatabaseFiguresOfTheRun(run.right!.runtime.database);
-    return { observations: run.right!.observations, record: await openRunReceiptRecord(databaseUrl, runId) };
+    return {
+        observations: run.right!.observations,
+        record: await openRunReceiptRecord(databaseUrl, runId),
+        database: run.right!.runtime.database
+    };
 }
 
 /**
  * Pins that the run reads what its database did through a connection of its own: each instance's handle counted
- * statements, the run committed transactions and wrote WAL, and it left rows of the WS outbox and of its store
- * namespace in its schema. The database-wide counts are no exact figure here: the tests share one database.
+ * statements, the run committed transactions and wrote WAL, and it left rows of its store namespace in its schema.
+ * The database-wide counts are no exact figure here: the tests share one database.
  */
 function expectTheDatabaseFiguresOfTheRun(database: RoomSendDatabaseFigures): void {
     expect(database.executorByInstance.map(({ instanceIndex }) => instanceIndex)).toEqual([0, 1, 2]);
@@ -233,9 +241,7 @@ function expectTheDatabaseFiguresOfTheRun(database: RoomSendDatabaseFigures): vo
     );
     expect(database.transactionsCommitted).toBeGreaterThan(0);
     expect(database.walBytes).toBeGreaterThan(0);
-    const tables = new Set(database.rowCensus.map(({ table, kind }) => `${table} ${kind.split(' ')[0]}`));
-    expect(tables.has('resource_inbox WS_OUTBOX')).toBe(true);
-    expect([...tables].some((table) => table.startsWith('runtime_state_store server-ws-qbox:'))).toBe(true);
+    expect(database.rowCensus.some(({ table, kind }) => table === 'runtime_state_store' && kind.startsWith('server-ws-qbox:'))).toBe(true);
 }
 
 function expectEverySendWrittenAndReceipted(observations: RoomSendCellObservations): void {
