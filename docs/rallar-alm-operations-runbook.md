@@ -301,9 +301,10 @@ What to watch:
   session sends more than 16 streams at once, and its streams past the 16th compete for the shared
   buckets alone. Since the floors, the shared buckets can refuse sends they would have admitted
   without them while admitting others they would have refused; by send rate the floors never admit
-  fewer in total (fuzzed, 9,000 single-stream sequences), while a byte-bound sender can admit fewer,
-  larger sends. Such refusals at a bucket edge, of sends the shared buckets alone would have
-  admitted, are not by themselves a regression.
+  fewer in total (fuzzed, 9,000 single-stream sequences). Such refusals at a bucket edge, of sends
+  the shared buckets alone would have admitted, are not by themselves a regression.
+- `refused.sendBytes` after a deploy of the stream floors: a byte-bound sender can admit fewer,
+  larger sends.
 - `refused.liveMessages` or `refused.liveBytes` after a deploy of the stream floors: a floor send
   charges the session ledger too, so a sender with long deadlines reaches 1,000 live messages or
   4 MiB sooner than before, and a sender whose floor sends fill the ledger with long deadlines can
