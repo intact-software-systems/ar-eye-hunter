@@ -99,7 +99,7 @@ than a callback to a future controller.
 1. [RoomEvents.onEvent](./rooms/room-events.ts) registers a room-event
    listener and registers the room-event owner with the completed WS inbox.
 2. [createBrowserWebSocketInbox](./websocket/browser-websocket-inbox.ts) provides the WS inbox that receives
-   messages, orders subscribed owners, and invokes the room-event handler.
+   messages, orders subscribed owners, and invokes the room-event subscriber.
 3. [RoomEvents.dispatch](./rooms/room-events.ts) validates a group event,
    filters it by room and scope, deduplicates it, then notifies matching room
    listeners.
@@ -350,7 +350,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   delivery-registry entry, so the registry's retention (terminal entries for 60 s, 512 entries; an entry with an
   open reply wait outlives the age rule) is its only bound; the slot is `open`, `replied`, `timed-out`, or
   `released` once retention drops the entry, and it keeps the first matched reply for a later wait.
-  [BrowserMessageReplyInbox](./messages/reply/browser-message-reply-inbox.ts) is the WS any-message handler
+  [BrowserMessageReplyInbox](./messages/reply/browser-message-reply-inbox.ts) is the WS any-message subscriber
   `message-replies` (order 15) that hands each message with `actions.replyToMsgId` to the registry, and the
   subscriptions skip replies, so no reply reaches an `onMessage` subscriber of its type. A dropped reply states
   `reply-late` or `reply-wrong-responder` on the session's inbound diagnostics port, payload-free (see the

@@ -4,14 +4,14 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 const RALLAR_WS_ANY_MESSAGE_CALLBACK_ID = 'rallar:ws:any-message';
 
-export type BrowserWebSocketInboxHandler = Readonly<{
+export type BrowserWebSocketInboxSubscriber = Readonly<{
     id: string;
     order: number;
     onMessage(message: ALMessage): void | Promise<void>;
 }>;
 
 export type BrowserWebSocketInbox = Readonly<{
-    subscribe(handler: BrowserWebSocketInboxHandler): RallarUnsubscribe;
+    subscribe(subscriber: BrowserWebSocketInboxSubscriber): RallarUnsubscribe;
     attach(ctx?: ApiMiddleware): void;
     detach(ctx?: ApiMiddleware): void;
     isAttached(): boolean;
@@ -24,18 +24,18 @@ export type CreateBrowserWebSocketInboxOptions = Readonly<{
 export function createBrowserWebSocketInbox(
     options: CreateBrowserWebSocketInboxOptions
 ): BrowserWebSocketInbox {
-    const handlers = new Map<string, BrowserWebSocketInboxHandler>();
+    const subscribers = new Map<string, BrowserWebSocketInboxSubscriber>();
     let attachedContext: ApiMiddleware | undefined;
 
     const dispatch = async (message: ALMessage): Promise<void> => {
-        const ordered = [...handlers.values()].sort((left, right) => left.order - right.order);
-        for (const handler of ordered) {
-            await handler.onMessage(message);
+        const ordered = [...subscribers.values()].sort((left, right) => left.order - right.order);
+        for (const subscriber of ordered) {
+            await subscriber.onMessage(message);
         }
     };
 
     const attach = (ctx = options.readMiddleware()): void => {
-        if (!ctx || attachedContext || handlers.size === 0) {
+        if (!ctx || attachedContext || subscribers.size === 0) {
             return;
         }
         ctx.middleware.webSocketQueueBox.onAnyInboxMessageDo(
@@ -56,15 +56,15 @@ export function createBrowserWebSocketInbox(
     };
 
     return {
-        subscribe: (handler): RallarUnsubscribe => {
-            if (handlers.has(handler.id)) {
-                throw new Error(`Duplicate Rallar WS inbox handler: ${handler.id}`);
+        subscribe: (subscriber): RallarUnsubscribe => {
+            if (subscribers.has(subscriber.id)) {
+                throw new Error(`Duplicate Rallar WS inbox handler: ${subscriber.id}`);
             }
-            handlers.set(handler.id, handler);
+            subscribers.set(subscriber.id, subscriber);
             attach();
             return () => {
-                handlers.delete(handler.id);
-                if (handlers.size === 0) {
+                subscribers.delete(subscriber.id);
+                if (subscribers.size === 0) {
                     detach();
                 }
             };
