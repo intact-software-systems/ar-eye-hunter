@@ -2,6 +2,14 @@ export * from '@shared-web/browser/rallar-core.ts';
 
 export { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
 
+export { sendRoomRealtimeWithWsTopUp } from '@shared-web/browser/realtime/send-room-realtime-with-ws-top-up.ts';
+
+export type {
+    RallarRoomRealtimeTopUpChannels,
+    RallarRoomRealtimeTopUpInput,
+    RallarRoomRealtimeTopUpResult
+} from '@shared-web/browser/realtime/send-room-realtime-with-ws-top-up.ts';
+
 export type {
     RallarRealtimeFacade
 } from '@shared-web/browser/rallar-realtime-facade.ts';
