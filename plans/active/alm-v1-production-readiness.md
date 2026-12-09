@@ -3444,7 +3444,15 @@ and added one row to the matrix.
     deleted slots form a chain whose lowest is the sequence just above the copy that closes the
     gap: the next-sequence rule carries the position onto a deleted sequence the rewritten slot
     names nowhere. The owner now also offers a copy at each buffered sequence between the prior it
-    waits on and the copy whose slot is gone, read from the track's snapshot. On a record that contradicts itself, which no consistent sender writes, the
+    waits on and the copy whose slot is gone, read from the track's snapshot. #1138's fifth
+    review found that such a slot, released above a stored copy that names the same prior with a
+    sequence between them, was ready for delivery at once with that copy: when the copy's delivery
+    was handed back once, the slot was delivered ahead of it and the copy's row then read
+    completed with no dispatch. A delivery whose own predecessor completed now also waits on a
+    delivery still owed between the progress and its sequence, in the one readiness read. The
+    stall of two held WS-leg copies that name one carrier prior, the same on `main`, is not fixed
+    here: it follows from the origin's carrier-prior walk and is its own item, a trace at a running
+    WS server first (`plans/backlog.md`). On a record that contradicts itself, which no consistent sender writes, the
     let-go can step over a stored held slot, which then waits to expire undelivered where `main`
     stops the track with `ALAdmissionCorruptionError`. The rewrite of another message's
     slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in store entry

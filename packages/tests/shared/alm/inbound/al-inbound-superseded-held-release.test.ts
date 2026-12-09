@@ -314,7 +314,7 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 delivered: ['first', 'second', 'replacing'],
                 lastContiguousSeq: 6
             },
-            // Two WS-leg copies name one carrier prior where copy 4 was handed over to WS after copy 5 was sent there.
+            // Two WS-leg copies, 4 and 5, name one carrier prior.
             // The gap-closing copy carries the position through 4 and onto the deleted 5 by the next-sequence rule, so
             // the newer message is released at the prior its record names, not the one its rewrite set.
             {

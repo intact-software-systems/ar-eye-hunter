@@ -273,8 +273,8 @@ position onto any of them: from the gap-closing copy itself when the lowest dele
 it, or from a stored copy just below a deleted one. The track's snapshot lists each deleted sequence until the
 position passes it, so the owner reads them there; on a consistent record a buffered sequence between a slot and the
 prior it waits on, with no slot of its own, is always one the rewrite walked past. At the WS server a stored copy sits
-just below a deleted sequence where two WS-leg copies name one carrier prior, as when a send is handed over to WS
-after a later one went there. The track lets go of a deleted sequence a release steps over
+just below a deleted sequence where two WS-leg copies name one carrier prior (the cause is stated below). The track
+lets go of a deleted sequence a release steps over
 ([`computeALOrderingObservation`](../compute-al-ordering-observation.ts)); one the position reaches in turn is
 released with the rest instead. All of this holds when the track's record skips sequences for this receiver, so the
 deleted slot's own prior is below the sequence just under it, and whether a copy or the bounded hold ends the gap. The
@@ -291,6 +291,19 @@ until it expires, still counting toward the track's caps, and its message is nev
 the same input wrote a snapshot the next read refused, and every later admission on the track threw
 `ALAdmissionCorruptionError`.
 
+A released slot is delivered after every stored copy released below it. A delivery's readiness
+([`readOrderedDelivery`](./al-inbound-durable-effect-store.ts)) waits on the slot after the completed progress, then on
+the predecessor its own slot's observation names, and once that predecessor completed, on a delivery still owed between
+the progress and its own sequence: a stored slot there that holds a delivery row
+([`isALInboundDeliveryOwedBelow`](./admission/al-inbound-delivery-progress.ts)). On a consistent record there is none:
+a slot waits on the last copy this receiver was sent below it. Where two copies name one prior and their sequences are
+not adjacent, a rewritten slot is released above the stored lower copy and waits on the prior both name, so both
+deliveries would be ready at once without this wait: a lower delivery handed back once, for an absent consumer, would be
+passed by the higher one and then read completed with no dispatch, its message never delivered. A held slot below a
+released one holds no delivery row and is not waited on: the position let go of it. The lookup lists the track's slots,
+as the lookup of a slot whose reach passes the predecessor does, and only for a delivery whose own predecessor completed
+with no slot just above the progress.
+
 One stall of the release rule is older than slice C and not changed by it. At the WS server, two stored WS-leg copies
 of a track that name one carrier prior, their sequences not adjacent, are both offered at that prior alone. The copy
 that reaches it releases the lower one; the higher still names a position the track has passed and stays held, with
@@ -300,7 +313,8 @@ delivered.
 The higher copy is delivered when it arrives after the lower one was released: its carrier prior is then read no lower
 than the position. No key is involved, and neither copy's slot is gone, so the owner offers the higher at no other
 position. An origin names one carrier prior on two copies when the server confirmed the lower, which it holds, while
-the send below it is still awaited: its walk passes a confirmed send (`resolveALOutboundCarrierPriorSeq`).
+the send below it is still awaited: its walk passes a confirmed send (`resolveALOutboundCarrierPriorSeq`). The two are
+not adjacent when a sequence between them never reaches the server, one sent over RTC alone or one that ended.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
@@ -877,7 +891,8 @@ would: the track read (`readOrderingState`, behind the admission read, `readOrde
 the guard of a commit on a track read, which an admission and a bounded hold's end commit on) leaves the slot out; the
 single-slot read (behind `readBufferedRelease`, the delivery completion's write, and the guard of a commit on a slot
 read, which a release and a resync rejection commit on) answers `undefined`; and `readOrderedDelivery` takes the branch
-it takes for an absent next or predecessor slot, the lookup of a lower slot whose reach passes the predecessor included.
+it takes for an absent next or predecessor slot, the lookup of a lower slot whose reach passes the predecessor and the
+lookup of a delivery still owed below included.
 A commit whose re-read meets a copy that expired by its clock therefore answers `conflict`.
 
 A PostgreSQL commit cannot decide it by that read alone. It answers a key it has already read from the row it recorded

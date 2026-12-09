@@ -1478,3 +1478,16 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
+- Two held WS-leg copies that name one carrier prior stall at the WS server
+  (item 17 slice C's review 3, finding R3-4; `docs/rallar-alm-limits.md`,
+  "two held WS-leg copies"; the same on `main` before #1138). The origin's
+  carrier-prior walk does not end at a send the server confirmed
+  (`to-al-outbound-origin-ordering.ts`, lines 9 to 12, pinned in
+  `al-outbound-ws-leg-origin-record.test.ts`, lines 239 to 248), so two copies
+  name one prior while the send below both is awaited; with a sequence between
+  them that never reaches the server, the lower is released, the higher stays
+  held with every copy that waits on it, and no row fails. It is shown in the
+  inbound runtime at the WS server's setting only. First a red trace at a
+  running WS server, a real origin and its WS leg, that shows the two copies
+  and the stall or shows the shape cannot form; then a ruling on the fix. No
+  fix before the trace.
