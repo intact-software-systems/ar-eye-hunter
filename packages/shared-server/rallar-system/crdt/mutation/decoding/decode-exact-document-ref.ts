@@ -1,4 +1,4 @@
-import { validateRallarCrdtDocumentRef, type RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
+import { decodeRallarCrdtDocumentRef, type RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
 import { requireExactKeys } from '@shared/api/exact-object-decoding.ts';
 import type { JsonWireValue } from '../../../protocol/json-wire-identity.ts';
@@ -24,7 +24,7 @@ export function decodeExactDocumentRef(
         const roomRef = requireCrdtJsonWireObject(document.roomRef, `${label} roomRef`);
         requireExactKeys(roomRef, ['applicationId', 'workspaceId', 'groupId'], `${label} roomRef`);
     }
-    if (!validateRallarCrdtDocumentRef(document).valid) {
+    if (decodeRallarCrdtDocumentRef(document).left !== undefined) {
         throw new TypeError(`${label} is invalid`);
     }
     return document as RallarCrdtDocumentRef;

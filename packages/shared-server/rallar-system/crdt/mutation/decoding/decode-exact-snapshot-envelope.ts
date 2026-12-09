@@ -1,4 +1,4 @@
-import { validateRallarCrdtSnapshotEnvelope, type RallarCrdtSnapshotEnvelope } from '@shared/crdt/mod.ts';
+import { decodeRallarCrdtSnapshotEnvelope, type RallarCrdtSnapshotEnvelope } from '@shared/crdt/mod.ts';
 
 import {
     requireEpoch,
@@ -59,7 +59,7 @@ export function decodeExactSnapshotEnvelope(value: JsonWireValue): RallarCrdtSna
     if ('hash' in snapshot) {
         requireString(snapshot.hash, 'snapshot hash');
     }
-    if (!validateRallarCrdtSnapshotEnvelope(snapshot).valid) {
+    if (decodeRallarCrdtSnapshotEnvelope(snapshot).left !== undefined) {
         throw new TypeError('CRDT snapshot envelope is invalid');
     }
     return snapshot as RallarCrdtSnapshotEnvelope;

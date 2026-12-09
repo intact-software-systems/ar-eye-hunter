@@ -1,6 +1,6 @@
 import {
+    decodeRallarCrdtDocumentRef,
     RALLAR_CRDT_PROTOCOL_VERSION,
-    validateRallarCrdtDocumentRef,
     type RallarCrdtValidationIssue,
     type RallarCrdtValidationOptions,
     type RallarCrdtValidationResult
@@ -45,7 +45,7 @@ export function validateRallarCrdtCatchUpRequestEnvelope(
             message: 'CRDT catch-up includeSnapshot must be boolean.'
         });
     }
-    issues.push(...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options).issues);
+    issues.push(...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []));
 
     return {
         valid: issues.length === 0,
@@ -82,7 +82,7 @@ export function validateRallarCrdtCatchUpResponseEnvelope(
             message: 'CRDT catch-up response page must be an object.'
         });
     }
-    issues.push(...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options).issues);
+    issues.push(...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []));
 
     return {
         valid: issues.length === 0,

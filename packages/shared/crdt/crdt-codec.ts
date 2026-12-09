@@ -1,3 +1,5 @@
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../api/api-json-value.ts';
+import { Either } from '../resilience/Either.ts';
 import {
     byteLengthOfRallarCrdtJson,
     hashRallarCrdtSnapshotEnvelope,
@@ -7,31 +9,19 @@ import {
 import {
     RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
-    type RallarCrdtCounterAddOperation,
     type RallarCrdtDocumentRef,
     type RallarCrdtEncryptedJsonEnvelope,
-    type RallarCrdtMapDeleteOperation,
-    type RallarCrdtMapSetOperation,
-    type RallarCrdtNumberMaxOperation,
-    type RallarCrdtNumberMinOperation,
     type RallarCrdtOperation,
     type RallarCrdtOperationBatch,
     type RallarCrdtOperationKind,
-    type RallarCrdtOrSetAddOperation,
-    type RallarCrdtOrSetRemoveOperation,
     type RallarCrdtPath,
     type RallarCrdtPathKind,
     type RallarCrdtPathSchema,
-    type RallarCrdtRegisterSetOperation,
-    type RallarCrdtSequenceDeleteOperation,
-    type RallarCrdtSequenceInsertOperation,
-    type RallarCrdtSequenceMoveOperation,
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtSyncRequestEnvelope,
     type RallarCrdtSyncResponseEnvelope,
     type RallarCrdtUpdateEnvelope,
-    type RallarCrdtValidationIssue,
-    type RallarCrdtValidationResult
+    type RallarCrdtValidationIssue
 } from './crdt-types.ts';
 
 export type RallarCrdtValidationOptions = Readonly<{
@@ -50,47 +40,120 @@ export type RallarCrdtValidationOptions = Readonly<{
     pathSchema?: RallarCrdtPathSchema;
 }>;
 
-export function okRallarCrdtValidation(): RallarCrdtValidationResult {
-    return {
-        valid: true,
-        issues: []
-    };
-}
-
-export function failRallarCrdtValidation(
-    issues: readonly RallarCrdtValidationIssue[]
-): RallarCrdtValidationResult {
-    return {
-        valid: issues.length === 0,
-        issues
-    };
-}
-
-export function validateRallarCrdtDocumentRef(
+export function decodeRallarCrdtDocumentRef(
     value: unknown,
     path = '$',
     options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
-    const issues: RallarCrdtValidationIssue[] = [];
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtDocumentRef> {
+    return decodeCrdtObject<RallarCrdtDocumentRef>(
+        value,
+        { path, code: 'invalid-document-ref', message: 'CRDT document ref must be an object.' },
+        (fields) => validateDocumentRefFields(fields, path, options)
+    );
+}
 
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-document-ref',
-                message: 'CRDT document ref must be an object.'
-            }
-        ]);
+export function decodeRallarCrdtOperation(
+    value: unknown,
+    path = '$',
+    options: RallarCrdtValidationOptions = {}
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtOperation> {
+    return decodeCrdtObject<RallarCrdtOperation>(
+        value,
+        { path, code: 'invalid-operation', message: 'CRDT operation must be an object.' },
+        (fields) => validateOperationFields(fields, path, options)
+    );
+}
+
+export function decodeRallarCrdtOperationBatch(
+    value: unknown,
+    path = '$',
+    options: RallarCrdtValidationOptions = {}
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtOperationBatch> {
+    return decodeCrdtObject<RallarCrdtOperationBatch>(
+        value,
+        { path, code: 'invalid-operation-batch', message: 'CRDT operation batch must be an object.' },
+        (fields) => validateOperationBatchFields(fields, path, options)
+    );
+}
+
+export function decodeRallarCrdtUpdateEnvelope(
+    value: unknown,
+    path = '$',
+    options: RallarCrdtValidationOptions = {}
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtUpdateEnvelope> {
+    return decodeCrdtObject<RallarCrdtUpdateEnvelope>(
+        value,
+        { path, code: 'invalid-update-envelope', message: 'CRDT update envelope must be an object.' },
+        (fields) => validateUpdateEnvelopeFields(fields, path, options)
+    );
+}
+
+export function decodeRallarCrdtSnapshotEnvelope(
+    value: unknown,
+    path = '$',
+    options: RallarCrdtValidationOptions = {}
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtSnapshotEnvelope> {
+    return decodeCrdtObject<RallarCrdtSnapshotEnvelope>(
+        value,
+        { path, code: 'invalid-snapshot-envelope', message: 'CRDT snapshot envelope must be an object.' },
+        (fields) => validateSnapshotEnvelopeFields(fields, path, options)
+    );
+}
+
+export function decodeRallarCrdtSyncRequestEnvelope(
+    value: unknown,
+    path = '$',
+    options: RallarCrdtValidationOptions = {}
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtSyncRequestEnvelope> {
+    return decodeCrdtObject<RallarCrdtSyncRequestEnvelope>(
+        value,
+        { path, code: 'invalid-sync-request-envelope', message: 'CRDT sync request envelope must be an object.' },
+        (fields) => validateSyncRequestEnvelopeFields(fields, path, options)
+    );
+}
+
+export function decodeRallarCrdtSyncResponseEnvelope(
+    value: unknown,
+    path = '$',
+    options: RallarCrdtValidationOptions = {}
+): Either<readonly RallarCrdtValidationIssue[], RallarCrdtSyncResponseEnvelope> {
+    return decodeCrdtObject<RallarCrdtSyncResponseEnvelope>(
+        value,
+        { path, code: 'invalid-sync-response-envelope', message: 'CRDT sync response envelope must be an object.' },
+        (fields) => validateSyncResponseEnvelopeFields(fields, path, options)
+    );
+}
+
+export function formatRallarCrdtValidationIssues(issues: readonly RallarCrdtValidationIssue[]): string {
+    return issues
+        .map((issue) => `${issue.path}: ${issue.message}`)
+        .join('\n');
+}
+
+function decodeCrdtObject<T>(
+    value: unknown,
+    notAnObject: RallarCrdtValidationIssue,
+    validateFields: (fields: ApiJsonObject) => RallarCrdtValidationIssue[]
+): Either<readonly RallarCrdtValidationIssue[], T> {
+    if (!isApiJsonObject(value)) {
+        return Either.ofLeft([notAnObject]);
     }
 
-    requireNonEmptyString(value.applicationId, `${path}.applicationId`, issues);
-    requireNonEmptyString(value.documentType, `${path}.documentType`, issues);
-    requireNonEmptyString(value.documentId, `${path}.documentId`, issues);
-    requireOptionalNonEmptyString(
-        value.workspaceId,
-        `${path}.workspaceId`,
-        issues
-    );
+    const issues = validateFields(value);
+    return issues.length === 0 ? Either.ofRight(value as T) : Either.ofLeft(issues);
+}
+
+function validateDocumentRefFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateNonEmptyString(value.applicationId, `${path}.applicationId`),
+        ...validateNonEmptyString(value.documentType, `${path}.documentType`),
+        ...validateNonEmptyString(value.documentId, `${path}.documentId`),
+        ...validateOptionalNonEmptyString(value.workspaceId, `${path}.workspaceId`)
+    ];
 
     if (
         value.scope !== 'app' &&
@@ -118,7 +181,7 @@ export function validateRallarCrdtDocumentRef(
     }
 
     if (value.scope === 'room') {
-        validateRoomDocumentRef(value, path, issues);
+        issues.push(...validateRoomDocumentRef(value, path));
     }
     else if (value.roomRef !== undefined) {
         issues.push({
@@ -129,7 +192,7 @@ export function validateRallarCrdtDocumentRef(
     }
 
     if (value.scope === 'principal') {
-        requireNonEmptyString(value.principalId, `${path}.principalId`, issues);
+        issues.push(...validateNonEmptyString(value.principalId, `${path}.principalId`));
     }
     else if (value.principalId !== undefined) {
         issues.push({
@@ -140,7 +203,7 @@ export function validateRallarCrdtDocumentRef(
     }
 
     if (value.scope === 'custom') {
-        requireNonEmptyString(value.customScope, `${path}.customScope`, issues);
+        issues.push(...validateNonEmptyString(value.customScope, `${path}.customScope`));
     }
     else if (value.customScope !== undefined) {
         issues.push({
@@ -150,25 +213,15 @@ export function validateRallarCrdtDocumentRef(
         });
     }
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function validateRallarCrdtOperation(
-    value: unknown,
-    path = '$',
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
+function validateOperationFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
     const issues: RallarCrdtValidationIssue[] = [];
-
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-operation',
-                message: 'CRDT operation must be an object.'
-            }
-        ]);
-    }
 
     if (
         value.kind !== 'orset.add' &&
@@ -188,7 +241,7 @@ export function validateRallarCrdtOperation(
             code: 'invalid-operation-kind',
             message: 'CRDT operation kind is not supported.'
         });
-        return failRallarCrdtValidation(issues);
+        return issues;
     }
 
     if (
@@ -202,67 +255,51 @@ export function validateRallarCrdtOperation(
         });
     }
 
+    issues.push(...validatePath(value.path, `${path}.path`, options));
     switch (value.kind) {
         case 'orset.add':
-            validateOrSetAddOperation(value, path, issues, options);
+            issues.push(...validateOrSetAddOperation(value, path, options));
             break;
         case 'orset.remove':
-            validateOrSetRemoveOperation(value, path, issues, options);
+            issues.push(...validateOrSetRemoveOperation(value, path, options));
             break;
         case 'register.set':
-            validateRegisterSetOperation(value, path, issues, options);
+            issues.push(...validateRegisterSetOperation(value, path));
             break;
         case 'map.set':
-            validateMapSetOperation(value, path, issues, options);
+            issues.push(...validateMapSetOperation(value, path, options));
             break;
         case 'map.delete':
-            validateMapDeleteOperation(value, path, issues, options);
+            issues.push(...validateMapDeleteOperation(value, path, options));
             break;
         case 'sequence.insert':
-            validateSequenceInsertOperation(value, path, issues, options);
+            issues.push(...validateSequenceInsertOperation(value, path, options));
             break;
         case 'sequence.delete':
-            validateSequenceDeleteOperation(value, path, issues, options);
+            issues.push(...validateSequenceDeleteOperation(value, path, options));
             break;
         case 'sequence.move':
-            validateSequenceMoveOperation(value, path, issues, options);
+            issues.push(...validateSequenceMoveOperation(value, path, options));
             break;
         case 'counter.add':
-            validateCounterAddOperation(value, path, issues, options);
+            issues.push(...validateFiniteNumber(value.delta, `${path}.delta`));
             break;
         case 'number.min':
-            validateNumberMinOperation(value, path, issues, options);
-            break;
         case 'number.max':
-            validateNumberMaxOperation(value, path, issues, options);
+            issues.push(...validateFiniteNumber(value.value, `${path}.value`));
             break;
     }
-    validateOperationPathOwnership(
-        value as RallarCrdtOperation,
-        path,
-        options,
-        issues
-    );
+    issues.push(...validateOperationPathOwnership(value as RallarCrdtOperation, path, options));
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function validateRallarCrdtOperationBatch(
-    value: unknown,
-    path = '$',
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
+function validateOperationBatchFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
     const issues: RallarCrdtValidationIssue[] = [];
-
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-operation-batch',
-                message: 'CRDT operation batch must be an object.'
-            }
-        ]);
-    }
 
     if (value.kind !== 'batch') {
         issues.push({
@@ -301,91 +338,48 @@ export function validateRallarCrdtOperationBatch(
     else {
         value.operations.forEach((operation, index) => {
             issues.push(
-                ...validateRallarCrdtOperation(
-                    operation,
-                    `${path}.operations[${index}]`,
-                    options
-                ).issues
+                ...(decodeRallarCrdtOperation(operation, `${path}.operations[${index}]`, options).left ?? [])
             );
         });
     }
-    requireOptionalNonEmptyString(
-        value.operationGroupId,
-        `${path}.operationGroupId`,
-        issues
-    );
+    issues.push(...validateOptionalNonEmptyString(value.operationGroupId, `${path}.operationGroupId`));
     if (value.undo !== undefined) {
-        validateUndoRedoMetadata(value.undo, `${path}.undo`, issues);
+        issues.push(...validateUndoRedoMetadata(value.undo, `${path}.undo`));
     }
     if (value.redo !== undefined) {
-        validateUndoRedoMetadata(value.redo, `${path}.redo`, issues);
+        issues.push(...validateUndoRedoMetadata(value.redo, `${path}.redo`));
     }
     if (value.encryption !== undefined) {
-        validateEncryptedJsonEnvelope(
-            value.encryption,
-            `${path}.encryption`,
-            'operation-batch',
-            issues
-        );
+        issues.push(...validateEncryptedJsonEnvelope(value.encryption, `${path}.encryption`, 'operation-batch'));
     }
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function validateRallarCrdtUpdateEnvelope(
-    value: unknown,
-    path = '$',
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
-    const issues: RallarCrdtValidationIssue[] = [];
-
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-update-envelope',
-                message: 'CRDT update envelope must be an object.'
-            }
-        ]);
-    }
-
-    requireExactNumber(
-        value.protocolVersion,
-        RALLAR_CRDT_PROTOCOL_VERSION,
-        `${path}.protocolVersion`,
-        'unknown-protocol-version',
-        issues
-    );
-    requireNonEmptyString(value.updateId, `${path}.updateId`, issues);
-    requireNonEmptyString(value.replicaId, `${path}.replicaId`, issues);
-    requireOptionalNonEmptyString(value.actorId, `${path}.actorId`, issues);
-    requireOptionalNonEmptyString(value.sessionId, `${path}.sessionId`, issues);
-    requireNonNegativeInteger(value.lamport, `${path}.lamport`, issues);
-    requireNonNegativeInteger(
-        value.createdAtEpochMs,
-        `${path}.createdAtEpochMs`,
-        issues
-    );
-    requireNonNegativeInteger(
-        value.schemaVersion,
-        `${path}.schemaVersion`,
-        issues
-    );
-    requireAllowedVersion(
-        value.schemaVersion,
-        options.allowedSchemaVersions,
-        `${path}.schemaVersion`,
-        'schema-version-not-allowed',
-        issues
-    );
-    requireAllowedVersion(
-        value.operationVersion,
-        options.allowedOperationVersions ?? [RALLAR_CRDT_OPERATION_VERSION],
-        `${path}.operationVersion`,
-        'unknown-operation-version',
-        issues
-    );
-    validateStringArray(value.parents, `${path}.parents`, issues);
+function validateUpdateEnvelopeFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateProtocolVersion(value.protocolVersion, `${path}.protocolVersion`),
+        ...validateNonEmptyString(value.updateId, `${path}.updateId`),
+        ...validateNonEmptyString(value.replicaId, `${path}.replicaId`),
+        ...validateOptionalNonEmptyString(value.actorId, `${path}.actorId`),
+        ...validateOptionalNonEmptyString(value.sessionId, `${path}.sessionId`),
+        ...validateNonNegativeInteger(value.lamport, `${path}.lamport`),
+        ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`),
+        ...validateNonNegativeInteger(value.schemaVersion, `${path}.schemaVersion`),
+        ...validateAllowedVersion(value.schemaVersion, `${path}.schemaVersion`, {
+            allowed: options.allowedSchemaVersions,
+            code: 'schema-version-not-allowed'
+        }),
+        ...validateAllowedVersion(value.operationVersion, `${path}.operationVersion`, {
+            allowed: options.allowedOperationVersions ?? [RALLAR_CRDT_OPERATION_VERSION],
+            code: 'unknown-operation-version'
+        }),
+        ...validateStringArray(value.parents, `${path}.parents`)
+    ];
     if (
         options.maxParentCount !== undefined &&
         Array.isArray(value.parents) &&
@@ -398,25 +392,11 @@ export function validateRallarCrdtUpdateEnvelope(
         });
     }
     if (value.causalFrontier !== undefined) {
-        validateCausalFrontier(
-            value.causalFrontier,
-            `${path}.causalFrontier`,
-            issues
-        );
+        issues.push(...validateCausalFrontier(value.causalFrontier, `${path}.causalFrontier`));
     }
     issues.push(
-        ...validateRallarCrdtDocumentRef(
-            value.document,
-            `${path}.document`,
-            options
-        ).issues
-    );
-    issues.push(
-        ...validateRallarCrdtOperationBatch(
-            value.payload,
-            `${path}.payload`,
-            options
-        ).issues
+        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
+        ...(decodeRallarCrdtOperationBatch(value.payload, `${path}.payload`, options).left ?? [])
     );
 
     if (options.maxPayloadBytes !== undefined && issues.length === 0) {
@@ -440,9 +420,7 @@ export function validateRallarCrdtUpdateEnvelope(
     }
 
     if (typeof value.hash === 'string' && issues.length === 0) {
-        const expected = hashRallarCrdtUpdateEnvelope(
-            value as RallarCrdtUpdateEnvelope
-        );
+        const expected = hashRallarCrdtUpdateEnvelope(value as RallarCrdtUpdateEnvelope);
         if (value.hash !== expected) {
             issues.push({
                 path: `${path}.hash`,
@@ -459,79 +437,35 @@ export function validateRallarCrdtUpdateEnvelope(
         });
     }
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function validateRallarCrdtSnapshotEnvelope(
-    value: unknown,
-    path = '$',
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
-    const issues: RallarCrdtValidationIssue[] = [];
-
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-snapshot-envelope',
-                message: 'CRDT snapshot envelope must be an object.'
-            }
-        ]);
+function validateSnapshotEnvelopeFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateProtocolVersion(value.protocolVersion, `${path}.protocolVersion`),
+        ...validateNonEmptyString(value.snapshotId, `${path}.snapshotId`),
+        ...validateNonNegativeInteger(value.schemaVersion, `${path}.schemaVersion`),
+        ...validateAllowedVersion(value.schemaVersion, `${path}.schemaVersion`, {
+            allowed: options.allowedSchemaVersions,
+            code: 'schema-version-not-allowed'
+        }),
+        ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`),
+        ...validateNonNegativeInteger(value.maxLamport, `${path}.maxLamport`),
+        ...validateStringArray(value.includedUpdateIds, `${path}.includedUpdateIds`),
+        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
+        ...validateRallarCrdtJsonValue(value.value, `${path}.value`)
+    ];
+    if (isApiJsonObject(value.value) && value.value.kind === 'encrypted-json') {
+        issues.push(...validateEncryptedJsonEnvelope(value.value, `${path}.value`, 'snapshot-body'));
     }
-
-    requireExactNumber(
-        value.protocolVersion,
-        RALLAR_CRDT_PROTOCOL_VERSION,
-        `${path}.protocolVersion`,
-        'unknown-protocol-version',
-        issues
-    );
-    requireNonEmptyString(value.snapshotId, `${path}.snapshotId`, issues);
-    requireNonNegativeInteger(
-        value.schemaVersion,
-        `${path}.schemaVersion`,
-        issues
-    );
-    requireAllowedVersion(
-        value.schemaVersion,
-        options.allowedSchemaVersions,
-        `${path}.schemaVersion`,
-        'schema-version-not-allowed',
-        issues
-    );
-    requireNonNegativeInteger(
-        value.createdAtEpochMs,
-        `${path}.createdAtEpochMs`,
-        issues
-    );
-    requireNonNegativeInteger(value.maxLamport, `${path}.maxLamport`, issues);
-    validateStringArray(
-        value.includedUpdateIds,
-        `${path}.includedUpdateIds`,
-        issues
-    );
-    issues.push(
-        ...validateRallarCrdtDocumentRef(
-            value.document,
-            `${path}.document`,
-            options
-        ).issues
-    );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
-    if (isRecord(value.value) && value.value.kind === 'encrypted-json') {
-        validateEncryptedJsonEnvelope(
-            value.value,
-            `${path}.value`,
-            'snapshot-body',
-            issues
-        );
-    }
-    validateSnapshotMetadata(value.metadata, `${path}.metadata`, issues);
+    issues.push(...validateSnapshotMetadata(value.metadata, `${path}.metadata`));
 
     if (typeof value.hash === 'string' && issues.length === 0) {
-        const expected = hashRallarCrdtSnapshotEnvelope(
-            value as RallarCrdtSnapshotEnvelope
-        );
+        const expected = hashRallarCrdtSnapshotEnvelope(value as RallarCrdtSnapshotEnvelope);
         if (value.hash !== expected) {
             issues.push({
                 path: `${path}.hash`,
@@ -548,113 +482,45 @@ export function validateRallarCrdtSnapshotEnvelope(
         });
     }
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function validateRallarCrdtSyncRequestEnvelope(
-    value: unknown,
-    path = '$',
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
-    const issues: RallarCrdtValidationIssue[] = [];
-
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-sync-request-envelope',
-                message: 'CRDT sync request envelope must be an object.'
-            }
-        ]);
-    }
-
-    requireExactNumber(
-        value.protocolVersion,
-        RALLAR_CRDT_PROTOCOL_VERSION,
-        `${path}.protocolVersion`,
-        'unknown-protocol-version',
-        issues
-    );
-    issues.push(
-        ...validateRallarCrdtDocumentRef(
-            value.document,
-            `${path}.document`,
-            options
-        ).issues
-    );
-    requireNonEmptyString(value.requestId, `${path}.requestId`, issues);
-    requireNonEmptyString(value.replicaId, `${path}.replicaId`, issues);
-    requireNonNegativeInteger(
-        value.createdAtEpochMs,
-        `${path}.createdAtEpochMs`,
-        issues
-    );
-    validateStringArray(value.knownUpdateIds, `${path}.knownUpdateIds`, issues);
+function validateSyncRequestEnvelopeFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateProtocolVersion(value.protocolVersion, `${path}.protocolVersion`),
+        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
+        ...validateNonEmptyString(value.requestId, `${path}.requestId`),
+        ...validateNonEmptyString(value.replicaId, `${path}.replicaId`),
+        ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`),
+        ...validateStringArray(value.knownUpdateIds, `${path}.knownUpdateIds`)
+    ];
     if (value.missingUpdateIds !== undefined) {
-        validateStringArray(
-            value.missingUpdateIds,
-            `${path}.missingUpdateIds`,
-            issues
-        );
+        issues.push(...validateStringArray(value.missingUpdateIds, `${path}.missingUpdateIds`));
     }
-    if (value.maxUpdateCount !== undefined) {
-        requireNonNegativeInteger(
-            value.maxUpdateCount,
-            `${path}.maxUpdateCount`,
-            issues
-        );
-    }
+    issues.push(...validateOptionalNonNegativeInteger(value.maxUpdateCount, `${path}.maxUpdateCount`));
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function validateRallarCrdtSyncResponseEnvelope(
-    value: unknown,
-    path = '$',
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtValidationResult {
-    const issues: RallarCrdtValidationIssue[] = [];
-
-    if (!isRecord(value)) {
-        return failRallarCrdtValidation([
-            {
-                path,
-                code: 'invalid-sync-response-envelope',
-                message: 'CRDT sync response envelope must be an object.'
-            }
-        ]);
-    }
-
-    requireExactNumber(
-        value.protocolVersion,
-        RALLAR_CRDT_PROTOCOL_VERSION,
-        `${path}.protocolVersion`,
-        'unknown-protocol-version',
-        issues
-    );
-    issues.push(
-        ...validateRallarCrdtDocumentRef(
-            value.document,
-            `${path}.document`,
-            options
-        ).issues
-    );
-    requireNonEmptyString(value.requestId, `${path}.requestId`, issues);
-    requireNonEmptyString(value.responseId, `${path}.responseId`, issues);
-    requireNonEmptyString(value.replicaId, `${path}.replicaId`, issues);
-    requireNonNegativeInteger(
-        value.createdAtEpochMs,
-        `${path}.createdAtEpochMs`,
-        issues
-    );
+function validateSyncResponseEnvelopeFields(
+    value: ApiJsonObject,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateProtocolVersion(value.protocolVersion, `${path}.protocolVersion`),
+        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
+        ...validateNonEmptyString(value.requestId, `${path}.requestId`),
+        ...validateNonEmptyString(value.responseId, `${path}.responseId`),
+        ...validateNonEmptyString(value.replicaId, `${path}.replicaId`),
+        ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`)
+    ];
     if (value.snapshot !== undefined) {
-        issues.push(
-            ...validateRallarCrdtSnapshotEnvelope(
-                value.snapshot,
-                `${path}.snapshot`,
-                options
-            ).issues
-        );
+        issues.push(...(decodeRallarCrdtSnapshotEnvelope(value.snapshot, `${path}.snapshot`, options).left ?? []));
     }
     if (!Array.isArray(value.updates)) {
         issues.push({
@@ -666,11 +532,7 @@ export function validateRallarCrdtSyncResponseEnvelope(
     else {
         value.updates.forEach((update, index) => {
             issues.push(
-                ...validateRallarCrdtUpdateEnvelope(
-                    update,
-                    `${path}.updates[${index}]`,
-                    options
-                ).issues
+                ...(decodeRallarCrdtUpdateEnvelope(update, `${path}.updates[${index}]`, options).left ?? [])
             );
         });
     }
@@ -681,133 +543,28 @@ export function validateRallarCrdtSyncResponseEnvelope(
             message: 'CRDT sync response hasMore must be boolean when present.'
         });
     }
-    requireOptionalNonEmptyString(value.reason, `${path}.reason`, issues);
+    issues.push(...validateOptionalNonEmptyString(value.reason, `${path}.reason`));
 
-    return failRallarCrdtValidation(issues);
+    return issues;
 }
 
-export function assertValidRallarCrdtUpdateEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): asserts value is RallarCrdtUpdateEnvelope {
-    const result = validateRallarCrdtUpdateEnvelope(value, '$', options);
-    if (!result.valid) {
-        throw new Error(formatRallarCrdtValidation(result));
-    }
-}
-
-export function assertValidRallarCrdtSnapshotEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): asserts value is RallarCrdtSnapshotEnvelope {
-    const result = validateRallarCrdtSnapshotEnvelope(value, '$', options);
-    if (!result.valid) {
-        throw new Error(formatRallarCrdtValidation(result));
-    }
-}
-
-export function assertValidRallarCrdtSyncRequestEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): asserts value is RallarCrdtSyncRequestEnvelope {
-    const result = validateRallarCrdtSyncRequestEnvelope(value, '$', options);
-    if (!result.valid) {
-        throw new Error(formatRallarCrdtValidation(result));
-    }
-}
-
-export function assertValidRallarCrdtSyncResponseEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): asserts value is RallarCrdtSyncResponseEnvelope {
-    const result = validateRallarCrdtSyncResponseEnvelope(value, '$', options);
-    if (!result.valid) {
-        throw new Error(formatRallarCrdtValidation(result));
-    }
-}
-
-export function isRallarCrdtUpdateEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): value is RallarCrdtUpdateEnvelope {
-    return validateRallarCrdtUpdateEnvelope(value, '$', options).valid;
-}
-
-export function isRallarCrdtSnapshotEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): value is RallarCrdtSnapshotEnvelope {
-    return validateRallarCrdtSnapshotEnvelope(value, '$', options).valid;
-}
-
-export function isRallarCrdtSyncRequestEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): value is RallarCrdtSyncRequestEnvelope {
-    return validateRallarCrdtSyncRequestEnvelope(value, '$', options).valid;
-}
-
-export function isRallarCrdtSyncResponseEnvelope(
-    value: unknown,
-    options: RallarCrdtValidationOptions = {}
-): value is RallarCrdtSyncResponseEnvelope {
-    return validateRallarCrdtSyncResponseEnvelope(value, '$', options).valid;
-}
-
-export function encodeRallarCrdtUpdateEnvelope(
-    envelope: RallarCrdtUpdateEnvelope
-): string {
-    assertValidRallarCrdtUpdateEnvelope(envelope);
-    return JSON.stringify(envelope);
-}
-
-export function decodeRallarCrdtUpdateEnvelope(
-    encoded: string,
-    options: RallarCrdtValidationOptions = {}
-): RallarCrdtUpdateEnvelope {
-    const parsed = JSON.parse(encoded) as unknown;
-    assertValidRallarCrdtUpdateEnvelope(parsed, options);
-    return parsed;
-}
-
-export function formatRallarCrdtValidation(
-    result: RallarCrdtValidationResult
-): string {
-    if (result.valid) {
-        return 'CRDT payload is valid.';
-    }
-
-    return result.issues
-        .map((issue) => `${issue.path}: ${issue.message}`)
-        .join('\n');
-}
-
-function validateRoomDocumentRef(
-    value: Record<string, unknown>,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!isRecord(value.roomRef)) {
-        issues.push({
-            path: `${path}.roomRef`,
-            code: 'missing-room-ref',
-            message: 'Room-scoped CRDT documents require roomRef.'
-        });
-        return;
+function validateRoomDocumentRef(value: ApiJsonObject, path: string): RallarCrdtValidationIssue[] {
+    if (!isApiJsonObject(value.roomRef)) {
+        return [
+            {
+                path: `${path}.roomRef`,
+                code: 'missing-room-ref',
+                message: 'Room-scoped CRDT documents require roomRef.'
+            }
+        ];
     }
 
     const roomRef = value.roomRef;
-    requireNonEmptyString(
-        roomRef.applicationId,
-        `${path}.roomRef.applicationId`,
-        issues
-    );
-    requireOptionalNonEmptyString(
-        roomRef.workspaceId,
-        `${path}.roomRef.workspaceId`,
-        issues
-    );
-    requireNonEmptyString(roomRef.groupId, `${path}.roomRef.groupId`, issues);
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateNonEmptyString(roomRef.applicationId, `${path}.roomRef.applicationId`),
+        ...validateOptionalNonEmptyString(roomRef.workspaceId, `${path}.roomRef.workspaceId`),
+        ...validateNonEmptyString(roomRef.groupId, `${path}.roomRef.groupId`)
+    ];
 
     if (
         typeof value.applicationId === 'string' &&
@@ -832,57 +589,34 @@ function validateRoomDocumentRef(
             message: 'Room ref workspaceId must match document workspaceId.'
         });
     }
+
+    return issues;
 }
 
 function validateOrSetAddOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtOrSetAddOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.elementId, `${path}.elementId`, issues);
-    requireMaxStringLength(
-        value.elementId,
-        `${path}.elementId`,
-        options.maxElementIdLength,
-        'element-id-too-large',
-        'CRDT elementId',
-        issues
-    );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateElementId(value.elementId, `${path}.elementId`, options),
+        ...validateRallarCrdtJsonValue(value.value, `${path}.value`)
+    ];
 }
 
 function validateOrSetRemoveOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtOrSetRemoveOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.elementId, `${path}.elementId`, issues);
-    requireMaxStringLength(
-        value.elementId,
-        `${path}.elementId`,
-        options.maxElementIdLength,
-        'element-id-too-large',
-        'CRDT elementId',
-        issues
-    );
-    validateStringArray(
-        value.observedAddUpdateIds,
-        `${path}.observedAddUpdateIds`,
-        issues
-    );
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateElementId(value.elementId, `${path}.elementId`, options),
+        ...validateStringArray(value.observedAddUpdateIds, `${path}.observedAddUpdateIds`)
+    ];
 }
 
-function validateRegisterSetOperation(
-    value: Record<string, unknown>,
-    path: string,
-    issues: RallarCrdtValidationIssue[],
-    options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtRegisterSetOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
+function validateRegisterSetOperation(value: ApiJsonObject, path: string): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [];
     if (value.policy !== 'lww' && value.policy !== 'multi') {
         issues.push({
             path: `${path}.policy`,
@@ -891,204 +625,144 @@ function validateRegisterSetOperation(
         });
     }
     issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+    return issues;
 }
 
 function validateMapSetOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtMapSetOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.key, `${path}.key`, issues);
-    requireMaxStringLength(
-        value.key,
-        `${path}.key`,
-        options.maxKeyLength,
-        'key-too-large',
-        'CRDT map key',
-        issues
-    );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateMapKey(value.key, `${path}.key`, options),
+        ...validateRallarCrdtJsonValue(value.value, `${path}.value`)
+    ];
 }
 
 function validateMapDeleteOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtMapDeleteOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.key, `${path}.key`, issues);
-    requireMaxStringLength(
-        value.key,
-        `${path}.key`,
-        options.maxKeyLength,
-        'key-too-large',
-        'CRDT map key',
-        issues
-    );
-    validateStringArray(
-        value.observedUpdateIds,
-        `${path}.observedUpdateIds`,
-        issues
-    );
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateMapKey(value.key, `${path}.key`, options),
+        ...validateStringArray(value.observedUpdateIds, `${path}.observedUpdateIds`)
+    ];
 }
 
 function validateSequenceInsertOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtSequenceInsertOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.elementId, `${path}.elementId`, issues);
-    requireMaxStringLength(
-        value.elementId,
-        `${path}.elementId`,
-        options.maxElementIdLength,
-        'element-id-too-large',
-        'CRDT elementId',
-        issues
-    );
-    requireNonEmptyString(value.positionId, `${path}.positionId`, issues);
-    requireMaxStringLength(
-        value.positionId,
-        `${path}.positionId`,
-        options.maxElementIdLength,
-        'position-id-too-large',
-        'CRDT positionId',
-        issues
-    );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateElementId(value.elementId, `${path}.elementId`, options),
+        ...validatePositionId(value.positionId, `${path}.positionId`, options),
+        ...validateRallarCrdtJsonValue(value.value, `${path}.value`)
+    ];
 }
 
 function validateSequenceDeleteOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtSequenceDeleteOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.elementId, `${path}.elementId`, issues);
-    requireMaxStringLength(
-        value.elementId,
-        `${path}.elementId`,
-        options.maxElementIdLength,
-        'element-id-too-large',
-        'CRDT elementId',
-        issues
-    );
-    validateStringArray(
-        value.observedUpdateIds,
-        `${path}.observedUpdateIds`,
-        issues
-    );
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateElementId(value.elementId, `${path}.elementId`, options),
+        ...validateStringArray(value.observedUpdateIds, `${path}.observedUpdateIds`)
+    ];
 }
 
 function validateSequenceMoveOperation(
-    value: Record<string, unknown>,
+    value: ApiJsonObject,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtSequenceMoveOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireNonEmptyString(value.elementId, `${path}.elementId`, issues);
-    requireMaxStringLength(
-        value.elementId,
-        `${path}.elementId`,
-        options.maxElementIdLength,
-        'element-id-too-large',
-        'CRDT elementId',
-        issues
-    );
-    requireNonEmptyString(value.positionId, `${path}.positionId`, issues);
-    requireMaxStringLength(
-        value.positionId,
-        `${path}.positionId`,
-        options.maxElementIdLength,
-        'position-id-too-large',
-        'CRDT positionId',
-        issues
-    );
-    validateStringArray(
-        value.observedUpdateIds,
-        `${path}.observedUpdateIds`,
-        issues
-    );
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateElementId(value.elementId, `${path}.elementId`, options),
+        ...validatePositionId(value.positionId, `${path}.positionId`, options),
+        ...validateStringArray(value.observedUpdateIds, `${path}.observedUpdateIds`)
+    ];
 }
 
-function validateCounterAddOperation(
-    value: Record<string, unknown>,
+function validateElementId(
+    value: ApiJsonValue,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtCounterAddOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireFiniteNumber(value.delta, `${path}.delta`, issues);
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateNonEmptyString(value, path),
+        ...validateMaxStringLength(value, path, {
+            maxLength: options.maxElementIdLength,
+            code: 'element-id-too-large',
+            label: 'CRDT elementId'
+        })
+    ];
 }
 
-function validateNumberMinOperation(
-    value: Record<string, unknown>,
+function validatePositionId(
+    value: ApiJsonValue,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtNumberMinOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireFiniteNumber(value.value, `${path}.value`, issues);
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateNonEmptyString(value, path),
+        ...validateMaxStringLength(value, path, {
+            maxLength: options.maxElementIdLength,
+            code: 'position-id-too-large',
+            label: 'CRDT positionId'
+        })
+    ];
 }
 
-function validateNumberMaxOperation(
-    value: Record<string, unknown>,
+function validateMapKey(
+    value: ApiJsonValue,
     path: string,
-    issues: RallarCrdtValidationIssue[],
     options: RallarCrdtValidationOptions
-): asserts value is RallarCrdtNumberMaxOperation {
-    validatePath(value.path, `${path}.path`, issues, options);
-    requireFiniteNumber(value.value, `${path}.value`, issues);
+): RallarCrdtValidationIssue[] {
+    return [
+        ...validateNonEmptyString(value, path),
+        ...validateMaxStringLength(value, path, {
+            maxLength: options.maxKeyLength,
+            code: 'key-too-large',
+            label: 'CRDT map key'
+        })
+    ];
 }
 
-function validateUndoRedoMetadata(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!isRecord(value)) {
-        issues.push({
-            path,
-            code: 'invalid-undo-redo-metadata',
-            message: 'CRDT undo/redo metadata must be an object.'
-        });
-        return;
+function validateUndoRedoMetadata(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    if (!isApiJsonObject(value)) {
+        return [
+            {
+                path,
+                code: 'invalid-undo-redo-metadata',
+                message: 'CRDT undo/redo metadata must be an object.'
+            }
+        ];
     }
-    requireNonEmptyString(value.actorId, `${path}.actorId`, issues);
-    requireNonEmptyString(
-        value.targetOperationGroupId,
-        `${path}.targetOperationGroupId`,
-        issues
-    );
-    validateStringArray(
-        value.targetUpdateIds,
-        `${path}.targetUpdateIds`,
-        issues
-    );
+    return [
+        ...validateNonEmptyString(value.actorId, `${path}.actorId`),
+        ...validateNonEmptyString(value.targetOperationGroupId, `${path}.targetOperationGroupId`),
+        ...validateStringArray(value.targetUpdateIds, `${path}.targetUpdateIds`)
+    ];
 }
 
 function validateEncryptedJsonEnvelope(
-    value: unknown,
+    value: ApiJsonValue,
     path: string,
-    plaintextType: RallarCrdtEncryptedJsonEnvelope['plaintextType'],
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!isRecord(value)) {
-        issues.push({
-            path,
-            code: 'invalid-encrypted-json',
-            message: 'CRDT encrypted JSON envelope must be an object.'
-        });
-        return;
+    plaintextType: RallarCrdtEncryptedJsonEnvelope['plaintextType']
+): RallarCrdtValidationIssue[] {
+    if (!isApiJsonObject(value)) {
+        return [
+            {
+                path,
+                code: 'invalid-encrypted-json',
+                message: 'CRDT encrypted JSON envelope must be an object.'
+            }
+        ];
     }
 
+    const issues: RallarCrdtValidationIssue[] = [];
     if (value.kind !== 'encrypted-json') {
         issues.push({
             path: `${path}.kind`,
@@ -1117,40 +791,36 @@ function validateEncryptedJsonEnvelope(
             message: `CRDT encrypted JSON plaintextType must be ${plaintextType}.`
         });
     }
-    requireNonEmptyString(value.keyId, `${path}.keyId`, issues);
-    requireNonEmptyString(value.nonce, `${path}.nonce`, issues);
-    requireNonEmptyString(value.ciphertext, `${path}.ciphertext`, issues);
-    requireNonEmptyString(value.plaintextHash, `${path}.plaintextHash`, issues);
-    requireNonEmptyString(value.aadHash, `${path}.aadHash`, issues);
-    requireNonNegativeInteger(
-        value.encryptedAtEpochMs,
-        `${path}.encryptedAtEpochMs`,
-        issues
+    issues.push(
+        ...validateNonEmptyString(value.keyId, `${path}.keyId`),
+        ...validateNonEmptyString(value.nonce, `${path}.nonce`),
+        ...validateNonEmptyString(value.ciphertext, `${path}.ciphertext`),
+        ...validateNonEmptyString(value.plaintextHash, `${path}.plaintextHash`),
+        ...validateNonEmptyString(value.aadHash, `${path}.aadHash`),
+        ...validateNonNegativeInteger(value.encryptedAtEpochMs, `${path}.encryptedAtEpochMs`)
     );
     if (value.visibleMetadataFields !== undefined) {
-        validateStringArray(
-            value.visibleMetadataFields,
-            `${path}.visibleMetadataFields`,
-            issues
-        );
+        issues.push(...validateStringArray(value.visibleMetadataFields, `${path}.visibleMetadataFields`));
     }
+    return issues;
 }
 
 function validatePath(
-    value: unknown,
+    value: ApiJsonValue,
     path: string,
-    issues: RallarCrdtValidationIssue[],
-    options: RallarCrdtValidationOptions = {}
-): asserts value is RallarCrdtPath {
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
     if (!Array.isArray(value)) {
-        issues.push({
-            path,
-            code: 'invalid-path',
-            message: 'CRDT operation path must be an array of strings.'
-        });
-        return;
+        return [
+            {
+                path,
+                code: 'invalid-path',
+                message: 'CRDT operation path must be an array of strings.'
+            }
+        ];
     }
 
+    const issues: RallarCrdtValidationIssue[] = [];
     if (
         options.maxPathDepth !== undefined &&
         value.length > options.maxPathDepth
@@ -1181,119 +851,87 @@ function validatePath(
             });
         }
     });
+    return issues;
 }
 
-function validateStringArray(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): asserts value is readonly string[] {
+function validateStringArray(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
     if (!Array.isArray(value)) {
-        issues.push({
-            path,
-            code: 'invalid-string-array',
-            message: 'Expected an array of strings.'
-        });
-        return;
+        return [
+            {
+                path,
+                code: 'invalid-string-array',
+                message: 'Expected an array of strings.'
+            }
+        ];
     }
 
-    value.forEach((entry, index) => requireNonEmptyString(entry, `${path}[${index}]`, issues));
+    return value.flatMap((entry, index) => validateNonEmptyString(entry, `${path}[${index}]`));
 }
 
-function validateSnapshotMetadata(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!isRecord(value)) {
-        issues.push({
-            path,
-            code: 'invalid-snapshot-metadata',
-            message: 'CRDT snapshot metadata must be an object.'
-        });
-        return;
+function validateSnapshotMetadata(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    if (!isApiJsonObject(value)) {
+        return [
+            {
+                path,
+                code: 'invalid-snapshot-metadata',
+                message: 'CRDT snapshot metadata must be an object.'
+            }
+        ];
     }
 
-    requireOptionalNonEmptyString(
-        value.createdByReplicaId,
-        `${path}.createdByReplicaId`,
-        issues
-    );
-    requireNonNegativeInteger(value.updateCount, `${path}.updateCount`, issues);
-    requireOptionalNonNegativeInteger(
-        value.tombstoneCount,
-        `${path}.tombstoneCount`,
-        issues
-    );
-    requireOptionalNonNegativeInteger(
-        value.conflictCount,
-        `${path}.conflictCount`,
-        issues
-    );
-    requireOptionalNonEmptyString(value.reason, `${path}.reason`, issues);
+    const issues: RallarCrdtValidationIssue[] = [
+        ...validateOptionalNonEmptyString(value.createdByReplicaId, `${path}.createdByReplicaId`),
+        ...validateNonNegativeInteger(value.updateCount, `${path}.updateCount`),
+        ...validateOptionalNonNegativeInteger(value.tombstoneCount, `${path}.tombstoneCount`),
+        ...validateOptionalNonNegativeInteger(value.conflictCount, `${path}.conflictCount`),
+        ...validateOptionalNonEmptyString(value.reason, `${path}.reason`)
+    ];
     if (value.crdtState !== undefined) {
-        validateCrdtStateSnapshot(value.crdtState, `${path}.crdtState`, issues);
+        issues.push(...validateCrdtStateSnapshot(value.crdtState, `${path}.crdtState`));
     }
+    return issues;
 }
 
-function validateCausalFrontier(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!isRecord(value)) {
-        issues.push({
-            path,
-            code: 'invalid-causal-frontier',
-            message: 'CRDT causalFrontier must be an object.'
-        });
-        return;
+function validateCausalFrontier(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    if (!isApiJsonObject(value)) {
+        return [
+            {
+                path,
+                code: 'invalid-causal-frontier',
+                message: 'CRDT causalFrontier must be an object.'
+            }
+        ];
     }
-    validateStringArray(
-        value.frontierUpdateIds,
-        `${path}.frontierUpdateIds`,
-        issues
-    );
-    if (value.replicaClocks !== undefined && !isRecord(value.replicaClocks)) {
+    const issues = validateStringArray(value.frontierUpdateIds, `${path}.frontierUpdateIds`);
+    if (value.replicaClocks !== undefined && !isApiJsonObject(value.replicaClocks)) {
         issues.push({
             path: `${path}.replicaClocks`,
             code: 'invalid-replica-clocks',
             message: 'CRDT causalFrontier replicaClocks must be an object.'
         });
     }
-    else if (isRecord(value.replicaClocks)) {
-        for (
-            const [replicaId, lamport] of Object.entries(
-                value.replicaClocks
-            )
-        ) {
-            requireNonEmptyString(
-                replicaId,
-                `${path}.replicaClocks.${replicaId}.replicaId`,
-                issues
-            );
-            requireNonNegativeInteger(
-                lamport,
-                `${path}.replicaClocks.${replicaId}`,
-                issues
+    else if (isApiJsonObject(value.replicaClocks)) {
+        for (const [replicaId, lamport] of Object.entries(value.replicaClocks)) {
+            issues.push(
+                ...validateNonEmptyString(replicaId, `${path}.replicaClocks.${replicaId}.replicaId`),
+                ...validateNonNegativeInteger(lamport, `${path}.replicaClocks.${replicaId}`)
             );
         }
     }
+    return issues;
 }
 
-function validateCrdtStateSnapshot(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!isRecord(value)) {
-        issues.push({
-            path,
-            code: 'invalid-crdt-state',
-            message: 'CRDT snapshot state sidecar must be an object.'
-        });
-        return;
+function validateCrdtStateSnapshot(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    if (!isApiJsonObject(value)) {
+        return [
+            {
+                path,
+                code: 'invalid-crdt-state',
+                message: 'CRDT snapshot state sidecar must be an object.'
+            }
+        ];
     }
+    const issues: RallarCrdtValidationIssue[] = [];
     if (value.format !== 'rallar.crdt.state.v1') {
         issues.push({
             path: `${path}.format`,
@@ -1302,7 +940,7 @@ function validateCrdtStateSnapshot(
         });
     }
     for (const key of ['registers', 'sets', 'maps', 'sequences']) {
-        if (!isRecord(value[key])) {
+        if (!isApiJsonObject(value[key])) {
             issues.push({
                 path: `${path}.${key}`,
                 code: 'invalid-crdt-state-section',
@@ -1311,7 +949,7 @@ function validateCrdtStateSnapshot(
         }
     }
     for (const key of ['counters', 'numbers']) {
-        if (value[key] !== undefined && !isRecord(value[key])) {
+        if (value[key] !== undefined && !isApiJsonObject(value[key])) {
             issues.push({
                 path: `${path}.${key}`,
                 code: 'invalid-crdt-state-section',
@@ -1319,17 +957,18 @@ function validateCrdtStateSnapshot(
             });
         }
     }
+    return issues;
 }
 
 function validateOperationPathOwnership(
     operation: RallarCrdtOperation,
     path: string,
-    options: RallarCrdtValidationOptions,
-    issues: RallarCrdtValidationIssue[]
-): void {
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    const issues: RallarCrdtValidationIssue[] = [];
     const schema = options.pathSchema;
     if (!schema || schema.mode !== 'strict') {
-        return;
+        return issues;
     }
 
     const declaredPathKeys = new Set<string>();
@@ -1378,7 +1017,7 @@ function validateOperationPathOwnership(
             code: 'crdt-path-not-declared',
             message: 'CRDT operation path is not declared in the strict path schema.'
         });
-        return;
+        return issues;
     }
     if (exact.kind !== requiredKind) {
         issues.push({
@@ -1398,9 +1037,10 @@ function validateOperationPathOwnership(
                 code: 'overlapping-path-owner',
                 message: 'CRDT strict path schema must not declare overlapping parent/child paths.'
             });
-            return;
+            return issues;
         }
     }
+    return issues;
 }
 
 function operationPathKind(kind: RallarCrdtOperationKind): RallarCrdtPathKind {
@@ -1435,145 +1075,76 @@ function toPathKey(path: RallarCrdtPath): string {
     return JSON.stringify(path);
 }
 
-function requireExactNumber(
-    value: unknown,
-    expected: number,
-    path: string,
-    code: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (value !== expected) {
-        issues.push({
-            path,
-            code,
-            message: `Expected ${expected}.`
-        });
-    }
+function validateProtocolVersion(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    return value === RALLAR_CRDT_PROTOCOL_VERSION
+        ? []
+        : [{ path, code: 'unknown-protocol-version', message: `Expected ${RALLAR_CRDT_PROTOCOL_VERSION}.` }];
 }
 
-function requireAllowedVersion(
-    value: unknown,
-    allowed: readonly number[] | undefined,
+interface VersionAllowance {
+    readonly allowed: readonly number[] | undefined;
+    readonly code: string;
+}
+
+function validateAllowedVersion(
+    value: ApiJsonValue,
     path: string,
-    code: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    requireNonNegativeInteger(value, path, issues);
+    allowance: VersionAllowance
+): RallarCrdtValidationIssue[] {
+    const issues = validateNonNegativeInteger(value, path);
     if (
-        allowed &&
+        allowance.allowed &&
         typeof value === 'number' &&
         Number.isInteger(value) &&
-        !allowed.includes(value)
+        !allowance.allowed.includes(value)
     ) {
         issues.push({
             path,
-            code,
+            code: allowance.code,
             message: `Version is not supported: ${value}.`
         });
     }
+    return issues;
 }
 
-function requireNonNegativeInteger(
-    value: unknown,
+function validateNonNegativeInteger(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    return Number.isInteger(value) && (value as number) >= 0
+        ? []
+        : [{ path, code: 'invalid-non-negative-integer', message: 'Expected a non-negative integer.' }];
+}
+
+function validateOptionalNonNegativeInteger(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    return value === undefined ? [] : validateNonNegativeInteger(value, path);
+}
+
+function validateFiniteNumber(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    return typeof value === 'number' && Number.isFinite(value)
+        ? []
+        : [{ path, code: 'invalid-finite-number', message: 'Expected a finite number.' }];
+}
+
+function validateNonEmptyString(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    return typeof value === 'string' && value.trim().length > 0
+        ? []
+        : [{ path, code: 'invalid-non-empty-string', message: 'Expected a non-empty string.' }];
+}
+
+function validateOptionalNonEmptyString(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
+    return value === undefined ? [] : validateNonEmptyString(value, path);
+}
+
+interface StringLengthLimit {
+    readonly maxLength: number | undefined;
+    readonly code: string;
+    readonly label: string;
+}
+
+function validateMaxStringLength(
+    value: ApiJsonValue,
     path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (!Number.isInteger(value) || (value as number) < 0) {
-        issues.push({
-            path,
-            code: 'invalid-non-negative-integer',
-            message: 'Expected a non-negative integer.'
-        });
-    }
-}
-
-function requireFiniteNumber(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-        issues.push({
-            path,
-            code: 'invalid-finite-number',
-            message: 'Expected a finite number.'
-        });
-    }
-}
-
-function requireOptionalNonNegativeInteger(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (value !== undefined) {
-        requireNonNegativeInteger(value, path, issues);
-    }
-}
-
-function requireNonEmptyString(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (typeof value !== 'string' || value.trim().length === 0) {
-        issues.push({
-            path,
-            code: 'invalid-non-empty-string',
-            message: 'Expected a non-empty string.'
-        });
-    }
-}
-
-function requireMaxStringLength(
-    value: unknown,
-    path: string,
-    maxLength: number | undefined,
-    code: string,
-    label: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (
-        maxLength !== undefined &&
-        typeof value === 'string' &&
-        value.length > maxLength
-    ) {
-        issues.push({
-            path,
-            code,
-            message: `${label} exceeds ${maxLength} characters.`
-        });
-    }
-}
-
-function requireOptionalNonEmptyString(
-    value: unknown,
-    path: string,
-    issues: RallarCrdtValidationIssue[]
-): void {
-    if (value !== undefined) {
-        requireNonEmptyString(value, path, issues);
-    }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-export function isRallarCrdtOperationBatch(
-    value: unknown
-): value is RallarCrdtOperationBatch {
-    return validateRallarCrdtOperationBatch(value).valid;
-}
-
-export function isRallarCrdtOperation(
-    value: unknown
-): value is RallarCrdtOperation {
-    return validateRallarCrdtOperation(value).valid;
-}
-
-export function isRallarCrdtDocumentRef(
-    value: unknown
-): value is RallarCrdtDocumentRef {
-    return validateRallarCrdtDocumentRef(value).valid;
+    limit: StringLengthLimit
+): RallarCrdtValidationIssue[] {
+    return limit.maxLength !== undefined && typeof value === 'string' && value.length > limit.maxLength
+        ? [{ path, code: limit.code, message: `${limit.label} exceeds ${limit.maxLength} characters.` }]
+        : [];
 }

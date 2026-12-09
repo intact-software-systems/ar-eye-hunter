@@ -1,8 +1,8 @@
 import type { RallarDataFacade, RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import {
+    decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
     toRallarCrdtDocumentKey,
-    validateRallarCrdtSnapshotEnvelope,
-    validateRallarCrdtUpdateEnvelope,
     type RallarCrdtDependencyBlockedUpdate,
     type RallarCrdtDocumentRef,
     type RallarCrdtFailedPendingUpdate,
@@ -421,8 +421,8 @@ function validateSnapshotArtifact<TValue>(
         return undefined;
     }
 
-    const validation = validateRallarCrdtSnapshotEnvelope(snapshot);
-    if (validation.valid) {
+    const decoded = decodeRallarCrdtSnapshotEnvelope(snapshot);
+    if (decoded.left === undefined) {
         return snapshot as RallarCrdtSnapshotEnvelope<TValue>;
     }
 
@@ -430,7 +430,7 @@ function validateSnapshotArtifact<TValue>(
         store,
         key,
         reason: 'Persisted CRDT snapshot failed validation and was not replayed.',
-        issueCodes: validation.issues.map((issue) => issue.code)
+        issueCodes: decoded.left.map((issue) => issue.code)
     });
     return undefined;
 }
@@ -443,8 +443,8 @@ function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
     const updates: RallarCrdtUpdateEnvelope<TPayload>[] = [];
 
     for (const entry of entries) {
-        const validation = validateRallarCrdtUpdateEnvelope(entry.value);
-        if (validation.valid) {
+        const decoded = decodeRallarCrdtUpdateEnvelope(entry.value);
+        if (decoded.left === undefined) {
             updates.push(entry.value as RallarCrdtUpdateEnvelope<TPayload>);
         }
         else {
@@ -452,7 +452,7 @@ function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
                 store,
                 key: entry.key,
                 reason: 'Persisted CRDT update failed validation and was not replayed.',
-                issueCodes: validation.issues.map((issue) => issue.code)
+                issueCodes: decoded.left.map((issue) => issue.code)
             });
         }
     }
@@ -469,8 +469,8 @@ function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: 
 
     for (const entry of entries) {
         const update = readNestedUpdate(entry.value);
-        const validation = validateRallarCrdtUpdateEnvelope(update);
-        if (validation.valid) {
+        const decoded = decodeRallarCrdtUpdateEnvelope(update);
+        if (decoded.left === undefined) {
             artifacts.push(entry.value as TArtifact);
         }
         else {
@@ -478,7 +478,7 @@ function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: 
                 store,
                 key: entry.key,
                 reason: 'Persisted CRDT nested update artifact failed validation and was not replayed.',
-                issueCodes: validation.issues.map((issue) => issue.code)
+                issueCodes: decoded.left.map((issue) => issue.code)
             });
         }
     }

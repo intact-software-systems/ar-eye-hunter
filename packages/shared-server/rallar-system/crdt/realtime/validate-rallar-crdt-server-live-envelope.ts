@@ -1,8 +1,8 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
-    validateRallarCrdtSyncRequestEnvelope,
-    validateRallarCrdtSyncResponseEnvelope,
-    validateRallarCrdtUpdateEnvelope,
+    decodeRallarCrdtSyncRequestEnvelope,
+    decodeRallarCrdtSyncResponseEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
     type RallarCrdtDocumentRef,
     type RallarCrdtValidationIssue,
     type RallarCrdtValidationOptions,
@@ -180,16 +180,22 @@ function validateEnvelopeByKind(
 ): RallarCrdtValidationResult {
     switch (kind) {
         case 'update':
-            return validateRallarCrdtUpdateEnvelope(value, '$', options);
+            return toValidationResult(decodeRallarCrdtUpdateEnvelope(value, '$', options).left);
         case 'sync-request':
-            return validateRallarCrdtSyncRequestEnvelope(value, '$', options);
+            return toValidationResult(decodeRallarCrdtSyncRequestEnvelope(value, '$', options).left);
         case 'sync-response':
-            return validateRallarCrdtSyncResponseEnvelope(value, '$', options);
+            return toValidationResult(decodeRallarCrdtSyncResponseEnvelope(value, '$', options).left);
         case 'catch-up-request':
             return validateRallarCrdtCatchUpRequestEnvelope(value, '$', options);
         case 'catch-up-response':
             return validateRallarCrdtCatchUpResponseEnvelope(value, '$', options);
     }
+}
+
+function toValidationResult(
+    issues: readonly RallarCrdtValidationIssue[] | undefined
+): RallarCrdtValidationResult {
+    return { valid: issues === undefined, issues: issues ?? [] };
 }
 
 function toSharedValidationOptions(
