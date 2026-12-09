@@ -5,7 +5,6 @@ import {
     createFleetReportAnalysisWork,
     decodeControlFleetReportBundle,
     decodeControlFleetReportsResponse,
-    decodeControlFleetRunReport,
     decodeControlFleetRunReportCollection,
     DEFAULT_FLEET_REPORT_ANALYSIS_LIMITS,
     DEFAULT_FLEET_REPORT_DERIVATION_POLICY,
@@ -36,7 +35,8 @@ import {
     RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH,
     RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUES,
     resolveFleetGeographyDocumentedLocation,
-    sortFleetRunReports
+    sortFleetRunReports,
+    toControlFleetReportRefusalText
 } from '../../../packages/shared-test/rallar-bb-test/mod.ts';
 import type {
     ControlFleetReportsResponseRefusal,
@@ -123,10 +123,10 @@ type PublicFleetTypeSurface = Readonly<{
 }>;
 
 const PUBLIC_FLEET_FUNCTIONS = [
-    decodeControlFleetRunReport,
     decodeControlFleetRunReportCollection,
     decodeControlFleetReportsResponse,
     decodeControlFleetReportBundle,
+    toControlFleetReportRefusalText,
     createFleetReportAnalysisCollection,
     createFleetReportAnalysisWork,
     sortFleetRunReports,

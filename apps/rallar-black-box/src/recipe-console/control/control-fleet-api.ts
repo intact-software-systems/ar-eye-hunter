@@ -1,6 +1,6 @@
 import {
     decodeControlFleetReportBundle,
-    type ControlFleetReportValidationSummary
+    toControlFleetReportRefusalText
 } from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
 import type { ControlFleetReportBundle } from '@shared-test/rallar-bb-test/fleet-report.ts';
 import { readFleetReportBundleBytes } from '../../control-run-manager/control-fleet-report-endpoints.ts';
@@ -96,20 +96,10 @@ function parseFleetReportBundleBytes(
         requestedDistributedRunId
     ).fold(
         (refusal) => {
-            throw new Error(toInvalidFleetReportBundleMessage(refusal));
+            throw new Error(`Invalid Fleet report bundle: ${toControlFleetReportRefusalText(refusal)}`);
         },
         (bundle) => bundle
     );
-}
-
-function toInvalidFleetReportBundleMessage(refusal: ControlFleetReportValidationSummary): string {
-    const details = refusal.issues
-        .map((issue) => `${issue.code} at ${issue.path}: ${issue.message}`)
-        .join('; ');
-    const omitted = refusal.omittedIssueCount > 0
-        ? `; ${refusal.omittedIssueCount} additional issues omitted`
-        : '';
-    return `Invalid Fleet report bundle: ${details}${omitted}`;
 }
 
 async function settleFleetSelection<Value>(

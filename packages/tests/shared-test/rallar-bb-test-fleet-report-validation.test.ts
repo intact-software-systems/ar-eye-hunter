@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
     decodeControlFleetReportBundle,
     decodeControlFleetReportsResponse,
-    decodeControlFleetRunReport,
     decodeControlFleetRunReportCollection,
     RALLAR_BLACK_BOX_FLEET_REPORT_BUNDLE_MAX_BYTES,
     RALLAR_BLACK_BOX_FLEET_REPORT_FILE_MAX_BYTES,
     RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH,
-    RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUES
+    RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUES,
+    toControlFleetReportRefusalText
 } from '../../../packages/shared-test/rallar-bb-test/fleet-report-validation.ts';
 import type {
     ControlFleetAgentRunOutcome,
@@ -258,13 +258,14 @@ describe('fleet report runtime decoding', () => {
     });
 
     it('refuses a run report that is not an object', () => {
-        const result = decodeControlFleetRunReport([]);
+        const result = decodeControlFleetRunReportCollection([[]]);
 
         expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedReports).toEqual([]);
         expect(result.left?.issues).toEqual([{
             source: 'report',
             code: 'invalid-type',
-            path: '$',
+            path: '$.reports[unidentified]',
             message: 'Fleet run report must be an object.',
             distributedRunId: undefined
         }]);
@@ -318,10 +319,28 @@ describe('fleet report runtime decoding', () => {
             }), 'invalid-type']
         ] as const
     )('refuses %s', (_label, malform, issueCode) => {
-        const result = decodeControlFleetRunReport(malform(validReport()));
+        const result = decodeControlFleetRunReportCollection([malform(validReport())]);
 
         expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedReports).toEqual([]);
         expect(result.left?.issues.map((issue) => issue.code)).toContain(issueCode);
+    });
+
+    it('names every retained refusal issue on one line, then the omitted count', () => {
+        const refusal = {
+            issues: [
+                { source: 'report', code: 'invalid-type', path: '$.reports', message: 'Fleet reports must be an array.' },
+                { source: 'bundle', code: 'missing-bundle-file', path: '$.files["summary.md"]', message: 'Missing.' }
+            ],
+            omittedIssueCount: 3
+        } as const;
+
+        expect(toControlFleetReportRefusalText(refusal)).toBe(
+            'invalid-type at $.reports: Fleet reports must be an array.; missing-bundle-file at $.files["summary.md"]: Missing.; 3 additional issues omitted'
+        );
+        expect(toControlFleetReportRefusalText({ ...refusal, omittedIssueCount: 0 })).toBe(
+            'invalid-type at $.reports: Fleet reports must be an array.; missing-bundle-file at $.files["summary.md"]: Missing.'
+        );
     });
 
     it('decodes a complete response to its domain fields only', () => {

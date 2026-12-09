@@ -307,18 +307,15 @@ const AGGREGATE_REPORT: FleetObjectContract<ControlFleetAggregateReport> = {
     }
 };
 
-export function decodeControlFleetRunReport(
-    value: unknown
-): Either<ControlFleetReportValidationSummary, ControlFleetRunReport> {
-    const collector = createValidationIssueCollector();
-    const report = decodeFleetObject(value, {
-        path: '$',
-        source: 'report',
-        collector: collectorForDistributedRun(collector, decodeCandidateText(value, 'distributedRunId'))
-    }, RUN_REPORT);
-    return report === undefined
-        ? Either.ofLeft(collector.finish())
-        : Either.ofRight(report);
+/** Every retained issue of a refused decode on one line, then how many more the bound left out. */
+export function toControlFleetReportRefusalText(refusal: ControlFleetReportValidationSummary): string {
+    const details = refusal.issues
+        .map((issue) => `${issue.code} at ${issue.path}: ${issue.message}`)
+        .join('; ');
+    const omitted = refusal.omittedIssueCount > 0
+        ? `; ${refusal.omittedIssueCount} additional issues omitted`
+        : '';
+    return `${details}${omitted}`;
 }
 
 export function decodeControlFleetReportsResponse(
