@@ -31,3 +31,5 @@ apps/web/dist
 /.plan-adaptation/
 
 .claude/worktrees/
+/apps/ar-eye-hunter-v1/.cloudflare/
+/apps/relic-hunters-v1/.cloudflare/

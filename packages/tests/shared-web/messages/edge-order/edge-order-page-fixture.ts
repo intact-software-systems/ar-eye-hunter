@@ -9,7 +9,7 @@ import { BrowserPublicationStages } from '@shared-web/browser/messages/publicati
 import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
-import type { BrowserWebSocketInboxHandler } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
+import type { BrowserWebSocketInboxSubscriber } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import {
     newALBroadcastMessage,
     newALMulticastMessage,
@@ -115,7 +115,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         rtcCallbacks.set(typeId, callback);
         return context.middleware.rtcRxStreamer;
     });
-    const wsHandlers = new Map<string, BrowserWebSocketInboxHandler>();
+    const wsSubscribers = new Map<string, BrowserWebSocketInboxSubscriber>();
     const deliveries = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -151,9 +151,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         timers: createDefaultTimers(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
         wsInbox: {
-            subscribe: (handler) => {
-                wsHandlers.set(handler.id, handler);
-                return () => wsHandlers.delete(handler.id);
+            subscribe: (subscriber) => {
+                wsSubscribers.set(subscriber.id, subscriber);
+                return () => wsSubscribers.delete(subscriber.id);
             },
             attach: () => {},
             detach: () => {},
@@ -200,8 +200,8 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 );
                 return;
             }
-            for (const handler of wsHandlers.values()) {
-                await handler.onMessage(message);
+            for (const subscriber of wsSubscribers.values()) {
+                await subscriber.onMessage(message);
             }
         },
         acknowledge: (carrier, message) =>

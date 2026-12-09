@@ -649,7 +649,7 @@ lists the authenticated session's live subscriptions in topic order, each
 `{ sessionId, principalId, topicId, connectionGenerationId,
 leaseExpiresAtEpochMs }`; it is always authenticated,
 whatever `RALLAR_STATE_STRICT_READ_AUTH` says, and an unknown group lists none.
-Browser code subscribes through a granted channel's `subscribe(handler)` (see
+Browser code subscribes through a granted channel's `subscribe(listener)` (see
 WS And RTC Messages), which sends, renews and releases these requests itself.
 
 A room session registers the key its page signs granted RTC publications with.
@@ -1014,7 +1014,7 @@ Rallar has two generic message lanes:
 Both lanes expose:
 
 - `send(input)`
-- `onMessage(selector, handler)`
+- `onMessage(selector, listener)`
 
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
@@ -1146,9 +1146,9 @@ on it reads `resync-required`. Keep the live ordered tracks a session receives
 per store under 256.
 
 **Limit:** an at-least-once `ack: 'receiver'` send can be reported delivered
-although no channel handler of the receiver saw it: in one lane run the
+although no channel listener of the receiver saw it: in one lane run the
 message arrived 131 ms before the receiving page's channel had subscribed, was
-admitted and acknowledged, and no handler ran. Whether a typed channel replays
+admitted and acknowledged, and no listener ran. Whether a typed channel replays
 an arrival that predates its subscription is an open question of this release.
 
 **Congestion.** A send's QoS names a congestion policy and a priority,
@@ -1357,7 +1357,7 @@ and `sendRtc` end `rejected` with
 director, or one the sender directs, keeps `no-leader`. `ws-then-rtc` sends every
 granted message over WS. A lane `messages.rtc.send` on a topic the cached
 snapshot grants follows the same rules. `onRtc` throws the `unsupported` issue
-at `$.access`; `subscribe(handler)` hears both carriers. A granted send names
+at `$.access`; `subscribe(listener)` hears both carriers. A granted send names
 its room; one that names none is refused `unsupported`. Before any carrier, the
 send reads the room's cached snapshot: when it grants this principal no
 effective `publish` (none for a spectator or a member that is not active), the
@@ -1390,14 +1390,14 @@ addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
 server decides.
 
-A granted channel reaches only sessions that subscribed: `subscribe(handler)`
-registers the handler and returns a `RallarTopicSubscription` token whose
+A granted channel reaches only sessions that subscribed: `subscribe(listener)`
+registers the listener and returns a `RallarTopicSubscription` token whose
 `status()` is `pending` until the server first answers, `active` while the
 subscription holds, `refused` when the server denies it (no `subscribe` grant,
 not an active member, no such room), and `lapsed` once it ended otherwise
 (unsubscribed, the session ended or its tab was replaced, or no renewal
 succeeded within the lease); `wait()` settles when the status first leaves
-`pending`, and `unsubscribe()` detaches the handler. A members channel, or one
+`pending`, and `unsubscribe()` detaches the listener. A members channel, or one
 without a `roomRef`, throws the `unsupported` issue; a room session's
 `message(...)` binds its `roomRef`. One owner per tab counts
 tokens per room and topic: the first token subscribes, each later token asks
@@ -1750,7 +1750,7 @@ Room channels add room defaults and default `send(...)` to the existing
 `onRtc(...)` still subscribe by topic/type. Their callbacks receive the full
 `RallarMessage<T>`, and room sends that use a `roomRef` carry the target
 `GroupRef` in `message.raw.targets`. A message is dispatched only to the
-handlers of the carrier it arrived on, so register the handler on both
+listeners of the carrier it arrived on, so register the listener on both
 carriers. Validate the target reference with `isSameGroupRef` before accepting
 an inbound payload:
 
@@ -2311,8 +2311,8 @@ if (failure?.kind === 'relay-rejected' && failure.rejection.reason === 'held-by-
 
 A room channel can ask for edge order. The sending page numbers each send when
 the application calls `send`. The number, the stamp, travels wrapped with the
-payload and is removed before a handler sees it. Each receiving page puts one
-sender's messages back in that order before its handlers see them. The
+payload and is removed before a listener sees it. Each receiving page puts one
+sender's messages back in that order before its listeners see them. The
 messages travel as ordinary unordered messages over WS, RTC and any relay: no
 server and no relay orders them, and both ends do the work in memory.
 
@@ -2347,26 +2347,26 @@ stream of that audience, so it is ordered among the sends to the same audience
 only. An application that gives every message its own recipient list gets one
 stream per message and no order between them.
 
-Register the handler with both `onRtc` and `onWs`. The page sorts what both
-carriers bring as one stream, then hands each message to the handlers of the
-carrier it came over. A lane handler (`messages.rtc.onMessage`,
+Register the listener with both `onRtc` and `onWs`. The page sorts what both
+carriers bring as one stream, then hands each message to the listeners of the
+carrier it came over. A lane listener (`messages.rtc.onMessage`,
 `messages.ws.onMessage`) of the same topic and type is given the sorted
-messages too. On a granted channel, register with `subscribe(handler)`
+messages too. On a granted channel, register with `subscribe(listener)`
 instead: it gets each publisher's publications in that publisher's send order,
-over either carrier. The handler's `payload` is the application's own.
+over either carrier. The listener's `payload` is the application's own.
 
 **What it promises.** For each stream:
 
-- Handlers see the messages in the order the sender called `send`, whichever
+- Listeners see the messages in the order the sender called `send`, whichever
   carrier each came over.
 - A message is never handed over after a later one. A copy that arrives after a
   later message was handed over is dropped as late.
 - A message that can no longer arrive is skipped and reported to `onOrderGap`.
   The stream does not wait for it for good.
-- Messages are handed over one at a time: an async handler finishes before any
-  handler is given the stream's next message. Another stream's turn does not
-  wait for it. A handler that never settles stops its own stream and, like a
-  handler of any channel, the deliveries of the carrier its message came over.
+- Messages are handed over one at a time: an async listener finishes before any
+  listener is given the stream's next message. Another stream's turn does not
+  wait for it. A listener that never settles stops its own stream and, like a
+  listener of any channel, the deliveries of the carrier its message came over.
 
 **What it does not promise.**
 
@@ -2386,7 +2386,7 @@ minted in memory; a reload or another tab is a new one. Positions count from 1.
 `message.raw` is the envelope as it travelled, with the wrapped payload.
 
 **Gaps.** `onOrderGap(gap)` is called once for each run of positions the page
-gave up, in the stream's turn: after the handlers of the message before the gap
+gave up, in the stream's turn: after the listeners of the message before the gap
 and before those of the message after it. The `gap` is a
 `RallarMessageOrderGap`: `topicId`, `typeId`, `senderId`, `roomRef`, `stream`,
 `fromPosition` and `toPosition` (both included), and `reason`. What the
@@ -3132,9 +3132,9 @@ selection and readiness handling.
 
 `realtime.sendBinary(input)` sends binary data.
 
-`realtime.onJson(laneId, handler)` subscribes to JSON messages on a lane.
+`realtime.onJson(laneId, listener)` subscribes to JSON messages on a lane.
 
-`realtime.onBinary(laneId, handler)` subscribes to binary messages.
+`realtime.onBinary(laneId, listener)` subscribes to binary messages.
 
 `realtime.json(defaults?)` creates a typed JSON lane.
 

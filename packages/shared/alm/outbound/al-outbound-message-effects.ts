@@ -27,6 +27,7 @@ import type {
 import type { ALOutboundPendingAdmission } from './al-outbound-pending-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
 import { writeALOutboundRelayForwardDiagnostic } from './lane/write-al-outbound-relay-forward-diagnostic.ts';
+import { toALOutboundSupersededAttemptSettlement } from './supersedence/to-al-outbound-superseded-attempt-settlement.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundMessageEffects {
@@ -211,16 +212,9 @@ export class ALOutboundMessageEffects<TPrepared> {
         msgId: string,
         traceId: string
     ): ALWorkAttemptResult {
-        this.dependencies.settlements({
-            kind: 'attempt-settled',
-            msgId,
-            traceId,
-            attemptId: send.attemptId,
-            outcome: 'superseded',
-            submissionAttempted: false,
-            detail: 'A newer message superseded this attempt before its carrier ran.',
-            willRetry: false
-        });
+        this.dependencies.settlements(
+            toALOutboundSupersededAttemptSettlement({ msgId, traceId, attemptId: send.attemptId })
+        );
         return { status: 'completed' };
     }
 
@@ -420,6 +414,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         dropReasonCode: undefined,
         lane: toALOutboundCapturedLane(pending.policy),
         preparedMessages: pending.preparedMessages,
+        servedRecipientPeerIds: pending.servedRecipientPeerIds ?? undefined,
         ackTracking: pending.policy.ackTracking ?? undefined,
         retryTracking: pending.policy.retryTracking ?? undefined,
         repairTracking: pending.policy.repairTracking ?? undefined,

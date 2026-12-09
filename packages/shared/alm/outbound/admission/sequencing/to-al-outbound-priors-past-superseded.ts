@@ -1,0 +1,93 @@
+import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message-persistence-validation.ts';
+import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
+import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
+import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
+
+/**
+ * A send row a superseded row's dispatches wrote, as a latest-wins admission's read found it: with the recipients it
+ * stored it serves (`null`: every recipient the row records), or gone.
+ */
+export type ALOutboundSupersededSend =
+    | Readonly<{ effectId: string; observed: ResourceEntry; servedRecipientPeerIds: readonly string[] | null; }>
+    | Readonly<{ effectId: string; observed: undefined; }>;
+
+/** A send of a superseded row no carrier has finished, as the admission read it: that admission's commit ends it. */
+export interface ALOutboundEndedSend {
+    readonly effectId: string;
+    readonly observed: ResourceEntry;
+    /** The superseded message's identity, which the commit's settlement of the send names. */
+    readonly msgId: string;
+    readonly traceId: string;
+}
+
+/** A row a latest-wins admission supersedes, with its canonical row and the sends its `sendEffectIds` name, as read. */
+export interface ALOutboundSupersededRow {
+    readonly stored: ALStoredOutboundMessage | undefined;
+    readonly canonical: ResourceEntry | undefined;
+    readonly sends: readonly ALOutboundSupersededSend[];
+}
+
+export interface ToALOutboundPriorsPastSupersededInput {
+    readonly trackKey: string;
+    /** Each recorded recipient's position on the track, as the admission read it. */
+    readonly priorSeqByRecipient: Readonly<Record<string, number>>;
+    readonly rows: readonly ALOutboundSupersededRow[];
+}
+
+/** The priors a latest-wins copy names, and the superseded sends its commit ends. */
+export interface ALOutboundPriorsPastSuperseded {
+    readonly priorSeqByRecipient: Readonly<Record<string, number>>;
+    readonly endedSends: readonly ALOutboundEndedSend[];
+}
+
+/**
+ * A recipient recorded at a superseded sequence of `trackKey` that none of that row's sends serving it handed to a
+ * carrier is owed nothing of it (latest-wins): the copy names it the prior that sequence's own stamped copy named, so a
+ * recipient still there reads the copy as an omission, and the commit ends those waiting sends. A row with no send (a
+ * held row) serves no recipient yet. Every other recipient keeps its place, since it may hold the sequence and a later
+ * copy never names a prior below a sequence a recipient may hold: one a send serving it completed, and every recipient
+ * of a row whose send row is gone, whose served recipients nobody can read. A send a carrier holds under its lease counts
+ * as waiting, and the commit that ends it conflicts until it settles or its lease is reclaimed.
+ */
+export function toALOutboundPriorsPastSuperseded(
+    input: ToALOutboundPriorsPastSupersededInput
+): ALOutboundPriorsPastSuperseded {
+    const rows = input.rows.flatMap(({ stored, canonical, sends }) =>
+        stored?.orderingTrackKey === input.trackKey && stored.orderingSeq !== null && canonical !== undefined
+            ? [{ seq: stored.orderingSeq, copy: decodePersistedALMessageRow(canonical), sends }]
+            : []
+    );
+    const priorSeqByRecipient: Record<string, number> = {};
+    const ended = new Map<string, ALOutboundEndedSend>();
+    for (const [recipientPeerId, priorSeq] of Object.entries(input.priorSeqByRecipient)) {
+        const row = rows.find((candidate) => candidate.seq === priorSeq);
+        const unsent = row === undefined ? undefined : toALOutboundUnsentSends(row, recipientPeerId);
+        priorSeqByRecipient[recipientPeerId] = row === undefined || unsent === undefined
+            ? priorSeq
+            : resolveALOrderingPriorSeq(row.copy, recipientPeerId) ?? priorSeq;
+        unsent?.forEach((send) => ended.set(send.effectId, send));
+    }
+    return { priorSeqByRecipient, endedSends: [...ended.values()] };
+}
+
+/** The sends of `row` serving `recipientPeerId`, when every one still waits for a carrier; absent when one does not. */
+function toALOutboundUnsentSends(
+    row: { readonly copy: ALMessage; readonly sends: readonly ALOutboundSupersededSend[]; },
+    recipientPeerId: string
+): readonly ALOutboundEndedSend[] | undefined {
+    const { msgId, traceId } = row.copy.id;
+    const serving: ALOutboundEndedSend[] = [];
+    for (const send of row.sends) {
+        if (send.observed === undefined) {
+            return undefined;
+        }
+        if (send.servedRecipientPeerIds === null || send.servedRecipientPeerIds.includes(recipientPeerId)) {
+            if (!NOT_COMPLETED_RETRYABLE_STATUSES.has(send.observed.status)) {
+                return undefined;
+            }
+            serving.push({ effectId: send.effectId, observed: send.observed, msgId, traceId });
+        }
+    }
+    return serving;
+}
