@@ -57,19 +57,38 @@ describe('the recipients a pending admission row records for its copies', () => 
     });
 
     it.each([
-        { label: 'no served recipients, as a row written before they were stored', served: undefined },
-        { label: 'a set for a copy it does not prepare', served: [['b'], ['c'], ['d']] },
-        { label: 'fewer sets than the copies it prepares', served: [['b']] },
-        { label: 'a repeated recipient', served: [['b', 'b'], ['c']] },
+        {
+            label: 'no served recipients, as a row written before they were stored',
+            served: undefined,
+            refusal: 'Persisted AL section is missing mandatory fields'
+        },
+        {
+            label: 'a set for a copy it does not prepare',
+            served: [['b'], ['c'], ['d']],
+            refusal: 'Outbound plan states served recipients for a copy it does not prepare'
+        },
+        {
+            label: 'fewer sets than the copies it prepares',
+            served: [['b']],
+            refusal: 'Outbound plan states served recipients for a copy it does not prepare'
+        },
+        {
+            label: 'a repeated recipient',
+            served: [['b', 'b'], ['c']],
+            refusal: 'Stored served recipients contain duplicates'
+        },
         {
             label: 'more recipients than a collection holds',
             served: [
                 Array.from({ length: AL_MESSAGE_RESOURCE_LIMITS.collectionEntries + 1 }, (_, index) => `p${index}`),
                 ['c']
-            ]
+            ],
+            refusal: 'Stored admission array is invalid'
         }
-    ])('refuses a pending row that keeps $label', ({ served }) => {
-        expect(() => decodePendingRow(served === undefined ? {} : { servedRecipientPeerIds: served })).toThrow(TypeError);
+    ])('refuses a pending row that keeps $label', ({ served, refusal }) => {
+        expect(() => decodePendingRow(served === undefined ? {} : { servedRecipientPeerIds: served })).toThrow(
+            new TypeError(refusal)
+        );
     });
 });
 
