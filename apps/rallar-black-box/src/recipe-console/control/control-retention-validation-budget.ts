@@ -12,8 +12,19 @@ type ValidationBudget = {
     seen: Set<object>;
 };
 
-export function assertControlRetentionResponseBudget(value: unknown): void {
-    visit(value, 0, {
+/** A JSON value whose record fields may also be undefined; canonical JSON leaves those fields out. */
+export type ControlRetentionResponseJson =
+    | null
+    | boolean
+    | number
+    | string
+    | readonly ControlRetentionResponseJson[]
+    | { readonly [key: string]: ControlRetentionResponseJson | undefined; };
+
+export function assertControlRetentionResponseBudget(
+    value: unknown
+): asserts value is ControlRetentionResponseJson {
+    assertBudgetedJson(value, 0, {
         collectionItems: 0,
         nodes: 0,
         utf8Bytes: 0,
@@ -21,7 +32,11 @@ export function assertControlRetentionResponseBudget(value: unknown): void {
     });
 }
 
-function visit(value: unknown, depth: number, budget: ValidationBudget): void {
+function assertBudgetedJson(
+    value: unknown,
+    depth: number,
+    budget: ValidationBudget
+): asserts value is ControlRetentionResponseJson {
     if (depth > CONTROL_RETENTION_PLAN_LIMITS.canonicalDepth) {
         limit('canonicalDepth');
     }
@@ -58,13 +73,13 @@ function visit(value: unknown, depth: number, budget: ValidationBudget): void {
         visitArray(value, depth, budget);
     }
     else {
-        visitRecord(value as Record<string, unknown>, depth, budget);
+        visitRecord(value, depth, budget);
     }
     budget.seen.delete(value);
 }
 
 function visitArray(
-    value: readonly unknown[],
+    value: readonly ControlRetentionResponseJson[],
     depth: number,
     budget: ValidationBudget
 ): void {
@@ -82,13 +97,13 @@ function visitArray(
         if (!descriptor || !('value' in descriptor)) {
             throw new TypeError('Retention response arrays must be dense data arrays.');
         }
-        visit(descriptor.value, depth + 1, budget);
+        assertBudgetedJson(descriptor.value, depth + 1, budget);
     }
     append(']', budget);
 }
 
 function visitRecord(
-    value: Record<string, unknown>,
+    value: object,
     depth: number,
     budget: ValidationBudget
 ): void {
@@ -113,7 +128,7 @@ function visitRecord(
             append(',', budget);
         }
         append(`${JSON.stringify(key)}:`, budget);
-        visit(descriptor.value, depth + 1, budget);
+        assertBudgetedJson(descriptor.value, depth + 1, budget);
         written += 1;
     }
     append('}', budget);
