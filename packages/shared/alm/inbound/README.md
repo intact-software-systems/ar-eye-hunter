@@ -248,6 +248,24 @@ releasable slot has already vanished, its confirmation-only row falls back
 to the releasing read's carrier, because there is no slot carrier left to
 read and the row dispatches nothing.
 
+A held message that a newer message of its supersedence key replaces is never delivered: the newer message's admission,
+itself held, deletes the older slot in its commit
+([`toALInboundDeliveryMutations`](./admission/al-inbound-delivery-mutations.ts)). The ordering snapshot still counts the
+deleted sequence as received, so the copy that closes the gap releases it with the rest, and no delivery will complete
+it. The same commit therefore rewrites each remaining slot of the track that waited on a deleted one, the newer
+message's own included, to wait on what the deleted slot waited on, as an omission waits on its prior: its observation
+becomes `omitted` with that `priorSeq`
+([`toALInboundObservationPastDeleted`](./admission/al-inbound-delivery-progress.ts)), so its delivery completes once
+that predecessor has and moves the progress past the deleted sequence. The gap-closing admission writes no
+`release-buffered` row for a deleted sequence a remaining slot steps over (`isALInboundDeliveryPassing`); a slot that
+vanished otherwise, an expired one, keeps its confirmation-only row, which still ends `NonRetryableException` while the
+progress has not passed it. The rewrite is the `set-buffered` row of a slot on the observed track, in the commit that
+deletes the older slot and under its observation fence over the track's buffered slots: no new row kind, write call or
+transaction. Before item 17 slice C the deleted sequence's release and the newer message's both ended
+`NON_RETRYABLE`, the track stayed below the deleted sequence, and the receiver sent the newer message
+`resync-required`
+([`al-inbound-superseded-held-release.test.ts`](../../../tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts)).
+
 The control and ACK row family — `pending`, `acks`, and the owner index — is
 carrier-tagged too, and lives in its own file,
 [`inbound/control/al-inbound-control-rows.ts`](./control/al-inbound-control-rows.ts):

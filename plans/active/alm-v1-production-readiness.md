@@ -3416,7 +3416,15 @@ and added one row to the matrix.
     message of its key, completed undelivered, or released to nothing, has its owner row read
     `deliveredLocally: false` in the commit that ends it, and a later copy is answered
     `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee. The field is
-    required; a row without it fails to decode.
+    required; a row without it fails to decode. Slice C, built in this pull request, fixes the
+    track stall slice A's review found, the same on `main`: once the gap closed, the release of the
+    held slot a newer message of its key deleted found no slot and ended `NON_RETRYABLE`, the track
+    stayed below the deleted sequence, and the newer message was never delivered and was sent
+    `resync-required`. The commit that deletes the held slot now rewrites each remaining slot of
+    the track that waited on it, the newer message's own included, to wait on what the deleted slot
+    waited on, as an omission waits on its prior, and the gap-closing admission writes no release
+    row for a deleted sequence a remaining slot steps over. Both are rows those commits already
+    write (the buffered slot, and the release rows): no new row kind, write call or transaction.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
