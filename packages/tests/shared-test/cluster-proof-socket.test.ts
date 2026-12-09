@@ -10,6 +10,7 @@ import { ClusterProofSocket, writeClusterProofSocketTarget } from '@shared-test/
 import type { ProofSession } from '@shared-test/black-box-runner/topology-replay/api-v1-rtc-topology-proof-api.mts';
 
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { TestWebSocket } from '../shared/websocket/test-web-socket.ts';
 
 const session: ProofSession = {
@@ -78,6 +79,23 @@ describe('ClusterProofSocket', () => {
         await expect(socket.waitForFrame(() => true)).rejects.toThrow();
         expect(socket.frames).toEqual([]);
         expect(() => socket.assertOpen()).toThrow();
+    });
+
+    it.each(['blob', 'arraybuffer'] as const)('fails the socket on a binary frame delivered as %s', async (binaryType) => {
+        const { socket, native } = await openProofSocket();
+        native.binaryType = binaryType;
+        native.receive(new TextEncoder().encode(JSON.stringify(toFrame('view.resync'))).buffer);
+
+        await expect(socket.waitForFrame(() => true)).rejects.toThrow('received a frame that is not text');
+        expect(socket.frames).toEqual([]);
+    });
+
+    it('fails the socket on a text frame over the AL envelope byte limit before decoding it', async () => {
+        const { socket, native } = await openProofSocket();
+        native.receive('x'.repeat(AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes + 1));
+
+        await expect(socket.waitForFrame(() => true)).rejects.toThrow('AL envelope exceeds the byte limit');
+        expect(socket.frames).toEqual([]);
     });
 
     it('never reconnects: a close fails the pending wait with its code', async () => {
