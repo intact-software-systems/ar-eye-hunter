@@ -69,7 +69,8 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
             msg: { ...msg, constraints: { ...msg.constraints, expiresAtMs: Date.now() + 1_000 } },
             dropReasonCode: undefined,
             lane: 'volatile',
-            preparedMessages: [{ peer: 'captured' }]
+            preparedMessages: [{ peer: 'captured' }],
+            servedRecipientPeerIds: [['captured-recipient']]
         }),
         sendPreparedMessage: async () => {
             throw new Error('No initial dispatch');
@@ -109,7 +110,8 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
             msg,
             dropReasonCode: undefined,
             lane: 'durable',
-            preparedMessages: [{ peer: 'changed' }]
+            preparedMessages: [{ peer: 'changed' }],
+            servedRecipientPeerIds: [['changed-recipient']]
         }),
         sendPreparedMessage: async (prepared, _phase, lifecycle) => {
             sent.push(prepared.peer);
@@ -122,6 +124,13 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
         await engine.runOnce();
         return sent;
     }).toEqual(['captured']);
+    // The replay planned nothing: the stored row alone says whom its copy serves.
+    const sendRows = (await Promise.all(
+        (await restartedBackend.workQueue.getAllKeys()).map((key) => restartedBackend.workQueue.getItem(key))
+    )).filter((row) => row?.resource.includes('"kind":"send-prepared"'));
+    expect(sendRows.map((row) => JSON.parse(row!.resource).payload.servedRecipientPeerIds)).toEqual([[
+        'captured-recipient'
+    ]]);
     const duplicate = await restarted.enqueueIfAbsent(original);
     expect(duplicate.verdict).toEqual({ kind: 'duplicate' });
     await engine.runOnce();

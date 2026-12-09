@@ -2,6 +2,7 @@ import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { planALMessageHandling, type ALQosNormalizationInput } from '../al-contracts/al-policy.ts';
 import type { PeerId } from '../api/api-config.ts';
 import type { WebRtcConnectionService } from '../services/web-rtc-connection-service.ts';
+import { toRtcServedRecipientPeerIds } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import type {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
@@ -61,23 +62,23 @@ export class WebRtcOverlayMulticastService implements WebRtcOverlayMulticaster {
             ...msg,
             forwarding: { ...msg.forwarding, nextHopPeerIds: undefined }
         };
+        const layouts = toALLayoutPlanningContext(admission, context.overlay);
         const plan = planALMessageHandling(policyMessage, {
             nowMs: context.nowMs,
             selfPeerId,
             fromPeerId: forwarding.fromPeerId,
             connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
-            ...toALLayoutPlanningContext(admission, context.overlay)
+            ...layouts
         }, forwarding.qos);
         const handlingPlan = toRtcRoomSnapshotHandlingPlan(plan, admission, forwarding.fromPeerId);
+        if (handlingPlan.dropReason) {
+            return { handlingPlan, transportMessages: [] };
+        }
+        const nextHopPeerIds = handlingPlan.forwarding.nextHopPeerIds;
         return {
             handlingPlan,
-            transportMessages: handlingPlan.dropReason
-                ? []
-                : this.toTransportCopies(
-                    msg,
-                    handlingPlan.forwarding.nextHopPeerIds,
-                    forwarding.fromPeerId !== undefined
-                )
+            transportMessages: this.toTransportCopies(msg, nextHopPeerIds, forwarding.fromPeerId !== undefined),
+            servedRecipientPeerIds: toRtcServedRecipientPeerIds({ msg, selfPeerId, nextHopPeerIds, layouts })
         };
     }
 

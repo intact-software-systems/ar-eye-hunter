@@ -1,6 +1,6 @@
 import type {
-    RallarRealtimeHandler,
     RallarRealtimeJsonSendInput,
+    RallarRealtimeListener,
     RallarRealtimeSendResult,
     RallarTargetedChannel,
     RallarTargetedChannelDefinition,
@@ -23,7 +23,7 @@ export namespace BrowserTargetedRealtimeRuntime {
         resolveRoomTransportTarget(room: string | GroupRef): BrowserRoomTransportTarget;
         resolveLaneId(laneId?: string): string;
         sendJson<T>(input: RallarRealtimeJsonSendInput<T>): Promise<readonly RallarRealtimeSendResult[]>;
-        onJson<T>(laneId: string, handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
+        onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     }
 
     export interface Target {
@@ -109,7 +109,7 @@ export class BrowserTargetedRealtimeRuntime {
                     results
                 };
             },
-            on: (handler) => this.input.onJson<T>(defaultLaneId, handler),
+            on: (listener) => this.input.onJson<T>(defaultLaneId, listener),
             peerIds: (options) => resolveTarget(options).peerIds
         };
     }

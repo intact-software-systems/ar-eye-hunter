@@ -257,6 +257,23 @@ describe('the WS leg\'s carrier prior: only a lower WS send the server may still
         expect(second.ordering).toMatchObject({ seq: 2, carrierPriorSeq: 0 });
     });
 
+    it('names no lower WS send a newer message superseded while it waited: the WS pair can no longer write it again', async () => {
+        const attempts: (readonly [string, number | undefined])[] = [];
+        const { ws } = createFallbackSession(async (_prepared, _phase, lifecycle) => {
+            const { id, ordering } = lifecycle.canonicalMessage;
+            attempts.push([id.msgId, ordering?.carrierPriorSeq]);
+            return id.msgId === 'pose-1'
+                ? { status: 'not-ready', submissionAttempted: false, retryAfterMs: 60_000 }
+                : { status: 'sent', submissionAttempted: true };
+        });
+        await sendOnWs(ws, createLatestWinsRoomBroadcast('pose-1'));
+        await vi.waitFor(() => expect(attempts).toHaveLength(1));
+
+        await sendOnWs(ws, createLatestWinsRoomBroadcast('pose-2'));
+
+        await vi.waitFor(() => expect(attempts).toEqual([['pose-1', 0], ['pose-2', 0]]));
+    });
+
     it('lets a WS server that lost the track enter it at a copy whose lower WS sends it confirmed', async () => {
         const { ws } = createFallbackSession();
         const first = await sendOnWs(ws, createRoomBroadcast('fallback-1', 'all-logical-recipients'));
@@ -644,6 +661,28 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
             options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000, ack, ordering: { orderingKey: 'chat', seq } }
         }
     );
+}
+
+/** An unreceipted latest-wins WS room broadcast of the session on the ordering key `chat`: each replaces the one before. */
+function createLatestWinsRoomBroadcast(msgId: string): ALMessage {
+    const message = newALBroadcastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: SESSION_ID,
+            route: newALRoute('room.chat', ORIGIN_ROOM.groupId, 'pose'),
+            scope: 'room',
+            typeId: 'chat.message.v1',
+            resource: { msgId },
+            options: {
+                groupRef: ORIGIN_ROOM,
+                ttlMs: 30_000,
+                ack: 'none',
+                ordering: { orderingKey: 'chat' },
+                qos: { supersedence: { algo: 'latest-wins' } }
+            }
+        }
+    );
+    return { ...message, id: { ...message.id, msgId } };
 }
 
 /** The RTC room multicast of the session on the same track; absent a durability, the default one. */

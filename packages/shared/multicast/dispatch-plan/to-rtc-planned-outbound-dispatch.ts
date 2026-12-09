@@ -62,6 +62,7 @@ export function toRtcPlannedOutboundDispatch(
         lane: resolveALOutboundStoreDurability(plan.handlingPlan.effective.durability.algo),
         msg,
         preparedMessages: plan.transportMessages.map(toALOutboundTransportMessage),
+        servedRecipientPeerIds: plan.servedRecipientPeerIds,
         receiptNextHopPeerIds: plan.transportMessages.flatMap((message) => message.forwarding?.nextHopPeerIds ?? []),
         ackTracking: toALOutboundAckTrackingPlan(
             plan.handlingPlan.effective,
