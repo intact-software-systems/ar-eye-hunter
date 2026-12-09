@@ -2327,11 +2327,12 @@ Notes on the rows that need them:
   question 10's notice and socket opening as incoming.
 
   Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
-  which section 7 queues: the ledger in the registry and the fix slices of R1b's two gaps (#1003,
-  open) and of the `deliveredLocally` correction. The answers to questions 4, 7, 8 and 9 are
-  written into the path. The follow-up reviews of the row lock and of one transaction are done (#981, #983). Closed when
-  the rule documents and the code say the same thing and a guard fails on a new writer outside the
-  registry; the guard part is met since #959. Its class stays Decide until the `end` is ruled.
+  which section 7 queues: the fix slice of the `deliveredLocally` correction. The fix slice of
+  R1b's two gaps is merged (#1003), and the ledger in the registry is built (#1123). The answers to
+  questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of
+  one transaction are done (#981, #983). Closed when the rule documents and the code say the same
+  thing and a guard fails on a new writer outside the registry; the guard part is met since #959.
+  Its class stays Decide until the `end` is ruled.
 
 ### 5.7 Carrier parity between WS and RTC
 
@@ -2726,7 +2727,7 @@ triage, with its class now and where it ends:
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
-| A10 | Decide | Queued: items 14, 17 and 18; the `end` after its measurement (decision 2)                                                      |
+| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
@@ -3120,7 +3121,8 @@ AppInbox-backed count is measured before the revisit.
   admission path" (#986), the row lock is reviewed and kept (#981), and question 6's two steps are
   kept with their invariant (#983). The record's `open` follows question 1's answer unless the
   maintainer rules otherwise. Still owed: the `end` measurement, then its ruling; and the rest of
-  the work the rulings create, queue items 14 to 18. Before criterion 8 is marked, and before any
+  the work the rulings create, queue items 17 and 18 (the ledger, item 14, is built in #1123).
+  Before criterion 8 is marked, and before any
   pull request that builds on the receipt record's storage.
 
 ### The queue after the two slices
@@ -3311,17 +3313,22 @@ and added one row to the matrix.
     "My answers here stand (Recommended)". The review and the doctrine now record the answers:
     questions 4, 7, 8 and 9 as ruled requirements of the path, and question 10's notice and socket
     opening as incoming.
-14. **The ledger in the registry (A10).** A departures list per store in
-    `docs/app-inbox-direct-write-registry.md`, as ruled: each entry with the doctrine rule it
-    departs from, the code, the evidence, the pinning test, the maintainer's quoted answer, an end
-    trigger and "not a precedent", for the entries questions 5 to 9 rule (the row lock, the
-    intermediate work row, one check per call, insert-if-absent with the parked control excluded
-    or carried as the known gap, and results in memory); and `check:direct-writes` fails when the
-    code moves without its entry or an entry has no code. Unblocked by: nothing. Meets: the
-    registry and `scripts/direct-write-check/`. A default-branch commit or push that changes the
-    registry quotes its whole diff (`AGENTS.md`). After #986 the registry holds no departures list
-    (checked after #989: it has no entry naming a departure, a ledger or "not a precedent"); the
-    doctrine's "The transport admission path" now states the four differences as ruled.
+14. **The ledger in the registry (A10).** Done (#1123). Each approved store in
+    `docs/app-inbox-direct-write-registry.md` holds a `departures` list, as ruled: each entry with
+    the doctrine rule it departs from quoted word for word, the code, the evidence, the pinning
+    tests, the maintainer's quoted answer, an end trigger and "not a precedent". Ten entries, one
+    per departure that exists today: the in-call retries (question 4), one authorization per call
+    (7), insert-if-absent (8) and results from stored rows (9) under both stores; the intermediate
+    work row (6) under `alm-inbound-admission` only, since question 6's other path is the receipt
+    record, which is under review and records none; and the row lock (5) under
+    `alm-outbound-admission` only, since only its dequeue commit holds a claimed row. The parked
+    control is inside the insert-if-absent entries, not a known gap: #1003 refuses a differing
+    control under its key. Two pinning tests were new (one authorization per call, inbound; the
+    inbound work row before dispatch), and the row-lock proof gates on its `describe` so that the
+    check can resolve it. `check:direct-writes` now fails, before any analysis, when an entry
+    names no code or no test, when its code no longer declares the symbol it names, when its test
+    is gone or renamed, or when its rule is not in the doctrine. No write changed: against
+    `origin/main` the check reports `+0 -0 ~2`, the two stores whose entries gained the list.
 15. **A unicast outside a room to an addressee on another server (R21), a Blocker. Done: #990,
     #997.** Ruled "Fix
     it in its own slice (Recommended)": a cross-server path as room messages have; then "Yes: both

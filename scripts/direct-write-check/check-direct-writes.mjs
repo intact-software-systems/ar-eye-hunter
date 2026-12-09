@@ -11,12 +11,17 @@ import { computeAdmissionBackendFacts } from './admission-backend-facts.mjs';
 import { computeDirectWriteCensusLines } from './compute-direct-write-census.mjs';
 import { computeDirectWriteExceptionFacts } from './compute-direct-write-exception-facts.mjs';
 import { computeDirectWriteFindings } from './compute-direct-write-findings.mjs';
+import { decodeDirectWriteDepartures } from './decode-direct-write-departures.ts';
 import { toDirectWriteRegistry, validateDirectWriteRegistry } from './direct-write-registry.mjs';
 import { toRepositoryPath } from './direct-write-sites.mjs';
 import { computeQueueWriteFacts } from './queue-write-facts.mjs';
 import { computeRepositoryWriteFacts } from './repository-write-facts.mjs';
 import { computeSqlWriteFacts } from './sql-write-facts.mjs';
 import { computeTransactionOpenerFacts } from './transaction-opener-facts.mjs';
+import {
+    toDirectWriteDepartureTextPaths,
+    validateDirectWriteDepartures
+} from './validate-direct-write-departures.ts';
 import {
     toDirectWriteExceptionTestPaths,
     validateDirectWriteExceptionTests
@@ -74,8 +79,8 @@ function runDirectWriteCheck({ root, base }) {
 }
 
 /**
- * The registry, the review pins it must match, the tests its exceptions' met conditions name, and the schema; any
- * issue stops the check before the analysis.
+ * The registry, the review pins it must match, the tests its exceptions' met conditions name, the code, tests and
+ * quoted rules its departures name, and the schema; any issue stops the check before the analysis.
  */
 function readValidatedRegistry(root) {
     const document = readOptionalText(root, REGISTRY_PATH);
@@ -95,17 +100,27 @@ function readValidatedRegistry(root) {
     if (schema === undefined) {
         return { issues: [`${SCHEMA_PATH} cannot be read`] };
     }
-    const testTexts = new Map(
-        toDirectWriteExceptionTestPaths(read.registry).map((testPath) => [testPath, readOptionalText(root, testPath)])
+    const departures = decodeDirectWriteDepartures(read.registry);
+    const departureIssues = departures.left ?? validateDirectWriteDepartures(
+        departures.right,
+        readTexts(root, toDirectWriteDepartureTextPaths(departures.right))
     );
     return {
         registry: read.registry,
         schema,
         issues: [
             ...validateDirectWriteReviewPins(read.registry, pins),
-            ...validateDirectWriteExceptionTests(read.registry, testTexts)
+            ...validateDirectWriteExceptionTests(
+                read.registry,
+                readTexts(root, toDirectWriteExceptionTestPaths(read.registry))
+            ),
+            ...departureIssues
         ]
     };
+}
+
+function readTexts(root, repositoryPaths) {
+    return new Map(repositoryPaths.map((repositoryPath) => [repositoryPath, readOptionalText(root, repositoryPath)]));
 }
 
 function readOptionalText(root, repositoryPath) {
