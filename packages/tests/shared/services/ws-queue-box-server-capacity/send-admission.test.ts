@@ -390,6 +390,15 @@ describe('the WS server sender gate: stream floors', () => {
         expect(refusals.slice(0, 1_000)).toEqual(Array<undefined>(1_000).fill(undefined));
         expect(refusals.slice(1_000)).toEqual(Array<string>(4).fill('live-messages'));
     });
+
+    it('admits the same total as the session bucket alone, but at a bucket edge refuses a different single send', () => {
+        // From 0: the session bucket alone is a fraction short of a token for send 43, refuses it, and admits 44.
+        const state = createState();
+        const sentAtMs = [...Array<number>(4).fill(0), ...Array<number>(40).fill(190), 200];
+        const refusals = sentAtMs.map((atMs) => admit({ message: toSend({ deadlineAtMs: T0 + atMs + 1_000 }), state, nowEpochMs: T0 + atMs }).left?.limit);
+
+        expect(refusals).toEqual([...Array<undefined>(44).fill(undefined), 'send-rate']);
+    });
 });
 
 describe('the WS server sender gate: ordering tracks', () => {
