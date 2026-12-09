@@ -2,7 +2,7 @@ import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { decodeViewResync } from '@shared/api/views/view-invalidation.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
-import type { RallarMessageHandler } from '../messages/rallar-message-contracts.ts';
+import type { RallarMessageListener } from '../messages/rallar-message-contracts.ts';
 import type { RallarMessageSelectorInput } from '../messages/rallar-message-selectors.ts';
 import type { RallarWsFacade } from '../rallar-realtime-facade.ts';
 
@@ -12,7 +12,7 @@ export namespace SubscribeViewRecovery {
             readonly ws: {
                 onMessage(
                     selector: RallarMessageSelectorInput,
-                    handler: RallarMessageHandler<ApiJsonValue>
+                    listener: RallarMessageListener<ApiJsonValue>
                 ): () => void;
             };
         };

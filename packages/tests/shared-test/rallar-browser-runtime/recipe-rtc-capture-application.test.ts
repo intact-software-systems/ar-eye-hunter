@@ -982,8 +982,8 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             expect(completion.captureOwnershipFailure()).toBeUndefined();
             expect(facade.isConnected()).toBe(true);
             const subscribe = facade.messages.ws.onMessage;
-            vi.spyOn(facade.messages.ws, 'onMessage').mockImplementation((selector, handler) => {
-                const unsubscribe = subscribe(selector, handler);
+            vi.spyOn(facade.messages.ws, 'onMessage').mockImplementation((selector, listener) => {
+                const unsubscribe = subscribe(selector, listener);
                 subscriptions.push({ selector, ownershipFailure: completion.captureOwnershipFailure() });
                 unsubscribes.push(unsubscribe);
                 return unsubscribe;

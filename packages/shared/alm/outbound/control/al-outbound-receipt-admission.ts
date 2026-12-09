@@ -30,7 +30,7 @@ import {
 import type { ALOutboundControlAdmissionResult } from './read-al-outbound-recipient-proof.ts';
 import { toALOutboundReceiptConfirmationDiagnostic } from './to-al-outbound-receipt-confirmation-diagnostic.ts';
 import { writeALOutboundControlAdmissionDiagnostic } from './write-al-outbound-control-admission-diagnostic.ts';
-import { toALOutboundEndedTimeoutEffectIds } from './write-al-outbound-timeout-completions.ts';
+import { toALOutboundEndedTimeoutEffectIds } from './write-al-outbound-work-completions.ts';
 
 export interface ALOutboundReceiptAdmissionDependencies<TPrepared> {
     readonly admissionStore: ALOutboundAdmissionStore<TPrepared>;
@@ -193,6 +193,7 @@ function toReceiptCommitBundle<TPrepared>(
             ...messageEnd
         ],
         durableEffects: [],
-        endedTimeoutEffectIds
+        endedTimeoutEffectIds,
+        endedSends: []
     };
 }

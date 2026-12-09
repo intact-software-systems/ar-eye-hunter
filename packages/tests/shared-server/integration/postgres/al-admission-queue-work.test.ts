@@ -80,7 +80,8 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
                 effectId: msgId,
                 payload: { kind: 'ack-timeout', msgId }
             })),
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
         const malformedKey = toALOutboundWorkKey(namespace, 'malformed');
         const original = await other.workQueue.getItem(malformedKey);

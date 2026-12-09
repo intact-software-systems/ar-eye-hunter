@@ -744,7 +744,8 @@ export class ALOutboundDispatchAdmission<TPrepared> {
                         requested
                     ),
                     policy: captureALOutboundPolicy(input.read.plan),
-                    preparedMessages: input.read.plan.preparedMessages
+                    preparedMessages: input.read.plan.preparedMessages,
+                    servedRecipientPeerIds: input.read.plan.servedRecipientPeerIds ?? null
                 }
             });
             return retained === 'pending' ? 'committed' : retained;
