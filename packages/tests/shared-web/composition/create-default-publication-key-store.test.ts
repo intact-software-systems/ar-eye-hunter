@@ -6,6 +6,7 @@ import { createDefaultPublicationKeyStore, createIndexedDbPublicationKeyStore } 
 import { SessionPublicationCrypto } from '@shared-web/browser/session/session-publication-crypto.ts';
 import { waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { openIndexedDbWithStores } from '@shared/persistence/open-indexed-db.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import {
     createSigningKeyPair,
     importEcdsaP256PublicKey,
@@ -200,10 +201,11 @@ async function createForeignKeyPair(algorithm: EcKeyGenParams, usages: KeyUsage[
     return { ...valid, privateKey: foreign.privateKey };
 }
 
-function captureUnhandledRejections(): unknown[] {
-    const reasons: unknown[] = [];
-    const record = (reason: unknown): void => {
-        reasons.push(reason);
+/** The message of every rejection the test leaves unhandled. */
+function captureUnhandledRejections(): string[] {
+    const reasons: string[] = [];
+    const record: NodeJS.UnhandledRejectionListener = (reason) => {
+        reasons.push(toError(reason).message);
     };
     process.on('unhandledRejection', record);
     onTestFinished(() => {
