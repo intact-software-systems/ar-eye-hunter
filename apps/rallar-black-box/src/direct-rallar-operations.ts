@@ -4,7 +4,7 @@ import type {
     RallarFacade,
     RallarMessage,
     RallarMessageHandle,
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarMessageSelectorInput,
     RallarStartResult,
     RallarSubscriptionScope,
@@ -66,7 +66,7 @@ export interface DirectRallarWsMessagesFacade {
     send<T extends RallarMessagePayload>(input: RallarWsSendInput<T>): Promise<RallarMessageHandle>;
     onMessage(
         selector: RallarMessageSelectorInput,
-        handler: RallarMessageHandler<RallarMessagePayload>
+        listener: RallarMessageListener<RallarMessagePayload>
     ): RallarUnsubscribe;
 }
 

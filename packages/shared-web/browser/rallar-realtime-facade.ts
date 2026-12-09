@@ -58,7 +58,7 @@ export interface RallarRealtimeJsonLaneSendOptions<T> extends Omit<RallarRealtim
 
 export interface RallarRealtimeJsonLane<T> {
     send(data: T, options?: RallarRealtimeJsonLaneSendOptions<T>): Promise<readonly RallarRealtimeSendResult[]>;
-    on(handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
+    on(listener: RallarRealtimeListener<T>): RallarUnsubscribe;
 }
 
 export type RallarRoomRealtimeSendStatus =
@@ -105,7 +105,7 @@ export interface RallarRoomRealtimeSendResult {
 
 export interface RallarRoomRealtimeJsonChannel<T> {
     send(data: T, options?: RallarRoomRealtimeJsonSendOptions<T>): Promise<RallarRoomRealtimeSendResult>;
-    on(handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
+    on(listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     status(options?: RallarRoomRealtimeTransportOptions): RallarRoomTransportStatus;
     wait(options?: RallarRoomRealtimeTransportOptions): Promise<RallarRoomTransportStatus>;
 }
@@ -145,7 +145,7 @@ export interface RallarTargetedSendResult {
 
 export interface RallarTargetedChannel<T> {
     send(data: T, options?: RallarTargetedChannelSendOptions<T>): Promise<RallarTargetedSendResult>;
-    on(handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
+    on(listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     peerIds(options?: RallarTargetSelector): readonly string[];
 }
 
@@ -157,7 +157,7 @@ export interface RallarRealtimeMessage<T> {
     readonly receivedAtEpochMs: number;
 }
 
-export type RallarRealtimeHandler<T> = (
+export type RallarRealtimeListener<T> = (
     message: RallarRealtimeMessage<T>
 ) => void | Promise<void>;
 
@@ -237,8 +237,8 @@ export type RallarWsLifecycleListener = (
 export interface RallarRealtimeFacade {
     sendJson<T>(input: RallarRealtimeJsonSendInput<T>): Promise<readonly RallarRealtimeSendResult[]>;
     sendBinary(input: RallarRealtimeBinarySendInput): Promise<readonly RallarRealtimeSendResult[]>;
-    onJson<T = unknown>(laneId: string, handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
-    onBinary(laneId: string, handler: RallarRealtimeHandler<ArrayBuffer>): RallarUnsubscribe;
+    onJson<T = unknown>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
+    onBinary(laneId: string, listener: RallarRealtimeListener<ArrayBuffer>): RallarUnsubscribe;
     json<T>(defaults?: RallarRealtimeSendOptions): RallarRealtimeJsonLane<T>;
     room<T>(defaults?: RallarRoomRealtimeJsonDefaults): RallarRoomRealtimeJsonChannel<T>;
     health(options?: RallarRealtimeHealthOptions): readonly RallarRealtimeLaneHealth[];

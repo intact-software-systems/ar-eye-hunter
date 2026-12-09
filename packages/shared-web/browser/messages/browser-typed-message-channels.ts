@@ -16,7 +16,7 @@ import type {
     RallarTypedMessageChannel,
     RallarTypedMessageChannelDefinition,
     RallarTypedMessageSendOptions,
-    RallarTypedPayloadHandler,
+    RallarTypedPayloadListener,
     RallarTypedRtcSendOptions,
     RallarTypedWsSendOptions
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
@@ -37,7 +37,7 @@ export namespace BrowserTypedMessageChannels {
         readonly ws: Pick<RallarMessagesOperations['ws'], 'onMessage'>;
         readonly recoveryOwners: BrowserChannelRecoveryOwners;
         readonly topicSubscriptions: Pick<BrowserTopicSubscriptions, 'hold'>;
-        /** Where an edge-ordered channel declares its topic and type, so its arrivals are sorted before a handler. */
+        /** Where an edge-ordered channel declares its topic and type, so its arrivals are sorted before a listener. */
         readonly edgeOrder: Pick<BrowserRallarMessageSubscriptions, 'declareEdgeOrder'>;
     }
 }
@@ -85,15 +85,15 @@ export class BrowserTypedMessageChannels {
                 await this.input.sender.sendRtc(toChannelSend({ ...options, ...route, payload }, policy), policy),
             sendWs: async (payload, options: RallarTypedWsSendOptions<T> = {}) =>
                 await this.input.sender.sendWs(toChannelSend({ ...options, ...route, payload }, policy), policy),
-            onRtc: (handler) => {
+            onRtc: (listener) => {
                 throwIfGrantedRtc(policy);
                 return this.input.rtc.onMessage<T>(route, async (message) => {
-                    await handler(message.payload, message);
+                    await listener(message.payload, message);
                 });
             },
-            onWs: (handler) =>
+            onWs: (listener) =>
                 this.input.ws.onMessage<T>(route, async (message) => {
-                    await handler(message.payload, message);
+                    await listener(message.payload, message);
                 }),
             subscribe: () => throwUnsupportedSubscribe()
         };
@@ -131,33 +131,33 @@ export class BrowserTypedMessageChannels {
                     scope: options.scope ?? 'room',
                     ...options
                 }),
-            onRtc: (handler) => channel.onRtc(handler),
-            onWs: (handler) => channel.onWs(handler),
-            subscribe: (handler) => this.subscribeRoomTopic(definition, channel, handler)
+            onRtc: (listener) => channel.onRtc(listener),
+            onWs: (listener) => channel.onWs(listener),
+            subscribe: (listener) => this.subscribeRoomTopic(definition, channel, listener)
         };
     }
 
     private subscribeRoomTopic<T>(
         definition: RallarRoomMessageChannelDefinition,
         channel: RallarTypedMessageChannel<T>,
-        handler: RallarTypedPayloadHandler<T>
+        listener: RallarTypedPayloadListener<T>
     ): RallarTopicSubscription {
         const { roomRef, topicId } = definition;
         if (definition.access !== 'granted' || roomRef === undefined || topicId === undefined) {
             return throwUnsupportedSubscribe();
         }
         const token = this.input.topicSubscriptions.hold({ roomRef, topicId });
-        const removeWsHandler = channel.onWs(async (payload, message) => {
+        const removeWsListener = channel.onWs(async (payload, message) => {
             if (isRoomFrame(message.raw, roomRef)) {
-                await handler(payload, message);
+                await listener(payload, message);
             }
         });
         // Not `onRtc`, which a granted channel refuses: only its own room's admitted granted multicast reaches here.
-        const removeRtcHandler = this.input.rtc.onMessage<T>(
+        const removeRtcListener = this.input.rtc.onMessage<T>(
             { topicId, typeId: definition.typeId },
             async (message) => {
                 if (message.raw.targets?.mode === 'multicast' && isRoomFrame(message.raw, roomRef)) {
-                    await handler(message.payload, message);
+                    await listener(message.payload, message);
                 }
             }
         );
@@ -165,8 +165,8 @@ export class BrowserTypedMessageChannels {
             status: () => token.status(),
             wait: async () => await token.wait(),
             unsubscribe: async () => {
-                removeWsHandler();
-                removeRtcHandler();
+                removeWsListener();
+                removeRtcListener();
                 await token.unsubscribe();
             }
         };
@@ -218,7 +218,7 @@ function throwUnsupportedSubscribe(): never {
     }]);
 }
 
-/** A granted channel's RTC copies reach its `subscribe(handler)` only, which judges them per room and token. */
+/** A granted channel's RTC copies reach its `subscribe(listener)` only, which judges them per room and token. */
 function throwIfGrantedRtc(policy: BrowserTypedChannelPolicy): void {
     if (policy.access === 'granted') {
         throwRallarValidation([{

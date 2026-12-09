@@ -11,7 +11,7 @@ import {
     type DirectRallarFacade
 } from '../../../apps/rallar-black-box/src/direct-rallar-operations.ts';
 import type { RallarMessagePayload } from '../../../packages/shared-web/browser/messages/rallar-message-contracts.ts';
-import type { RallarMessage, RallarMessageHandler } from '../../../packages/shared-web/browser/rallar.ts';
+import type { RallarMessage, RallarMessageListener } from '../../../packages/shared-web/browser/rallar.ts';
 import type { AuthSession } from '../../../packages/shared/api/api-config.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
@@ -537,7 +537,7 @@ describe('direct Rallar operations', () => {
 
     it('subscribes and sends WS messages through direct Rallar operations', async () => {
         const calls: string[] = [];
-        let subscribedHandler: RallarMessageHandler<RallarMessagePayload> | undefined;
+        let subscribedListener: RallarMessageListener<RallarMessagePayload> | undefined;
         const facade: DirectRallarFacade = {
             configure(config) {
                 calls.push(`configure:${config.apiBaseUrl}`);
@@ -605,12 +605,12 @@ describe('direct Rallar operations', () => {
                         calls.push(`send:${String(input.roomId)}:${String(input.typeId)}`);
                         return createMessageDelivery('ws', undefined).handle;
                     },
-                    onMessage(selector, handler) {
+                    onMessage(selector, listener) {
                         const selectorLabel = typeof selector === 'string'
                             ? selector
                             : `${String(selector.topicId)}:${String(selector.typeId)}`;
                         calls.push(`subscribe:${selectorLabel}`);
-                        subscribedHandler = handler;
+                        subscribedListener = listener;
                         return () => calls.push('unsubscribe');
                     }
                 }
@@ -648,7 +648,7 @@ describe('direct Rallar operations', () => {
                 readFacade: async () => facade
             }
         );
-        await subscribedHandler?.(createDirectMessage({
+        await subscribedListener?.(createDirectMessage({
             typeId: 'room.manual.message',
             topicId: 'room.manual.message',
             payload: {

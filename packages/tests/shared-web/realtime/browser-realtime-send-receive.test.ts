@@ -10,7 +10,7 @@ import {
 import { browserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
-import type { RallarRealtimeHandler, RallarRealtimeMessage } from '@shared-web/browser/rallar-realtime-facade.ts';
+import type { RallarRealtimeListener, RallarRealtimeMessage } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
@@ -229,12 +229,12 @@ describe('Rallar realtime send and listen', () => {
         const facade = createRallarFacade();
         await facade.connect();
         const messages: PositionUpdate[] = [];
-        const handler: RallarRealtimeHandler<PositionUpdate> = (message) => {
+        const listener: RallarRealtimeListener<PositionUpdate> = (message) => {
             messages.push(message.data);
         };
 
-        const unsubscribe = facade.realtime.onJson('realtime', handler);
-        facade.realtime.onJson('realtime', handler);
+        const unsubscribe = facade.realtime.onJson('realtime', listener);
+        facade.realtime.onJson('realtime', listener);
         await lane.native.receive(JSON.stringify({ x: 1 }));
         expect(messages).toEqual([{ x: 1 }]);
         unsubscribe();

@@ -29,7 +29,7 @@ import {
 import type {
     RallarMessage,
     RallarMessageReplyOutcome,
-    RallarTypedPayloadHandler,
+    RallarTypedPayloadListener,
     RallarWsSendInput
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
@@ -80,21 +80,21 @@ interface MockRoomPayloads {
 type MockRoomRegistration = {
     [Topic in keyof MockRoomPayloads]: {
         readonly topicId: Topic;
-        readonly handler: RallarTypedPayloadHandler<MockRoomPayloads[Topic]>;
+        readonly listener: RallarTypedPayloadListener<MockRoomPayloads[Topic]>;
     };
 }[keyof MockRoomPayloads];
 
 function registerMockRoomHandler(registration: MockRoomRegistration): () => void {
     if (registration.topicId === 'room.relic.hunter') {
-        rallarMock.hunterEventHandler = registration.handler;
+        rallarMock.hunterEventListener = registration.listener;
         return () => {
-            rallarMock.hunterEventHandler = undefined;
+            rallarMock.hunterEventListener = undefined;
         };
     }
     if (registration.topicId === 'room.relic.event') {
-        rallarMock.roundTransitionHandler = registration.handler;
+        rallarMock.roundTransitionListener = registration.listener;
         return () => {
-            rallarMock.roundTransitionHandler = undefined;
+            rallarMock.roundTransitionListener = undefined;
         };
     }
     return () => undefined;
@@ -111,8 +111,8 @@ const rallarMock = vi.hoisted(() => ({
     roomState: undefined as RallarRoomState | undefined,
     wsMessageHandler: undefined as ((message: MockWsMessage) => void) | undefined,
     wsAiMessageHandler: undefined as ((message: MockWsMessage) => void) | undefined,
-    roundTransitionHandler: undefined as RallarTypedPayloadHandler<RelicRoundTransitionEvent> | undefined,
-    hunterEventHandler: undefined as RallarTypedPayloadHandler<RelicHunterEvent> | undefined,
+    roundTransitionListener: undefined as RallarTypedPayloadListener<RelicRoundTransitionEvent> | undefined,
+    hunterEventListener: undefined as RallarTypedPayloadListener<RelicHunterEvent> | undefined,
     serverPeerId: undefined as string | undefined,
     answerPlanningRequest: undefined as PlanningRequestAnswer | undefined,
     planningRequests: [] as RallarAiJsonRequest[],
@@ -208,8 +208,8 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
                 send: vi.fn(async () => ({ status: 'no-route' }))
             },
             room: <Topic extends keyof MockRoomPayloads>(definition: { topicId: Topic; }) => ({
-                onWs: (handler: RallarTypedPayloadHandler<MockRoomPayloads[Topic]>) =>
-                    registerMockRoomHandler({ topicId: definition.topicId, handler } as MockRoomRegistration),
+                onWs: (listener: RallarTypedPayloadListener<MockRoomPayloads[Topic]>) =>
+                    registerMockRoomHandler({ topicId: definition.topicId, listener } as MockRoomRegistration),
                 sendRtc: async () => ({ wait: async () => ({ lifecycle: { state: 'transport-accepted' as const } }) }),
                 sendWs: async (request: RallarAiJsonRequest) => {
                     if (definition.topicId !== RELIC_TOPICS.aiPlanning || rallarMock.answerPlanningRequest === undefined) {
@@ -289,8 +289,8 @@ beforeEach(() => {
     rallarMock.roomState = roomState(1);
     rallarMock.wsMessageHandler = undefined;
     rallarMock.wsAiMessageHandler = undefined;
-    rallarMock.roundTransitionHandler = undefined;
-    rallarMock.hunterEventHandler = undefined;
+    rallarMock.roundTransitionListener = undefined;
+    rallarMock.hunterEventListener = undefined;
     rallarMock.serverPeerId = undefined;
     rallarMock.answerPlanningRequest = undefined;
     rallarMock.planningRequests = [];
@@ -391,7 +391,7 @@ it('cues a phase banner from the room\'s ordered round transition, not from a sn
     stubSnapshotFetchSequence(snapshotWithPlayers(2));
 
     await renderApp();
-    await waitFor(() => rallarMock.wsMessageHandler !== undefined && rallarMock.roundTransitionHandler !== undefined);
+    await waitFor(() => rallarMock.wsMessageHandler !== undefined && rallarMock.roundTransitionListener !== undefined);
     const planning = snapshotWithPlayers(2, 'planning');
     await act(async () => {
         rallarMock.wsMessageHandler?.(snapshotMessage(planning));
@@ -400,7 +400,7 @@ it('cues a phase banner from the room\'s ordered round transition, not from a sn
     expect(container.querySelector('.phase-banner')).toBeNull();
 
     await act(async () => {
-        await rallarMock.roundTransitionHandler?.(ROUND_STARTED, toRoundTransitionMessage(ROUND_STARTED));
+        await rallarMock.roundTransitionListener?.(ROUND_STARTED, toRoundTransitionMessage(ROUND_STARTED));
     });
 
     const banner = container.querySelector('.phase-banner.phase-banner-start');
@@ -413,10 +413,10 @@ it('shows the rule text of a refused command where the command error shows', asy
     stubSnapshotFetchSequence({ ...snapshotWithPlayers(2, 'planning'), roundStartedAtEpochMs: Date.now() });
 
     await renderApp();
-    await waitFor(() => rallarMock.hunterEventHandler !== undefined && submitPlanButton() !== undefined);
+    await waitFor(() => rallarMock.hunterEventListener !== undefined && submitPlanButton() !== undefined);
     expect(container.querySelector('.error-panel')).toBeNull();
     await act(async () => {
-        await rallarMock.hunterEventHandler?.(REFUSED, toHunterEventMessage(REFUSED));
+        await rallarMock.hunterEventListener?.(REFUSED, toHunterEventMessage(REFUSED));
     });
 
     expect(container.querySelector('.error-panel')?.textContent).toBe('Round timer has not expired.');
@@ -429,10 +429,10 @@ it('shows nothing of a refused command or a recorded action of the hunter\'s oth
     stubSnapshotFetchSequence({ ...snapshotWithPlayers(2, 'planning'), roundStartedAtEpochMs: Date.now() });
 
     await renderApp();
-    await waitFor(() => rallarMock.hunterEventHandler !== undefined && submitPlanButton() !== undefined);
+    await waitFor(() => rallarMock.hunterEventListener !== undefined && submitPlanButton() !== undefined);
     await act(async () => {
         for (const event of [{ ...REFUSED, playerId: 'alice-tablet' }, { ...RECORDED, playerId: 'alice-tablet' }]) {
-            await rallarMock.hunterEventHandler?.(event, toHunterEventMessage(event));
+            await rallarMock.hunterEventListener?.(event, toHunterEventMessage(event));
         }
     });
 
@@ -447,9 +447,9 @@ it('leaves the locked-plan card the one display of the plan this session submitt
     stubSnapshotFetchSequence({ ...snapshotWithPlayers(2, 'planning'), roundStartedAtEpochMs: Date.now() });
 
     await renderApp();
-    await waitFor(() => rallarMock.hunterEventHandler !== undefined && submitPlanButton() !== undefined);
+    await waitFor(() => rallarMock.hunterEventListener !== undefined && submitPlanButton() !== undefined);
     await act(async () => {
-        await rallarMock.hunterEventHandler?.(RECORDED, toHunterEventMessage(RECORDED));
+        await rallarMock.hunterEventListener?.(RECORDED, toHunterEventMessage(RECORDED));
     });
 
     expect(container.querySelector('.action-command-panel')?.textContent).not.toContain('Search this room');

@@ -28,14 +28,14 @@ import {
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type {
     RallarMessageHandle,
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarMessagePayload,
     RallarRoomMessageChannelDefinition,
     RallarTopicSubscription,
     RallarTopicSubscriptionStatus,
     RallarTypedMessageChannel,
     RallarTypedMessageSendOptions,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesUsage } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import { normalizeRallarMessageSelector } from '@shared-web/browser/messages/rallar-message-selectors.ts';
@@ -44,7 +44,7 @@ import type {
     RallarCrdtDocument,
     RallarCrdtOpenOptions
 } from '@shared-web/browser/rallar-crdt.ts';
-import type { RallarRealtimeHandler } from '@shared-web/browser/rallar-realtime-facade.ts';
+import type { RallarRealtimeListener } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarRoomTransportStatus } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { RallarRoomFormation } from '@shared-web/browser/rooms/formation/rallar-room-formation-contracts.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
@@ -90,19 +90,19 @@ export interface BrowserRuntimeFacadeRecords {
     readonly roomLeaves: Array<Parameters<BlackBoxBrowserRoomsDependency['leave']>>;
     readonly realtimeSubscriptions: Array<[
         Parameters<BlackBoxBrowserRealtimeDependency['onJson']>[0],
-        RallarRealtimeHandler<never>
+        RallarRealtimeListener<never>
     ]>;
     realtimeUnsubscribeCount: number;
     readonly realtimeSends: Array<Parameters<BlackBoxBrowserRealtimeDependency['sendJson']>>;
     readonly rtcMessageSubscriptions: Array<[
         Parameters<BlackBoxBrowserMessagesDependency['rtc']['onMessage']>[0],
-        RallarMessageHandler<RallarMessagePayload>
+        RallarMessageListener<RallarMessagePayload>
     ]>;
     rtcMessageUnsubscribeCount: number;
     readonly rtcMessageSends: Array<Parameters<BlackBoxBrowserMessagesDependency['rtc']['send']>>;
     readonly wsMessageSubscriptions: Array<[
         Parameters<BlackBoxBrowserMessagesDependency['ws']['onMessage']>[0],
-        RallarMessageHandler<RallarMessagePayload>
+        RallarMessageListener<RallarMessagePayload>
     ]>;
     wsMessageUnsubscribeCount: number;
     readonly wsMessageSends: Array<Parameters<BlackBoxBrowserMessagesDependency['ws']['send']>>;
@@ -111,10 +111,10 @@ export interface BrowserRuntimeFacadeRecords {
         RallarMessagePayload,
         RallarTypedMessageSendOptions<RallarMessagePayload> | undefined
     ]>;
-    readonly typedWsHandlers: Array<RallarTypedPayloadHandler<RallarMessagePayload>>;
-    readonly typedRtcHandlers: Array<RallarTypedPayloadHandler<RallarMessagePayload>>;
-    /** Each granted channel `subscribe(handler)`'s handler, which the product calls for either carrier's copy. */
-    readonly typedSubscribeHandlers: Array<RallarTypedPayloadHandler<RallarMessagePayload>>;
+    readonly typedWsListeners: Array<RallarTypedPayloadListener<RallarMessagePayload>>;
+    readonly typedRtcListeners: Array<RallarTypedPayloadListener<RallarMessagePayload>>;
+    /** Each granted channel `subscribe(listener)`'s listener, which the product calls for either carrier's copy. */
+    readonly typedSubscribeListeners: Array<RallarTypedPayloadListener<RallarMessagePayload>>;
     typedUnsubscribeCount: number;
     readonly rtcDiagnosticsReads: Array<Parameters<BlackBoxBrowserRtcDependency['diagnostics']>>;
     readonly rtcRoomWaits: Array<Parameters<BlackBoxBrowserRtcDependency['waitForRoom']>>;
@@ -150,9 +150,9 @@ export const facadeRecords: BrowserRuntimeFacadeRecords = {
     wsMessageSends: [],
     typedChannelOpens: [],
     typedSends: [],
-    typedWsHandlers: [],
-    typedRtcHandlers: [],
-    typedSubscribeHandlers: [],
+    typedWsListeners: [],
+    typedRtcListeners: [],
+    typedSubscribeListeners: [],
     typedUnsubscribeCount: 0,
     rtcDiagnosticsReads: [],
     rtcRoomWaits: [],
@@ -209,7 +209,7 @@ export const facadeBehavior = {
     realtimeOnJson: vi.fn<
         (
             laneId: Parameters<BlackBoxBrowserRealtimeDependency['onJson']>[0],
-            handler: RallarRealtimeHandler<never>
+            listener: RallarRealtimeListener<never>
         ) => () => void
     >(),
     rtcStatus: vi.fn<BlackBoxBrowserRtcDependency['status']>(),
@@ -223,14 +223,14 @@ export const facadeBehavior = {
     rtcMessageOnMessage: vi.fn<
         (
             selector: Parameters<BlackBoxBrowserMessagesDependency['rtc']['onMessage']>[0],
-            handler: RallarMessageHandler<RallarMessagePayload>
+            listener: RallarMessageListener<RallarMessagePayload>
         ) => () => void
     >(),
     wsMessageSend: vi.fn<BlackBoxBrowserMessagesDependency['ws']['send']>(),
     wsMessageOnMessage: vi.fn<
         (
             selector: Parameters<BlackBoxBrowserMessagesDependency['ws']['onMessage']>[0],
-            handler: RallarMessageHandler<RallarMessagePayload>
+            listener: RallarMessageListener<RallarMessagePayload>
         ) => () => void
     >(),
     /** The product's own check of a channel definition, which throws its validation error before any send. */
@@ -303,9 +303,9 @@ const realtime: BlackBoxBrowserRealtimeDependency = {
         facadeRecords.realtimeSends.push([input]);
         return await facadeBehavior.realtimeSend(input);
     },
-    onJson: (laneId, handler) => {
-        facadeRecords.realtimeSubscriptions.push([laneId, handler]);
-        const unsubscribe = facadeBehavior.realtimeOnJson(laneId, handler);
+    onJson: (laneId, listener) => {
+        facadeRecords.realtimeSubscriptions.push([laneId, listener]);
+        const unsubscribe = facadeBehavior.realtimeOnJson(laneId, listener);
         return () => {
             facadeRecords.realtimeUnsubscribeCount += 1;
             unsubscribe();
@@ -327,16 +327,16 @@ const messages: BlackBoxBrowserMessagesDependency = {
             facadeRecords.rtcMessageSends.push([input]);
             return await facadeBehavior.rtcMessageSend(input);
         },
-        onMessage: (selector, handler) => {
+        onMessage: (selector, listener) => {
             // The product rule: RTC inbox callbacks are registered per typeId on the rx streamer.
             if (!normalizeRallarMessageSelector(selector).typeId) {
                 throw new Error('RTC message subscriptions require a typeId.');
             }
-            const recordedHandler = toRecordedMessageHandler(handler);
-            facadeRecords.rtcMessageSubscriptions.push([selector, recordedHandler]);
+            const recordedListener = toRecordedMessageHandler(listener);
+            facadeRecords.rtcMessageSubscriptions.push([selector, recordedListener]);
             const unsubscribe = facadeBehavior.rtcMessageOnMessage(
                 selector,
-                recordedHandler
+                recordedListener
             );
             return () => {
                 facadeRecords.rtcMessageUnsubscribeCount += 1;
@@ -349,12 +349,12 @@ const messages: BlackBoxBrowserMessagesDependency = {
             facadeRecords.wsMessageSends.push([input]);
             return await facadeBehavior.wsMessageSend(input);
         },
-        onMessage: (selector, handler) => {
-            const recordedHandler = toRecordedMessageHandler(handler);
-            facadeRecords.wsMessageSubscriptions.push([selector, recordedHandler]);
+        onMessage: (selector, listener) => {
+            const recordedListener = toRecordedMessageHandler(listener);
+            facadeRecords.wsMessageSubscriptions.push([selector, recordedListener]);
             const unsubscribe = facadeBehavior.wsMessageOnMessage(
                 selector,
-                recordedHandler
+                recordedListener
             );
             return () => {
                 facadeRecords.wsMessageUnsubscribeCount += 1;
@@ -684,9 +684,9 @@ function clearRecords(): void {
             facadeRecords.wsMessageSends,
             facadeRecords.typedChannelOpens,
             facadeRecords.typedSends,
-            facadeRecords.typedWsHandlers,
-            facadeRecords.typedRtcHandlers,
-            facadeRecords.typedSubscribeHandlers,
+            facadeRecords.typedWsListeners,
+            facadeRecords.typedRtcListeners,
+            facadeRecords.typedSubscribeListeners,
             facadeRecords.rtcDiagnosticsReads,
             facadeRecords.rtcRoomWaits,
             facadeRecords.crdtOpens,
@@ -721,24 +721,24 @@ function createTypedChannelTestDouble<T>(): RallarTypedMessageChannel<T> {
         },
         sendRtc: unsupported,
         sendWs: unsupported,
-        onWs: (handler) => {
-            facadeRecords.typedWsHandlers.push(
-                handler as RallarTypedPayloadHandler<RallarMessagePayload>
+        onWs: (listener) => {
+            facadeRecords.typedWsListeners.push(
+                listener as RallarTypedPayloadListener<RallarMessagePayload>
             );
             return () => {
                 facadeRecords.typedUnsubscribeCount += 1;
             };
         },
-        onRtc: (handler) => {
-            facadeRecords.typedRtcHandlers.push(
-                handler as RallarTypedPayloadHandler<RallarMessagePayload>
+        onRtc: (listener) => {
+            facadeRecords.typedRtcListeners.push(
+                listener as RallarTypedPayloadListener<RallarMessagePayload>
             );
             return () => {
                 facadeRecords.typedUnsubscribeCount += 1;
             };
         },
-        subscribe: (handler) => {
-            facadeRecords.typedSubscribeHandlers.push(handler as RallarTypedPayloadHandler<RallarMessagePayload>);
+        subscribe: (listener) => {
+            facadeRecords.typedSubscribeListeners.push(listener as RallarTypedPayloadListener<RallarMessagePayload>);
             return createTopicSubscriptionTestDouble(facadeBehavior.typedSubscribeAnswer());
         }
     };
@@ -779,9 +779,9 @@ function toRecordedPayload<T>(payload: T): RallarMessagePayload {
 }
 
 function toRecordedMessageHandler<T>(
-    handler: RallarMessageHandler<T>
-): RallarMessageHandler<RallarMessagePayload> {
-    return handler as RallarMessageHandler<RallarMessagePayload>;
+    listener: RallarMessageListener<T>
+): RallarMessageListener<RallarMessagePayload> {
+    return listener as RallarMessageListener<RallarMessagePayload>;
 }
 
 function createIdleRoomFormation(): RallarRoomFormation {

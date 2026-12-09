@@ -146,7 +146,7 @@ application retries a send itself, put its own id in the payload and key on that
 
 Key the effect on the message's id, `message.raw.id.msgId`. A typed handler receives it as the
 second argument, a [`RallarMessage<T>`](../packages/shared-web/browser/messages/rallar-message-contracts.ts)
-(`RallarTypedPayloadHandler<T>`, exported from `rallar-messages.ts`). Every copy of one message, on
+(`RallarTypedPayloadListener<T>`, exported from `rallar-messages.ts`). Every copy of one message, on
 either carrier, carries the same `msgId` ([`ALMessageId`](../packages/shared/al-contracts/al-contract.ts)).
 Then make the effect conditional on that key.
 
