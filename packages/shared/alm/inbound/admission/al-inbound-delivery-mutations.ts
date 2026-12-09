@@ -13,9 +13,14 @@ import type {
     ALInboundMessageReadDto,
     ALInboundUndeliveredOwnerMutation
 } from '../al-inbound-admission-store.ts';
+import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { computeALInboundLiveIdMarkerExpiryMs } from '../lane/al-inbound-live-id-marker.ts';
-import { toALInboundRecordedCopyMutation } from './al-inbound-buffered-copy-carriers.ts';
+import {
+    computeALInboundSlotExpiryMs,
+    toALInboundRecordedCopyMutation
+} from './al-inbound-buffered-copy-carriers.ts';
+import { toALInboundObservationPastDeleted } from './al-inbound-delivery-progress.ts';
 import { isALInboundDeliveringPlan } from './al-inbound-not-subscribed-plan.ts';
 
 export interface ComputeALInboundDedupExpiryInput {
@@ -143,19 +148,12 @@ export function toALInboundDeliveryMutations(
     ) {
         return mutations;
     }
-    if (plan.localDelivery.deferred && plan.supersedence.enabled && plan.supersedence.key) {
-        for (const buffered of read.bufferedSnapshots) {
-            if (
-                buffered.seq !== plan.orderingRuntime.seq &&
-                buffered.plan.supersedence.key === plan.supersedence.key &&
-                isNewerMessage(read.msg, buffered.msg)
-            ) {
-                mutations.push(
-                    { kind: 'delete-buffered', trackKey: buffered.trackKey, seq: buffered.seq },
-                    toALInboundUndeliveredOwnerMutation(read, buffered.msg, buffered.plan.effective)
-                );
-            }
-        }
+    const replaced = toALInboundReplacedHeldSlots(read);
+    for (const buffered of replaced) {
+        mutations.push(
+            { kind: 'delete-buffered', trackKey: buffered.trackKey, seq: buffered.seq },
+            toALInboundUndeliveredOwnerMutation(read, buffered.msg, buffered.plan.effective)
+        );
     }
     // Retain the existing ordered-message record until application delivery completes,
     // not merely until admission advances the contiguous sequence.
@@ -163,7 +161,7 @@ export function toALInboundDeliveryMutations(
         trackKey: plan.orderingRuntime.trackKey,
         seq: plan.orderingRuntime.seq,
         msg: read.msg,
-        plan,
+        plan: { ...plan, orderingRuntime: toALInboundObservationPastDeleted(plan.orderingRuntime, replaced) },
         carrier: toALDeliveryCarrier(read.source),
         copyCarriers: [],
         completesThrough: plan.orderingRuntime.seq
@@ -172,9 +170,46 @@ export function toALInboundDeliveryMutations(
         toALInboundRecordedCopyMutation(read, slot, {
             ackToPeerId: plan.ack.toPeerId ?? null,
             retainUntilMs: Number.POSITIVE_INFINITY
-        })
+        }),
+        ...toALInboundSlotsPastReplaced(read, replaced)
     );
     return mutations;
+}
+
+/** The older held slots of its supersedence key that a held newer message replaces; it deletes each. */
+function toALInboundReplacedHeldSlots(read: ALInboundMessageReadDto): readonly ALInboundResolvedDeliverySnapshot[] {
+    const { plan } = read;
+    if (!plan.localDelivery.deferred || !plan.supersedence.enabled || !plan.supersedence.key) {
+        return [];
+    }
+    return read.bufferedSnapshots.filter((buffered) =>
+        buffered.seq !== plan.orderingRuntime.seq &&
+        buffered.plan.supersedence.key === plan.supersedence.key &&
+        isNewerMessage(read.msg, buffered.msg)
+    );
+}
+
+/**
+ * The other slots of the track that waited on a replaced one, rewritten to wait on what it waited on: no delivery will
+ * complete a deleted slot's sequence, so the slot after it steps over it when its own predecessor completes.
+ */
+function toALInboundSlotsPastReplaced(
+    read: ALInboundMessageReadDto,
+    replaced: readonly ALInboundResolvedDeliverySnapshot[]
+): readonly ALInboundAdmissionMutation[] {
+    return read.bufferedSnapshots.flatMap((buffered): ALInboundAdmissionMutation[] => {
+        const orderingRuntime = toALInboundObservationPastDeleted(buffered.plan.orderingRuntime, replaced);
+        if (replaced.includes(buffered) || orderingRuntime === buffered.plan.orderingRuntime) {
+            return [];
+        }
+        const { ownerRetainUntilMs, ...slot } = buffered;
+        const rewritten = { ...slot, plan: { ...slot.plan, orderingRuntime } };
+        return [{
+            kind: 'set-buffered',
+            snapshot: rewritten,
+            expireAtTimestamp: computeALInboundSlotExpiryMs(read, rewritten, ownerRetainUntilMs)
+        }];
+    });
 }
 
 /** The stream a message's supersedence rows belong to: its sender's, under the key its plan names. */

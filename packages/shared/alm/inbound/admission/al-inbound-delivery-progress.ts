@@ -6,7 +6,10 @@ import type {
     ALInboundDeliveryProgress,
     ALInboundUndeliveredOwnerMutation
 } from '../al-inbound-admission-store.ts';
-import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
+import type {
+    ALInboundOrderedDeliverySnapshot,
+    ALInboundResolvedDeliverySnapshot
+} from '../al-inbound-ordering-validation.ts';
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
 
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */
@@ -101,6 +104,37 @@ export function isALInboundDeliveryReaching(
     seq: number
 ): boolean {
     return slot.seq <= seq && seq <= slot.completesThrough;
+}
+
+/**
+ * Whether a slot's completed delivery steps over `seq`: the slot waits on a predecessor below `seq`, so its completion
+ * moves the progress past a sequence no delivery of its own will complete.
+ */
+export function isALInboundDeliveryPassing(
+    slot: Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'plan'>,
+    seq: number
+): boolean {
+    const predecessorSeq = computeALOrderingDeliveryPredecessorSeq(slot.plan.orderingRuntime) ?? slot.seq - 1;
+    return predecessorSeq < seq && seq < slot.seq;
+}
+
+/**
+ * The observation a slot records once the held slots `deleted` are gone: a slot that waited on a deleted one waits
+ * instead on what that one waited on, past every deleted slot in the chain, as an omission waits on its prior. A slot
+ * that waited on none of them keeps its observation.
+ */
+export function toALInboundObservationPastDeleted(
+    observation: ALOrderingObservation,
+    deleted: readonly Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'plan'>[]
+): ALOrderingObservation {
+    const waitedSeq = computeALOrderingDeliveryPredecessorSeq(observation);
+    let priorSeq = waitedSeq;
+    let passed = deleted.find((slot) => slot.seq === priorSeq);
+    while (passed !== undefined) {
+        priorSeq = computeALOrderingDeliveryPredecessorSeq(passed.plan.orderingRuntime) ?? passed.seq - 1;
+        passed = deleted.find((slot) => slot.seq === priorSeq);
+    }
+    return priorSeq === waitedSeq ? observation : { ...observation, status: 'omitted', priorSeq };
 }
 
 export interface ALInboundWitnessedProgressInput {
