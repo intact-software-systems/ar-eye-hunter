@@ -1,0 +1,22 @@
+{
+  "name": "dropworks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run --config ../../vitest.config.ts packages/tests/dropworks",
+    "test:browser": "playwright test --config playwright.config.ts",
+    "start:rallar": "bun --no-env-file run scripts/start-rallar.ts"
+  },
+  "dependencies": {
+    "planck": "1.4.2",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "vite": "8.3.8"
+  }
+}
