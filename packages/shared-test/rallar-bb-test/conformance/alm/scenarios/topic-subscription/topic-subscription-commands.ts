@@ -24,7 +24,7 @@ import { toResultFact } from '../../poll/alm-conformance-poll-commands.ts';
  * The granted-topic proof's carriers, which a cell narrows only for a reason of its own: over ws the server's
  * intersection decides who receives, and over rtc and the fallback carrier a receipted granted send rides RTC as a
  * signed room multicast, frozen to the sessions whose principal holds `subscribe`, which deliver to
- * `subscribe(handler)` only under an active election.
+ * `subscribe(listener)` only under an active election.
  */
 export const TOPIC_SUBSCRIPTION_CARRIERS: readonly AlmConformanceCarrier[] = ['ws', 'rtc', 'rtc-with-ws-fallback'];
 
