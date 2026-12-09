@@ -97,7 +97,8 @@ describe('Postgres inbound ordered work recovery', () => {
             trackKey,
             seq: 1,
             observedSlot: observed.snapshot,
-            observedProgress: observed.observations.deliveryProgress!.value!
+            observedProgress: observed.observations.deliveryProgress!.value!,
+            undeliveredOwner: null
         };
         expect(await first.commitDeliveryCompletion(completion)).toBe('committed');
         expect(await second.commitDeliveryCompletion(completion)).toBe('conflict');
@@ -129,7 +130,8 @@ describe('Postgres inbound ordered work recovery', () => {
                 trackKey,
                 seq: 1,
                 observedSlot: observed.snapshot,
-                observedProgress: original
+                observedProgress: original,
+                undeliveredOwner: null
             })
         ).toBe('committed');
         expect(await first.readBufferedRelease({ trackKey, seq: 1, nowMs: Date.now() })).toBeUndefined();

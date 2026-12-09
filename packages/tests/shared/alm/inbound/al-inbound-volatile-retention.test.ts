@@ -32,6 +32,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
 import {
     createInboundTestMessage,
+    createInboundTestOrderedDelivery,
     createInboundTestRuntime,
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
@@ -396,6 +397,31 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
         vi.setSystemTime(markerEndsAtMs);
         receiver.volatileStores.evictExpired();
         expect(await readMarked()).toBe(false);
+    });
+});
+
+// R20 on the volatile lane: an unreceipted held message its track completes without a delivery keeps its owner row
+// reclaimable, and the live-id marker the sweep leaves states that nothing was delivered.
+describe('the provenance of an unreceipted volatile message its track completed without a delivery', () => {
+    it('is reclaimed by the sweep, leaving a live-id marker that states no delivery', async () => {
+        useFakeDate();
+        const volatile = createVolatileALInboundRuntimeStores({ namespace: NAMESPACE }, undefined);
+        const held = createInboundTestMessage({ msgId: 'volatile-held', seq: 2, durability: 'volatile' });
+        const predecessor = createInboundTestMessage({ msgId: 'volatile-predecessor', seq: 1, durability: 'volatile' });
+        for (const msg of [held, predecessor]) {
+            expect(await volatile.admissionStore.commitBundle(await readInboundTestAdmission(volatile.admissionStore, msg)))
+                .toBe('committed');
+        }
+        const orderedDelivery = createInboundTestOrderedDelivery(volatile.admissionStore);
+        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(held, 'undelivered')).toMatchObject({ kind: 'completed' });
+
+        volatile.evictExpired();
+
+        expect((await readInboundTestDecisionSurface(volatile.admissionStore, held)).observations).toMatchObject({
+            messageOwner: undefined,
+            liveIdMarker: { held: { deliveredLocally: false } }
+        });
     });
 });
 

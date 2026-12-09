@@ -46,3 +46,12 @@ export function toALPublicationStreamKey(msg: ALMessage): string {
 export function toALPublicationLaneKey(msg: ALMessage): string {
     return `${msg.route.topicId}/${msg.payload.typeId}`;
 }
+
+/**
+ * A sender's stream: its sends of one topic and one message type, which is what a browser channel is. The type has no
+ * length bound, so the key is the 64-bit FNV-1a digest of the pair's JSON, at most 13 characters; two streams that
+ * collide share one key.
+ */
+export function toALSendStreamKey(msg: ALMessage): string {
+    return fnv1a64(JSON.stringify([msg.route.topicId, msg.payload.typeId]));
+}

@@ -8,11 +8,14 @@ import { describeALInboundDeliveryCompletionGuardContract } from './al-inbound-d
 for (const storage of ['memory', 'indexeddb'] satisfies readonly InboundTestStorage[]) {
     describeALInboundDeliveryCompletionGuardContract({
         label: storage,
-        createStores: async (namespace) =>
-            createInboundTestBackendStores({
-                namespace: `delivery-completion-guard-${namespace}`,
+        createStores: async (caseNamespace) => {
+            const namespace = `delivery-completion-guard-${caseNamespace}`;
+            const stores = createInboundTestBackendStores({
+                namespace,
                 storage,
                 observer: createPassThroughIndexedDbOperationObserver()
-            })
+            });
+            return { ...stores, namespace };
+        }
     });
 }

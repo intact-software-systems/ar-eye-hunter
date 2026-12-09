@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
+import { toALSendStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import {
     admitWsQueueBoxServerSend,
     createWsQueueBoxServerSenderCapacityState,
@@ -37,6 +38,7 @@ interface SendInput {
     readonly msgId?: string;
     readonly senderId?: string;
     readonly topicId?: string;
+    readonly typeId?: string;
     readonly text?: string;
     readonly createdAtMs?: number;
 }
@@ -57,7 +59,7 @@ describe('the WS server sender gate: the three kinds of frame', () => {
         );
 
         expect(admit({ message: control, state }).right).toEqual({ kind: 'control' });
-        expect(countSpendableSends(state)).toBe(40);
+        expect(countSpendableSends(state)).toBe(44);
     });
 
     it('exempts a signal the predicate accepts and that names no ordering section from the rates, the ledger and the tracks', () => {
@@ -65,7 +67,7 @@ describe('the WS server sender gate: the three kinds of frame', () => {
         const signal = toSend({ topicId: SIGNAL_TOPIC, deadlineAtMs: T0 + 30_000 });
 
         expect(admit({ message: signal, state }).right).toEqual({ kind: 'exempt-signal', deadlineAtMs: T0 + 30_000 });
-        expect(countSpendableSends(state)).toBe(40);
+        expect(countSpendableSends(state)).toBe(44);
         expect(state.ledger.readReport(T0).usage.admissions).toBe(0);
     });
 
@@ -136,7 +138,7 @@ describe('the WS server sender gate: ids and deadlines', () => {
         const message: ALMessage = { ...toSend({}), constraints: { expiresAtMs: 8_640_000_000_000_001 } };
 
         expect(admit({ message, state }).left).toEqual(HORIZON_REFUSAL);
-        expect(countSpendableSends(state)).toBe(40);
+        expect(countSpendableSends(state)).toBe(44);
     });
 
     it('holds an exempt signal to 60 seconds, and refuses one that names no deadline, which would live 30 minutes', () => {
@@ -152,22 +154,6 @@ describe('the WS server sender gate: ids and deadlines', () => {
 });
 
 describe('the WS server sender gate: rates and the ledger', () => {
-    it('admits a burst of 40 sends and refuses the 41st until its token refills', () => {
-        const state = createState();
-        for (let send = 0; send < 40; send++) {
-            expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).left).toBeUndefined();
-        }
-
-        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).left)
-            .toEqual({
-                code: 'capacity',
-                limit: 'send-rate',
-                message: `The send-rate limit does not hold a cost of 1 now; it does in ${SEND_REFILL_MS} ms.`
-            });
-        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state, nowEpochMs: T0 + SEND_REFILL_MS }).left)
-            .toBeUndefined();
-    });
-
     it('refuses the send that passes 512 KiB of envelope bytes in a burst', () => {
         const state = createState();
         const large = (): ALMessage => toSend({ text: 'x'.repeat(60 * KIB), deadlineAtMs: T0 + 30_000 });
@@ -186,7 +172,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
         admit({ message, state });
         admit({ message, state });
 
-        expect(countSpendableSends(state)).toBe(38);
+        expect(countSpendableSends(state)).toBe(42);
         expect(state.ledger.readReport(T0).usage.admissions).toBe(1);
     });
 
@@ -211,7 +197,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
 
         expect(state.ledger.readReport(T0).usage)
             .toMatchObject({ admissions: 1, bytes: Math.max(...[first, ...copies].map(toUtf8Bytes)) });
-        expect(countSpendableSends(state)).toBe(36);
+        expect(countSpendableSends(state)).toBe(40);
         expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(0);
     });
 
@@ -255,7 +241,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(admit({ message: small, state, limits }).left).toBeUndefined();
         expect(admit({ message: toSend({ msgId: 'm-1', text: 'x'.repeat(20 * KIB), deadlineAtMs: T0 + 30_000 }), state, limits }).left)
             .toMatchObject({ code: 'capacity', limit: 'live-bytes' });
-        expect(countSpendableSends(state)).toBe(39);
+        expect(countSpendableSends(state)).toBe(43);
         expect(state.ledger.readReport(T0).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(small) });
     });
 
@@ -319,6 +305,130 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(admit({ message: large(), state, limits }).left).toBeUndefined();
         expect(admit({ message: large(), state, limits }).left).toBeUndefined();
         expect(admit({ message: large(), state, limits }).left).toMatchObject({ code: 'capacity', limit: 'live-bytes' });
+    });
+});
+
+describe('the WS server sender gate: stream floors', () => {
+    it('admits a send of another stream on its own floor while the session\'s send-rate bucket is empty', () => {
+        const state = createState();
+        spendSession(state, 'busy.v1');
+
+        expect(admit({ message: toSend({ typeId: 'busy.v1', deadlineAtMs: T0 + 30_000 }), state }).left?.limit).toBe('send-rate');
+        expect(admit({ message: toSend({ typeId: 'heartbeat.v1', deadlineAtMs: T0 + 30_000 }), state }).right)
+            .toMatchObject({ kind: 'data', path: 'stream' });
+    });
+
+    it('admits a send of another stream on its own floor while the session\'s send-bytes bucket is empty', () => {
+        const state = createState();
+        const large = (): ALMessage => toSend({ typeId: 'bulk.v1', text: 'x'.repeat(60 * KIB), deadlineAtMs: T0 + 30_000 });
+        while (admit({ message: large(), state }).left === undefined) {
+            // A 60 KiB send is past the stream floor's 32 KiB burst, so each takes the session's buckets until they refuse.
+        }
+
+        expect(admit({ message: large(), state }).left?.limit).toBe('send-bytes');
+        expect(admit({ message: toSend({ typeId: 'heartbeat.v1', deadlineAtMs: T0 + 30_000 }), state }).right)
+            .toMatchObject({ kind: 'data', path: 'stream' });
+    });
+
+    it('spends a stream\'s floor first, then the session\'s buckets, and refuses a send neither holds, naming the shorter wait', () => {
+        const state = createState();
+        const paths = Array.from({ length: 44 }, () => admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).right);
+
+        expect(paths.map((admission) => admission?.kind === 'data' ? admission.path : undefined))
+            .toEqual([...Array<string>(4).fill('stream'), ...Array<string>(40).fill('session')]);
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state }).left).toEqual({
+            code: 'capacity',
+            limit: 'send-rate',
+            message: `The send-rate limit does not hold a cost of 1 now; it does in ${SEND_REFILL_MS} ms.`
+        });
+        expect(admit({ message: toSend({ deadlineAtMs: T0 + 30_000 }), state, nowEpochMs: T0 + SEND_REFILL_MS }).right)
+            .toMatchObject({ path: 'session' });
+    });
+
+    it('takes one path whole: a send the floor\'s bytes cannot hold spends the session\'s two buckets and no floor token', () => {
+        const state = createState();
+        const large = toSend({ text: 'x'.repeat(40 * KIB), deadlineAtMs: T0 + 30_000 });
+
+        expect(admit({ message: large, state }).right).toMatchObject({ kind: 'data', path: 'session' });
+        expect(state.streamSendRate.computeWaitMsAt(toALSendStreamKey(large), T0, 4)).toBe(0);
+        expect(state.sendBytes.computeWaitMsAt(T0, 512 * KIB)).toBeGreaterThan(0);
+    });
+
+    it('gives the seventeenth live stream no floor and admits it from the session\'s buckets as floorless', () => {
+        const state = createState();
+        for (let stream = 0; stream < 16; stream++) {
+            expect(admit({ message: toSend({ typeId: `stream-${stream}.v1`, deadlineAtMs: T0 + 30_000 }), state }).right)
+                .toMatchObject({ path: 'stream' });
+        }
+
+        expect(admit({ message: toSend({ typeId: 'stream-16.v1', deadlineAtMs: T0 + 30_000 }), state }).right)
+            .toMatchObject({ kind: 'data', path: 'floorless' });
+        expect(admit({ message: toSend({ typeId: 'stream-16.v1', deadlineAtMs: T0 + 30_000 }), state, nowEpochMs: T0 + 500 }).right)
+            .toMatchObject({ path: 'stream' });
+    });
+
+    it('spends neither path for a refused send', () => {
+        const state = createState();
+        spendSession(state, 'busy.v1');
+        const floorWaitMs = state.streamSendRate.computeWaitMsAt(toALSendStreamKey(toSend({ typeId: 'busy.v1' })), T0, 1);
+
+        expect(admit({ message: toSend({ typeId: 'busy.v1', deadlineAtMs: T0 + 30_000 }), state }).left?.limit).toBe('send-rate');
+        expect(state.streamSendRate.computeWaitMsAt(toALSendStreamKey(toSend({ typeId: 'busy.v1' })), T0, 1)).toBe(floorWaitMs);
+        expect(state.sendRate.computeWaitMsAt(T0, 1)).toBe(SEND_REFILL_MS);
+    });
+
+    it('charges floor sends to the unchanged ledger, so 1,000 live messages refuse the last four sends of a run the session bucket alone admits whole', () => {
+        // The session bucket alone refuses 4 of the 44 sends at T0, then admits one send each refill to 1,000 live.
+        const state = createState();
+        const refusals = Array.from({ length: 44 + 960 }, (_, index) =>
+            admit({
+                message: toSend({ deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
+                state,
+                nowEpochMs: T0 + Math.max(0, index - 43) * SEND_REFILL_MS
+            }).left?.limit);
+
+        expect(refusals.slice(0, 1_000)).toEqual(Array<undefined>(1_000).fill(undefined));
+        expect(refusals.slice(1_000)).toEqual(Array<string>(4).fill('live-messages'));
+    });
+
+    it('admits the same total as the session bucket alone, but at a bucket edge refuses a different single send', () => {
+        // From 0: the session bucket alone is a fraction short of a token for send 43, refuses it, and admits 44.
+        const state = createState();
+        const sentAtMs = [...Array<number>(4).fill(0), ...Array<number>(40).fill(190), 200];
+        const refusals = sentAtMs.map((atMs) => admit({ message: toSend({ deadlineAtMs: T0 + atMs + 1_000 }), state, nowEpochMs: T0 + atMs }).left?.limit);
+
+        expect(refusals).toEqual([...Array<undefined>(44).fill(undefined), 'send-rate']);
+    });
+
+    it('lets floor sends fill the ledger with long deadlines, so a sender admits fewer in total than the session bucket alone', () => {
+        // The session bucket alone admits 639 sends live 30 minutes, keeps 361 ledger slots, and admits all 1,200 1 s sends.
+        const state = createState();
+        const longAdmitted = Array.from({ length: 3_000 }, (_, index) =>
+            admit({
+                message: toSend({ typeId: `stream-${index % 17}.v1`, deadlineAtMs: T0 + index * 10 + THIRTY_MINUTES_MS }),
+                state,
+                nowEpochMs: T0 + index * 10
+            }).left === undefined).filter(Boolean).length;
+        const shortRefusals = Array.from({ length: 1_200 }, (_, index) =>
+            admit({
+                message: toSend({ typeId: 'short.v1', deadlineAtMs: T0 + 30_000 + index * SEND_REFILL_MS + 1_000 }),
+                state,
+                nowEpochMs: T0 + 30_000 + index * SEND_REFILL_MS
+            }).left?.limit);
+
+        expect(longAdmitted).toBe(1_000);
+        expect(shortRefusals).toEqual(Array<string>(1_200).fill('live-messages'));
+    });
+
+    it('lets a byte-bound sender admit fewer, larger sends than the session bucket alone', () => {
+        // The session bucket alone refuses the eighth 63,500-character send and admits the three 16,500-character ones.
+        const state = createState();
+        const textLengths = [16_000, ...Array<number>(8).fill(63_500), ...Array<number>(3).fill(16_500)];
+        const refusals = textLengths.map((length) =>
+            admit({ message: toSend({ typeId: 'one.v1', text: 'x'.repeat(length), deadlineAtMs: T0 + 1_000 }), state }).left?.limit
+        );
+
+        expect(refusals).toEqual([...Array<undefined>(9).fill(undefined), ...Array<string>(3).fill('send-bytes')]);
     });
 });
 
@@ -424,10 +534,20 @@ function sendOrdered(
     );
 }
 
-/** How many sends the send-rate bucket would still admit at T0, read without spending. */
+/** Spends one stream's floor and then the session's whole send-rate burst, at T0. */
+function spendSession(state: WsQueueBoxServerSenderCapacityState, typeId: string): void {
+    for (let send = 0; send < 44; send++) {
+        expect(admit({ message: toSend({ typeId, deadlineAtMs: T0 + 30_000 }), state }).left).toBeUndefined();
+    }
+}
+
+/** How many sends of the default stream its floor and the session's send-rate bucket would still admit at T0, read without spending. */
 function countSpendableSends(state: WsQueueBoxServerSenderCapacityState): number {
-    return Array.from({ length: 41 }, (_, tokens) => tokens).filter((tokens) => state.sendRate.computeWaitMsAt(T0, tokens) === 0)
-        .length - 1;
+    const streamKey = toALSendStreamKey(toSend({}));
+    const countHeld = (computeWaitMsAt: (tokens: number) => number): number =>
+        Array.from({ length: 41 }, (_, tokens) => tokens).filter((tokens) => computeWaitMsAt(tokens) === 0).length - 1;
+    return countHeld((tokens) => state.streamSendRate.computeWaitMsAt(streamKey, T0, tokens)) +
+        countHeld((tokens) => state.sendRate.computeWaitMsAt(T0, tokens));
 }
 
 function toOrderedSend(orderingKey: string, epoch: number, senderId = 'claimed-sender'): ALMessage {
@@ -443,7 +563,7 @@ function toSend(input: SendInput & { readonly deadlineAtMs?: number; }): ALMessa
         senderId: input.senderId ?? 'claimed-sender',
         route: { topicId: input.topicId ?? 'room.chat', resourceId: 'resource-1', contextId: 'room' },
         scope: 'room',
-        typeId: input.topicId ?? 'chat.message.v1',
+        typeId: input.typeId ?? input.topicId ?? 'chat.message.v1',
         resource: { text: input.text ?? 'hello' },
         options: { groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
     });
