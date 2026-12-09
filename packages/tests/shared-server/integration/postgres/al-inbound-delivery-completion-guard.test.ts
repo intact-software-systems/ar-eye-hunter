@@ -37,6 +37,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL inb
 
     describeALInboundDeliveryCompletionGuardContract({
         label: 'PostgreSQL',
-        createStores: async (namespace) => createPostgresInboundBackendStores(sql!, `${RUN_ID}-${namespace}`)
+        createStores: async (caseNamespace) => {
+            const namespace = `${RUN_ID}-${caseNamespace}`;
+            return { ...createPostgresInboundBackendStores(sql!, namespace), namespace };
+        }
     });
 });
