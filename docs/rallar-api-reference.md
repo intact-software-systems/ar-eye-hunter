@@ -649,7 +649,7 @@ lists the authenticated session's live subscriptions in topic order, each
 `{ sessionId, principalId, topicId, connectionGenerationId,
 leaseExpiresAtEpochMs }`; it is always authenticated,
 whatever `RALLAR_STATE_STRICT_READ_AUTH` says, and an unknown group lists none.
-Browser code subscribes through a granted channel's `subscribe(handler)` (see
+Browser code subscribes through a granted channel's `subscribe(listener)` (see
 WS And RTC Messages), which sends, renews and releases these requests itself.
 
 A room session registers the key its page signs granted RTC publications with.
@@ -999,7 +999,7 @@ Rallar has two generic message lanes:
 Both lanes expose:
 
 - `send(input)`
-- `onMessage(selector, handler)`
+- `onMessage(selector, listener)`
 
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
@@ -1342,7 +1342,7 @@ and `sendRtc` end `rejected` with
 director, or one the sender directs, keeps `no-leader`. `ws-then-rtc` sends every
 granted message over WS. A lane `messages.rtc.send` on a topic the cached
 snapshot grants follows the same rules. `onRtc` throws the `unsupported` issue
-at `$.access`; `subscribe(handler)` hears both carriers. A granted send names
+at `$.access`; `subscribe(listener)` hears both carriers. A granted send names
 its room; one that names none is refused `unsupported`. Before any carrier, the
 send reads the room's cached snapshot: when it grants this principal no
 effective `publish` (none for a spectator or a member that is not active), the
@@ -1375,7 +1375,7 @@ addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
 server decides.
 
-A granted channel reaches only sessions that subscribed: `subscribe(handler)`
+A granted channel reaches only sessions that subscribed: `subscribe(listener)`
 registers the handler and returns a `RallarTopicSubscription` token whose
 `status()` is `pending` until the server first answers, `active` while the
 subscription holds, `refused` when the server denies it (no `subscribe` grant,
@@ -2325,7 +2325,7 @@ Register the handler with both `onRtc` and `onWs`. The page sorts what both
 carriers bring as one stream, then hands each message to the handlers of the
 carrier it came over. A lane handler (`messages.rtc.onMessage`,
 `messages.ws.onMessage`) of the same topic and type is given the sorted
-messages too. On a granted channel, register with `subscribe(handler)`
+messages too. On a granted channel, register with `subscribe(listener)`
 instead: it gets each publisher's publications in that publisher's send order,
 over either carrier. The handler's `payload` is the application's own.
 
@@ -3102,9 +3102,9 @@ selection and readiness handling.
 
 `realtime.sendBinary(input)` sends binary data.
 
-`realtime.onJson(laneId, handler)` subscribes to JSON messages on a lane.
+`realtime.onJson(laneId, listener)` subscribes to JSON messages on a lane.
 
-`realtime.onBinary(laneId, handler)` subscribes to binary messages.
+`realtime.onBinary(laneId, listener)` subscribes to binary messages.
 
 `realtime.json(defaults?)` creates a typed JSON lane.
 

@@ -22,7 +22,7 @@ interface GrantedPages {
     readonly seen: SeenMove[];
 }
 
-/** Alice publishes on the granted channel; Bob elects to receive it, as `subscribe(handler)` does. */
+/** Alice publishes on the granted channel; Bob elects to receive it, as `subscribe(listener)` does. */
 function createGrantedPages(): GrantedPages {
     const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
     const bob = createEdgeOrderPage({ sessionId: 'bob-session' });

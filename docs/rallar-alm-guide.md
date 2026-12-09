@@ -332,7 +332,7 @@ Use edge order for a fast ordered stream. The ceiling and every ordering limit a
 
 These ship as preview, the first four by the ruling of 2026-11-27:
 
-- granted topics and subscriptions (`access: 'granted'`, `subscribe(handler)`);
+- granted topics and subscriptions (`access: 'granted'`, `subscribe(listener)`);
 - signed receipts through relays;
 - ordered subscription entry;
 - `hop` and `subtree` receipts (`qos.ack` algorithms in

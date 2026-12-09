@@ -497,7 +497,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
     `held-message-expired` (the position arrived and was held past its own deadline).
   - **A granted channel.** The payload is wrapped before the message is created, so the stamp is inside what the
     RTC carrier's publisher proof signs: a relay and the subscriber verify the frame as they verify any granted
-    frame, and neither reads the stamp. `subscribe(handler)` is given the publications of each publisher's stream
+    frame, and neither reads the stamp. `subscribe(listener)` is given the publications of each publisher's stream
     in that publisher's send order, with the application's payload, over either carrier. A session that elects
     after a stream began is a late joiner: it starts at the first publication it gets, after its entry window when
     earlier ones can still arrive. A session whose election lapsed and returned still follows the streams it knew:

@@ -58,7 +58,7 @@ export function createBrowserWebSocketInbox(
     return {
         subscribe: (subscriber): RallarUnsubscribe => {
             if (subscribers.has(subscriber.id)) {
-                throw new Error(`Duplicate Rallar WS inbox handler: ${subscriber.id}`);
+                throw new Error(`Duplicate Rallar WS inbox subscriber: ${subscriber.id}`);
             }
             subscribers.set(subscriber.id, subscriber);
             attach();

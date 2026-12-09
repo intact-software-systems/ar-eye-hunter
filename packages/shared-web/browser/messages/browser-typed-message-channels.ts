@@ -224,7 +224,7 @@ function throwIfGrantedRtc(policy: BrowserTypedChannelPolicy): void {
         throwRallarValidation([{
             path: '$.access',
             code: 'unsupported',
-            message: 'A granted channel\'s RTC copies reach subscribe(handler) only; onRtc is not offered.'
+            message: 'A granted channel\'s RTC copies reach subscribe(listener) only; onRtc is not offered.'
         }]);
     }
 }
