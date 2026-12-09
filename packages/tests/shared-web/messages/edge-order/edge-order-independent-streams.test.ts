@@ -21,7 +21,7 @@ interface Receiver {
     readonly seen: SeenMove[];
 }
 
-/** A page that listens on both carriers and records what its handlers were given, in order. */
+/** A page that listens on both carriers and records what its listeners were given, in order. */
 function createReceiver(sessionId: string, handle: (move: EdgeOrderTestMove) => void | Promise<void> = () => {}): Receiver {
     const page = createEdgeOrderPage({ sessionId });
     const seen: SeenMove[] = [];
@@ -226,15 +226,15 @@ describe('edge order: a receiver that joins mid-stream', () => {
 });
 
 describe('edge order: hand-over, one stream at a time', () => {
-    it('goes on handing over a stream that arrives over the other carrier while one stream\'s handler never settles', async () => {
+    it('goes on handing over a stream that arrives over the other carrier while one stream\'s listener never settles', async () => {
         const bob = createReceiver('bob-session', (move) => move.n === 1 ? new Promise<void>(() => {}) : undefined);
         const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
         const carol = createEdgeOrderPage({ sessionId: 'carol-session' });
         const fromAlice = await sendMoves(alice, [1]);
         const fromCarol = await sendMoves(carol, [31, 32]);
 
-        // Alice's message arrives over WS and its handler hangs: that arrival's hand-over never settles, and with
-        // it the WS lane, as for a handler of any channel. Carol's stream arrives over RTC.
+        // Alice's message arrives over WS and its listener hangs: that arrival's hand-over never settles, and with
+        // it the WS lane, as for a listener of any channel. Carol's stream arrives over RTC.
         void bob.page.deliver('ws', fromAlice[0]);
         await bob.page.deliver('rtc', fromCarol[0]);
         await bob.page.deliver('rtc', fromCarol[1]);
@@ -243,7 +243,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(movesOf(bob).filter((n) => n > 30)).toEqual([31, 32]);
     });
 
-    it('does not hand over a message whose deadline passed while it waited behind its stream\'s handler', async () => {
+    it('does not hand over a message whose deadline passed while it waited behind its stream\'s listener', async () => {
         const release = Promise.withResolvers<void>();
         const bob = createReceiver('bob-session', async (move) => {
             if (move.n === 1) {
@@ -261,7 +261,7 @@ describe('edge order: hand-over, one stream at a time', () => {
             bob.page.deliver('rtc', alice.sent.rtc[1])
         ];
 
-        // The sorter released message 2 in time, but the handler of message 1 runs for three seconds.
+        // The sorter released message 2 in time, but the listener of message 1 runs for three seconds.
         await vi.advanceTimersByTimeAsync(3_000);
         release.resolve();
         await Promise.all(delivered);
@@ -273,7 +273,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(bob.page.messages.readUsage().edgeOrder.gaps).toBe(1);
     });
 
-    it('keeps one stream\'s messages one at a time, each handler finished before the next starts', async () => {
+    it('keeps one stream\'s messages one at a time, each listener finished before the next starts', async () => {
         const steps: string[] = [];
         const release = Promise.withResolvers<void>();
         const bob = createReceiver('bob-session', async (move) => {

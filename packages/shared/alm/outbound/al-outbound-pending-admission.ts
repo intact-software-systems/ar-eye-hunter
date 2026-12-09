@@ -37,6 +37,11 @@ export interface ALOutboundPendingAdmission<TPrepared> {
     readonly message: ALOutboundMessageReference;
     readonly policy: ALOutboundCapturedPolicy;
     readonly preparedMessages: readonly TPrepared[];
+    /**
+     * Whom each copy serves, as its plan stated at planning time, so a replay (after a reload too) records what a first
+     * admission would; `null` when the plan stated none, as the server's plans do.
+     */
+    readonly servedRecipientPeerIds: readonly (readonly string[])[] | null;
 }
 
 export interface RetainALOutboundPendingAdmissionInput<TPrepared> {

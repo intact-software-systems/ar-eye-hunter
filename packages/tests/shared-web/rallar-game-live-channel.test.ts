@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type {
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { createRallarFacade, type RallarDirectorStatus, type RallarMessage } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomMember } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
@@ -153,18 +153,18 @@ function openLiveChannel<T>(
         },
         sendRtc: () => Promise.reject(new Error('The match sends its live values through send().')),
         sendWs: () => Promise.reject(new Error('The match sends its live values through send().')),
-        onRtc: (handler) => subscribe(port.handlers.rtc, toArrivalHandler(handler)),
-        onWs: (handler) => subscribe(port.handlers.ws, toArrivalHandler(handler)),
+        onRtc: (listener) => subscribe(port.handlers.rtc, toArrivalHandler(listener)),
+        onWs: (listener) => subscribe(port.handlers.ws, toArrivalHandler(listener)),
         subscribe: () => {
             throw new Error('A members channel holds no election.');
         }
     };
 }
 
-function toArrivalHandler<T>(handler: RallarTypedPayloadHandler<T>): (arrival: LiveArrival) => Promise<void> {
+function toArrivalHandler<T>(listener: RallarTypedPayloadListener<T>): (arrival: LiveArrival) => Promise<void> {
     return async (arrival) => {
         const message = toLiveMessage<T>(arrival);
-        await handler(message.payload, message);
+        await listener(message.payload, message);
     };
 }
 

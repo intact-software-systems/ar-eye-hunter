@@ -11,31 +11,31 @@ const workshop = { applicationId: 'dropworks', workspaceId: 'default', groupId: 
 const otherWorkshop = { ...workshop, groupId: 'other' } satisfies GroupRef;
 const hello = { type: 'hello', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, join: 7, epoch: 1, revision: -1, sequence: 1 };
 
-type WsHandler = Parameters<WorkshopTransport.Messages['onWs']>[0];
-type RtcHandler = Parameters<WorkshopTransport.Realtime['on']>[0];
+type WsListener = Parameters<WorkshopTransport.Messages['onWs']>[0];
+type RtcListener = Parameters<WorkshopTransport.Realtime['on']>[0];
 
 interface Carriers {
-    readonly ws: WsHandler;
-    readonly rtc: RtcHandler;
+    readonly ws: WsListener;
+    readonly rtc: RtcListener;
     readonly received: readonly WorkshopPacket[];
 }
 
 /** A transport over channels the test drives by hand; answers what the workshop received. */
 function listenToWorkshop(): Carriers {
-    const handlers: { ws?: WsHandler; rtc?: RtcHandler; } = {};
+    const listeners: { ws?: WsListener; rtc?: RtcListener; } = {};
     const transport = new WorkshopTransport({
         roomRef: workshop,
         own: 'host',
         messages: {
-            onWs: (handler) => {
-                handlers.ws = handler;
+            onWs: (listener) => {
+                listeners.ws = listener;
                 return () => {};
             },
             sendWs: () => Promise.reject(new Error('This test sends nothing.'))
         },
         realtime: {
-            on: (handler) => {
-                handlers.rtc = handler;
+            on: (listener) => {
+                listeners.rtc = listener;
                 return () => {};
             },
             send: () => Promise.reject(new Error('This test sends nothing.'))
@@ -47,10 +47,10 @@ function listenToWorkshop(): Carriers {
             received.push(packet.right);
         }
     });
-    if (handlers.ws === undefined || handlers.rtc === undefined) {
+    if (listeners.ws === undefined || listeners.rtc === undefined) {
         throw new Error('Expected the transport to listen on both carriers.');
     }
-    return { ws: handlers.ws, rtc: handlers.rtc, received };
+    return { ws: listeners.ws, rtc: listeners.rtc, received };
 }
 
 function receiveOverWs(targets: ALTargets): readonly string[] {

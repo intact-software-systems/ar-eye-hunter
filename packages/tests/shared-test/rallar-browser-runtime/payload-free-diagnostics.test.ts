@@ -145,14 +145,14 @@ async function loadConnectedRuntime(): Promise<BlackBoxRallarRuntime> {
 }
 
 async function deliverInboundMessages(): Promise<void> {
-    const wsHandler = facade.records.wsMessageSubscriptions[0]?.[1];
-    const typedRtcHandler = facade.records.typedRtcHandlers[0];
-    if (wsHandler === undefined || typedRtcHandler === undefined) {
+    const wsListener = facade.records.wsMessageSubscriptions[0]?.[1];
+    const typedRtcListener = facade.records.typedRtcListeners[0];
+    if (wsListener === undefined || typedRtcListener === undefined) {
         throw new Error('The ws and typed rtc subscriptions were not recorded.');
     }
     const inbound = inboundMessage();
-    await wsHandler(inbound);
-    await typedRtcHandler(inbound.payload, { ...inbound, typeId: 'alm.conformance', topicId: 'alm', transport: 'rtc' });
+    await wsListener(inbound);
+    await typedRtcListener(inbound.payload, { ...inbound, typeId: 'alm.conformance', topicId: 'alm', transport: 'rtc' });
 }
 
 function inboundMessage(): RallarMessage<RallarMessagePayload> {

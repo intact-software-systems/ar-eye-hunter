@@ -92,7 +92,7 @@ export interface RallarMessageReplyOptions {
     readonly ttlMs?: number;
 }
 
-export type RallarMessageHandler<T = never> = (
+export type RallarMessageListener<T = never> = (
     message: RallarMessage<T>
 ) => void | Promise<void>;
 
@@ -221,7 +221,7 @@ export interface RallarMessageHandle {
 
 export interface RallarMessageLane<TSendInput, TSelector = string> {
     send<T>(input: TSendInput & RallarMessageSendBase<T>): Promise<RallarMessageHandle>;
-    onMessage<T = never>(selector: TSelector, handler: RallarMessageHandler<T>): RallarUnsubscribe;
+    onMessage<T = never>(selector: TSelector, listener: RallarMessageListener<T>): RallarUnsubscribe;
 }
 
 export type RallarStorageUnavailablePolicy = 'refuse' | 'volatile';
@@ -250,7 +250,7 @@ export interface RallarTypedMessageChannelDefinition {
      * publication grant names (`granted`), whose topic it names. A granted topic rides RTC as the signed frozen
      * multicast, with a verified publisher proof and receipted or not, of a room multicast, a listed or principal room
      * broadcast or a room unicast, frozen to the sessions whose principal may subscribe and delivered to
-     * `subscribe(handler)`; `onRtc` is refused `unsupported`. A granted send whose principal holds no `publish` in
+     * `subscribe(listener)`; `onRtc` is refused `unsupported`. A granted send whose principal holds no `publish` in
      * the room's cached snapshot settles `rejected` as `no-publish-grant` before any carrier; with none cached, the
      * server decides. The server's declaration decides whether a topic is granted: `granted` on a topic it does not
      * declare granted settles `rejected` as `unsupported` before any carrier.
@@ -274,7 +274,7 @@ export interface RallarTypedMessageChannelDefinition {
      */
     readonly publication?: ALPublicationPolicy;
     /**
-     * `edge`, on a room channel: one sender page's messages reach this page's handlers in the order that page called
+     * `edge`, on a room channel: one sender page's messages reach this page's listeners in the order that page called
      * `send`, whichever carrier each came over. Rallar Web numbers each send, wraps the payload with the number and
      * sorts at the receiver in memory, so both ends declare it; a message that can no longer arrive is skipped. A
      * send nothing retries (best-effort, or one that asks no receipt) is never waited for: the newest message wins,
@@ -288,7 +288,7 @@ export interface RallarTypedMessageChannelDefinition {
     readonly order?: 'edge';
     /**
      * On an `order: 'edge'` channel: called once for each run of positions this page gave up, in the stream's order,
-     * between the handlers of the messages before and after it. The latest declaration for a topic and type stands,
+     * between the listeners of the messages before and after it. The latest declaration for a topic and type stands,
      * for every room, as the latest channel for it does. What it throws is logged and does not stop the stream.
      * Absent, a gap is stated in the inbound diagnostics and counted in `messages.readUsage()` only.
      */
@@ -309,7 +309,7 @@ export interface RallarTypedMessageChannelDefinition {
     readonly orderEntryWindowMs?: number;
 }
 
-export type RallarTypedPayloadHandler<T> = (
+export type RallarTypedPayloadListener<T> = (
     payload: T,
     message: RallarMessage<T>
 ) => void | Promise<void>;
@@ -327,14 +327,14 @@ export interface RallarTypedMessageChannel<T> {
     send(payload: T, options?: RallarTypedMessageSendOptions<T>): Promise<RallarMessageHandle>;
     sendRtc(payload: T, options?: RallarTypedRtcSendOptions<T>): Promise<RallarMessageHandle>;
     sendWs(payload: T, options?: RallarTypedWsSendOptions<T>): Promise<RallarMessageHandle>;
-    onRtc(handler: RallarTypedPayloadHandler<T>): RallarUnsubscribe;
-    onWs(handler: RallarTypedPayloadHandler<T>): RallarUnsubscribe;
+    onRtc(listener: RallarTypedPayloadListener<T>): RallarUnsubscribe;
+    onWs(listener: RallarTypedPayloadListener<T>): RallarUnsubscribe;
     /**
-     * Elects this session to receive a granted room channel's topic and registers the handler; the server delivers
+     * Elects this session to receive a granted room channel's topic and registers the listener; the server delivers
      * only to a session holding `subscribe` that elected to receive. A members channel and a channel without a
      * `roomRef` throw the `unsupported` issue.
      */
-    subscribe(handler: RallarTypedPayloadHandler<T>): RallarTopicSubscription;
+    subscribe(listener: RallarTypedPayloadListener<T>): RallarTopicSubscription;
 }
 
 /**
@@ -348,7 +348,7 @@ export interface RallarTopicSubscription {
     status(): RallarTopicSubscriptionStatus;
     /** Settles when the status first leaves `pending`. */
     wait(): Promise<RallarTopicSubscriptionStatus>;
-    /** Detaches the handler; the last token of its room and topic releases the election remotely. */
+    /** Detaches the listener; the last token of its room and topic releases the election remotely. */
     unsubscribe(): Promise<void>;
 }
 

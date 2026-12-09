@@ -782,7 +782,8 @@ async function createFixture(
             admittedAudience,
             ...(recipientScope === undefined ? {} : { recipientScope })
         }),
-        creationExpiry: captureALOutboundCreationExpiry(message)
+        creationExpiry: captureALOutboundCreationExpiry(message),
+        sendEffectIds: []
     };
     const state = createInMemoryALAdmissionState(
         new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(clock.epochMs))
