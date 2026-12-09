@@ -5,6 +5,7 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALAdmissionReadSession, ALAdmissionWorkWriteContext } from '@shared/alm/al-admission-work-backend.ts';
+import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALOutboundCommitBundle, ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundSentPositionKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import { decodeALOutboundTrackPositionRow } from '@shared/alm/outbound/admission/decode-al-outbound-track-position-row.ts';
@@ -252,6 +253,38 @@ describe('a latest-wins replacement of a frame whose lost commit a replay admitt
 
         expect(replacement.message.ordering?.priorSeqByRecipient).toEqual({ b: 1 });
     });
+
+    it('keeps the place of the member that got the replayed frame, so a later replacement names it that frame', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const waitingSends: Readonly<Record<string, string>> = { 'seq-2': 'b', 'seq-3': 'c' };
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            planOutgoingMessage: STAR_PLANNER,
+            sendPreparedMessage: async (prepared, _phase, lifecycle) =>
+                waitingSends[lifecycle.canonicalMessage.id.msgId] === prepared.peer
+                    ? { status: 'not-ready', submissionAttempted: false, retryAfterMs: 60_000 }
+                    : { status: 'sent', submissionAttempted: true }
+        });
+        await runtime.enqueueIfAbsent(createFeedFrame('seq-1', 1, ['b', 'c']));
+        await runOutboundWorkTask(runtime);
+        await waitForOutboundWorkDrained(stores);
+        loseOutboundCommitAttempts(stores.admissionStore);
+        expect((await runtime.enqueueIfAbsent(createFeedFrame('seq-2', 2, ['b', 'c']))).verdict.kind).toBe('pending');
+        vi.restoreAllMocks();
+        await runOutboundWorkTask(runtime);
+        await waitForOneSendWaiting(stores, 'seq-2');
+        await runtime.enqueueIfAbsent(createFeedFrame('seq-3', 3, ['b', 'c']));
+        await runOutboundWorkTask(runtime);
+        await waitForOneSendWaiting(stores, 'seq-3');
+
+        const replacement = await runtime.enqueueIfAbsent(createFeedFrame('seq-4', 4, ['b', 'c']));
+
+        expect(replacement.message.ordering?.priorSeqByRecipient).toMatchObject({ c: 2 });
+        expect(observeAtPosition(replacement.message, 'c', 2).observation).toMatchObject({
+            status: 'omitted',
+            missingRanges: []
+        });
+    });
 });
 
 describe('a latest-wins replacement admitted while a carrier sends the frame it replaces', () => {
@@ -451,6 +484,34 @@ async function readReplacement(stores: OutboundTestStores): Promise<ALOutboundCo
         creationNow: () => Temporal.Now.instant(),
         clock: { nowMs: () => Date.now() },
         planner: LATEST_WINS_PLANNER
+    });
+}
+
+/** Waits until the carrier finished one of `msgId`'s two sends and the other waits to retry. */
+async function waitForOneSendWaiting(stores: OutboundTestStores, msgId: string): Promise<void> {
+    const sends = (await stores.admissionStore.readStoredMessage(msgId))!.sendEffectIds;
+    await vi.waitFor(async () => {
+        const statuses = await Promise.all(sends.map(async (effectId) => (await readSend(stores, effectId)).status));
+        expect([...statuses].sort()).toEqual([EntityStatus.COMPLETED, EntityStatus.RETRY].sort());
+    });
+}
+
+/** How `recipientPeerId`, holding the track through `lastContiguousSeq`, orders the copy. */
+function observeAtPosition(message: ALMessage, recipientPeerId: string, lastContiguousSeq: number): ALOrderingAcceptance {
+    const nowMs = Date.now();
+    return computeALOrderingObservation({
+        msg: message,
+        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        nowMs,
+        trackTtlMs: 60_000,
+        apply: false,
+        role: 'recipient',
+        observer: 'addressed',
+        selfPeerId: recipientPeerId,
+        bufferedPriorSeqs: {},
+        evictedTrack: false,
+        latestWins: true,
+        repairsGaps: true
     });
 }
 
