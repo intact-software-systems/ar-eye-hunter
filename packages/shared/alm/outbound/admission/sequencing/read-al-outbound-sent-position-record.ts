@@ -63,7 +63,7 @@ export interface ReadALOutboundSentPositionRecordInput<TPrepared> {
  * version this session read. Only a row that holds no positions yet records -- a first attempt, the replay of the
  * request a lost commit retained, or a WS row's first dequeue -- so a re-admission keeps what its row holds. A
  * first admission stamps its copy with the record (`computeALOrderingPriorSeqRecord`), past each superseded
- * sequence no carrier sent a recipient (`readALOutboundPriorsPastSuperseded`); a dequeue's copy is the row as
+ * sequence no carrier sent a recipient (`toALOutboundPriorsPastSuperseded`); a dequeue's copy is the row as
  * admitted, and its carrier derives each copy's entry from the kept positions.
  */
 export async function readALOutboundSentPositionRecord<TPrepared>(
