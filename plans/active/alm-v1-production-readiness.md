@@ -2775,9 +2775,10 @@ triage, with its class now and where it ends:
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
-Of these 40: 7 closed, 10 ending as limits, 21 queued or built since the triage, and 2 that end
-in two ways or by a ruled deferral (P5, G3). P12 and R13 are the sixth and seventh closed: #1031
+Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
+in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh closed: #1031
 measured P12 and the maintainer ruled it on 2026-12-03, and R13 was closed by ruling as a limit.
+G3 is the eighth: #745 and #896 were closed as fixed on 2026-12-09.
 P13, a Decide that #1031 added after the triage, was read and run by #1037 (item 36) and ruled on
 2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
 (items 1 and 2); R5 goes with T1 and R18 with R1.
@@ -3765,7 +3766,8 @@ and added one row to the matrix.
     revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
     measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
     measurement for D770. Meets: no code. Ruled 2026-12-09; A1's first three are documented in the
-    guide, the limits page and the carrier matrix document (A1).
+    guide, the limits page and the carrier matrix document (A1), and D632 with D641 is folded into
+    item 38's follow-up design on ordered room tracks.
 36. **What AR Eye's director sends through the RTC limiter and the caps (P13). Read and run:
     #1037; its question is ruled, and items 37 and 38 follow from it (section 8).** Ruled on
     2026-12-03: "Read the director first (Recommended)". By reading: what the director sends for
@@ -3847,6 +3849,14 @@ and added one row to the matrix.
       where `KeyedRateLimiter` refuses a new key at its bound. The move needs an entry value
       beside the bucket, or the bucket's expiry exposed, and a ruling on a bound for tracks.
       Design section 8 kept it out of slice A. Unblocked by: nothing.
+    - **Follow-up design: a bound on ordered room tracks (D632, D641).** Ruled on 2026-12-09 under
+      item 35: "Fold into item 38 design (Recommended)". An ordered room send runs on the durable
+      lane (`toALOutboundMintingPlan`), so the session's `maxTracks` bound, which judges the
+      volatile lane alone, counts only ordered `world` broadcasts, and nothing bounds how many
+      hop-ordered room tracks a session opens. The design proposes whether ordered room sends count
+      against a track cap, whether that cap is the bound for tracks the follow-up above needs, and
+      how the gap closes; until then the limits page's Capacity entry states it. Design first, put
+      to the maintainer before code. Unblocked by: nothing.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".
