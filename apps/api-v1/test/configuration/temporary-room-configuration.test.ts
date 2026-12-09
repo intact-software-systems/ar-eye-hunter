@@ -24,6 +24,25 @@ test('temporary rooms require an application opt-in and resolve bounded per-app 
     }
 });
 
+test('a deployment can enable temporary rooms for one app through its environment', () => {
+    const { environmentSource } = readApiV1ConfigurationEnvironment({
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ sketchbook: { defaultCapacity: 3 } })
+    });
+    const settings = decodeApiV1Configuration({ ...validDecodeApiV1ConfigurationInput(), environmentSource });
+    assert.deepEqual(Object.keys(settings.group.temporaryRoomPoliciesByApplication), ['sketchbook']);
+    assert.equal(settings.group.temporaryRoomPoliciesByApplication.sketchbook?.defaultCapacity, 3);
+});
+
+test('an invalid deployment room policy identifies the environment setting to correct', () => {
+    const { environmentSource } = readApiV1ConfigurationEnvironment({
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ sketchbook: { defaultCapacity: 0 } })
+    });
+    assert.throws(
+        () => decodeApiV1Configuration({ ...validDecodeApiV1ConfigurationInput(), environmentSource }),
+        /RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON/
+    );
+});
+
 test('event organizers can be granted authority per application', () => {
     const input = validDecodeApiV1ConfigurationInput();
     const decode = (grants: ApiV1ConfigurationSourceValue) => decodeApiV1Configuration({ ...input,
