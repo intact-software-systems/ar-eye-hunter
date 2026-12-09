@@ -825,7 +825,7 @@ Each item has an id for later reference, its source, and a class:
 | R4  | A send the server kept and lost in a restart reads `expired`                     | D694, decision 6                      | Should  |
 | R5  | Three stall windows under `rtc-with-ws-fallback`                                 | D525                                  | see T1  |
 | R6  | A relay does not re-send to a child that answered `not-yet-in-sync`              | D646                                  | Should  |
-| R7  | A latest-wins ordered track stalls on a sequence superseded before it was sent   | D712, D716                            | Should  |
+| R7  | A latest-wins ordered track stalls on a sequence superseded before it was sent   | D712, D716, D795                      | Should  |
 | R8  | A message can be handed to the application twice                                 | D783, #927, decision 7                | Should  |
 | R9  | One frame can follow a message's end; a cancel can die with its page             | D686, D754                            | Should  |
 | R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
@@ -1036,6 +1036,13 @@ Notes on the rows that need them:
   defaults is not stamped, because the server's own sends take an explicit plan (read in
   `al-outbound-dispatch-admission.ts` and `ws-queue-box-server-service.ts`), and the receiver-side
   rule covers it too. A stall on a 1.0 mode is not a limit, so both are queued as item 29.
+  Built as item 29 (D795): the RTC origin's record names a recipient that no carrier was handed its
+  copy of a superseded sequence that sequence's own prior, per recipient by the recipients each send
+  stored it serves, and the replacement's commit ends the sends that waited to serve it. The WS
+  server records positions at dequeue, so a member holding a position reads its server copy as an
+  omission and needs no change. The WS leg's carrier prior no longer names a superseded WS send that
+  waits, so the server delivers the replacement. A recipient left out of the frame that superseded
+  its last recorded sequence is a backlog entry.
 - **R8.** After D783 a repeat needs all three completion attempts to lose, a shutdown between
   dispatch and completion, or two instances after a lease expiry. The open choice is a delivered
   marker written with the dispatch, or a documented at-least-once contract toward the application
@@ -2731,7 +2738,7 @@ triage, with its class now and where it ends:
 | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                       |
 | R6  | Should | Built in #1124 (item 27)                                                                                                       |
-| R7  | Should | Queued: item 29                                                                                                                |
+| R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a backlog entry                                        |
 | R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                              |
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
 | R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
@@ -3692,7 +3699,20 @@ and added one row to the matrix.
     `packages/shared/alm/inbound/gap-renewal/`. If the fix changes what the server's outbound store
     writes for a server-originated track, the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and its pull request says so; it is not decided
-    here.
+    here. Built (D795), ruled 2026-12-08 with the held-path rule: "Store send ids (Recommended)", and
+    widened 2026-12-09: "Store recipients (Recommended)", and for a replayed kept admission
+    2026-12-09: "Store on pending row (Recommended)". All three questions put to the maintainer, word
+    for word with their options and answers, are in the registry entry `alm-outbound-admission` and
+    the pull request. As built: the sent row keeps the send rows its dispatches wrote, and each send
+    row the recipients it serves (on RTC the first hop's subtree over the accepted and the replaced
+    layout; `null`, every recipient, when the plan states none), and a kept admission's pending row
+    each copy's set as planned, so its replay writes what a first admission would; a stamping latest-wins admission
+    names a recipient whose serving sends of the superseded sequence all wait (or that was held,
+    with none) that sequence's own prior and ends those sends in its commit; a send in flight
+    conflicts the commit until it settles; a recipient a carrier transported its copy to keeps its
+    place. The WS leg's carrier prior skips a superseded WS send. The receiver rule is unchanged. On
+    the server the sent, send and pending rows widen: it records positions at dequeue and never stamps. Not
+    covered: a recipient left out of the frame that superseded its last recorded sequence (backlog).
 30. **Queue retries on the database's clock (C5).** Ruled on 2026-12-02: "Queue the fix
     (Recommended)". `next_ts` is computed in SQL from `now()` plus the backoff, red first with a
     skewed injected clock; and the read #1022 leaves, `readCapturedPolicy`'s missing-row arm.

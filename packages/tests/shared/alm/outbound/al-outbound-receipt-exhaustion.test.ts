@@ -225,7 +225,8 @@ async function endMessage(fixture: ExhaustionFixture): Promise<void> {
             ...toALOutboundReadCommitFences({ originPeerId: fixture.message.id.senderId, msgId: fixture.message.id.msgId }, read),
             mutations: [{ kind: 'end-sent-message', stored: read.storedMessage! }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })
     ).toBe('committed');
 }

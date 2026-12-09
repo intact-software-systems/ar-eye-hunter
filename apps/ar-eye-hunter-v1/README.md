@@ -63,7 +63,7 @@ repair does not claim full scope isolation for that separate shared protocol.
 ## API deployment origins
 
 Before rolling out the generic API profiles, explicitly include
-`https://ar-eye-hunter.pages.dev` in the API deployment's comma-separated
+`https://ar-eye-hunter.intact-software-systems.workers.dev` in the API deployment's comma-separated
 `CORS_ORIGINS` allowlist, together with every other verified browser origin
 sharing that API. Local browser tests use their explicit local SPA origin.
 Production API profiles no longer carry application deployment origins. An empty

@@ -54,7 +54,10 @@ import {
     type CreateALOutboundControlAdmissionInput
 } from '../control/al-outbound-control-admission.ts';
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
-import { writeALOutboundTimeoutCompletions } from '../control/write-al-outbound-timeout-completions.ts';
+import {
+    writeALOutboundEndedSends,
+    writeALOutboundWorkCompletions
+} from '../control/write-al-outbound-work-completions.ts';
 import {
     readALOutboundResumedFallbacks,
     type ALOutboundResumedFallbacks
@@ -96,6 +99,7 @@ import type {
     ALOutboundRoomSentFloorChange,
     ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
+import type { ALOutboundEndedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export type { ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 
@@ -312,6 +316,8 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly orderingHead: ALOutboundOrderingHead | undefined;
     /** The recipients' positions `msg` was recorded against on this read; undefined when the read recorded none. */
     readonly sentPositions: ALOutboundSentPositions | undefined;
+    /** The sends of the rows this admission supersedes that no carrier has finished: its commit ends them. */
+    readonly endedSends: readonly ALOutboundEndedSend[];
     readonly sentSnapshot?: ALOutboundSentMessageSnapshot;
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
@@ -382,6 +388,11 @@ export type ALOutboundDurableEffect<TPrepared> =
          * recorded them. The stored row omits a `null` (`toALOutboundStoredEffectPayload`).
          */
         sentPositions: Readonly<Record<string, number>> | null;
+        /**
+         * The recipients this copy serves as its dispatch planned it (`null`: every recipient the row records), which
+         * a superseding latest-wins admission decides per recipient by (`toALOutboundPriorsPastSuperseded`).
+         */
+        servedRecipientPeerIds: readonly string[] | null;
     }>
     | Readonly<{
         kind: 'ack-timeout';
@@ -460,6 +471,8 @@ export interface ALOutboundCommitBundle<TPrepared> {
     readonly durableEffects: readonly ALOutboundDurableEffectWrite<TPrepared>[];
     /** The timer rows this commit ends, each completed unless a batch already leased it; empty when it ends none. */
     readonly endedTimeoutEffectIds: readonly string[];
+    /** The superseded sends this commit ends, as read: it conflicts while a carrier holds one or once one moved. */
+    readonly endedSends: readonly ALOutboundEndedSend[];
 }
 
 export interface ALOutboundNotYetInSyncRetrySchedule {
@@ -694,7 +707,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             backend: input.backend,
-            supersedenceTrackTtlMs: input.supersedenceTrackTtlMs
+            supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
+            decodePrepared: input.decodePrepared
         });
         this.mutations = new ALOutboundAdmissionMutations({
             namespace: input.namespace,
@@ -1060,7 +1074,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const canonicalWrites = candidates.flatMap((candidate) => candidate.canonicalWrites);
         const effects = candidates.flatMap((candidate) => candidate.effects);
         const mutations = candidates.flatMap((candidate) => candidate.mutations);
-        const endedTimeoutEffectIds = candidates.flatMap((candidate) => candidate.bundle.endedTimeoutEffectIds);
+        const endedTimeoutEffectIds = candidates.flatMap(({ bundle }) => bundle.endedTimeoutEffectIds);
         try {
             return await this.backend.write(async (tx) => {
                 // A deadline the reads above already crossed answers before any fence: the message is
@@ -1080,7 +1094,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 }
                 this.effectStore.writeEffects(tx, effects);
                 await this.mutations.writeStateWrites(tx, mutations);
-                await writeALOutboundTimeoutCompletions(tx, this.namespace, endedTimeoutEffectIds);
+                await writeALOutboundWorkCompletions(tx, this.namespace, endedTimeoutEffectIds);
+                writeALOutboundEndedSends(tx, candidates.flatMap(({ bundle }) => bundle.endedSends));
                 if (bundle.fencesSender) {
                     await tx.setFence(
                         toALOutboundVersionKey(this.namespace, bundle.senderId),
@@ -1137,25 +1152,28 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         }
     }
 
-    /** One bundle's message version, pending-admission row, observed effect rows, guarded shared rows and message identity. */
+    /** One bundle's message version, pending row, observed effect and ended send rows, guarded rows and identity. */
     private async readBundleFenceError(
         tx: ALAdmissionWorkWriteContext,
         candidate: ALOutboundCommitCandidate<TPrepared>
     ): Promise<Error | undefined> {
         const { bundle, effects, mutations } = candidate;
-        const [messageVersion, pending, issues, guardConflict, identityConflict] = await Promise.all([
-            this.reads.readMessageVersion(tx, bundle.message),
-            bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
-            this.effectStore.validateObservedWork(tx, effects),
-            this.mutations.readGuardConflict(tx, mutations),
-            this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
-        ]);
+        const [messageVersion, pending, effectIssues, endedSendIssues, guardConflict, identityConflict] = await Promise
+            .all([
+                this.reads.readMessageVersion(tx, bundle.message),
+                bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
+                this.effectStore.readObservedWorkIssues(tx, effects),
+                this.effectStore.readEndedSendIssues(tx, bundle.endedSends),
+                this.mutations.readGuardConflict(tx, mutations),
+                this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
+            ]);
         if (messageVersion?.version !== bundle.message.expectedVersion) {
             return new ALAdmissionBackendConflictError('Outbound message version changed');
         }
         if (bundle.pendingAdmission && (!pending || !hasSameResourceEntryValue(pending, bundle.pendingAdmission))) {
             return new ALAdmissionBackendConflictError('Outbound pending admission changed');
         }
+        const issues = [...effectIssues, ...endedSendIssues];
         if (issues.length > 0) {
             return new ALAdmissionBackendConflictError(issues.map((issue) => issue.message).join('; '));
         }

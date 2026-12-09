@@ -12,7 +12,7 @@ import type {
     RallarBlackBoxTestRuntimeEventInput,
     RallarBlackBoxTestState
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-import type { RallarMessage, RallarMessageHandler, RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarMessage, RallarMessageListener, RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarStartResult } from '@shared-web/browser/rallar.ts';
 import { act, createElement, StrictMode, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -100,7 +100,7 @@ describe('diagnostic controller action and lifecycle preservation', () => {
     let quick: QuickRallarTestViewModel;
     let websocket: WebSocketCommandCenterViewModel;
     let facade: DirectRallarFacade;
-    const listeners = new Set<RallarMessageHandler<RallarMessagePayload>>();
+    const listeners = new Set<RallarMessageListener<RallarMessagePayload>>();
     const sends: string[] = [];
     const joins: string[] = [];
     beforeEach(() => {
@@ -134,10 +134,10 @@ describe('diagnostic controller action and lifecycle preservation', () => {
             },
             messages: {
                 ws: {
-                    onMessage: (_selector, handler) => {
-                        listeners.add(handler);
+                    onMessage: (_selector, listener) => {
+                        listeners.add(listener);
                         return () => {
-                            listeners.delete(handler);
+                            listeners.delete(listener);
                         };
                     },
                     send: async (message) => {

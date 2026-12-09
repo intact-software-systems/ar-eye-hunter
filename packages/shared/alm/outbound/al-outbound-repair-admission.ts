@@ -385,7 +385,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
                 this.toAckTimeoutEffect(pending, messageExpiresAtMs),
                 ...(failedPeerIds === undefined ? [] : [toAckTimeoutRepairHint<TPrepared>(msg, pending, failedPeerIds)])
             ],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         };
     }
 
@@ -403,7 +404,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
             durableEffects: [
                 this.toAckTimeoutEffect(receipt.pending, receipt.messageExpiresAtMs)
             ],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
         if (status === 'conflict') {
             throw new RetryableConflictError(

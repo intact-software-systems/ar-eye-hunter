@@ -41,7 +41,7 @@ import {
     toALOutboundEndingRefusals,
     toALOutboundHopRefusedFact
 } from './control/to-al-outbound-receipt-exhausted-fact.ts';
-import { toALOutboundEndedTimeoutEffectIds } from './control/write-al-outbound-timeout-completions.ts';
+import { toALOutboundEndedTimeoutEffectIds } from './control/write-al-outbound-work-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import {
     isALOutboundEndingReceiptWrite,

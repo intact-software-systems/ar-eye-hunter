@@ -6,8 +6,8 @@ export type {
     RallarMessageDeliveryListener,
     RallarMessageDeliveryOutcome,
     RallarMessageHandle,
-    RallarMessageHandler,
     RallarMessageLane,
+    RallarMessageListener,
     RallarMessageOrder,
     RallarMessageOrderGap,
     RallarMessageOrderGapReason,
@@ -28,7 +28,7 @@ export type {
     RallarTypedMessageChannelDefinition,
     RallarTypedMessageSendOptions,
     RallarTypedMessageSendStrategy,
-    RallarTypedPayloadHandler,
+    RallarTypedPayloadListener,
     RallarTypedRtcSendOptions,
     RallarTypedWsSendOptions,
     RallarWsSendInput

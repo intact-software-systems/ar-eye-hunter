@@ -664,7 +664,7 @@ audience is admitted with zero recipients. Live-only sends, the cluster's live
 notice and the outbox audience take the same intersection at `route`. In the
 browser, `RallarRoomMember.topicGrants`, `RallarRoomSession.topicRole(topicId)`
 and `rooms.grantTopic` / `rooms.revokeTopic` expose the roles, and a granted
-channel's `subscribe(handler)` returns a `RallarTopicSubscription` token
+channel's `subscribe(listener)` returns a `RallarTopicSubscription` token
 (`pending`, `active`, `refused`, `lapsed`); one owner per tab counts tokens per
 room and topic, renews on the 20 s heartbeat cadence, re-asserts under the new
 generation when the socket reopens, sends nothing from a replaced tab and

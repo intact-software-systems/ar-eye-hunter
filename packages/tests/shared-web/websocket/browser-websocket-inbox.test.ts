@@ -25,7 +25,7 @@ const testMessage: ALMessage = {
 };
 
 describe('Browser WebSocket inbox', () => {
-    it('multiplexes one WebSocket callback and dispatches handlers in order', async () => {
+    it('multiplexes one WebSocket callback and dispatches subscribers in order', async () => {
         const events: string[] = [];
         const subscriptionEvents: string[] = [];
         const middleware = createDefaultApiMiddlewareTestDouble();

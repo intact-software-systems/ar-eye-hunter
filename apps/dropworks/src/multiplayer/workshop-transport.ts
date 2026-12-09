@@ -37,11 +37,11 @@ export namespace WorkshopTransport {
     }
 
     export interface Messages extends Pick<RallarTypedMessageChannel<Payload>, 'sendWs'> {
-        onWs(handler: (payload: Payload, message: WsMessage) => void): () => void;
+        onWs(listener: (payload: Payload, message: WsMessage) => void): () => void;
     }
 
     export interface Realtime extends Pick<RallarRoomRealtimeJsonChannel<Payload>, 'send'> {
-        on(handler: (message: RtcMessage) => void): () => void;
+        on(listener: (message: RtcMessage) => void): () => void;
     }
 
     export interface Dependencies {
