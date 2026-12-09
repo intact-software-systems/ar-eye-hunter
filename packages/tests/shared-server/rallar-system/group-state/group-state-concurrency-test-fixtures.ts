@@ -152,6 +152,7 @@ export function createMutationRead(): GroupMutationRead {
         presenceSummary: null,
         targetPublicationGrant: null,
         sessionReservations: null,
+        checkpoint: null,
         sessionIntent: null,
         sessionViewAudience: null,
         targetTopicSubscription: null,

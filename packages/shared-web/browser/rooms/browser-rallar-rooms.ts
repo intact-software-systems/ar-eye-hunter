@@ -45,6 +45,10 @@ import {
 import { clearDeniedRoomIfUnchanged, removeMissingRoomSnapshot } from '../state-read/reconciliation.ts';
 import { watchRoomAccess, type RoomAccessObservation } from '../state-read/watch-room-access.ts';
 
+import {
+    createRoomCheckpointOperations,
+    type RoomCheckpointOperations
+} from '../director/room-checkpoint-operations.ts';
 import { createRoomDirectorOperations, type RoomDirectorOperations } from '../director/room-director-operations.ts';
 import { createAndJoinRoom, createAndSwitchRoom } from './create-and-join-room.ts';
 import type { RoomFormationServiceDependencies } from './formation/command-room-formation.ts';
@@ -138,7 +142,7 @@ export interface CreateBrowserRallarRoomsInput {
     readonly roomLayoutSlots: RallarRoomLayoutSlotsPort;
 }
 
-export interface BrowserRallarRooms extends RoomTimeOperations, RoomDirectorOperations {
+export interface BrowserRallarRooms extends RoomTimeOperations, RoomDirectorOperations, RoomCheckpointOperations {
     watchAccess(
         room: GroupRef,
         listener: (access: RoomAccessObservation) => void,
@@ -291,6 +295,7 @@ export function createBrowserRallarRooms(
     return {
         ...createRoomTimeOperations(input),
         ...createRoomDirectorOperations(input),
+        ...createRoomCheckpointOperations(input),
         ...createRoomReadOperations(input, refresh),
         ...createRoomEntryOperations({
             rooms: input,
