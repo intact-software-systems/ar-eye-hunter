@@ -115,6 +115,8 @@ interface OrderedMessageInput {
     readonly ack?: ALAckMode;
     /** Absent gives 60 s; `null` sends the message with no deadline of its own. */
     readonly ttlMs?: number | null;
+    /** Absent sends the message under no supersedence key; a later message of the key replaces it while held. */
+    readonly supersedenceKey?: string;
 }
 
 let fixtureCount = 0;
@@ -569,6 +571,29 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
+    // A newer message of a supersedence key replaced the held copy 3 and rewrote the copy that waited on it to wait past
+    // it: the hold enters at the lowest copy, treats the deleted copy as it treats an expired one, and the next copy
+    // follows in order.
+    it.each([
+        { name: 'the newer message itself', keys: [undefined, 'feed', 'feed'], delivered: [2, 4] },
+        { name: 'a copy of no key between them', keys: [undefined, 'feed', undefined, 'feed'], delivered: [2, 4, 5] }
+    ])('passes a held copy a newer message of its key replaced, which $name waited on', async ({ keys, delivered }) => {
+        const fixture = createRenewalFixture('memory');
+        for (const [index, supersedenceKey] of keys.entries()) {
+            await fixture.runtime.admitIncomingMessage(recordedMessage(index + 2, { supersedenceKey }), INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual(delivered);
+
+        const next = keys.length + 2;
+        await fixture.runtime.admitIncomingMessage(recordedMessage(next), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([...delivered, next]);
+        expect(readOrderingPositions(fixture)).toMatchObject([{ status: 'entered', seq: 2 }]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
     it('states one entered position for the copy it enters at, after its commit, as an entered admission states its own', async () => {
         const fixture = createRenewalFixture('memory');
         const workerId = `al-inbound:gap-renewal-${fixtureCount}`;
@@ -1008,7 +1033,14 @@ function orderedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage
         groupRef: ROOM,
         typeId: 'chat.message.v1',
         resource: { text: String(seq) },
-        options: { ack: input.ack ?? 'none', reliability: 'at-least-once', ttlMs: input.ttlMs === null ? undefined : input.ttlMs ?? 60_000 }
+        options: {
+            ack: input.ack ?? 'none',
+            reliability: 'at-least-once',
+            ttlMs: input.ttlMs === null ? undefined : input.ttlMs ?? 60_000,
+            ...(input.supersedenceKey === undefined ? {} : {
+                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: input.supersedenceKey } } }
+            })
+        }
     });
     const frozen = toALFrozenMulticastMessage(
         { ...message, id: { ...message.id, msgId: String(seq) } },
