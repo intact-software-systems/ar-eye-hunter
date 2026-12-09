@@ -5,6 +5,7 @@ import {
 } from '@shared-web/browser/composition/browser-communication-composition.ts';
 import { browserDeliveryComposition } from '@shared-web/browser/composition/browser-delivery-composition.ts';
 import {
+    registerBrowserDeliveryLifecycle,
     registerBrowserStateLifecycle,
     registerBrowserTransportLifecycle
 } from '@shared-web/browser/composition/browser-lifecycle-composition.ts';
@@ -405,6 +406,11 @@ function registerBlackBoxBrowserRallarLifecycle(
         wsController: input.realtime.wsController,
         realtimeReceive: input.realtime.realtimeReceive,
         rtcLifecycle: input.realtime.rtcController.lifecycle
+    });
+    registerBrowserDeliveryLifecycle({
+        lifecycle: input.foundation.lifecycle,
+        deliveries: browserDeliveryComposition.deliveries,
+        resumedSends: input.messaging.messagesController
     });
 }
 

@@ -93,7 +93,7 @@ describe('the congestion decision of an outbound admission', () => {
         });
         const message = createOutboundMessage('congested', { traceId: 'trace-congested' });
 
-        const result = await runtime.enqueueAllIfAbsent([message]);
+        const result = await runtime.enqueueAllIfAbsent([message], null);
 
         expect(result[0]!.verdict).toMatchObject({ kind: 'refused', reason: 'congested' });
         expect(readCongestionEvents(events)).toEqual([{
