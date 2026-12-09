@@ -1,5 +1,7 @@
+import type { ControlServerSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
+import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import type { FleetWorkspaceReportEvidence } from './fleet-workspace-model.ts';
-import { createFleetWorkspaceReportEvidence } from './fleet-workspace-model.ts';
+import { decodeFleetWorkspaceReportEvidence } from './fleet-workspace-model.ts';
 
 export type FleetReportEvidenceCacheResult = Readonly<{
     evidence: FleetWorkspaceReportEvidence;
@@ -7,7 +9,7 @@ export type FleetReportEvidenceCacheResult = Readonly<{
 }>;
 
 export type FleetReportEvidenceCache = Readonly<{
-    get(rawReports: unknown): FleetReportEvidenceCacheResult;
+    get(rawReports: ControlServerSnapshot['fleetReports']): FleetReportEvidenceCacheResult;
 }>;
 
 type CacheEntry = Readonly<{
@@ -20,16 +22,16 @@ export function createFleetReportEvidenceCache(): FleetReportEvidenceCache {
     let entry: CacheEntry | undefined;
     return Object.freeze({
         get(rawReports) {
-            const key = fleetReportRevisionKey(rawReports);
+            const key = decodeFleetReportRevisionKey(rawReports);
             if (key !== undefined && entry?.key === key) {
                 return entry.result;
             }
-            const evidence = createFleetWorkspaceReportEvidence(rawReports);
+            const evidence = decodeFleetWorkspaceReportEvidence(rawReports);
             const result = Object.freeze({
                 evidence,
                 revision: Object.freeze(Object.create(null)) as object
             });
-            entry = key !== undefined && evidence.validation?.ok !== false
+            entry = key !== undefined && evidence.decoded?.left === undefined
                 ? { key, result }
                 : undefined;
             return result;
@@ -37,31 +39,28 @@ export function createFleetReportEvidenceCache(): FleetReportEvidenceCache {
     });
 }
 
-function fleetReportRevisionKey(rawReports: unknown): string | undefined {
+/** The snapshot's declared report type is a claim from the wire, so the key reads each revision field defensively. */
+function decodeFleetReportRevisionKey(rawReports: unknown): string | undefined {
     if (rawReports === undefined) {
         return '["fleet-reports","absent"]';
     }
     if (!Array.isArray(rawReports)) {
         return undefined;
     }
-    const revisions: [unknown, string, number][] = [];
+    const revisions = [];
     for (const candidate of rawReports) {
-        if (!candidate || typeof candidate !== 'object') {
+        if (!isJsonRecordValue(candidate)) {
             return undefined;
         }
-        const report = candidate as Record<string, unknown>;
+        const { distributedRunId, fleetReportSchemaVersion, generatedAtEpochMs } = candidate;
         if (
-            typeof report.distributedRunId !== 'string' ||
-            typeof report.generatedAtEpochMs !== 'number' ||
-            !Number.isSafeInteger(report.generatedAtEpochMs)
+            typeof distributedRunId !== 'string' ||
+            typeof generatedAtEpochMs !== 'number' ||
+            !Number.isSafeInteger(generatedAtEpochMs)
         ) {
             return undefined;
         }
-        revisions.push([
-            report.fleetReportSchemaVersion,
-            report.distributedRunId,
-            report.generatedAtEpochMs
-        ]);
+        revisions.push([fleetReportSchemaVersion, distributedRunId, generatedAtEpochMs]);
     }
     return JSON.stringify(['fleet-reports', revisions]);
 }

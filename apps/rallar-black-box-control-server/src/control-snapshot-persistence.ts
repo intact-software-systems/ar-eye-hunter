@@ -10,7 +10,10 @@ import { decodeControlRunCompletion } from '@shared-test/rallar-bb-test/control/
 import { decodeArrayItems } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/artifact-json-value-guards.ts';
 import { decodeControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-distributed-run-snapshot.ts';
 import { decodeControlRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-run-snapshot.ts';
-import { validateControlFleetRunReportCollection } from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
+import {
+    decodeControlFleetRunReportCollection,
+    type ControlFleetRunReportCollectionRefusal
+} from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
@@ -213,29 +216,35 @@ function decodeSnapshotFile(value: unknown): Either<string, ControlServerSnapsho
     if (!Array.isArray(fleetReports)) {
         return Either.ofLeft('fleetReports must be an array');
     }
-    const fleet = validateControlFleetRunReportCollection(fleetReports);
-    const fleetIssue = fleet.issues[0];
-    if (!fleet.ok) {
-        return Either.ofLeft(`fleetReports${fleetIssue?.path.slice(1) ?? ''}: ${fleetIssue?.message ?? 'invalid'}`);
-    }
+    const fleet = decodeControlFleetRunReportCollection(fleetReports).mapLeft(toFleetReportsIssueText);
     const decodedDistributedRuns = decodeArrayItems(
         distributedRuns,
         'distributedRuns',
         (run, runPath) => decodeControlDistributedRunSnapshot(run).mapLeft((issue) => `${runPath}: ${issue}`)
     );
-    return decodeArrayItems(
+    const decodedRuns = decodeArrayItems(
         runs,
         'runs',
         (run, runPath) => decodePersistedControlRun(run).mapLeft((issue) => `${runPath}: ${issue}`)
-    ).flatMap(
-        (issue) => Either.ofLeft(issue),
-        (restoredRuns) =>
-            decodedDistributedRuns.mapRight((restoredDistributedRuns) => ({
-                runs: restoredRuns,
-                distributedRuns: restoredDistributedRuns,
-                fleetReports: fleet.reports
-            }))
     );
+    return fleet.flatMap(
+        (issue) => Either.ofLeft(issue),
+        (restoredFleetReports) =>
+            decodedRuns.flatMap(
+                (issue) => Either.ofLeft(issue),
+                (restoredRuns) =>
+                    decodedDistributedRuns.mapRight((restoredDistributedRuns) => ({
+                        runs: restoredRuns,
+                        distributedRuns: restoredDistributedRuns,
+                        fleetReports: restoredFleetReports
+                    }))
+            )
+    );
+}
+
+function toFleetReportsIssueText(refusal: ControlFleetRunReportCollectionRefusal): string {
+    const issue = refusal.issues[0];
+    return `fleetReports${issue?.path.slice(1) ?? ''}: ${issue?.message ?? 'invalid'}`;
 }
 
 /** The run decoder keeps the collections; a completed run's index entry is decoded beside them. */
