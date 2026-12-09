@@ -1,8 +1,10 @@
-import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
+
 import type { PersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
 import { GroupMutationAuthorizationError } from '../../group-mutation-authority.ts';
+import { resolveGroupDirectorUpdate } from '../aggregate/group-director-update.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 
 interface GuestPermissionInput {
@@ -76,8 +78,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             // The director fence independently checks the current appointment, epoch and absence of unrelated edits.
             if (
                 mode === 'room' &&
-                (command.input.roomClock?.expectedDirectorEpoch !== undefined ||
-                    command.input.roomDeadline?.expectedDirectorEpoch !== undefined)
+                resolveGroupDirectorUpdate(command.input) !== null
             ) {
                 return;
             }

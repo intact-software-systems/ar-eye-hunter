@@ -92,11 +92,12 @@ it.each(
     // Only the receiver's control admission answers the observed verdict; every other admission runs for real.
     vi.spyOn(ALOutboundMessageRuntime.prototype, 'enqueueAllIfAbsent').mockImplementation(async function (
         this: ALOutboundMessageRuntime<ALOutboundTransportMessage>,
-        messages
+        messages,
+        fallbackCarrier
     ) {
         return messages.every((message) => message.id.senderId === 'receiver')
             ? messages.map((message) => ({ verdict, message, entries: [], trackedReceiptAlgo: 'none' }))
-            : await enqueueAllIfAbsent.call(this, messages);
+            : await enqueueAllIfAbsent.call(this, messages, fallbackCarrier);
     });
     const message = newALUnicastMessage(
         {

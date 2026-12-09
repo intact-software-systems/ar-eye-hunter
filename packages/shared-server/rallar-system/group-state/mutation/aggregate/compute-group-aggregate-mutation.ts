@@ -32,10 +32,12 @@ import { toGroupCapacityRefusal } from './to-group-capacity-refusal.ts';
 import { canGovernGroupMember } from '../../policy/group-governance-policy.ts';
 import { canMutateActiveGroup } from '../../policy/group-lifecycle-policy.ts';
 import type {
+    GroupCheckpointWrite,
     GroupMutationCommand,
     GroupMutationComputed,
     GroupMutationFacts,
-    GroupMutationRead
+    GroupMutationRead,
+    GroupUpdateCommand
 } from '../group-mutation-contracts.ts';
 import {
     type GroupMutationWriteInput,
@@ -45,11 +47,14 @@ import {
     noOp,
     rejected,
     rejectedByGroupPolicy,
-    requireGroup
+    requireGroup,
+    type RejectedGroupMutationInput
 } from '../group-mutation-result.ts';
+import { computeGroupCheckpointWrite } from './compute-group-checkpoint-write.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
-import { computeGroupDeadlineChange, refuseDirectorTimeChange } from './compute-group-deadline-change.ts';
+import { computeGroupDeadlineChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
+import { resolveGroupDirectorUpdate, validateGroupDirectorUpdate } from './group-director-update.ts';
 
 const RALLAR_GROUP_JOIN_CODE_VERSION = 1;
 
@@ -60,6 +65,7 @@ interface GroupWriteInput {
     readonly group: Group;
     readonly eventType: GroupEventType | null;
     readonly revisedLobby?: RoomLobby;
+    readonly checkpointWrite?: GroupCheckpointWrite;
     readonly departure?: Pick<GroupMutationWriteInput, 'presenceAdmission' | 'publicationGrantEffects' | 'subscriptionEffects'>;
 }
 
@@ -68,42 +74,87 @@ export function computeUpdate(
     read: GroupMutationRead,
     facts: GroupMutationFacts
 ): GroupMutationComputed {
-    const stored = requireGroup(read, command.aggregateRef);
-    if (command.input.guestInvitationVerifier !== undefined) {
-        return rotateGuestInvitation({ command, read, facts, current: stored.value, verifier: command.input.guestInvitationVerifier });
+    const current = requireGroup(read, command.aggregateRef).value;
+    const { guestInvitationVerifier, roomLobby: lobbyChange, roomCheckpoint: save } = command.input;
+    if (guestInvitationVerifier !== undefined) {
+        return rotateGuestInvitation({ command, read, facts, current, verifier: guestInvitationVerifier });
     }
-    const lobbyChange = command.input.roomLobby;
     const privateParticipation = lobbyChange?.operation === 'release' || lobbyChange?.operation === 'wait';
+    const refusal = computeUpdateRequestRejection({ command, read, facts, current, privateParticipation }) ??
+        computeUpdateLifecycleRejection({ command, read, facts, current });
+    if (refusal !== null) {
+        return refusal;
+    }
+    if (privateParticipation) {
+        return computePrivateLobbyUpdate({ command, read, facts, group: current, operation: lobbyChange.operation });
+    }
+    const checkpoint = save
+        ? computeGroupCheckpointWrite({ ref: command.aggregateRef, group: current, stored: read.checkpoint, save })
+        : undefined;
+    if (checkpoint && 'rejectionCode' in checkpoint) {
+        return rejected({ command, read, facts, ...checkpoint });
+    }
+    const candidate = computeGroupUpdateCandidate({ command, read, facts, current });
+    if ('rejectionCode' in candidate) {
+        return rejected({ command, read, facts, ...candidate });
+    }
+    const capacityRefusal = toGroupCapacityRefusal(candidate.group, read, facts.attemptAtEpochMs);
+    if (capacityRefusal !== null) {
+        return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: capacityRefusal });
+    }
+    if (checkpoint === undefined && sameGroupIgnoringVersions(current, candidate.group)) {
+        return noOp(command, read, facts);
+    }
+    const eventType = toGroupUpdateEventType(candidate.group.status);
+    return groupWrite({ command, read, facts, ...candidate, checkpointWrite: checkpoint, eventType });
+}
+
+interface GroupUpdateInput {
+    readonly command: GroupUpdateCommand;
+    readonly read: GroupMutationRead;
+    readonly facts: GroupMutationFacts;
+    readonly current: Group;
+}
+
+interface UpdateRequestRejectionInput extends GroupUpdateInput {
+    readonly privateParticipation: boolean;
+}
+
+/** A lobby change stands alone, and a director update never borrows the session's room role. */
+function computeUpdateRequestRejection(
+    { command, read, facts, current, privateParticipation }: UpdateRequestRejectionInput
+): GroupMutationComputed | null {
     const lobbyRefusal = groupLobbyUpdateRefusal({
         input: command.input,
-        group: stored.value,
+        group: current,
         roster: read.lobbyState?.lobby?.value
     });
     if (lobbyRefusal !== null) {
         return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: lobbyRefusal });
     }
-    const directorEpoch = command.input.roomClock?.expectedDirectorEpoch ??
-        command.input.roomDeadline?.expectedDirectorEpoch;
-    if (directorEpoch !== undefined) {
-        const snapshot = toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs);
-        const refusal = refuseDirectorTimeChange({
+    const directorUpdate = resolveGroupDirectorUpdate(command.input);
+    if (directorUpdate !== null) {
+        const [issue] = validateGroupDirectorUpdate({
             update: command.input,
-            snapshot,
-            expectedEpoch: directorEpoch,
+            snapshot: toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs),
+            directorUpdate,
             nowEpochMs: facts.attemptAtEpochMs
         });
-        if (refusal) {
-            return rejected({ command, read, facts, ...refusal });
-        }
+        return issue ? rejected({ command, read, facts, ...issue }) : null;
     }
-    else if (!privateParticipation) {
-        const authorityDenial = toUpdateAuthorityDenial(command, read);
-        if (authorityDenial) {
-            return rejectedByGroupPolicy({ command, read, facts, denial: authorityDenial });
-        }
+    if (privateParticipation) {
+        return null;
     }
+    const authorityDenial = toUpdateAuthorityDenial(command, read);
+    return authorityDenial ? rejectedByGroupPolicy({ command, read, facts, denial: authorityDenial }) : null;
+}
+
+/** Retention owns a temporary room's deadlines, and only an active group changes, except deleting an archived one. */
+function computeUpdateLifecycleRejection(
+    { command, read, facts, current }: GroupUpdateInput
+): GroupMutationComputed | null {
     if (
-        readGroupRetentionState(stored.value.metadata) !== null &&
+        readGroupRetentionState(current.metadata) !== null &&
         (command.input.expiresAtEpochMs !== null || command.input.purgeAfterEpochMs !== null ||
             command.input.emptySinceEpochMs !== null)
     ) {
@@ -115,57 +166,42 @@ export function computeUpdate(
             message: 'Temporary room deadlines and idle observations are server-owned.'
         });
     }
-    const allowsArchivedDeletion = stored.value.status === 'archived' && command.input.status === 'deleted';
-    if (!allowsArchivedDeletion) {
-        const active = canMutateActiveGroup({ group: stored.value, nowEpochMs: facts.attemptAtEpochMs });
-        if (!active.allowed) {
-            return rejectedByGroupPolicy({ command, read, facts, denial: active });
-        }
+    if (current.status === 'archived' && command.input.status === 'deleted') {
+        return null;
     }
-    if (privateParticipation) {
-        return computePrivateLobbyUpdate({
-            command,
-            read,
-            facts,
-            group: stored.value,
-            operation: lobbyChange.operation
-        });
-    }
+    const active = canMutateActiveGroup({ group: current, nowEpochMs: facts.attemptAtEpochMs });
+    return active.allowed ? null : rejectedByGroupPolicy({ command, read, facts, denial: active });
+}
+
+interface GroupUpdateCandidate {
+    readonly group: Group;
+    readonly revisedLobby: RoomLobby | undefined;
+}
+
+/** The deadline sees the edited group, the clock sees the deadline, and a bound registration follows that clock. */
+function computeGroupUpdateCandidate(
+    { command, read, facts, current }: GroupUpdateInput
+): GroupUpdateCandidate | Pick<RejectedGroupMutationInput, 'rejectionCode' | 'message'> {
+    const { roomDeadline: change, roomClock: clockCommand, roomLobby: lobbyChange } = command.input;
     const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
-    const current = stored.value;
-    let next = computeUpdatedGroup(command, current, audit);
-    if (next.guestInvitation && (next.kind !== 'room' || next.status !== 'active')) {
-        const { guestInvitation: _closedInvitation, ...closedGroup } = next;
-        next = closedGroup;
-    }
-    if (lobbyChange?.operation === 'configure') {
-        const metadata = { ...next.metadata };
-        if (lobbyChange.policy) {
-            metadata[ROOM_LOBBY_METADATA_KEY] = { ...lobbyChange.policy };
-            if (!Object.hasOwn(current.metadata, ROOM_LOBBY_METADATA_KEY)) {
-                // Every registration edit advances the room metadata version. Seed a new activation above all earlier registration revisions.
-                metadata[ROOM_LOBBY_REGISTRATION_METADATA_KEY] = { revision: next.metadataVersion, atEpochMs: null };
-            }
-        }
-        else {
-            delete metadata[ROOM_LOBBY_METADATA_KEY];
-            delete metadata[ROOM_LOBBY_REGISTRATION_METADATA_KEY];
-        }
-        next = { ...next, metadata };
-    }
-    const change = command.input.roomDeadline;
+    const edited = computeUpdatedGroup(command, current, audit);
+    let next = computeGroupAdmissionUpdate({ current, next: edited, change: lobbyChange });
     if (change !== undefined) {
         const deadline = computeGroupDeadlineChange({ current, next, change, nowEpochMs: facts.attemptAtEpochMs });
         if ('rejectionCode' in deadline) {
-            return rejected({ command, read, facts, ...deadline });
+            return deadline;
         }
         next = deadline;
     }
-    const clockCommand = command.input.roomClock;
     if (clockCommand) {
-        const updated = computeGroupClockUpdate({ group: next, command: clockCommand, now: facts.attemptAtEpochMs, members: read.activeMembers ?? [] });
+        const updated = computeGroupClockUpdate({
+            group: next,
+            command: clockCommand,
+            now: facts.attemptAtEpochMs,
+            members: read.activeMembers ?? []
+        });
         if ('rejectionCode' in updated) {
-            return rejected({ command, read, facts, ...updated });
+            return updated;
         }
         next = updated;
     }
@@ -177,30 +213,45 @@ export function computeUpdate(
         nowEpochMs: facts.attemptAtEpochMs
     });
     if (registration && 'rejectionCode' in registration) {
-        return rejected({ command, read, facts, ...registration });
+        return registration;
     }
-    if (registration) {
-        next = registration.group;
+    return { group: registration ? registration.group : next, revisedLobby: registration?.lobby };
+}
+
+interface GroupAdmissionUpdateInput {
+    readonly current: Group;
+    readonly next: Group;
+    readonly change: GroupUpdateCommand['input']['roomLobby'];
+}
+
+/** A guest invitation admits only to an active room; a lobby configure installs or removes the lobby policy. */
+function computeGroupAdmissionUpdate({ current, next, change }: GroupAdmissionUpdateInput): Group {
+    const { guestInvitation, ...withoutInvitation } = next;
+    const admitted = guestInvitation && (next.kind !== 'room' || next.status !== 'active') ? withoutInvitation : next;
+    if (change?.operation !== 'configure') {
+        return admitted;
     }
-    const capacityRefusal = toGroupCapacityRefusal(next, read, facts.attemptAtEpochMs);
-    if (capacityRefusal !== null) {
-        return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: capacityRefusal });
+    const metadata = { ...admitted.metadata };
+    if (change.policy) {
+        metadata[ROOM_LOBBY_METADATA_KEY] = { ...change.policy };
+        if (!Object.hasOwn(current.metadata, ROOM_LOBBY_METADATA_KEY)) {
+            // Every registration edit advances the room metadata version. Seed a new activation above all earlier registration revisions.
+            metadata[ROOM_LOBBY_REGISTRATION_METADATA_KEY] = { revision: admitted.metadataVersion, atEpochMs: null };
+        }
     }
-    if (sameGroupIgnoringVersions(current, next)) {
-        return noOp(command, read, facts);
+    else {
+        delete metadata[ROOM_LOBBY_METADATA_KEY];
+        delete metadata[ROOM_LOBBY_REGISTRATION_METADATA_KEY];
     }
-    return groupWrite({
-        command,
-        read,
-        facts,
-        group: next,
-        revisedLobby: registration?.lobby,
-        eventType: next.status === 'archived'
-            ? 'group-archived'
-            : next.status === 'deleted'
-            ? 'group-deleted'
-            : 'group-updated'
-    });
+    return { ...admitted, metadata };
+}
+
+function toGroupUpdateEventType(status: GroupStatus): GroupEventType {
+    return status === 'archived'
+        ? 'group-archived'
+        : status === 'deleted'
+        ? 'group-deleted'
+        : 'group-updated';
 }
 
 interface RotateGuestInvitationInput {
@@ -345,6 +396,7 @@ export function groupWrite(input: GroupWriteInput): GroupMutationComputed {
         subscriptionOutcome: null,
         ...input.departure,
         ...(input.revisedLobby ? { revisedLobby: input.revisedLobby } : {}),
+        ...(input.checkpointWrite ? { checkpointWrite: input.checkpointWrite } : {}),
         presenceSummaryWork: eventType === null ? 'none' : 'enqueue'
     });
 }

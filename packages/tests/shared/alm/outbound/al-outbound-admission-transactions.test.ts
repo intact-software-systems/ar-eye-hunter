@@ -482,7 +482,7 @@ describe('control sends committed as one outbound admission', () => {
         const results = await runtime.enqueueAllIfAbsent([
             createAcknowledgement('first-ack'),
             createAcknowledgement('second-ack')
-        ]);
+        ], null);
 
         expect(results.map((result) => result.verdict)).toEqual([
             { kind: 'admitted', durable: true, queuedAttempts: 1 },
@@ -495,7 +495,7 @@ describe('control sends committed as one outbound admission', () => {
         const runtime = await createControlSendRuntime('indexeddb');
 
         const recorded = recordIndexedDbTransactions();
-        await runtime.enqueueAllIfAbsent([createAcknowledgement('first-ack'), createAcknowledgement('second-ack')]);
+        await runtime.enqueueAllIfAbsent([createAcknowledgement('first-ack'), createAcknowledgement('second-ack')], null);
 
         // Two decision reads, then one snapshot, one fence snapshot and one write for the pair: two
         // single sends spend a snapshot, a fence snapshot and a write each.
@@ -510,7 +510,7 @@ describe('control sends committed as one outbound admission', () => {
             const results = await runtime.enqueueAllIfAbsent([
                 createAcknowledgement('good-ack'),
                 createAcknowledgement('bad-ack')
-            ]);
+            ], null);
 
             // The answers two single sends give: the good one admitted, the bad one a failed value.
             expect(results.map((result) => result.verdict)).toEqual([
@@ -533,7 +533,7 @@ describe('control sends committed as one outbound admission', () => {
             const good = createAcknowledgement('good-ack');
 
             await expect(
-                runtime.enqueueAllIfAbsent([createAcknowledgement('throwing-ack'), good])
+                runtime.enqueueAllIfAbsent([createAcknowledgement('throwing-ack'), good], null)
             ).rejects.toThrow('The planner is broken for this message');
 
             // The member after the throwing one was committed all the same: sending it again is a duplicate.
@@ -555,7 +555,7 @@ describe('control sends committed as one outbound admission', () => {
             await new Promise((resolve) => setTimeout(resolve, IDLE_OWNER_SETTLE_MS));
 
             await expect(
-                runtime.enqueueAllIfAbsent([createAcknowledgement('throwing-ack'), createAcknowledgement('good-ack')])
+                runtime.enqueueAllIfAbsent([createAcknowledgement('throwing-ack'), createAcknowledgement('good-ack')], null)
             ).rejects.toThrow('The planner is broken for this message');
 
             // A single send wakes its owner at once; an unannounced row waits out the owner's
@@ -571,7 +571,7 @@ describe('control sends committed as one outbound admission', () => {
             const results = await runtime.enqueueAllIfAbsent([
                 createOrderedOutboundMessage('superseding-newer', 2),
                 createOrderedOutboundMessage('superseding-older', 1)
-            ]);
+            ], null);
 
             // Both members write the one latest row of the key, so the group answers `conflict`
             // and each message commits alone: the older one then reads the newer as latest.

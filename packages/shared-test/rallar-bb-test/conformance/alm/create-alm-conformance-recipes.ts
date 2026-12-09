@@ -102,6 +102,7 @@ import { handOverFrozenUnsubscribed } from './scenarios/hand-over/hand-over-froz
 import { handOverLateJoiner } from './scenarios/hand-over/hand-over-late-joiner.ts';
 import { handOverLeftOut } from './scenarios/hand-over/hand-over-left-out.ts';
 import { handOverMidStream } from './scenarios/hand-over/hand-over-mid-stream.ts';
+import { handOverReload } from './scenarios/hand-over/hand-over-reload.ts';
 import { handOverTrackOrder } from './scenarios/hand-over/hand-over-track-order.ts';
 import { handOverWsLegReorder } from './scenarios/hand-over/hand-over-ws-leg-reorder.ts';
 import { leaderConfirms } from './scenarios/leader-ack/leader-confirms.ts';
@@ -288,6 +289,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     noFallbackAfterDeadline,
     handOverWsLegReorder,
     handOverTrackOrder,
+    handOverReload,
     wsUnicastReceipt,
     roomLessUnicastReceipt,
     unicastFallback,

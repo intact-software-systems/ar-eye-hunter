@@ -22,12 +22,12 @@ import {
     validatePresenceSession
 } from '../../persistence/validate-persisted-group-presence.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
+import { readsTargetPublicationGrant } from '../read/group-mutation-read-scope.ts';
 import {
     readsTargetClientSessions,
     readsTargetPrincipalSubscriptions,
-    readsTargetPublicationGrant,
     readsTopicSubscriptionTarget
-} from '../read/group-mutation-read-scope.ts';
+} from '../read/read-group-mutation-subscription-entries.ts';
 import type { GroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
 
 interface AssertGroupMutationAuthorityReadsInput {

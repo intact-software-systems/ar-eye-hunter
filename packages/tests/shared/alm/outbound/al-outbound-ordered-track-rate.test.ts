@@ -211,7 +211,7 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
             createRoomSend('unordered-2', {}),
             createRoomSend('unordered-3', {}),
             control
-        ]);
+        ], null);
 
         expect(results.map(({ verdict }) => verdict.kind)).toEqual(['admitted', 'admitted', 'admitted', 'admitted']);
         expect(chargeProbes(ledger, control, clock.nowMs)).toEqual(['spent', 'spent']);
@@ -227,7 +227,7 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
             })
         );
 
-        const results = await runtime.enqueueAllIfAbsent(edgeOrdered);
+        const results = await runtime.enqueueAllIfAbsent(edgeOrdered, null);
 
         expect(results.map(({ verdict }) => verdict.kind)).toEqual(['admitted', 'admitted', 'admitted']);
     });
@@ -305,7 +305,8 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
         const { runtime } = createSessionCarrier({ orderedTrackRate: undefined, clock });
 
         const results = await runtime.enqueueAllIfAbsent(
-            ['m-1', 'm-2', 'm-3'].map((name) => createRoomSend(name, { orderingKey: 'chat' }))
+            ['m-1', 'm-2', 'm-3'].map((name) => createRoomSend(name, { orderingKey: 'chat' })),
+            null
         );
 
         expect(results.map(({ verdict }) => verdict.kind)).toEqual(['admitted', 'admitted', 'admitted']);

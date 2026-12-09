@@ -145,7 +145,9 @@ describe('two outbound runtimes of one session store', () => {
         if (released) {
             sendGate.resolve();
         }
-        const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false), sendGate.promise);
+        const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false), {
+            sendGate: sendGate.promise
+        });
         await other.runtime.enqueueIfAbsent(createOutboundMessage('durable-1'));
 
         other.ownership.take();

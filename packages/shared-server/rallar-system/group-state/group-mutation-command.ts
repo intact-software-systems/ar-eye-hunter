@@ -192,6 +192,7 @@ export function toUpdateCommand(
             maxSessionsPerMember: request.maxSessionsPerMember ?? null,
             ...(request.guestInvitationVerifier === undefined ? {} : { guestInvitationVerifier: request.guestInvitationVerifier }),
             ...(request.roomClock === undefined ? {} : { roomClock: structuredClone(request.roomClock) }),
+            ...(request.roomCheckpoint === undefined ? {} : { roomCheckpoint: structuredClone(request.roomCheckpoint) }),
             ...(request.roomDeadline === undefined ? {} : { roomDeadline: structuredClone(request.roomDeadline) }),
             metadata: request.metadata ? structuredClone(request.metadata) : null,
             expiresAtEpochMs: request.expiresAtEpochMs ?? null,
