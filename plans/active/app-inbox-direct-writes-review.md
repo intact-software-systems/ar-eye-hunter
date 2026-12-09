@@ -1106,7 +1106,7 @@ options: in the registry, checked (Recommended); a separate document; decision r
 `docs/app-inbox-direct-write-registry.md`, each entry with the doctrine rule it departs from, the
 code, the evidence, the pinning test, the maintainer's quoted answer, an end trigger and "not a
 precedent"; `check:direct-writes` fails when the code moves without its entry or an entry has no
-code. The ledger is not built yet (queue item 14 of `plans/active/alm-v1-production-readiness.md`).
+code. The ledger is built (#1123, queue item 14 of `plans/active/alm-v1-production-readiness.md`).
 
 **Question 5. The row lock on claimed queue rows.** The ALM dequeue commit holds each claimed
 `resource_inbox` row with `select ... for update`. The doctrine allows no such lock without explicit
