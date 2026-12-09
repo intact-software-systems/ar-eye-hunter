@@ -1169,15 +1169,13 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- The WS leg of a browser origin's latest-wins ordered track states as its
-  carrier prior a WS send of a sequence the origin superseded while that send
-  waited (`resolveALOutboundCarrierPriorSeq` reads every servable, unconfirmed
-  lower WS send as awaited), so the WS server holds the replacement behind it:
-  in 9 s it neither delivered it nor asked the origin anything (measured), and
-  it delivers it once the superseded send goes
-  (`ws-queue-box-server-ws-leg-latest-wins.test.ts`, red, red on item 29's
-  merge base too). The RTC origin's record no longer stalls on such a sequence
-  (item 29, D795).
+- A latest-wins recipient left out of the frame that superseded its last
+  recorded sequence keeps that prior at its next frame: the RTC origin's
+  admission reads only the messages it newly supersedes (item 29, D795 (a)), so
+  if its copy of that sequence was never sent it asks the gap and stalls until
+  resync or expiry. It needs an audience change on a latest-wins track; not
+  measured, no test reproduces it. A fix reads the superseded message at the
+  recipient's recorded sequence through the track's message rows.
 - A buffered copy is acknowledged at admission, and a retried duplicate of one
   is acknowledged `delivered` while still buffered (#868 lane and fix wave), so
   a receipt can read `acknowledged` for a stream start the app has not received.

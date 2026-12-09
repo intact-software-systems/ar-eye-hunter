@@ -1033,12 +1033,13 @@ Notes on the rows that need them:
   defaults is not stamped, because the server's own sends take an explicit plan (read in
   `al-outbound-dispatch-admission.ts` and `ws-queue-box-server-service.ts`), and the receiver-side
   rule covers it too. A stall on a 1.0 mode is not a limit, so both are queued as item 29.
-  Built as item 29 (D795): the RTC origin's record names a member recorded at a superseded sequence
-  no carrier was handed that sequence's own prior, and the replacement's commit ends the superseded
-  message's waiting sends. The WS server records positions at dequeue, so a member holding a
-  position reads its server copy as an omission and needs no change. The WS leg's carrier prior
-  still names a superseded WS send that waits, and the server holds the replacement behind it
-  (backlog).
+  Built as item 29 (D795): the RTC origin's record names a recipient that no carrier was handed its
+  copy of a superseded sequence that sequence's own prior, per recipient by the recipients each send
+  stored it serves, and the replacement's commit ends the sends that waited to serve it. The WS
+  server records positions at dequeue, so a member holding a position reads its server copy as an
+  omission and needs no change. The WS leg's carrier prior no longer names a superseded WS send that
+  waits, so the server delivers the replacement. A recipient left out of the frame that superseded
+  its last recorded sequence is a backlog entry.
 - **R8.** After D783 a repeat needs all three completion attempts to lose, a shutdown between
   dispatch and completion, or two instances after a lease expiry. The open choice is a delivered
   marker written with the dispatch, or a documented at-least-once contract toward the application
@@ -2692,7 +2693,7 @@ triage, with its class now and where it ends:
 | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                       |
 | R6  | Should | Queued: item 27                                                                                                                |
-| R7  | Should | Built: item 29 (D795); the WS leg's carrier prior is a backlog entry                                                           |
+| R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a backlog entry                                        |
 | R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                              |
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
 | R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
@@ -3617,15 +3618,18 @@ and added one row to the matrix.
     `packages/shared/alm/inbound/gap-renewal/`. If the fix changes what the server's outbound store
     writes for a server-originated track, the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and its pull request says so; it is not decided
-    here. Built (D795), ruled 2026-12-08 with the held-path rule: "Store send ids (Recommended)". The
-    question put to the maintainer, word for word with its options and answer, is in the registry
-    entry `alm-outbound-admission` and the pull request. As built: the sent row keeps the send rows
-    its dispatches wrote; a stamping latest-wins admission names a member recorded at a superseded
-    sequence whose sends all wait (or that was held, with none) that sequence's own prior and ends
-    those sends in its commit; a send in flight conflicts the commit until it settles; a sequence a
-    carrier transported keeps its place. The receiver rule is unchanged. On the server only the
-    sent row widens: it records positions at dequeue and never stamps. Not covered: the WS leg's
-    carrier prior (backlog), and a message with one send completed and another waiting.
+    here. Built (D795), ruled 2026-12-08 with the held-path rule: "Store send ids (Recommended)", and
+    widened 2026-12-09: "Store recipients (Recommended)". Both questions put to the maintainer, word
+    for word with their options and answers, are in the registry entry `alm-outbound-admission` and
+    the pull request. As built: the sent row keeps the send rows its dispatches wrote, and each send
+    row the recipients it serves (on RTC the first hop's subtree over the accepted and the replaced
+    layout; `null`, every recipient, when the plan states none); a stamping latest-wins admission
+    names a recipient whose serving sends of the superseded sequence all wait (or that was held,
+    with none) that sequence's own prior and ends those sends in its commit; a send in flight
+    conflicts the commit until it settles; a recipient a carrier transported its copy to keeps its
+    place. The WS leg's carrier prior skips a superseded WS send. The receiver rule is unchanged. On
+    the server the sent and send rows widen: it records positions at dequeue and never stamps. Not
+    covered: a recipient left out of the frame that superseded its last recorded sequence (backlog).
 30. **Queue retries on the database's clock (C5).** Ruled on 2026-12-02: "Queue the fix
     (Recommended)". `next_ts` is computed in SQL from `now()` plus the backoff, red first with a
     skewed injected clock; and the read #1022 leaves, `readCapturedPolicy`'s missing-row arm.
