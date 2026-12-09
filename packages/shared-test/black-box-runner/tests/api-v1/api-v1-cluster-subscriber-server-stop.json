@@ -688,7 +688,7 @@
     {
       "type": "include",
       "include": {
-        "path": "../../fragments/api-v1-roster-lists-sessions.json",
+        "path": "fragments/roster-lists-sessions.json",
         "variables": {
           "connection": "primary",
           "groupId": "{groupId}",
