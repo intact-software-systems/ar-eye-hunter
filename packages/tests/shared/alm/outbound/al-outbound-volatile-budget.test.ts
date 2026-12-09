@@ -96,7 +96,8 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
         const ownShare = AL_VOLATILE_SESSION_MAX_ADMISSIONS * AL_VOLATILE_SESSION_OWN_SHARE;
 
         const admitted = await runtime.enqueueAllIfAbsent(
-            Array.from({ length: ownShare }, (_, index) => createOutboundMessage(`volatile-${index + 1}`))
+            Array.from({ length: ownShare }, (_, index) => createOutboundMessage(`volatile-${index + 1}`)),
+            null
         );
         const refused = await runtime.enqueueIfAbsent(createOutboundMessage('volatile-past-the-share'));
 
@@ -119,7 +120,7 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
             createOutboundMessage('group-1'),
             createOutboundMessage('group-2'),
             createOutboundMessage('group-3')
-        ]);
+        ], null);
 
         expect(results.map(({ verdict }) => verdict.kind)).toEqual([
             'admitted',
@@ -159,7 +160,7 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
         const [acked] = await runtime.enqueueAllIfAbsent([{
             ...ack,
             constraints: { expiresAtMs: Date.now() + 30_000 }
-        }]);
+        }], null);
 
         expect(acked?.verdict.kind).toBe('admitted');
         expect(budget.readReport(Date.now()).usage.admissions).toBe(1);
@@ -205,7 +206,7 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
         const [sent] = await runtime.enqueueAllIfAbsent([{
             ...control,
             constraints: { expiresAtMs: Date.now() + 30_000 }
-        }]);
+        }], null);
 
         expect(sent?.verdict.kind).toBe('admitted');
         expect(budget.readReport(Date.now()).usage.admissions).toBe(1);

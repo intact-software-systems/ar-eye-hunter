@@ -220,6 +220,7 @@ const GROUP_MUTATION_REQUEST_KEYS: Readonly<Record<GroupMutationCommand['operati
         'maxSessionsPerMember',
         'metadata',
         'expiresAtEpochMs',
+        'roomCheckpoint',
         'roomDeadline',
         'roomClock',
         'guestInvitationVerifier',

@@ -4,13 +4,13 @@ import type { ALQosInputProvider } from '../al-contracts/al-policy.ts';
 import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
-    writeALOutboundCongestionDeferral,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundMessageRuntime,
     type ALOutboundPreparedSendResult,
     type ALOutboundRuntimeDiagnosticsSink,
     type ALOutboundSettledSendResult
 } from '../alm/outbound/al-outbound-message-runtime.ts';
+import { writeALOutboundCongestionDeferral } from '../alm/outbound/congestion/write-al-outbound-congestion-deferral.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 import type { QRtcDataChannel, RtcDataChannelHealth } from '../webrtc/qrtc-data-channel.ts';

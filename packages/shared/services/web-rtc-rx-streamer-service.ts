@@ -552,6 +552,14 @@ export class WebRtcRxStreamerService {
         await this.multicast.handOver(msgId);
     }
 
+    /**
+     * Hands `watch` the RTC sends a reload resumed that hand over to WS after admission (P4), once this page owns the
+     * durable work and before the carrier's durable lane claims any of its work.
+     */
+    async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        await this.multicast.watchResumedFallbacks(watch);
+    }
+
     async enqueueOutboxIfAbsent(
         msg: ALMessage,
         carrierGap: RtcCarrierGapAdmission

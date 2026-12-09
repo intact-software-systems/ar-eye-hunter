@@ -38,6 +38,8 @@ export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
      * drained by one runtime of its session and a memory pair belongs to its runtime. The WS server says `true`.
      */
     readonly sharesDurableWork?: boolean;
+    /** Whether the durable lane claims nothing until the resumed sends went to their watcher; absent, it never waits. */
+    readonly holdsResumedFallbacks?: boolean;
 }
 
 const DEQUEUE_CIRCUIT_OPEN_MS = 10_000;
@@ -92,6 +94,7 @@ export function createDefaultALOutboundRuntimeResources<TPrepared>(
         queueEngine: input.queueEngine ?? new InboxOutboxEngine(),
         ownsQueueEngine: input.queueEngine === undefined,
         durableWorkOwnership: input.durableWorkOwnership ?? ALWAYS_OWNED_AL_DURABLE_WORK,
-        sharesDurableWork: input.sharesDurableWork ?? false
+        sharesDurableWork: input.sharesDurableWork ?? false,
+        holdsResumedFallbacks: input.holdsResumedFallbacks ?? false
     };
 }

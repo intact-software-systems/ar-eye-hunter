@@ -14,6 +14,7 @@ import {
 } from '../../group-state-validation-primitives.ts';
 import { decodeStoredGroupMoveClaim } from '../../move/group-move-codec.ts';
 import { groupStateGroupStorageKey } from '../../persistence/aggregate/group-aggregate-storage-keys.ts';
+import { canonicalStoredGroupCheckpoint } from '../../persistence/group-checkpoint-storage.ts';
 import { assertGroupRefIdentity } from '../../persistence/group-state-persistence-contracts.ts';
 import { groupStateIdempotencyStorageKey } from '../../persistence/idempotency/group-idempotency-storage-key.ts';
 import {
@@ -31,7 +32,7 @@ import { canonicalStoredGroupSessionReservations } from '../../schedule/reservat
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from '../group-mutation-idempotency-key.ts';
 import { readsTargetMoveClaim } from '../presence/compute-group-presence-move-departure.ts';
-import { readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';
+import { readsGroupCheckpoint, readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';
 import { resolveGroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
 import { assertGroupMutationAuthorityReads } from './assert-group-mutation-authority-reads.ts';
 import { assertGroupMutationMemberReads } from './assert-group-mutation-member-reads.ts';
@@ -43,6 +44,7 @@ const GROUP_MUTATION_READ_KEYS = [
     'sessionViewAudience',
     'sessionIntent',
     'sessionReservations',
+    'checkpoint',
     'idempotency',
     'group',
     'actorMember',
@@ -103,6 +105,7 @@ export function assertGroupMutationRead(
         }
     }
     assertSessionReservationRead(read, command);
+    assertGroupCheckpointRead(read, command);
     if (read.sessionIntent !== null) {
         if (
             read.sessionIntent.value.principalId !== groupSessionIntentPrincipal(command)
@@ -261,4 +264,19 @@ function assertSessionReservationRead(read: GroupMutationRead, command: GroupMut
     if (stored.value.scheduleRevision !== schedule.revision) {
         throw new TypeError('Session reservation state differs from the current schedule revision');
     }
+}
+
+function assertGroupCheckpointRead(read: GroupMutationRead, command: GroupMutationCommand): void {
+    const stored = read.checkpoint;
+    if (stored === null) {
+        return;
+    }
+    if (!readsGroupCheckpoint(command)) {
+        throw new TypeError('A room checkpoint was read outside a checkpoint save');
+    }
+    validateGroupStateRuntimeEntry(stored, 'Stored room checkpoint', groupStateGroupStorageKey(command.aggregateRef));
+    canonicalStoredGroupCheckpoint(
+        { entry: stored.entry, value: encodeJsonWireValue(stored.value) },
+        command.aggregateRef
+    );
 }

@@ -263,6 +263,7 @@ describe('browser RTC runtime composition', () => {
             faultPort: createPassThroughTransportFaultPort(),
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            holdsResumedFallbacks: false,
             qosProvider: {},
             volatileStores:
                 createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
@@ -376,6 +377,7 @@ describe('browser RTC runtime composition', () => {
             faultPort: createPassThroughTransportFaultPort(),
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            holdsResumedFallbacks: false,
             qosProvider: {},
             volatileStores:
                 createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
@@ -448,6 +450,7 @@ describe('browser RTC runtime composition', () => {
             faultPort: createPassThroughTransportFaultPort(),
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            holdsResumedFallbacks: false,
             qosProvider: {},
             volatileStores: createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), {
                 nowMs: () => serverNow,
@@ -574,6 +577,7 @@ describe('browser RTC runtime composition', () => {
             faultPort: createPassThroughTransportFaultPort(),
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            holdsResumedFallbacks: false,
             qosProvider: {},
             volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
@@ -623,6 +627,7 @@ describe('browser RTC runtime composition', () => {
             faultPort: createPassThroughTransportFaultPort(),
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            holdsResumedFallbacks: false,
             qosProvider: {},
             volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
@@ -671,6 +676,7 @@ describe('browser RTC runtime composition', () => {
             faultPort: createPassThroughTransportFaultPort(),
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            holdsResumedFallbacks: false,
             qosProvider: {},
             volatileStores:
                 createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,

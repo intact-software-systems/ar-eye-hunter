@@ -1,3 +1,4 @@
+import type { RoomCheckpoint } from './room-directors/room-checkpoint.ts';
 import type { RoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
 import type { RoomLobby } from './room-lobbies/room-lobby.ts';
 import type { ApiJsonObject } from './api-json-value.ts';
@@ -129,6 +130,7 @@ export interface UpdateGroupRequest extends MutationActorInput {
     readonly guestInvitationVerifier?: string;
     readonly roomLobby?: RoomLobby.Mutation;
     readonly roomClock?: RoomClockMutation;
+    readonly roomCheckpoint?: RoomCheckpoint.Save;
     readonly roomDeadline?: RoomDeadlineChange;
     readonly slug?: string;
     readonly displayName?: string;

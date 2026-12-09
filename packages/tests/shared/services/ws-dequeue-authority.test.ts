@@ -361,6 +361,7 @@ describe('WS first dequeue authority', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['peer']
         };
 
