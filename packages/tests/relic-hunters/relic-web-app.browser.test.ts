@@ -84,7 +84,7 @@ type MockRoomRegistration = {
     };
 }[keyof MockRoomPayloads];
 
-function registerMockRoomHandler(registration: MockRoomRegistration): () => void {
+function registerMockRoomListener(registration: MockRoomRegistration): () => void {
     if (registration.topicId === 'room.relic.hunter') {
         rallarMock.hunterEventListener = registration.listener;
         return () => {
@@ -209,7 +209,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
             },
             room: <Topic extends keyof MockRoomPayloads>(definition: { topicId: Topic; }) => ({
                 onWs: (listener: RallarTypedPayloadListener<MockRoomPayloads[Topic]>) =>
-                    registerMockRoomHandler({ topicId: definition.topicId, listener } as MockRoomRegistration),
+                    registerMockRoomListener({ topicId: definition.topicId, listener } as MockRoomRegistration),
                 sendRtc: async () => ({ wait: async () => ({ lifecycle: { state: 'transport-accepted' as const } }) }),
                 sendWs: async (request: RallarAiJsonRequest) => {
                     if (definition.topicId !== RELIC_TOPICS.aiPlanning || rallarMock.answerPlanningRequest === undefined) {

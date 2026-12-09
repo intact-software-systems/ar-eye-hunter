@@ -104,7 +104,7 @@ than a callback to a future controller.
    filters it by room and scope, deduplicates it, then notifies matching room
    listeners.
 4. [RallarStateEvents.onPeopleEvent](./people/browser-rallar-people-events.ts)
-   registers the separate people-event owner; its WS handler validates,
+   registers the separate people-event owner; its WS subscriber validates,
    filters, deduplicates, and notifies client-event listeners.
 
 ## Feature-owned HTTP and workflow paths
@@ -382,7 +382,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   registry opens the observation, and `RallarMessage.traceId` from the received envelope. `sendReply` copies the
   request's trace into the reply ([`to-browser-reply-send-input.ts`](./messages/reply/to-browser-reply-send-input.ts)).
 - Edge order is owned in [`messages/edge-order/`](./messages/edge-order/). A room channel declared
-  `order: 'edge'` hands one sender page's messages to this page's handlers in the order that page called `send`,
+  `order: 'edge'` hands one sender page's messages to this page's listeners in the order that page called `send`,
   whichever carrier each came over. No hop orders them: the messages travel as unordered messages and the two ends
   do the work, in memory.
   - **Send.** [EdgeOrderSendStreams](./messages/edge-order/edge-order-send-streams.ts) keeps one stream per channel
@@ -478,17 +478,17 @@ Message ownership is concentrated under [`messages/`](./messages/):
     [EdgeOrderReceiver](./messages/edge-order/edge-order-receiver.ts) that both carriers share. The page listens
     on both carriers for a declared channel, whichever the application handles, so a stream is sorted whole. A
     released message goes to the listeners of the carrier it arrived on. One stream's messages are handed over
-    one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async handler
-    finishes a message before any handler is given the next of that stream, and another stream's turns do not
-    wait for it. A message whose deadline passes while it waits behind its stream's handler is not handed over:
-    its position is a `held-message-expired` gap. The handler's `payload` is the application's own;
+    one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async listener
+    finishes a message before any listener is given the next of that stream, and another stream's turns do not
+    wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
+    its position is a `held-message-expired` gap. The listener's `payload` is the application's own;
     `message.order` is `{ stream, position }`; `message.raw` is the envelope as it travelled, wrapper included.
   - **Gaps.** A receiver waits for a missing position only while it can still arrive. It skips at once a
     position that a stamp it has says is over: one below the lowest open position, or a hole stated by a message
     it holds. A message it holds is never skipped, so a send cancelled after a copy arrived is still handed over.
     Each run of positions given up is reported once to the `onOrderGap` its channel declared, as a
     `RallarMessageOrderGap` (topic, type, sender, room as `roomRef`, stream, positions, reason), in the stream's
-    turn: after the handlers of the message before it and before those of the message after it. The latest
+    turn: after the listeners of the message before it and before those of the message after it. The latest
     `onOrderGap` declared
     for a topic and type stands, for every room, as the latest `recovery` does; what it throws or rejects with is
     logged and does not stop the stream. The reasons are `ended-at-sender` and `cannot-arrive` (the message could
@@ -572,8 +572,8 @@ Message ownership is concentrated under [`messages/`](./messages/):
     skipped, and dropped as late when it comes. Because the settle time starts when the stream reads the
     acknowledgement, a message sent after a pause still says its predecessor can arrive for 500 ms: a receiver
     that never gets that predecessor waits that long for it, and one whose first message it is waits its entry
-    window. Nothing is stored, so order restarts at a reload. A handler that
-    never settles stops the later turns of its own stream, and, as a handler of any channel does, the deliveries
+    window. Nothing is stored, so order restarts at a reload. A listener that
+    never settles stops the later turns of its own stream, and, as a listener of any channel does, the deliveries
     of the carrier its message came over; a stream that arrives over the other carrier goes on.
   - **First consumer.** The director relay's output type is edge-ordered.
     [BrowserDirectorOutputChannels](./director/browser-director-output-channels.ts), one per page, declares each

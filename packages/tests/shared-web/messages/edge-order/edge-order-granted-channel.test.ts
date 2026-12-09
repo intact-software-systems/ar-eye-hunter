@@ -18,7 +18,7 @@ interface SeenMove {
 interface GrantedPages {
     readonly alice: EdgeOrderPage;
     readonly bob: EdgeOrderPage;
-    /** What the handler of Bob's election was given, in the order it was given it. */
+    /** What the listener of Bob's election was given, in the order it was given it. */
     readonly seen: SeenMove[];
 }
 

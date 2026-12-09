@@ -214,7 +214,7 @@ it('records the RTC copy a granted election hears, and leaves each WS copy to th
     await runtime.subscribeTopic({ connection: 'granted', subscriptionId: 't1', timeoutMs: 100 });
     const [listener] = facade.records.typedSubscribeListeners;
     if (listener === undefined) {
-        throw new Error('messages.subscribe must hand the granted channel a handler.');
+        throw new Error('messages.subscribe must hand the granted channel a listener.');
     }
     const messagesBefore = events.filter((event) => event.kind === 'message').length;
 

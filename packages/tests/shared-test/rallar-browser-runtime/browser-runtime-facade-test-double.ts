@@ -332,7 +332,7 @@ const messages: BlackBoxBrowserMessagesDependency = {
             if (!normalizeRallarMessageSelector(selector).typeId) {
                 throw new Error('RTC message subscriptions require a typeId.');
             }
-            const recordedListener = toRecordedMessageHandler(listener);
+            const recordedListener = toRecordedMessageListener(listener);
             facadeRecords.rtcMessageSubscriptions.push([selector, recordedListener]);
             const unsubscribe = facadeBehavior.rtcMessageOnMessage(
                 selector,
@@ -350,7 +350,7 @@ const messages: BlackBoxBrowserMessagesDependency = {
             return await facadeBehavior.wsMessageSend(input);
         },
         onMessage: (selector, listener) => {
-            const recordedListener = toRecordedMessageHandler(listener);
+            const recordedListener = toRecordedMessageListener(listener);
             facadeRecords.wsMessageSubscriptions.push([selector, recordedListener]);
             const unsubscribe = facadeBehavior.wsMessageOnMessage(
                 selector,
@@ -778,7 +778,7 @@ function toRecordedPayload<T>(payload: T): RallarMessagePayload {
     throw new Error('The facade test double records JSON-compatible message payloads only.');
 }
 
-function toRecordedMessageHandler<T>(
+function toRecordedMessageListener<T>(
     listener: RallarMessageListener<T>
 ): RallarMessageListener<RallarMessagePayload> {
     return listener as RallarMessageListener<RallarMessagePayload>;

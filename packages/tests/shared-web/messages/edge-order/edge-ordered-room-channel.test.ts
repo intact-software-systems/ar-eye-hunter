@@ -33,7 +33,7 @@ interface TwoPages {
     readonly messages: RallarMessage<EdgeOrderTestMove>[];
 }
 
-/** Alice sends on the channel; Bob listens on both carriers and records what his handlers were given, in order. */
+/** Alice sends on the channel; Bob listens on both carriers and records what his listeners were given, in order. */
 function createTwoPages(bobDefinition = EDGE_ORDER_TEST_MOVES): TwoPages {
     const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
     const bob = createEdgeOrderPage({ sessionId: 'bob-session' });

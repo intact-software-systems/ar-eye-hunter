@@ -21,7 +21,7 @@ interface Receiver {
     readonly seen: SeenMove[];
 }
 
-/** A page that listens on both carriers and records what its handlers were given, in order. */
+/** A page that listens on both carriers and records what its listeners were given, in order. */
 function createReceiver(sessionId: string, handle: (move: EdgeOrderTestMove) => void | Promise<void> = () => {}): Receiver {
     const page = createEdgeOrderPage({ sessionId });
     const seen: SeenMove[] = [];
@@ -233,8 +233,8 @@ describe('edge order: hand-over, one stream at a time', () => {
         const fromAlice = await sendMoves(alice, [1]);
         const fromCarol = await sendMoves(carol, [31, 32]);
 
-        // Alice's message arrives over WS and its handler hangs: that arrival's hand-over never settles, and with
-        // it the WS lane, as for a handler of any channel. Carol's stream arrives over RTC.
+        // Alice's message arrives over WS and its listener hangs: that arrival's hand-over never settles, and with
+        // it the WS lane, as for a listener of any channel. Carol's stream arrives over RTC.
         void bob.page.deliver('ws', fromAlice[0]);
         await bob.page.deliver('rtc', fromCarol[0]);
         await bob.page.deliver('rtc', fromCarol[1]);
@@ -261,7 +261,7 @@ describe('edge order: hand-over, one stream at a time', () => {
             bob.page.deliver('rtc', alice.sent.rtc[1])
         ];
 
-        // The sorter released message 2 in time, but the handler of message 1 runs for three seconds.
+        // The sorter released message 2 in time, but the listener of message 1 runs for three seconds.
         await vi.advanceTimersByTimeAsync(3_000);
         release.resolve();
         await Promise.all(delivered);
