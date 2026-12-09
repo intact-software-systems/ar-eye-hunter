@@ -1,0 +1,84 @@
+import type {
+    RallarMessageHandle,
+    RallarTypedMessageChannel
+} from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarRoomRealtimeJsonChannel } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+
+/** Two handles of one room: its realtime channel and a message channel on the same room. */
+export interface RallarRoomRealtimeTopUpChannels<T> {
+    readonly realtime: Pick<RallarRoomRealtimeJsonChannel<T>, 'send'>;
+    readonly messages: Pick<RallarTypedMessageChannel<T>, 'sendWs'>;
+}
+
+export interface RallarRoomRealtimeTopUpInput<T> {
+    readonly payload: T;
+    /** The room sessions that must receive the payload; only they can get the WS copy. */
+    readonly recipientPeerIds: readonly string[];
+    /** The RTC copy's latest-value key in each lane's send buffer. */
+    readonly rtcKey: string;
+    readonly rtcMaxAgeMs: number;
+    readonly wsTtlMs: number;
+    /** Once aborted, no further copy starts. */
+    readonly signal: AbortSignal;
+}
+
+export interface RallarRoomRealtimeTopUpResult {
+    /** Recipients whose RTC lane accepted the payload: a local send result, not a delivery receipt. */
+    readonly rtcPeerIds: readonly string[];
+    /** Recipients the WS copy addresses. */
+    readonly wsPeerIds: readonly string[];
+    /** The WS copy's handle; undefined when no WS copy was sent. */
+    readonly ws: RallarMessageHandle | undefined;
+}
+
+/**
+ * Sends a short-lived payload once over the room's realtime channel, which cannot target peers and so offers it to
+ * every ready room peer, then one best-effort WS copy, scoped to the room, to the named recipients whose lane did
+ * not accept it. A channel's `rtc-with-ws-fallback` hands a whole message to WS or none of it, and an unreceipted
+ * send never falls back, so without this top-up a recipient RTC misses gets nothing.
+ */
+export async function sendRoomRealtimeWithWsTopUp<T>(
+    channels: RallarRoomRealtimeTopUpChannels<T>,
+    input: RallarRoomRealtimeTopUpInput<T>
+): Promise<RallarRoomRealtimeTopUpResult> {
+    const recipients = [...new Set(input.recipientPeerIds)];
+    if (recipients.length === 0 || input.signal.aborted) {
+        return { rtcPeerIds: [], wsPeerIds: [], ws: undefined };
+    }
+    const accepted = await writeRtcCopy(channels.realtime, input);
+    const rtcPeerIds = recipients.filter((peerId) => accepted.has(peerId));
+    const missing = recipients.filter((peerId) => !accepted.has(peerId));
+    if (missing.length === 0 || input.signal.aborted) {
+        return { rtcPeerIds, wsPeerIds: [], ws: undefined };
+    }
+    const ws = await channels.messages.sendWs(input.payload, {
+        scope: 'room',
+        recipientPeerIds: missing,
+        ttlMs: input.wsTtlMs,
+        reliability: 'best-effort',
+        ack: 'none'
+    });
+    return { rtcPeerIds, wsPeerIds: missing, ws };
+}
+
+/** The peers whose lane accepted the RTC copy; a failed RTC send leaves every recipient to WS. */
+async function writeRtcCopy<T>(
+    realtime: RallarRoomRealtimeTopUpChannels<T>['realtime'],
+    input: RallarRoomRealtimeTopUpInput<T>
+): Promise<ReadonlySet<string>> {
+    try {
+        const sent = await realtime.send(input.payload, {
+            key: input.rtcKey,
+            maxAgeMs: input.rtcMaxAgeMs,
+            // WS carries whoever RTC cannot take now, so the RTC copy waits for no peer and no lane.
+            waitForReady: false,
+            openTimeoutMs: 0,
+            signal: input.signal
+        });
+        return new Set(sent.results.filter(isAcceptedRealtimeSendResult).map((result) => result.peerId));
+    }
+    catch {
+        return new Set();
+    }
+}

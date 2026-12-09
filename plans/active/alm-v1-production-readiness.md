@@ -1256,7 +1256,9 @@ Notes on the rows that need them:
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
   store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
-  reference's Limits paragraph still names the four.
+  reference's Limits paragraph still names the four. #1125 (item 17, slice B) holds a retried copy
+  in the window before the release, so the paragraph's third case now reads as a retry after a
+  release that delivered nothing completed it.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -3369,7 +3371,15 @@ and added one row to the matrix.
     the message without a delivery, written as part of the second write path (item 13). It widens
     the inbound store's direct write by one field, so its pull request says so in the rule's
     words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
-    API reference's Limits paragraph, which names the four cases today.
+    API reference's Limits paragraph, which names the four cases today. Designed on 2026-12-08 in
+    two slices, and its five questions ruled the same day (section 8, "Put by item 17's design").
+    Slice B, the window before the release, built in #1125: a retried copy is answered nothing,
+    and its carrier recorded on the slot, while the slot of its held copy is still stored, and the
+    release answers every recorded carrier if it delivers. A copy between the release's commit and
+    its completion waits for a retry after the completion, and by the ruling "Narrow the guard
+    (Recommended)" of 2026-12-08 its record no longer makes the completion lose: the completion's
+    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, is its own pull
+    request.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
@@ -4152,6 +4162,83 @@ migration needed", so `director-player-state` goes, with its producer, receiver 
   "Fable is past your 90 % stop; Opus answers in this session now."; "Fable": "As the brief says,
   accepting that Fable may run out mid-build."; "No subagents": "This session builds it itself,
   test first." Answer: "Opus (Recommended)".
+
+### Put by item 17's design, ruled on 2026-12-08
+
+Asked by the controlling session on 2026-12-08, each alone, after the design of queue item 17 (R20's
+four cases), with each option's cost as the design gives it. Slice A builds questions 1, 2 and 4;
+slice B (#1125) builds question 3 and states question 5's limit.
+
+- **The AppInbox question (question 1).** Put word for word as the design's section 5.1 gives it,
+  its conditional row 4 included:
+
+  > This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for incoming database
+  > mutations".
+  >
+  > To carry out your 2026-11-29 ruling "Fix it on the second path", the approved store
+  > `alm-inbound-admission` would rewrite one more thing in transactions it already opens.
+  >
+  > Rows written, all in `runtime_state_store`, namespace `<namespace>:inbound:admission`:
+  >
+  > 1. The message-owner row `<namespace>:msg-owner:<msgId>:<senderId>` of a held message that a newer
+  >    message of its supersedence key replaces: `deliveredLocally` `true` → `false`. Path: a WebSocket data
+  >    frame → `WsQueueBoxServerSocketIngress` → `inboundRuntime.admitIncomingMessage` → `commitBundle` →
+  >    `PSqlAdmissionWorkBackend.write`; and the replay of a parked admission. Transaction: the newer
+  >    message's admission commit. First guard: the bundle's observation fence.
+  > 2. The same row of a message whose ordered delivery completes without handing it to the application:
+  >    `true` → `false`. Path: the store's work lane, on a `release-buffered` or `dispatch-local` row an
+  >    admitted frame wrote → `ALInboundOrderedDelivery.complete` → `commitDeliveryCompletion` →
+  >    `PSqlAdmissionWorkBackend.write`. Transaction: the completion's own. First guard: the stored slot and
+  >    progress equal the ones read.
+  > 3. The same row in the release's commit, which already rewrites it whole: it writes `false` when the
+  >    release delivers nothing.
+  >
+  > Each rewrite is a compare-and-set on the owner row's revision. Each also restates the row's expiry, by
+  > the rule the release's rewrite uses today, because the write port takes an expiry and the read port does
+  > not return one. [If question 3 is answered (a): 4. The buffered slot row of a held copy, `set-buffered`,
+  > which today records a later copy's carrier while the gap stands, is also written for a copy that arrives
+  > after the gap closed and before the release. Same path and commit as today's.]
+  >
+  > What AppInbox would cost instead: not measured. As stated on 2026-11-29: a transaction and a queue wait
+  > per correction, and a repeat that arrives in that gap still reads `delivered`.
+  >
+  > Which do you choose?
+  >
+  > 1. Approve the rewrite in the approved store, on these paths and commits, recorded in the store's
+  >    registry entry (Recommended).
+  > 2. Through AppInbox: each completion without a delivery enqueues a command that rewrites the row in an
+  >    AppInbox transaction.
+  > 3. No write: keep the cases as a stated limit for 1.0.
+
+  Answer: "Approve, in store entry (Recommended)". Question 3 was answered with its first option, so
+  row 4 is approved with the rest.
+- **What a later copy is answered once the owner row reads `false` (question 2).** Options:
+  `subtree-complete-not-subscribed` for the frozen audience and the unicast addressee
+  (Recommended); the same for the frozen audience only; silence, with a third state on the row.
+  Answer: "not-subscribed, both (Recommended)": `subtree-complete-not-subscribed`, for the frozen
+  audience and the unicast addressee (slice A).
+- **The window before the release (question 3).** No write at the completion can undo an answer
+  sent before it. Options: hold the answer while the deferred slot is still stored, recording the
+  copy's carrier on the slot, so the release answers every recorded carrier (Recommended; a copy
+  that arrives between a release's commit and its completion waits one more retry); hold the
+  answer and record nothing; state it as the one remaining limit. Answer: "Hold and record"
+  (slice B, #1125).
+- **The owner row's expiry on the rewrite (question 4).** Options: restate it by the release's rule
+  (Recommended); keep the stored expiry, which needs the read port to return it. Answer: "Restate by
+  release rule (Recommended)" (slice A).
+- **Scope beyond the four (question 5).** An unordered message, and an ordered one admitted in
+  order, are answered `delivered` at admission, before dispatch. Options: leave it out and name it
+  on the limits page (Recommended); design it as its own slice. Answer: "Leave out, name as limit
+  (Recommended)": left out of item 17 and named on the limits page (#1125).
+- **A copy recorded during the release's completion (asked after slice B's review).** Each new
+  carrier and peer pair a held copy records between a completion attempt's read and its write made
+  that attempt lose, and three in a row handed a message the application already held back to be
+  dispatched again (reproduced on the store). Options: leave the recorded pairs out of the
+  completion's compare-and-set guard, so such a copy is answered at its next retry, as question 3's
+  answer already allows, with no new write (Recommended); stop holding once the release has
+  committed, with a `released` marker written on the slot in the release's commit, a decoder change
+  and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
+  (slice B, #1125).
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 

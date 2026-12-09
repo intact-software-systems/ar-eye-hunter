@@ -1,10 +1,46 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
-import { initialTownHostPolicy, townHostCommand } from '../../../apps/grumpy-town/src/match/town-host-command.ts';
-import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
-import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
-import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
+
 import { canIssueGroupPresenceLease } from '@shared-web/browser/session/group-presence-policy.ts';
+import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
+import {
+    resolveRoomDirectorSuccessionCommand,
+    type ResolveRoomDirectorSuccessionCommandInput,
+    type RoomDirectorSuccessionSeat
+} from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
+import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
+
+import { townHostPolicy } from '../../../apps/grumpy-town/src/match/town-host-policy.ts';
+import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
+import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+
+function decideTownHost(
+    room: GroupSnapshot,
+    seat: RoomDirectorSuccessionSeat,
+    compareDeadline: ResolveRoomDirectorSuccessionCommandInput['compareDeadline']
+) {
+    return resolveRoomDirectorSuccessionCommand({
+        appointment: readRallarGroupDirectorAppointment(room.group.metadata) ?? null,
+        succession: readRoomDirectorSuccession(room.group.metadata),
+        seat,
+        initialPolicy: townHostPolicy,
+        compareDeadline
+    });
+}
+
+function acceptTownHost(room: GroupSnapshot, seat: RoomDirectorSuccessionSeat, nowEpochMs: number): GroupSnapshot {
+    const command = decideTownHost(room, seat, (deadline) => deadline <= nowEpochMs ? 'at-or-after' : 'before');
+    if (!command) {
+        throw new Error('Expected a host command.');
+    }
+    const result = changeRoomDirectorSuccession({ snapshot: room, actor: seat, command, nowEpochMs });
+    if (!('metadata' in result)) {
+        throw new Error(result.message);
+    }
+    return { ...room, group: { ...room.group, metadata: result.metadata } };
+}
 
 it('can complete a renewal spanning three WAN operations before its whole-attempt deadline', () => {
     const threeObservedRoundTripsMs = 3 * 591;
@@ -17,20 +53,21 @@ it('keeps room renewals eligible when a clock sample spans the observed 3.2-seco
 });
 
 it('lets a survivor claim a silent host inside the 14.5-second recovery budget, with time left to resume', () => {
-    let room = createGroupSnapshotFixture({ applicationId: 'grumpy-town', workspaceId: 'test', groupId: 'market', sessionIds: ['owner', 'friend'] });
-    room = { ...room, activeSessions: room.activeSessions.map(session => ({
-        ...session, expiresAtEpochMs: session.sessionId === 'owner' ? townGroupPresence.leaseMs : 30_000
-    })) };
+    const fixture = createGroupSnapshotFixture({ applicationId: 'grumpy-town', workspaceId: 'test', groupId: 'market', sessionIds: ['owner', 'friend'] });
+    const empty = {
+        ...fixture,
+        activeSessions: fixture.activeSessions.map((session) => ({
+            ...session,
+            expiresAtEpochMs: session.sessionId === 'owner' ? townGroupPresence.leaseMs : 30_000
+        }))
+    };
     const owner = { principalId: 'owner', sessionId: 'owner', role: 'owner' as const };
-    for (const command of [initialTownHostPolicy, townHostCommand(room.group.metadata, owner, () => 'before')!]) {
-        const result = changeRoomDirectorSuccession({ snapshot: room, actor: owner, command, nowEpochMs: 0 });
-        if (!('metadata' in result)) throw new Error(result.message);
-        room = { ...room, group: { ...room.group, metadata: result.metadata } };
-    }
-    const now = 11_500;
+    const configured = acceptTownHost(empty, owner, 0);
+    const hosted = acceptTownHost(configured, owner, 0);
+    expect(readRallarGroupDirectorAppointment(hosted.group.metadata)).toMatchObject({ principalId: 'owner', epoch: 1 });
+
     const friend = { principalId: 'friend', sessionId: 'friend', role: 'member' as const };
-    expect(townHostCommand(room.group.metadata, friend, deadline => deadline <= 3_200 ? 'at-or-after' : 'before')).toBeUndefined();
-    const claim = townHostCommand(room.group.metadata, friend, deadline => deadline <= now ? 'at-or-after' : 'before');
-    expect(claim?.operation).toBe('claim-player');
-    expect(changeRoomDirectorSuccession({ snapshot: room, actor: friend, command: claim!, nowEpochMs: now })).toHaveProperty('metadata');
+    expect(decideTownHost(hosted, friend, (deadline) => deadline <= 3_200 ? 'at-or-after' : 'before')).toBeUndefined();
+    const claimed = acceptTownHost(hosted, friend, 11_500);
+    expect(readRallarGroupDirectorAppointment(claimed.group.metadata)).toMatchObject({ principalId: 'friend', epoch: 2 });
 });
