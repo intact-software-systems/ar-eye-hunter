@@ -443,7 +443,7 @@ function validateSnapshotArtifact<TValue extends RallarCrdtJsonValue>(
 }
 
 function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
-    entries: Array<Readonly<{ key: string; value: unknown; }>>,
+    entries: Array<Readonly<{ key: string; value: RallarCrdtUpdateEnvelope; }>>,
     store: RallarCrdtLocalStoreName,
     corruptArtifacts: RallarCrdtLocalCorruptArtifact[]
 ): RallarCrdtUpdateEnvelope<TPayload>[] {
@@ -468,15 +468,17 @@ function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
 }
 
 function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: RallarCrdtUpdateEnvelope; }>>(
-    entries: Array<Readonly<{ key: string; value: unknown; }>>,
+    entries: Array<Readonly<{ key: string; value: Readonly<{ update: RallarCrdtUpdateEnvelope; }>; }>>,
     store: RallarCrdtLocalStoreName,
     corruptArtifacts: RallarCrdtLocalCorruptArtifact[]
 ): TArtifact[] {
     const artifacts: TArtifact[] = [];
 
     for (const entry of entries) {
-        const update = readNestedUpdate(entry.value);
-        const validation = validateRallarCrdtUpdateEnvelope(update);
+        // Persisted artifacts can be corrupt whatever their declared type, so the record itself is checked too.
+        const validation = validateRallarCrdtUpdateEnvelope(
+            typeof entry.value === 'object' && entry.value !== null ? entry.value.update : undefined
+        );
         if (validation.valid) {
             artifacts.push(entry.value as TArtifact);
         }
@@ -491,10 +493,4 @@ function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: 
     }
 
     return artifacts;
-}
-
-function readNestedUpdate(value: unknown): unknown {
-    return value && typeof value === 'object' && 'update' in value
-        ? (value as { update?: unknown; }).update
-        : undefined;
 }
