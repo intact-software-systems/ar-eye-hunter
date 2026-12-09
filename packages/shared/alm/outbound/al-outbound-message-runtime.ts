@@ -681,7 +681,10 @@ export namespace ALOutboundMessageRuntime {
          * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
          */
         readonly sharesDurableWork: boolean;
-        /** Set for a browser RTC runtime: its durable lane claims nothing until `watchResumedFallbacks` has run (P4). */
+        /**
+         * Set for a browser RTC runtime: until `watchResumedFallbacks` has run (P4), its durable lane claims nothing,
+         * and its checkpoint lane starts no batch while the page owns the durable work.
+         */
         readonly holdsResumedFallbacks: boolean;
     }
 
