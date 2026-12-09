@@ -141,7 +141,8 @@ function registerBrowserFacadeLifecycle(
     });
     registerBrowserDeliveryLifecycle({
         lifecycle: foundation.lifecycle,
-        deliveries: browserDeliveryComposition.deliveries
+        deliveries: browserDeliveryComposition.deliveries,
+        resumedSends: compositions.messaging.messagesController
     });
     registerBrowserMediaLifecycle({
         lifecycle: foundation.lifecycle,

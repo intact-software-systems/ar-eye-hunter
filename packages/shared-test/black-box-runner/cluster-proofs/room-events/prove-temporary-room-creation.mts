@@ -1,9 +1,11 @@
+import { requestJson } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { decodeRoomCheckpointRead, type RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import { proveGuestHostSuccession } from './prove-guest-host-succession.mts';
-import { isRoomGuestAccess, hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
+import { isRoomGuestAccess, hashRoomInvitationSecret, type RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
 async function postGuestRequest(origin: string, path: string, body: object): Promise<Response> {
@@ -33,9 +35,50 @@ export async function proveTemporaryRoomCreation(first: string, second: string):
         })
     ));
     assert.deepEqual(arrivals.map(response => response.status).sort(), [200, 403]);
-    await Promise.all(arrivals.map(response => response.body?.cancel()));
+    const admitted = arrivals.find(response => response.ok);
+    assert.ok(admitted);
+    const guest = await admitted.json();
+    assert.ok(isRoomGuestAccess(guest));
+    await Promise.all(arrivals.filter(response => !response.ok).map(response => response.body?.cancel()));
     const after = await preview();
     assert.equal((await after.json()).availableSeats, 0);
+    await proveCheckpointHandoff({ first, second, room: scope + '/groups/' + original.room.groupId, creator: original.access, guest });
+}
+
+interface CheckpointHandoff {
+    readonly first: string;
+    readonly second: string;
+    readonly room: string;
+    readonly creator: RoomGuestAccess;
+    readonly guest: RoomGuestAccess;
+}
+
+async function proveCheckpointHandoff({ first, second, room, creator, guest }: CheckpointHandoff): Promise<void> {
+    const headers = (actor: RoomGuestAccess) => ({ authorization: 'Bearer ' + actor.accessToken, 'x-client-id': actor.clientId });
+    const path = (resource: string) => toApiMutationRequestPath(resource, crypto.randomUUID());
+    for (const actor of [creator, guest]) {
+        const generationId = crypto.randomUUID();
+        await requestJson(first, path(room + '/sessions/' + actor.sessionId), { method: 'PUT', headers: headers(actor),
+            body: { principalId: actor.clientId, generationId, connectionGenerationId: generationId, publicationKey: null } });
+    }
+    const appoint = (actor: RoomGuestAccess, epoch: number) => requestJson(first, path(room + '/director/appoint'), {
+        method: 'POST', headers: headers(creator), body: { succession: { operation: 'appoint', expectedDirectorEpoch: epoch,
+            targetPrincipalId: actor.clientId, targetSessionId: actor.sessionId } }
+    });
+    const save = (actor: RoomGuestAccess, roomCheckpoint: RoomCheckpoint.Save, expectedStatus = 200) =>
+        requestJson(second, path(room), { method: 'PUT', headers: headers(actor), expectedStatus,
+            body: { roomCheckpoint } });
+    const read = async () => {
+        const stored = await requestJson(first, room + '/checkpoint', { method: 'GET', headers: headers(guest) });
+        return decodeRoomCheckpointRead(stored).checkpoint;
+    };
+    await appoint(creator, 0);
+    await save(creator, { expectedDirectorEpoch: 1, expectedRevision: 0, value: { drawing: 'bridge' } });
+    await appoint(guest, 1);
+    assert.deepEqual(await read(), { revision: 1, value: { drawing: 'bridge' } });
+    assert.equal((await save(creator, { expectedDirectorEpoch: 1, expectedRevision: 1, value: { drawing: 'late' } }, 409)).code, 'room-director-changed');
+    await save(guest, { expectedDirectorEpoch: 2, expectedRevision: 1, value: { drawing: 'lever' } });
+    assert.deepEqual(await read(), { revision: 2, value: { drawing: 'lever' } });
 }
 
 interface GuestCreationReplay {

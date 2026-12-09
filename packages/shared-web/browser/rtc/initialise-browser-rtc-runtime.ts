@@ -86,6 +86,11 @@ export interface InitialiseRtcOverlayMulticastManagerInput {
     readonly qboxEngine: InboxOutboxEngine;
     /** The connect's claim on its session's durable work, which only the durable lanes take. */
     readonly durableWorkOwnership: ALDurableWorkOwnership;
+    /**
+     * Whether the durable lane claims nothing until the connect's resumed sends with a WS fallback went to their
+     * watcher (P4): only a connect whose page runs the `resumed-fallback-sends` lifecycle participant may say so.
+     */
+    readonly holdsResumedFallbacks: boolean;
     readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
     /** The session's transport faults, the same port its data channels decide their frames by. */
     readonly faultPort: TransportFaultPort;
@@ -125,7 +130,8 @@ export function initialiseRtcOverlayMulticastManager(
             volatileStores: input.volatileStores,
             checkpointStores: input.checkpointStores,
             durableWorkOwnership: input.durableWorkOwnership,
-            orderedTrackRate: input.orderedTrackRate
+            orderedTrackRate: input.orderedTrackRate,
+            holdsResumedFallbacks: input.holdsResumedFallbacks
         }),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: input.outboundDiagnostics,

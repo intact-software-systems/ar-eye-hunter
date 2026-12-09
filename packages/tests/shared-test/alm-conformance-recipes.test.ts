@@ -456,6 +456,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'no-fallback-after-deadline',
         'hand-over-ws-leg-reorder',
         'hand-over-track-order',
+        'hand-over-reload',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',

@@ -1,4 +1,5 @@
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
+import type { ALDurableWorkOwnership } from '../../work/al-durable-work-ownership.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundMessageRuntime,
@@ -19,6 +20,8 @@ import { ALOutboundStoreLane } from './al-outbound-store-lane.ts';
 
 export interface CreateALOutboundStoreLanesInput<TPrepared> {
     readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
+    /** The ownership the durable lane's work follows: the session's own, or the runtime's hold over it. */
+    readonly durableWorkOwnership: ALDurableWorkOwnership;
     readonly sendControls: ALOutboundSendControls;
     readonly settlements: (fact: ALOutboundSettlementFact, lane: ALStoreDurability) => void;
 }
@@ -56,7 +59,7 @@ function createDurableLane<TPrepared>(
         stores: dependencies,
         workerId: dependencies.effectWorkerId,
         dequeueTypes: dependencies.dequeue.types,
-        durableWorkOwnership: dependencies.durableWorkOwnership,
+        durableWorkOwnership: input.durableWorkOwnership,
         evictExpired: undefined,
         checkpoint: undefined,
         canonicalHandoff: new ALOutboundCanonicalHandoff({

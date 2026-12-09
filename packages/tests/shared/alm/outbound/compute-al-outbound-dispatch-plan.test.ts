@@ -140,6 +140,7 @@ function storedMessage(message: ALMessage, key: Key): ALStoredOutboundMessage {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['alice', 'bob', 'carol']
         },
         creationExpiry: new Date(Date.now() + 30_000).toISOString(),

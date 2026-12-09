@@ -23,6 +23,7 @@ const POLICY: ALOutboundCapturedPolicy = {
     retryTracking: null,
     repairTracking: null,
     supersedenceTracking: null,
+    fallbackCarrier: null,
     admittedAudience: ['b']
 };
 const { admittedAudience: _admittedAudience, ...AUDIENCE_FREE } = POLICY;

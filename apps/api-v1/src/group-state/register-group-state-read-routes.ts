@@ -19,7 +19,9 @@ import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/ra
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import type { GroupDirectoryPage } from '@shared/api/group-directory/group-directory-types.ts';
 import type { GroupTopicSubscriptionList } from '@shared/api/group-publication/group-topic-subscriptions.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
+import type { GroupStateSnapshotReadOptions, StateSnapshotReadResult } from '@shared/api/state-snapshot-read.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isGroupSnapshotCausalRevisionCovered } from '@shared/repository/group-state-snapshot-revision.ts';
 
@@ -35,6 +37,12 @@ import {
     type GroupStateRouteDependencies
 } from './group-state-route-contracts.ts';
 import { toGroupStateErrorResponse } from './group-state-route-errors.ts';
+
+interface ReadAuthorizedGroupSnapshotInput {
+    readonly context: Context;
+    readonly roomRef: GroupRef;
+    readonly query: GroupStateSnapshotReadOptions;
+}
 
 interface ReadGroupDirectoryPageInput {
     readonly scope: StateScope;
@@ -77,6 +85,7 @@ export function registerGroupStateReadRoutes(
     app.use(GROUP_DIRECTORY_PATH, revalidateGroupDirectory);
     app.get(GROUP_DIRECTORY_PATH, (context) => readGroupDirectory(context, dependencies, authorization));
     app.get(GROUP_PATH, (context) => readGroupSnapshot(context, dependencies, authorization));
+    app.get(`${GROUP_PATH}/checkpoint`, (context) => readRoomCheckpoint(context, dependencies, authorization));
     app.get(
         `${GROUP_PATH}/events`,
         (context) => readGroupEventArray(context, dependencies, authorization)
@@ -217,23 +226,13 @@ async function readGroupSnapshot(
 ): Promise<Response> {
     try {
         const groupId = context.req.param('groupId');
-        const roomRef = { ...toGroupStateRouteScope(context), groupId };
-        const guest = await readRoomGuestRequest(context.req, roomRef);
-        const authSession = guest ? undefined : await authorization.readStrictAuthSession(context.req);
-        const result = await dependencies.readGroupSnapshot(roomRef, {
-            ...readGroupSnapshotPointQuery(new URL(context.req.raw.url).searchParams),
-            strictMode: guest !== undefined || authSession !== undefined
-        });
+        const result = await readAuthorizedGroupSnapshot({
+            context,
+            roomRef: { ...toGroupStateRouteScope(context), groupId },
+            query: readGroupSnapshotPointQuery(new URL(context.req.raw.url).searchParams)
+        }, dependencies, authorization);
         if (result.status === 'not-found') {
             return context.json({ error: `Group not found: ${groupId}` }, 404);
-        }
-        if (guest) {
-            if (!await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable)) {
-                throw authorizationDenied('Event access has ended.');
-            }
-            assertRoomGuestSeat(guest, result.snapshot, dependencies.nowEpochMs());
-        } else {
-            authorization.assertAuthenticatedCanReadGroupState(authSession, result.snapshot);
         }
         if (result.status === 'floor-not-satisfied') {
             return context.json({
@@ -249,6 +248,54 @@ async function readGroupSnapshot(
     catch (error) {
         return toGroupStateErrorResponse(context, error);
     }
+}
+
+/** Whoever may read the room's snapshot may read its checkpoint, and nobody else. */
+async function readRoomCheckpoint(
+    context: Context,
+    dependencies: GroupStateRouteDependencies,
+    authorization: GroupStateRouteAuthorization
+): Promise<Response> {
+    try {
+        const roomRef = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
+        const result = await readAuthorizedGroupSnapshot({ context, roomRef, query: {} }, dependencies, authorization);
+        if (result.status === 'not-found') {
+            return context.json({ error: `Group not found: ${roomRef.groupId}` }, 404);
+        }
+        const stored = await dependencies.findGroupCheckpointEntry(roomRef);
+        context.header('Cache-Control', 'private, no-store');
+        return context.json({ checkpoint: stored?.value.checkpoint ?? null } satisfies RoomCheckpoint.Read);
+    }
+    catch (error) {
+        return toGroupStateErrorResponse(context, error);
+    }
+}
+
+/** A seated room guest, or an account the strict read rule admits; the snapshot is unauthorized until this returns. */
+async function readAuthorizedGroupSnapshot(
+    { context, roomRef, query }: ReadAuthorizedGroupSnapshotInput,
+    dependencies: GroupStateRouteDependencies,
+    authorization: GroupStateRouteAuthorization
+): Promise<StateSnapshotReadResult<GroupSnapshot>> {
+    const guest = await readRoomGuestRequest(context.req, roomRef);
+    const authSession = guest ? undefined : await authorization.readStrictAuthSession(context.req);
+    const result = await dependencies.readGroupSnapshot(roomRef, {
+        ...query,
+        strictMode: guest !== undefined || authSession !== undefined
+    });
+    if (result.status === 'not-found') {
+        return result;
+    }
+    if (guest) {
+        if (!await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable)) {
+            throw authorizationDenied('Event access has ended.');
+        }
+        assertRoomGuestSeat(guest, result.snapshot, dependencies.nowEpochMs());
+    }
+    else {
+        authorization.assertAuthenticatedCanReadGroupState(authSession, result.snapshot);
+    }
+    return result;
 }
 
 async function readGroupEventArray(

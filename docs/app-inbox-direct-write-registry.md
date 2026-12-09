@@ -138,6 +138,33 @@ AppInbox", supersedes the first answer and is the exception's approval. Its scop
 between the two and is kept as a ruling: the second question states the same two paths, so the ruling agrees with the
 approval and widens nothing.
 
+## Departures
+
+An approved store's `departures` list is the ledger of where the store departs from a rule of AppInbox that the
+transport admission path keeps, each by the maintainer's answer to a question of
+`plans/active/app-inbox-direct-writes-review.md` (the ledger itself: question 4, "In the registry, checked
+(Recommended)"). A departure records what the code does today; it approves no write, widens nothing, and is not a
+precedent for any other store, row or path. A store under review records none.
+
+| Field        | Holds                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `id`         | `<store id>/<departure>`                                                                    |
+| `rule`       | the rule it departs from, quoted word for word from `convergent-service-writing.md`         |
+| `departure`  | what the code does that the rule does not                                                   |
+| `code`       | each `path#symbol` or `path#Owner.member` that holds it, under `packages/` or `apps/*/src/` |
+| `evidence`   | where the question, the measurement and the reasoning are recorded                          |
+| `tests`      | each `{ path, name }` test that pins it                                                     |
+| `answer`     | the maintainer's answer, word for word, and `answeredOn` its date                           |
+| `endTrigger` | what ends it                                                                                |
+| `precedent`  | always "not a precedent"                                                                    |
+
+What the check enforces, before any analysis (`direct-write.registry-invalid`): the shape above; a quoted rule that the
+canonical service reference holds; every `code` reference resolves to a declaration of that name in that file, so code
+that moves or is renamed without its entry fails; and every test resolves as a met condition's does. No check can tell
+whether the statement is true of the code or whether its tests prove it; the review of the pull request that records it
+must. A departure that no longer exists is removed with its entry; a new one, or a wider one, needs the maintainer's
+answer first.
+
 ## Classes
 
 | Class                  | Meaning                                                                                                |
@@ -493,6 +520,179 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             }
           ]
         }
+      ],
+      "departures": [
+        {
+          "id": "alm-inbound-admission/in-call-retries",
+          "rule": "AppInbox owns the transaction and retry boundary through QueueBox redelivery, not through a loop around the handler. One queue delivery performs one mutation attempt.",
+          "departure": "A write that is lost reads, decides and writes again at once, in the same call, at most three attempts and no wait, at four sites that share one loop: a data frame's admission on arrival, a retained admission's replay, an ordered message's release and its completion, the last three each inside one queue delivery. A completion also runs nested inside a release attempt when the message's plan hands the application nothing, and that attempt ends the release's loop, so one release call can lose up to two release writes and then make up to three completion writes. Once the third write is lost, an arrival goes to its parked-work row, which the work queue replays, and a replay, a release or a completion hands its work back to the queue as retry.",
+          "code": [
+            "packages/shared/alm/inbound/admission/retry-al-inbound-lost-write.ts#retryALInboundLostWrite",
+            "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore",
+            "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.replay",
+            "packages/shared/alm/inbound/al-inbound-ordered-delivery.ts#ALInboundOrderedDelivery.release",
+            "packages/shared/alm/inbound/al-inbound-ordered-delivery.ts#ALInboundOrderedDelivery.complete"
+          ],
+          "evidence": [
+            "Question 4 of plans/active/app-inbox-direct-writes-review.md, and \"In-call retries\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
+            "The question that created this ledger, which the maintainer asked with the answer: \"Should we keep a ledger of these algorithmic outliers? Brainstorm for me\" (section 8 of plans/active/alm-v1-production-readiness.md).",
+            "D784, whose row quotes the ruling \"Retry-at-once only (Recommended)\": without the loop, five ordered publishers at +5 ms completed 154 to 174 of 200 sends with 26 to 32 parked; with it, 200 of 200 (packages/shared/alm/receipt-record/README.md)."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "parks an admission that loses exactly three writes"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "admits an admission that loses exactly two writes"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/admission/retry-al-inbound-lost-write.test.ts",
+              "name": "answers the third lost answer when every attempt lost, and makes no fourth"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "a replay that loses two writes admits its message in the same claim and delivers it once"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "a replay that loses three writes goes back as retry and states pending again"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-ordered-delivery.test.ts",
+              "name": "releases a held message on the last attempt after two lost writes"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-ordered-delivery.test.ts",
+              "name": "hands a release back when every attempt of its write is lost"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-ordered-delivery.test.ts",
+              "name": "completes on the last attempt after two lost writes"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-ordered-delivery.test.ts",
+              "name": "hands the work back when every attempt of its completion conflicts"
+            }
+          ],
+          "answer": "Option 1",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "The loop is removed, so that a lost write goes straight to its parked-work row; a fourth attempt in one call, or a wait longer than the bound, is a new departure and needs the maintainer's ruling first.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-inbound-admission/work-row-before-outbox",
+          "rule": "In the same transaction, write authoritative state, event, receipt, durable result, and final `APP_OUTBOX` or `WS_OUTBOX` rows directly through `ResourceInboxRepository`. There is no intermediate mutation outbox.",
+          "departure": "An admission commits its message's AL_INBOUND dispatch-local work row, not the final WS_OUTBOX row. The router writes that row at dispatch, from the claimed work row, in a later transaction, because it depends on dispatch-time authority, application handlers, proxy rules and the fan-out choice, which the admission's transaction does not hold.",
+          "code": [
+            "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.attempt",
+            "packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts#RallarServerWsRouter.route"
+          ],
+          "evidence": [
+            "Question 6 of plans/active/app-inbox-direct-writes-review.md: first answered \"Option 1. Make a follow up task to review if one transaction is beneficial.\", then, after the one-transaction review (#983), answered for the inbound path as quoted here.",
+            "packages/shared/services/ws-queue-box-server/README.md, \"Two steps before a final outbox row\".",
+            "\"How it differs from AppInbox\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md: the ruling keeps this one shape and allows no other intermediate row."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-admission-transactions.test.ts",
+              "name": "commits an admitted message as a dispatch-local work row, and dispatches it only from that row"
+            }
+          ],
+          "answer": "Keep two steps (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "The final outbox row stops depending on anything read at dispatch, so that the admission's transaction could write it; a second intermediate row is a new departure and needs the maintainer's ruling first.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-inbound-admission/one-authorization-per-call",
+          "rule": "A conflict exits that attempt; queue redelivery starts again from `read`, then recomputes and revalidates authorization, policy, capacity, lifecycle, invariants, and the complete candidate.",
+          "departure": "An arrival is authorized once, at the socket, and its in-call attempts, up to three, reuse that authorization without checking it again. The other in-call loops are not part of this departure: a retained admission's replay, which outlives the call, asks its authority again at every attempt; an ordered message's release re-reads its stored message at every attempt and checks it again against its stored WS client scope and its publication proof; a completion checks no authorization, whether it runs after the application was handed the message or, for a message whose plan hands the application nothing, nested inside a release attempt, where its own up to three attempts run within that attempt.",
+          "code": [
+            "packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.admitAuthorizedMessage",
+            "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore",
+            "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.replayOnce",
+            "packages/shared/alm/inbound/al-inbound-ordered-delivery.ts#ALInboundOrderedDelivery.planRelease"
+          ],
+          "evidence": [
+            "Question 7 of plans/active/app-inbox-direct-writes-review.md, and \"One authorization per arrival\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
+            "The sites that re-authorize: ALInboundMessageAdmission.replayOnce reads the pending admission's authority at the start of every attempt, and ALInboundOrderedDelivery.planRelease, which every release attempt runs, refuses a stored message its stored WS client scope does not authorize and verifies its publication proof again; the publication-proof pin shows the second attempt checking again."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "admits an arrival on its third attempt under the authorization its call carries, asking no authority again"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "a replay whose authority rejects the message after its first lost write answers the rejection"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-ordered-delivery.test.ts",
+              "name": "verifies the held message's publication proof again at every attempt, refusing a release whose proof fails after its first lost write"
+            }
+          ],
+          "answer": "One check per call (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A retry can outlive the call that the arrival's authorization was read for.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-inbound-admission/insert-if-absent",
+          "rule": "Final outbox insertion is insert-only: a collision rolls back the transaction and never loads a winner.",
+          "departure": "A work row written alone, a parked message's or a parked control's, is written through ALWorkQueuePort.retainIfAbsent: inserted only if absent, an expired row replaced, and an existing row answered as a value (pending-admission, pending-control) that writes nothing new, where the rule rolls back. A parked control's key carries one content: a control of other content under it is refused with an identity-conflict NACK and writes nothing (R1b), so the parked control is inside this departure, not a known gap.",
+          "code": [
+            "packages/shared/alm/work/al-work-queue-port.ts#createALWorkQueuePort",
+            "packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending",
+            "packages/shared/alm/inbound/control/al-inbound-control-admission.ts#ALInboundControlAdmission.retainPendingControl",
+            "packages/shared/alm/delivery/al-control-identity-conflict.ts#validateALParkedControlIdentity"
+          ],
+          "evidence": [
+            "Question 8 of plans/active/app-inbox-direct-writes-review.md, and \"Insert-if-absent final rows\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
+            "The parked control's gap was ruled fixed in its own slice (\"Fix both in their own slice (Recommended)\") and is fixed: the identity-conflict refusal is pinned by the parked-control gap tests."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-parked-control-gaps.test.ts",
+              "name": "answers a repeat of the parked control pending-control and writes nothing"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-parked-control-gaps.test.ts",
+              "name": "refuses a differing control whose slot a parked control holds, keeping the parked one"
+            },
+            {
+              "path": "packages/tests/shared/alm/al-inbound-pending-admission.test.ts",
+              "name": "answers the same pending message from another source as retained, keeping the first source"
+            }
+          ],
+          "answer": "Allow insert-if-absent (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A key can carry different content, so that a repeat under it would not be the same row.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-inbound-admission/results-from-stored-rows",
+          "rule": "A matching replay returns the durable winner.",
+          "departure": "An admission returns its result in memory and keeps no durable result row. A repeated frame is answered from the stored rows instead: a re-sent message, or one whose own write committed while its answer was lost, reads its dedup row and answers duplicate.",
+          "code": [
+            "packages/shared/alm/inbound/al-inbound-planner-snapshot.ts#resolveALInboundDuplicateCause",
+            "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore"
+          ],
+          "evidence": [
+            "Question 9 of plans/active/app-inbox-direct-writes-review.md, and \"Results from stored rows\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
+              "name": "answers duplicate when its own message was admitted during its lost write"
+            }
+          ],
+          "answer": "Allow in-memory results (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A repeat cannot be answered from the stored rows.",
+          "precedent": "not a precedent"
+        }
       ]
     },
     {
@@ -678,6 +878,200 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
               "answeredOn": "2026-12-03"
             }
           ]
+        }
+      ],
+      "departures": [
+        {
+          "id": "alm-outbound-admission/in-call-retries",
+          "rule": "AppInbox owns the transaction and retry boundary through QueueBox redelivery, not through a loop around the handler. One queue delivery performs one mutation attempt.",
+          "departure": "A dispatch commit that loses a fence reads, decides and writes again in the same call, three attempts in all, the first retry at once and the last after about 10 ms; past the bound the request is retained as a pending admission. Three control admissions do the same, three attempts with no wait, before they park: a peer control's, a server receipt's and an ordering report's, each on arrival and again in each run of the replay of its parked row. A control that parks on arrival has its row expedited: the running batch claims it ahead of its remaining claims, and while a run answers retry the work loop runs the same claim again, without releasing it, up to three runs in all. One claim of a parked control can therefore make up to three runs of three commit attempts, nine in all, before its retry is released to the queue.",
+          "code": [
+            "packages/shared/alm/outbound/al-outbound-dispatch-admission.ts#AL_OUTBOUND_COMMIT_CONFLICT_RETRY",
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#AL_OUTBOUND_COMMIT_ATTEMPTS",
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit",
+            "packages/shared/alm/outbound/control/al-outbound-receipt-admission.ts#ALOutboundReceiptAdmission.admitReceipt",
+            "packages/shared/alm/outbound/server-control/al-outbound-ordering-report-admission.ts#ALOutboundOrderingReportAdmission.admitReport",
+            "packages/shared/alm/outbound/lane/al-outbound-store-lane.ts#ALOutboundStoreLane.expeditePendingControl",
+            "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.rerunsExpedited"
+          ],
+          "evidence": [
+            "Question 4 of plans/active/app-inbox-direct-writes-review.md, and \"In-call retries\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
+            "The question that created this ledger, which the maintainer asked with the answer: \"Should we keep a ledger of these algorithmic outliers? Brainstorm for me\" (section 8 of plans/active/alm-v1-production-readiness.md).",
+            "The three control loops share AL_OUTBOUND_COMMIT_ATTEMPTS: the server receipt's came with #869, the peer control's with R1b (#1003), ruled on 2026-11-29 \"F1 and F2 (Recommended)\", and the ordering report's with #1030.",
+            "The expedited re-runs came with #869, beside the receipt's loop, and reuse AL_OUTBOUND_COMMIT_ATTEMPTS as their run bound. They are inside question 4: the rule asks one mutation attempt per queue delivery, and a re-run of an unreleased claim is a further attempt within one delivery, as an in-call attempt is. The doc comment of expeditePendingControl gives the reason: the claims a parked control lost to are the running batch's own, and a page of them can outlast the deadline the control answers."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/al-outbound-control-admission.test.ts",
+              "name": "commits a peer control on its third in-call attempt when its first two commits lose, parking nothing"
+            },
+            {
+              "path": "packages/tests/shared/alm/al-outbound-control-admission.test.ts",
+              "name": "parks a peer control only after all its in-call attempts lose their commits"
+            },
+            {
+              "path": "packages/tests/shared/al-outbound-durable-effects.test.ts",
+              "name": "rereads a conflicted admission at once, so the receipt its race committed stops worker delivery"
+            },
+            {
+              "path": "packages/tests/shared/al-outbound-durable-effects.test.ts",
+              "name": "retains a control admission as replayable work once all its in-call attempts lost their commits"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-receipt-admission.test.ts",
+              "name": "commits a server receipt on its third in-call attempt when its first two commits lose, parking nothing"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-receipt-admission.test.ts",
+              "name": "parks a server receipt only after all its in-call attempts lose their commits"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-receipt-admission.test.ts",
+              "name": "commits an ordering report on its third in-call attempt when its first two commits lose, parking nothing"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-receipt-admission.test.ts",
+              "name": "parks an ordering report only after all its in-call attempts lose their commits"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
+              "name": "commits a replay on its last in-call attempt under the one repair authority its run read, though revoked during its lost commits"
+            },
+            {
+              "path": "packages/tests/shared/alm/work/al-work-loop-expedite.test.ts",
+              "name": "gives an expedited row that keeps answering retry its runs, then leaves its retry to the batch release"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound-ack-conflict-replay.test.ts",
+              "name": "reads a parked $path that lost $lostCommits commits as $state when the claim queued behind the in-flight one starts"
+            }
+          ],
+          "answer": "Option 1",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "The loop is removed, so that a lost write goes straight to its parked-work row; a fourth attempt in one call, a fourth run of an expedited claim, or a wait longer than the bound, is a new departure and needs the maintainer's ruling first.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-outbound-admission/claimed-row-lock",
+          "rule": "Do not add row, table, advisory, or CRDT document locks. Any exception requires explicit human approval, measured evidence, a documented invariant, a bounded critical section, and a review or removal condition.",
+          "departure": "The dequeue commit holds each claimed resource_inbox row it does not rewrite with select ... for update until COMMIT, so timed-out reservation recovery, which skips locked rows, cannot take the claim between the commit's check and COMMIT.",
+          "code": [
+            "packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#writePSqlAdmissionCommit",
+            "packages/shared-server/queuebox/postgres/replace-observed-resource-inbox-entry.ts#lockObservedResourceInboxEntries"
+          ],
+          "evidence": [
+            "Question 5 of plans/active/app-inbox-direct-writes-review.md; the follow-up review (#981) found the lock was added in #670 with D287 and recommended keeping it.",
+            "\"Row locks\" in packages/shared-server/docs/persistence-and-replay.md records its approval, measured evidence, invariant, bounded critical section and review condition, and requirement 7 under the transport admission path names it as the only lock.",
+            "Not measured, by the maintainer's choice of 2026-11-29 (\"Note it, measure later\"): how often the race the lock closes occurs (#982)."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared-server/integration/postgres/al-admission-claimed-row-hold.test.ts",
+              "name": "keeps a claimed row from timed-out recovery while the commit that holds it is open"
+            }
+          ],
+          "answer": "Option 1. But make a follow up task to review that it is actually the right choice and not just an agent that did something without checking around.",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "Any event of the review condition of \"Row locks\" in packages/shared-server/docs/persistence-and-replay.md: a measured run shows hold conflicts above 1% of held commits, or any deadlock or lock wait on resource_inbox; a claimer of reserved rows stops using SKIP LOCKED, or a writer of claimed rows that waits on locks appears; anything other than SQL statements is placed between the lock and COMMIT; the dequeue re-reads its claimed entry; the ALM transport stores move under AppInbox.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-outbound-admission/one-authorization-per-call",
+          "rule": "A conflict exits that attempt; queue redelivery starts again from `read`, then recomputes and revalidates authorization, policy, capacity, lifecycle, invariants, and the complete candidate.",
+          "departure": "A peer control is checked once per run, on arrival and again in each run of the replay of its parked row, an expedited claim's re-runs each counting as a run: a repair-authority control's repair authority is read once, before its in-call attempts, and its recipient proof once, and its up to three attempts reuse both without checking them again, so a run commits under the authority it read though that authority ends during its lost commits. The next run reads both again. A send's dispatch is planned once per enqueue, its plan naming its admitted audience or its drop, and its in-call commit attempts reuse that plan without planning again, unless an attempt's read finds a stored or canonical row, which it plans again under that row's captured policy, or the first plan threw, in which case every attempt plans afresh. A server receipt and an ordering report are admitted as trusted-server controls, which carry no authorization to read again.",
+          "code": [
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.readRecipientProof",
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit",
+            "packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.replayControlAdmission",
+            "packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.readRepairAuthority",
+            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#ALOutboundMessageRuntime.planAdmission",
+            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#toPlannedOnce",
+            "packages/shared/alm/outbound/admission/compute-al-outbound-dispatch-plan.ts#computeALOutboundDispatchPlan"
+          ],
+          "evidence": [
+            "Question 7 of plans/active/app-inbox-direct-writes-review.md, and \"One authorization per arrival\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/alm/al-outbound-control-admission.test.ts",
+              "name": "reads the recipient proof once per call, whatever its in-call attempts"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
+              "name": "does not commit the replay of a gap NACK whose requester lost its repair authority, and completes its row"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
+              "name": "commits a replay on its last in-call attempt under the one repair authority its run read, though revoked during its lost commits"
+            },
+            {
+              "path": "packages/tests/shared/al-outbound-durable-effects.test.ts",
+              "name": "commits a send on its second in-call attempt under the one plan its enqueue made, though a new plan would drop it"
+            }
+          ],
+          "answer": "One check per call (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A retry can outlive the call that the arrival's authorization was read for.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-outbound-admission/insert-if-absent",
+          "rule": "Final outbox insertion is insert-only: a collision rolls back the transaction and never loads a winner.",
+          "departure": "The WS_OUTBOX row of a router publication, a control or a receipt is written by enqueueIfAbsent, which answers an existing row as a duplicate value and writes nothing new, where the rule rolls back; a parked control's work row is written through ALWorkQueuePort.retainIfAbsent the same way. A parked control's key carries one content: a control of other content under it is refused with an identity-conflict NACK and writes nothing (R1b), so the parked control is inside this departure, not a known gap.",
+          "code": [
+            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#ALOutboundMessageRuntime.enqueueIfAbsent",
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.retainPendingControl",
+            "packages/shared/alm/outbound/control/read-al-outbound-parked-control-answer.ts#readALOutboundParkedControlAnswer",
+            "packages/shared/alm/delivery/al-control-identity-conflict.ts#validateALParkedControlIdentity"
+          ],
+          "evidence": [
+            "Question 8 of plans/active/app-inbox-direct-writes-review.md, and \"Insert-if-absent final rows\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
+            "The parked control's gap was ruled fixed in its own slice (\"Fix both in their own slice (Recommended)\") and is fixed: the identity-conflict refusal is pinned by the parked-control gap tests."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/al-outbound-message-runtime.test.ts",
+              "name": "returns duplicate with the existing outbox entry when a persistent message is enqueued twice"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
+              "name": "refuses a differing control whose slot a parked control holds, keeping the parked one"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
+              "name": "answers a repeat of the parked control pending-control and writes nothing"
+            }
+          ],
+          "answer": "Allow insert-if-absent (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A key can carry different content, so that a repeat under it would not be the same row.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-outbound-admission/results-from-stored-rows",
+          "rule": "A matching replay returns the durable winner.",
+          "departure": "An enqueue or a peer control's admission returns its result in memory and keeps no durable result row. A repeat is answered from the stored rows instead: a message enqueued twice reads its existing outbox entry, and a repeated control reads the row its first admission wrote.",
+          "code": [
+            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#ALOutboundMessageRuntime.enqueueIfAbsent",
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit"
+          ],
+          "evidence": [
+            "Question 9 of plans/active/app-inbox-direct-writes-review.md, and \"Results from stored rows\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/al-outbound-message-runtime.test.ts",
+              "name": "returns duplicate with the existing outbox entry when a persistent message is enqueued twice"
+            },
+            {
+              "path": "packages/tests/shared/alm/al-outbound-control-admission.test.ts",
+              "name": "admits one stable repair hint and answers a semantic duplicate `duplicate`"
+            }
+          ],
+          "answer": "Allow in-memory results (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A repeat cannot be answered from the stored rows.",
+          "precedent": "not a precedent"
         }
       ]
     },

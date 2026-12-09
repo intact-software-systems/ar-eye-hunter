@@ -17,6 +17,7 @@ import {
 import {
     readsGroupActiveMemberPrincipalIds,
     readsGroupActiveMembers,
+    readsGroupCheckpoint,
     readsGroupLifecyclePolicy,
     readsGroupSessionReservations,
     readsTargetPublicationGrant
@@ -57,6 +58,7 @@ export async function readExactGroupMutation({
         includeLifecyclePolicy: readsGroupLifecyclePolicy(command),
         sessionIntentPrincipalId: groupSessionIntentPrincipal(command),
         includeSessionReservations: readsGroupSessionReservations(command.operation),
+        includeGroupCheckpoint: readsGroupCheckpoint(command),
         includeGroupSnapshot: includeGroupSnapshot || readsGroupActiveMembers(command.operation),
         authSessionId,
         requestIds: idempotencyKey === null ? [] : [idempotencyKey],
@@ -113,6 +115,7 @@ function assembleExactGroupMutationRead(
         ...toGroupMutationSubscriptionRead(command, read),
         lifecyclePolicy: read.lifecyclePolicy,
         sessionReservations: read.sessionReservations,
+        checkpoint: read.checkpoint,
         sessionViewAudience: null,
         sessionIntent: read.sessionIntent,
         activeMemberPrincipalIds: readsGroupActiveMemberPrincipalIds(command.operation)
