@@ -3,17 +3,23 @@ import {
     beforeAll,
     describe,
     expect,
-    it
+    it,
+    onTestFinished,
+    vi
 } from 'vitest';
 
+import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundCommitBundle } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 
 import {
     createInboundTestMessage,
     createInboundTestOrderedDelivery,
+    INBOUND_TEST_SENDER_PEER_ID,
     readInboundTestAdmission
 } from '../../../shared/alm/inbound-runtime-test-fixture.ts';
+import { readInboundTestMessageOwner } from '../../../shared/alm/read-inbound-test-message-owner.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresDatabaseUrl,
@@ -21,7 +27,8 @@ import {
 } from '../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
 import {
     admitPostgresInboundTestMessage,
-    createPostgresInboundAdmissionStore
+    createPostgresInboundAdmissionStore,
+    createPostgresInboundBackendStores
 } from './test-support/create-postgres-inbound-admission-store.ts';
 import {
     deletePostgresRunRows,
@@ -81,6 +88,43 @@ describe('Postgres inbound admission after a lost write', () => {
         expect(readWrittenCompletedThrough(stale)).toBe(0);
         expect(readWrittenCompletedThrough(fresh)).toBe(1);
     });
+
+    // The replaced message's owner row is no fence of the newer message's admission: the commit reads it in the
+    // store's callback, before the transaction, and updates it only at the revision that read saw.
+    postgresIt(
+        'loses an admission that replaces a held message to the held message\'s owner row moved after its read, and commits on a fresh attempt',
+        async () => {
+            const namespace = `${NAMESPACE}:owner-mark`;
+            const { backend, stores: { admissionStore } } = createPostgresInboundBackendStores(admitting!, namespace);
+            const replaced = createInboundTestMessage({ msgId: 'replaced', seq: 2, supersedenceKey: 'feed-latest' });
+            const replacing = createInboundTestMessage({ msgId: 'replacing', seq: 3, supersedenceKey: 'feed-latest' });
+            await admitPostgresInboundTestMessage(admissionStore, replaced);
+            const ownerRow = { backend, namespace, msgId: 'replaced', senderId: INBOUND_TEST_SENDER_PEER_ID };
+            const moved = { ...await readInboundTestMessageOwner(ownerRow), supersedenceKey: 'moved-after-read' };
+            const bundle = await readInboundTestAdmission(admissionStore, replacing);
+            expect(bundle.mutations).toContainEqual(expect.objectContaining({ kind: 'mark-msg-owner-undelivered', msgId: 'replaced' }));
+            const begin = admitting!.begin;
+            const hold = vi.spyOn(admitting!, 'begin').mockImplementationOnce(async (write) => {
+                await new PSqlRuntimeStateRepository(completing!).upsert({
+                    namespace,
+                    key: toALInboundMessageOwnerKey(namespace, 'replaced', INBOUND_TEST_SENDER_PEER_ID),
+                    value: JSON.stringify(moved),
+                    expireAtTimestamp: Date.now() + 60_000
+                });
+                return await begin(write);
+            });
+            onTestFinished(() => hold.mockRestore());
+
+            expect(await admissionStore.commitBundle(bundle)).toBe('conflict');
+            expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, replacing))).toBe('committed');
+
+            // A write over the stale read would restore its supersedence key.
+            expect(await readInboundTestMessageOwner(ownerRow)).toMatchObject({
+                supersedenceKey: 'moved-after-read',
+                deliveredLocally: false
+            });
+        }
+    );
 });
 
 /** The track progress the bundle would write. */

@@ -16,7 +16,6 @@ import { createTestALOutboundControlAdmission } from '@shared-test/shared/create
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
     createALInboundAdmissionStore,
@@ -42,17 +41,9 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
-import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { createPSqlAdmissionTestStorage, type PSqlAdmissionTestStorage } from '../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import { createOutboundTestDequeueDependencies } from '../shared/alm/create-outbound-test-dequeue-dependencies.ts';
-import {
-    createInboundTestMessage,
-    createInboundTestOrderedDelivery,
-    INBOUND_TEST_SENDER_PEER_ID,
-    loseInboundWritesFromNowOn,
-    readInboundTestAdmission
-} from '../shared/alm/inbound-runtime-test-fixture.ts';
-import { readInboundTestMessageOwner } from '../shared/alm/read-inbound-test-message-owner.ts';
+import { loseInboundWritesFromNowOn } from '../shared/alm/inbound-runtime-test-fixture.ts';
 
 const AUTHENTICATED_SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
 
@@ -127,54 +118,6 @@ describe('PSql admission optimistic retry', () => {
             }],
             durableEffects: []
         })).rejects.toThrow('inbound storage unavailable');
-    });
-
-    // The owner row is no fence of the completion: its write reads the row in the store's callback, and PostgreSQL
-    // updates it only at the revision that read saw.
-    it('loses an inbound completion without a delivery to an owner row that moved after its read, and completes on the next attempt', async () => {
-        const storage = await createPSqlAdmissionTestStorage();
-        const namespace = 'psql-test:inbound:owner-mark-conflict';
-        const backend = new PSqlAdmissionWorkBackend({ sql: storage.sql, namespace, nowMs: Date.now });
-        const store = createALInboundAdmissionStore({
-            nowMs: Date.now,
-            namespace,
-            backend,
-            orderingTrackTtlMs: 60_000,
-            supersedenceTrackTtlMs: 60_000,
-            retention: normalizeALRuntimeStoreRetention(),
-            maxOrderingTracks: undefined,
-            maxDeliveredMarkers: undefined
-        });
-        const held = createInboundTestMessage({ msgId: 'owner-moved', seq: 2 });
-        const predecessor = createInboundTestMessage({ msgId: 'owner-moved-predecessor', seq: 1 });
-        for (const msg of [held, predecessor]) {
-            expect(await store.commitBundle(await readInboundTestAdmission(store, msg))).toBe('committed');
-        }
-        const orderedDelivery = createInboundTestOrderedDelivery(store);
-        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
-        const ownerRow = { backend, namespace, msgId: 'owner-moved', senderId: INBOUND_TEST_SENDER_PEER_ID };
-        const moved = { ...await readInboundTestMessageOwner(ownerRow), supersedenceKey: 'moved-after-read' };
-        const begin = storage.sql.begin;
-        vi.spyOn(storage.sql, 'begin').mockImplementationOnce(async (write) => {
-            await storage.repository.upsert({
-                namespace,
-                key: toALInboundMessageOwnerKey(namespace, 'owner-moved', INBOUND_TEST_SENDER_PEER_ID),
-                value: JSON.stringify(moved),
-                expireAtTimestamp: Date.now() + 60_000
-            });
-            return await begin(write);
-        });
-
-        expect(await orderedDelivery.complete(held, 'undelivered')).toEqual({
-            kind: 'completed',
-            position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
-        });
-
-        // A write over the stale read would restore its null supersedence key.
-        expect(await readInboundTestMessageOwner(ownerRow)).toMatchObject({
-            supersedenceKey: 'moved-after-read',
-            deliveredLocally: false
-        });
     });
 
     it('retains an inbound apply-time CAS loss for fresh admission after restart', async () => {
@@ -555,13 +498,7 @@ function conflictNextInboundCommit({ storage, namespace, msg, nowMs, row }: Conf
     const competing = row === 'owner'
         ? {
             key: `${namespace}:msg-owner:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`,
-            value: {
-                msgId,
-                senderId,
-                source: { kind: 'ws-client', peerId: senderId, authenticatedScope: AUTHENTICATED_SCOPE },
-                supersedenceKey: null,
-                deliveredLocally: true
-            }
+            value: { msgId, senderId, source: { kind: 'ws-client', peerId: senderId, authenticatedScope: AUTHENTICATED_SCOPE }, supersedenceKey: null }
         }
         : {
             key: toALInboundMessageKey(namespace, { senderId, msgId }),
