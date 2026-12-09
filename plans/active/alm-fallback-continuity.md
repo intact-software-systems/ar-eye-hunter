@@ -1347,7 +1347,7 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
   10 s window.
 - **Not done here.** This file stays: rulings 17 and 18 place slices 5b and 5c before T1 closes. The cancel that lands
   while the carrier admits a send (joined to queue item 2 on 2026-12-02) is not this plan's: it is the readiness
-  plan's queue item 40 (ruled on 2026-12-09: its own queue item after T1 slice 5c, shown with evidence first).
+  plan's queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 
 ## 8. Slices, in order, and the files each meets
 

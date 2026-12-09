@@ -1745,8 +1745,8 @@ by release.
 
    **Partial.** Evidenced: one envelope, identity, deadline and trace across a fallback (S3b,
    #604; I1b-i), and reply correlation on the handle (I1a). Since T1, a handed-over message keeps
-   one ordering and supersedence track across both carriers (#1006), and a durable RTC message
-   resumed after a reload hands over (#1122). Not evidenced: a resumed `local-checkpoint` message
+   one ordering and supersedence track across both carriers (#1006), and a resumed `local-outbox`
+   message with a WS fallback hands over after a reload (#1122). Not evidenced: a resumed `local-checkpoint` message
    with a WS fallback never hands over (T1 slice 5c); a recipient the WS dequeue drops from a
    handed-over send reads a gap, as read from the code (T1 slice 5b); and replies travel over WS
    only (D441 to D446).

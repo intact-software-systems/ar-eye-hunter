@@ -2416,7 +2416,7 @@ These should be closed:
     never hands over ("Reproduce, build first (Recommended)").
 
   The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
-  T1's: it is queue item 40 (ruled on 2026-12-09: its own queue item after T1 slice 5c, shown with evidence first).
+  T1's: it is queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 - **T2.** Closed by #939, which reverses D553 for this shape. The maintainer ruled on
   2026-11-27: refuse on `rtc`, hand to WS on `rtc-with-ws-fallback` (D789). A granted unicast
   that asks a receipt of an addressee holding no `subscribe` grant in the page's cached room, or
@@ -2453,9 +2453,9 @@ These should be closed:
   request on another topic, is kept by the reply slot and read by no wait.
 - **T4.** Delivered by #922: `ALM_CARRIER_MATRIX` states 31 capabilities by three carriers, each
   cell a typed outcome with its proofs or a `not-applicable` with its reason. It merged with 20;
-  #930, #939 and #943 added one row each (it read 22 on `main` at `8d6d07993`), #1002 added
-  `ordered-track-past-its-rate`, and #1026 added the three topic-policy rows of A7, none with an
-  `unproven` proof; it reads 31 on `main` at `bc103165a`. The conformance catalogue reads its carriers and its carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
+  #930, #939 and #943 added one row each (it read 23 on `main` at `8d6d07993`), #1002 added
+  `ordered-track-past-its-rate`, #1005 one, #1026 the three topic-policy rows of A7, #1034 one and
+  #1084 two, none with an `unproven` proof; it reads 31 on `main` at `bc103165a`. The conformance catalogue reads its carriers and its carrier verdict facts from the matrix, and the lane fails an un-narrowed full run whose plan
   leaves out a cell the matrix names. It merged with 16 proofs marked `unproven`. What remained was 7,
   in 6 cells (checked in the matrix file at `5593e6a`, after #973, at `ba2b97d`, which #952 last
   changed without moving the count, and again after #1010; since #973 only #992 changed the file,
@@ -3203,7 +3203,8 @@ and added one row to the matrix.
      with a WS fallback that a reload resumed; the resumed listing reads the checkpoint pair too,
      with a bundle measure.
 
-   The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09.
+   The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
+   the maintainer).
 3. **The server-peer send and the left member's send (T5, T6).** T5 follows decision 16, ruled:
    route the send over WS under `rtc-with-ws-fallback`. T6 traces
    how a `pending-authority` hold ends, then states one end at the origin and adds the left-sender
@@ -3851,8 +3852,9 @@ and added one row to the matrix.
       - Answer: "Mark ready, stay with the gate (Recommended)"
 40. **A cancel that lands while the carrier admits a send.** The handle reads `cancelled` and the
     carrier sends anyway: the dispatch checks only the connect epoch around the admission (read in
-    `browser-rallar-message-dispatch.ts`, not reproduced). Ruled on 2026-12-09: its own queue item,
-    after T1 slice 5c, shown with evidence first: a red test on `main` before any fix. The backlog's
+    `browser-rallar-message-dispatch.ts`, not reproduced). Controller ruling, 2026-12-09 (not put to
+    the maintainer): its own queue item, after T1 slice 5c, shown with evidence first: a red test on
+    `main` before any fix. The backlog's
     fix (`writeCapturedMessage` reads the registry's lifecycle before `writeCarrierOutboxAdmission`
     and skips a send already terminal) is a proposal until that test exists. Unblocked by: T1 slice
     5c. Meets: `packages/shared-web/browser/messages/`.
