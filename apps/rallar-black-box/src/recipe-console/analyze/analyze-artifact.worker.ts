@@ -1,4 +1,4 @@
-import type { AnalyzeWorkerRequest, AnalyzeWorkerResponse } from './analyze-worker-contract.ts';
+import type { AnalyzeWorkerResponse } from './analyze-worker-contract.ts';
 import { createAnalyzeWorkerRuntime } from './analyze-worker-runtime.ts';
 
 type AnalyzeWorkerScope =
@@ -7,7 +7,7 @@ type AnalyzeWorkerScope =
         close(): void;
     }>
     & {
-        onmessage: ((event: MessageEvent<AnalyzeWorkerRequest>) => void) | null;
+        onmessage: ((event: MessageEvent) => void) | null;
     };
 
 const scope: AnalyzeWorkerScope = globalThis as typeof globalThis & AnalyzeWorkerScope;

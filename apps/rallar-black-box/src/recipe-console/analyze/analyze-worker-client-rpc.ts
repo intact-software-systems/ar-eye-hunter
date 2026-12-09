@@ -12,7 +12,7 @@ import {
     type AnalyzeWorkerResponse
 } from './analyze-worker-contract.ts';
 import type { AnalyzeWorkerPort } from './analyze-worker-factory.ts';
-import { isAnalyzeWorkerRequest } from './analyze-worker-request-boundary.ts';
+import { decodeAnalyzeWorkerRequest } from './analyze-worker-request-boundary.ts';
 
 type RpcResponse = Extract<
     AnalyzeWorkerResponse,
@@ -89,7 +89,7 @@ export function createAnalyzeWorkerRpcClient(
             query,
             windowSize
         };
-        if (!isAnalyzeWorkerRequest(message)) {
+        if (decodeAnalyzeWorkerRequest(message).left) {
             return undefined;
         }
         cancelPendingKind('window');
@@ -122,7 +122,7 @@ export function createAnalyzeWorkerRpcClient(
             cursor: request.cursor,
             windowSize: request.windowSize ?? ANALYZE_WORKER_EVIDENCE_WINDOW_SIZE
         };
-        if (!isAnalyzeWorkerRequest(message)) {
+        if (decodeAnalyzeWorkerRequest(message).left) {
             return undefined;
         }
         windowGeneration = nextGeneration;
@@ -144,7 +144,7 @@ export function createAnalyzeWorkerRpcClient(
             requestId: id,
             evidenceId
         };
-        if (!isAnalyzeWorkerRequest(message)) {
+        if (decodeAnalyzeWorkerRequest(message).left) {
             return undefined;
         }
         selectionGeneration = nextGeneration;
@@ -171,7 +171,7 @@ export function createAnalyzeWorkerRpcClient(
             requestId: id,
             ...request
         };
-        if (!isAnalyzeWorkerRequest(message)) {
+        if (decodeAnalyzeWorkerRequest(message).left) {
             return undefined;
         }
         tuneGeneration = nextGeneration;

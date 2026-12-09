@@ -19,10 +19,9 @@ import {
 } from './analyze-worker-contract.ts';
 import { decodeAnalyzeWorkerArtifactOffer } from './analyze-worker-offer-decoder.ts';
 import {
-    analyzeWorkerRequestIdentity,
-    analyzeWorkerRequestStage,
-    decodeAnalyzeWorkerRequestStage,
-    isAnalyzeWorkerRequest
+    decodeAnalyzeWorkerRequest,
+    toAnalyzeWorkerRequestIdentity,
+    toAnalyzeWorkerRequestStage
 } from './analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRpcRuntime } from './analyze-worker-rpc-runtime.ts';
 import {
@@ -39,7 +38,8 @@ export type AnalyzeWorkerRuntimeHost = Readonly<{
 }>;
 
 export type AnalyzeWorkerRuntime = Readonly<{
-    receiveRequest(request: AnalyzeWorkerRequest): Promise<void>;
+    /** Takes a worker message's data as it arrives and decodes it once. */
+    receiveRequest(data: MessageEvent['data']): Promise<void>;
     dispose(): void;
 }>;
 
@@ -95,15 +95,14 @@ export function createAnalyzeWorkerRuntime(
         disposed = true;
     };
 
-    async function receiveRequest(request: AnalyzeWorkerRequest): Promise<void> {
-        if (!isAnalyzeWorkerRequest(request)) {
-            fail({
-                code: 'invalid-request',
-                stage: decodeAnalyzeWorkerRequestStage(request),
-                recoverable: true
-            });
-            return;
-        }
+    async function receiveRequest(data: MessageEvent['data']): Promise<void> {
+        await decodeAnalyzeWorkerRequest(data).fold(
+            async (refusal) => fail({ code: 'invalid-request', stage: refusal.stage, recoverable: true }),
+            receiveDecodedRequest
+        );
+    }
+
+    async function receiveDecodedRequest(request: AnalyzeWorkerRequest): Promise<void> {
         if (request.type === 'dispose') {
             dispose();
             post({ message: { type: 'disposed' } });
@@ -113,9 +112,9 @@ export function createAnalyzeWorkerRuntime(
         if (disposed) {
             fail({
                 code: 'worker-disposed',
-                stage: analyzeWorkerRequestStage(request),
+                stage: toAnalyzeWorkerRequestStage(request.type),
                 recoverable: false
-            }, analyzeWorkerRequestIdentity(request));
+            }, toAnalyzeWorkerRequestIdentity(request));
             return;
         }
         if (request.type === 'offer') {
@@ -154,9 +153,9 @@ export function createAnalyzeWorkerRuntime(
         if (!active || request.modelGeneration !== active.generation) {
             fail({
                 code: 'stale-generation',
-                stage: analyzeWorkerRequestStage(request),
+                stage: toAnalyzeWorkerRequestStage(request.type),
                 recoverable: true
-            }, analyzeWorkerRequestIdentity(request));
+            }, toAnalyzeWorkerRequestIdentity(request));
             return;
         }
         await rpc.receiveRequest(request);
