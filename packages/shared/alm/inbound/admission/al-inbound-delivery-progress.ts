@@ -92,7 +92,7 @@ export interface ALInboundDeliveryCompletionInput {
  * complete. `undefined` while it cannot complete.
  */
 export function computeALInboundDeliveryCompletion(input: ALInboundDeliveryCompletionInput): number | undefined {
-    const predecessorSeq = computeALOrderingDeliveryPredecessorSeq(input.observation) ?? input.seq - 1;
+    const predecessorSeq = computeALInboundWaitedSeq(input.observation, input.seq);
     return input.seq > input.completedThrough && predecessorSeq <= input.completedThrough
         ? input.completesThrough
         : undefined;
@@ -114,8 +114,7 @@ export function isALInboundDeliveryPassing(
     slot: Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'plan'>,
     seq: number
 ): boolean {
-    const predecessorSeq = computeALOrderingDeliveryPredecessorSeq(slot.plan.orderingRuntime) ?? slot.seq - 1;
-    return predecessorSeq < seq && seq < slot.seq;
+    return computeALInboundWaitedSeq(slot.plan.orderingRuntime, slot.seq) < seq && seq < slot.seq;
 }
 
 /**
@@ -131,7 +130,7 @@ export function toALInboundObservationPastDeleted(
     let priorSeq = waitedSeq;
     let passed = deleted.find((slot) => slot.seq === priorSeq);
     while (passed !== undefined) {
-        priorSeq = computeALOrderingDeliveryPredecessorSeq(passed.plan.orderingRuntime) ?? passed.seq - 1;
+        priorSeq = computeALInboundWaitedSeq(passed.plan.orderingRuntime, passed.seq);
         passed = deleted.find((slot) => slot.seq === priorSeq);
     }
     return priorSeq === waitedSeq ? observation : { ...observation, status: 'omitted', priorSeq };
@@ -152,6 +151,11 @@ export function computeALInboundWitnessedCompletedThrough(input: ALInboundWitnes
     return input.completedThrough >= input.previousPosition
         ? Math.max(input.completedThrough, input.witnessedPosition)
         : input.completedThrough;
+}
+
+/** The sequence the delivery of the copy at `seq` waits on: the one its observation records, else the one just below. */
+export function computeALInboundWaitedSeq(observation: ALOrderingObservation, seq: number): number {
+    return computeALOrderingDeliveryPredecessorSeq(observation) ?? seq - 1;
 }
 
 /**

@@ -10,7 +10,7 @@ import type {
     ALAdmissionWorkWriteContext
 } from '../al-admission-work-backend.ts';
 import {
-    computeALOrderingDeliveryPredecessorSeq,
+    computeALInboundWaitedSeq,
     isALInboundDeliveryReaching
 } from './admission/al-inbound-delivery-progress.ts';
 import {
@@ -91,7 +91,7 @@ export class ALInboundDurableEffectStore {
             const own = await this.readSlot(session, trackKey, beforeSeq);
             const predecessorSeq = own === undefined
                 ? beforeSeq - 1
-                : computeALOrderingDeliveryPredecessorSeq(own.plan.orderingRuntime) ?? beforeSeq - 1;
+                : computeALInboundWaitedSeq(own.plan.orderingRuntime, beforeSeq);
             if (predecessorSeq <= completedThrough) {
                 return { completedThrough, predecessor: undefined };
             }

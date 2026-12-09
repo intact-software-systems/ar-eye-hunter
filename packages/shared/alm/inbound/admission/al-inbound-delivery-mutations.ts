@@ -20,7 +20,7 @@ import {
     computeALInboundSlotExpiryMs,
     toALInboundRecordedCopyMutation
 } from './al-inbound-buffered-copy-carriers.ts';
-import { toALInboundObservationPastDeleted } from './al-inbound-delivery-progress.ts';
+import { computeALInboundWaitedSeq, toALInboundObservationPastDeleted } from './al-inbound-delivery-progress.ts';
 import { isALInboundDeliveringPlan } from './al-inbound-not-subscribed-plan.ts';
 
 export interface ComputeALInboundDedupExpiryInput {
@@ -176,14 +176,28 @@ export function toALInboundDeliveryMutations(
     return mutations;
 }
 
-/** The older held slots of its supersedence key that a held newer message replaces; it deletes each. */
+/**
+ * The older held slots of its supersedence key that a held newer message replaces; it deletes each. A slot is held while
+ * no delivery row owns it. It is replaced only when the copy that waits on it is stored, or is the newer message: that
+ * copy is rewritten to wait past it in this commit. A copy that arrived later would wait on a sequence no delivery
+ * completes, so a held slot whose successor is not yet here is kept and delivered in its turn.
+ */
 function toALInboundReplacedHeldSlots(read: ALInboundMessageReadDto): readonly ALInboundResolvedDeliverySnapshot[] {
     const { plan } = read;
-    if (!plan.localDelivery.deferred || !plan.supersedence.enabled || !plan.supersedence.key) {
+    const seq = plan.orderingRuntime.seq;
+    if (!plan.localDelivery.deferred || !plan.supersedence.enabled || !plan.supersedence.key || seq === undefined) {
         return [];
     }
+    const waitedSeqs = new Set([
+        computeALInboundWaitedSeq(plan.orderingRuntime, seq),
+        ...read.bufferedSnapshots.map((buffered) =>
+            computeALInboundWaitedSeq(buffered.plan.orderingRuntime, buffered.seq)
+        )
+    ]);
     return read.bufferedSnapshots.filter((buffered) =>
-        buffered.seq !== plan.orderingRuntime.seq &&
+        buffered.seq !== seq &&
+        buffered.delivery === undefined &&
+        waitedSeqs.has(buffered.seq) &&
         buffered.plan.supersedence.key === plan.supersedence.key &&
         isNewerMessage(read.msg, buffered.msg)
     );
