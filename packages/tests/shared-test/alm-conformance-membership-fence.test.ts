@@ -104,11 +104,11 @@ describe('membership fence conformance scenarios', () => {
                 ? [cell('fenced-delivery'), cell('fenced-catch-up'), cell('fenced-rejection')]
                 : carrier === 'rtc'
                 ? [cell('fenced-delivery'), cell('fenced-catch-up')]
-                : []
+                : [cell('fenced-catch-up')]
         );
     });
 
-    it.each(ALM_CONFORMANCE_SINGLE_HOP_CARRIERS)('gives every %s fence cell identities no other scenario of the run shares', (carrier) => {
+    it.each(ALM_CONFORMANCE_CARRIERS)('gives every %s fence cell identities no other scenario of the run shares', (carrier) => {
         const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
         const isFence = (scenario: AlmConformanceScenario) => FENCE_SCENARIO_IDS.some((scenarioId) => scenarioId === scenario.scenarioId);
         const others = new Set(scenarios.filter((scenario) => !isFence(scenario)).flatMap(toMintedIdentities));

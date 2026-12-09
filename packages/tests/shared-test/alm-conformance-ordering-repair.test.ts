@@ -115,8 +115,10 @@ function toHeldSecondSendNames(carrier: Carrier): readonly string[] {
 }
 
 describe('ordering repair conformance scenarios', () => {
+    // Over rtc-with-ws-fallback the gap repair proves its order across either path, and the exhausted repair runs its
+    // hand-over half: the matrix names both cells as that carrier's lane proofs.
     it.each(ALM_CONFORMANCE_CARRIERS)(
-        'catalogs the exhausted repair and the gap repair over %s where one hop carries the track, in the full tag only',
+        'catalogs the exhausted repair and the gap repair over %s, in the full tag only',
         (carrier) => {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier))
                 .filter((scenario) => (REPAIR_SCENARIO_IDS as readonly string[]).includes(scenario.scenarioId));
@@ -129,10 +131,7 @@ describe('ordering repair conformance scenarios', () => {
             };
 
             expect(scenarios.map(({ scenarioId, laneFamily, roles, tags }) => ({ scenarioId, laneFamily, roles, tags })))
-                .toEqual([
-                    ...(ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.includes(carrier) ? [gapRepair] : []),
-                    ...(REPAIR_EXHAUSTED_CARRIERS.includes(carrier) ? [exhaustedRepair] : [])
-                ]);
+                .toEqual([gapRepair, exhaustedRepair]);
         }
     );
 
