@@ -1,4 +1,5 @@
 import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
+import { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import {
@@ -9,16 +10,23 @@ import {
 } from './compute-ws-queue-box-server-send-admission.ts';
 import {
     createWsQueueBoxServerRateLimiter,
+    toWsQueueBoxServerRefillWindowMs,
     WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL,
+    type WsQueueBoxServerCapacityRate,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
 import { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-tracks.ts';
 
-/** One sender session's gate state: its two send buckets, its ledger of live messages and its tracks. */
+/**
+ * One sender session's gate state: its two shared send buckets, its streams' floors, its ledger of live messages and
+ * its tracks.
+ */
 export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSendCapacityReading {
     readonly sendRate: RateLimiter;
     readonly sendBytes: RateLimiter;
+    readonly streamSendRate: KeyedRateLimiter;
+    readonly streamSendBytes: KeyedRateLimiter;
     readonly tracks: WsQueueBoxServerSenderTracks;
     /** The existing session ledger, the sender's own: it counts each message id once, until its charged deadline. */
     readonly ledger: ALVolatileSessionBudget;
@@ -37,6 +45,8 @@ export function createWsQueueBoxServerSenderCapacityState(
     return {
         sendRate: createWsQueueBoxServerRateLimiter(limits.sendRate, createdAtMs),
         sendBytes: createWsQueueBoxServerRateLimiter(limits.sendBytes, createdAtMs),
+        streamSendRate: createStreamFloors(limits.streamSendRate, limits.streams),
+        streamSendBytes: createStreamFloors(limits.streamSendBytes, limits.streams),
         ledger: new ALVolatileSessionBudget({
             maxAdmissions: limits.liveMessages,
             maxBytes: limits.liveBytes,
@@ -49,7 +59,7 @@ export function createWsQueueBoxServerSenderCapacityState(
 
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
- * decides, then the spend of both send buckets and the hold of the track. A refused message spends nothing, so a
+ * decides, then the spend of the two send buckets of the admission's path and the hold of the track. A refused message spends nothing, so a
  * sender whose client offers it again recovers.
  *
  * The ledger keys a copy by its message id alone, since it is the proven sender's own: the admission answers any
@@ -78,13 +88,27 @@ export function admitWsQueueBoxServerSend(
     if (charged.left !== undefined) {
         return Either.ofLeft(toLedgerRefusal(charged.left));
     }
-    // The compute read both buckets at this instant in this turn, with no `await` since, so both spends succeed.
-    state.sendRate.allowAt(nowEpochMs);
-    state.sendBytes.allowAt(nowEpochMs, admission.envelopeBytes);
+    // The compute read the path's buckets at this instant in this turn, with no `await` since, so both spends succeed.
+    if (admission.path === 'stream') {
+        state.streamSendRate.allowAt(admission.streamKey, nowEpochMs, 1);
+        state.streamSendBytes.allowAt(admission.streamKey, nowEpochMs, admission.envelopeBytes);
+    }
+    else {
+        state.sendRate.allowAt(nowEpochMs);
+        state.sendBytes.allowAt(nowEpochMs, admission.envelopeBytes);
+    }
     if (admission.trackKey !== undefined) {
         state.tracks.hold(admission.trackKey, nowEpochMs);
     }
     return decision;
+}
+
+function createStreamFloors(rate: WsQueueBoxServerCapacityRate, streams: number): KeyedRateLimiter {
+    return new KeyedRateLimiter({
+        refillWindowMs: toWsQueueBoxServerRefillWindowMs(rate),
+        burst: rate.burst,
+        maxKeys: streams
+    });
 }
 
 /** The ledger holds no track and its age equals the data horizon, so only its count and bytes can refuse here. */

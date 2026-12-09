@@ -19,6 +19,8 @@ export interface WsQueueBoxServerCapacityCountsDto {
     readonly refused: WsQueueBoxServerCapacityRefusalCounts;
     readonly refusalNacks: WsQueueBoxServerRefusalNackCounts;
     readonly peaks: WsQueueBoxServerCapacityPeaks;
+    /** Data messages admitted from the session's buckets because every stream floor was held by another stream. */
+    readonly floorless: number;
     readonly longestKeys: WsQueueBoxServerCapacityLongestKeys;
     /** The gate states held now: one per open connection, one per sender seen and not yet evicted as idle. */
     readonly held: Readonly<{ connections: number; senders: number; }>;
@@ -61,7 +63,9 @@ export interface WsQueueBoxServerCapacityPeaks {
     readonly liveMessages: number;
     readonly liveBytes: number;
     readonly tracks: number;
-    /** The most tokens each bucket had spent below its burst. */
+    /** The most stream floors one sender held, of either kind. */
+    readonly streams: number;
+    /** The most tokens each bucket had spent below its burst; a stream floor's spends are not counted here. */
     readonly deepestDraws: Readonly<{ frameRate: number; frameBytes: number; sendRate: number; sendBytes: number; }>;
     /** The farthest deadline ahead of the admission's clock the gate admitted, for a data message and an exempt signal. */
     readonly farthestDeadlineAheadMs: Readonly<{ data: number; signal: number; }>;
@@ -89,6 +93,7 @@ export interface WsQueueBoxServerSendCapacityPeak {
     readonly liveMessages: number;
     readonly liveBytes: number;
     readonly tracks: number;
+    readonly streams: number;
     readonly sendRateDraw: number;
     readonly sendBytesDraw: number;
     readonly deadlineAheadMs: number;
@@ -122,7 +127,8 @@ const LONGEST_KEY_BY_FIELD: Readonly<
 
 /**
  * What the WS server's capacity gates counted in this process's memory since it started: the refusals they answered,
- * what became of each refusal's NACK, the peaks they held, the longest sender-chosen keys and the states they hold now.
+ * what became of each refusal's NACK, the peaks they held, the floorless sends, the longest sender-chosen keys and the
+ * states they hold now.
  * It carries the figures the gates judge by, so its read is self-explanatory, and refuses to construct over figures
  * that fail validation, so no server starts on them. Nothing is written anywhere.
  */
@@ -152,6 +158,7 @@ export class WsQueueBoxServerCapacityCounts {
         liveMessages: 0,
         liveBytes: 0,
         tracks: 0,
+        streams: 0,
         frameRateDraw: 0,
         frameBytesDraw: 0,
         sendRateDraw: 0,
@@ -166,6 +173,7 @@ export class WsQueueBoxServerCapacityCounts {
         supersedenceKey: 0,
         replacesMessageId: 0
     };
+    #floorless = 0;
     #heldConnections = 0;
     #heldSenders = 0;
 
@@ -199,9 +207,15 @@ export class WsQueueBoxServerCapacityCounts {
         peaks.liveMessages = Math.max(peaks.liveMessages, peak.liveMessages);
         peaks.liveBytes = Math.max(peaks.liveBytes, peak.liveBytes);
         peaks.tracks = Math.max(peaks.tracks, peak.tracks);
+        peaks.streams = Math.max(peaks.streams, peak.streams);
         peaks.sendRateDraw = Math.max(peaks.sendRateDraw, peak.sendRateDraw);
         peaks.sendBytesDraw = Math.max(peaks.sendBytesDraw, peak.sendBytesDraw);
         peaks.dataDeadlineAheadMs = Math.max(peaks.dataDeadlineAheadMs, peak.deadlineAheadMs);
+    }
+
+    /** A data message the gate admitted from the session's buckets because its stream found no floor. */
+    recordFloorlessSend(): void {
+        this.#floorless += 1;
     }
 
     /** An exempt signal the gate admitted; it holds nothing, so only its deadline is a peak. */
@@ -237,6 +251,7 @@ export class WsQueueBoxServerCapacityCounts {
                 liveMessages: peaks.liveMessages,
                 liveBytes: peaks.liveBytes,
                 tracks: peaks.tracks,
+                streams: peaks.streams,
                 deepestDraws: {
                     frameRate: peaks.frameRateDraw,
                     frameBytes: peaks.frameBytesDraw,
@@ -245,6 +260,7 @@ export class WsQueueBoxServerCapacityCounts {
                 },
                 farthestDeadlineAheadMs: { data: peaks.dataDeadlineAheadMs, signal: peaks.signalDeadlineAheadMs }
             },
+            floorless: this.#floorless,
             longestKeys: { ...this.#longestKeys },
             held: { connections: this.#heldConnections, senders: this.#heldSenders }
         };

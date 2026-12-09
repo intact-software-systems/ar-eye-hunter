@@ -42,8 +42,8 @@ export namespace WsQueueBoxServerSenderCapacity {
 /**
  * The sender gate: one state per proven peer id, kept across that peer's connections on this server, in its memory. A
  * message it refuses spends, charges and holds nothing and is counted under its limit; its caller answers it. A sender
- * that holds nothing (an empty ledger, no track the stores still keep, both buckets full) is evicted, at most once a
- * minute, on a later call.
+ * that holds nothing (an empty ledger, no track the stores still keep, both session buckets full, no stream floor held)
+ * is evicted, at most once a minute, on a later call.
  */
 export class WsQueueBoxServerSenderCapacity {
     readonly #limits: WsQueueBoxServerSenderCapacityLimits;
@@ -101,11 +101,18 @@ export class WsQueueBoxServerSenderCapacity {
         if (admission.kind !== 'data') {
             return;
         }
+        if (admission.path === 'floorless') {
+            this.#counts.recordFloorlessSend();
+        }
         const { usage } = state.ledger.readReport(nowEpochMs);
         this.#counts.recordSendAdmission({
             liveMessages: usage.admissions,
             liveBytes: usage.bytes,
             tracks: state.tracks.getCountAt(nowEpochMs),
+            streams: Math.max(
+                state.streamSendRate.getCountAt(nowEpochMs),
+                state.streamSendBytes.getCountAt(nowEpochMs)
+            ),
             sendRateDraw: this.#limits.sendRate.burst - state.sendRate.computeTokensAt(nowEpochMs),
             sendBytesDraw: this.#limits.sendBytes.burst - state.sendBytes.computeTokensAt(nowEpochMs),
             deadlineAheadMs: admission.deadlineAtMs - nowEpochMs
@@ -128,6 +135,8 @@ export class WsQueueBoxServerSenderCapacity {
     private isIdleAt(state: WsQueueBoxServerSenderCapacityState, nowEpochMs: number): boolean {
         return state.ledger.readReport(nowEpochMs).usage.admissions === 0 &&
             state.tracks.getCountAt(nowEpochMs) === 0 &&
+            state.streamSendRate.getCountAt(nowEpochMs) === 0 &&
+            state.streamSendBytes.getCountAt(nowEpochMs) === 0 &&
             state.sendRate.computeTokensAt(nowEpochMs) === this.#limits.sendRate.burst &&
             state.sendBytes.computeTokensAt(nowEpochMs) === this.#limits.sendBytes.burst;
     }

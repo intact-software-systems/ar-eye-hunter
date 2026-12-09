@@ -21,6 +21,7 @@ import type { ALInboundOrderedDeliverySnapshot } from './al-inbound-ordering-val
 import { computeALInboundWorkEntry, type ALInboundDurableEffectWrite } from './al-inbound-work-entry.ts';
 import { toALForwardedReceiptControlMessage } from './control/to-al-forwarded-receipt-control-message.ts';
 import { isALInboundMessageRetainingWork } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { computeALInboundLiveIdMarkerExpiryMs } from './lane/al-inbound-live-id-marker.ts';
 import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
@@ -166,19 +167,20 @@ function toProvenanceMutations(
             ...mutation,
             expireAtTimestamp: Math.max(mutation.expireAtTimestamp, ...ownedWorkExpiries)
         };
-        // The marker keeps the owner row's own lifetime, the deadline plus the receipt grace, within the owner TTL.
-        return read.durability === 'volatile' && effective.ack.algo === 'none'
-            ? [owner, {
+        const liveIdMarkerExpireAtTimestamp = computeALInboundLiveIdMarkerExpiryMs(
+            read,
+            effective,
+            mutation.expireAtTimestamp
+        );
+        return liveIdMarkerExpireAtTimestamp === null
+            ? [owner]
+            : [owner, {
                 kind: 'mark-terminal-volatile-msg-owner',
                 msgId: owner.value.msgId,
                 senderId: owner.value.senderId,
                 liveIdMarker: { deliveredLocally: owner.value.deliveredLocally },
-                liveIdMarkerExpireAtTimestamp: Math.min(
-                    mutation.expireAtTimestamp,
-                    read.nowMs + read.retention.msgOwnerTtlMs
-                )
-            }]
-            : [owner];
+                liveIdMarkerExpireAtTimestamp
+            }];
     });
 }
 

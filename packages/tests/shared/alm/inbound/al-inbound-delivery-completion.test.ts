@@ -53,7 +53,8 @@ async function commitCompletion(
         trackKey: TRACK_KEY,
         seq: 1,
         observedSlot: read.snapshot,
-        observedProgress: read.observations.deliveryProgress!.value!
+        observedProgress: read.observations.deliveryProgress!.value!,
+        undeliveredOwner: null
     });
 }
 
