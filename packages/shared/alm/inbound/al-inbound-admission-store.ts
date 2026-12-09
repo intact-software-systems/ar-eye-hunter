@@ -51,6 +51,7 @@ import {
 } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
+import { writeALInboundMessageOwnerUndelivered } from './admission/write-al-inbound-message-owner-undelivered.ts';
 import {
     readALInboundStoredMessage,
     readALInboundStoredMessageRetention,
@@ -1091,7 +1092,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     ): Promise<void> {
         if (
             mutation.kind === 'set-msg-owner' || mutation.kind === 'set-inbound-message' ||
-            mutation.kind === 'mark-terminal-volatile-msg-owner' || mutation.kind === 'mark-msg-owner-undelivered'
+            mutation.kind === 'mark-terminal-volatile-msg-owner'
         ) {
             return await this.writeMessageProvenance(tx, mutation);
         }
@@ -1141,24 +1142,20 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             }
             case 'delete-buffered':
                 return await tx.remove(toALInboundBufferedSlot(this.namespace, mutation.trackKey, mutation.seq).key);
+            case 'mark-msg-owner-undelivered':
+                return await writeALInboundMessageOwnerUndelivered(tx, this.namespace, mutation);
         }
     }
 
     private async writeMessageProvenance(
         tx: ALAdmissionWriteContext,
         mutation: Extract<ALInboundAdmissionMutation, {
-            kind:
-                | 'set-msg-owner'
-                | 'set-inbound-message'
-                | 'mark-terminal-volatile-msg-owner'
-                | 'mark-msg-owner-undelivered';
+            kind: 'set-msg-owner' | 'set-inbound-message' | 'mark-terminal-volatile-msg-owner';
         }>
     ): Promise<void> {
         switch (mutation.kind) {
             case 'mark-terminal-volatile-msg-owner':
                 return await markALInboundVolatileOwnerTerminal(tx, this.namespace, mutation);
-            case 'mark-msg-owner-undelivered':
-                return await this.writeMessageOwnerUndelivered(tx, mutation);
             case 'set-msg-owner':
                 return await tx.set(
                     toALInboundMessageOwnerKey(this.namespace, mutation.value.msgId, mutation.value.senderId),
@@ -1171,36 +1168,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                     mutation.value,
                     mutation.expireAtTimestamp
                 );
-        }
-    }
-
-    /**
-     * The owner row is read in the write's transaction, so a store that conditions each write on the revision its read
-     * saw conflicts with any write to the row between the two. The row it rewrites on the volatile lane stays the
-     * sweep's to reclaim, and the marker that outlives it restates the delivery.
-     */
-    private async writeMessageOwnerUndelivered(
-        tx: ALAdmissionWriteContext,
-        mutation: ALInboundUndeliveredOwnerMutation
-    ): Promise<void> {
-        const { msgId, senderId, liveIdMarkerExpireAtTimestamp } = mutation;
-        const owner = await readALInboundMessageOwner({ database: tx, namespace: this.namespace, msgId, senderId });
-        if (owner?.deliveredLocally !== true) {
-            return;
-        }
-        await tx.set(
-            toALInboundMessageOwnerKey(this.namespace, msgId, senderId),
-            { ...owner, deliveredLocally: false },
-            mutation.expireAtTimestamp
-        );
-        if (liveIdMarkerExpireAtTimestamp !== null) {
-            await markALInboundVolatileOwnerTerminal(tx, this.namespace, {
-                kind: 'mark-terminal-volatile-msg-owner',
-                msgId,
-                senderId,
-                liveIdMarker: { deliveredLocally: false },
-                liveIdMarkerExpireAtTimestamp
-            });
         }
     }
 
