@@ -102,4 +102,80 @@ describe('a held message a newer message of its supersedence key replaced', () =
             resyncs: 0
         });
     });
+
+    // Each newer message replaces the one before it: the last slot waits past both deleted ones.
+    it('delivers the newest of three held messages of the key once the gap closes', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('oldest', 2));
+        await runtime.admit(toLatestWins('older', 3));
+        await runtime.admit(toLatestWins('newest', 4));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'newest'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+
+    // A held message of no key sits between the replaced and the replacing one: it waited on the replaced one.
+    it('delivers a held message of another key that waited on the replaced one, before the newer message', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('replaced', 2));
+        await runtime.admit(createInboundTestMessage({ msgId: 'between', seq: 3 }));
+        await runtime.admit(toLatestWins('replacing', 4));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'between', 'replacing'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+
+    // The newer message waits on what the replaced one waited on, a gap that is still open after the first copy.
+    it('keeps the newer message for the gap the replaced one still waited on, and delivers it when that closes', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('replaced', 3));
+        await runtime.admit(toLatestWins('replacing', 4));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+        await runInboundWorkDueNow(runtime.fixture);
+        expect((await readOutcome(runtime)).delivered).toEqual(['first']);
+
+        await runtime.admit(createInboundTestMessage({ msgId: 'second', seq: 2 }));
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'second', 'replacing'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+
+    // With no gap neither message is held, so nothing is deleted: both are delivered in order.
+    it('delivers both messages of the key when neither is held', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('earlier', 1));
+        await runtime.admit(toLatestWins('later', 2));
+
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['earlier', 'later'],
+            completedThrough: 2,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
 });
