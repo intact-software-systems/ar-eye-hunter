@@ -419,6 +419,17 @@ describe('the WS server sender gate: stream floors', () => {
         expect(longAdmitted).toBe(1_000);
         expect(shortRefusals).toEqual(Array<string>(1_200).fill('live-messages'));
     });
+
+    it('lets a byte-bound sender admit fewer, larger sends than the session bucket alone', () => {
+        // The session bucket alone refuses the eighth 63,500-character send and admits the three 16,500-character ones.
+        const state = createState();
+        const textLengths = [16_000, ...Array<number>(8).fill(63_500), ...Array<number>(3).fill(16_500)];
+        const refusals = textLengths.map((length) =>
+            admit({ message: toSend({ typeId: 'one.v1', text: 'x'.repeat(length), deadlineAtMs: T0 + 1_000 }), state }).left?.limit
+        );
+
+        expect(refusals).toEqual([...Array<undefined>(9).fill(undefined), ...Array<string>(3).fill('send-bytes')]);
+    });
 });
 
 describe('the WS server sender gate: ordering tracks', () => {
