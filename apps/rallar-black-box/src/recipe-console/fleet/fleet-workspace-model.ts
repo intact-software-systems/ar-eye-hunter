@@ -60,20 +60,29 @@ export type FleetWorkspaceModelInput = Readonly<{
     urlState: RecipeConsoleUrlState;
 }>;
 
-export type FleetWorkspaceReportEvidence = Readonly<{
-    collection: 'absent' | 'present';
-    /** Absent when the snapshot carries no Fleet report collection. */
-    decoded?: Either<ControlFleetRunReportCollectionRefusal, readonly ControlFleetRunReport[]>;
-    /** The accepted reports, including those a refused collection still accepted. */
-    reports: readonly ControlFleetRunReport[];
-    analysisCollection?: FleetReportAnalysisCollection;
-}>;
+export type FleetWorkspaceReportEvidence =
+    | Readonly<{ collection: 'absent'; }>
+    | Readonly<{
+        collection: 'present';
+        decoded: Either<ControlFleetRunReportCollectionRefusal, readonly ControlFleetRunReport[]>;
+        /** The accepted reports, including those a refused collection still accepted. */
+        reports: readonly ControlFleetRunReport[];
+        analysisCollection: FleetReportAnalysisCollection;
+    }>;
+
+/** What the workspace reads from the evidence: an absent collection accepts no reports and refuses nothing. */
+interface FleetWorkspaceAcceptedEvidence {
+    readonly reports: readonly ControlFleetRunReport[];
+    readonly analysisCollection: FleetReportAnalysisCollection | undefined;
+    readonly refusal: ControlFleetRunReportCollectionRefusal | undefined;
+    readonly completeCollection: boolean;
+}
 
 export function decodeFleetWorkspaceReportEvidence(
     rawReports: unknown
 ): FleetWorkspaceReportEvidence {
     if (rawReports === undefined) {
-        return { collection: 'absent', reports: [] };
+        return { collection: 'absent' };
     }
     const decoded = decodeControlFleetRunReportCollection(rawReports);
     const reports = decoded.fold((refusal) => refusal.acceptedReports, (accepted) => accepted);
@@ -91,7 +100,7 @@ export function deriveFleetWorkspaceModel(
     const evidence = decodeFleetWorkspaceReportEvidence(
         input.query.snapshot?.fleetReports
     );
-    const analysis = evidence.analysisCollection === undefined
+    const analysis = evidence.collection === 'absent'
         ? undefined
         : deriveFleetReportAnalysisFromCollection(evidence.analysisCollection, {
             selectedAgentId: input.selection.agentId
@@ -104,19 +113,12 @@ export function deriveFleetWorkspaceModelFromEvidence(
     evidence: FleetWorkspaceReportEvidence,
     analysis: FleetReportAnalysis | undefined
 ): FleetWorkspaceModel {
-    const {
-        analysisCollection,
-        collection,
-        reports,
-        decoded
-    } = evidence;
-    const refusal = decoded?.left;
+    const { analysisCollection, completeCollection, refusal, reports } = toFleetWorkspaceAcceptedEvidence(evidence);
     const sourceCount = refusal?.sourceCount ?? reports.length;
     const selectionIssues: FleetWorkspaceSelectionIssue[] = [];
     const currentCompleteEvidence = input.query.status === 'live' &&
         input.query.completeness === 'complete';
-    const reportSelectionAuthoritative = currentCompleteEvidence &&
-        collection === 'present' && decoded?.right !== undefined;
+    const reportSelectionAuthoritative = currentCompleteEvidence && completeCollection;
     const reportsById = new Map(
         reports.map((report) => [report.distributedRunId, report])
     );
@@ -164,7 +166,7 @@ export function deriveFleetWorkspaceModelFromEvidence(
 
     return {
         status: workspaceStatus(input.query, evidence),
-        collection,
+        collection: evidence.collection,
         reports: {
             items: reports,
             sourceCount,
@@ -179,6 +181,18 @@ export function deriveFleetWorkspaceModelFromEvidence(
         selectedRegionRows,
         selectedLiveAgent,
         selectionIssues
+    };
+}
+
+function toFleetWorkspaceAcceptedEvidence(evidence: FleetWorkspaceReportEvidence): FleetWorkspaceAcceptedEvidence {
+    if (evidence.collection === 'absent') {
+        return { reports: [], analysisCollection: undefined, refusal: undefined, completeCollection: false };
+    }
+    return {
+        reports: evidence.reports,
+        analysisCollection: evidence.analysisCollection,
+        refusal: evidence.decoded.left,
+        completeCollection: evidence.decoded.right !== undefined
     };
 }
 
@@ -198,7 +212,7 @@ function workspaceStatus(
     if (evidence.collection === 'absent') {
         return 'partial';
     }
-    if (evidence.decoded?.left !== undefined) {
+    if (evidence.decoded.left !== undefined) {
         return 'schema-error';
     }
     if (query.status === 'partial') {
