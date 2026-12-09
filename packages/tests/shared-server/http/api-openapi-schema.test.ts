@@ -4,7 +4,7 @@ import { load } from 'js-yaml';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS, type PlatformBuild } from '@shared/api/api-config.ts';
+import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS, type PlatformBuild, type ServerTimeResponse } from '@shared/api/api-config.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { toApiV1PublicConfiguration } from '../../../../apps/api-v1/src/configuration/to-api-v1-public-configuration.ts';
 import { createConfigRouteTestApp } from '../../../../apps/api-v1/test/routes/config-route-test-runtime.ts';
@@ -162,7 +162,7 @@ it('requires the build on the clock answer: the commit and its commit time, or n
     });
     const build = { id: 'b1d5e0c4a7f2963e8d0b1c2a3f4e5d6c7b8a9f01', committedAtEpochMs: 1_799_999_000_000 };
     const readServedTime = async (served: PlatformBuild | null) =>
-        await (await createConfigRouteTestApp({ build: served }).request('/api/time')).json() as Record<string, unknown>;
+        await (await createConfigRouteTestApp({ build: served }).request('/api/time')).json() as ServerTimeResponse;
     const served = await readServedTime(build);
     const { build: _build, ...olderServer } = served;
     const withBuild = (value: object) => validate({ ...served, build: value });
