@@ -396,7 +396,6 @@ describe('black-box runner live preflight', () => {
         const input = standardConfig();
         const report = await runBlackBoxRunnerLivePreflight({
             ...input,
-            requires: { env: ['RALLAR_API_BASE_URL', 'RALLAR_ALICE_USERNAME', 'RALLAR_ALICE_PASSWORD'], checks: ['auth-login', 'ws-ticket', 'ws-upgrade'] },
             environment: { ...input.environment, RALLAR_API_BASE_URL: 'https://rallar.test/edge/' },
             webSocketImplementation: RecordingWebSocket,
             fetchImplementation: async (url) => {
