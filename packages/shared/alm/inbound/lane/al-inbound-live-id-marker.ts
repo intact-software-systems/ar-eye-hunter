@@ -12,8 +12,9 @@ import { toALInboundMessageOwnerKey, type ALInboundMessageRowsRead } from '../al
 
 /**
  * The volatile lane's marker of an unreceipted message's id and sender, which outlives the owner row its sweep reclaims
- * (ruled 2026-12-02, "Keep a small id marker"). It keeps the one fact a later copy reads from the owner row: whether the
- * first admission delivered the message here.
+ * (ruled 2026-12-02, "Keep a small id marker"). It keeps the one fact a later copy reads from the owner row: whether
+ * this receiver handed its application the message, restated `false` with the owner row when a held message ends
+ * without its release.
  */
 export type ALInboundLiveIdMarker = Pick<ALInboundMessageOwner, 'deliveredLocally'>;
 
