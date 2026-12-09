@@ -17,9 +17,14 @@ import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-co
  * An in-window gap is repaired by range: the sender's second frame is held, the third reveals the gap, the hop NACKs
  * the range `2-2`, which the sender admits and answers with a repair dispatch of the second message while the hold
  * still stands; the hop buffers the third behind the gap and releases it once the second arrives, so the receiver's
- * channel reads seq 1, 2, 3 in order and nothing more. Over `rtc` the receiver is that hop and proves its own release;
- * over `ws` the relay is, and the receiver sees the three arrive in order. The cell runs where one hop carries the
- * track: a hand-over to WS would show the relay a lone second frame it gates as its own gap.
+ * channel reads seq 1, 2, 3 in order and nothing more. Over the RTC carriers the receiver is that hop and proves its
+ * own release; over `ws` the relay is, and the receiver sees the three arrive in order.
+ *
+ * Over `rtc-with-ws-fallback` the held second frame stays on RTC only while the release comes before its third
+ * `not-ready` attempt, about 100 ms after the send (D56): a local run released it 58 ms after the send, after one
+ * `not-ready` attempt, and the repair the hint dispatched delivered it. A slower run hands it to WS, held there too
+ * until the release, and its WS copy states the origin's prior on the track (P3), so the server delivers it at once
+ * and the receiver releases seq 3 behind it all the same. Either way the receiver orders the track and releases seq 3.
  */
 export const orderingGapRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'ordering-gap-repair',
@@ -50,9 +55,9 @@ function toOrderingGapRepairSenderCommands(
 
 /**
  * The first arrival starts the observation; all three must arrive within the send budget after the sender's
- * release; a fourth never does. Over `rtc` the receiver is the hop that buffers seq 3 behind the gap, so three arrivals
- * and its release of seq 3 together prove the order. Over `ws` the relay buffers and releases it, out of the page's
- * sight: the receiver gets the three in order and would have had a release of its own to show had it not.
+ * release; a fourth never does. Over the RTC carriers the receiver is the hop that buffers seq 3 behind the gap, so
+ * three arrivals and its release of seq 3 together prove the order. Over `ws` the relay buffers and releases it, out
+ * of the page's sight: the receiver gets the three in order and would have had a release of its own to show had it not.
  */
 function toOrderingGapRepairReceiverCommands(
     receiver: AlmConformanceStepInput
@@ -60,7 +65,7 @@ function toOrderingGapRepairReceiverCommands(
     return [
         toReceivedCommand({ ...receiver, index: 1, count: 1, absent: false }),
         toReceivedCommand({ ...receiver, index: 3, count: 3, absent: false }),
-        ...(receiver.input.carrier === 'rtc' ? toBufferedReleaseWaits(receiver) : []),
+        ...(receiver.input.carrier === 'ws' ? [] : toBufferedReleaseWaits(receiver)),
         toReceivedCommand({ ...receiver, index: 4, count: 4, absent: true })
     ];
 }

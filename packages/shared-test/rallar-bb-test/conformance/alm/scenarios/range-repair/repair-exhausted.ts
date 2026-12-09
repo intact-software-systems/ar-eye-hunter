@@ -7,10 +7,16 @@ import {
     toDiagnosticWait,
     toSentMsgIdReference
 } from '../../alm-conformance-diagnostic-waits.ts';
-import { toObserveCommand, toResultAssertion } from '../../alm-conformance-message-commands.ts';
+import { toRtcHeldSends } from '../../alm-conformance-fault-commands.ts';
+import {
+    toObserveCommand,
+    toResultAssertion,
+    type AlmConformanceVerdictFact
+} from '../../alm-conformance-message-commands.ts';
 import {
     toHeldGapCommands,
     toOrderedSendCommands,
+    toReachedCommands,
     type AlmConformanceOrderedSendOptions
 } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
@@ -22,7 +28,9 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
+import { HAND_OVER_SEND_OPTIONS, toInOrderOnceRecipientCommands } from '../hand-over/hand-over-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
@@ -31,6 +39,9 @@ import {
 } from '../topic-subscription/topic-subscription-publications.ts';
 
 const ONE_REPAIR: AlmConformanceOrderedSendOptions = { maxRepairs: 1 };
+
+/** The strategy's sends: the same budget, receipted, so the handle states its hand-over on its receipt. */
+const HANDED_OVER_SEND: AlmConformanceOrderedSendOptions = { ...HAND_OVER_SEND_OPTIONS, ...ONE_REPAIR };
 
 /** What the held second send comes to on each carrier once a requester's budget is spent, as the matrix states it. */
 const EXHAUSTED_CELLS = ALM_CARRIER_MATRIX['repair-budget-exhausted'].cells;
@@ -44,10 +55,12 @@ const EXHAUSTED_CELLS = ALM_CARRIER_MATRIX['repair-budget-exhausted'].cells;
  * spent: the sender settles the second frame `skipped` with reason `repair-exhausted`, and the settlement ends the
  * message, so no repair of it commits in the window after its handle read `failed`. Both receivers delivered the
  * first send only: the third and fourth wait for a second that never arrives, in each receiver's own buffer over `rtc`
- * and in the server's over `ws`, which delivers no frame of a track past a sequence it still waits for. Over
- * `rtc-with-ws-fallback` the held frame's run of `not-ready` attempts hands it to WS (D56), where it is no longer the
- * RTC repair's to exhaust; held there too, it sends nothing and ends `expired` at its 30 s deadline, while the cell
- * observes it for at most 10 s (`handed-over-send-held-on-ws.test.ts`), so the cell runs over `ws` and `rtc`.
+ * and in the server's over `ws`, which delivers no frame of a track past a sequence it still waits for.
+ *
+ * Over `rtc-with-ws-fallback` the held frame never reaches the RTC repair: its run of `not-ready` attempts hands it to
+ * WS (D56), and a frame held on WS as well reads `submitted` to its deadline, as a `ws` send does
+ * (`handed-over-send-held-on-ws.test.ts`). So the cell holds the second frame on its RTC leg alone, and the matrix's
+ * outcome there is the hand-over: the WS copy closes the gap, and both receivers read the four sends in order, once.
  */
 export const repairExhausted: AlmConformanceScenarioDefinition = {
     scenarioId: 'repair-exhausted',
@@ -57,8 +70,14 @@ export const repairExhausted: AlmConformanceScenarioDefinition = {
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
     orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
-    toSenderCommands: toRepairExhaustedSenderCommands,
-    toRecipientCommands: toRepairExhaustedRecipientCommands
+    toSenderCommands: (sender) =>
+        EXHAUSTED_CELLS[sender.input.carrier].outcome.kind === 'handed-to-ws'
+            ? toHandedOverSenderCommands(sender)
+            : toRepairExhaustedSenderCommands(sender),
+    toRecipientCommands: (recipient) =>
+        EXHAUSTED_CELLS[recipient.input.carrier].outcome.kind === 'handed-to-ws'
+            ? toHandedOverRecipientCommands(recipient)
+            : toRepairExhaustedRecipientCommands(recipient)
 };
 
 /**
@@ -135,6 +154,57 @@ function toRepairExhaustedRecipientCommands(
         toReceivedCommand({ ...recipient, index: 1, count: 1, absent: false }),
         ...toCueSendCommands(toCueStep(recipient), toDeliveredCue(recipient.role)),
         toReceivedCommand({ ...recipient, index: 2, count: 2, absent: true })
+    ];
+}
+
+/**
+ * The second send is held on its RTC leg alone while the first, third and fourth stay on RTC: its third `not-ready`
+ * attempt hands it to WS (D56), whose copy closes the gap. Its handle reads `acknowledged`, the hand-over on its
+ * evidence as the matrix states it; the hold is lifted only after that, so no RTC copy of it ever leaves.
+ */
+function toHandedOverSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    const cue = toCueStep(sender);
+    const toSend = (index: number) => toOrderedSendCommands(sender, index, HANDED_OVER_SEND);
+    const second = toRtcHeldSends(sender, [2], toSend);
+    return [
+        ...toCueListenCommands(cue),
+        ...toSend(1),
+        ...sender.roles.filter((role) => role !== 'sender').map((role) => toCueWait(cue, toDeliveredCue(role))),
+        ...second.held,
+        ...toSend(3),
+        ...toSend(4),
+        ...toReachedCommands({ ...sender, index: 2 }),
+        ...toHandOverFacts(sender.input.carrier).map(([name, field, operator, expected]) =>
+            toResultAssertion({
+                step: sender,
+                name: `assert-${name}-2`,
+                resultName: 'observe-acknowledged-2',
+                field,
+                operator,
+                expected
+            })
+        ),
+        ...second.release
+    ];
+}
+
+/** The hand-over the held second send's handle states over `carrier`, as its cell states it. */
+function toHandOverFacts(carrier: AlmConformanceCarrier): readonly AlmConformanceVerdictFact[] {
+    const { outcome } = EXHAUSTED_CELLS[carrier];
+    if (outcome.kind !== 'handed-to-ws' || outcome.at !== 'after-admission') {
+        throw new Error(
+            `repair-exhausted hands nothing over after admission over ${carrier}: its cell states ${outcome.kind}.`
+        );
+    }
+    return toAlmCarrierOutcomeFacts(outcome);
+}
+
+/** The first arrival is the first send, before the gap opens; then the four, in order and once. */
+function toHandedOverRecipientCommands(recipient: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return [
+        toReceivedCommand({ ...recipient, index: 1, count: 1, absent: false }),
+        ...toCueSendCommands(toCueStep(recipient), toDeliveredCue(recipient.role)),
+        ...toInOrderOnceRecipientCommands(recipient, 4)
     ];
 }
 

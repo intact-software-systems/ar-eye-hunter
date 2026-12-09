@@ -63,6 +63,15 @@ interface CarrierAdmissionPort {
     enqueueOutboxIfAbsent(message: ALMessage, carrierGap: RtcCarrierGapAdmission): Promise<ALOutboundEnqueueResult>;
 }
 
+/** A receipted send whose RTC receipt runs out with `exhausted`, and the server's refusal of its WS leg. */
+interface RunOutThenRefused {
+    readonly shape: string;
+    /** The addressee; absent, the room. */
+    readonly peerId: string | undefined;
+    readonly exhausted: ExhaustedReceiptRecipients;
+    readonly refusal: 'no-publish-grant' | 'unauthorized';
+}
+
 /** The session is `a` of the room of `a`, `b` and `c`, the origin the RTC overlay fixture names. */
 const ROOM_REF = ORIGIN_ROOM;
 const SESSION_ID = 'a';
@@ -88,6 +97,29 @@ const UNREACHABLE_PEERS: readonly [string, string, (crypto: AvailablePublication
     ['a session without subscribe', 'c', (crypto) => toWithoutGrantRow(createRoomSnapshot(PUBLISHER, crypto), 'c')],
     ['its own session', SESSION_ID, (crypto) => createRoomSnapshot(PUBLISHER_AND_SUBSCRIBER, crypto)],
     ['a holder its room does not admit', 'c', (crypto) => toOtherScopeSession(createRoomSnapshot(PUBLISHER, crypto), 'c')]
+];
+
+/**
+ * Receipted sends under `rtc-with-ws-fallback` whose RTC receipt runs out, so they hand over to WS, where the server
+ * refuses the leg. An addressee that holds `subscribe` with no active subscription answers `not-subscribed`, so the
+ * receipt records it outside. A publication whose sender has not read its revoke is answered by no hop, since a hop
+ * that has read it drops the frame, so every recipient stays unconfirmed; the page still reads its `publish`.
+ */
+const RUN_OUT_THEN_REFUSED: readonly RunOutThenRefused[] = [
+    {
+        shape:
+            'a peer-addressed receipted send under rtc-with-ws-fallback to a subscribe holder with no active subscription runs out on RTC, hands over to WS and ends on the server\'s unauthorized',
+        peerId: 'c',
+        exhausted: { unconfirmedPeerIds: [], outsideAudiencePeerIds: ['c'] },
+        refusal: 'unauthorized'
+    },
+    {
+        shape:
+            'a receipted publication under rtc-with-ws-fallback whose sender has not read its revoke runs out on RTC, hands over to WS and ends on the server\'s no-publish-grant',
+        peerId: undefined,
+        exhausted: { unconfirmedPeerIds: ['b', 'c'], outsideAudiencePeerIds: [] },
+        refusal: 'no-publish-grant'
+    }
 ];
 
 const mocks = getRallarFacadeMocks();
@@ -598,23 +630,23 @@ describe('a granted typed channel', () => {
         expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'admitted']]);
     });
 
-    it('a peer-addressed receipted send under rtc-with-ws-fallback to a subscribe holder with no active subscription runs out on RTC, hands over to WS and ends on the server\'s unauthorized', async () => {
+    it.each(RUN_OUT_THEN_REFUSED)('$shape', async ({ peerId, exhausted, refusal }) => {
         const crypto = await createAvailablePublicationCryptoFixture();
         wireRtcOverlay(crypto, createRoomSnapshot(PUBLISHER, crypto));
         const channel = createRallarTestFacade().messages.room<FeedItem>(toGrantedDefinition());
-        const handle = await channel.send({ text: 'unsubscribed' }, { strategy: 'rtc-with-ws-fallback', peerId: 'c', ack: 'receiver' });
+        const handle = await channel.send({ text: 'run out' }, { strategy: 'rtc-with-ws-fallback', peerId, ack: 'receiver' });
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
 
-        mocks.deliverySettlements!.rtc(toReceiptExhausted(handle.msgId, { unconfirmedPeerIds: [], outsideAudiencePeerIds: ['c'] }));
+        mocks.deliverySettlements!.rtc(toReceiptExhausted(handle.msgId, exhausted));
         await vi.waitFor(() => expect(admissions).toHaveLength(2));
-        mocks.deliverySettlements!.ws(toServerRefusal(handle.msgId, 'unauthorized'));
+        mocks.deliverySettlements!.ws(toServerRefusal(handle.msgId, refusal));
 
         expect(admissions.map(({ carrier, verdict }) => [carrier, verdict])).toEqual([['rtc', 'admitted'], ['ws', 'admitted']]);
         expect((await handle.wait()).lifecycle).toMatchObject({
             state: 'rejected',
             evidence: {
                 failure: { kind: 'relay-rejected' },
-                relayRejection: { relay: 'trusted-server', reason: 'unauthorized' },
+                relayRejection: { relay: 'trusted-server', reason: refusal },
                 carrierFallback: { reason: 'receipt-exhausted' }
             }
         });

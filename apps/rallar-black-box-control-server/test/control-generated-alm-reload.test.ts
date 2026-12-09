@@ -13,7 +13,6 @@ import {
     createAlmConformanceRecipes,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
-import { repairExhausted } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/repair-exhausted.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestRecipe,
@@ -355,7 +354,9 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
     });
 }
 
-for (const carrier of repairExhausted.carriers) {
+// Over rtc-with-ws-fallback the cell hands its held send to WS instead, which the local lane proves; the model runs the
+// carriers whose cell ends the send on its exhausted budget.
+for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
     // The sender opens the gap only once both recipients cued that they delivered the first frame, so the three pages
     // replay in the lane's order around that gate: the first send through its admission, both recipients' arrival and
     // cue, then the rest, which starts with the sender's waits for those cues.
