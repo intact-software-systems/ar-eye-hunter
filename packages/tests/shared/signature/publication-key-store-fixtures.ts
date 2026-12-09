@@ -41,6 +41,17 @@ export class InMemoryDurablePublicationKeyStore implements DurablePublicationKey
     }
 }
 
+/** The browser's storage as one page sees it: each of the page's reads answers `delayMs` later on the clock. */
+export function delayReads(durable: DurablePublicationKeyStore, delayMs: number): DurablePublicationKeyStore {
+    return {
+        read: async (sessionId) => {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            return await durable.read(sessionId);
+        },
+        write: async (sessionId, keyPair) => await durable.write(sessionId, keyPair)
+    };
+}
+
 /** The browser's storage as one page sees it: each of the page's writes lands `delayMs` later on the clock. */
 export function delayWrites(durable: DurablePublicationKeyStore, delayMs: number): DurablePublicationKeyStore {
     return {

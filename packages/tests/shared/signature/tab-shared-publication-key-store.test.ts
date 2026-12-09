@@ -10,6 +10,7 @@ import type { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-
 import {
     BrowserPages,
     createPagePublicationKeyStore,
+    delayReads,
     delayWrites,
     InMemoryDurablePublicationKeyStore,
     InMemoryPublicationKeyLocks,
@@ -327,21 +328,42 @@ describe('the session key pair under channel latency, queued Web Locks and slow 
     });
 
     it.each([
-        ['fails', () => new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE)],
-        ['works', () => delayWrites(new InMemoryDurablePublicationKeyStore(), 20)]
-    ])('leaves no channel and no mark of a session the page stops while it reads, where storage %s', async (label, toDurable) => {
+        ['fails', async () => ({ durable: new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE), keyId: expect.any(String) })],
+        ['works', async () => ({ durable: delayWrites(new InMemoryDurablePublicationKeyStore(), 20), keyId: expect.any(String) })],
+        ['holds a pair', async () => {
+            const storage = new InMemoryDurablePublicationKeyStore();
+            const stored = await createKeyPair();
+            storage.pairs.set(SESSION, stored);
+            return { durable: delayReads(storage, 20), keyId: stored.keyId };
+        }]
+    ])('leaves no channel and no mark of a session the page stops while it reads, where storage %s', async (label, toStorage) => {
         captureWarnings();
         const browser = new BrowserPages();
-        const page = browser.openPage(toDurable());
+        const { durable, keyId } = await toStorage();
+        const page = browser.openPage(durable);
 
         const read = readOrCreatePublicationCrypto({ subtle, store: page, sessionId: SESSION });
         setTimeout(() => page.stop(SESSION), 10);
 
-        expect((await read).kind).toBe('available');
+        expect(readKeyId(await read)).toEqual(keyId);
         expect(browser.readOpenChannelNames()).toStrictEqual([]);
         expect(await browser.locks?.readHeld(`rallar:publication-key-unstored:${SESSION}`)).toBe(false);
         await readSessionKeyId(page);
         expect(browser.readOpenChannelNames()).toStrictEqual([`rallar-publication-key:${SESSION}`]);
+    });
+
+    it('leaves no channel and no mark of a session the page stops while it reads, where it then stops another session', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const page = browser.openPage(delayReads(new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE), 20));
+
+        const read = readOrCreatePublicationCrypto({ subtle, store: page, sessionId: SESSION });
+        setTimeout(() => page.stop(SESSION), 5);
+        setTimeout(() => page.stop('session-2'), 10);
+
+        expect((await read).kind).toBe('available');
+        expect(browser.readOpenChannelNames()).toStrictEqual([]);
+        expect(await browser.locks?.readHeld(`rallar:publication-key-unstored:${SESSION}`)).toBe(false);
     });
 
     it('shares the pair over the channel, with a warning, where storage keeps a written pair no read finds', async () => {

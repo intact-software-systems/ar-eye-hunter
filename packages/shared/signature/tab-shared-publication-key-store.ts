@@ -59,8 +59,8 @@ type KeptKeyPair = Either<PublicationKeyStoreFailure, SigningKeyPair>;
 export class TabSharedPublicationKeyStore implements PublicationKeyStore {
     readonly #input: TabSharedPublicationKeyStore.Input;
     #session: SettlingSession | undefined;
-    /** A session the page stopped while a read or write of it was in flight: neither may reopen its channel or mark. */
-    #stoppedSessionId: string | undefined;
+    /** Sessions the page stopped, until it reads them again: a read or write of one in flight opens no channel or mark. */
+    readonly #stoppedSessionIds = new Set<string>();
     #warnedSessionId: string | undefined;
 
     constructor(input: TabSharedPublicationKeyStore.Input) {
@@ -68,15 +68,13 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
     }
 
     async read(sessionId: string): Promise<SigningKeyPair | null> {
-        if (this.#stoppedSessionId === sessionId) {
-            this.#stoppedSessionId = undefined;
-        }
+        this.#stoppedSessionIds.delete(sessionId);
         const settled = this.#getSettled(sessionId);
         if (settled !== undefined) {
             return settled;
         }
         const stored = await this.#input.durable.read(sessionId);
-        if (stored.left?.kind === 'storage-unavailable' || this.#stoppedSessionId === sessionId) {
+        if (stored.left?.kind === 'storage-unavailable' || this.#stoppedSessionIds.has(sessionId)) {
             return stored.right ?? null;
         }
         const channel = this.#openChannel(sessionId);
@@ -87,11 +85,11 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
 
     async write(sessionId: string, keyPair: SigningKeyPair): Promise<SigningKeyPair> {
         const settled = this.#getSettled(sessionId);
-        if (settled !== undefined || this.#stoppedSessionId === sessionId) {
-            return settled ?? keyPair;
+        if (settled !== undefined) {
+            return settled;
         }
         const written = await this.#input.durable.write(sessionId, keyPair);
-        if (written.left?.kind === 'storage-unavailable' || this.#stoppedSessionId === sessionId) {
+        if (written.left?.kind === 'storage-unavailable' || this.#stoppedSessionIds.has(sessionId)) {
             return keyPair;
         }
         const channel = this.#openChannel(sessionId);
@@ -105,7 +103,7 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
 
     /** The page left the session: it stops answering the session's pages and releases the session's unstored mark. */
     stop(sessionId: string): void {
-        this.#stoppedSessionId = sessionId;
+        this.#stoppedSessionIds.add(sessionId);
         if (this.#session?.channel.sessionId === sessionId) {
             this.#session.channel.close();
             this.#session.releaseMark?.();
@@ -122,7 +120,7 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
             await channel.ask();
         }
         const keyPair = channel.getSettled() ?? stored.right;
-        return keyPair ? this.#settleMarkingUnstored(channel, keyPair, stored.right?.keyId) : null;
+        return keyPair ? channel.settle(keyPair) : null;
     }
 
     /**
@@ -142,20 +140,7 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
         else if (channel.getSettled() === undefined && await this.#readMarked(channel)) {
             await channel.ask();
         }
-        return this.#settleMarkingUnstored(channel, channel.getSettled() ?? kept.right ?? keyPair, kept.right?.keyId);
-    }
-
-    /** Settles on the pair unless the page already settled; a page signing with a pair storage lacks marks the session. */
-    #settleMarkingUnstored(
-        channel: SessionKeyPairChannel,
-        keyPair: SigningKeyPair,
-        storedKeyId: string | undefined
-    ): SigningKeyPair {
-        const settled = channel.settle(keyPair);
-        if (settled.keyId !== storedKeyId) {
-            this.#startUnstoredMark(channel.sessionId);
-        }
-        return settled;
+        return channel.settle(kept.right ?? keyPair);
     }
 
     /** Runs the section under the session's settle lock; where the runtime refuses the lock, without it. */
