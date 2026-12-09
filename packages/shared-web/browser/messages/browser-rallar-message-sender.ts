@@ -19,17 +19,17 @@ import type {
     RallarMessagePayload,
     RallarMessageReplyOptions,
     RallarMessageSendBase,
-    RallarRoomAudienceInput,
     RallarRtcSendInput,
     RallarTypedMessageSendStrategy,
     RallarWsSendInput
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import {
     isBrowserWsOnlySend,
-    isRallarRoomNarrowedAudience,
     resolveBrowserChannelAccess,
     resolveBrowserStorageUnavailablePolicy,
     toBrowserMessageSendDefaults,
+    toPrincipalTarget,
+    toRoomFallbackMessage,
     type BrowserMessageSendDefaults,
     type BrowserTypedChannelPolicy
 } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
@@ -42,13 +42,11 @@ import {
     type ALActions,
     type ALBroadcastMessageBuilderOptions,
     type ALMessage,
-    type ALPrincipalBroadcastTarget,
     type newALBroadcastMessage,
     type newALMulticastMessage,
     type newALPrincipalBroadcastMessage,
     type newALUnicastMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { toALPrincipalBroadcastTargets } from '@shared/al-contracts/read-al-principal-broadcast-target.ts';
 import { toALReplyActions } from '@shared/al-contracts/reply/to-al-reply-actions.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -754,40 +752,6 @@ function throwIfMessageIssues(issues: readonly RallarValidationIssue[]): void {
     if (issues.length > 0) {
         throwRallarValidation(issues);
     }
-}
-
-/**
- * The room send both carriers take: a multicast, or the room broadcast that names its exclusions or its fixed
- * list, or the principal broadcast in the room. The RTC leg freezes a principal or listed broadcast as a room
- * multicast; a leg that cannot freeze it hands it to WS as it is.
- */
-function toRoomFallbackMessage(message: ALMessage, audience: Omit<RallarRoomAudienceInput, 'scope'>): ALMessage {
-    if (message.targets?.mode !== 'multicast' || !isRallarRoomNarrowedAudience(audience)) {
-        return message;
-    }
-    const { exceptPeerIds, principalId, recipientPeerIds } = audience;
-    const { groupRef, minSnapshotVersion, rosterVersion } = message.targets;
-    const room = { groupRef, minSnapshotVersion, rosterVersion, exceptPeerIds: exceptPeerIds && [...exceptPeerIds] };
-    return {
-        ...message,
-        targets: principalId === undefined
-            ? { mode: 'broadcast', scope: 'room', ...room, recipientPeerIds: recipientPeerIds && [...recipientPeerIds] }
-            : toALPrincipalBroadcastTargets(toPrincipalTarget(groupRef, principalId), room)
-    };
-}
-
-/** The principal broadcast's target in its room; the validator has already refused a principal send without either. */
-function toPrincipalTarget(
-    roomRef: GroupRef | undefined,
-    principalId: string | undefined
-): ALPrincipalBroadcastTarget {
-    if (roomRef === undefined || principalId === undefined) {
-        throw new Error('A validated principal send names its room and its principal.');
-    }
-    return {
-        groupRef: roomRef,
-        principalRef: { applicationId: roomRef.applicationId, workspaceId: roomRef.workspaceId, principalId }
-    };
 }
 
 function throwMessageValidationIssue(path: string, code: string, message: string): never {
