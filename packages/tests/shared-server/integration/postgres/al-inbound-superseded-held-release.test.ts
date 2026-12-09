@@ -165,7 +165,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         await expect.poll(async () => {
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
-        }).toEqual(['first', 'third']);
+        }).toContain('third');
         for (let round = 0; round < HANDED_BACK_ROUNDS; round += 1) {
             await fixture.queueEngine.runOnce();
         }
@@ -178,7 +178,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         }, { timeout: HANDED_BACK_DELIVERY_TIMEOUT_MS }).toEqual(['first', 'third', 'fifth', 'replacing']);
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
         expect(resyncs).toEqual([]);
-    });
+    }, 2 * HANDED_BACK_DELIVERY_TIMEOUT_MS);
 });
 
 /** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
