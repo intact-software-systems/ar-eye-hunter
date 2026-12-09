@@ -171,7 +171,7 @@ export class WebSocketRallarMessageActions {
             {
                 context: this.input.commandCenter.directContext(),
                 selector: selector,
-                handler: (message) => this.receiveRoomMessage(message),
+                listener: (message) => this.receiveRoomMessage(message),
                 readFacade: loadBrowserRallarFacade,
                 signal: signal,
                 subscriptions: this.input.lifetime.subscriptions

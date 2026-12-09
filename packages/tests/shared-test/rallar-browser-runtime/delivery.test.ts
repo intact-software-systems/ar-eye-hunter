@@ -1894,14 +1894,14 @@ async function loadReceivingRuntime(): Promise<ReceivingRuntime> {
     const runtime = await loadDeliveryRuntime();
     await runtime.connect(connection);
     await runtime.sendMessage(send);
-    const handler = facade.records.typedWsHandlers[0];
-    if (handler === undefined) {
+    const listener = facade.records.typedWsListeners[0];
+    if (listener === undefined) {
         throw new Error('The typed channel subscription was not recorded.');
     }
     return {
         runtime,
         receive: (message) => {
-            void handler(message.payload, message);
+            void listener(message.payload, message);
         }
     };
 }

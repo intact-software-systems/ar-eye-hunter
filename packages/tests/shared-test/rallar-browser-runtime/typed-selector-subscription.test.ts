@@ -102,8 +102,8 @@ it('owns one WS topic selector and one RTC subscription per listed type until re
         handleId: 'own-send',
         timeoutMs: 100
     });
-    expect(facade.records.typedWsHandlers).toHaveLength(0);
-    expect(facade.records.typedRtcHandlers).toHaveLength(0);
+    expect(facade.records.typedWsListeners).toHaveLength(0);
+    expect(facade.records.typedRtcListeners).toHaveLength(0);
     expect(facade.records.rtcMessageSubscriptions).toHaveLength(COMBINED_TYPE_IDS.length);
 
     for (const phase of ['before-health', 'after-health']) {
@@ -212,16 +212,16 @@ it('records the RTC copy a granted election hears, and leaves each WS copy to th
     const runtime = await loadRuntime();
     await runtime.connect(toGrantedConfig({ topicId: GRANTED_TOPIC_ID, access: 'granted' }));
     await runtime.subscribeTopic({ connection: 'granted', subscriptionId: 't1', timeoutMs: 100 });
-    const [handler] = facade.records.typedSubscribeHandlers;
-    if (handler === undefined) {
-        throw new Error('messages.subscribe must hand the granted channel a handler.');
+    const [listener] = facade.records.typedSubscribeListeners;
+    if (listener === undefined) {
+        throw new Error('messages.subscribe must hand the granted channel a listener.');
     }
     const messagesBefore = events.filter((event) => event.kind === 'message').length;
 
     const rtc = toInboundMessage('rtc', 'alm.conformance.ws.subscription-delivery', 'granted-rtc');
     const ws = toInboundMessage('ws', 'alm.conformance.ws.subscription-delivery', 'granted-ws');
-    await handler(rtc.payload, rtc);
-    await handler(ws.payload, ws);
+    await listener(rtc.payload, rtc);
+    await listener(ws.payload, ws);
 
     const recorded = events.filter((event) => event.kind === 'message').slice(messagesBefore);
     expect(recorded.map((event) => [event.topic, event.transport])).toEqual([

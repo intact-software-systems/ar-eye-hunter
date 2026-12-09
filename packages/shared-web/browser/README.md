@@ -99,12 +99,12 @@ than a callback to a future controller.
 1. [RoomEvents.onEvent](./rooms/room-events.ts) registers a room-event
    listener and registers the room-event owner with the completed WS inbox.
 2. [createBrowserWebSocketInbox](./websocket/browser-websocket-inbox.ts) provides the WS inbox that receives
-   messages, orders subscribed owners, and invokes the room-event handler.
+   messages, orders subscribed owners, and invokes the room-event subscriber.
 3. [RoomEvents.dispatch](./rooms/room-events.ts) validates a group event,
    filters it by room and scope, deduplicates it, then notifies matching room
    listeners.
 4. [RallarStateEvents.onPeopleEvent](./people/browser-rallar-people-events.ts)
-   registers the separate people-event owner; its WS handler validates,
+   registers the separate people-event owner; its WS subscriber validates,
    filters, deduplicates, and notifies client-event listeners.
 
 ## Feature-owned HTTP and workflow paths
@@ -350,7 +350,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   delivery-registry entry, so the registry's retention (terminal entries for 60 s, 512 entries; an entry with an
   open reply wait outlives the age rule) is its only bound; the slot is `open`, `replied`, `timed-out`, or
   `released` once retention drops the entry, and it keeps the first matched reply for a later wait.
-  [BrowserMessageReplyInbox](./messages/reply/browser-message-reply-inbox.ts) is the WS any-message handler
+  [BrowserMessageReplyInbox](./messages/reply/browser-message-reply-inbox.ts) is the WS any-message subscriber
   `message-replies` (order 15) that hands each message with `actions.replyToMsgId` to the registry, and the
   subscriptions skip replies, so no reply reaches an `onMessage` subscriber of its type. A dropped reply states
   `reply-late` or `reply-wrong-responder` on the session's inbound diagnostics port, payload-free (see the
@@ -382,7 +382,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   registry opens the observation, and `RallarMessage.traceId` from the received envelope. `sendReply` copies the
   request's trace into the reply ([`to-browser-reply-send-input.ts`](./messages/reply/to-browser-reply-send-input.ts)).
 - Edge order is owned in [`messages/edge-order/`](./messages/edge-order/). A room channel declared
-  `order: 'edge'` hands one sender page's messages to this page's handlers in the order that page called `send`,
+  `order: 'edge'` hands one sender page's messages to this page's listeners in the order that page called `send`,
   whichever carrier each came over. No hop orders them: the messages travel as unordered messages and the two ends
   do the work, in memory.
   - **Send.** [EdgeOrderSendStreams](./messages/edge-order/edge-order-send-streams.ts) keeps one stream per channel
@@ -478,17 +478,17 @@ Message ownership is concentrated under [`messages/`](./messages/):
     [EdgeOrderReceiver](./messages/edge-order/edge-order-receiver.ts) that both carriers share. The page listens
     on both carriers for a declared channel, whichever the application handles, so a stream is sorted whole. A
     released message goes to the listeners of the carrier it arrived on. One stream's messages are handed over
-    one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async handler
-    finishes a message before any handler is given the next of that stream, and another stream's turns do not
-    wait for it. A message whose deadline passes while it waits behind its stream's handler is not handed over:
-    its position is a `held-message-expired` gap. The handler's `payload` is the application's own;
+    one at a time, through [KeyedSerialRuns](../../shared/resilience/keyed-serial-runs.ts): an async listener
+    finishes a message before any listener is given the next of that stream, and another stream's turns do not
+    wait for it. A message whose deadline passes while it waits behind its stream's listener is not handed over:
+    its position is a `held-message-expired` gap. The listener's `payload` is the application's own;
     `message.order` is `{ stream, position }`; `message.raw` is the envelope as it travelled, wrapper included.
   - **Gaps.** A receiver waits for a missing position only while it can still arrive. It skips at once a
     position that a stamp it has says is over: one below the lowest open position, or a hole stated by a message
     it holds. A message it holds is never skipped, so a send cancelled after a copy arrived is still handed over.
     Each run of positions given up is reported once to the `onOrderGap` its channel declared, as a
     `RallarMessageOrderGap` (topic, type, sender, room as `roomRef`, stream, positions, reason), in the stream's
-    turn: after the handlers of the message before it and before those of the message after it. The latest
+    turn: after the listeners of the message before it and before those of the message after it. The latest
     `onOrderGap` declared
     for a topic and type stands, for every room, as the latest `recovery` does; what it throws or rejects with is
     logged and does not stop the stream. The reasons are `ended-at-sender` and `cannot-arrive` (the message could
@@ -497,7 +497,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
     `held-message-expired` (the position arrived and was held past its own deadline).
   - **A granted channel.** The payload is wrapped before the message is created, so the stamp is inside what the
     RTC carrier's publisher proof signs: a relay and the subscriber verify the frame as they verify any granted
-    frame, and neither reads the stamp. `subscribe(handler)` is given the publications of each publisher's stream
+    frame, and neither reads the stamp. `subscribe(listener)` is given the publications of each publisher's stream
     in that publisher's send order, with the application's payload, over either carrier. A session that elects
     after a stream began is a late joiner: it starts at the first publication it gets, after its entry window when
     earlier ones can still arrive. A session whose election lapsed and returned still follows the streams it knew:
@@ -572,8 +572,8 @@ Message ownership is concentrated under [`messages/`](./messages/):
     skipped, and dropped as late when it comes. Because the settle time starts when the stream reads the
     acknowledgement, a message sent after a pause still says its predecessor can arrive for 500 ms: a receiver
     that never gets that predecessor waits that long for it, and one whose first message it is waits its entry
-    window. Nothing is stored, so order restarts at a reload. A handler that
-    never settles stops the later turns of its own stream, and, as a handler of any channel does, the deliveries
+    window. Nothing is stored, so order restarts at a reload. A listener that
+    never settles stops the later turns of its own stream, and, as a listener of any channel does, the deliveries
     of the carrier its message came over; a stream that arrives over the other carrier goes on.
   - **First consumer.** The director relay's output type is edge-ordered.
     [BrowserDirectorOutputChannels](./director/browser-director-output-channels.ts), one per page, declares each

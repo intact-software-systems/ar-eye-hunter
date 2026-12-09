@@ -42,7 +42,7 @@ it.each([
         for (const [, receive] of facade.records.rtcMessageSubscriptions) {
             await receive(message);
         }
-        for (const receive of facade.records.typedRtcHandlers) {
+        for (const receive of facade.records.typedRtcListeners) {
             await receive(message.payload, message);
         }
     }
@@ -78,7 +78,7 @@ it.each([
         await facade.records.rtcMessageSubscriptions.at(-1)?.[1](message);
     }
     else {
-        await facade.records.typedRtcHandlers.at(-1)?.(message.payload, message);
+        await facade.records.typedRtcListeners.at(-1)?.(message.payload, message);
     }
     expect(events.filter((event) => event.kind === 'message').at(-1)).toMatchObject({ peerId: 'reconnected-session' });
     await runtime.close();
