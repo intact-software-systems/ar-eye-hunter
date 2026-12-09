@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import {
     toWsOutboxProvenanceKey,
@@ -64,7 +64,7 @@ describe('auth logout exact-session cluster delivery', () => {
             });
         }
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe('COMPLETED');
         expect(await fixture.stores.admissionStore.hasSentMessageAdmission(decodePersistedALMessage(entry.resource).id.msgId)).toBe(true);
         expect(fixture.target.sent).toHaveLength(replace ? 0 : 1);
@@ -78,7 +78,7 @@ describe('auth logout exact-session cluster delivery', () => {
             sessionInvalidation: { sessionId: fixture.session.sessionId }
         });
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.bridge.published.length).toBe(1);
         await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
         expect(fixture.target.sent).toHaveLength(1);
@@ -93,7 +93,7 @@ describe('auth logout exact-session cluster delivery', () => {
         const fixture = await createFixture();
         const entry = await fixture.logout();
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.bridge.published.length).toBe(1);
         const replacement = new TestWebSocket('ws://replacement');
         replacement.open();
@@ -116,7 +116,7 @@ describe('auth logout exact-session cluster delivery', () => {
         });
         expect([...fixture.auth.database.outboxEntries.values()]).toHaveLength(1);
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.bridge.published.length).toBe(1);
         await fixture.repository.deleteByKey(WS_OUTBOX_PROVENANCE_NAMESPACE, toWsOutboxProvenanceKey(entry.key));
         await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
@@ -180,7 +180,7 @@ describe('auth logout exact-session cluster delivery', () => {
             expect(forged.resource).not.toBe(entry.resource);
         }
         await fixture.stores.workQueue.enqueue(forged);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe('NON_RETRYABLE');
         expect(fixture.bridge.published).toEqual([]);
         expect(fixture.target.sent).toEqual([]);
@@ -266,7 +266,12 @@ async function createCluster(repository: FakeRuntimeStateRepository, sessionId: 
     const remoteSocket = new JsonWebSocketServer();
     const target = addSocket(remoteSocket, sessionId);
     const outsider = addSocket(remoteSocket, 'outsider');
+    const bridge = new RecordingBridge();
+    const remoteBridge = new RecordingBridge();
+    const publisher = cluster ? createQueueBoxPubSubOutboxPublisher({ bridge, channel: 'events', publisherId: 'A' }) : undefined;
+    const remotePublisher = cluster ? createQueueBoxPubSubOutboxPublisher({ bridge: remoteBridge, channel: 'events', publisherId: 'B' }) : undefined;
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher?.publish,
         inboundVolatileStores: undefined,
         readAuthenticatedConnectionScope: () => undefined,
         name: 'A',
@@ -278,6 +283,7 @@ async function createCluster(repository: FakeRuntimeStateRepository, sessionId: 
         readProducerProvenance: (message, entry) => reader.readProducerProvenance(message, entry)
     });
     const remoteService = createDefaultWsQueueBoxServerService({
+        clusterPublisher: remotePublisher?.publish,
         inboundVolatileStores: undefined,
         readAuthenticatedConnectionScope: () => undefined,
         name: 'B',
@@ -287,11 +293,9 @@ async function createCluster(repository: FakeRuntimeStateRepository, sessionId: 
         queueEngine: remoteEngine,
         readProducerProvenance: (message, entry) => reader.readProducerProvenance(message, entry)
     });
-    const bridge = new RecordingBridge();
-    const remoteBridge = new RecordingBridge();
-    if (cluster) {
-        await installQueueBoxPubSubBridge({ wsQBoxServerService: service, bridge, channel: 'events', publisherId: 'A' });
-        await installQueueBoxPubSubBridge({ wsQBoxServerService: remoteService, bridge: remoteBridge, channel: 'events', publisherId: 'B' });
+    if (publisher !== undefined && remotePublisher !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+        await installQueueBoxPubSubBridge({ publisher: remotePublisher, wsQBoxServerService: remoteService });
     }
     onTestFinished(async () => {
         const cleanup = await Promise.allSettled([service.dispose(), remoteService.dispose(), engine.stop(), remoteEngine.stop()]);

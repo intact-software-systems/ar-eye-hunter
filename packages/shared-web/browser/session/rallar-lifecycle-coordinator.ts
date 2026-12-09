@@ -1,9 +1,13 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 
-/** Why a connection ended: the session's own disconnect, or its server clock's lifetime, with the reason that ended it. */
+/**
+ * Why a connection ended: the session's own disconnect, its server clock's lifetime, with the reason that ended it, or
+ * the server giving its socket to a later connect of the same session.
+ */
 export type RallarConnectionEnd =
     | Readonly<{ kind: 'disconnect'; }>
-    | Readonly<{ kind: 'server-clock-ended'; reason: string; }>;
+    | Readonly<{ kind: 'server-clock-ended'; reason: string; }>
+    | Readonly<{ kind: 'connection-replaced'; }>;
 
 /** One ordered participant in the browser session connect/disconnect lifecycle. */
 export interface RallarLifecycleParticipant {

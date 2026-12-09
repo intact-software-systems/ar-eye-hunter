@@ -77,12 +77,12 @@ it.each(['memory', 'indexeddb'] as const)(
         onTestFinished(() => restarted.dispose());
         await restarted.ready();
         await expect.poll(async () => {
-            await dependencies.queueEngine.executeOnce();
+            await dependencies.queueEngine.runOnce();
             return delivered.length;
         }).toBe(1);
         expect(delivered[0].constraints?.expiresAtMs).toBe(fixture.work.expireAtTimestamp);
         await expect.poll(async () => {
-            await dependencies.queueEngine.executeOnce();
+            await dependencies.queueEngine.runOnce();
             return controls.length;
         }).toBe(1);
         const completed = await restartedStores.workQueue.getItem(fixture.work.entry.key);
@@ -134,19 +134,19 @@ it('retains a message its ingress authority is behind on to its deadline and adm
     expect(work.payload).toMatchObject({ kind: 'admit-message', source: PENDING_SOURCE });
     expect(work.expireAtTimestamp).toBe(message.constraints?.expiresAtMs);
     for (let pass = 0; pass < 4; pass++) {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
     }
     expect(delivered).toEqual([]);
 
     behind = false;
     vi.setSystemTime(Date.now() + 50);
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return delivered.length;
     }).toBe(1);
     expect(delivered[0].id).toEqual(message.id);
     for (let pass = 0; pass < 4; pass++) {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
     }
     expect(delivered).toHaveLength(1);
 });
@@ -178,18 +178,18 @@ it('hands a kept message its replay admits to its owner once, under the authorit
     });
     expect(await runtime.retainIncomingMessage(message, PENDING_SOURCE)).toEqual({ kind: 'pending-admission' });
     for (let pass = 0; pass < 4; pass++) {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
     }
     expect(handOvers.handedOver).toEqual([]);
 
     behind = false;
     vi.setSystemTime(Date.now() + 50);
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return delivered.length;
     }).toBe(1);
     for (let pass = 0; pass < 4; pass++) {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
     }
     expect(handOvers.handedOver).toEqual([{
         msg: expect.objectContaining({ id: message.id, constraints: { expiresAtMs: message.constraints?.expiresAtMs } }),
@@ -211,7 +211,7 @@ it('hands over a message kept after a lost commit race, with no snapshot version
     await runtime.ready();
 
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return delivered.length;
     }).toBe(1);
 
@@ -241,7 +241,7 @@ it('a hand-over that rejects leaves the message delivered once and is not made a
     await runtime.ready();
 
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return [delivered.length, await readRetainedAdmissionStatus(stores)];
     }).toEqual([1, EntityStatus.COMPLETED]);
 
@@ -343,7 +343,7 @@ const REPLAYS_THAT_HAND_NOTHING_OVER: readonly (readonly [string, EntityStatus |
             onReplayAdmitted
         });
         await expect.poll(async () => {
-            await fixture.queueEngine.executeOnce();
+            await fixture.queueEngine.runOnce();
             return authorityReads;
         }).toBeGreaterThan(3);
         return fixture.stores;
@@ -393,7 +393,7 @@ it.each(['authority', 'deadline'] as const)('checks current %s before admitting 
         expect(planner).toHaveBeenCalled();
     }
     for (let pass = 0; pass < 4; pass++) {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
     }
     expect(delivered).toEqual([]);
     expect(controls).toEqual([]);
@@ -606,7 +606,7 @@ it('replays a retained conflict in the batch an idle owner runs on its own commi
     await expect.poll(() => readRetainedAdmissionStatus(stores)).toBe(EntityStatus.COMPLETED);
 });
 
-it('replays a retained conflict in a batch the handler runs after the one already running', async () => {
+it('replays a retained conflict in a batch the work loop runs after the one already running', async () => {
     const stores = createDefaultInMemoryALInboundRuntimeStores();
     const dependencies = runtimeDependencies(stores, [], []);
     const dispatching = Promise.withResolvers<void>();
@@ -654,7 +654,7 @@ it('retains a resync-required drop whose commit conflicted, and its replay commi
         .toEqual({ kind: 'admitted' });
     // The first send's own batch settles first, so the only write under the gapped send is the next send's commit.
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return delivered.length;
     }).toBe(1);
 
@@ -673,11 +673,11 @@ it('retains a resync-required drop whose commit conflicted, and its replay commi
 
     expect(gapped.right).toEqual({ kind: 'pending-admission' });
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return toSentNackResources(controls).length;
     }).toBe(1);
     for (let pass = 0; pass < 4; pass++) {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
     }
     expect(toSentNackResources(controls)).toEqual([expect.objectContaining({ msgId: 'track-gapped', reason: 'resync-required' })]);
     expect(await readRetainedAdmissionStatus(stores)).toBe(EntityStatus.COMPLETED);
@@ -735,7 +735,7 @@ it('a drop retained on a commit conflict states pending first and its replay\'s 
 
     expect((await runtime.admitIncomingMessage(gapped, PENDING_SOURCE)).right).toEqual({ kind: 'pending-admission' });
     await expect.poll(async () => {
-        await dependencies.queueEngine.executeOnce();
+        await dependencies.queueEngine.runOnce();
         return toSentNackResources(controls).length;
     }).toBe(1);
 
@@ -779,7 +779,7 @@ it('a diagnostics sink that throws leaves a replay\'s delivery and its claim unc
 
         expect((await runtime.admitIncomingMessage(message, PENDING_SOURCE)).right).toEqual({ kind: 'pending-admission' });
         await expect.poll(async () => {
-            await dependencies.queueEngine.executeOnce();
+            await dependencies.queueEngine.runOnce();
             return delivered.length;
         }).toBe(1);
         return delivered.map((delivery) => delivery.id.msgId);
@@ -804,7 +804,7 @@ it('a replay that conflicts on each of its attempts states pending again', async
     const { fixture, message } = await startReplayThatConflictsAgain({});
 
     await expect.poll(async () => {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         return fixture.delivered;
     }).toEqual(['dispatched']);
 
@@ -831,7 +831,7 @@ it('a replay on the volatile lane states the runtime\'s worker id and the retain
 
     expect((await runtime.admitIncomingMessage(message, PENDING_SOURCE)).right).toEqual({ kind: 'pending-admission' });
     await expect.poll(async () => {
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         return delivered;
     }).toEqual(['dispatched']);
 
@@ -863,7 +863,7 @@ it('a replay its stored WS client scope no longer authorizes states unauthorized
 
     expect((await runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'pending-admission' });
     await expect.poll(async () => {
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         return toInboundTestAdmissionOutcomes(diagnostics, message).length;
     }).toBe(2);
 
@@ -973,7 +973,7 @@ function recordHandOvers(delivered: readonly ALMessage[]) {
 
 async function runUntilRetainedStatus(queueEngine: InboxOutboxEngine, stores: ALInboundRuntimeStores, status: EntityStatus | undefined): Promise<void> {
     await expect.poll(async () => {
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         return await readRetainedAdmissionStatus(stores);
     }).toBe(status);
 }

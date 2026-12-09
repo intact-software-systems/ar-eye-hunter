@@ -24,6 +24,7 @@ import {
     InMemoryQueueBox,
     newALAckControlMessage,
     newALNackControlMessage,
+    newALRepairControlMessage,
     newALServerControlMessage,
     type ResourceEntry
 } from '@shared/mod.ts';
@@ -242,23 +243,16 @@ describe('AL outbound durable effect lifecycle', () => {
         await claimStarted.promise;
         // The control arrives while the batch that owes the send is still claiming; that batch admits it in its turn.
         const admitted = runtime.acceptControlMessage(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
-                toTestALNackPayload({
-                    msgId: msg.id.msgId,
-                    fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'gap',
-                    observedAtEpochMs: 1
-                })
+            newALRepairControlMessage(
+                { v: 4, msgId: 'control-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
+                { msgId: msg.id.msgId, fromPeerId: 'peer-1', toPeerId: 'self', reason: 'retransmit', observedAtEpochMs: 1 }
             ),
             'peer'
         );
         releaseClaim.resolve();
         expect(await admitted).toEqual({ kind: 'committed' });
 
-        // A gap NACK naming no missing range asks for the message itself, so its hint is a `repair` trigger.
+        // A retransmit request asks for the message itself, so its hint is a `repair` trigger.
         await expect.poll(() => sent).toEqual([
             { kind: 'send', msgId: msg.id.msgId, phase: 'immediate' },
             { kind: 'repair', msgId: msg.id.msgId, trigger: 'repair', phase: 'immediate' }
@@ -554,6 +548,46 @@ describe('AL outbound durable effect lifecycle', () => {
         await runtime.dispose();
     });
 
+    it('commits a send on its second in-call attempt under the one plan its enqueue made, though a new plan would drop it', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const msg = createOutboundMessage('msg-planned-once');
+        const plans: Array<'send' | 'drop'> = [];
+        let revoked = false;
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        const commits: string[] = [];
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
+            if (commits.length === 0) {
+                revoked = true;
+                commits.push('conflict');
+                return 'conflict';
+            }
+            const committed = await commitBundle(bundle, observation);
+            commits.push(committed);
+            return committed;
+        });
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
+            planOutgoingMessage: (plannedMsg) => {
+                plans.push(revoked ? 'drop' : 'send');
+                return {
+                    msg: plannedMsg,
+                    dropReasonCode: revoked ? 'unauthorized' : undefined,
+                    lane: 'durable',
+                    preparedMessages: revoked ? [] : [{ kind: 'send', msgId: plannedMsg.id.msgId }]
+                };
+            }
+        });
+
+        const enqueued = await runtime.enqueueIfAbsent(msg);
+
+        expect(enqueued.verdict.kind).toBe('admitted');
+        expect(commits).toEqual(['conflict', 'committed']);
+        // The enqueue planned once; its second attempt read and decided again under that plan, asking for none.
+        expect(plans).toEqual(['send']);
+        await runtime.dispose();
+    });
+
     it('a replayed first admission keeps the receipt keys its plan froze', async () => {
         vi.useFakeTimers();
 
@@ -691,7 +725,10 @@ describe('AL outbound durable effect lifecycle', () => {
                     logicalRecipientPeerId: 'peer-1',
                     toPeerId: 'self',
                     reason: 'gap',
-                    observedAtEpochMs: 1
+                    observedAtEpochMs: 1,
+                    orderingKey: 'missing-track',
+                    expectedSeq: 1,
+                    missingRanges: [{ from: 1, to: 1 }]
                 })
             ),
             'peer'

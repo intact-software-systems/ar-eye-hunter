@@ -23,6 +23,7 @@ import {
     InMemoryQueueBox,
     newALAckControlMessage,
     newALNackControlMessage,
+    newALRepairControlMessage,
     newALUnicastMessage,
     QueueBoxUtilities
 } from '@shared/mod.ts';
@@ -78,6 +79,7 @@ describe('ALOutboundMessageRuntime', () => {
             ownsQueueEngine: false,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             sharesDurableWork: false,
+            holdsResumedFallbacks: false,
             random: () => 0,
             diagnostics: undefined,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -110,12 +112,12 @@ describe('ALOutboundMessageRuntime', () => {
         expect(await peekOutboundWorkReadyAt(stores.workQueue, admissionStore.namespace)).toBe(nowMs + 25);
         nowMs += 24;
         vi.setSystemTime(nowMs);
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         await vi.advanceTimersByTimeAsync(0);
         expect(sent).toEqual(['injected-retry']);
         nowMs += 1;
         vi.setSystemTime(nowMs);
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         await vi.advanceTimersByTimeAsync(0);
         expect(sent).toEqual(['injected-retry', 'injected-retry']);
         expect(await peekOutboundWorkReadyAt(stores.workQueue, admissionStore.namespace)).toBeUndefined();
@@ -1422,16 +1424,9 @@ describe('ALOutboundMessageRuntime', () => {
 
         await enqueueOutboundOrThrow(runtime, msg);
         await runtime.acceptControlMessage(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-persisted-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-message-runtime' },
-                toTestALNackPayload({
-                    msgId: msg.id.msgId,
-                    fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'gap',
-                    observedAtEpochMs: 1
-                })
+            newALRepairControlMessage(
+                { v: 4, msgId: 'control-persisted-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-message-runtime' },
+                { msgId: msg.id.msgId, fromPeerId: 'peer-1', toPeerId: 'self', reason: 'retransmit', observedAtEpochMs: 1 }
             ),
             'peer'
         );

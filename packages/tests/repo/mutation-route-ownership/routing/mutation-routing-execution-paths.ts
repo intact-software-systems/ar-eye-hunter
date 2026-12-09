@@ -5,7 +5,7 @@ import {
     type LexicalValueResolution,
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
+import { walkMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import {
     asMutationAstNode,
     asMutationAstNodes,
@@ -31,7 +31,7 @@ export function collectRoutingExecutionPaths<Value>(
     visitCall: RoutingCallVisitor<Value>,
     valuesEqual: RoutingValueEquality<Value>
 ): readonly RoutingExecutionPath<Value>[] {
-    const paths = executeMutationPaths<RoutingExecutionPath<Value>>(
+    const paths = walkMutationPaths<RoutingExecutionPath<Value>>(
         root,
         [{ lexical, values: [] }],
         {

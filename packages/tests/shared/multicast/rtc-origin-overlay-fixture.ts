@@ -11,6 +11,7 @@ import {
 import { newALAckControlMessage, type ALAckStatus, type ALNackPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
@@ -69,7 +70,7 @@ import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
-import { signTestALReceiptControl, toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { signTestALReceiptControl, toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 
 export interface CapturedChannel {
@@ -329,6 +330,30 @@ export async function acknowledgeAtOrigin(
         },
         signed.payload
     ));
+}
+
+/** Seq 1 and seq 2 of `message`'s ordered track: the copy a gap NACK names missing, and the one that revealed the gap. */
+export function toOriginTrackFrames(message: ALMessage): readonly [ALMessage, ALMessage] {
+    const toFrame = (seq: number): ALMessage => ({
+        ...message,
+        id: { ...message.id, msgId: `${message.id.msgId}-${seq}` },
+        ordering: { orderingKey: 'feed', epoch: 1, seq }
+    });
+    return [toFrame(1), toFrame(2)];
+}
+
+/** Recipient `fromPeerId`'s own gap NACK to the origin when seq 2 of `revealing`'s track arrived without seq 1. */
+export function toOriginGapNackPayload(revealing: ALMessage, fromPeerId: string): ALNackPayload {
+    return toTestALNackPayload({
+        msgId: revealing.id.msgId,
+        fromPeerId,
+        toPeerId: 'a',
+        reason: 'gap',
+        observedAtEpochMs: Date.now(),
+        orderingKey: toALOrderingTrackKey(revealing),
+        expectedSeq: 1,
+        missingRanges: [{ from: 1, to: 1 }]
+    });
 }
 
 /** A recipient's own NACK, signed by the room key every fixture session registers. */

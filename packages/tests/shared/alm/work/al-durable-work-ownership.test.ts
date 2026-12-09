@@ -18,10 +18,10 @@ import {
 } from '@shared/alm/work/al-durable-work-ownership.ts';
 import {
     AL_WORK_READINESS_MEMORY_MS,
-    ALWorkHandler,
+    ALWorkLoop,
     type ALWorkDiagnostics,
     type ALWorkReadinessProbeDiagnostics
-} from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
@@ -53,14 +53,14 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('ALWorkHandler under a session ownership', () => {
+describe('ALWorkLoop under a session ownership', () => {
     it('registers no engine task, runs no batch and announces its commits while another runtime owns the work', async () => {
-        const fixture = createOwnedHandler(createTestDurableWorkOwnership(false));
+        const fixture = createOwnedWorkLoop(createTestDurableWorkOwnership(false));
 
-        await fixture.handler.ready();
-        fixture.handler.committed(COMMITTED_W1);
+        await fixture.workLoop.ready();
+        fixture.workLoop.committed(COMMITTED_W1);
         fixture.engine.wakeAfterExternalWrite(new Set([WORK_TYPE]));
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.released).toEqual([]);
         expect(fixture.probes).toEqual([]);
@@ -68,40 +68,40 @@ describe('ALWorkHandler under a session ownership', () => {
     });
 
     it('registers its task and runs the bootstrap batch once when ownership turns true', async () => {
-        const fixture = createOwnedHandler(createTestDurableWorkOwnership(false));
-        await fixture.handler.ready();
+        const fixture = createOwnedWorkLoop(createTestDurableWorkOwnership(false));
+        await fixture.workLoop.ready();
 
         fixture.ownership.take();
 
         await vi.waitFor(() => expect(fixture.released).toEqual(['w-1:completed']));
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         expect(fixture.batchCount()).toBe(1);
         // The task now answers the engine's rounds, and an external write reaches its memory.
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         fixture.engine.wakeAfterExternalWrite(new Set([WORK_TYPE]));
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'external-wake']);
         // An owner runs its own commits and announces none.
-        fixture.handler.committed(COMMITTED_W1);
+        fixture.workLoop.committed(COMMITTED_W1);
         expect(fixture.ownership.announced).toEqual([]);
     });
 
     it('takes nothing over once disposed', async () => {
-        const fixture = createOwnedHandler(createTestDurableWorkOwnership(false));
+        const fixture = createOwnedWorkLoop(createTestDurableWorkOwnership(false));
 
-        await fixture.handler.dispose();
+        await fixture.workLoop.dispose();
         fixture.ownership.take();
         await fixture.ownership.owned.whenIdle();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.released).toEqual([]);
         expect(fixture.probes).toEqual([]);
     });
 
     it('owns its work from construction under the always-owned value, as without one', async () => {
-        const fixture = createOwnedHandler(ALWAYS_OWNED_AL_DURABLE_WORK);
+        const fixture = createOwnedWorkLoop(ALWAYS_OWNED_AL_DURABLE_WORK);
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory']);
     });
@@ -114,7 +114,7 @@ describe('two outbound runtimes of one session store', () => {
         const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false));
 
         const admitted = await other.runtime.enqueueIfAbsent(createOutboundMessage('durable-1'));
-        await other.engine.executeOnce();
+        await other.engine.runOnce();
 
         expect(admitted.verdict).toMatchObject({ kind: 'admitted', durable: true });
         expect(other.sent).toEqual([]);
@@ -145,7 +145,9 @@ describe('two outbound runtimes of one session store', () => {
         if (released) {
             sendGate.resolve();
         }
-        const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false), sendGate.promise);
+        const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false), {
+            sendGate: sendGate.promise
+        });
         await other.runtime.enqueueIfAbsent(createOutboundMessage('durable-1'));
 
         other.ownership.take();
@@ -160,7 +162,7 @@ describe('two outbound runtimes of one session store', () => {
         // The send lands mid-batch, and a running batch answers the engine's round without a probe: the round waits
         // for the bootstrap batch to end.
         await other.runtime.ready();
-        await other.engine.executeOnce();
+        await other.engine.runOnce();
         expect(other.readDurableProbes()).not.toEqual([]);
         expect(session.storage.filter((event) => event.kind === 'recovery')).toEqual([
             { kind: 'recovery', storeId: session.namespace, outcome: { kind: 'storage-created' } },
@@ -188,7 +190,7 @@ describe('two inbound runtimes of one session store', () => {
 
         expect((await other.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
-        await other.fixture.queueEngine.executeOnce();
+        await other.fixture.queueEngine.runOnce();
 
         expect(other.fixture.delivered).toEqual([]);
         expect(other.ownership.announced.map((commit) => commit.workType)).toEqual([
@@ -202,8 +204,8 @@ describe('two inbound runtimes of one session store', () => {
     });
 });
 
-interface OwnedHandlerFixture<TOwnership extends ALDurableWorkOwnership> {
-    readonly handler: ALWorkHandler;
+interface OwnedWorkLoopFixture<TOwnership extends ALDurableWorkOwnership> {
+    readonly workLoop: ALWorkLoop;
     readonly engine: InboxOutboxEngine;
     readonly ownership: TOwnership;
     readonly released: readonly string[];
@@ -211,13 +213,13 @@ interface OwnedHandlerFixture<TOwnership extends ALDurableWorkOwnership> {
     readonly batchCount: () => number;
 }
 
-function createOwnedHandler<TOwnership extends ALDurableWorkOwnership>(ownership: TOwnership): OwnedHandlerFixture<TOwnership> {
+function createOwnedWorkLoop<TOwnership extends ALDurableWorkOwnership>(ownership: TOwnership): OwnedWorkLoopFixture<TOwnership> {
     const engine = new InboxOutboxEngine();
     onTestFinished(() => engine.stop());
     const released: string[] = [];
     const diagnostics: ALWorkDiagnostics[] = [];
     const probes: ALWorkReadinessProbeDiagnostics[] = [];
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'owned-worker',
         port: fakePort({
@@ -239,9 +241,9 @@ function createOwnedHandler<TOwnership extends ALDurableWorkOwnership>(ownership
         },
         durableOwnership: { ownership, workType: WORK_TYPE }
     });
-    onTestFinished(() => handler.dispose());
+    onTestFinished(() => workLoop.dispose());
     return {
-        handler,
+        workLoop,
         engine,
         ownership,
         released,

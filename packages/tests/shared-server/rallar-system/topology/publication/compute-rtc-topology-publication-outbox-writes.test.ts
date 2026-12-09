@@ -104,7 +104,7 @@ describe('RTC topology producer provenance', () => {
             const message = decodePersistedALMessage(entry.resource);
 
             await stores.workQueue.enqueue(entry);
-            await engine.executeOnce();
+            await engine.runOnce();
             if (recipient === 'changed-row' || recipient === 'changed-proof-audience' || recipient === 'missing-proof') {
                 await expect.poll(async () => (await stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.NON_RETRYABLE);
             }

@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarWebRtcWebSocketSignalingProvider } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarWebRtcWebSocketSignalingProvider reports clear failure when signalingUrl is missing', async () => {
     const provider = createRallarWebRtcWebSocketSignalingProvider({ now: Date.now });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -75,7 +75,7 @@ test('createRallarWebRtcWebSocketSignalingProvider can use global WebSocket for 
     try {
         const provider = createRallarWebRtcWebSocketSignalingProvider({ now: Date.now });
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -231,7 +231,7 @@ test('createRallarWebRtcWebSocketSignalingProvider supports codec and connect me
             })
         });
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -352,7 +352,7 @@ test('createRallarWebRtcWebSocketSignalingProvider can wait for fake WebSocket o
             })
         });
 
-        const reportPromise = executeBlackBox(
+        const reportPromise = runBlackBox(
             [
                 {
                     RTC: {
@@ -450,7 +450,7 @@ test('createRallarWebRtcWebSocketSignalingProvider waits for fake WebSocket open
             })
         });
 
-        const reportPromise = executeBlackBox(
+        const reportPromise = runBlackBox(
             [
                 {
                     RTC: {
@@ -546,7 +546,7 @@ test('createRallarWebRtcWebSocketSignalingProvider can disable default waitForOp
             })
         });
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {

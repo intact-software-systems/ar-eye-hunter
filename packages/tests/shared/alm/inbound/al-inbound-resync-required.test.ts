@@ -170,7 +170,7 @@ describe('the inbound runtime and its recovery sink', () => {
         await owned.admit(second);
 
         await expect.poll(async () => {
-            await owned.fixture.queueEngine.executeOnce();
+            await owned.fixture.queueEngine.runOnce();
             return owned.resyncs;
         }).toEqual([{
             msg: second,
@@ -190,7 +190,7 @@ describe('the inbound runtime and its recovery sink', () => {
         expect(nackRows.map((row) => (row.payload.kind === 'send-control' ? row.payload.msg.payload.typeId : row.payload.kind)))
             .toEqual(['al.control.nack.v5']);
         await expect.poll(async () => {
-            await owned.fixture.queueEngine.executeOnce();
+            await owned.fixture.queueEngine.runOnce();
             return owned.fixture.controlSends.flat().map((control) => control.payload.typeId);
         }).toContain('al.control.nack.v5');
     });

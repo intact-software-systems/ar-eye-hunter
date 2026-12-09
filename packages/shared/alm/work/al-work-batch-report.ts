@@ -2,7 +2,7 @@ import type {
     ALWorkBatchEndKind,
     ALWorkDiagnostics,
     ALWorkReadySelection
-} from './al-work-handler.ts';
+} from './al-work-loop.ts';
 
 export namespace ALWorkBatchReport {
     export interface Dependencies {
@@ -11,7 +11,7 @@ export namespace ALWorkBatchReport {
         readonly diagnostics: ((event: ALWorkDiagnostics) => void) | undefined;
     }
 
-    /** What a running batch has accumulated: its outcome counts and the two phases the handler itself times. */
+    /** What a running batch has accumulated: its outcome counts and the two phases the loop itself times. */
     export interface Progress {
         claimedCount: number;
         completedCount: number;

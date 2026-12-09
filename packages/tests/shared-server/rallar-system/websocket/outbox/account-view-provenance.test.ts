@@ -1,4 +1,4 @@
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { computeViewInvalidationPublication } from '@shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts';
 import { WsOutboxProvenanceReader } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
@@ -129,7 +129,18 @@ describe('account view invalidation authority', () => {
         }
         const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
         const engine = new InboxOutboxEngine();
+        const bridge = new AccountViewBridge();
+        const publisher = createQueueBoxPubSubOutboxPublisher({
+            bridge,
+            channel: 'events',
+            publisherId: 'local',
+            capturedRecipientEligibilityFilters: {
+                local: async (input) => input.candidateSessionIds,
+                socket: async (input) => input.candidateSessionIds
+            }
+        });
         const service = createDefaultWsQueueBoxServerService({
+            clusterPublisher: publisher.publish,
             name: 'server-a',
             socket,
             inboundVolatileStores: undefined,
@@ -144,19 +155,9 @@ describe('account view invalidation authority', () => {
             await service.dispose();
             await engine.stop();
         });
-        const bridge = new AccountViewBridge();
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: service,
-            bridge,
-            channel: 'events',
-            publisherId: 'local',
-            capturedRecipientEligibilityFilters: {
-                local: async (input) => input.candidateSessionIds,
-                socket: async (input) => input.candidateSessionIds
-            }
-        });
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
         await stores.workQueue.enqueue(entry);
-        await engine.executeOnce();
+        await engine.runOnce();
         await expect.poll(() => bridge.published.length).toBe(1);
         if (placement === 'remote') {
             for (const [id, native] of natives) {
@@ -196,6 +197,7 @@ describe('account view invalidation authority', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: [...natives.keys()],
             recipientScope: scope,
             principalTargetId: 'alice'

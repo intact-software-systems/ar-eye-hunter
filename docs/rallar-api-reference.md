@@ -1662,12 +1662,24 @@ the store factory's input (`checkpointIntervalMs`, `checkpointLagBoundMs`),
 
 Two tabs of one session share its durable stores, and one of them drains them:
 where the browser has the Locks API, the tab holding the session's
-durable-owner lock sends every tab's durable messages, and when it disconnects
-or closes the next tab takes over and sends what it left; a message the closed
-tab was still sending is retried once its lease ends, at most 16.6 s after.
-The server keeps one WebSocket per session, so only one tab of a session stays
-connected at a time; the hand-over is for close, reload and a tab that has no
-socket. Over `BroadcastChannel` a waiting tab's durable send reaches the owner
+durable-owner lock sends the session's durable messages, and when its connect
+ends the next tab takes over and sends what it left; a message the earlier tab
+was still sending is retried once its lease ends, at most 16.6 s after.
+The server keeps one WebSocket per session, so only one tab of a session is
+connected at a time. When a second tab connects, the server closes the first
+tab's socket with code 1000 and reason `connection-replaced`, and that close
+ends the first tab's connect: `rallar.ws.onLifecycle` delivers the `close` and
+then `disconnected` with reason `connection-replaced` (only the `disconnected`
+when the socket was replaced before the connect completed, which then
+rejects), the tab releases the lock, and a send from it is refused at the call
+until it calls
+`rallar.connect()` again, which replaces the other tab in turn. The tab that
+replaced it sends what the replaced tab had admitted, and a handle the replaced
+tab holds for a send that had not ended reads `unobservable` at once, since
+that tab can no longer hear how the send ends. The same hand-over
+follows a disconnect, a close and a reload; a tab waits for the lock only from
+its own connect until the earlier tab's connect has ended. Over
+`BroadcastChannel` a waiting tab's durable send reaches the owner
 at once, and its handle reads the settlements stated for it: the owner relays
 its own, and any tab that admits the acknowledgement relays that. A handle's
 `cancel()` and the RTC→WS fallback hand-over reach only the tab that issued

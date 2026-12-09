@@ -194,7 +194,7 @@ describe('a receiver whose ordered track has a gap', () => {
         await advanceTo(fixture, 500);
         // The rotation reads one status per round; a full turn from NEW to RESERVED names the timer's due time.
         await expect.poll(async () => {
-            await fixture.queueEngine.executeOnce();
+            await fixture.queueEngine.runOnce();
             return wakeAt.mock.calls.some(([, readyAtMs]) => readyAtMs === START_MS + 1_000);
         }).toBe(true);
         expect(readRenewalClaims(fixture)).toEqual([]);

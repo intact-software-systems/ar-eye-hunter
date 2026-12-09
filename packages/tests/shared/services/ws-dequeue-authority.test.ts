@@ -69,7 +69,7 @@ describe('WS first dequeue authority', () => {
                 ));
             }
             await fixture.stores.workQueue.enqueue(entry);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.NON_RETRYABLE);
             expect(fixture.native.sent).toEqual([]);
             expect(await fixture.stores.admissionStore.hasSentMessageAdmission(message.id.msgId)).toBe(false);
@@ -104,7 +104,7 @@ describe('WS first dequeue authority', () => {
                 })).verdict.kind
             ).toBe('admitted');
             expect(await fixture.stores.admissionStore.readMessageSupersedence([older])).toEqual([{ status: 'fulfilled', value: true }]);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(canonical.key))?.status).toBe(EntityStatus.COMPLETED);
             const completed = await fixture.stores.workQueue.getItem(canonical.key);
             if (!completed || completed.key.topicId !== 'AL_OUTBOUND_MESSAGE') {
@@ -125,7 +125,7 @@ describe('WS first dequeue authority', () => {
             }
 
             fixture.engine.wakeAfterExternalWrite(new Set([EnqueuedType.WS_OUTBOX]));
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(observed.key))?.status)
                 .toBe(shape === 'canonical-with-identity' ? EntityStatus.COMPLETED : EntityStatus.NON_RETRYABLE);
             expect((await fixture.stores.workQueue.getItem(observed.key))?.dequeueAudit.attempts).toBe(1);
@@ -143,10 +143,9 @@ describe('WS first dequeue authority', () => {
             createInMemoryALAdmissionState(new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()))),
             Date.now
         );
-        const fixture = createFixture(
-            undefined,
-            createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage, outboundBackend: backend })
-        );
+        const fixture = createFixture({
+            stores: createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage, outboundBackend: backend })
+        });
         const admitted = await fixture.service.enqueueOutboxIfAbsent(createMessage('unicast'), {
             admittedAudience: ['peer'],
             admittedConnectionGenerationIds: undefined,
@@ -163,7 +162,7 @@ describe('WS first dequeue authority', () => {
         const errors = recordConsoleErrors();
         const releases = recordReleases(fixture.stores);
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => releases).toEqual([[canonical.key, EntityStatus.COMPLETED]]);
         expect(errors).toEqual([]);
@@ -177,10 +176,13 @@ describe('WS first dequeue authority', () => {
             createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
             rounds
         );
-        const fixture = createFixture(async () => {
-            await rounds.enter();
-            return { admittedAudience: ['peer'], recipientScope: SCOPE };
-        }, stores);
+        const fixture = createFixture({
+            readProducerProvenance: async () => {
+                await rounds.enter();
+                return { admittedAudience: ['peer'], recipientScope: SCOPE };
+            },
+            stores
+        });
         const entries = Array.from(
             { length: AL_OUTBOUND_WORK_PAGE_SIZE },
             (_, index) => QueueBoxUtilities.toResourceEntryFromMsg(createIndexedMessage(index), EnqueuedType.WS_OUTBOX, Temporal.Now.instant())
@@ -189,7 +191,7 @@ describe('WS first dequeue authority', () => {
             await stores.workQueue.enqueue(entry);
         }
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => fixture.native.sent.length).toBe(AL_OUTBOUND_WORK_PAGE_SIZE);
         // Two rows at a time, each reading its admission, its proof and its supersedence in turn, took 24 rounds.
@@ -199,20 +201,22 @@ describe('WS first dequeue authority', () => {
     });
 
     it('captures verified scoped unicast at the real dequeue boundary', async () => {
-        const fixture = createFixture(async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }));
+        const fixture = createFixture({ readProducerProvenance: async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }) });
         const message = createMessage('unicast');
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.native.sent.length).toBe(1);
         expect(await fixture.service.readCapturedPolicy(message, entry, undefined)).toMatchObject({ admittedAudience: ['peer'], recipientScope: SCOPE });
     });
 
     it('publishes each row of a dequeued group under the policy its commit wrote, in row order, reading none back', async () => {
-        const fixture = createFixture(async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }));
         const published: PublishedDequeuedRow[] = [];
-        fixture.service.onOutboxClusterPublishDo(async (message, entry, handoff) => {
-            published.push({ message, entry, committedPolicy: handoff?.committedPolicy });
+        const fixture = createFixture({
+            readProducerProvenance: async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }),
+            clusterPublisher: async ({ message, entry, committedPolicy }) => {
+                published.push({ message, entry, committedPolicy });
+            }
         });
         const storedReads = recordStoredPolicyReads(fixture.stores);
         const messages = [0, 1, 2].map(createIndexedMessage);
@@ -222,7 +226,7 @@ describe('WS first dequeue authority', () => {
             );
         }
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => published.length).toBe(messages.length);
         expect(storedReads).toEqual([]);
@@ -233,15 +237,17 @@ describe('WS first dequeue authority', () => {
     });
 
     it('hands its cluster publisher no judgement when no re-check is wired, so the remote send re-checks', async () => {
-        const fixture = createFixture(async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }));
         const handed: { readonly msgId: string; readonly judgedDrops: readonly string[] | undefined; }[] = [];
-        fixture.service.onOutboxClusterPublishDo(async (message, _entry, handoff) => {
-            handed.push({ msgId: message.id.msgId, judgedDrops: handoff?.judgedDrops });
+        const fixture = createFixture({
+            readProducerProvenance: async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }),
+            clusterPublisher: async ({ message, judgedDrops }) => {
+                handed.push({ msgId: message.id.msgId, judgedDrops });
+            }
         });
         const message = createMessage('unicast');
         await fixture.stores.workQueue.enqueue(QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()));
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => handed.length).toBe(1);
         console.log('handed cluster publisher', JSON.stringify(handed));
@@ -249,7 +255,7 @@ describe('WS first dequeue authority', () => {
     });
 
     it('holds the awaited audience of an unpublished row under the policy its commit wrote, reading none back', async () => {
-        const fixture = createFixture(async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }));
+        const fixture = createFixture({ readProducerProvenance: async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }) });
         fixture.socket.expectedConnections.expect({ id: 'awaited', generationId: 'generation', expiresAtEpochMs: Date.now() + 30_000 });
         const storedReads = recordStoredPolicyReads(fixture.stores);
         const heldAudiences: (readonly string[])[] = [];
@@ -261,7 +267,7 @@ describe('WS first dequeue authority', () => {
         const message = createMessage('unicast');
         await fixture.stores.workQueue.enqueue(QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()));
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => heldAudiences).toEqual([['peer']]);
         expect(storedReads).toEqual([]);
@@ -270,9 +276,11 @@ describe('WS first dequeue authority', () => {
 
     it('the held per-session rewrite keeps that session\'s generation', async () => {
         const rechecks: CapturedWsRecipientEligibilityInputDto[] = [];
-        const fixture = createFixture(undefined, undefined, async (input) => {
-            rechecks.push(input);
-            return input.candidateSessionIds;
+        const fixture = createFixture({
+            recheck: async (input) => {
+                rechecks.push(input);
+                return input.candidateSessionIds;
+            }
         });
         fixture.socket.expectedConnections.expect({ id: 'awaited', generationId: 'generation', expiresAtEpochMs: Date.now() + 30_000 });
         const message = createMessage('broadcast');
@@ -283,7 +291,7 @@ describe('WS first dequeue authority', () => {
             admittedConnectionGenerationIds: generations
         });
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
             .toBe(EntityStatus.COMPLETED);
         fixture.socket.expectedConnections.open({ id: 'awaited', generationId: 'generation' });
@@ -298,15 +306,17 @@ describe('WS first dequeue authority', () => {
         const messages = [0, 1].map(createIndexedBroadcast);
         const heldRechecks: string[] = [];
         const failure = new Error('held recheck failed');
-        const fixture = createFixture(undefined, undefined, async (input) => {
-            if (input.candidateSessionIds.join() !== 'awaited') {
+        const fixture = createFixture({
+            recheck: async (input) => {
+                if (input.candidateSessionIds.join() !== 'awaited') {
+                    return input.candidateSessionIds;
+                }
+                heldRechecks.push(input.message.id.msgId);
+                if (input.message.id.msgId === messages[0]!.id.msgId) {
+                    throw failure;
+                }
                 return input.candidateSessionIds;
             }
-            heldRechecks.push(input.message.id.msgId);
-            if (input.message.id.msgId === messages[0]!.id.msgId) {
-                throw failure;
-            }
-            return input.candidateSessionIds;
         });
         const loggedErrors: (readonly [string, Error])[] = [];
         const consoleError = vi.spyOn(console, 'error').mockImplementation((message: string, error: Error) => {
@@ -325,7 +335,7 @@ describe('WS first dequeue authority', () => {
             );
         }
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         for (const { entries } of admitted) {
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(entries[0]!.key))?.status)
                 .toBe(EntityStatus.COMPLETED);
@@ -351,6 +361,7 @@ describe('WS first dequeue authority', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: ['peer']
         };
 
@@ -361,7 +372,7 @@ describe('WS first dequeue authority', () => {
     });
 
     it('refuses a raw group-addressed unicast even with producer provenance', async () => {
-        const fixture = createFixture(async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }));
+        const fixture = createFixture({ readProducerProvenance: async () => ({ admittedAudience: ['peer'], recipientScope: SCOPE }) });
         const message = newALUnicastMessage({
             createdAtEpochMs: Date.now(),
             senderId: 'server',
@@ -377,17 +388,17 @@ describe('WS first dequeue authority', () => {
         });
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.NON_RETRYABLE);
         expect(fixture.native.sent).toEqual([]);
     });
 
     it('captures an explicitly empty frozen audience without widening it to the connected target', async () => {
-        const fixture = createFixture(async () => ({ admittedAudience: [], recipientScope: SCOPE }));
+        const fixture = createFixture({ readProducerProvenance: async () => ({ admittedAudience: [], recipientScope: SCOPE }) });
         const message = createMessage('unicast');
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => fixture.stores.admissionStore.hasSentMessageAdmission(message.id.msgId)).toBe(true);
         expect(await fixture.service.readCapturedPolicy(message, entry, undefined)).toMatchObject({ admittedAudience: [], recipientScope: SCOPE });
         expect(fixture.native.sent).toEqual([]);
@@ -395,14 +406,17 @@ describe('WS first dequeue authority', () => {
 
     it('uses the captured policy of an admission that wins while the producer read is in flight', async () => {
         const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
-        const fixture = createFixture(async (message, entry) => {
-            await writeCompetingAdmission(stores, message, entry);
-            return { admittedAudience: ['peer'], recipientScope: SCOPE };
-        }, stores);
+        const fixture = createFixture({
+            readProducerProvenance: async (message, entry) => {
+                await writeCompetingAdmission(stores, message, entry);
+                return { admittedAudience: ['peer'], recipientScope: SCOPE };
+            },
+            stores
+        });
         const message = createMessage('unicast');
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.COMPLETED);
         expect(await fixture.service.readCapturedPolicy(message, entry, undefined)).toMatchObject({ admittedAudience: [], recipientScope: SCOPE });
         expect(fixture.native.sent).toEqual([]);
@@ -486,11 +500,17 @@ function toRecheckedGenerations(input: CapturedWsRecipientEligibilityInputDto) {
 }
 
 /** With a re-check, every row reaches only its frozen audience, as a granted topic's row does. */
-function createFixture(
-    readProducerProvenance?: WsQueueBoxServerService.Input['readProducerProvenance'],
-    stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
-    recheck?: WsCapturedRecipientEligibilityFilter
-): DequeueAuthorityFixture {
+interface DequeueAuthorityFixtureInput {
+    readonly readProducerProvenance?: WsQueueBoxServerService.Input['readProducerProvenance'];
+    readonly stores?: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
+    readonly recheck?: WsCapturedRecipientEligibilityFilter;
+    readonly clusterPublisher?: WsQueueBoxServerService.Input['clusterPublisher'];
+}
+
+function createFixture(fixtureInput: DequeueAuthorityFixtureInput = {}): DequeueAuthorityFixture {
+    const { readProducerProvenance, recheck, clusterPublisher } = fixtureInput;
+    const stores = fixtureInput.stores ??
+        createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
     const socket = new JsonWebSocketServer();
     const native = new TestWebSocket('ws://peer');
     native.open();
@@ -511,7 +531,8 @@ function createFixture(
         readProducerProvenance,
         capturedRecipientEligibilityFilters: recheck === undefined
             ? undefined
-            : { durable: recheck, local: recheck, socket: recheck }
+            : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck },
+        clusterPublisher
     };
     const service = createDefaultWsQueueBoxServerService(input);
     onTestFinished(async () => {

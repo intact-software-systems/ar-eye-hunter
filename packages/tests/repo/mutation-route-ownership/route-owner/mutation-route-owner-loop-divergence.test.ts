@@ -2,7 +2,7 @@ import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
-import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
+import { walkMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import { asMutationAstNode, decodeMutationAstNode } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
@@ -46,27 +46,27 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
         'do { continue; } while (true);',
         'while (true) {}'
     ])('records divergence and does not execute a following statement: %s', (loop) => {
-        const execution = executeSource(`${loop}\nmarker();`);
+        const execution = walkSource(`${loop}\nmarker();`);
         expect(execution.completions).toEqual(['diverge']);
         expect(execution.calls).not.toContain('marker');
     });
 
     it('executes the classic-for update and do-while test before divergence', () => {
-        const forExecution = executeSource(`for (;; update()) { continue; }\nmarker();`);
+        const forExecution = walkSource(`for (;; update()) { continue; }\nmarker();`);
         expect(forExecution.completions).toEqual(['diverge']);
         expect(forExecution.calls).toEqual(['update']);
 
-        const doExecution = executeSource(`do { continue; } while ((testMarker(), true));\nmarker();`);
-        expect(doExecution.completions).toEqual(['diverge']);
-        expect(doExecution.calls).toEqual(['testMarker']);
+        const doWhileExecution = walkSource(`do { continue; } while ((testMarker(), true));\nmarker();`);
+        expect(doWhileExecution.completions).toEqual(['diverge']);
+        expect(doWhileExecution.calls).toEqual(['testMarker']);
     });
 
     it('keeps exact-false and unknown tests on their supported normal exit paths', () => {
-        expect(executeSource('while (false) {}\nmarker();')).toEqual({
+        expect(walkSource('while (false) {}\nmarker();')).toEqual({
             calls: ['marker'],
             completions: ['normal']
         });
-        expect(executeSource('while (unknown) { break; }\nmarker();')).toEqual({
+        expect(walkSource('while (unknown) { break; }\nmarker();')).toEqual({
             calls: ['marker'],
             completions: ['normal']
         });
@@ -74,7 +74,7 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
 
     it('keeps direct and matching labeled breaks as normal post-loop exits', () => {
         for (const loop of ['for (;;) { break; }', 'outer: while (true) { break outer; }']) {
-            expect(executeSource(`${loop}\nmarker();`)).toEqual({
+            expect(walkSource(`${loop}\nmarker();`)).toEqual({
                 calls: ['marker'],
                 completions: ['normal']
             });
@@ -82,7 +82,7 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
     });
 
     it('keeps conditional break as a normal exit plus a divergent alternative', () => {
-        const execution = executeSource(`while (true) {
+        const execution = walkSource(`while (true) {
       if (stop) break;
     }
     marker();`);
@@ -91,12 +91,12 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
     });
 
     it('preserves return, throw, and non-owned labeled escape completions', () => {
-        expect(executeSource('while (true) { return; }\nmarker();').completions).toEqual(['return']);
+        expect(walkSource('while (true) { return; }\nmarker();').completions).toEqual(['return']);
         expect(
-            executeSource(`while (true) { throw new Error('stop'); }\nmarker();`).completions
+            walkSource(`while (true) { throw new Error('stop'); }\nmarker();`).completions
         ).toEqual(['throw']);
         expect(
-            executeSource(`outer: {
+            walkSource(`outer: {
         while (true) { break outer; }
       }
       marker();`)
@@ -105,14 +105,14 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
 
     it('propagates inner divergence and preserves inner versus outer break ownership', () => {
         expect(
-            executeSource(`while (true) {
+            walkSource(`while (true) {
         while (true) {}
         innerPost();
       }
       marker();`)
         ).toEqual({ calls: [], completions: ['diverge'] });
         expect(
-            executeSource(`while (true) {
+            walkSource(`while (true) {
         while (true) { break; }
         innerPost();
         break;
@@ -120,7 +120,7 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
       marker();`)
         ).toEqual({ calls: ['innerPost', 'marker'], completions: ['normal'] });
         expect(
-            executeSource(`outer: while (true) {
+            walkSource(`outer: while (true) {
         while (true) { break outer; }
         innerPost();
       }
@@ -130,7 +130,7 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
 
     it('preserves divergence through switches, labels, branch joins, and finally', () => {
         expect(
-            executeSource(`label: {
+            walkSource(`label: {
         while (true) {
           switch (choice) {
             case 1: continue;
@@ -141,14 +141,14 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
       marker();`)
         ).toEqual({ calls: [], completions: ['diverge'] });
         expect(
-            executeSource(`if (choice) { while (true) {} } else { while (true) {} }
+            walkSource(`if (choice) { while (true) {} } else { while (true) {} }
         marker();`)
         ).toEqual({ calls: [], completions: ['diverge'] });
-        expect(executeSource(`try { while (true) {} } finally { finalizer(); }`)).toEqual({
+        expect(walkSource(`try { while (true) {} } finally { finalizer(); }`)).toEqual({
             calls: [],
             completions: ['diverge']
         });
-        expect(executeSource(`try { return; } finally { while (true) {} }`)).toEqual({
+        expect(walkSource(`try { return; } finally { while (true) {} }`)).toEqual({
             calls: [],
             completions: ['diverge']
         });
@@ -159,7 +159,7 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
             { length: 12 },
             (_, index) => `if (flag${index}) left(); else right();`
         ).join('\n');
-        const execution = executeSource(`while (true) { ${conditions} }`);
+        const execution = walkSource(`while (true) { ${conditions} }`);
         expect(execution.completions).toEqual(['diverge']);
         expect(execution.calls).toHaveLength(24);
     });
@@ -232,13 +232,13 @@ describe('Mutation route owner loop divergence contracts', { timeout: 30_000 }, 
     });
 });
 
-function executeSource(body: string): Readonly<{
+function walkSource(body: string): Readonly<{
     calls: readonly string[];
     completions: readonly string[];
 }> {
     const root = decodeMutationAstNode(parse(`function inspect() { ${body} }`, { sourceType: 'module' }).program.body[0])!;
     const calls: string[] = [];
-    const paths = executeMutationPaths(root, [undefined], {
+    const paths = walkMutationPaths(root, [undefined], {
         lexical: () => undefined,
         nestedFunctions: 'skip',
         statesEqual: () => true,

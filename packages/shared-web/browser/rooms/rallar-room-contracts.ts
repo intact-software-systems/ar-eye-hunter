@@ -120,7 +120,6 @@ export interface RallarUpdateRoomInput extends
         | 'kind'
         | 'joinMode'
         | 'directoryListing'
-        | 'roomCheckpoint'
         | 'guestInvitationVerifier'
         | 'maxMembers'
         | 'maxSpectators'

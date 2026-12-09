@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarInMemoryProvider,
     createRallarInMemoryRuntime
 } from '../../../shared-test/black-box-runner/rallar-in-memory-runtime.ts';
 import { createRallarWebRtcProvider } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarWebRtcProvider can execute two-peer scenario through in-memory runtime', async () => {
     const provider = createRallarWebRtcProvider({
@@ -29,7 +29,7 @@ test('createRallarWebRtcProvider can execute two-peer scenario through in-memory
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -149,7 +149,7 @@ test('createRallarWebRtcProvider routes in-memory message payload target before 
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -274,7 +274,7 @@ test('createRallarInMemoryProvider can execute two-peer scenario', async () => {
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -354,7 +354,7 @@ test('createRallarInMemoryProvider can execute two-peer scenario', async () => {
 test('createRallarInMemoryProvider reports failure when peer connects twice', async () => {
     const provider = createRallarInMemoryProvider({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -407,7 +407,7 @@ test('createRallarInMemoryProvider reports failure when peer connects twice', as
 test('createRallarInMemoryProvider allows peer to reconnect after close', async () => {
     const provider = createRallarInMemoryProvider({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -475,7 +475,7 @@ test('createRallarInMemoryProvider allows peer to reconnect after close', async 
 test('createRallarInMemoryProvider emits close diagnostics', async () => {
     const provider = createRallarInMemoryProvider({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -558,7 +558,7 @@ test('createRallarInMemoryProvider emits close diagnostics', async () => {
 test('createRallarInMemoryProvider emits group and overlay close diagnostics', async () => {
     const provider = createRallarInMemoryProvider({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -658,7 +658,7 @@ test('createRallarWebRtcProvider can broadcast through in-memory runtime when no
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -779,7 +779,7 @@ test('createRallarWebRtcProvider can broadcast through in-memory runtime with ex
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -911,7 +911,7 @@ test('createRallarWebRtcProvider can broadcast through in-memory runtime with pa
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1032,7 +1032,7 @@ test('createRallarWebRtcProvider reports in-memory runtime failure when broadcas
         createSession: createRallarInMemoryRuntime({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } }).connect
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1091,7 +1091,7 @@ test('createRallarWebRtcProvider reports in-memory runtime failure when target i
         createSession: createRallarInMemoryRuntime({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } }).connect
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {

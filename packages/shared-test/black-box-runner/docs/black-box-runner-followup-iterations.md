@@ -169,7 +169,7 @@ Suggested verification:
 
 Results:
 
-- Added a safe transform evaluator to `execute-black-box.ts` for SET steps and successful-step output extraction.
+- Added a safe transform evaluator to `run-black-box.ts` for SET steps and successful-step output extraction.
 - Supported stable declarative operators: `path`, `template`, `concat`, `coalesce`, `jsonStringify`, `jsonParse`,
   `urlEncode`, `number`, `string`, `boolean`, `uuid`, and `timestamp`.
 - Preserved exact placeholder behavior for normal recipe fields while leaving transform specs unresolved until the
@@ -182,7 +182,7 @@ Results:
 Verification:
 
 - `npx vitest run packages/tests/shared-test/scenario-black-box-config.test.ts` passed.
-- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/execute-black-box.ts packages/shared-test/black-box-runner/plan-preflight.ts` passed.
+- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/run-black-box.ts packages/shared-test/black-box-runner/plan-preflight.ts` passed.
 
 ## Runner Iteration 3: Post-run Assertions And Thresholds
 
@@ -302,7 +302,7 @@ Verification:
 - `npx vitest run packages/tests/shared-test/scenario-black-box-config.test.ts -t "correlation"` passed.
 - `npx vitest run packages/tests/shared-test/scenario-black-box-config.test.ts` passed.
 - `npx vitest run packages/tests/shared-test/black-box-runner-artifact-reader.test.ts packages/tests/shared-test/black-box-runner-handoff-contract.test.ts` passed.
-- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/execute-black-box.ts packages/shared-test/black-box-runner/rtc-provider.ts packages/shared-test/black-box-runner/plan-preflight.ts packages/shared-test/black-box-runner/schema.ts` passed.
+- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/run-black-box.ts packages/shared-test/black-box-runner/rtc-provider.ts packages/shared-test/black-box-runner/plan-preflight.ts packages/shared-test/black-box-runner/schema.ts` passed.
 - `bun run packages/shared-test/black-box-runner/scenario-black-box.ts -c packages/shared-test/black-box-runner/examples/rallar-server-auth-group-ws-smoke.json --explain` passed.
 
 ## Runner Iteration 5: Large-run Artifact Indexing And Compaction
@@ -366,7 +366,7 @@ Verification:
 - `npx vitest run packages/tests/shared-test/scenario-black-box-config.test.ts -t "artifact indexes|bounded artifacts|redacted report"` passed.
 - `npx vitest run packages/tests/shared-test/scenario-black-box-config.test.ts` passed when allowed to bind a local
   `127.0.0.1` HTTP server for existing correlation tests.
-- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/execute-black-box.ts packages/shared-test/black-box-runner/plan-preflight.ts packages/shared-test/black-box-runner/schema.ts` passed.
+- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/run-black-box.ts packages/shared-test/black-box-runner/plan-preflight.ts packages/shared-test/black-box-runner/schema.ts` passed.
 - `npm --workspace @ar-eye-hunter/shared-test run check:ts` passed.
 - `git diff --check` passed.
 
@@ -476,7 +476,7 @@ Verification:
 - `npx vitest run packages/tests/shared-test/scenario-black-box-config.test.ts` passed when allowed to bind a local
   `127.0.0.1` HTTP server for existing correlation tests.
 - `npx vitest run packages/tests/shared-test/black-box-runner-artifact-reader.test.ts packages/tests/shared-test/black-box-runner-handoff-contract.test.ts` passed.
-- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/execute-black-box.ts packages/shared-test/black-box-runner/plan-preflight.ts packages/shared-test/black-box-runner/schema.ts` passed.
+- `bunx tsc -p tsconfig.json --noEmit packages/shared-test/black-box-runner/scenario-black-box.ts packages/shared-test/black-box-runner/run-black-box.ts packages/shared-test/black-box-runner/plan-preflight.ts packages/shared-test/black-box-runner/schema.ts` passed.
 - `npm --workspace @ar-eye-hunter/shared-test run check:ts` passed.
 - `git diff --check` passed.
 

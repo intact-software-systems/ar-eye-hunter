@@ -77,6 +77,11 @@ relax visible ownership, dataflow, decisions, side effects, failures, and call p
 For TypeScript, use the `rallar-code-writing` skill and its authoritative repo
 standard.
 
+TypeScript is the repository's language for all production source, browser
+apps, servers, `packages/**`, tests, and tooling. JavaScript-family source is
+reserved for ecosystem-required entry points and configuration. Do not
+introduce another language (Python, Java, etc.) without explicit approval.
+
 ## Current Standards And Historical Plans
 
 The authoritative repo standard and active skills govern current code. Plans,

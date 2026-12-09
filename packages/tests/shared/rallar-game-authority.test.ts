@@ -1,8 +1,8 @@
 import {
     createRallarGameAuthorityEnvelope,
     createRallarGameAuthoritySequenceTracker,
+    decodeRallarGameAuthorityEnvelope,
     deriveRallarGameAuthorityDiagnostics,
-    isRallarGameAuthorityEnvelope,
     resolveRallarGameAuthorityTypeIds,
     type RallarGameAuthorityClientStatus,
     type RallarGameAuthorityEnvelope,
@@ -47,15 +47,13 @@ describe('Rallar Game Authority shared contracts', () => {
             authority,
             payload: { action: 'move' }
         });
-        expect(isRallarGameAuthorityEnvelope(envelope, 'test.authority.v1')).toBe(
-            true
-        );
-        expect(isRallarGameAuthorityEnvelope(envelope, 'other.v1')).toBe(false);
+        expect(decodeRallarGameAuthorityEnvelope(envelope, 'test.authority.v1').right).toBe(envelope);
+        expect(decodeRallarGameAuthorityEnvelope(envelope, 'other.v1').left).toBe('wrong-protocol');
     });
 
     it('rejects invalid authority envelope shapes', () => {
         expect(
-            isRallarGameAuthorityEnvelope(
+            decodeRallarGameAuthorityEnvelope(
                 {
                     protocol: 'test.authority.v1',
                     kind: 'command',
@@ -67,10 +65,10 @@ describe('Rallar Game Authority shared contracts', () => {
                     payload: {}
                 },
                 'test.authority.v1'
-            )
-        ).toBe(false);
+            ).left
+        ).toBe('invalid-seq');
         expect(
-            isRallarGameAuthorityEnvelope(
+            decodeRallarGameAuthorityEnvelope(
                 {
                     protocol: 'test.authority.v1',
                     kind: 'unknown',
@@ -82,10 +80,10 @@ describe('Rallar Game Authority shared contracts', () => {
                     payload: {}
                 },
                 'test.authority.v1'
-            )
-        ).toBe(false);
+            ).left
+        ).toBe('unknown-kind');
         expect(
-            isRallarGameAuthorityEnvelope(
+            decodeRallarGameAuthorityEnvelope(
                 {
                     protocol: 'test.authority.v1',
                     kind: 'command',
@@ -97,8 +95,26 @@ describe('Rallar Game Authority shared contracts', () => {
                     payload: {}
                 },
                 'test.authority.v1'
-            )
-        ).toBe(false);
+            ).left
+        ).toBe('invalid-authority');
+        expect(decodeRallarGameAuthorityEnvelope(['command'], 'test.authority.v1').left).toBe('not-an-object');
+    });
+
+    it('refuses an envelope without a payload at the boundary', () => {
+        expect(
+            decodeRallarGameAuthorityEnvelope(
+                {
+                    protocol: 'test.authority.v1',
+                    kind: 'command',
+                    roomId: 'room-1',
+                    senderId: 'peer-a',
+                    seq: 1,
+                    sentAtEpochMs: 1_000,
+                    authority
+                },
+                'test.authority.v1'
+            ).left
+        ).toBe('missing-payload');
     });
 
     it('guards protocol, room, sender, kind, authority, and sequence', () => {

@@ -517,7 +517,7 @@ describe('AL outbound dequeue work', () => {
         )).toBe(true);
     });
 
-    it('charges the dequeue breaker for the rejections the work handler swallows', async () => {
+    it('charges the dequeue breaker for the rejections the work loop swallows', async () => {
         const outbox = createOutboxQueue();
         const resilience = createDequeueResilience(2);
         const runtime = createDefaultOutboundTestRuntime({

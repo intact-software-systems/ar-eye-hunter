@@ -1,4 +1,4 @@
-import { directorUpdateIntent } from '../aggregate/room-director-update.ts';
+import { resolveGroupDirectorUpdate } from '../aggregate/group-director-update.ts';
 import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 
 export function resolveGroupMutationTargetPrincipalId(
@@ -37,7 +37,7 @@ export function resolveGroupMutationTargetSessionId(command: GroupMutationComman
         return command.sessionId;
     }
     if (command.operation === 'appointDirector' ||
-        (command.operation === 'updateGroup' && directorUpdateIntent(command.input))) {
+        (command.operation === 'updateGroup' && resolveGroupDirectorUpdate(command.input) !== null)) {
         return command.input.actorSessionId;
     }
     return null;

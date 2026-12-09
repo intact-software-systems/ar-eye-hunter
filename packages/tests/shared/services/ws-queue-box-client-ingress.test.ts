@@ -110,7 +110,7 @@ describe('WS client typed ingress and transport effects', () => {
                 delivered.push('wrong consumer');
             }
         });
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(await fixture.admission.workQueue.getItem(keys[0])).toMatchObject({ status: 'NEW', dequeueAudit: { attempts: 0 } });
         replay.onInboxMessageDo('message.v1', {
             onMessage: async (incoming) => {

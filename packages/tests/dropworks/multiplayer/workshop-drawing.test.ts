@@ -4,6 +4,7 @@ import {
     it
 } from 'vitest';
 
+import type { RoomCheckpointOperations } from '@shared-web/browser/director/room-checkpoint-operations.ts';
 import { validateALMessageResourceLimits } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 
@@ -18,41 +19,35 @@ const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: '
 const stroke: DrawingStroke = { strokeId: 'bridge', owner: 'guest', style: 'chalk', packed: [300, 400] };
 
 /**
- * One room whose saved checkpoint every drawing reads. `update` checks the optimistic revision as the server does,
- * then applies the save and can lose its reply.
+ * One room whose saved checkpoint every drawing reads. `saveCheckpoint` checks the optimistic revision as the server
+ * does, then applies the save and can lose its reply.
  */
-class FakeRoom implements WorkshopDrawing.Rooms, WorkshopDrawing.Session {
-    readonly roomRef = roomRef;
-    saved: RoomCheckpoint | undefined;
+class FakeRoom implements RoomCheckpointOperations {
+    saved: RoomCheckpoint | null = null;
     saves: RoomCheckpoint.Save[] = [];
     gate: Promise<void> = Promise.resolve();
     loseReply = false;
-    /** Another build's checkpoint, stored over this save before the reply is read back. */
-    overwrittenBy: RoomCheckpoint | undefined = undefined;
 
-    async update(save: WorkshopDrawing.CheckpointSave): Promise<WorkshopDrawing.Room> {
-        this.saves.push(save.roomCheckpoint);
-        expect(save.roomCheckpoint.expectedRevision).toBe(this.saved?.revision ?? 0);
+    async saveCheckpoint({ room, save }: RoomCheckpointOperations.SaveInput): Promise<RoomCheckpoint> {
+        expect(room).toEqual(roomRef);
+        this.saves.push(save);
+        expect(save.expectedRevision).toBe(this.saved?.revision ?? 0);
         await this.gate;
-        this.saved = this.overwrittenBy ??
-            { revision: save.roomCheckpoint.expectedRevision + 1, value: save.roomCheckpoint.value };
+        const saved = { revision: save.expectedRevision + 1, value: save.value };
+        this.saved = saved;
         if (this.loseReply) {
             throw new Error('Response lost after commit');
         }
-        return this.snapshot();
+        return saved;
     }
 
-    async refresh(): Promise<WorkshopDrawing.Session> {
-        return this;
-    }
-
-    snapshot(): WorkshopDrawing.Room {
-        return { group: { checkpoint: this.saved } };
+    async readCheckpoint(): Promise<RoomCheckpoint | null> {
+        return this.saved;
     }
 }
 
 function createDrawing(room: FakeRoom, director: WorkshopDrawing.Director): WorkshopDrawing {
-    return new WorkshopDrawing({ rooms: room, session: room, director, signal: new AbortController().signal });
+    return new WorkshopDrawing({ rooms: room, roomRef, director, signal: new AbortController().signal });
 }
 
 describe('Dropworks workshop drawing', () => {
@@ -109,17 +104,12 @@ describe('Dropworks workshop drawing', () => {
         expect(drawing.state).toBe(restored);
     });
 
-    it('answers a stored checkpoint this build cannot restore as a rejection, on a read and on a save read-back', async () => {
+    it('answers a stored checkpoint this build cannot restore as a rejection on a read', async () => {
         const room = new FakeRoom();
         const drawing = createDrawing(room, { epoch: 1, principalId: 'alice', sessionId: 'first' });
         await drawing.activate({ epoch: 1, board: 'pottery', seed: [stroke] });
         const kept = drawing.state;
-        room.overwrittenBy = { revision: 5, value: { seed: [] } };
-        const edited = await drawing.edit({ kind: 'undo', attempt: 1, strokeId: stroke.strokeId }, {
-            principalId: 'guest',
-            sessionId: 'second'
-        });
-        expect(edited.left).toBe('invalid-checkpoint');
+        room.saved = { revision: 5, value: { seed: [] } };
         expect((await drawing.refresh()).left).toBe('invalid-checkpoint');
         expect(drawing.state).toBe(kept);
     });

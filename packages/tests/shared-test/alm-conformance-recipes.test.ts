@@ -73,7 +73,12 @@ const RECEIPTED_AUDIENCE_KEYS_BY_CARRIER = {
 const HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER = {
     ws: [],
     rtc: [],
-    'rtc-with-ws-fallback': ['hand-over-mid-stream', 'hand-over-left-out', 'hand-over-late-joiner']
+    'rtc-with-ws-fallback': [
+        'hand-over-mid-stream',
+        'hand-over-left-out',
+        'hand-over-late-joiner',
+        'hand-over-frozen-unsubscribed'
+    ]
 } as const;
 
 /** The membership fence runs where one hop judges the roster; its rejection only where the server does. */
@@ -277,7 +282,8 @@ function toTopicCell(
 ): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'room-scoped' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
-        : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
+        : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-') ||
+                scenario.scenarioId === 'hand-over-frozen-unsubscribed'
         ? 'granted'
         : scenario.scenarioId === DECLARED_LIMIT_KEY
         ? 'declared-limit'
@@ -450,6 +456,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'no-fallback-after-deadline',
         'hand-over-ws-leg-reorder',
         'hand-over-track-order',
+        'hand-over-reload',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
@@ -638,6 +645,7 @@ describe('alm-conformance recipe family', () => {
             'hand-over-mid-stream',
             'hand-over-left-out',
             'hand-over-late-joiner',
+            'hand-over-frozen-unsubscribed',
             ...GRANTED_RTC_THREE_AGENT_KEYS,
             ...ROOM_RTC_KEYS,
             'receipted-relay-path',
@@ -1029,6 +1037,7 @@ describe('alm-conformance recipe family', () => {
             'receipted-audience',
             'hand-over-left-out',
             'hand-over-late-joiner',
+            'hand-over-frozen-unsubscribed',
             ...AUDIENCE_KEYS,
             ...LEADER_ACK_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             ...CLAIM_KEYS_BY_CARRIER['rtc-with-ws-fallback'],

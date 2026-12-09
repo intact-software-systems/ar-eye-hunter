@@ -4,9 +4,9 @@ import {
     it,
     vi
 } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
 import { toRtcConnectionName } from '../../shared-test/black-box-runner/rtc/rtc-wait-expectations.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import type {
     ControlEventEnvelope,
     ControlResultEnvelope
@@ -261,7 +261,7 @@ describe('rallar provider parity helpers', () => {
             }
         });
 
-        const report = await executeBlackBox([...conversion.interactions], 0, {
+        const report = await runBlackBox([...conversion.interactions], 0, {
             rtcProviders: {
                 'rallar-browser': createRallarBlackBoxRtcProvider(runtime, { commandIdPrefix: 'rallar-bb' })
             }
@@ -411,7 +411,7 @@ describe('rallar provider parity helpers', () => {
         });
         const server = new FakeRemoteControlServer();
 
-        const report = await executeBlackBox([...conversion.interactions], 0, {
+        const report = await runBlackBox([...conversion.interactions], 0, {
             rallarRemoteBrowser: {
                 controlBaseUrl: 'http://control.example.test',
                 runId: 'run-parity',

@@ -5,7 +5,7 @@ import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box
 import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '@shared/queuebox/ResourceEntry.ts';
 
 /**
- * Inbound admission commits and returns; the work handler delivers on its own batch. Yielding once
+ * Inbound admission commits and returns; the work loop delivers on its own batch. Yielding once
  * past the microtask queue settles that batch for an in-memory store, under real or faked timers.
  */
 export async function waitForALInboundWork(): Promise<void> {

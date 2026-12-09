@@ -788,7 +788,7 @@ async function exhaustRtcReceipt(loop: ReceiptLoop): Promise<void> {
         await loop.clock.advanceBy(pending.deadlineAtMs - Date.now());
         let created: boolean;
         do {
-            created = await queueEngine.executeOnce();
+            created = await queueEngine.runOnce();
             // The pass schedules work; stopping its automatic scheduler joins the actual tasks it started.
             await queueEngine.stop();
         }

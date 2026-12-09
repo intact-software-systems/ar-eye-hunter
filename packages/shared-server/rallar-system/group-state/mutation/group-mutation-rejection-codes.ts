@@ -62,7 +62,7 @@ export class GroupLobbyRegistrationRevisionConflictError extends Error {
     readonly code = 'room-lobby-registration-revision-conflict';
 }
 
-export class RoomCheckpointRevisionConflictError extends Error {
+export class GroupCheckpointRevisionConflictError extends Error {
     readonly status = 409;
     readonly code = 'room-checkpoint-revision-conflict';
 }

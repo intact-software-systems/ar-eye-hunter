@@ -105,12 +105,12 @@ function toALFreezeSignedComparable(original: ALMessage, candidate: ALMessage): 
  * The sessions an admission stamps as a room message's delivery audience: every authorized session, narrowed to a
  * multicast's frozen recipients when it carries them. A frozen audience can narrow, never widen, whom the message is
  * delivered to. The WS server's receipt record is the one reader that may expect more: it keeps a frozen audience
- * verbatim, so a frozen recipient the authority no longer admits reads unconfirmed (S3c-i C11). The origin stays in
- * it when the authority admits it, as it does in an unfrozen audience; every consumer already excludes the origin. A
- * granted topic's authorized audience holds only its subscribed sessions, so it may omit the origin and be empty: that
- * audience reaches nobody and its receipt completes as admitted. The WS server never hands the handling policy an empty
- * member set for it, since an admitted multicast's member set always names the server itself, and the policy reads an
- * empty member set as unrestricted.
+ * verbatim, so a frozen recipient the authority no longer admits reads unconfirmed (S3c-i C11), unless the server
+ * records it outside (B6). The origin stays in it when the authority admits it, as it does in an unfrozen audience;
+ * every consumer already excludes the origin. A granted topic's authorized audience holds only its subscribed
+ * sessions, so it may omit the origin and be empty: that audience reaches nobody and its receipt completes as admitted.
+ * The WS server never hands the handling policy an empty member set for it, since an admitted multicast's member set
+ * always names the server itself, and the policy reads an empty member set as unrestricted.
  */
 export function resolveALAdmittedRoomAudience(
     message: ALMessage,
@@ -121,6 +121,23 @@ export function resolveALAdmittedRoomAudience(
         ? authorizedPeerIds
         : authorizedPeerIds.filter((peerId) =>
             peerId === message.id.senderId || frozen.recipientPeerIds.includes(peerId)
+        );
+}
+
+/**
+ * The frozen recipients, the origin aside, that the audience a route admitted leaves out, in frozen order: the ones
+ * the server sends the message nothing. A message whose origin froze no audience leaves nobody out, since its route
+ * alone decided its audience.
+ */
+export function resolveALFrozenRecipientsOutsideAudience(
+    message: ALMessage,
+    admittedAudience: readonly string[]
+): readonly string[] {
+    const frozen = resolveALFrozenMulticastAudience(message.targets);
+    return frozen === undefined
+        ? []
+        : frozen.recipientPeerIds.filter((peerId) =>
+            peerId !== message.id.senderId && !admittedAudience.includes(peerId)
         );
 }
 

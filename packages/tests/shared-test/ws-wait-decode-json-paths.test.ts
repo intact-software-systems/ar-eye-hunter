@@ -6,7 +6,7 @@ import {
 
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { waitForWsMessageCount } from '../../shared-test/black-box-runner/ws/wait-for-ws-message-count.ts';
 import {
     waitForWsMessage,
@@ -19,7 +19,7 @@ import {
 const connection = 'wsAlice';
 
 function toContext(payloads: readonly ApiJsonValue[]): WsWaitContext {
-    return { dependencies: createDefaultExecutionDependencies(), wsMessages: { [connection]: payloads.map((data) => ({ data })) } };
+    return { dependencies: createDefaultRunDependencies(), wsMessages: { [connection]: payloads.map((data) => ({ data })) } };
 }
 
 function toFrame(eventType: string): ApiJsonValue {

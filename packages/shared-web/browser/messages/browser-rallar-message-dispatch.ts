@@ -13,12 +13,16 @@ import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliveryDurabilityDowngrade,
-    ALDeliverySettlement
+    ALDeliveryHopAcceptance,
+    ALDeliverySettlement,
+    ALDeliverySettlementSink
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import {
     isALDeliveryAdmissionFallbackVerdict,
     isALDeliveryFallbackPastDeadline
 } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
+import { describeOrderedTrackRateRefusal } from '@shared/alm/outbound/admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
+import { toALOrderedTrackRateTrackId } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundEnqueueResult
@@ -46,6 +50,7 @@ import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-re
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
+    RallarMessageHandle,
     RallarStorageUnavailablePolicy,
     RallarTypedMessageChannelDefinition
 } from './rallar-message-contracts.ts';
@@ -58,6 +63,8 @@ interface CapturedMessageAdmission {
     readonly verdict: ALDeliveryAdmissionVerdict;
     readonly trackedReceiptAlgo: ALAckAlgo;
     readonly durabilityDowngrade: ALDeliveryDurabilityDowngrade | undefined;
+    /** What an RTC leg's fan-out decided per hop; undefined where the carrier planned none. */
+    readonly hopAcceptance: ALDeliveryHopAcceptance | undefined;
 }
 
 /** The settlement epoch a leg settles in, and its task's turn on its ordering track. */
@@ -80,6 +87,7 @@ interface CarrierAdmission {
     readonly verdict: ALDeliveryAdmissionVerdict;
     readonly trackedReceiptAlgo: ALAckAlgo;
     readonly fallback: BrowserFallbackDisposition;
+    readonly hopAcceptance: ALDeliveryHopAcceptance | undefined;
 }
 
 export namespace BrowserRallarMessageDispatch {
@@ -139,7 +147,39 @@ export class BrowserRallarMessageDispatch {
             });
             return;
         }
-        void this.writeLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
+        void this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
+    }
+
+    /**
+     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), once this page owns the session's
+     * durable work, in the connect's epoch: each hands over as a live leg does, its WS re-admission built from the
+     * stored envelope. The carrier's durable lane claims none of its work before these watches exist. No caller holds a
+     * resumed send's handle, so its end is stated as a `resumed-send-outcome` diagnostic (ruling 4). A stored row the
+     * read refuses is skipped alone and stated as `resumed-send-refused`; a read that fails is reported and watches
+     * nothing. Never rejects.
+     */
+    async watchResumedLegs(context: ApiMiddleware): Promise<void> {
+        await context.middleware.rtcRxStreamer.watchResumedFallbacks((resumed) => this.watchResumed(context, resumed))
+            .catch((caught) => {
+                console.error('AL resumed RTC sends could not be read; none hands over to WS', toError(caught));
+            });
+    }
+
+    private watchResumed(context: ApiMiddleware, resumed: readonly ALMessage[]): void {
+        const lifetime = this.input.sessionDeliveries.capture(context);
+        if (lifetime === undefined) {
+            return;
+        }
+        // A send this page already observes keeps its own entry and watch, and its caller holds its handle.
+        for (const message of resumed.filter(({ id }) => !this.input.deliveries.observes(id.msgId))) {
+            const wsLeg = toResumedWsLeg(context, message);
+            const handle = this.input.deliveries.watchResumed({
+                message,
+                context,
+                readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
+            }, () => context.serverTime.readWindow().right?.latestEpochMs);
+            void writeResumedSendOutcome(context, message, handle);
+        }
     }
 
     /**
@@ -154,12 +194,12 @@ export class BrowserRallarMessageDispatch {
         const refusal = this.readAdmissionRefusal(delivery);
         const { stampAtOpportunity } = delivery.publication;
         if (refusal !== undefined || stampAtOpportunity === undefined) {
-            await this.writeLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
+            await this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
             return;
         }
         const stamped = { ...delivery, ...stampAtOpportunity(delivery.message) };
         const stampedRefusal = this.readAdmissionRefusal(stamped);
-        await this.writeLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
+        await this.admitOfferedLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
     }
 
     private verifyCapture(delivery: BrowserRallarMessageDispatch.Delivery): void {
@@ -186,13 +226,50 @@ export class BrowserRallarMessageDispatch {
                 resolveRequiredRtcCaptureFailure(delivery.requestedConfiguration, delivery.rtcCapture);
     }
 
+    /** Charge before any track wait. First admission, storage downgrade and fallback share this offer. */
+    private async admitOfferedLeg(
+        delivery: BrowserRallarMessageDispatch.Delivery,
+        lifetime: BrowserDeliverySettlements.Epoch,
+        refusal: CapturedMessageAdmission | undefined
+    ): Promise<void> {
+        const { message, context } = delivery;
+        const canAdmit = refusal === undefined ||
+            (delivery.canFallback && isALDeliveryAdmissionFallbackVerdict(refusal.verdict));
+        const trackKey = canAdmit ? toALOrderedTrackRateTrackId(message) : undefined;
+        if (trackKey === undefined) {
+            await this.writeOrderedLeg(delivery, lifetime, refusal);
+            return;
+        }
+
+        const ledger = context.middleware.orderedTrackRate;
+        const msgId = message.id.msgId;
+        const denied = ledger.beginOffer({ msgId, trackKey, nowMs: context.serverTime.readWorkEpochMs() });
+        if (denied !== undefined) {
+            const rejected = toUnadmittedAdmission(message, {
+                kind: 'refused',
+                reason: 'capacity',
+                limit: denied.limit,
+                detail: describeOrderedTrackRateRefusal(denied)
+            });
+            await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
+            return;
+        }
+
+        try {
+            await this.writeOrderedLeg(delivery, lifetime, refusal);
+        }
+        finally {
+            ledger.endOffer(msgId);
+        }
+    }
+
     /**
      * One carrier leg, in its track's order where it has one (`writeTurnLeg`). A leg that can send a sequence of
      * its track to WS first -- a fallback send's first RTC leg, with its admission-time fallback, and any WS first
      * admission -- runs in its track's order with the track's hand-overs, so it finds every lower leg of the track
      * the fallback owner holds (ruling 9). A leg already refused admits nothing on either carrier, so it settles at once.
      */
-    private async writeLeg(
+    private async writeOrderedLeg(
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
@@ -261,7 +338,7 @@ export class BrowserRallarMessageDispatch {
                 )
             );
         }
-        sink(toCarrierAdmissionSettlement(admission, delivery.context.serverTime.readWorkEpochMs()));
+        writeCarrierAdmissionSettlements(sink, admission, delivery.context.serverTime.readWorkEpochMs());
         wakeQueueBoxEngineIfQueued(delivery.context.middleware.qboxEngine, result);
         if (admission.fallback === 'retry') {
             writeCongestionHandOverDiagnostic(delivery, result, delivery.context.serverTime.readWorkEpochMs());
@@ -323,7 +400,8 @@ export class BrowserRallarMessageDispatch {
                     result.message.constraints?.expiresAtMs,
                     readBrowserServerExpiryEpochMs(delivery.context.serverTime)
                 )
-                : 'stop'
+                : 'stop',
+            hopAcceptance: result.hopAcceptance
         };
     }
 
@@ -438,6 +516,45 @@ export class BrowserRallarMessageDispatch {
     }
 }
 
+/**
+ * The WS leg that takes over a resumed RTC leg: the stored envelope, already admitted and judged once, so it carries
+ * no payload issue of its own. The envelope records no channel access: the WS server judges a granted topic's
+ * publication by the room's grants, as the dispatch's own topic check does, whichever access a send declared. Nor
+ * does it record the channel's storage-unavailable policy, so the leg refuses: a durable send the reload resumed from
+ * storage is never downgraded to a volatile copy, which would end its durability without the caller that chose it.
+ */
+function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRallarMessageDispatch.Delivery {
+    return {
+        requestedConfiguration: undefined,
+        rtcCapture: Object.freeze({ status: 'unavailable', reason: 'absent' }),
+        context,
+        carrier: 'ws',
+        message,
+        canFallback: false,
+        admittedCopy: true,
+        payloadIssues: [],
+        access: 'members',
+        onStorageUnavailable: 'refuse',
+        publication: undefined
+    };
+}
+
+/** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
+async function writeResumedSendOutcome(
+    context: ApiMiddleware,
+    message: ALMessage,
+    handle: RallarMessageHandle
+): Promise<void> {
+    const { lifecycle } = await handle.wait();
+    writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
+        kind: 'resumed-send-outcome',
+        msgId: message.id.msgId,
+        state: lifecycle.state,
+        atMs: context.serverTime.readWorkEpochMs(),
+        ...toALMessageTrace(message)
+    });
+}
+
 /** An oversized payload's refusal names the limit it is over: its topic's declared one, else the WS server's own. */
 function resolvePayloadLimitRefusal(
     policy: RallarServerWsTopicPolicy,
@@ -504,7 +621,7 @@ function writeCongestionHandOverDiagnostic(
 
 /**
  * The track a WS first admission mints its next sequence on, so every lower leg of it still on RTC is handed over
- * first, inside the leg's track order (`writeLeg`); none for a refused leg or a handed-over copy, which keeps its
+ * first, inside the leg's track order (`writeOrderedLeg`); none for a refused leg or a handed-over copy, which keeps its
  * sequence.
  */
 function toWsMintTrackKey(
@@ -527,7 +644,7 @@ function toTrackOrderKey(message: ALMessage): string | undefined {
 }
 
 function toUnadmittedAdmission(message: ALMessage, verdict: ALDeliveryAdmissionVerdict): CapturedMessageAdmission {
-    return { message, verdict, trackedReceiptAlgo: 'none', durabilityDowngrade: undefined };
+    return { message, verdict, trackedReceiptAlgo: 'none', durabilityDowngrade: undefined, hopAcceptance: undefined };
 }
 
 /**
@@ -587,7 +704,8 @@ function toCapturedAdmission(
         message: result.message,
         verdict: result.verdict,
         trackedReceiptAlgo: result.trackedReceiptAlgo,
-        durabilityDowngrade
+        durabilityDowngrade,
+        hopAcceptance: result.hopAcceptance
     };
 }
 
@@ -639,6 +757,22 @@ export function computeFallbackDisposition(
         return 'stop';
     }
     return isALDeliveryFallbackPastDeadline(expiresAtMs, nowMs) ? 'expired' : 'retry';
+}
+
+/**
+ * The hops an RTC leg's fan-out accepted and refused, which slice 2 narrows a WS leg by, then the leg's admission: stated
+ * first, the hops are never late to an admission that ends the message.
+ */
+function writeCarrierAdmissionSettlements(
+    sink: ALDeliverySettlementSink,
+    admission: CarrierAdmission,
+    atMs: number
+): void {
+    const { msgId, traceId, carrier, hopAcceptance } = admission;
+    if (carrier === 'rtc' && hopAcceptance !== undefined) {
+        sink({ kind: 'hop-acceptance', msgId, traceId, carrier, atMs, ...hopAcceptance });
+    }
+    sink(toCarrierAdmissionSettlement(admission, atMs));
 }
 
 /** A refusal the fallback carrier takes over is evidence of the refused leg, not the verdict: `rejected` is terminal. */

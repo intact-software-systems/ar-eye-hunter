@@ -7,6 +7,7 @@ import { createCheckpointALOutboundRuntimeStores, createDefaultIndexedDbALOutbou
 import {
     ALOutboundMessageRuntime,
     type ALCheckpointOutboundRuntimeStores,
+    type ALOutboundAckTrackingPlan,
     type ALOutboundRuntimeDiagnosticsEvent,
     type ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -70,17 +71,26 @@ export function createOutboundTestSession(): OutboundTestSession {
     };
 }
 
+/** How one session runtime sends; each is absent in the plain runtime most tests open. */
+export interface SessionOutboundTestRuntimeOptions {
+    /** Each carrier send answers once it settles, so a test can hold the batch that sends it; absent, at once. */
+    readonly sendGate?: Promise<void>;
+    /** The durable lane's first claim waits for `watchResumedFallbacks`, as a browser RTC runtime's does. */
+    readonly holdsResumedFallbacks?: boolean;
+}
+
 /**
  * One runtime of the session on an engine of its own: a message whose resource id starts with
  * `durable` goes to the IndexedDB lane, one starting with `checkpoint` to the checkpoint lane, any
- * other to the runtime's memory lane. A carrier send records its message, then answers once `sendGate` settles, so a
- * test can hold the batch that sends it.
+ * other to the runtime's memory lane. A message whose resource id ends with `receipted` waits 100 ms for each of three
+ * receipts from `peer-1`. A carrier send records its message, then answers once `options.sendGate` settles.
  */
 export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWorkOwnership>(
     session: OutboundTestSession,
     ownership: TOwnership,
-    sendGate: Promise<void> = Promise.resolve()
+    options: SessionOutboundTestRuntimeOptions = {}
 ): SessionOutboundTestRuntime<TOwnership> {
+    const sendGate = options.sendGate ?? Promise.resolve();
     const engine = new InboxOutboxEngine();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const sent: string[] = [];
@@ -92,7 +102,16 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         storageHealth: new ALStorageHealth({ storeId: session.namespace, storage: (event) => session.storage.push(event) })
     });
     const checkpointStores = createSessionCheckpointTestStores(session, ownership);
-    const runtime = createSessionRuntime({ engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics });
+    const runtime = createSessionRuntime({
+        engine,
+        stores,
+        checkpointStores,
+        ownership,
+        holdsResumedFallbacks: options.holdsResumedFallbacks ?? false,
+        sendGate,
+        sent,
+        diagnostics
+    });
     stopOnTestFinished(runtime, engine);
     return {
         runtime,
@@ -113,6 +132,7 @@ interface SessionRuntimeInput {
     readonly stores: ALOutboundRuntimeStores<OutboundTestPayload>;
     readonly checkpointStores: ALCheckpointOutboundRuntimeStores<OutboundTestPayload>;
     readonly ownership: ALDurableWorkOwnership;
+    readonly holdsResumedFallbacks: boolean;
     readonly sendGate: Promise<void>;
     readonly sent: string[];
     readonly diagnostics: ALOutboundRuntimeDiagnosticsEvent[];
@@ -124,7 +144,8 @@ function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRunt
         msg,
         dropReasonCode: undefined,
         lane: toSessionTestLane(msg.route.resourceId),
-        preparedMessages: [{ peer: 'receiver' }]
+        preparedMessages: [{ peer: 'receiver' }],
+        ackTracking: msg.route.resourceId.endsWith('receipted') ? SESSION_TEST_RECEIPT : undefined
     });
     return createOutboundRuntimeWithWorkTask(() =>
         new ALOutboundMessageRuntime<OutboundTestPayload>({
@@ -134,6 +155,7 @@ function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRunt
                 volatileStores: createVolatileOutboundTestStores(),
                 checkpointStores,
                 durableWorkOwnership: ownership,
+                holdsResumedFallbacks: input.holdsResumedFallbacks,
                 decodePrepared: decodeOutboundTestPayload
             }),
             ...createOutboundTestDequeueDependencies(planOutgoingMessage),
@@ -152,6 +174,16 @@ function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRunt
         })
     );
 }
+
+/** The receipt a `receipted` message waits for: one from `peer-1`, 100 ms per attempt, three attempts. */
+const SESSION_TEST_RECEIPT: ALOutboundAckTrackingPlan = {
+    enabled: true,
+    timeoutMs: 100,
+    maxAttempts: 3,
+    expectedPeerIds: ['peer-1'],
+    nextHopPeerIds: ['peer-1'],
+    mode: 'hop'
+};
 
 function stopOnTestFinished(runtime: ALOutboundMessageRuntime<OutboundTestPayload>, engine: InboxOutboxEngine): void {
     onTestFinished(async () => {

@@ -19,7 +19,7 @@ import type { ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receip
 import { toALReceiptRecordWorkKey } from '@shared/alm/receipt-record/al-receipt-record-work-entry.ts';
 import { AL_RECEIPT_RECORD_WORK_LEASE_MS } from '@shared/alm/receipt-record/al-receipt-record-worker.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
-import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
+import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-loop.ts';
 import type { AdminOperationsAlmReceiptLosses } from '@shared/api/admin-operations-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -390,10 +390,10 @@ async function openClientReceipt(fixture: LossFixture): Promise<void> {
     expect((await fixture.record.read(CLIENT_REF)).right?.head.phase).toBe('open');
 }
 
-/** Drives the record's worker as its own tests do: `executeOnce` starts a batch it does not wait for. */
+/** Drives the record's worker as its own tests do: `runOnce` starts a batch it does not wait for. */
 async function runWorker(fixture: LossFixture): Promise<void> {
     for (let round = 0; round < 4; round += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

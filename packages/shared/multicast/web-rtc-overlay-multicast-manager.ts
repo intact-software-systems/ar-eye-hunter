@@ -14,6 +14,7 @@ import {
 } from '../al-contracts/al-policy.ts';
 import type {
     ALDeliveryAdmissionVerdict,
+    ALDeliveryHopAcceptance,
     ALDeliverySettlementSink
 } from '../alm/delivery/al-delivery-lifecycle.ts';
 import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al-delivery-fallback-trigger.ts';
@@ -28,7 +29,6 @@ import {
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
     ALOutboundRepairTrackingPlan,
-    toALOutboundCongestionDrop,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
@@ -41,6 +41,7 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundCongestionDrop } from '../alm/outbound/congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
@@ -76,9 +77,15 @@ import type {
 import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
 import { computeRtcExclusiveRefusal } from './compute-rtc-exclusive-refusal.ts';
 import {
+    computeRtcOriginHopAcceptance,
+    isRtcOriginRouteUnavailable,
+    toRtcPlannedHopAcceptance
+} from './compute-rtc-origin-hop-acceptance.ts';
+import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
+    planRtcCarrierGapHandling,
     toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
     toRtcHeldMessageAuthority,
@@ -93,7 +100,6 @@ import {
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
-import { isRtcOriginRouteUnavailable } from './is-rtc-origin-route-unavailable.ts';
 import {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
@@ -145,7 +151,7 @@ import {
 /** Which plan of the session's own message this is; only a new admission's plan reads backpressure (D184). */
 type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
 
-/** The plans that re-send a stored own message: each re-reads the origin's publish grant on a granted topic (S3-R8). */
+/** The plans that re-send a stored own message: each re-reads its publish grant (S3-R8); none states hop acceptance. */
 const RTC_STORED_SEND_STAGES: ReadonlySet<RtcOutgoingPlanStage> = new Set(['replan', 'dequeue']);
 
 type RtcOutboundCarrierHooks = Pick<
@@ -411,6 +417,11 @@ export class WebRtcOverlayMulticastManager {
         await this.outboundRuntime.handOver(msgId);
     }
 
+    /** Hands `watch` this carrier's resumed sends that hand over to WS (P4); see `ALOutboundResumedFallbackWatch`. */
+    async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        await this.outboundRuntime.watchResumedFallbacks(watch);
+    }
+
     async enqueueIfAbsent(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
         const [result] = await this.enqueueAllIfAbsent([msg]);
         return result!;
@@ -422,8 +433,8 @@ export class WebRtcOverlayMulticastManager {
      */
     async enqueueAllIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
         const refusals = msgs.map((msg) => this.toUnsignedPublicationRefusal(msg));
-        const carried = (await this.enqueueCarriedIfAbsent(msgs.filter((_, index) => refusals[index] === undefined)))
-            .values();
+        const accepted = msgs.filter((_, index) => refusals[index] === undefined);
+        const carried = (await this.enqueueCarriedIfAbsent(accepted, null)).values();
         return msgs.map((_, index) => refusals[index] ?? carried.next().value!);
     }
 
@@ -432,7 +443,7 @@ export class WebRtcOverlayMulticastManager {
      * an inbound message its admission already bounded, so it passes the circuit breaker but spends no send quota.
      */
     async handoffControlMessages(msgs: readonly ALMessage[]): Promise<void> {
-        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs);
+        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs, null);
         for (const result of results) {
             const error = toRtcControlHandoffError(result);
             if (error !== undefined) {
@@ -473,26 +484,22 @@ export class WebRtcOverlayMulticastManager {
         const availability = !this.disposed && isRtcCarrierGapHandedOver(msg, carrierGap)
             ? this.readCarrierAvailability(msg)
             : undefined;
-        if (
-            availability?.kind === 'available' &&
-            isRtcOriginRouteUnavailable({
-                message: msg,
-                availability,
-                origin: this.#publications.toFreezingOrigin(msg),
-                readyPeerIds: this.connectionService.readyPeerIdsForLane()
-            })
-        ) {
+        const acceptance = availability && this.readOriginHopAcceptance(msg, availability);
+        if (isRtcOriginRouteUnavailable(acceptance)) {
             const plan = this.planOutgoingMessage(msg, 'hand-over');
             if (plan.dropReasonCode === 'no-route') {
-                return WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
-                    kind: 'unroutable',
-                    reason: 'no-route',
-                    detail: plan.dropReason ?? 'RTC accepted route is unavailable'
-                });
+                return {
+                    ...WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
+                        kind: 'unroutable',
+                        reason: 'no-route',
+                        detail: plan.dropReason ?? 'RTC accepted route is unavailable'
+                    }),
+                    hopAcceptance: plan.hopAcceptance
+                };
             }
         }
         if (availability?.kind !== 'unavailable') {
-            const [result] = await this.enqueueCarriedIfAbsent([msg]);
+            const [result] = await this.enqueueCarriedIfAbsent([msg], carrierGap === 'hand-over' ? 'ws' : null);
             return result!;
         }
         return WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
@@ -503,7 +510,10 @@ export class WebRtcOverlayMulticastManager {
     }
 
     /** An already-open circuit spends no quota token; local quota refusals never enter failure accounting. */
-    private async enqueueCarriedIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+    private async enqueueCarriedIfAbsent(
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (msgs.length === 0) {
             return [];
         }
@@ -517,7 +527,7 @@ export class WebRtcOverlayMulticastManager {
         }
         return await this.orderingReports.admitAfterReports(
             msgs,
-            async () => await this.enqueueThroughCircuitBreaker(msgs)
+            async () => await this.enqueueThroughCircuitBreaker(msgs, fallbackCarrier)
         );
     }
 
@@ -542,11 +552,12 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private async enqueueThroughCircuitBreaker(
-        msgs: readonly ALMessage[]
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
-            () => this.outboundRuntime.enqueueAllIfAbsent(msgs),
+            () => this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier),
             (results) => results.every(isRtcEnqueueBreakerSuccess)
         );
         return either.fold(
@@ -961,26 +972,32 @@ export class WebRtcOverlayMulticastManager {
             this.qosProvider
         );
         const plan = multicaster.createOriginatingPlan(msg, context, qos);
-        if (
-            stage === 'hand-over' && !plan.handlingPlan.dropReason &&
-            isRtcOriginRouteUnavailable({
-                message: msg,
-                availability: this.readCarrierAvailability(msg),
-                origin: this.#publications.toFreezingOrigin(msg),
-                readyPeerIds: this.connectionService.readyPeerIdsForLane()
-            })
-        ) {
-            return toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge');
+        const acceptance = RTC_STORED_SEND_STAGES.has(stage)
+            ? undefined
+            : this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg));
+        if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
+            return { ...toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge'), hopAcceptance: acceptance };
         }
-        return this.planOutboundDispatch(
-            msg,
-            stage === 'admission' && this.decideBackpressure(msg, plan)
-                ? multicaster.createOriginatingPlan(msg, context, {
-                    ...qos,
-                    live: { ...qos.live, backpressured: true }
-                })
-                : plan
-        );
+        const planned = stage === 'admission' && this.decideBackpressure(msg, plan)
+            ? multicaster.createOriginatingPlan(msg, context, { ...qos, live: { ...qos.live, backpressured: true } })
+            : plan;
+        return {
+            ...this.planOutboundDispatch(msg, planned),
+            hopAcceptance: toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
+        };
+    }
+
+    /** The owned children of this session's own send, split by whether their lane is open now. */
+    private readOriginHopAcceptance(
+        msg: ALMessage,
+        availability: RtcOutboundCarrierAvailability
+    ): ALDeliveryHopAcceptance | undefined {
+        return computeRtcOriginHopAcceptance({
+            message: msg,
+            availability,
+            origin: this.#publications.toFreezingOrigin(msg),
+            readyPeerIds: this.connectionService.readyPeerIdsForLane()
+        });
     }
 
     /**
@@ -1014,7 +1031,13 @@ export class WebRtcOverlayMulticastManager {
         gap: Extract<RtcOutboundCarrierAvailability, { kind: 'unavailable'; }>,
         alreadyOwned: boolean
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const handling = this.planCarrierGapHandling(msg, gap.admission);
+        const handling = planRtcCarrierGapHandling(msg, {
+            admission: gap.admission,
+            selfPeerId: this.connectionService.input.sessionId,
+            connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
+            nowMs: this.clock.nowMs(),
+            qosProvider: this.qosProvider
+        });
         if (
             !isRtcCarrierGapHeld({
                 message: msg,
@@ -1029,21 +1052,6 @@ export class WebRtcOverlayMulticastManager {
             throw new NotReadyException(50, gap.reason);
         }
         return toRtcCarrierGapHeldDispatchPlan(msg, handling.effective);
-    }
-
-    private planCarrierGapHandling(msg: ALMessage, admission: RtcRoomSnapshotAdmission): ALMessageHandlingPlan {
-        const potential = admission.kind === 'authorized' ? admission.memberPeerIds : [];
-        const context = {
-            selfPeerId: this.connectionService.input.sessionId,
-            connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
-            groupMemberPeerIds: potential,
-            overlayNeighborPeerIds: potential
-        };
-        return planALMessageHandling(
-            msg,
-            { ...context, nowMs: this.clock.nowMs() },
-            resolveALQosNormalizationInput(msg, { ...context, direction: 'outbound' }, this.qosProvider)
-        );
     }
 
     private planOutboundDispatch(

@@ -4,7 +4,7 @@ import { toKeyAsString } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../../resilience/timers.ts';
 import { BoundedDueSchedule } from '../../../resilience/timing/bounded-due-schedule.ts';
 import { scheduleAtDeadline } from '../../../resilience/timing/schedule-at-deadline.ts';
-import type { ALWorkAttemptResult } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
@@ -156,7 +156,7 @@ export class ALOutboundHeldSendDeadlines {
     /**
      * Ends a claim's attempt, thrown or answered: message work it released `not-ready` or for a retry is watched to its
      * deadline. A claim that decoded no work answers for the watched row it took. A retained attempt is followed to its
-     * answer; one that rejects is recovered by the work handler later, so its row is watched as a retry.
+     * answer; one that rejects is recovered by the work loop later, so its row is watched as a retry.
      */
     settleAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
         this.contain(() => this.endAttempt(workKey, heldSend, outcome));

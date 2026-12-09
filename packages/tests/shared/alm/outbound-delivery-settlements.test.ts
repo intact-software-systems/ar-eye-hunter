@@ -589,7 +589,7 @@ it.each(BACKEND_KINDS)('ends the attempt it started when the carrier throws over
         detail: 'WS connection dropped mid-send',
         willRetry: true
     });
-    // The work handler still saw the throw: the row is retained for another attempt, not completed.
+    // The work loop still saw the throw: the row is retained for another attempt, not completed.
     expect(await peekOutboundWorkReadyAt(stores.workQueue, stores.admissionStore.namespace)).toBeDefined();
 });
 

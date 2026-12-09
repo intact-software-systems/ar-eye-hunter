@@ -20,6 +20,7 @@ import {
     groupStateUpdateGroupDescriptor
 } from '../../persistence/aggregate/group-aggregate-write-descriptors.ts';
 import { decodeCurrentGroupLifecyclePolicy } from '../../persistence/decode-stored-group-lifecycle-policy.ts';
+import { GROUP_CHECKPOINTS_NAMESPACE } from '../../persistence/group-checkpoint-storage.ts';
 import { GROUP_LIFECYCLE_POLICIES_NAMESPACE } from '../../persistence/group-lifecycle-policy-repository.ts';
 import { groupStateInsertIdempotencyDescriptor } from '../../persistence/idempotency/group-idempotency-write-descriptor.ts';
 import {
@@ -46,6 +47,7 @@ import {
 } from '../../persistence/subscription/group-topic-subscription-write-descriptors.ts';
 import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type {
+    GroupCheckpointWrite,
     GroupMutationDomainWrite,
     GroupMutationFacts,
     GroupMutationPersistence,
@@ -105,7 +107,11 @@ function computeGroupMutationGuardedBatch(
             expireAtTimestamp: guestSession.expiresAtEpochMs
         });
     }
-    effects.push(...computeSessionEffects(computed), ...(computed.directorAuthorityFences ?? []));
+    effects.push(
+        ...computeSessionEffects(computed),
+        ...toGroupCheckpointEffects(computed.checkpointWrite),
+        ...(computed.directorAuthorityFences ?? [])
+    );
     if (computed.directorPresenceGroup && read.group) {
         effects.push({ effectId: 'director-presence', ...groupStateUpdateGroupDescriptor(computed.directorPresenceGroup, read.group.entry.revision) });
     }
@@ -198,6 +204,24 @@ function computeSessionEffects(computed: GroupMutationDomainWrite): RuntimeState
         });
     }
     return effects;
+}
+
+/** The save commits behind the same group CAS that fences the director epoch, so a deposed director's save never lands. */
+function toGroupCheckpointEffects(write: GroupCheckpointWrite | null): RuntimeStateGuardedBatchEffect[] {
+    if (write === null) {
+        return [];
+    }
+    const row = {
+        namespace: GROUP_CHECKPOINTS_NAMESPACE,
+        key: groupStateGroupStorageKey(write.value),
+        value: encodeRuntimeStateJsonValue({ ...write.value }),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    };
+    return [
+        write.operation === 'insert'
+            ? { effectId: 'room-checkpoint', operation: 'insert', ...row }
+            : { effectId: 'room-checkpoint', operation: 'update', expectedRevision: write.expectedRevision, ...row }
+    ];
 }
 
 function computeGroupMutationGuard(

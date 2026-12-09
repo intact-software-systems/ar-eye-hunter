@@ -16,7 +16,6 @@ import {
     withExpandedPlanCorrelation
 } from './artifacts/scenario-run-artifacts.ts';
 import * as artifactBounds from './artifacts/with-bounded-artifact-report-results.ts';
-import { executeBlackBox } from './execute-black-box.ts';
 import { redactBlackBoxData } from './execution/black-box-redaction.ts';
 import { resolveBlackBoxVariables } from './execution/black-box-run-secrets.ts';
 import { groupInteractionResultsByName, type StoredInteractionResult } from './execution/black-box-scenario-results.ts';
@@ -53,6 +52,7 @@ import {
     normalizePostRunAssertionSource,
     toPostRunAssertionResult
 } from './reports/scenario-post-run-assertions.ts';
+import { runBlackBox } from './run-black-box.ts';
 import utils from './utils.ts';
 
 interface ScenarioRunSummary {
@@ -580,8 +580,8 @@ function aggregateReports(
     };
 }
 
-async function executeOnce(includePostRunAssertions = true, runIndex = 1): Promise<ScenarioRunReport> {
-    const report = await executeBlackBox(scenarioJson, 0, {
+async function runOnce(includePostRunAssertions = true, runIndex = 1): Promise<ScenarioRunReport> {
+    const report = await runBlackBox(scenarioJson, 0, {
         failFast,
         dryRun,
         variables: input.variables || {},
@@ -594,7 +594,7 @@ async function executeOnce(includePostRunAssertions = true, runIndex = 1): Promi
     return withFinalReportChecks(withTrafficPlanReport(withSoakReport(report)), includePostRunAssertions);
 }
 
-async function executeScale(): Promise<ScenarioRunReport> {
+async function runScale(): Promise<ScenarioRunReport> {
     const runs: ScenarioMeasuredRun[] = [];
     const startedAtEpochMs = now();
 
@@ -608,7 +608,7 @@ async function executeScale(): Promise<ScenarioRunReport> {
         }
         const runIndex = runs.length + 1;
         const runStartedAtEpochMs = now();
-        const report = await executeOnce(false, runIndex);
+        const report = await runOnce(false, runIndex);
         const runEndedAtEpochMs = now();
 
         runs.push({
@@ -647,7 +647,7 @@ else if (printDryExecutableInteractions) {
     console.log(JSON.stringify(redactBlackBoxData(scenarioJson, resolvedVariables.redactions), null, 2));
 }
 else {
-    (scaleMode ? executeScale() : executeOnce())
+    (scaleMode ? runScale() : runOnce())
         .then(async (report) => {
             if (artifactDir) {
                 await writeArtifacts(report, artifactDir);

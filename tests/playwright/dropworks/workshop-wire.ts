@@ -10,7 +10,7 @@ import { decodeALMessage } from '../../../packages/shared/al-contracts/al-messag
 import { isApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
 import type { ApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
 import {
-    assertRoomCheckpointSave,
+    assertOptionalRoomCheckpointSave,
     type RoomCheckpoint
 } from '../../../packages/shared/api/room-directors/room-checkpoint.ts';
 
@@ -36,7 +36,7 @@ export function readCheckpointUpdate(request: Request): CheckpointUpdate | undef
         return undefined;
     }
     const save = body.roomCheckpoint;
-    assertRoomCheckpointSave(save);
+    assertOptionalRoomCheckpointSave(save);
     return { body, save };
 }
 

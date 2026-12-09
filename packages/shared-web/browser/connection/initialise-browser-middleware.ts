@@ -513,7 +513,7 @@ export function toBrowserMiddleware(
         | 'orderingCounters'
         | 'congestionEpisodes'
         | 'publicationStageLimits'
-        | 'orderedTrackRateLimits'
+        | 'orderedTrackRate'
         | 'wsTopicPolicy'
         | 'outboundDiagnostics'
         | 'groupStateDiagnostics'
@@ -525,7 +525,7 @@ export function toBrowserMiddleware(
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
         publicationStageLimits: input.publicationStageLimits,
-        orderedTrackRateLimits: input.orderedTrackRate.limits,
+        orderedTrackRate: input.orderedTrackRate,
         wsTopicPolicy: input.wsTopicPolicy,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
@@ -573,6 +573,9 @@ export function toRtcOverlayMulticastManagerInput(
         orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.rtcOverlay,
         durableWorkOwnership: input.options.durableWorkOwnership,
+        // Every browser composition registers the delivery lifecycle, whose `resumed-fallback-sends` participant
+        // watches the connect's resumed sends and so lets the durable lane claim (P4).
+        holdsResumedFallbacks: true,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         outboundSettlements: input.congestionEpisodes.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,

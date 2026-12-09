@@ -3,7 +3,7 @@ import { decodeALPeerControlMessage, type ALPeerControlMessage } from '../../al-
 import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
 import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-stores.ts';
-import type { ALWorkClaimRun } from '../work/al-work-handler.ts';
+import type { ALWorkClaimRun } from '../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
     ALOutboundAdmissionStore,

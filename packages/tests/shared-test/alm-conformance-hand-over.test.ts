@@ -31,7 +31,8 @@ const HAND_OVER_KEYS = [
     'hand-over-ws-leg-reorder',
     'hand-over-track-order',
     'hand-over-left-out',
-    'hand-over-late-joiner'
+    'hand-over-late-joiner',
+    'hand-over-frozen-unsubscribed'
 ] as const;
 const STALE_REASON = 'Ordering runtime rejected message as stale';
 
@@ -505,5 +506,60 @@ describe('the hand-over cells of the ordering report (slice 2)', () => {
         expectInOrderOnce(lateJoiner.receiver, 3);
         expect(findCommand(leftOut.recipientB!, 'received-5')).toMatchObject({ count: 3, absent: false, ascendingBy: 'seq' });
         expect(findCommand(lateJoiner.recipientB!, 'received-3')).toMatchObject({ count: 1, absent: false });
+    });
+});
+
+describe('hand-over-frozen-unsubscribed (slice 3)', () => {
+    const cell = requireCell('hand-over-frozen-unsubscribed');
+
+    it('runs over the fallback carrier alone, on three agents, in full, with recipient-b never subscribing', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const keys = createAlmConformanceRecipes(toConformanceInput(carrier))
+                .map((scenario) => scenario.scenarioKey)
+                .filter((key) => key === 'hand-over-frozen-unsubscribed');
+            expect(keys, carrier).toEqual(carrier === FALLBACK ? ['hand-over-frozen-unsubscribed'] : []);
+        }
+        expect(cell.laneFamily).toBe('three-agent');
+        expect(cell.roles).toEqual(['sender', 'receiver', 'recipient-b']);
+        expect(cell.tags).toEqual(['full']);
+        expect(toNames(cell.receiver)).toContain('subscribe-receiver');
+        expect(toNames(cell.recipientB!).filter((name) => name.startsWith('subscribe'))).toEqual([]);
+    });
+
+    it('drops the publication on RTC from after the probe until it is acknowledged, so it hands over to WS on not-ready', () => {
+        expect(toFaults(cell.sender).map(({ carrier, action }) => [carrier, action])).toEqual([
+            ['rtc', 'drop'],
+            ['rtc', 'drop']
+        ]);
+        const places = toPlaces(cell.sender, [
+            'probe-ready',
+            'hold-publication',
+            'publication-send',
+            'publication-observe',
+            'release-publication',
+            'assert-publication-carrierFallback-to'
+        ]);
+        expect(places).toEqual(places.toSorted((left, right) => left - right));
+        expect(toAssertedValue(cell.sender, 'publication-observe', 'carrierFallback.from')).toBe('rtc');
+        expect(toAssertedValue(cell.sender, 'publication-observe', 'carrierFallback.to')).toBe('ws');
+        expect(toAssertedValue(cell.sender, 'publication-observe', 'carrierFallback.reason')).toBe('not-ready');
+    });
+
+    it('reads the receipt expecting both, the receiver confirmed and recipient-b recorded outside', () => {
+        for (
+            const [field, length] of [
+                ['expectedRecipientPeerIds', 2],
+                ['confirmedRecipientPeerIds', 1],
+                ['outsideAudienceRecipientPeerIds', 1]
+            ] as const
+        ) {
+            expect(toAssertion(cell.sender, 'publication-observe', field), field).toMatchObject({ operator: 'length', expected: length });
+        }
+    });
+
+    it('has the receiver read the publication, and recipient-b, admitted over RTC, never read it', () => {
+        expect(findCommand(cell.receiver, 'received-publication')).toMatchObject({ kind: 'wait' });
+        const places = toPlaces(cell.recipientB!, ['rtc-admitted', 'cue-publication-confirmed-received', 'absent-publication']);
+        expect(places).toEqual(places.toSorted((left, right) => left - right));
     });
 });

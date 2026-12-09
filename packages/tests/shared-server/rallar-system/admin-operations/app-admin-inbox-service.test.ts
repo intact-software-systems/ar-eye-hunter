@@ -355,7 +355,7 @@ describe('AppAdminInboxService initial prune command', () => {
             await waitForQueueEntry(harness.queue);
             const engine = harness.createQueueEngine();
             await expect.poll(async () => {
-                await engine.executeOnce();
+                await engine.runOnce();
                 return harness.database.outboxEntries.size;
             }).toBe(2);
             await Promise.all([first, second]);
@@ -399,7 +399,7 @@ describe('AppAdminInboxService initial prune command', () => {
         await waitForQueueEntry(harness.queue);
         const engine = harness.createQueueEngine();
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return harness.database.outboxEntries.size;
         }).toBe(2);
         await Promise.all([first, second]);

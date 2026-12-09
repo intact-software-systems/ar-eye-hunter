@@ -11,6 +11,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
+import { SUBSCRIPTION_PHASE_MS } from '../../granted-topic/subscription-phase-budgets.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toGrantedSend } from '../topic-subscription/to-granted-send.ts';
 import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
@@ -101,6 +102,8 @@ function toTrackSend(sender: AlmConformanceStepInput, index: number): RallarBlac
     const payload = toPublicationPayload(sender, toPublicationName(index), 'publication');
     return {
         ...toGrantedSend({ step: sender, payload, orderingKey: sender.scenarioKey }),
+        // The receiver can still be waiting for repair after the default publication lifetime.
+        ttlMs: SUBSCRIPTION_PHASE_MS,
         commandId: toCommandId(sender, `send-${index}`),
         handleId: toSendHandleId({ ...sender, index })
     };

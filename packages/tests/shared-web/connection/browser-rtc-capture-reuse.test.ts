@@ -393,6 +393,7 @@ describe('immutable RTC capture on browser connections', () => {
         });
         const input: RallarSessionConnectionInput = {
             rtcCaptureConfiguration: { mode: 'off', origin: 'host' },
+            requestedBy: 'application',
             session: mocks.ctx.session,
             scope: undefined,
             operationOptions: {},
@@ -540,6 +541,7 @@ describe('immutable RTC capture on browser connections', () => {
         const invalidations: Error[] = [];
         const input: RallarSessionConnectionInput = {
             rtcCaptureConfiguration: { mode: 'off', origin: 'host' },
+            requestedBy: 'application',
             session: mocks.ctx.session,
             scope: undefined,
             operationOptions: {},

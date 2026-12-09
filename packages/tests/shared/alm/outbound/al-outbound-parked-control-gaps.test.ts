@@ -10,6 +10,7 @@ import {
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
@@ -112,7 +113,7 @@ describe('the sender of a refused control', () => {
 
 describe('a parked repair-authority control replayed after its authority is revoked (gap 2)', () => {
     it('does not commit the replay of a gap NACK whose requester lost its repair authority, and completes its row', async () => {
-        const { outcomes, repairPlans, replayRuns, waitingRows } = await replayParkedGapNack({ revokes: true });
+        const { outcomes, repairPlans, replayRuns, waitingRows } = await replayParkedGapNack({ revokes: 'while-parked' });
 
         expect(outcomes).toEqual(['pending-control', 'not-handled']);
         // The replay asked the room again, and stated how it ran.
@@ -122,9 +123,18 @@ describe('a parked repair-authority control replayed after its authority is revo
     });
 
     it('commits the replay of a gap NACK whose requester still holds its repair authority', async () => {
-        const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: false });
+        const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: 'never' });
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
+        expect(repairPlans).toEqual(['authorized', 'authorized']);
+        expect(waitingRows).toEqual([]);
+    });
+
+    it('commits a replay on its last in-call attempt under the one repair authority its run read, though revoked during its lost commits', async () => {
+        const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: 'during-replay' });
+
+        expect(outcomes).toEqual(['pending-control', 'committed']);
+        // One read for the arrival, one for the replay's run: that run's later attempts ask no authority again.
         expect(repairPlans).toEqual(['authorized', 'authorized']);
         expect(waitingRows).toEqual([]);
     });
@@ -276,10 +286,11 @@ interface ParkedGapNackReplay {
 }
 
 /**
- * A room broadcast sent to `frozen-session`, whose gap NACK passes the room's repair authority and then loses every
- * in-call commit; when `revokes`, the requester's authority is revoked as they are lost, so only the replay runs after.
+ * Two ordered room snapshots sent to `frozen-session`, whose gap NACK for the first passes the room's repair authority
+ * and then loses every in-call commit. `while-parked` revokes the requester's authority as those commits are lost, so
+ * only the replay runs after; `during-replay` revokes it as the replay loses all but its last in-call commit.
  */
-async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Promise<ParkedGapNackReplay> {
+async function replayParkedGapNack(input: Readonly<{ revokes: 'never' | 'while-parked' | 'during-replay'; }>): Promise<ParkedGapNackReplay> {
     const stores = createDefaultOutboundTestStores();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const repairPlans: ('authorized' | 'revoked')[] = [];
@@ -296,36 +307,41 @@ async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Prom
         },
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
-    const message = newALBroadcastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'self',
-        route: { topicId: 'raw-snapshot', resourceId: 'room', contextId: 'parked-control-gaps' },
-        scope: 'room',
-        typeId: 'snapshot.v1',
-        resource: {},
-        options: { ttlMs: 30_000, groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
-    });
+    const message = createOrderedRoomSnapshot(1);
+    const revealing = createOrderedRoomSnapshot(2);
     expect((await runtime.enqueueIfAbsent(message)).verdict).toMatchObject({ kind: 'admitted' });
+    expect((await runtime.enqueueIfAbsent(revealing)).verdict).toMatchObject({ kind: 'admitted' });
     await runOutboundWorkTask(runtime);
 
     const write = vi.spyOn(stores.backend, 'write');
     for (let attempt = 0; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
         write.mockImplementationOnce(() => {
-            revoked = input.revokes;
+            revoked = input.revokes === 'while-parked';
             throw new ALAdmissionBackendConflictError('simulated concurrent commit');
         });
     }
     const nack = newALNackControlMessage(
         { v: 4, msgId: 'nack', senderId: 'frozen-session', ts: 1, traceId: 'trace-parked-control-gaps' },
         toTestALNackPayload({
-            msgId: message.id.msgId,
+            msgId: revealing.id.msgId,
             fromPeerId: 'frozen-session',
             toPeerId: 'self',
             reason: 'gap',
+            orderingKey: toALOrderingTrackKey(revealing),
+            expectedSeq: 1,
+            missingRanges: [{ from: 1, to: 1 }],
             observedAtEpochMs: 1
         })
     );
     expect(await runtime.acceptControlMessage(nack, 'peer')).toEqual({ kind: 'pending-control' });
+    if (input.revokes === 'during-replay') {
+        for (let attempt = 1; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
+            write.mockImplementationOnce(() => {
+                revoked = true;
+                throw new ALAdmissionBackendConflictError('simulated concurrent commit');
+            });
+        }
+    }
     await runOutboundWorkTask(runtime);
 
     const admissions = diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event] : []);
@@ -335,6 +351,20 @@ async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Prom
         replayRuns: admissions.map((event) => event.admission === 'direct' ? { admission: 'direct' } : { admission: event.admission, run: event.run }),
         waitingRows: await readWaitingAdmitControlRows(stores)
     };
+}
+
+/** A room snapshot on one ordered track, at `seq`. */
+function createOrderedRoomSnapshot(seq: number): ALMessage {
+    const message = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'self',
+        route: { topicId: 'raw-snapshot', resourceId: `room-${seq}`, contextId: 'parked-control-gaps' },
+        scope: 'room',
+        typeId: 'snapshot.v1',
+        resource: {},
+        options: { ttlMs: 30_000, groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
+    });
+    return { ...message, ordering: { orderingKey: 'snapshot', epoch: 0, seq } };
 }
 
 async function readWaitingAdmitControlRows(stores: ReturnType<typeof createDefaultOutboundTestStores>): Promise<readonly string[]> {

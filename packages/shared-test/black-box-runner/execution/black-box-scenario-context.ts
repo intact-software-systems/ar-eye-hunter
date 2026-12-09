@@ -19,13 +19,13 @@ import {
 
 export type BlackBoxFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-export interface BlackBoxExecutionDependencies {
+export interface BlackBoxRunDependencies {
     readonly now: () => number;
     readonly createUuid: () => string;
     readonly fetch: BlackBoxFetch;
 }
 
-export function createDefaultExecutionDependencies(): BlackBoxExecutionDependencies {
+export function createDefaultRunDependencies(): BlackBoxRunDependencies {
     const cryptoApi = globalThis.crypto as Crypto | undefined;
     const random = Math.random;
     return {
@@ -67,7 +67,7 @@ export function createMissingRtcProvider(providerName: string): RtcProvider {
     };
 }
 
-function createRtcProviders(dependencies: BlackBoxExecutionDependencies): Record<string, RtcProvider> {
+function createRtcProviders(dependencies: BlackBoxRunDependencies): Record<string, RtcProvider> {
     const signalingProvider = createRallarWebRtcWebSocketSignalingProvider({ now: dependencies.now });
     return {
         'rallar-signaling': signalingProvider,
@@ -83,7 +83,7 @@ function createRtcProviders(dependencies: BlackBoxExecutionDependencies): Record
 
 export interface CreateScenarioContextInput {
     readonly options: any;
-    readonly dependencies: BlackBoxExecutionDependencies;
+    readonly dependencies: BlackBoxRunDependencies;
 }
 
 export function createScenarioContext(input: CreateScenarioContextInput): any {

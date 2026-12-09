@@ -1,4 +1,4 @@
-import type { ALWorkObservationDeferral } from './al-work-handler.ts';
+import type { ALWorkObservationDeferral } from './al-work-loop.ts';
 
 /** A capture-enabled batch owns these publications only until its mandatory lifecycle ends. */
 export class ALWorkBatchObservations {

@@ -40,7 +40,6 @@ import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     ALOutboundMessageRuntime,
-    writeALOutboundCongestionDeferral,
     type ALCheckpointOutboundRuntimeStores,
     type ALOutboundCancelOutcome,
     type ALOutboundDispatchPlan,
@@ -55,6 +54,7 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
+import { writeALOutboundCongestionDeferral } from '../alm/outbound/congestion/write-al-outbound-congestion-deferral.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
@@ -121,6 +121,8 @@ export namespace WsQueueBoxClientService {
         readonly reconnectAttempts: number;
         readonly maxReconnectAttempts: number;
         readonly reconnectExhausted: boolean;
+        /** The server closed this socket because a later connect of the session took its place; no reconnect follows. */
+        readonly replaced: boolean;
     }
 
     export interface ReconnectStatus {
@@ -129,6 +131,7 @@ export namespace WsQueueBoxClientService {
         generation: number;
         attempts: number;
         exhausted: boolean;
+        replaced: boolean;
     }
 
     export interface Input {
@@ -591,7 +594,7 @@ export class WsQueueBoxClientService {
             }));
         }
 
-        return await this.outboundRuntime.enqueueAllIfAbsent(messages);
+        return await this.outboundRuntime.enqueueAllIfAbsent(messages, null);
     }
 
     /**

@@ -5,6 +5,7 @@ import {
     tryWithPolicy
 } from '../resilience/try-with-policy.ts';
 import type { WsQueueBoxClientService } from '../services/ws-queue-box-client-service.ts';
+import { isConnectionReplacedClose } from './is-connection-replaced-close.ts';
 import type { JsonWebSocketClient } from './json-web-socket-client.ts';
 
 export namespace WsClientReconnect {
@@ -26,7 +27,8 @@ export class WsClientReconnect {
         enabled: false,
         generation: 0,
         attempts: 0,
-        exhausted: false
+        exhausted: false,
+        replaced: false
     };
 
     constructor(input: WsClientReconnect.Input) {
@@ -37,14 +39,20 @@ export class WsClientReconnect {
 
     readHealth(): Pick<
         WsQueueBoxClientService.Health,
-        'reconnecting' | 'reconnectEnabled' | 'reconnectAttempts' | 'maxReconnectAttempts' | 'reconnectExhausted'
+        | 'reconnecting'
+        | 'reconnectEnabled'
+        | 'reconnectAttempts'
+        | 'maxReconnectAttempts'
+        | 'reconnectExhausted'
+        | 'replaced'
     > {
         return {
             reconnecting: this.reconnectStatus.task !== undefined,
             reconnectEnabled: this.reconnectStatus.enabled,
             reconnectAttempts: this.reconnectStatus.attempts,
             maxReconnectAttempts: this.dependencies.reconnect.maxAttempts,
-            reconnectExhausted: this.reconnectStatus.exhausted
+            reconnectExhausted: this.reconnectStatus.exhausted,
+            replaced: this.reconnectStatus.replaced
         };
     }
 
@@ -52,13 +60,15 @@ export class WsClientReconnect {
         this.reconnectStatus.enabled = true;
         this.reconnectStatus.attempts = 0;
         this.reconnectStatus.exhausted = false;
+        this.reconnectStatus.replaced = false;
         this.socket
             .onWebsocketCallbacksDo(
                 this.sessionId,
                 {
                     onOpen: () => {},
                     onClose: (event) => {
-                        if (event.code === 1000 && event.reason === 'connection-replaced') {
+                        if (isConnectionReplacedClose(event)) {
+                            this.reconnectStatus.replaced = true;
                             this.disable();
                             return;
                         }

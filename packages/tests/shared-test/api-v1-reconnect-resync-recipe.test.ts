@@ -7,8 +7,8 @@ import {
     vi
 } from 'vitest';
 
-import type { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import type { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 
 import {
     ALICE,
@@ -30,7 +30,7 @@ afterEach(() => vi.useRealTimers());
 describe('API-v1 reconnect causal prerequisite', () => {
     it('waits for Alpha second generation and Beta before requesting the hydration ticket', async () => {
         const http = createReconnectHttpPort();
-        const pending = executeReconnect(http.fetch);
+        const pending = runReconnect(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -41,7 +41,7 @@ describe('API-v1 reconnect causal prerequisite', () => {
 
     it.each(['missing Alpha', 'wrong generation', 'wrong session'])('blocks hydration preparation for %s within the original deadline', async (invalid) => {
         const http = createReconnectHttpPort(invalid);
-        const pending = executeReconnect(http.fetch);
+        const pending = runReconnect(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -54,7 +54,7 @@ describe('API-v1 reconnect causal prerequisite', () => {
     });
 });
 
-function executeReconnect(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
+function runReconnect(fetch: BlackBoxFetch): ReturnType<typeof runBlackBox> {
     return runRecipeSegment({
         recipe: 'api-v1-group-state-reconnect-resync',
         start: 'restoreAlphaPresenceBeforeSocketHydration',

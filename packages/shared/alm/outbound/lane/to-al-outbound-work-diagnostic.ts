@@ -1,10 +1,10 @@
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
-import type { ALWorkDiagnostics } from '../../work/al-work-handler.ts';
+import type { ALWorkDiagnostics } from '../../work/al-work-loop.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundClaimRun } from './settle-al-outbound-claim.ts';
 
 /**
- * A work handler's statement as the outbound lane states it, with the claims the lane's running batch settled. The
+ * A work loop's statement as the outbound lane states it, with the claims the lane's running batch settled. The
  * outbound owner reserves without reading a page, so a drain carries no selection read and no queue wait. A drain's
  * `expeditedCount` and `end` follow `claims`, so a `contains` match on the fields before them still finds it.
  */

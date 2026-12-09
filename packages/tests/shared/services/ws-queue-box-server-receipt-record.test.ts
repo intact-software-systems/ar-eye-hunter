@@ -13,7 +13,7 @@ import { toALReceiptRecordConfirmationPrefix, toALReceiptRecordHeadKey, type ALR
 import type { ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { computeALReceiptRecordWorkEntry, toALReceiptRecordWorkKey } from '@shared/alm/receipt-record/al-receipt-record-work-entry.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
-import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
+import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-loop.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -979,7 +979,7 @@ async function writeWorkAgain(cluster: RecordCluster, kind: 'ended'): Promise<vo
 async function settleEngines(instances: readonly ClusterInstance[]): Promise<void> {
     for (let round = 0; round < 6; round += 1) {
         for (const { engine } of instances) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         await new Promise((resolve) => setTimeout(resolve, 0));
     }

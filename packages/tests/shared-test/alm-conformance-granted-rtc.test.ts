@@ -223,7 +223,7 @@ describe('the granted rtc cells', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
             scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
             scenarioId.startsWith('room-rtc-') || scenarioId === 'server-ordered-entry' ||
-            scenarioId === 'granted-topic-send-without-grant';
+            scenarioId === 'granted-topic-send-without-grant' || scenarioId === 'hand-over-frozen-unsubscribed';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });
             const named = createAlmConformanceRecipes(toConformanceInput(carrier));
@@ -563,6 +563,22 @@ describe('the granted rtc cells', () => {
         for (const recipe of [sender, receiver, recipientB]) {
             expect(toNestedRecipeCommands(recipe).filter((command) => command.kind === 'health'), recipe?.recipeId)
                 .toEqual([expect.objectContaining({ commandId: `${recipe!.recipeId}-overlay-next-hops` })]);
+        }
+    });
+
+    it('keeps the held publication and its successor alive for the receiver’s repair window', () => {
+        const { sender, receiver } = toGrantedRtcScenario('granted-rtc-ordered-relay');
+        const receive = toNestedRecipeCommands(receiver).find((command) => command.commandId?.endsWith('-received-p2'));
+        if (receive?.kind !== 'wait' || receive.timeoutMs === undefined) {
+            throw new Error('Missing repair wait or its deadline');
+        }
+
+        for (const index of [2, 3]) {
+            const send = toNestedRecipeCommands(sender).find((command) => command.commandId?.endsWith(`-send-${index}`));
+            if (send?.kind !== 'messages.send' || 'replayOnCarrier' in send) {
+                throw new Error('Missing ordered publication');
+            }
+            expect(send.ttlMs).toBeGreaterThanOrEqual(receive.timeoutMs);
         }
     });
 

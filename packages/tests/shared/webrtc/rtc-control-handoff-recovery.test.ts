@@ -92,11 +92,12 @@ it.each(
     // Only the receiver's control admission answers the observed verdict; every other admission runs for real.
     vi.spyOn(ALOutboundMessageRuntime.prototype, 'enqueueAllIfAbsent').mockImplementation(async function (
         this: ALOutboundMessageRuntime<ALOutboundTransportMessage>,
-        messages
+        messages,
+        fallbackCarrier
     ) {
         return messages.every((message) => message.id.senderId === 'receiver')
             ? messages.map((message) => ({ verdict, message, entries: [], trackedReceiptAlgo: 'none' }))
-            : await enqueueAllIfAbsent.call(this, messages);
+            : await enqueueAllIfAbsent.call(this, messages, fallbackCarrier);
     });
     const message = newALUnicastMessage(
         {
@@ -154,7 +155,7 @@ it('exhausts a genuine failing control after exactly twenty charged attempts wit
         expect(Number(released.dequeueAudit.nextTs!.epochMilliseconds) - now).toBe(delays[attempt - 1]);
         now = Number(released.dequeueAudit.nextTs!.epochMilliseconds);
         await expect.poll(async () => {
-            await run.engine.executeOnce();
+            await run.engine.runOnce();
             await run.batches.waitForPublishedBatches();
             await run.engine.stop();
             released = (await run.resources.workQueue.getItem(entry.key))!;

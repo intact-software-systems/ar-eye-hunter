@@ -3,7 +3,11 @@ import { expect, onTestFinished } from 'vitest';
 
 import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import type { LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
@@ -140,6 +144,7 @@ interface CreateLiveRoomServiceInput {
     readonly instance: CreateLiveRoomInstanceInput;
     readonly server: JsonWebSocketServer;
     readonly engine: InboxOutboxEngine;
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
 }
 
 /** Engines are not started: a case moves the clock and settles both engines itself, so every run is the same. */
@@ -177,7 +182,8 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
     const { nowMs, stores } = input;
     const server = new JsonWebSocketServer();
     const engine = new InboxOutboxEngine();
-    const service = createLiveRoomService({ instance: input, server, engine });
+    const publisher = createQueueBoxPubSubOutboxPublisher({ bridge: input.bridge, channel: BRIDGE_CHANNEL, publisherId: input.publisherId });
+    const service = createLiveRoomService({ instance: input, server, engine, publisher });
     let stopped: Promise<void> | undefined;
     const stop = async (): Promise<void> => {
         stopped ??= stopLiveRoomService(service, engine);
@@ -213,7 +219,7 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
         filterEligibleRecipientSessionIds: (sessionIds) => sessionIds.filter((sessionId) => server.connections.get(sessionId)?.isOpen === true),
         sendToTargetsWithResult: (delivery) => stopped === undefined && sendReceivedLiveWsNotice(service, delivery)
     });
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: service, bridge: input.bridge, channel: BRIDGE_CHANNEL, publisherId: input.publisherId });
+    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     return { service, engine, server, stores, router, handledMsgIds, stop, isStopped: () => stopped !== undefined };
 }
 
@@ -304,7 +310,7 @@ export async function settleLiveRoomCluster(fixture: Pick<LiveRoomClusterFixture
     for (let round = 0; round < MAX_SETTLE_ROUNDS; round += 1) {
         let started = false;
         for (const instance of [fixture.instances.a, fixture.instances.b].filter((running) => !running.isStopped())) {
-            started = await instance.engine.executeOnce() || started;
+            started = await instance.engine.runOnce() || started;
             await new Promise((resolve) => setTimeout(resolve, 0));
         }
         if (!started) {
@@ -375,10 +381,11 @@ function createMemoryInstanceStores({ state, outbound, nowMs, volatileInbound }:
 }
 
 /** Every instance of one deployment shares the server's name, as api-v1's instances share `wsRuntimeName`. */
-function createLiveRoomService({ instance, server, engine }: CreateLiveRoomServiceInput): WsQueueBoxServerService {
+function createLiveRoomService({ instance, server, engine, publisher }: CreateLiveRoomServiceInput): WsQueueBoxServerService {
     const { inboundStores, receiptRecordStores, outboundStores, volatileStores } = instance.stores;
     const openRecipients = () => toOpenSessionIds(server).map((sessionId) => ({ peerId: sessionId, connectionId: sessionId }));
     return createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher.publish,
         inboundStores,
         receiptRecordStores,
         inboundVolatileStores: volatileStores,

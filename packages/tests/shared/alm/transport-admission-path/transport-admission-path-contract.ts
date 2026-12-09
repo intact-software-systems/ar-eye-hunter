@@ -41,8 +41,9 @@ const CONTRACT_TIMEOUT_MS = 60_000;
 /**
  * The requirements of the transport admission path that a store's backend shows at its own boundary: conditional
  * writes lose no update, a commit is all or nothing, a work row written alone is insert-if-absent, and a corrupt row
- * fails closed. The intermediate work row question 6 kept, and the open in-call loops, one authorization per arrival,
- * insert-if-absent outbox rows and in-memory result the doctrine names, are not pinned here.
+ * fails closed. The departures the doctrine rules (the in-call loops, the intermediate work row, one authorization per
+ * arrival, insert-if-absent outbox rows, in-memory results and the row lock) are not pinned here: each store's
+ * `departures` in `docs/app-inbox-direct-write-registry.md` names the tests that pin them.
  */
 export function describeTransportAdmissionPathContract(input: TransportAdmissionPathContract.Input): void {
     for (const storeId of TRANSPORT_ADMISSION_PATH_STORE_IDS) {

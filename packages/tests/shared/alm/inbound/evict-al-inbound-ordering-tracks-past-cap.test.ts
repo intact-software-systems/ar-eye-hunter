@@ -224,7 +224,7 @@ describe('the eviction pass after a committed admission', () => {
         await admitAtNextMs(fixture, opening);
 
         await expect.poll(async () => {
-            await fixture.inbound.queueEngine.executeOnce();
+            await fixture.inbound.queueEngine.runOnce();
             return (await store.readOrderedDelivery(openingTrackKey, 2)).completedThrough;
         }, { timeout: DELIVERY_TIMEOUT_MS }).toBe(1);
         expect(stated).toEqual([]);

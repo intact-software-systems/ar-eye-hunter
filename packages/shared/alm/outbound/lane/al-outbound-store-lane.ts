@@ -14,21 +14,21 @@ import {
     toALDurableWorkLaneOwnership,
     type ALDurableWorkOwnership
 } from '../../work/al-durable-work-ownership.ts';
-import type { ALWorkObservationDeferral } from '../../work/al-work-handler.ts';
-import {
-    AL_WORK_READINESS_MEMORY_MS,
-    ALWorkHandler,
-    toALWorkFailureOutcome,
-    type ALWorkAttemptResult,
-    type ALWorkBatchDiagnostics,
-    type ALWorkDiagnostics,
-    type ALWorkReadySelection
-} from '../../work/al-work-handler.ts';
 import {
     computeALWorkLeaseSweepState,
     createLimitedALWorkLeaseRecovery,
     type ALWorkLeaseRecovery
 } from '../../work/al-work-lease-recovery.ts';
+import type { ALWorkObservationDeferral } from '../../work/al-work-loop.ts';
+import {
+    AL_WORK_READINESS_MEMORY_MS,
+    ALWorkLoop,
+    toALWorkFailureOutcome,
+    type ALWorkAttemptResult,
+    type ALWorkBatchDiagnostics,
+    type ALWorkDiagnostics,
+    type ALWorkReadySelection
+} from '../../work/al-work-loop.ts';
 import {
     createALWorkQueuePort,
     type ALWorkClaim,
@@ -138,7 +138,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
     private readonly serverControlAdmission: ALOutboundServerControlAdmission;
     private readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
-    private readonly work: ALWorkHandler;
+    private readonly work: ALWorkLoop;
     /** The sweep limiter pair this lane's work port spends and its readiness scan peeks. */
     private readonly leaseRecovery: ALWorkLeaseRecovery;
     private readonly effects: ALOutboundMessageEffects<TPrepared>;
@@ -165,7 +165,7 @@ export class ALOutboundStoreLane<TPrepared> {
         this.serverControlAdmission = admissions.serverControlAdmission;
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
-        this.work = this.createWorkHandler(workPort, workType);
+        this.work = this.createWorkLoop(workPort, workType);
         this.messageEnd = new ALOutboundLaneMessageEnd({
             admissionStore: stores.admissionStore,
             workPort,
@@ -532,7 +532,7 @@ export class ALOutboundStoreLane<TPrepared> {
 
     /**
      * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
-     * including one whose attempt threw, which the work handler releases as a retry.
+     * including one whose attempt threw, which the work loop releases as a retry.
      */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
@@ -747,9 +747,9 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    private createWorkHandler(workPort: ALWorkQueuePort, workType: string): ALWorkHandler {
+    private createWorkLoop(workPort: ALWorkQueuePort, workType: string): ALWorkLoop {
         const { stores, runtime } = this.input;
-        return new ALWorkHandler({
+        return new ALWorkLoop({
             timers: createDefaultBackgroundTimers(),
             workerId: this.input.workerId,
             port: workPort,

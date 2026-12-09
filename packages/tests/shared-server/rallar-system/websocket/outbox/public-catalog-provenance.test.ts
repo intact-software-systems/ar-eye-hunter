@@ -1,4 +1,8 @@
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { computeViewInvalidationPublication } from '@shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts';
 import { computeWsOutboxProvenanceRecord, WsOutboxProvenanceReader } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
@@ -8,7 +12,7 @@ import { toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-t
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { validateWsQueueBoxServerRecipientAuthority } from '@shared/services/ws-queue-box-server/scope/requires-ws-queue-box-server-recipient-scope.ts';
-import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { expect, it, onTestFinished } from 'vitest';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
@@ -30,15 +34,9 @@ const entry = publication.outbox[0]!.entry;
 const message = decodePersistedALMessageRow(entry);
 
 it.each(['local', 'remote'] as const)('delivers public catalog changes only to authenticated scope readers through %s dispatch', async (placement) => {
-    const fixture = new PublicCatalogFixture();
-    await fixture.seedProof();
-    if (placement === 'local') {
-        fixture.connectReaders();
-    }
     const published: QueueBoxPubSubMessage[] = [];
     let receive: Parameters<QueueBoxPubSubBridge['subscribe']>[1] | undefined;
-    await installQueueBoxPubSubBridge({
-        wsQBoxServerService: fixture.service,
+    const publisher = createQueueBoxPubSubOutboxPublisher({
         bridge: {
             async publish(_channel, value) {
                 published.push(value);
@@ -54,8 +52,14 @@ it.each(['local', 'remote'] as const)('delivers public catalog changes only to a
             socket: async (input) => input.candidateSessionIds
         }
     });
+    const fixture = new PublicCatalogFixture(publisher);
+    await fixture.seedProof();
+    if (placement === 'local') {
+        fixture.connectReaders();
+    }
+    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: fixture.service });
     await fixture.stores.workQueue.enqueue(entry);
-    await fixture.engine.executeOnce();
+    await fixture.engine.runOnce();
     await expect.poll(() => published.length).toBe(1);
     if (placement === 'remote') {
         fixture.connectReaders();
@@ -129,34 +133,40 @@ class PublicCatalogFixture {
     readonly sockets = new Map<string, TestWebSocket>();
     readonly stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
     readonly engine = new InboxOutboxEngine();
-    readonly service = createDefaultWsQueueBoxServerService({
-        name: 'api-a',
-        socket: this.socket,
-        inboundVolatileStores: undefined,
-        outbox: this.stores.workQueue,
-        outboundStores: this.stores,
-        queueEngine: this.engine,
-        targetResolver: {
-            requiresFrozenAudience: () => false,
-            resolveBroadcastRecipients: () => [...this.sockets.keys()].map((id) => ({ peerId: id, connectionId: id }))
-        },
-        readProducerProvenance: (msg, row) => this.reader.readProducerProvenance(msg, row),
-        readAuthenticatedConnectionScope: (connection) =>
-            connection.id === 'signed-out' ? undefined : {
-                scope: connection.id === 'other-workspace'
-                    ? { ...scope, workspaceId: 'other' }
-                    : connection.id === 'other-game'
-                    ? { ...scope, applicationId: 'other' }
-                    : scope,
-                principalId: connection.id,
-                expiresAtEpochMs: Date.now() + 60000
-            }
-    });
+    readonly service: WsQueueBoxServerService;
 
-    constructor() {
+    constructor(publisher: QueueBoxPubSubOutboxPublisher | undefined = undefined) {
+        this.service = this.createService(publisher);
         onTestFinished(async () => {
             await this.service.dispose();
             await this.engine.stop();
+        });
+    }
+
+    private createService(publisher: QueueBoxPubSubOutboxPublisher | undefined): WsQueueBoxServerService {
+        return createDefaultWsQueueBoxServerService({
+            clusterPublisher: publisher?.publish,
+            name: 'api-a',
+            socket: this.socket,
+            inboundVolatileStores: undefined,
+            outbox: this.stores.workQueue,
+            outboundStores: this.stores,
+            queueEngine: this.engine,
+            targetResolver: {
+                requiresFrozenAudience: () => false,
+                resolveBroadcastRecipients: () => [...this.sockets.keys()].map((id) => ({ peerId: id, connectionId: id }))
+            },
+            readProducerProvenance: (msg, row) => this.reader.readProducerProvenance(msg, row),
+            readAuthenticatedConnectionScope: (connection) =>
+                connection.id === 'signed-out' ? undefined : {
+                    scope: connection.id === 'other-workspace'
+                        ? { ...scope, workspaceId: 'other' }
+                        : connection.id === 'other-game'
+                        ? { ...scope, applicationId: 'other' }
+                        : scope,
+                    principalId: connection.id,
+                    expiresAtEpochMs: Date.now() + 60000
+                }
         });
     }
 

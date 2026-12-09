@@ -12,6 +12,11 @@ on:
         required: false
         default: ''
         type: string
+      alm_full_scope:
+        description: 'Run the ALM conformance lane full scope over its required carriers'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -231,6 +236,73 @@ jobs:
         with:
           carrier: ${{ matrix.carrier }}
           scope: smoke
+
+  # The full scope over the carriers that are required (G1: `ws`, ruled by the maintainer on 2026-12-08), against the
+  # PostgreSQL API with a fresh database per leg. It runs only when the caller asks: the Branch Release Gate does for a
+  # pull request whose changes can change the lane; the main-push deploy does not, so no deployment waits for it, and
+  # alm-conformance-observation.yml observes these carriers on main pushes instead. ws runs as two legs split by family,
+  # as it did in the observation: it took 31.6 minutes as one job in run 45055329614.
+  alm-full:
+    name: ALM conformance full scope (${{ matrix.carrier }}, ${{ matrix.families }})
+    if: ${{ inputs.alm_full_scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - carrier: ws
+            families: two-agent,addressed,same-context
+          - carrier: ws
+            families: three-agent,same-principal,four-role
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: appdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d appdb"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+
+      - name: Run Postgres migrations
+        run: npm run db:migrate
+
+      - name: Run the ALM conformance lane over ${{ matrix.carrier }}
+        uses: ./.github/actions/alm-conformance-lane
+        with:
+          carrier: ${{ matrix.carrier }}
+          scope: full
+          families: ${{ matrix.families }}
+
+      - name: Upload the ALM conformance lane results over ${{ matrix.carrier }}
+        if: ${{ always() }}
+        uses: ./.github/actions/alm-conformance-lane-results
+        with:
+          carrier: ${{ matrix.carrier }}
+          scope: full
+          families: ${{ matrix.families }}
 
   e2e-recipe-console:
     name: Browser tests (Recipe Console ${{ matrix.shard }})

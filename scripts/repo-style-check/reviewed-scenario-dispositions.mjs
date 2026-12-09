@@ -371,33 +371,33 @@ export const reviewedScenarioDispositions = Object.freeze([
         symbol: 'normalizePostRunAssertionSource'
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-assert-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'file.cognitive-load',
         symbol: undefined,
         maximumMagnitude: 57
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-assert-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'boundary.unknown',
         symbol: undefined
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-assert-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'boundary.unknown',
-        symbol: 'executeAssertInteraction'
+        symbol: 'runAssertInteraction'
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-assert-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'boundary.unknown',
         symbol: 'computeAssertEvidence'
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-assert-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'boundary.unknown',
         symbol: 'monotonicComparisonFailures'
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-assert-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'boundary.unknown',
         symbol: 'toResolvedAssertActual'
     }),
@@ -835,7 +835,7 @@ export const reviewedScenarioDispositions = Object.freeze([
         maximumMagnitude: 3
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execute-black-box.ts',
+        path: 'packages/shared-test/black-box-runner/run-black-box.ts',
         rule: 'file.cognitive-load',
         symbol: undefined,
         maximumMagnitude: 144

@@ -3,6 +3,8 @@ import '../../setup-browser-indexeddb.ts';
 import { AL_ORDERING_REPORT_WAIT_MS } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { UNREACHED_ORDERED_TRACK_RATE } from '@shared-test/rallar-bb-test/conformance/alm/to-ordered-track-rate-commands.ts';
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
@@ -133,6 +135,8 @@ function createTrackSession(): TrackSession {
         session: { sessionId: SESSION_ID, clientId: SESSION_ID },
         serverTime,
         middleware: {
+            // These cases exercise the ordering of up to four admitted sends on one track.
+            orderedTrackRate: new ALOrderedTrackRate(UNREACHED_ORDERED_TRACK_RATE),
             wsTopicPolicy: { topics: [{ topicId: 'room.chat', participation: 'granted', fanout: 'outbox' }] },
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, carrierGap) => {

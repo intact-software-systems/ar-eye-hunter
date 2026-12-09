@@ -145,6 +145,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'upsert-principal-scope-{runId}'
     },
     {
+        actionNames: ['fallbackDirectorRetriesSavedCheckpoint', 'fallbackDirectorSavesCheckpoint'],
+        file: `${apiV1RecipeDirectory}/api-v1-group-director-appoint.json`,
+        kind: 'sequential-replay',
+        requestId: 'save-checkpoint-{runId}'
+    },
+    {
         actionNames: ['hideRoom', 'rejectChangedReuse', 'replayHide'],
         file: `${apiV1RecipeDirectory}/api-v1-group-directory-listing.json`,
         kind: 'sequential-replay',

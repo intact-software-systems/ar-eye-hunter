@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarWebRtcSignalingOnlyProvider,
     createRallarWebRtcWebSocketSignalingFactory
 } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarWebRtcWebSocketSignalingFactory bridges transport send message and close events', async () => {
     const listeners: Record<string, Array<(event: any) => void>> = {};
@@ -45,7 +45,7 @@ test('createRallarWebRtcWebSocketSignalingFactory bridges transport send message
         sdp: 'fake-offer-sdp'
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -161,7 +161,7 @@ test('createRallarWebRtcWebSocketSignalingFactory sends optional connect message
         })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -229,7 +229,7 @@ test('createRallarWebRtcWebSocketSignalingFactory can wait for transport open be
         })
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -311,7 +311,7 @@ test('createRallarWebRtcWebSocketSignalingFactory can use request waitForOpen se
         })
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -381,7 +381,7 @@ test('createRallarWebRtcWebSocketSignalingFactory request waitForOpen reports ti
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -434,7 +434,7 @@ test('createRallarWebRtcWebSocketSignalingFactory uses request connectTimeoutMs 
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -487,7 +487,7 @@ test('createRallarWebRtcWebSocketSignalingFactory factory openTimeoutMs override
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport, waitForOpen: true, openTimeoutMs: 40 })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -539,7 +539,7 @@ test('createRallarWebRtcWebSocketSignalingFactory reports connect failure when t
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport, waitForOpen: true, openTimeoutMs: 50 })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -598,7 +598,7 @@ test('createRallarWebRtcWebSocketSignalingFactory reports connect failure when t
         })
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -671,7 +671,7 @@ test('createRallarWebRtcWebSocketSignalingFactory reports connect failure when t
         })
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -736,7 +736,7 @@ test('createRallarWebRtcWebSocketSignalingFactory skips connect message when hoo
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport, onConnectMessage: () => undefined })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -795,7 +795,7 @@ test('createRallarWebRtcWebSocketSignalingFactory supports onmessage and onclose
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -910,7 +910,7 @@ test('createRallarWebRtcWebSocketSignalingFactory emits close event when decode 
         })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1017,7 +1017,7 @@ test('createRallarWebRtcWebSocketSignalingFactory reports send failure when enco
         })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1087,7 +1087,7 @@ test('createRallarWebRtcWebSocketSignalingFactory reports send failure when tran
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1164,7 +1164,7 @@ test('createRallarWebRtcWebSocketSignalingFactory emits close event when transpo
         signalingFactory: createRallarWebRtcWebSocketSignalingFactory({ now: Date.now, createTransport: () => transport })
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1285,7 +1285,7 @@ test('createRallarWebRtcWebSocketSignalingFactory preserves fallback close handl
         })
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {

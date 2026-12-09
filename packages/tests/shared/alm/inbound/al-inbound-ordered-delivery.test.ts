@@ -361,6 +361,28 @@ it('releases a held message on the last attempt after two lost writes', async ()
     expect(await readStoredAcks(stores, 'message-2')).toEqual([SECOND_DELIVERED_ACK]);
 });
 
+// A release is checked again at every attempt, not once per call: a publication proof that fails after the first lost
+// write refuses the second attempt, and the message is not released.
+it('verifies the held message\'s publication proof again at every attempt, refusing a release whose proof fails after its first lost write', async () => {
+    const { stores, admissionStore, release } = await createReleasableStore('completed');
+    const before = await readReleaseFacts(stores);
+    loseNextReleaseWrites(admissionStore, 1);
+    const verified: string[] = [];
+    const verifyPublicationProof = async (msg: ALMessage): Promise<boolean> => {
+        verified.push(msg.id.msgId);
+        if (verified.length > 1) {
+            throw new Error('publication proof no longer verifies');
+        }
+        return true;
+    };
+
+    await expect(createInboundTestOrderedDelivery(admissionStore, { verifyPublicationProof }).release(release))
+        .rejects.toThrow('publication proof no longer verifies');
+
+    expect(verified).toEqual(['message-2', 'message-2']);
+    expect(await readReleaseFacts(stores)).toEqual(before);
+});
+
 // Only a lost write is attempted again: a predecessor that has not completed writes nothing, and a second read finds
 // the same. The planner's list is the only record of the attempts, since the waiting release writes nothing.
 it('answers retry at once for a release whose predecessor has not completed', async () => {

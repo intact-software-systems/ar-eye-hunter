@@ -1630,7 +1630,9 @@ The conformance lane (roadmap F1) is the acceptance authority for carrier
 conformance: one scenario catalog run over `ws`, `rtc` and
 `rtc-with-ws-fallback`. Its `smoke` scope is the required `alm-smoke` lane of
 the Release Gate, on the in-memory API. Its `full` scope runs on the PostgreSQL
-API as an observation nothing waits for (D702). Hosted runs are guidance, not
+API: over `ws` as the Release Gate's `alm-full` lane, which every pull request
+the lane selects waits for (D794), and over `rtc` and `rtc-with-ws-fallback` as
+an observation nothing waits for (D702). Hosted runs are guidance, not
 acceptance (D434); the
 [first hosted campaign targets](./alm-first-hosted-campaign-targets.md) state
 what the first hosted campaign must show (D643).
@@ -1655,7 +1657,8 @@ by release.
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
    scope is required (D702). Not evidenced: 7 proofs of the carrier matrix are `unproven`
    (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`),
-   and the `full` scope is an observation that gates nothing (D702).
+   and the `full` scope gates only `ws` (D794); over `rtc` and
+   `rtc-with-ws-fallback` it is an observation (D702).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.

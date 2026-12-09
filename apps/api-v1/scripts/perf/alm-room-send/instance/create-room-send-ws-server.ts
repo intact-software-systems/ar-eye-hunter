@@ -15,7 +15,11 @@ import {
     installLiveWsNoticeSubscriber,
     sendReceivedLiveWsNotice
 } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { RallarServerWsRoomAuthorizer } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
@@ -118,6 +122,7 @@ interface RoomSendWsServiceInput {
     readonly queueResilience: ApiV1CircuitBreakerConfiguration;
     readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink;
     readonly capacityCounts: WsQueueBoxServerCapacityCounts;
+    readonly queueBoxPublisher: QueueBoxPubSubOutboxPublisher;
 }
 
 interface RoomSendRouterInput {
@@ -137,6 +142,7 @@ interface RoomSendSubscribersInput {
     readonly stores: RoomSendStores;
     readonly channels: RoomSendNoticeChannels;
     readonly liveNotices: ManagedLiveWsNoticeTransport;
+    readonly queueBoxPublisher: QueueBoxPubSubOutboxPublisher;
 }
 
 /** The peer id every instance of the API answers as: the `wsRuntimeName` its composition root passes. */
@@ -169,6 +175,11 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
     const channels = toRoomSendNoticeChannels(input.runId);
     const metrics = createGroupFormationMetricsRecorder();
     const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
+    const queueBoxPublisher = createQueueBoxPubSubOutboxPublisher({
+        bridge: createPostgresQueuePubSubBridge(input.notification),
+        channel: channels.queueBoxKeys,
+        publisherId: input.publisherId
+    });
     const service = createRoomSendWsService({
         stores,
         socketServer,
@@ -176,7 +187,8 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
         targetResolver,
         queueResilience: input.queueResilience,
         deliveryDiagnostics: metrics.wsDelivery,
-        capacityCounts
+        capacityCounts,
+        queueBoxPublisher
     });
 
     // Registered before the router's own observer, which runs the application: a hand-off is read before it starts.
@@ -194,7 +206,8 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
         targetResolver,
         stores,
         channels,
-        liveNotices
+        liveNotices,
+        queueBoxPublisher
     });
     return {
         service,
@@ -244,6 +257,7 @@ function createRoomSendWsService(input: RoomSendWsServiceInput): WsQueueBoxServe
         inboundStores: stores.inbound,
         inboundVolatileStores: createVolatileALInboundRuntimeStores({ namespace: stores.volatileNamespace }, undefined),
         keepsVolatileMessageInMemory: isInstanceLocalRtcSignal,
+        clusterPublisher: input.queueBoxPublisher.publish,
         outboundStores: stores.outbound,
         receiptRecordStores: stores.receiptRecord,
         dequeueResilience: createApiV1QueueResilience(
@@ -286,9 +300,7 @@ function installRoomSendSubscribers(input: RoomSendSubscribersInput): Promise<vo
         targetResolver: input.targetResolver
     });
     const queueBoxBridgeReady = installQueueBoxPubSubBridge({
-        bridge: createPostgresQueuePubSubBridge(server.notification),
-        channel: channels.queueBoxKeys,
-        publisherId: server.publisherId,
+        publisher: input.queueBoxPublisher,
         onSubscribed: writeResync,
         wsQBoxServerService: service,
         wakeQueueEngine: () => queueEngine.wakeAfterExternalWrite(PUB_SUB_REQUEUE_TYPES)

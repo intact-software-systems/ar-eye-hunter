@@ -22,7 +22,7 @@ const DEQUEUE_TYPE = 'WS_OUTBOX';
 const NAMESPACE = 'outbound-lane-readiness';
 
 describe('ALOutboundStoreLane readiness', () => {
-    it('judges a full page of due rows ready although the clock moves on between the handler and the probe', async () => {
+    it('judges a full page of due rows ready although the clock moves on between the work loop and the probe', async () => {
         // The runtime's clock moves one millisecond on at every reading, as a real one may between any two
         // readings; the stores read it without moving it.
         let atMs = CLOCK_START_MS;
@@ -74,7 +74,7 @@ describe('ALOutboundStoreLane readiness', () => {
         const probed = probes.length;
         const roundReadAtMs = atMs;
 
-        expect(await engine.executeOnce()).toBe(true);
+        expect(await engine.runOnce()).toBe(true);
         expect(probes.slice(probed).map((probe) => probe.readyAtMs)).toEqual([roundReadAtMs]);
     });
 });

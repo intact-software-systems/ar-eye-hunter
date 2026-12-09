@@ -153,10 +153,10 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
         await enqueue(only, { sent, sessions });
         // A server publication's head opens only at its dequeue, which this instance's engine runs.
         await expect.poll(async () => {
-            await only.engine.executeOnce();
+            await only.engine.runOnce();
             return (await cluster.reader.read(toOwnReceiptRef(sent))).right?.head.phase;
         }, POLL).toBe('open');
-        // An instance's first inbound message runs the inbound work handler's one bootstrap batch (a finalization
+        // An instance's first inbound message runs the inbound work loop's one bootstrap batch (a finalization
         // sweep in its own transaction and a page read); s2's ACK spends it, as a client's admission does before its
         // first ACK.
         await confirmTogether(sessions.slice(2), sent);
@@ -469,7 +469,7 @@ async function measureServerVersionMoveAcrossDequeue(store: OwnReceiptStore, ins
     await enqueue(instance, publication);
     const before = await readServerVersion(store, sent);
     await expect.poll(async () => {
-        await instance.engine.executeOnce();
+        await instance.engine.runOnce();
         return readCopies(sessions, sent);
     }, POLL).toEqual(sessions.map(() => 1));
     return await readServerVersion(store, sent) - before;

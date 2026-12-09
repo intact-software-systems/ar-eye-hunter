@@ -39,7 +39,10 @@ import type { GroupStateRepository } from '../group-state/persistence/group-stat
 import type { RallarTimingSink } from '../observability/timing.ts';
 import type { AppInboxCompletionNoticeChannel } from '../queue-pubsub/app-inbox-completion-notice.ts';
 import type { InstallLiveWsNoticeSubscriberInput } from '../queue-pubsub/live-ws-notice-subscriber.ts';
-import type { InstallQueueBoxPubSubBridgeOptions } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
+import type {
+    CreateQueueBoxPubSubOutboxPublisherOptions,
+    InstallQueueBoxPubSubBridgeOptions
+} from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { RtcRttInboxService } from '../rtc-rtt/inbox/rtc-rtt-inbox-service.ts';
 import type { TopologyInboxService } from '../topology/inbox/topology-inbox-service.ts';
 import type { RtcTopologyExecutionRepository } from '../topology/persistence/rtc-topology-execution-repository.ts';
@@ -157,10 +160,13 @@ export interface CreateRallarMiddlewareOptions {
     readonly rtcTopologyExecutionRepository?: RtcTopologyExecutionRepository;
     readonly rtcTopologyDelivery?: RtcTopologyDeliveryRuntime;
     readonly rtcTopologyReplay?: RtcTopologyReplayRuntime;
-    readonly queuePubSubBridge?: Omit<
-        InstallQueueBoxPubSubBridgeOptions,
-        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters'
-    >;
+    /** The instance's end of the QueueBox pub/sub bridge: its publisher's options and its subscription's. */
+    readonly queuePubSubBridge?:
+        & Omit<CreateQueueBoxPubSubOutboxPublisherOptions, 'receiptObserver' | 'capturedRecipientEligibilityFilters'>
+        & Omit<
+            InstallQueueBoxPubSubBridgeOptions,
+            'publisher' | 'wsQBoxServerService' | 'onSubscribed' | 'wakeQueueEngine'
+        >;
     readonly liveWsNoticeSubscriber?: Omit<
         InstallLiveWsNoticeSubscriberInput,
         'inboundStores' | 'resolveBroadRecipientSessionIds' | 'sendToTargetsWithResult'

@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { AL_CONTROL_ORDERING_REPORT_TYPE_ID } from '../../../al-contracts/al-control-type-ids.ts';
-import type { ALWorkClaimRun } from '../../work/al-work-handler.ts';
+import type { ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import type { ALOutboundPendingControl } from '../control/al-outbound-control-admission.ts';
 import type { ALOutboundReceiptAdmission } from '../control/al-outbound-receipt-admission.ts';

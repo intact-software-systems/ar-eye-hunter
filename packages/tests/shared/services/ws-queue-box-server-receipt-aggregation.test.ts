@@ -1,7 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -196,7 +200,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         fixture.clock.nowMs += AL_RECEIPT_RECORD_WINDOW_MS;
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'timed-out']);
     });
@@ -301,7 +305,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await expect.poll(() => readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase)).toEqual(['admitted']);
 
         fixture.clock.nowMs += ROOM_MESSAGE_LIFETIME_MS;
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase)).toEqual([
             'admitted',
@@ -310,7 +314,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         expect((await readReceiptRows(fixture)).filter((receipt) => receipt.phase === 'timed-out')).toEqual([
             expect.objectContaining({ expectedRecipientPeerIds: ['b', 'c'], confirmedRecipientPeerIds: ['b'] })
         ]);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(readSentReceipts(fixture.sockets.a)).toHaveLength(2);
     });
 
@@ -331,7 +335,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         // The row is dispatched one second past the grace counted from the observed complete, as for an origin away that long.
         fixture.clock.nowMs += AL_RECEIPT_DEADLINE_GRACE_MS + 1_000;
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'complete']);
     });
@@ -398,7 +402,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await fixture.service.acceptIncomingMessage(receiverAck(fixture, 'c'), 'c');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentReceipts(fixture.remoteOrigin!).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'complete']);
         expect(readSentReceipts(fixture.sockets.a)).toEqual([]);
@@ -421,7 +425,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         // Past the ack timeout a server still expecting b and c would send them the message again.
         fixture.clock.nowMs += ROOM_MESSAGE_ACK_TIMEOUT_MS + 1_000;
         for (let pass = 0; pass < 12; pass += 1) {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
         }
         expect(readRoomMessageCopies(fixture.sockets.b)).toBe(1);
         expect(readRoomMessageCopies(fixture.sockets.c)).toBe(1);
@@ -472,7 +476,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await fixture.service.acceptIncomingMessage(receiverAck(fixture, 'c'), 'c');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement' && settlement.complete);
         }).toEqual([expect.objectContaining({ msgId: 'room-message-1', confirmedRecipientPeerIds: ['b', 'c'] })]);
         // The terminal receipt's three inline attempts conflicted, so it was retained as work; its replay committed.
@@ -1099,10 +1103,10 @@ function createAggregation(
     return { aggregation, engine, enqueued, live, ownerControls, clock, recordStores, record, observations };
 }
 
-/** Drives the record's worker as its own tests do: `executeOnce` starts a batch it does not wait for. */
+/** Drives the record's worker as its own tests do: `runOnce` starts a batch it does not wait for. */
 async function runWorker(fixture: AggregationFixture): Promise<void> {
     for (let round = 0; round < 4; round += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }
@@ -1188,7 +1192,11 @@ async function createReceiptFixture(options: ReceiptFixtureOptions): Promise<Rec
         decodePrepared: decodeWsQueueBoxServerPreparedMessage,
         outboundBackend: new InMemoryAdmissionBackend(createInMemoryALAdmissionState(outbox), nowMs)
     });
+    const localPublisher = options.origin === 'remote'
+        ? createQueueBoxPubSubOutboxPublisher({ bridge: createLoopbackClusterBus(), channel: 'ws', publisherId: 'local' })
+        : undefined;
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: localPublisher?.publish,
         inboundVolatileStores: undefined,
         outbox,
         socket: server,
@@ -1210,9 +1218,9 @@ async function createReceiptFixture(options: ReceiptFixtureOptions): Promise<Rec
         outboundDiagnostics: (event) => diagnostics.push(event),
         capacityCounts: options.capacityLimits === undefined ? undefined : new WsQueueBoxServerCapacityCounts(options.capacityLimits)
     });
-    const remoteOrigin = options.origin === 'remote'
-        ? await createRemoteOriginInstance(service, outbox, outboundStores)
-        : undefined;
+    const remoteOrigin = localPublisher === undefined
+        ? undefined
+        : await createRemoteOriginInstance({ service, publisher: localPublisher }, outbox, outboundStores);
     registerReceiptFixtureRouting(service, options);
     onTestFinished(async () => {
         await service.dispose();
@@ -1275,9 +1283,15 @@ function trackedRoomMessage(msgId: string, seq: number, nowMs: number): ALMessag
     return { ...message, id: { ...message.id, msgId }, ordering: { orderingKey: 'game-1', epoch: 1, seq } };
 }
 
+/** The instance a remote origin joins: its service and its end of the cluster bus. */
+interface LocalClusterInstance {
+    readonly service: WsQueueBoxServerService;
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
+}
+
 /** A second instance holding the origin's live socket; both instances share durable outbox and admission state. */
 async function createRemoteOriginInstance(
-    local: WsQueueBoxServerService,
+    local: LocalClusterInstance,
     outbox: InMemoryQueueBox,
     outboundStores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>
 ): Promise<SimulatedWebSocket> {
@@ -1287,7 +1301,13 @@ async function createRemoteOriginInstance(
     attachTestWebSocket(server, new ConnectionContext({ id: 'a', socket: origin }));
     const engine = new InboxOutboxEngine();
     engine.start();
+    const remotePublisher = createQueueBoxPubSubOutboxPublisher({
+        bridge: local.publisher.bridge,
+        channel: 'ws',
+        publisherId: 'remote'
+    });
     const remote = createDefaultWsQueueBoxServerService({
+        clusterPublisher: remotePublisher.publish,
         inboundVolatileStores: undefined,
         outbox,
         socket: server,
@@ -1304,8 +1324,15 @@ async function createRemoteOriginInstance(
         await remote.dispose();
         await engine.stop();
     });
+    await installQueueBoxPubSubBridge({ publisher: local.publisher, wsQBoxServerService: local.service });
+    await installQueueBoxPubSubBridge({ publisher: remotePublisher, wsQBoxServerService: remote });
+    return origin;
+}
+
+/** A bus that hands each publication to every subscribed instance, the publishing one included. */
+function createLoopbackClusterBus(): QueueBoxPubSubBridge {
     const subscribers: ((message: QueueBoxPubSubMessage) => Promise<void> | void)[] = [];
-    const bus: QueueBoxPubSubBridge = {
+    return {
         subscribe: async (_channel, subscriber) => {
             subscribers.push(subscriber);
         },
@@ -1313,9 +1340,6 @@ async function createRemoteOriginInstance(
             await Promise.all(subscribers.map(async (subscriber) => await subscriber(message)));
         }
     };
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: local, bridge: bus, channel: 'ws', publisherId: 'local' });
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: remote, bridge: bus, channel: 'ws', publisherId: 'remote' });
-    return origin;
 }
 
 function createTestInboundStore(admission: ALAdmissionMemoryState, clock: { nowMs: number; }): ALInboundAdmissionStore {

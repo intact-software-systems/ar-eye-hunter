@@ -68,7 +68,7 @@ export class ServerFaultSteps {
         this.input = input;
     }
 
-    async execute(
+    async run(
         interaction: ServerFaultSteps.Interaction,
         interactionName: string,
         dryRun: boolean

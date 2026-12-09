@@ -1,3 +1,4 @@
+import type { RoomCheckpointOperations } from '@shared-web/browser/director/room-checkpoint-operations.ts';
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -55,7 +56,7 @@ export namespace WorkshopConnection {
     /** The room operations the seat uses: the drawing's saves, the director appointment, the roster and re-entry. */
     export interface Rooms
         extends
-            WorkshopDrawing.Rooms,
+            RoomCheckpointOperations,
             Pick<RoomDirectorOperations, 'readDirector' | 'watchDirector' | 'changeDirector'> {
         onChange(listener: () => void): () => void;
         join(
@@ -305,12 +306,15 @@ export class WorkshopConnection {
         const join = this.counter.next();
         await session.refresh({ signal });
         await this.succession.refresh(signal);
+        const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });
+        // No await between taking the role and attaching it, so an appointment cannot land in between.
         const role = this.role;
         if (role === undefined) {
             return;
         }
-        const drawing = new WorkshopDrawing({ rooms: rallar.rooms, session, director: role.director, signal });
-        const restored = drawing.setCheckpoint(session.snapshot()?.group.checkpoint);
+        const roomRef = session.roomRef;
+        const drawing = new WorkshopDrawing({ rooms: rallar.rooms, roomRef, director: role.director, signal });
+        const restored = drawing.setCheckpoint(saved);
         if (restored.left !== undefined) {
             this.showRejection(restored.left);
             return;

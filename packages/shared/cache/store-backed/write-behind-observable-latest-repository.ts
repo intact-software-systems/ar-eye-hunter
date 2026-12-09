@@ -16,7 +16,7 @@ import {
     type UpdateIfNewerOptions
 } from '../RepositoryInterfaces.ts';
 
-export type PersistenceErrorHandler<K, V> = (
+export type PersistenceErrorListener<K, V> = (
     error: Error,
     event: ObservableKeyedValueEvent<K, V>
 ) => void | Promise<void>;
@@ -25,7 +25,7 @@ export type WriteBehindObservableLatestRepositoryOptions<K, V> =
     & Omit<ObservableLatestRepositoryOptions<K, V>, 'maxEntries'>
     & Readonly<{
         persistence: PersistenceProvider<K, V>;
-        onPersistenceError?: PersistenceErrorHandler<K, V>;
+        onPersistenceError?: PersistenceErrorListener<K, V>;
         /**
          * Maps a written value to its absolute on-disk expiry timestamp.
          * Default: now + ttlMs when ttlMs is set, otherwise NEVER_EXPIRE_AT_TIMESTAMP.
@@ -54,7 +54,7 @@ export type WriteBehindObservableLatestRepositoryOptions<K, V> =
 export class WriteBehindObservableLatestRepository<K, V> implements PushKeyedValues<K, V>, ObservableKeyedValues<K, V> {
     private readonly memory: ObservableLatestRepository<K, V>;
     private readonly persistence: PersistenceProvider<K, V>;
-    private readonly onPersistenceError?: PersistenceErrorHandler<K, V>;
+    private readonly onPersistenceError?: PersistenceErrorListener<K, V>;
     private readonly expireAtFor: (value: V) => number;
     private readonly valuesLoadedFromPersistence = new Map<K, V>();
     private readonly mirrorSubscription: Unsubscribe;
