@@ -265,11 +265,16 @@ deleted slot waited on, as an omission waits on its prior: its observation becom
 slots), so its delivery completes once that predecessor has and moves the progress past the deleted sequence. The
 admission's release and the bounded hold read where each buffered copy is released from one owner
 ([`toALInboundBufferedPriorSeqs`](./admission/al-inbound-delivery-progress.ts)): at the prior its record names for
-this receiver, and at the prior its slot's observation waits on. A rewritten slot is released at either. Its record
-names the deleted sequence, which a stored copy below may still carry the position onto by the next-sequence rule: at
-the WS server, two WS-leg copies name one carrier prior when a send is handed over to WS after a later one went there.
-Its rewrite names what the deleted slot waited on, which the copy that closes the gap reaches, or the bounded hold
-enters at. The track lets go of a deleted sequence a release steps over
+this receiver, at the prior its slot's observation waits on, and at each buffered sequence between that prior and the
+copy whose slot is gone. A rewritten slot is released at any of them. Its record names the top deleted sequence. Its
+rewrite names what the lowest deleted slot waited on, which the copy that closes the gap reaches, or the bounded hold
+enters at. The rewrite keeps none of the deleted sequences of the chain, and the next-sequence rule can carry the
+position onto any of them: from the gap-closing copy itself when the lowest deleted sequence is the one just above
+it, or from a stored copy just below a deleted one. The track's snapshot lists each deleted sequence until the
+position passes it, so the owner reads them there; on a consistent record a buffered sequence between a slot and the
+prior it waits on, with no slot of its own, is always one the rewrite walked past. At the WS server a stored copy sits
+just below a deleted sequence where two WS-leg copies name one carrier prior, as when a send is handed over to WS
+after a later one went there. The track lets go of a deleted sequence a release steps over
 ([`computeALOrderingObservation`](../compute-al-ordering-observation.ts)); one the position reaches in turn is
 released with the rest instead. All of this holds when the track's record skips sequences for this receiver, so the
 deleted slot's own prior is below the sequence just under it, and whether a copy or the bounded hold ends the gap. The
@@ -281,9 +286,21 @@ rewrite set. Until the gap below it closes, a deleted sequence still counts towa
 
 The let-go reads no slot. On a consistent record the only buffered sequence a release steps over is one a newer message
 of its key deleted. A record that contradicts itself, two copies of one track naming one prior for this receiver, can
-put a stored held slot there too: its sequence leaves the snapshot, the slot stays held until it expires, still
-counting toward the track's caps, and its message is never delivered. Before item 17 slice C the same input wrote a
-snapshot the next read refused, and every later admission on the track threw `ALAdmissionCorruptionError`.
+put stored held slots there too, several in one step: each one's sequence leaves the snapshot, its slot stays held
+until it expires, still counting toward the track's caps, and its message is never delivered. Before item 17 slice C
+the same input wrote a snapshot the next read refused, and every later admission on the track threw
+`ALAdmissionCorruptionError`.
+
+One stall of the release rule is older than slice C and not changed by it. At the WS server, two stored WS-leg copies
+of a track that name one carrier prior, their sequences not adjacent, are both offered at that prior alone. The copy
+that reaches it releases the lower one; the higher still names a position the track has passed and stays held, with
+every later copy that waits on it, and no row fails and nothing asks for a resync. A later copy whose carrier prior is
+at or below the position is delivered in its turn, and the release steps over the held copy, which is then never
+delivered.
+The higher copy is delivered when it arrives after the lower one was released: its carrier prior is then read no lower
+than the position. No key is involved, and neither copy's slot is gone, so the owner offers the higher at no other
+position. An origin names one carrier prior on two copies when the server confirmed the lower, which it holds, while
+the send below it is still awaited: its walk passes a confirmed send (`resolveALOutboundCarrierPriorSeq`).
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,

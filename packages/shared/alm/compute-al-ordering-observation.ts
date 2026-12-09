@@ -27,8 +27,8 @@ export interface ComputeALOrderingObservationInput {
     readonly selfPeerId: string;
     /**
      * The positions each buffered copy is released at besides its next sequence's, by its sequence: its own prior for
-     * this receiver, and the one a rewrite past a deleted slot set (`toALInboundBufferedPriorSeqs`); a copy with neither
-     * is absent.
+     * this receiver, the one a rewrite past deleted slots set, and each deleted sequence that rewrite walked past
+     * (`toALInboundBufferedPriorSeqs`); a copy with none is absent.
      */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
@@ -170,8 +170,9 @@ function computeContiguousOrdering(
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
     // A copy released through a prior below the sequence just under it steps over the buffered sequences between, which
     // nothing releases now. On a consistent record each is a slot a newer message of its supersedence key deleted. A
-    // record that contradicts itself can leave a stored copy there too: letting it go loses that one copy, where keeping
-    // it below the position writes a snapshot the next read refuses, stopping every later admission on the track.
+    // record that contradicts itself can leave stored copies there too, several in one step: letting them go loses each
+    // such copy, where keeping one below the position writes a snapshot the next read refuses, stopping every later
+    // admission on the track.
     const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq).sort((a, b) => a - b);
     return {
         observation: {

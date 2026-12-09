@@ -3440,7 +3440,11 @@ and added one row to the matrix.
     a stored copy below the deleted sequence carries the position onto it. One owner now states
     where a buffered copy is released, for the admission's release and the bounded hold alike: at
     its record's prior and at the prior its slot's observation waits on, so a rewritten slot is
-    released at either. On a record that contradicts itself, which no consistent sender writes, the
+    released at either. #1138's fourth review found the stall, still silent, where two or more
+    deleted slots form a chain whose lowest is the sequence just above the copy that closes the
+    gap: the next-sequence rule carries the position onto a deleted sequence the rewritten slot
+    names nowhere. The owner now also offers a copy at each buffered sequence between the prior it
+    waits on and the copy whose slot is gone, read from the track's snapshot. On a record that contradicts itself, which no consistent sender writes, the
     let-go can step over a stored held slot, which then waits to expire undelivered where `main`
     stops the track with `ALAdmissionCorruptionError`. The rewrite of another message's
     slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in store entry
