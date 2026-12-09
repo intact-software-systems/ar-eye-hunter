@@ -95,6 +95,51 @@ export function createPagePublicationKeyStore(input: PagePublicationKeyStoreInpu
     });
 }
 
+/** One page's `BroadcastChannel`: refuses a post once closed, and delivers to the browser's other open ports by name. */
+class BrowserPagePort implements SessionKeyPairChannel.Port {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    readonly name: string;
+    readonly #ports: Set<BrowserPagePort>;
+    readonly #latencyMs: number | undefined;
+
+    constructor(name: string, ports: Set<BrowserPagePort>, latencyMs: number | undefined) {
+        this.name = name;
+        this.#ports = ports;
+        this.#latencyMs = latencyMs;
+        ports.add(this);
+    }
+
+    postMessage(message: SessionKeyPairChannel.Message): void {
+        if (!this.#ports.has(this)) {
+            throw new DOMException('BroadcastChannel is closed.', 'InvalidStateError');
+        }
+        for (const port of this.#ports) {
+            if (port !== this && port.name === this.name) {
+                this.#deliver(() => port.#receive(message));
+            }
+        }
+    }
+
+    close(): void {
+        this.#ports.delete(this);
+    }
+
+    #deliver(deliver: () => void): void {
+        if (this.#latencyMs === undefined) {
+            queueMicrotask(deliver);
+        }
+        else {
+            setTimeout(deliver, this.#latencyMs);
+        }
+    }
+
+    #receive(message: SessionKeyPairChannel.Message): void {
+        if (this.#ports.has(this)) {
+            this.onmessage?.({ data: structuredClone(message) } as MessageEvent);
+        }
+    }
+}
+
 export interface BrowserPagesInput {
     /** Delivers each post this long after it is sent, on the clock; absent, on the next microtask. */
     readonly latencyMs?: number;
@@ -155,49 +200,5 @@ export class BrowserPages {
                 return release;
             }
         };
-    }
-}
-
-class BrowserPagePort implements SessionKeyPairChannel.Port {
-    onmessage: ((event: MessageEvent) => void) | null = null;
-    readonly name: string;
-    readonly #ports: Set<BrowserPagePort>;
-    readonly #latencyMs: number | undefined;
-
-    constructor(name: string, ports: Set<BrowserPagePort>, latencyMs: number | undefined) {
-        this.name = name;
-        this.#ports = ports;
-        this.#latencyMs = latencyMs;
-        ports.add(this);
-    }
-
-    postMessage(message: SessionKeyPairChannel.Message): void {
-        if (!this.#ports.has(this)) {
-            throw new DOMException('BroadcastChannel is closed.', 'InvalidStateError');
-        }
-        for (const port of this.#ports) {
-            if (port !== this && port.name === this.name) {
-                this.#deliver(() => port.#receive(message));
-            }
-        }
-    }
-
-    close(): void {
-        this.#ports.delete(this);
-    }
-
-    #deliver(deliver: () => void): void {
-        if (this.#latencyMs === undefined) {
-            queueMicrotask(deliver);
-        }
-        else {
-            setTimeout(deliver, this.#latencyMs);
-        }
-    }
-
-    #receive(message: SessionKeyPairChannel.Message): void {
-        if (this.#ports.has(this)) {
-            this.onmessage?.({ data: structuredClone(message) } as MessageEvent);
-        }
     }
 }
