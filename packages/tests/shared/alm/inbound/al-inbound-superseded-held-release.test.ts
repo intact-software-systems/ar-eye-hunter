@@ -1,6 +1,6 @@
 import '../../../setup-browser-indexeddb.ts';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
@@ -41,13 +41,15 @@ interface SupersededHoldRuntime {
 function createRuntime(
     carrier: ALDeliveryCarrier,
     storage: InboundTestStorage,
-    orderingObserver: ALOrderingObserver = 'addressed'
+    orderingObserver: ALOrderingObserver = 'addressed',
+    canDispatchMessage?: (msg: ALMessage) => boolean
 ): SupersededHoldRuntime {
     const name = `inbound-superseded-held-${carrier}-${storage}`;
     const resyncs: ALInboundResyncRequired[] = [];
     const fixture = createInboundTestRuntime({
         carrier,
         orderingObserver,
+        canDispatchMessage,
         stores: createInboundTestStores({ namespace: name, storage, observer: createPassThroughIndexedDbOperationObserver() }),
         effectWorkerId: name,
         onResyncRequired: (resync) => resyncs.push(resync)
@@ -463,4 +465,87 @@ describe('a held message a newer message of its key replaced, on a track whose r
             expect((await readOutcome(runtime)).delivered).toEqual([...delivered, 'next']);
         }
     );
+});
+
+/** Longer than the delay a delivery handed back for an absent consumer waits before its next claim. */
+const HANDED_BACK_DELIVERY_WAIT_MS = 10_000;
+
+/**
+ * A rewritten slot is released above a stored copy its rewrite did not wait on: the two name one prior, so the stored
+ * copy is not the sequence just below the progress's next. The delivery of the rewritten slot must still follow the
+ * stored copy's, also when that one is handed back and runs again later.
+ */
+describe('a rewritten slot released above a stored copy whose delivery is handed back once', () => {
+    describe.each(['addressed', 'every-track'] as const)('observer %s', (observer) => {
+        it.each(
+            [
+                {
+                    name: 'the stored copy and the replaced message name one prior',
+                    arrivals: [['first', 1, 0], ['replaced', 6, 3, 'feed'], ['fifth', 5, 3], ['replacing', 8, 6, 'feed'], ['third', 3, 1]],
+                    handedBack: 'fifth',
+                    delivered: ['first', 'third', 'fifth', 'replacing'],
+                    completedThrough: 8
+                },
+                {
+                    name: 'a chain of two replaced messages above the stored copy',
+                    arrivals: [
+                        ['first', 1, 0],
+                        ['fifth', 5, 3],
+                        ['sixth', 6, 3, 'feed'],
+                        ['eighth', 8, 6, 'feed'],
+                        ['tenth', 10, 8, 'feed'],
+                        ['third', 3, 1]
+                    ],
+                    handedBack: 'fifth',
+                    delivered: ['first', 'third', 'fifth', 'tenth'],
+                    completedThrough: 10
+                },
+                {
+                    name: 'the stored copy is the sequence just above the gap-closing copy',
+                    arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['fourth', 4, 3], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
+                    handedBack: 'fourth',
+                    delivered: ['first', 'third', 'fourth', 'replacing'],
+                    completedThrough: 7
+                },
+                {
+                    name: 'no message is replaced and each copy names the one before it',
+                    arrivals: [['first', 1, 0], ['fifth', 5, 3], ['seventh', 7, 5], ['third', 3, 1]],
+                    handedBack: 'fifth',
+                    delivered: ['first', 'third', 'fifth', 'seventh'],
+                    completedThrough: 7
+                }
+            ] satisfies readonly {
+                name: string;
+                arrivals: readonly RecordedArrival[];
+                handedBack: string;
+                delivered: string[];
+                completedThrough: number;
+            }[]
+        )('delivers the stored copy before the slot above it: $name', async ({ arrivals, handedBack, delivered, completedThrough }) => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            onTestFinished(() => {
+                vi.useRealTimers();
+            });
+            let consumerPresent = false;
+            const runtime = createRuntime('ws', 'memory', observer, (msg) => consumerPresent || msg.id.msgId !== handedBack);
+            const toCopy = COPY_BY_OBSERVER[observer];
+            for (const [msgId, seq, priorSeq, supersedenceKey] of arrivals) {
+                await runtime.admit(toCopy(msgId, seq, priorSeq, supersedenceKey));
+            }
+            await runInboundWorkDueNow(runtime.fixture);
+            expect((await readOutcome(runtime)).delivered).toEqual(delivered.slice(0, delivered.indexOf(handedBack)));
+
+            consumerPresent = true;
+            vi.setSystemTime(Date.now() + HANDED_BACK_DELIVERY_WAIT_MS);
+            await runInboundWorkDueNow(runtime.fixture);
+
+            expect(await readOutcome(runtime)).toEqual({
+                delivered,
+                completedThrough,
+                unfinishedRows: [],
+                controlRows: 0,
+                resyncs: 0
+            });
+        });
+    });
 });
