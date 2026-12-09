@@ -1,12 +1,12 @@
-import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
-import { validateSerializedALMessageSize } from '@shared/al-contracts/al-message-resource-limits.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { parseAuthoritativeOverlayTopologySnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { compareOverlayTopologyCausalTuple } from '@shared/api/overlay-topology.ts';
 import type { CompletedStateSnapshot } from '@shared/api/state-snapshot-page.ts';
 import { StateSnapshotAssembly } from '@shared/services/state-snapshot-assembly.ts';
-import { API_CREATE_WS_PATH, toApiWsUrl } from '@shared/websocket/to-api-ws-url.ts';
+import { API_CREATE_WS_PATH } from '@shared/websocket/to-api-ws-url.ts';
+import { ClusterProofSocket } from '../cluster-proofs/cluster-proof-socket.mts';
 import type {
     ProofCausalRevision,
     ProofSession
@@ -41,108 +41,68 @@ export namespace ApiV1RtcTopologyProofSocket {
         readonly groupRef: GroupRef;
         readonly now: () => number;
     }
-    export interface Input {
-        readonly socket: WebSocket;
-        readonly label: string;
-        readonly groupRef: GroupRef;
-        readonly now: () => number;
-    }
     export interface TopologyTuple
         extends ProofCausalRevision, Pick<ProofTopologyObservation, 'version' | 'deliveryKind' | 'messageId'> {}
     export interface Diagnostics {
         readonly label: string;
-        readonly frameTypeCounts: Readonly<Record<string, number>>;
         readonly topicCounts: Readonly<Record<string, number>>;
         readonly topologyTuples: readonly TopologyTuple[];
     }
 }
 
-export class ApiV1RtcTopologyProofSocket {
-    readonly #now: () => number;
-    readonly #socket: WebSocket;
+/** A proof socket that assembles the room's paged `overlay.topology` snapshots into observations. */
+export class ApiV1RtcTopologyProofSocket extends ClusterProofSocket {
     readonly #groupRef: GroupRef;
     readonly #assembly = new StateSnapshotAssembly();
-    readonly #label: string;
     readonly #observations: ProofTopologyObservation[] = [];
-    readonly #waiters = new Set<() => void>();
-    readonly #topicCounts = new Map<string, number>();
-    readonly #frameTypeCounts = new Map<string, number>();
-    #failure: Error | undefined;
 
-    private constructor(input: ApiV1RtcTopologyProofSocket.Input) {
-        const { socket, label, groupRef, now } = input;
-        this.#now = now;
-        this.#socket = socket;
-        this.#groupRef = groupRef;
-        this.#label = label;
-        socket.addEventListener('message', (event) => this.#onMessage(event));
-        socket.addEventListener('close', () => {
-            this.#assembly.dispose();
-            this.#failure = this.#failure ?? new Error(`WebSocket ${label} closed before proof completion.`);
-            this.#wakeWaiters();
-        });
-        socket.addEventListener('error', () => {
-            this.#assembly.dispose();
-            this.#failure = this.#failure ?? new Error(`WebSocket ${label} failed.`);
-            this.#wakeWaiters();
-        });
-    }
-
-    static async open(input: ApiV1RtcTopologyProofSocket.OpenInput): Promise<ApiV1RtcTopologyProofSocket> {
+    private constructor(input: ApiV1RtcTopologyProofSocket.OpenInput) {
         const { session, ticket, groupRef, now } = input;
-        const socket = new WebSocket(toApiWsUrl({
+        super({
             wsBaseUrl: session.wsBaseUrl,
             createWsPath: API_CREATE_WS_PATH,
             sessionId: session.sessionId,
             ticket,
             scope: groupRef
-        }));
-        const client = new ApiV1RtcTopologyProofSocket({ socket, label: session.label, groupRef, now });
-        await waitForOpen(socket, session.label);
-        return client;
+        }, {
+            label: session.label,
+            closeReason: 'rtc-topology-replay-proof-complete',
+            timeoutMs: RTC_TOPOLOGY_PROOF_ASSERTION_TIMEOUT_MS,
+            now
+        });
+        this.#groupRef = groupRef;
+        this.socket.addEventListener('close', () => this.#assembly.dispose());
+    }
+
+    static async open(input: ApiV1RtcTopologyProofSocket.OpenInput): Promise<ApiV1RtcTopologyProofSocket> {
+        return await new ApiV1RtcTopologyProofSocket(input).opened();
     }
 
     async waitForTopology(expectation: ProofTopologyExpectation): Promise<ProofTopologyObservation> {
-        const deadline = this.#now() + RTC_TOPOLOGY_PROOF_ASSERTION_TIMEOUT_MS;
-        while (true) {
-            if (this.#failure) {
-                throw this.#failure;
-            }
-            const observation = this.#observations.find((candidate) =>
-                matchesProofTopologyExpectation(candidate, expectation)
-            );
-            if (observation) {
-                return observation;
-            }
-            const remaining = deadline - this.#now();
-            if (remaining <= 0) {
-                throw new Error(
-                    `WebSocket ${this.#label} did not receive a matching topology for revision ` +
-                        `${expectation.causalRevision.groupRevision}/` +
-                        `${expectation.causalRevision.presenceRevision} within ` +
-                        `${RTC_TOPOLOGY_PROOF_ASSERTION_TIMEOUT_MS}ms.`
-                );
-            }
-            await this.#waitForMessage(remaining);
-        }
+        const { groupRevision, presenceRevision } = expectation.causalRevision;
+        return await this.waitFor(
+            () => this.#observations.find((candidate) => matchesProofTopologyExpectation(candidate, expectation)),
+            `a topology matching revision ${groupRevision}/${presenceRevision}`
+        );
     }
 
     assertNoRegressionOrDuplicateLane(): void {
-        adoptProofTopologyObservations(this.#observations, this.#label);
+        adoptProofTopologyObservations(this.#observations, this.policy.label);
     }
 
-    close(): void {
+    override close(): void {
         this.#assembly.dispose();
-        if (this.#socket.readyState === WebSocket.OPEN) {
-            this.#socket.close(1000, 'rtc-topology-replay-proof-complete');
-        }
+        super.close();
     }
 
     readDiagnostics(): ApiV1RtcTopologyProofSocket.Diagnostics {
+        const topicCounts: Record<string, number> = {};
+        for (const frame of this.frames) {
+            topicCounts[frame.route.topicId] = (topicCounts[frame.route.topicId] ?? 0) + 1;
+        }
         return {
-            label: this.#label,
-            frameTypeCounts: Object.fromEntries(this.#frameTypeCounts),
-            topicCounts: Object.fromEntries(this.#topicCounts),
+            label: this.policy.label,
+            topicCounts,
             topologyTuples: this.#observations.map((observation) => ({
                 ...observation.causalRevision,
                 version: observation.version,
@@ -152,89 +112,18 @@ export class ApiV1RtcTopologyProofSocket {
         };
     }
 
-    #onMessage(event: MessageEvent): void {
-        try {
-            const frameType = typeof event.data;
-            this.#frameTypeCounts.set(frameType, (this.#frameTypeCounts.get(frameType) ?? 0) + 1);
-            if (typeof event.data !== 'string') {
-                return;
-            }
-            const sizeIssue = validateSerializedALMessageSize(event.data)[0];
-            if (sizeIssue) {
-                throw new TypeError(sizeIssue.message);
-            }
-            const decoded = decodeALMessageValue(JSON.parse(event.data));
-            if (decoded.left) {
-                throw new TypeError(decoded.left.message);
-            }
-            const message = decoded.right!;
-            const topic = message.route.topicId;
-            this.#topicCounts.set(topic, (this.#topicCounts.get(topic) ?? 0) + 1);
-            if (topic !== 'overlay.topology' || message.payload.typeId !== 'overlay.topology') {
-                return;
-            }
-            const accepted = this.#assembly.accept({ message, scope: this.#groupRef, nowMs: this.#now() });
-            if (accepted.left) {
-                throw new TypeError(accepted.left.message);
-            }
-            if (accepted.right!.kind === 'complete') {
-                this.#observations.push(decodeTopologyObservation(accepted.right!.snapshot, this.#groupRef));
-            }
+    protected override acceptFrame(frame: ALMessage): void {
+        if (frame.route.topicId !== 'overlay.topology' || frame.payload.typeId !== 'overlay.topology') {
+            return;
         }
-        catch (error) {
-            this.#failure = error instanceof Error ? error : new Error(String(error));
+        const accepted = this.#assembly.accept({ message: frame, scope: this.#groupRef, nowMs: this.policy.now() });
+        if (accepted.left) {
+            throw new TypeError(accepted.left.message);
         }
-        this.#wakeWaiters();
-    }
-
-    async #waitForMessage(timeoutMs: number): Promise<void> {
-        await new Promise<void>((resolve) => {
-            let timeout: ReturnType<typeof setTimeout>;
-            const wake = (): void => {
-                clearTimeout(timeout);
-                this.#waiters.delete(wake);
-                resolve();
-            };
-            timeout = setTimeout(wake, timeoutMs);
-            this.#waiters.add(wake);
-        });
-    }
-
-    #wakeWaiters(): void {
-        for (const wake of [...this.#waiters]) {
-            wake();
+        if (accepted.right!.kind === 'complete') {
+            this.#observations.push(decodeTopologyObservation(accepted.right!.snapshot, this.#groupRef));
         }
     }
-}
-
-function waitForOpen(socket: WebSocket, label: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-            socket.close();
-            reject(
-                new Error(
-                    `WebSocket ${label} did not open within ` +
-                        `${RTC_TOPOLOGY_PROOF_ASSERTION_TIMEOUT_MS}ms.`
-                )
-            );
-        }, RTC_TOPOLOGY_PROOF_ASSERTION_TIMEOUT_MS);
-        socket.addEventListener(
-            'open',
-            () => {
-                clearTimeout(timeout);
-                resolve();
-            },
-            { once: true }
-        );
-        socket.addEventListener(
-            'error',
-            () => {
-                clearTimeout(timeout);
-                reject(new Error(`WebSocket ${label} failed during open.`));
-            },
-            { once: true }
-        );
-    });
 }
 
 export function decodeTopologyObservation(

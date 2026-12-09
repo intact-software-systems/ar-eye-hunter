@@ -26,19 +26,11 @@ and it has no status list.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
-- Four shared-mechanism consolidations the V1c audit ranked (D278) and the
+- Three shared-mechanism consolidations the V1c audit ranked (D278) and the
   V1c closure recorded, not selected (D420, D421 and D423–D426; the V1c step 2 proposal is in git history):
   the AL checkpoint writer and the reconnect hydrator keep their own trailing
   flush timers beside `ThrottledFlush`; about 11 serialized promise chains have
-  no shared primitive; and, counted on `9f6b214a6` over non-test source under
-  `packages` and `apps`, 31 lines still count UTF-8 bytes with
-  `.encode(…).length` or `.byteLength` beside `computeUtf8ByteLength`
-  (`packages/shared/encoding`), none of them in the folders S9-i swept (the
-  ALM, AL contracts, websocket, services, queue pub/sub and browser messages
-  folders, where the publication and receipt proofs keep encoders because they
-  sign the bytes); the nearest are the snapshot pages in
-  `packages/shared/api/state-snapshot-page.ts`;
-  and 27 raw `setInterval` calls remain beside `startRepeating`'s 17 call
+  no shared primitive; and 27 raw `setInterval` calls remain beside `startRepeating`'s 17 call
   lines. The queuebox-level sibling-row claim (presence summary only) and
   the control server's sliced JSON writer have no second consumer yet. Each
   primitive lands in `packages/shared` with its own tests when a slice selects
@@ -107,10 +99,6 @@ and it has no status list.
   (`open-guest-match.ts`) and three api-v1 tests import the file. This is work
   outside the ALM 1.0 plan (ruled 2026-12-02, "Not an ALM 1.0 item
   (Recommended)"): no ALM mode depends on it.
-- The black-box proofs keep three raw WebSocket clients, `ClusterProofSocket`,
-  `ApiV1RtcTopologyProofSocket` and the inline `LogoutProofSocket` in
-  `api-v1-auth-logout-cluster-proof.mts` (S9-R5, D613). Their waits differ,
-  so one proof socket may be wider than a fold.
 - Three copies stay beside the shared builders (S9-i, D622, D623):
   `black-box-runner/preflight/live-preflight.ts` keeps its API-base-path WS URL
   builder and its own `mutationPath`, and `rallar-bb-test/browser/browser-http-requests.ts`

@@ -9,7 +9,6 @@ import {
     type WsOutboxProvenance
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
-import { API_CREATE_WS_PATH, toApiWsUrl } from '@shared/websocket/to-api-ws-url.ts';
 import {
     parseApiV1BlackBoxArgs,
     toApiV1BlackBoxEnvironment,
@@ -21,6 +20,7 @@ import { withManagedPostgresRunDatabase } from '../managed-api/api-v1-managed-po
 import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-v1-managed-process-lifecycle.mts';
 import { withManagedApiServerPlans, type ManagedApiServerPlan } from '../managed-api/with-managed-api-server-plans.mts';
 import { ApiV1RtcTopologyProofApi, type ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { ClusterProofSocket, writeClusterProofSocketTarget } from './cluster-proof-socket.mts';
 
 interface LogoutClusterScenario {
     readonly plans: readonly ManagedApiServerPlan[];
@@ -28,11 +28,8 @@ interface LogoutClusterScenario {
     readonly artifactDir: string;
 }
 
-interface LogoutProofSocket {
-    readonly socket: WebSocket;
-    readonly frames: string[];
-    readonly closeCodes: number[];
-}
+/** How long process B has to deliver the logout notice, and each socket to open. */
+const LOGOUT_PROOF_TIMEOUT_MS = 10_000;
 
 async function runLogoutClusterProof(): Promise<void> {
     const options = parseApiV1BlackBoxArgs(process.argv.slice(2));
@@ -95,18 +92,17 @@ async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Pro
     });
     const target = await openLogoutProofSocket(api, recipient);
     const unrelated = await openLogoutProofSocket(api, outsider);
-    assert.deepEqual(unrelated.socket.readyState, WebSocket.OPEN);
-    assert.deepEqual(unrelated.closeCodes, []);
+    unrelated.assertOpen();
     const requestId = `auth-logout-proof-${crypto.randomUUID()}`;
     try {
-        const delivery = waitForLogoutFrame(target.socket);
+        const delivery = target.waitForFrame((frame) => frame.route.topicId === 'auth.session.logout');
         const response = await fetch(`${primary.baseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${recipient.accessToken}`, 'x-client-id': recipient.clientId }
         });
         assert.deepEqual(response.status, 200);
         assert.deepEqual(await response.json(), { loggedOut: true });
-        const frame = JSON.parse(await delivery);
+        const frame = await delivery;
         assert.deepEqual(frame.targets, { mode: 'unicast', toPeerId: recipient.sessionId });
         assert.deepEqual(JSON.parse(frame.payload.resource), {
             sessionId: recipient.sessionId,
@@ -120,18 +116,14 @@ async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Pro
         }
         assert.deepEqual(proof.target.admittedAudience, [recipient.sessionId]);
         await new Promise((resolve) => setTimeout(resolve, 500));
-        assert.deepEqual(target.frames.filter((value) => JSON.parse(value).id?.msgId === frame.id.msgId).length, 1);
-        assert.deepEqual(
-            unrelated.frames.filter((value) => JSON.parse(value).route?.topicId === 'auth.session.logout'),
-            []
-        );
-        assert.deepEqual(unrelated.socket.readyState, WebSocket.OPEN);
-        assert.deepEqual(unrelated.closeCodes, []);
+        assert.deepEqual(target.frames.filter((value) => value.id.msgId === frame.id.msgId).length, 1);
+        assert.deepEqual(unrelated.frames.filter((value) => value.route.topicId === 'auth.session.logout'), []);
+        unrelated.assertOpen();
         await writeLogoutEvidence(scenario, requestId, proof);
     }
     finally {
-        target.socket.close(1000, 'proof-complete');
-        unrelated.socket.close(1000, 'proof-complete');
+        target.close();
+        unrelated.close();
     }
 }
 
@@ -159,43 +151,23 @@ async function writeLogoutEvidence(
     );
 }
 
-async function openLogoutProofSocket(api: ApiV1RtcTopologyProofApi, session: ProofSession): Promise<LogoutProofSocket> {
-    const ticket = await api.issueWebSocketTicket(session);
-    const socket = new WebSocket(toApiWsUrl({
-        wsBaseUrl: session.wsBaseUrl,
-        createWsPath: API_CREATE_WS_PATH,
-        sessionId: session.sessionId,
-        ticket,
-        scope: { applicationId: 'logout-proof', workspaceId: 'workspace' }
-    }));
-    const frames: string[] = [];
-    const closeCodes: number[] = [];
-    socket.addEventListener('message', (event) => frames.push(String(event.data)));
-    socket.addEventListener('close', (event) => closeCodes.push(event.code));
-    await new Promise<void>((resolve, reject) => {
-        socket.addEventListener('open', () => resolve(), { once: true });
-        socket.addEventListener('error', () => reject(new Error('Authenticated proof socket failed')), { once: true });
-    });
-    return { socket, frames, closeCodes };
-}
-
-function waitForLogoutFrame(socket: WebSocket): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const listener = (event: MessageEvent) => {
-            const frame = JSON.parse(String(event.data));
-            if (frame.route?.topicId !== 'auth.session.logout') {
-                return;
-            }
-            clearTimeout(timeout);
-            socket.removeEventListener('message', listener);
-            resolve(String(event.data));
-        };
-        const timeout = setTimeout(() => {
-            socket.removeEventListener('message', listener);
-            reject(new Error('Process B did not receive the exact logout notice'));
-        }, 10_000);
-        socket.addEventListener('message', listener);
-    });
+async function openLogoutProofSocket(
+    api: ApiV1RtcTopologyProofApi,
+    session: ProofSession
+): Promise<ClusterProofSocket> {
+    return await ClusterProofSocket.connect(
+        await writeClusterProofSocketTarget({
+            api,
+            session,
+            scope: { applicationId: 'logout-proof', workspaceId: 'workspace' }
+        }),
+        {
+            label: session.label,
+            closeReason: 'proof-complete',
+            timeoutMs: LOGOUT_PROOF_TIMEOUT_MS,
+            now: () => Date.now()
+        }
+    );
 }
 
 async function readLogoutProof(databaseUrl: string, requestId: string): Promise<WsOutboxProvenance> {

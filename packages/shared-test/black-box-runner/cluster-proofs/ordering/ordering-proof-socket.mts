@@ -2,22 +2,21 @@ import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '@shared/al-contract
 import { AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
-import { ClusterProofSocket } from '../cluster-proof-socket.mts';
+import {
+    CLUSTER_PROOF_TIMEOUT_MS,
+    ClusterProofSocket,
+    writeClusterProofSocketTarget
+} from '../cluster-proof-socket.mts';
 
 /** Keeps every frame, publishes room messages, and acknowledges them as their receiver. */
 export class OrderingProofSocket extends ClusterProofSocket {
-    private constructor(socket: WebSocket) {
-        super(socket, {
-            failure: 'Ordering proof socket failed',
-            frame: 'matching ordering frame',
-            closeReason: 'ordering-proof-complete'
-        });
-    }
-
-    static async open(input: ClusterProofSocket.OpenInput): Promise<OrderingProofSocket> {
-        const observer = new OrderingProofSocket(await ClusterProofSocket.connect(input));
-        await observer.waitForOpen();
-        return observer;
+    static async open(input: ClusterProofSocket.TicketInput): Promise<OrderingProofSocket> {
+        return await new OrderingProofSocket(await writeClusterProofSocketTarget(input), {
+            label: `ordering ${input.session.label}`,
+            closeReason: 'ordering-proof-complete',
+            timeoutMs: CLUSTER_PROOF_TIMEOUT_MS,
+            now: () => Date.now()
+        }).opened();
     }
 
     /** The receiver's delivered ACK for one message, addressed back to its sender. */

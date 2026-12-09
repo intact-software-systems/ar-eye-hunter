@@ -31,8 +31,7 @@ import { resolveNewPromotionSighting } from './resolve-new-promotion-sighting.ts
 import { resolveTopologyChurnEvent, type TopologyChurnEvent } from './resolve-topology-churn-event.ts';
 import { resolveTopologyChurnOutcome, type TopologyChurnOutcome } from './resolve-topology-churn-outcome.ts';
 import { TOPOLOGY_CHURN_RTT_MS } from './rtt/compute-topology-churn-rtt-matrix.ts';
-import { TopologyChurnRttReporter } from './rtt/topology-churn-rtt-reporter.mts';
-import type { TopologyChurnWsEndpoint } from './rtt/topology-churn-rtt-socket.mts';
+import { TopologyChurnRttReporter, type TopologyChurnWsEndpoint } from './rtt/topology-churn-rtt-reporter.mts';
 import { toTopologyChurnLinkSample, type TopologyChurnLinkSample } from './to-topology-churn-link-sample.ts';
 import { toTopologyChurnMarkdownTable, type TopologyChurnRoomEntry } from './to-topology-churn-markdown-table.ts';
 import { toTopologyChurnMember } from './to-topology-churn-member.ts';
