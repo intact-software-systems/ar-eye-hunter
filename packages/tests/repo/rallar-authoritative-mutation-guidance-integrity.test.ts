@@ -568,8 +568,9 @@ describe('authoritative mutation guidance integrity', () => {
             'not asked under this section and is not an approval.',
             'so a passing check is not evidence that a change writes nothing outside AppInbox. An entry is not an approval ' +
             'or a precedent. An exception the registry holds under a store records the maintainer\'s approval of one row ' +
-            'and the write that produces it, under its conditions, and is no precedent for any other write; outside its ' +
-            'exceptions, a store marked `under-review` has no ruling from the maintainer.'
+            'and the write that produces it, under its conditions, and is no precedent for any other write. A store marked ' +
+            '`under-review` stays under review: the maintainer has not ruled on the store, and its exceptions and the ' +
+            'single writes the registry quotes as approved under its review cover only the row families they name.'
         ]);
         expect(publishing).toContain('changes `docs/app-inbox-direct-write-registry.md`');
         expect(registry).toContain('Without that approval, remove the write.');
