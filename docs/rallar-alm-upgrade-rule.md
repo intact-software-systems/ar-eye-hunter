@@ -187,8 +187,10 @@ What the page sees:
   is the schema id the database held, `null` when none decoded; `deletedRecords` counts the old
   identity row as well. A sweep's reset names the database instead of a store. Each store of the
   connect that ran the reclaim, or of the next connect to open the database after a sweep ran it,
-  reports the recovery outcome `storage-reset` with the reason `schema-mismatch`, and the owners
-  that keep memory of the store's rows forget it.
+  reports the recovery outcome `storage-reset` with the reason `schema-mismatch`. When the
+  connect's own open ran it, that store's reset also reaches the owners that keep memory of its
+  rows, and they forget it. A connect after a sweep's reclaim receives no reset: its owners start
+  with no memory of the rows, and the recovery outcome is all it states.
 - Durable sends are admitted as durable at once, and the inbound runtime starts.
 - Before this, the refusal rejected each store's readiness for good. Run on `main` before the
   reclaim was built, the first test above recorded: the durable send's promise rejected with

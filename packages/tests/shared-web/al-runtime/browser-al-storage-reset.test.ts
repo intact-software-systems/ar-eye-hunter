@@ -15,6 +15,7 @@ import {
     type ALStorageResetEvent,
     type OpenIndexedDbAdmissionDatabaseInput
 } from '@shared/alm/open-indexed-db-admission-database.ts';
+import { ALStorageConnectOpenings } from '@shared/alm/storage/al-storage-connect-openings.ts';
 import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import { readIndexedDbRequest } from '@shared/persistence/indexed-db-request.ts';
 
@@ -159,6 +160,34 @@ describe('browser ALM observed storage lifecycle', () => {
         expect(await readSchemaId(retried.db)).toBe(AL_ADMISSION_SCHEMA_ID);
         retried.db.close();
     });
+
+    it.each(['sweep', 'connect'] as const)(
+        'reports a reclaim to a connect whose open races a sweep\'s, %s first, and not again to the next connect',
+        async (first) => {
+            const input = createDefaultAdmissionStorageInput(`al-concurrent-sweep-${crypto.randomUUID()}`, []);
+            (await openAdmissionDatabaseInAnotherDocument({ ...input, schemaId: 'older-schema' })).close();
+            const document = await importAdmissionOpenerOfAnotherDocument();
+            const openConnectStore = () =>
+                document.openIndexedDbAdmissionStorage({
+                    ...input,
+                    connectOpening: { openings: new ALStorageConnectOpenings(), storeNamespace: 'session' }
+                });
+            const sweep = () => document.openIndexedDbAdmissionStorage(input);
+
+            const [swept, connected] = first === 'sweep'
+                ? await Promise.all([sweep(), openConnectStore()])
+                : (await Promise.all([openConnectStore(), sweep()])).reverse();
+            swept.db.close();
+            connected.db.close();
+            const next = await openConnectStore();
+
+            expect({ connected: connected.opening, next: next.opening }).toEqual({
+                connected: { kind: 'reset', reason: 'schema-mismatch' },
+                next: { kind: 'existing' }
+            });
+            next.db.close();
+        }
+    );
 
     it('keeps the database while a connection that stays open blocks the reclaim, and reclaims at the next open', async () => {
         const events: ALStorageResetEvent[] = [];
