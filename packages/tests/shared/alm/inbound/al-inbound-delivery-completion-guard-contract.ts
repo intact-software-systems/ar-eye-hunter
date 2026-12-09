@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { toALInboundRecordedCopyMutation } from '@shared/alm/inbound/admission/al-inbound-buffered-copy-carriers.ts';
+import { toALInboundUndeliveredOwnerMutation } from '@shared/alm/inbound/admission/al-inbound-delivery-mutations.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundAdmissionStore,
-    ALInboundBufferedReleaseReadDto
+    ALInboundBufferedReleaseReadDto,
+    ALInboundUndeliveredOwnerMutation
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 
 import {
@@ -14,11 +16,17 @@ import {
     readInboundTestAdmission,
     type InboundTestBackendStores
 } from '../inbound-runtime-test-fixture.ts';
+import { readInboundTestMessageOwner } from '../read-inbound-test-message-owner.ts';
+
+/** A case's stores, and the namespace they write their rows under. */
+export interface ALInboundDeliveryCompletionGuardStores extends InboundTestBackendStores {
+    readonly namespace: string;
+}
 
 /** One backend as the cases see it: its stores under a namespace of the case's own. */
 export interface ALInboundDeliveryCompletionGuardBackend {
     readonly label: string;
-    readonly createStores: (namespace: string) => Promise<InboundTestBackendStores>;
+    readonly createStores: (namespace: string) => Promise<ALInboundDeliveryCompletionGuardStores>;
 }
 
 const FIRST = createInboundTestMessage({ msgId: 'message-1', seq: 1 });
@@ -51,15 +59,18 @@ async function commitSlotRewrite(
     ).toBe('committed');
 }
 
+/** The completion's write; `undeliveredOwner` is `null` after a delivery, as `ALInboundOrderedDelivery.complete` passes it. */
 async function commitCompletion(
     admissionStore: ALInboundAdmissionStore,
-    read: ALInboundBufferedReleaseReadDto
+    read: ALInboundBufferedReleaseReadDto,
+    undeliveredOwner: ALInboundUndeliveredOwnerMutation | null
 ): Promise<'committed' | 'conflict'> {
     return await admissionStore.commitDeliveryCompletion({
         trackKey: TRACK_KEY,
         seq: 1,
         observedSlot: read.snapshot,
-        observedProgress: read.observations.deliveryProgress!.value!
+        observedProgress: read.observations.deliveryProgress!.value!,
+        undeliveredOwner
     });
 }
 
@@ -85,7 +96,7 @@ export function describeALInboundDeliveryCompletionGuardContract(backend: ALInbo
             const read = await readAdmittedCompletion(admissionStore);
             await commitSlotRewrite(admissionStore, read, toRecordedRtcCopy(read));
 
-            expect(await commitCompletion(admissionStore, read)).toBe('committed');
+            expect(await commitCompletion(admissionStore, read, null)).toBe('committed');
 
             expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(1);
             expect(await admissionStore.readBufferedRelease({ trackKey: TRACK_KEY, seq: 1, nowMs: Date.now() })).toBeUndefined();
@@ -103,13 +114,36 @@ export function describeALInboundDeliveryCompletionGuardContract(backend: ALInbo
                 snapshot: { ...recorded.snapshot, completesThrough: 2 }
             });
 
-            expect(await commitCompletion(admissionStore, read)).toBe('conflict');
+            expect(await commitCompletion(admissionStore, read, null)).toBe('conflict');
 
             expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(0);
             expect(
                 (await admissionStore.readBufferedRelease({ trackKey: TRACK_KEY, seq: 1, nowMs: Date.now() }))?.snapshot
                     .completesThrough
             ).toBe(2);
+        });
+
+        it('leaves the owner row of a message it delivered as its admission wrote it', async () => {
+            const { backend, stores, namespace } = await createStores('delivered-owner');
+            const read = await readAdmittedCompletion(stores.admissionStore);
+            await commitSlotRewrite(stores.admissionStore, read, toRecordedRtcCopy(read));
+
+            expect(await commitCompletion(stores.admissionStore, read, null)).toBe('committed');
+
+            expect(await readInboundTestMessageOwner({ backend, namespace, msgId: FIRST.id.msgId, senderId: FIRST.id.senderId }))
+                .toMatchObject({ deliveredLocally: true });
+        });
+
+        it('marks the owner row of a message it handed nobody, though its slot recorded another copy meanwhile', async () => {
+            const { backend, stores, namespace } = await createStores('undelivered-owner');
+            const read = await readAdmittedCompletion(stores.admissionStore);
+            await commitSlotRewrite(stores.admissionStore, read, toRecordedRtcCopy(read));
+            const undeliveredOwner = toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective);
+
+            expect(await commitCompletion(stores.admissionStore, read, undeliveredOwner)).toBe('committed');
+
+            expect(await readInboundTestMessageOwner({ backend, namespace, msgId: FIRST.id.msgId, senderId: FIRST.id.senderId }))
+                .toMatchObject({ deliveredLocally: false });
         });
     });
 }

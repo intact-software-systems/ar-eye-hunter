@@ -1412,7 +1412,7 @@ async function createOrderedSuccessorFixture(input: OrderedSuccessorFixtureInput
     await readInboundTestDispatchEffect(stores, first);
     const successor = await readInboundTestDispatchEffect(stores, next);
     const trackKey = toALOrderingTrackKey(first)!;
-    expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(first)).toEqual({
+    expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(first, 'delivered')).toEqual({
         kind: 'completed',
         position: { trackKey, completedThrough: 1 }
     });
