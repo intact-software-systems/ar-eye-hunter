@@ -444,14 +444,6 @@ and it has no status list.
   observed over `ws`: the lane cell `repair-exhausted` runs there since #934,
   where the server's renewal finds the sender's budget spent and the send ends
   `skipped`/`repair-exhausted` (D580 as amended).
-- A hint-dependent repair planner under the per-gap identity (S7-ii, D573): a
-  planner whose prepared payload changes with the hint (the RTC overlay
-  planner) finds the budget spent on a changed payload and states
-  `repair-exhausted` once, as before S7-ii. Its condition holds since D681:
-  `maxRepairs` is 4 per requester by default, so a requester's later attempts
-  meet a changed payload; whether that spends its budget early or states
-  `repair-exhausted` wrongly is not established, and no cell exercises it.
-  Next step: a unit case with the overlay planner at the default budget.
 - A frozen session that never subscribes after a hand-over (S6-i) stays
   expected and unconfirmed on WS.
 - A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh
