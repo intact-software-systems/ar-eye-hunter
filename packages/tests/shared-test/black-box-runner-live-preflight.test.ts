@@ -385,6 +385,39 @@ describe('black-box runner live preflight', () => {
         expect(JSON.stringify(report)).not.toContain('super-secret-ticket');
     });
 
+    it('upgrades the WebSocket under the API base path and reports only the redacted URL', async () => {
+        const openedUrls: string[] = [];
+        class RecordingWebSocket extends OpeningWebSocket {
+            constructor(url: string) {
+                super(url);
+                openedUrls.push(url);
+            }
+        }
+        const input = standardConfig();
+        const report = await runBlackBoxRunnerLivePreflight({
+            ...input,
+            requires: { env: ['RALLAR_API_BASE_URL', 'RALLAR_ALICE_USERNAME', 'RALLAR_ALICE_PASSWORD'], checks: ['auth-login', 'ws-ticket', 'ws-upgrade'] },
+            environment: { ...input.environment, RALLAR_API_BASE_URL: 'https://rallar.test/edge/' },
+            webSocketImplementation: RecordingWebSocket,
+            fetchImplementation: async (url) => {
+                const pathname = new URL(String(url)).pathname;
+                if (pathname.startsWith('/edge/api/auth/login/requests/')) {
+                    return jsonResponse({ clientId: 'alice-client', sessionId: 'alice/session', accessToken: 'alice-token' });
+                }
+                if (pathname.startsWith('/edge/api/auth/ws-ticket/requests/')) {
+                    return jsonResponse({ ticket: 'super-secret-ticket', sessionId: 'alice/session', expiresAtEpochMs: 123 });
+                }
+                throw new Error(`unexpected fetch ${String(url)}`);
+            }
+        });
+
+        expect(report.checks.find((check) => check.id === 'ws-upgrade')).toMatchObject({
+            status: 'passed',
+            target: 'wss://rallar.test/edge/api/ws/alice%2Fsession?ticket=%3Credacted%3AwsTicket%3E'
+        });
+        expect(openedUrls).toEqual(['wss://rallar.test/edge/api/ws/alice%2Fsession?ticket=super-secret-ticket']);
+    });
+
     it('detects recipes that need live preflight', () => {
         expect(shouldRunBlackBoxRunnerLivePreflight({
             requires: {

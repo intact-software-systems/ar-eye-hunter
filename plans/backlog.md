@@ -99,17 +99,17 @@ and it has no status list.
   (`open-guest-match.ts`) and three api-v1 tests import the file. This is work
   outside the ALM 1.0 plan (ruled 2026-12-02, "Not an ALM 1.0 item
   (Recommended)"): no ALM mode depends on it.
-- Three copies stay beside the shared builders (S9-i, D622, D623):
-  `black-box-runner/preflight/live-preflight.ts` keeps its API-base-path WS URL
-  builder and its own `mutationPath`, and `rallar-bb-test/browser/browser-http-requests.ts`
-  builds a ws-ticket request path by hand from an injected request id; the hosted
+- Two copies stay beside the shared builders (S9-i, D622, D623):
+  `black-box-runner/preflight/live-preflight.ts` keeps its own `mutationPath`,
+  and `rallar-bb-test/browser/browser-http-requests.ts` builds a ws-ticket
+  request path by hand from an injected request id. The hosted
   `scripts/hosted-rallar/controller/authenticated-ws-smoke.ts` keeps its own WS
-  URL builder because it runs on the controller VM without the repository's
-  packages. The preflight and the runner copies fold once the preflight's
-  `unknown` readers are decoders (touching the file re-reports its
-  `boundary.unknown` findings in the changed-style gate) and the browser
-  request id's grammar is confirmed. The recipe builders in `rallar-bb-test`
-  (`conformance/alm/alm-conformance-session-commands.ts`,
+  URL builder: the deploy workflow and the controller README copy
+  `scripts/hosted-rallar/controller/.` alone to `~/rallar-controller` on the
+  VM, and `03-smoke-controller.sh` runs the script from there, where no
+  repository package resolves. The preflight's and the runner's mutation paths
+  fold once the browser request id's grammar is confirmed. The recipe builders
+  in `rallar-bb-test` (`conformance/alm/alm-conformance-session-commands.ts`,
   `conformance/alm/scenarios/server-ordered-entry.ts`,
   `conformance/alm/scenarios/topic-subscription/topic-subscription-commands.ts`,
   `fixtures/live-rtc-setup.ts`, `fixtures/create-view-push-recipe.ts`) write
