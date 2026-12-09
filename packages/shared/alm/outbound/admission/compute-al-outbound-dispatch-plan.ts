@@ -7,7 +7,8 @@ import type { ALOutboundDequeueAuthority, ALOutboundDispatchPlan } from '../al-o
 import { toALMessageWithAppliedSupersedence } from '../supersedence/to-al-message-with-applied-supersedence.ts';
 import {
     validateALOutboundAdmittedMessage,
-    validateALOutboundPlannedMessage
+    validateALOutboundPlannedMessage,
+    validateALOutboundPlannedServedRecipients
 } from '../validate-al-outbound-dispatch.ts';
 import type { ALOutboundOutgoingReadInput } from './al-outbound-admission-store.ts';
 import { applyALOutboundCapturedPolicy, type ALStoredOutboundMessage } from './al-outbound-admission-validation.ts';
@@ -39,7 +40,7 @@ export function computeALOutboundDispatchPlan<TPrepared>(
             referenceKey: stored ? stored.reference.key : outgoing.observedCanonicalEntry?.key
         }
     );
-    requireALOutboundPlannedMessage(source, selected.msg);
+    requireALOutboundPlan(source, selected);
     const planned = canonical && !isALFreezeOfMessage(canonical, selected.msg)
         ? { ...selected, msg: canonical }
         : selected;
@@ -81,8 +82,12 @@ function toAttemptAudience(
     return captured.filter((sessionId) => eligible.has(sessionId));
 }
 
-export function requireALOutboundPlannedMessage(source: ALMessage, planned: ALMessage): void {
-    throwALOutboundMessageRejections(validateALOutboundPlannedMessage(source, planned));
+/** A planner's plan: its message against the source, and a served set, when it states them, for each copy. */
+export function requireALOutboundPlan<TPrepared>(source: ALMessage, plan: ALOutboundDispatchPlan<TPrepared>): void {
+    throwALOutboundMessageRejections([
+        ...validateALOutboundPlannedMessage(source, plan.msg),
+        ...validateALOutboundPlannedServedRecipients(plan)
+    ]);
 }
 
 /** The plan's message against the request: it may be the stored copy, carrying what its admission added. */

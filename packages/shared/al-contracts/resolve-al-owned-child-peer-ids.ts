@@ -199,33 +199,40 @@ export function resolveALChildPeerIdsTowardRecipients(
     adjacency: ALOverlayAdjacency | undefined,
     recipientPeerIds: readonly string[]
 ): readonly string[] {
-    if (adjacency === undefined) {
+    if (adjacency === undefined || !isEveryALRecipientPlaced(adjacency, recipientPeerIds)) {
         return childPeerIds;
     }
-    const recipients = new Set(recipientPeerIds.filter((peerId) => peerId !== adjacency.selfPeerId));
-    if ([...recipients].some((peerId) => !Object.hasOwn(adjacency.nextHopsBySessionId, peerId))) {
-        return childPeerIds;
-    }
+    const recipients = new Set(recipientPeerIds);
     return childPeerIds.filter((childPeerId) => hasRecipientInSubtree(childPeerId, adjacency, recipients));
 }
 
-/** A walk that never re-enters this peer or a visited peer, so it visits each session of the layout at most once. */
+/** Whether the adjacency places every recipient but this peer, so a walk over it can prove which ones a subtree holds. */
+export function isEveryALRecipientPlaced(adjacency: ALOverlayAdjacency, recipientPeerIds: readonly string[]): boolean {
+    return recipientPeerIds.every((peerId) =>
+        peerId === adjacency.selfPeerId || Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+    );
+}
+
 function hasRecipientInSubtree(
     childPeerId: string,
     adjacency: ALOverlayAdjacency,
     recipients: ReadonlySet<string>
 ): boolean {
-    const visited = new Set([adjacency.selfPeerId]);
+    return [...toALSubtreePeerIds(childPeerId, adjacency)].some((peerId) => recipients.has(peerId));
+}
+
+/**
+ * The sessions of the subtree rooted at `childPeerId` away from this peer. The walk never re-enters this peer or a
+ * visited peer, so it visits each session of the layout at most once.
+ */
+export function toALSubtreePeerIds(childPeerId: string, adjacency: ALOverlayAdjacency): ReadonlySet<string> {
+    const subtree = new Set<string>();
     const pending = [childPeerId];
     for (let peerId = pending.pop(); peerId !== undefined; peerId = pending.pop()) {
-        if (visited.has(peerId)) {
-            continue;
+        if (peerId !== adjacency.selfPeerId && !subtree.has(peerId)) {
+            subtree.add(peerId);
+            pending.push(...(adjacency.nextHopsBySessionId[peerId] ?? []));
         }
-        if (recipients.has(peerId)) {
-            return true;
-        }
-        visited.add(peerId);
-        pending.push(...(adjacency.nextHopsBySessionId[peerId] ?? []));
     }
-    return false;
+    return subtree;
 }

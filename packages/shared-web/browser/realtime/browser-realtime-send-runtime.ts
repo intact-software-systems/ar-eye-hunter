@@ -1,10 +1,10 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type {
     RallarRealtimeBinarySendInput,
-    RallarRealtimeHandler,
     RallarRealtimeJsonLane,
     RallarRealtimeJsonLaneSendOptions,
     RallarRealtimeJsonSendInput,
+    RallarRealtimeListener,
     RallarRealtimeSendOptions,
     RallarRealtimeSendResult
 } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -25,7 +25,7 @@ export namespace BrowserRealtimeSendRuntime {
         resolveRoomRef(room: string | GroupRef): GroupRef | undefined;
         resolveLaneId(laneId?: string): string;
         resolveOpenTimeoutMs(openTimeoutMs?: number): number;
-        onJson<T>(laneId: string, handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
+        onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     }
 
     export interface RoomSelection {
@@ -120,7 +120,7 @@ export class BrowserRealtimeSendRuntime {
                         : sendOptions.roomRef ?? defaults.roomRef,
                     data
                 }),
-            on: (handler) => this.input.onJson<T>(laneId, handler)
+            on: (listener) => this.input.onJson<T>(laneId, listener)
         };
     }
 

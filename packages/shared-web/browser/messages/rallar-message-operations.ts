@@ -2,7 +2,7 @@ import type { EdgeOrderArrivals } from '@shared-web/browser/messages/edge-order/
 import type { EdgeOrderSendStreams } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
 import type {
     RallarMessageHandle,
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarRoomMessageChannelDefinition,
     RallarRtcSendInput,
     RallarTypedMessageChannel,
@@ -21,7 +21,7 @@ export interface RallarRtcMessageLane {
     send<T>(input: RallarRtcSendInput<T>): Promise<RallarMessageHandle>;
     onMessage<T = never>(
         selector: RallarMessageSelectorInput,
-        handler: RallarMessageHandler<T>
+        listener: RallarMessageListener<T>
     ): RallarUnsubscribe;
 }
 
@@ -29,7 +29,7 @@ export interface RallarWsMessageLane {
     send<T>(input: RallarWsSendInput<T>): Promise<RallarMessageHandle>;
     onMessage<T = never>(
         selector: RallarMessageSelectorInput,
-        handler: RallarMessageHandler<T>
+        listener: RallarMessageListener<T>
     ): RallarUnsubscribe;
 }
 
