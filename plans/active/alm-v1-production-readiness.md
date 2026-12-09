@@ -830,7 +830,7 @@ Each item has an id for later reference, its source, and a class:
 | R9  | One frame can follow a message's end; a cancel can die with its page             | D686, D754                            | Should  |
 | R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
 | R11 | A lost only or last frame of an `ack: 'none'` stream is not recovered            | D683, 2026-12-02                      | Closed  |
-| R12 | Handle deadline and store deadline can differ                                    | D693                                  | Should  |
+| R12 | Handle deadline and store deadline can differ                                    | D693, #1129                           | Closed  |
 | R13 | Two publications of one server track can commit out of order                     | D155, 2026-12-03                      | Closed  |
 | R14 | Room authority work that fails silently                                          | backlog                               | Should  |
 | R15 | An admission on an ordered track threw on a read torn by an expiry               | #927, #885, #955, #963                | Closed  |
@@ -1092,10 +1092,35 @@ Notes on the rows that need them:
   on the new path is also lost, derived from code and pinned by no test), the maintainer answered
   "Stated limit (Recommended)". Both are printed in the limits page, "Delivery and repeats", and
   both backlog lines are removed. A stream-end statement for an `ack: 'none'` stream is in section 5.8.
-- **R12.** The registry takes its deadline only from `constraints.expiresAtMs`, the store from the
-  earlier of that and `qos.expiry`. The backlog names the fix: read `resolveALMessageExpireAtMs`.
-  Read on 2026-12-02 in `browser-rallar-delivery-registry.ts`; whether every dispatch path hands the
-  registry a stamped copy is not verified. Queued as item 26 (j), red first.
+- **R12.** Closed by #1129 (item 26 (j)). The registry took a handle's deadline only from
+  `constraints.expiresAtMs`, the store from the earlier of that and `qos.expiry`. It now reads
+  `resolveALMessageExpireAtMs`, when it opens the handle and when an admitted copy moves the
+  deadline, which still moves only earlier: a `qos.expiry` deadline, or `fresh-until`'s creation
+  plus `maxStalenessMs`, earlier than the constraint settles the handle `expired` there. The open
+  point, answered on the real carriers: every admission a carrier plans hands `updateDeadline` its
+  planned copy, which `toALOutboundMessage` stamps with the resolved deadline (a disposed or closed
+  carrier returns the envelope it was given), so on `main` a
+  handle already took the earlier deadline once its first carrier admission returned. The gap was
+  the time before that, a staged or slow first admission, when the handle read `submitted` past the
+  store's deadline; a probe held the WS admission past it and read `submitted` on `main`, `expired`
+  with the fix. The dispatch's own refusals, a skipped storage lane and the ordered-track rate
+  refusal hand the sender's envelope unstamped, which carries `qos`, so the registry resolves them
+  too. The envelope `open` receives carries the caller's `qos` request, not the effective policy, so
+  a `fresh-until` request without `maxStalenessMs` read the constraint until the admitted copy
+  brought the normalized default (5 s for a `*.typing.v1` type, 60 s otherwise); the registry now
+  resolves the deadline under `normalizeALQosPolicy`'s effective policy, the normalizer every carrier
+  plans with, so the default is read from the first read (a real-carrier probe: 5,000 ms at open
+  and after admission). The browser's QoS provider is empty and its carrier capabilities name every
+  expiry algorithm, so the carriers' effective expiry is the normalizer's own. A send with no hop
+  left (`ttlHops` 0) now reads `expired` from its first read; on `main` it read `submitted` until
+  its carrier refused it `expired`, nothing sent, in the same send; the maintainer kept it (item 26
+  (j)). Three other reads of `constraints.expiresAtMs` alone (the fallback controller's deadline,
+  the dispatch's admission check and its fallback disposition) were probed with an earlier
+  `qos.expiry`: none lets an admission or a hand-over through after the store's deadline, since a
+  carrier refuses such a send `expired`, which is no fallback verdict, and the controller watches a
+  stamped copy. They are unchanged. Bundles, brotli, merged with `main` at #1102: the facade
+  362,642 bytes on `main` to 362,390 (353.896 KiB), inside its 354.2 KiB budget; the headless agent
+  468,654 to 468,811 (457.823 KiB), over its 457.7 KiB budget, which rises to 457.9.
 - **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03:
   two transitions of one server track published concurrently, with the first commit losing the
   server's sender version, were sequenced in the order they committed, and so are delivered in it,
@@ -1256,7 +1281,9 @@ Notes on the rows that need them:
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
   store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
-  reference's Limits paragraph still names the four.
+  reference's Limits paragraph still names the four. #1125 (item 17, slice B) holds a retried copy
+  in the window before the release, so the paragraph's third case now reads as a retry after a
+  release that delivered nothing completed it.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -2691,7 +2718,7 @@ triage, with its class now and where it ends:
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
 | R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
 | R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                              |
-| R12 | Should | Queued: item 26                                                                                                                |
+| R12 | Closed | Built in #1129 (item 26 (j))                                                                                                   |
 | R13 | Closed | Closed by ruling as a limit: Ordering                                                                                          |
 | R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                         |
 | R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                         |
@@ -3356,7 +3383,15 @@ and added one row to the matrix.
     the message without a delivery, written as part of the second write path (item 13). It widens
     the inbound store's direct write by one field, so its pull request says so in the rule's
     words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
-    API reference's Limits paragraph, which names the four cases today.
+    API reference's Limits paragraph, which names the four cases today. Designed on 2026-12-08 in
+    two slices, and its five questions ruled the same day (section 8, "Put by item 17's design").
+    Slice B, the window before the release, built in #1125: a retried copy is answered nothing,
+    and its carrier recorded on the slot, while the slot of its held copy is still stored, and the
+    release answers every recorded carrier if it delivers. A copy between the release's commit and
+    its completion waits for a retry after the completion, and by the ruling "Narrow the guard
+    (Recommended)" of 2026-12-08 its record no longer makes the completion lose: the completion's
+    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, is its own pull
+    request.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
@@ -3550,9 +3585,27 @@ and added one row to the matrix.
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
       change.
-    - (j) R12: the delivery registry reads `resolveALMessageExpireAtMs`, red first with a
-      `qos.expiry` earlier than `constraints.expiresAtMs`. Meets
-      `browser-rallar-delivery-registry.ts` and the bundle budget.
+    - (j) Built in #1129 (R12): the delivery registry reads `resolveALMessageExpireAtMs` under
+      `normalizeALQosPolicy`'s effective policy at the handle's creation and in `updateDeadline`,
+      red first with a `qos.expiry` earlier than `constraints.expiresAtMs`, one case for each of the
+      resolver's three sources, and a `fresh-until` send without `maxStalenessMs` that read the
+      constraint until its first admission and now reads the policy's default staleness from the
+      first read. The headless agent's budget rises from 457.7 to 457.9 KiB (measured 457.823,
+      merged with `main` at #1102); the facade stays inside 354.2 (353.896). A send with
+      `ttlHops: 0` now reads `expired` from its first read. Asked on 2026-12-09, header "26j
+      ttlHops 0": "Item 26 (j), R12: the delivery handle now takes its deadline from the message's
+      resolved expiry, the same rule the stores use. That changes one edge case. A send with
+      `qos.expiry` `ttlHops: 0` has expired before it starts, so it is never sent, on main or on
+      this branch. On main, its handle first read `submitted`, then turned `expired` within the
+      same send when the carrier refused it. Now it reads `expired` from the first read, with
+      `expiresAtMs` 0. What should a `ttlHops: 0` send do?" Options: "Keep the early expired
+      (Recommended)" — No further change. The handle states the store's own verdict at once, and
+      a test pins it. "Also refuse it at the call" — browser-message-input-validator.ts:266 also
+      refuses ttlHops: 0, so the send throws a validation issue instead of returning an expired
+      handle. Cost: the public input contract changes; callers and the reference follow. "Carve
+      it out in the registry" — The registry keeps reading submitted for this case. Cost:
+      duplicates the resolver's rule, and the handle disagrees with the store again (the defect
+      R12 fixes). The maintainer answered "Keep the early expired (Recommended)".
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
@@ -3563,7 +3616,7 @@ and added one row to the matrix.
       the drain is reported when its batch ends, after the release. The join needs acknowledgement
       capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    Unblocked by: nothing for (d); #1005 for (b); #1019 for (e) and (f). (h), (j) and (l) are
     built. (e) completes a work row inside an existing commit of the approved
     `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
@@ -4139,6 +4192,83 @@ migration needed", so `director-player-state` goes, with its producer, receiver 
   "Fable is past your 90 % stop; Opus answers in this session now."; "Fable": "As the brief says,
   accepting that Fable may run out mid-build."; "No subagents": "This session builds it itself,
   test first." Answer: "Opus (Recommended)".
+
+### Put by item 17's design, ruled on 2026-12-08
+
+Asked by the controlling session on 2026-12-08, each alone, after the design of queue item 17 (R20's
+four cases), with each option's cost as the design gives it. Slice A builds questions 1, 2 and 4;
+slice B (#1125) builds question 3 and states question 5's limit.
+
+- **The AppInbox question (question 1).** Put word for word as the design's section 5.1 gives it,
+  its conditional row 4 included:
+
+  > This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for incoming database
+  > mutations".
+  >
+  > To carry out your 2026-11-29 ruling "Fix it on the second path", the approved store
+  > `alm-inbound-admission` would rewrite one more thing in transactions it already opens.
+  >
+  > Rows written, all in `runtime_state_store`, namespace `<namespace>:inbound:admission`:
+  >
+  > 1. The message-owner row `<namespace>:msg-owner:<msgId>:<senderId>` of a held message that a newer
+  >    message of its supersedence key replaces: `deliveredLocally` `true` → `false`. Path: a WebSocket data
+  >    frame → `WsQueueBoxServerSocketIngress` → `inboundRuntime.admitIncomingMessage` → `commitBundle` →
+  >    `PSqlAdmissionWorkBackend.write`; and the replay of a parked admission. Transaction: the newer
+  >    message's admission commit. First guard: the bundle's observation fence.
+  > 2. The same row of a message whose ordered delivery completes without handing it to the application:
+  >    `true` → `false`. Path: the store's work lane, on a `release-buffered` or `dispatch-local` row an
+  >    admitted frame wrote → `ALInboundOrderedDelivery.complete` → `commitDeliveryCompletion` →
+  >    `PSqlAdmissionWorkBackend.write`. Transaction: the completion's own. First guard: the stored slot and
+  >    progress equal the ones read.
+  > 3. The same row in the release's commit, which already rewrites it whole: it writes `false` when the
+  >    release delivers nothing.
+  >
+  > Each rewrite is a compare-and-set on the owner row's revision. Each also restates the row's expiry, by
+  > the rule the release's rewrite uses today, because the write port takes an expiry and the read port does
+  > not return one. [If question 3 is answered (a): 4. The buffered slot row of a held copy, `set-buffered`,
+  > which today records a later copy's carrier while the gap stands, is also written for a copy that arrives
+  > after the gap closed and before the release. Same path and commit as today's.]
+  >
+  > What AppInbox would cost instead: not measured. As stated on 2026-11-29: a transaction and a queue wait
+  > per correction, and a repeat that arrives in that gap still reads `delivered`.
+  >
+  > Which do you choose?
+  >
+  > 1. Approve the rewrite in the approved store, on these paths and commits, recorded in the store's
+  >    registry entry (Recommended).
+  > 2. Through AppInbox: each completion without a delivery enqueues a command that rewrites the row in an
+  >    AppInbox transaction.
+  > 3. No write: keep the cases as a stated limit for 1.0.
+
+  Answer: "Approve, in store entry (Recommended)". Question 3 was answered with its first option, so
+  row 4 is approved with the rest.
+- **What a later copy is answered once the owner row reads `false` (question 2).** Options:
+  `subtree-complete-not-subscribed` for the frozen audience and the unicast addressee
+  (Recommended); the same for the frozen audience only; silence, with a third state on the row.
+  Answer: "not-subscribed, both (Recommended)": `subtree-complete-not-subscribed`, for the frozen
+  audience and the unicast addressee (slice A).
+- **The window before the release (question 3).** No write at the completion can undo an answer
+  sent before it. Options: hold the answer while the deferred slot is still stored, recording the
+  copy's carrier on the slot, so the release answers every recorded carrier (Recommended; a copy
+  that arrives between a release's commit and its completion waits one more retry); hold the
+  answer and record nothing; state it as the one remaining limit. Answer: "Hold and record"
+  (slice B, #1125).
+- **The owner row's expiry on the rewrite (question 4).** Options: restate it by the release's rule
+  (Recommended); keep the stored expiry, which needs the read port to return it. Answer: "Restate by
+  release rule (Recommended)" (slice A).
+- **Scope beyond the four (question 5).** An unordered message, and an ordered one admitted in
+  order, are answered `delivered` at admission, before dispatch. Options: leave it out and name it
+  on the limits page (Recommended); design it as its own slice. Answer: "Leave out, name as limit
+  (Recommended)": left out of item 17 and named on the limits page (#1125).
+- **A copy recorded during the release's completion (asked after slice B's review).** Each new
+  carrier and peer pair a held copy records between a completion attempt's read and its write made
+  that attempt lose, and three in a row handed a message the application already held back to be
+  dispatched again (reproduced on the store). Options: leave the recorded pairs out of the
+  completion's compare-and-set guard, so such a copy is answered at its next retry, as question 3's
+  answer already allows, with no new write (Recommended); stop holding once the release has
+  committed, with a `released` marker written on the slot in the release's commit, a decoder change
+  and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
+  (slice B, #1125).
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 

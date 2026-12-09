@@ -395,6 +395,89 @@ describe('BrowserRallarDeliveryRegistry', () => {
             expect(outcome.lifecycle.state).toBe('expired');
             expect(vi.getTimerCount()).toBe(0);
         });
+
+        it.each(
+            [
+                {
+                    source: 'constraints.expiresAtMs',
+                    constraintsExpiresAtMs: START_MS + 100,
+                    expiry: { algo: 'expires-at', opts: { expiresAtMs: START_MS + 5_000 } }
+                },
+                {
+                    source: 'qos.expiry.opts.expiresAtMs',
+                    constraintsExpiresAtMs: START_MS + 5_000,
+                    expiry: { algo: 'expires-at', opts: { expiresAtMs: START_MS + 100 } }
+                },
+                {
+                    source: 'fresh-until maxStalenessMs from creation',
+                    constraintsExpiresAtMs: START_MS + 5_000,
+                    expiry: { algo: 'fresh-until', opts: { maxStalenessMs: 100 } }
+                }
+            ] as const
+        )('takes the earliest deadline the message states, here its $source, and settles expired at it', async ({ constraintsExpiresAtMs, expiry }) => {
+            const harness = new DeliveryRegistryHarness();
+            const handle = harness.registry.open({
+                message: { ...toExpiringTestMessage('msg-1', constraintsExpiresAtMs), qos: { expiry } },
+                carrier: 'rtc',
+                readDeadlineEpochMs: harness.readDeadlineEpochMs
+            });
+
+            expect(handle.lifecycle().expiresAtMs).toBe(START_MS + 100);
+            const pending = handle.wait();
+            await harness.advanceMs(99);
+            expect(handle.lifecycle().state).toBe('submitted');
+            await harness.advanceMs(1);
+
+            expect(await pending).toMatchObject({ status: 'settled', lifecycle: { state: 'expired' } });
+        });
+
+        it.each([
+            { typeId: 'chat.message.v1', defaultStalenessMs: 60_000 },
+            { typeId: 'chat.typing.v1', defaultStalenessMs: 5_000 }
+        ])(
+            'reads a fresh-until $typeId send that names no maxStalenessMs at the policy\'s default staleness from the first read',
+            async ({ typeId, defaultStalenessMs }) => {
+                const harness = new DeliveryRegistryHarness();
+                const message = toExpiringTestMessage('msg-1', START_MS + 90_000);
+                const handle = harness.registry.open({
+                    message: { ...message, payload: { ...message.payload, typeId }, qos: { expiry: { algo: 'fresh-until', opts: {} } } },
+                    carrier: 'rtc',
+                    readDeadlineEpochMs: harness.readDeadlineEpochMs
+                });
+
+                expect(handle.lifecycle().expiresAtMs).toBe(START_MS + defaultStalenessMs);
+                const pending = handle.wait();
+                await harness.advanceMs(defaultStalenessMs);
+
+                expect(await pending).toMatchObject({ status: 'settled', lifecycle: { state: 'expired' } });
+            }
+        );
+
+        it('reads expired from the first read when the message has no hop left to travel', () => {
+            const harness = new DeliveryRegistryHarness();
+            const message = toExpiringTestMessage('msg-1', START_MS + 5_000);
+            const handle = harness.registry.open({
+                message: { ...message, constraints: { ...message.constraints, ttlHops: 0 } },
+                carrier: 'rtc',
+                readDeadlineEpochMs: harness.readDeadlineEpochMs
+            });
+
+            expect(handle.lifecycle()).toMatchObject({ state: 'expired', expiresAtMs: 0 });
+        });
+
+        it('moves the deadline to an admitted copy\'s earlier qos.expiry, and never later', async () => {
+            const harness = new DeliveryRegistryHarness();
+            const message = toExpiringTestMessage('msg-1', START_MS + 5_000);
+            const handle = harness.registry.open({ message, carrier: 'ws', readDeadlineEpochMs: harness.readDeadlineEpochMs });
+            const pending = handle.wait();
+
+            harness.registry.updateDeadline({ ...message, qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: START_MS + 1_000 } } } });
+            harness.registry.updateDeadline({ ...message, qos: { expiry: { algo: 'fresh-until', opts: { maxStalenessMs: 3_000 } } } });
+
+            expect(handle.lifecycle().expiresAtMs).toBe(START_MS + 1_000);
+            await harness.advanceMs(1_000);
+            expect(await pending).toMatchObject({ status: 'settled', lifecycle: { state: 'expired' } });
+        });
     });
 
     describe('cancel', () => {
