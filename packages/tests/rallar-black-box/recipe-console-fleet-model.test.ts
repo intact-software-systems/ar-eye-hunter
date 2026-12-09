@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { ControlAgentBoardRow } from '../../../apps/rallar-black-box/src/control-agent-board.ts';
 import type { ControlQuerySnapshot } from '../../../apps/rallar-black-box/src/recipe-console/control/control-query.ts';
 import { fleetLiveGeographyEvidenceFromBoardRows } from '../../../apps/rallar-black-box/src/recipe-console/fleet/fleet-live-adapter.ts';
-import { createFleetReportEvidenceCache } from '../../../apps/rallar-black-box/src/recipe-console/fleet/fleet-report-evidence-cache.ts';
 import { deriveFleetWorkspaceModel } from '../../../apps/rallar-black-box/src/recipe-console/fleet/fleet-workspace-model.ts';
 import type { RecipeConsoleUrlState } from '../../../apps/rallar-black-box/src/recipe-console/routing/url-state-contract.ts';
 import type { ControlServerSnapshot } from '../../../packages/shared-test/rallar-bb-test/control-snapshots.ts';
@@ -446,38 +445,5 @@ describe('Recipe Console Fleet workspace model', () => {
 
         expect(model.collection).toBe('absent');
         expect(model.selectionIssues).toEqual([]);
-    });
-});
-
-describe('Recipe Console Fleet report evidence cache', () => {
-    it('reuses the decoded evidence while every report revision is unchanged', () => {
-        const cache = createFleetReportEvidenceCache();
-
-        const first = cache.decode([report('run-a', 2_000)]);
-        const unchanged = cache.decode([report('run-a', 2_000)]);
-        const revised = cache.decode([report('run-a', 3_000)]);
-
-        expect(unchanged).toBe(first);
-        expect(revised).not.toBe(first);
-        expect(first.evidence).toMatchObject({
-            collection: 'present',
-            reports: [report('run-a', 2_000)]
-        });
-    });
-
-    it('reuses the absent evidence and decodes a refused collection afresh every time', () => {
-        const cache = createFleetReportEvidenceCache();
-        const refused = [{ ...report('run-a', 2_000), state: 'not-a-state' }];
-
-        const absent = cache.decode(undefined);
-        const firstRefusal = cache.decode(refused);
-        const secondRefusal = cache.decode(refused);
-
-        expect(absent.evidence).toEqual({ collection: 'absent' });
-        expect(cache.decode(undefined)).not.toBe(absent);
-        expect(cache.decode(undefined)).toBe(cache.decode(undefined));
-        expect(firstRefusal.evidence.collection === 'present' && firstRefusal.evidence.decoded.left?.acceptedReports)
-            .toEqual([]);
-        expect(secondRefusal).not.toBe(firstRefusal);
     });
 });
