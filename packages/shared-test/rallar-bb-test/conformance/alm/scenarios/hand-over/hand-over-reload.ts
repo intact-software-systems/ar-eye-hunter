@@ -10,12 +10,14 @@ import {
     ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
     toDiagnosticWait
 } from '../../alm-conformance-diagnostic-waits.ts';
-import { toStorageCountersCommand } from '../../alm-conformance-message-commands.ts';
 import {
-    toOrderedSendCommands,
-    type AlmConformanceOrderedSendOptions
-} from '../../alm-conformance-ordering-commands.ts';
+    toAdmissionCommands,
+    toSendCommand,
+    toStorageCountersCommand
+} from '../../alm-conformance-message-commands.ts';
+import { toOrderedSendCommands } from '../../alm-conformance-ordering-commands.ts';
 import { toAckHoldFaultCommand } from '../../alm-conformance-receipt-commands.ts';
+import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,
     SMOKE_TAGS,
@@ -63,14 +65,15 @@ export const handOverReload: AlmConformanceScenarioDefinition = {
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
     toSenderCommands: (sender) => toHandOverReloadSenderCommands(sender, 'local-outbox'),
-    toRecipientCommands: toHandOverReloadReceiverCommands,
+    toRecipientCommands: (receiver) => toHandOverReloadReceiverCommands(receiver, 'local-outbox'),
     toReloadCheckpoint: (step) => toHandOverReloadCheckpoint(step, `assert-admitted-${STREAM_LENGTH}`)
 };
 
 /**
  * The same hand-over for two `local-checkpoint` sends: the reloaded page restores them from the checkpoint the old page
  * completed, so the sender reads that checkpoint's write before it reloads. A send admitted after the last completed
- * checkpoint is lost with its page (the stated loss window), so "resumed" here means "restored by the checkpoint".
+ * checkpoint is lost with its page (the stated loss window), so "resumed" here means "restored by the checkpoint". A
+ * `local-checkpoint` send carries no sequence, so the two sends are unordered and the receiver reads each once.
  */
 export const handOverReloadCheckpoint: AlmConformanceScenarioDefinition = {
     ...handOverReload,
@@ -78,8 +81,11 @@ export const handOverReloadCheckpoint: AlmConformanceScenarioDefinition = {
     scenarioKey: 'hand-over-reload-checkpoint',
     tags: FULL_TAGS,
     toSenderCommands: (sender) => toHandOverReloadSenderCommands(sender, 'local-checkpoint'),
+    toRecipientCommands: (receiver) => toHandOverReloadReceiverCommands(receiver, 'local-checkpoint'),
     toReloadCheckpoint: (step) => toHandOverReloadCheckpoint(step, 'assert-checkpoint-write')
 };
+
+type HandOverReloadDurability = 'local-outbox' | 'local-checkpoint';
 
 function toHandOverReloadCheckpoint(step: AlmConformanceStepInput, senderPrefixEnd: string): AlmReloadCheckpoint {
     return toAlmReloadCheckpoint(step, {
@@ -98,18 +104,12 @@ function toHandOverReloadCheckpoint(step: AlmConformanceStepInput, senderPrefixE
  */
 function toHandOverReloadSenderCommands(
     sender: AlmConformanceStepInput,
-    durability: NonNullable<AlmConformanceOrderedSendOptions['durability']>
+    durability: HandOverReloadDurability
 ): readonly RallarBlackBoxTestCommand[] {
-    const options = {
-        ...HAND_OVER_SEND_OPTIONS,
-        durability,
-        ttlMs: toRecoveryTtlMs(sender.input.deadlineMs),
-        commandTimeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS
-    };
     const checkpointed = durability === 'local-checkpoint';
     return [
         ...(checkpointed ? [toStorageCountersCommand(sender, 'storage-counters-before-send', true)] : []),
-        ...STREAM.flatMap((seq) => toOrderedSendCommands(sender, seq, options)),
+        ...STREAM.flatMap((seq) => toStreamSendCommands(sender, seq, durability)),
         ...(checkpointed ? toCheckpointWriteCommands(sender) : []),
         toReloadCommand(sender),
         toRestoredReconnectCommand(sender),
@@ -124,6 +124,30 @@ function toHandOverReloadSenderCommands(
             }))
         }
     ];
+}
+
+/** Send `seq` of the stream, admitted: ordered on the scenario's track when durable, unordered when checkpointed. */
+function toStreamSendCommands(
+    sender: AlmConformanceStepInput,
+    seq: number,
+    durability: HandOverReloadDurability
+): readonly RallarBlackBoxTestCommand[] {
+    const options = {
+        ...HAND_OVER_SEND_OPTIONS,
+        durability,
+        ttlMs: toRecoveryTtlMs(sender.input.deadlineMs),
+        commandTimeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS
+    };
+    if (durability === 'local-outbox') {
+        return toOrderedSendCommands(sender, seq, options);
+    }
+    const send = toSendCommand({
+        ...sender,
+        index: seq,
+        payload: { marker: sender.scenarioId, seq },
+        delivery: { reliability: 'at-least-once', ...options }
+    });
+    return [send, ...toAdmissionCommands({ ...sender, index: seq })];
 }
 
 /**
@@ -149,15 +173,28 @@ function toResumedOutcomeWait(
  * The ACK hold leads the body, so the lane arms it before the sender's first send. The stream arrives over RTC before
  * the reload; once the reloaded page handed every send over, the receiver states the WS copy of each as a duplicate.
  */
-function toHandOverReloadReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+function toHandOverReloadReceiverCommands(
+    receiver: AlmConformanceStepInput,
+    durability: HandOverReloadDurability
+): readonly RallarBlackBoxTestCommand[] {
     return [
         toAckHoldFaultCommand(receiver, 'hold-ack', 'until-cleared'),
         toReloadPhaseHealthCommand(receiver, 'health-before'),
         ...STREAM.map((seq) => toArrivalWait(receiver, seq)),
-        ...toInOrderOnceRecipientCommands(receiver, STREAM_LENGTH),
+        ...(durability === 'local-outbox'
+            ? toInOrderOnceRecipientCommands(receiver, STREAM_LENGTH)
+            : toOnceRecipientCommands(receiver)),
         ...STREAM.map((seq) => toWsDuplicateWait(receiver, seq)),
         toAckHoldFaultCommand(receiver, 'release-ack', 0),
         toReloadPhaseHealthCommand(receiver, 'health-after')
+    ];
+}
+
+/** The receiver holds each unordered send once: the stream's sends, and no further copy. */
+function toOnceRecipientCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return [
+        toReceivedCommand({ ...receiver, index: STREAM_LENGTH, count: STREAM_LENGTH, absent: false }),
+        toReceivedCommand({ ...receiver, index: STREAM_LENGTH + 1, count: STREAM_LENGTH + 1, absent: true })
     ];
 }
 
