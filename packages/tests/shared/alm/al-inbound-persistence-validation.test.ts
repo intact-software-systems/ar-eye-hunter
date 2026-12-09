@@ -154,7 +154,8 @@ async function readStoredBufferedSlot(slot: object) {
             msgId: message.id.msgId,
             senderId: message.id.senderId,
             source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-            supersedenceKey: null
+            supersedenceKey: null,
+            deliveredLocally: true
         });
     });
     return store.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });
@@ -262,7 +263,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope },
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -272,7 +274,7 @@ describe('inbound admission persisted values', () => {
     });
 
     it.each<[string, boolean | string | undefined, boolean | 'corrupt']>([
-        ['written before the field existed, as delivered', undefined, true],
+        ['that states no local delivery', undefined, 'corrupt'],
         ['that delivered nothing', false, false],
         ['whose local delivery is no boolean', 'no', 'corrupt']
     ])('reads a message owner %s', async (_name, deliveredLocally, expected) => {
@@ -322,7 +324,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope },
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -336,7 +339,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source: { kind: 'ws-client', peerId: message.id.senderId },
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -350,7 +354,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: 'delimiter',
                 source: { kind: 'ws-client', peerId: 'delimiter', authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -370,7 +375,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source,
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -394,7 +400,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source,
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -409,7 +416,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source,
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -424,7 +432,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source: { kind: 'rtc-peer', peerId: 'relay', groupRecipientPeerIds, snapshotVersion: 4 },
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 
@@ -589,7 +598,8 @@ describe('inbound admission persisted values', () => {
                 msgId: message.id.msgId,
                 senderId: message.id.senderId,
                 source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-                supersedenceKey: null
+                supersedenceKey: null,
+                deliveredLocally: true
             });
         });
 

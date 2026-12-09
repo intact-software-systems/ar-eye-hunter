@@ -96,16 +96,16 @@ const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
 ];
 
 describe('the WS server enforcing its capacity gates', () => {
-    it('refuses the 41st data send of one instant, stores nothing for it, NACKs it, and admits it 50 ms later', async () => {
+    it('refuses the 45th data send of one stream at one instant, stores nothing for it, NACKs it, and admits it 50 ms later', async () => {
         const fixture = await createCapacityService({});
 
-        for (let index = 0; index < 41; index += 1) {
+        for (let index = 0; index < 45; index += 1) {
             await dispatchFrame(fixture, toMessage(`burst-${index}`));
         }
 
-        await expect(readOwner(fixture, 'burst-39')).resolves.toBeDefined();
-        await expect(readOwner(fixture, 'burst-40')).resolves.toBeUndefined();
-        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'burst-40')]);
+        await expect(readOwner(fixture, 'burst-43')).resolves.toBeDefined();
+        await expect(readOwner(fixture, 'burst-44')).resolves.toBeUndefined();
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'burst-44')]);
         expect(fixture.counts.getCounts()).toMatchObject({
             refused: {
                 frameRate: 0,
@@ -121,15 +121,33 @@ describe('the WS server enforcing its capacity gates', () => {
                 idLength: 0
             },
             refusalNacks: { sent: 1, withheld: 0, unaddressed: 0 },
-            peaks: { liveMessages: 40 },
+            peaks: { liveMessages: 44, streams: 1 },
             held: { senders: 1 }
         });
 
         fixture.clock.epochMs += 50;
-        await dispatchFrame(fixture, toMessage('burst-40'));
+        await dispatchFrame(fixture, toMessage('burst-44'));
 
-        await expect(readOwner(fixture, 'burst-40')).resolves.toBeDefined();
+        await expect(readOwner(fixture, 'burst-44')).resolves.toBeDefined();
         expect(readNacks(fixture.socket)).toHaveLength(1);
+    });
+
+    it('stores a quiet stream\'s sends from its own floor while a busy stream of the same sender is refused overloaded', async () => {
+        const fixture = await createCapacityService({});
+
+        for (let index = 0; index < 50; index += 1) {
+            await dispatchFrame(fixture, toMessage(`busy-${index}`));
+        }
+        for (const msgId of ['quiet-1', 'quiet-2']) {
+            await dispatchFrame(fixture, toTypedMessage(msgId, 'quiet.v1'));
+        }
+
+        for (const msgId of ['quiet-1', 'quiet-2']) {
+            await expect(readOwner(fixture, msgId)).resolves.toBeDefined();
+        }
+        expect(readNacks(fixture.socket).map(({ msgId, reason }) => [msgId, reason]))
+            .toEqual(Array.from({ length: 6 }, (_, index) => [`busy-${44 + index}`, 'overloaded']));
+        expect(fixture.counts.getCounts()).toMatchObject({ refused: { sendRate: 6 }, peaks: { streams: 2 } });
     });
 
     it.each(SENDER_LIMIT_CASES)('refuses a send past $limit the same way', async ({ sender, toMessages }) => {
@@ -181,17 +199,17 @@ describe('the WS server enforcing its capacity gates', () => {
         const fixture = await createCapacityService({});
 
         const results = [];
-        for (let index = 0; index < 41; index += 1) {
+        for (let index = 0; index < 45; index += 1) {
             results.push(await fixture.service.acceptIncomingMessage(toMessage(`direct-${index}`), PEER_ID));
         }
 
-        expect(results.slice(0, 40).every((result) => result.right?.kind === 'admitted')).toBe(true);
-        expect(results[40]?.left).toEqual({
+        expect(results.slice(0, 44).every((result) => result.right?.kind === 'admitted')).toBe(true);
+        expect(results[44]?.left).toEqual({
             code: 'capacity',
             message: 'The send-rate limit does not hold a cost of 1 now; it does in 50 ms.'
         });
-        expect(Object.keys(results[40]?.left ?? {})).toEqual(['code', 'message']);
-        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'direct-40')]);
+        expect(Object.keys(results[44]?.left ?? {})).toEqual(['code', 'message']);
+        expect(readNacks(fixture.socket)).toEqual([toCapacityNack(fixture, 'direct-44')]);
     });
 
     it('refuses a data frame past the frame burst before any authority reads it, and NACKs it', async () => {
@@ -236,9 +254,15 @@ describe('the WS server enforcing its capacity gates', () => {
     });
 
     it('releases a frame\'s hold in flight once the sender gate refuses its message, and keeps an admitted one\'s', async () => {
+        // A one-byte stream floor holds no message, so every send takes the session's one token.
         const limits: WsQueueBoxServerCapacityLimits = {
             ...TWO_FRAME_LIMITS,
-            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+            sender: {
+                ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+                sendRate: { perSecond: 1, burst: 1 },
+                streamSendRate: { perSecond: 1, burst: 1 },
+                streamSendBytes: { perSecond: 1, burst: 1 }
+            }
         };
         const fixture = await createCapacityService({ limits });
         const releaseAdmissions = holdAdmissions(fixture.admissionStore);
@@ -299,7 +323,7 @@ describe('the WS server enforcing its capacity gates', () => {
 
     it('drops a closed connection\'s gate state and keeps its sender\'s state across the reconnect', async () => {
         const fixture = await createCapacityService({});
-        for (let index = 0; index < 40; index += 1) {
+        for (let index = 0; index < 44; index += 1) {
             await dispatchFrame(fixture, toMessage(`before-${index}`));
         }
         expect(fixture.counts.getCounts().held).toEqual({ connections: 1, senders: 1 });
@@ -451,4 +475,9 @@ function toSupersedingMessage(
     opts: Readonly<{ supersedenceKey: string; replacesMsgId?: string; }>
 ): ALMessage {
     return { ...toMessage(msgId), qos: { supersedence: { algo: 'latest-wins', opts } } };
+}
+
+function toTypedMessage(msgId: string, typeId: string): ALMessage {
+    const message = toMessage(msgId);
+    return { ...message, payload: { ...message.payload, typeId } };
 }

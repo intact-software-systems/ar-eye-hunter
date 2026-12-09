@@ -51,6 +51,7 @@ import {
 } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
+import { writeALInboundMessageOwnerUndelivered } from './admission/write-al-inbound-message-owner-undelivered.ts';
 import {
     readALInboundStoredMessage,
     readALInboundStoredMessageRetention,
@@ -108,8 +109,10 @@ export interface ALInboundMessageOwner {
     readonly source: ALInboundMessageRuntime.Source;
     readonly supersedenceKey: string | null;
     /**
-     * Whether the admission that wrote the row delivers the message here, now or on its release from a gap's buffer;
-     * a later copy is never delivered again.
+     * Whether this receiver hands the message to its application. An admission states what its plan does, now or on
+     * the release from a gap's buffer; a buffered message that ends without that release states `false`: a release
+     * that delivers nothing, a completion that hands the application nothing, and a newer message of its supersedence
+     * key that replaces it while held. A later copy is never delivered again, and is answered from this.
      */
     readonly deliveredLocally: boolean;
 }
@@ -290,6 +293,19 @@ export interface ALInboundBufferedReleaseReadDto {
     readonly durability: ALStoreDurability;
 }
 
+/**
+ * A buffered message that ends without its delivery: its owner row, read in the write's own transaction, comes to state
+ * `deliveredLocally: false`. A row already stating it, or gone, is left as it is.
+ */
+export type ALInboundUndeliveredOwnerMutation = Readonly<{
+    kind: 'mark-msg-owner-undelivered';
+    msgId: string;
+    senderId: string;
+    expireAtTimestamp: number;
+    /** Until when the live-id marker restates it; `null` for a message the lane keeps no marker of. */
+    liveIdMarkerExpireAtTimestamp: number | null;
+}>;
+
 export type ALInboundAdmissionMutation =
     | Readonly<{
         kind: 'mark-terminal-volatile-msg-owner';
@@ -304,6 +320,7 @@ export type ALInboundAdmissionMutation =
         value: ALInboundMessageOwner;
         expireAtTimestamp: number;
     }>
+    | ALInboundUndeliveredOwnerMutation
     | Readonly<{
         kind: 'set-inbound-message';
         value: ALStoredInboundMessage;
@@ -1125,6 +1142,8 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             }
             case 'delete-buffered':
                 return await tx.remove(toALInboundBufferedSlot(this.namespace, mutation.trackKey, mutation.seq).key);
+            case 'mark-msg-owner-undelivered':
+                return await writeALInboundMessageOwnerUndelivered(tx, this.namespace, mutation);
         }
     }
 

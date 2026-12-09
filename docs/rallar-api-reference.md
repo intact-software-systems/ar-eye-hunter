@@ -2761,17 +2761,18 @@ predecessor whose dequeue keeps answering deferred or pending keeps its index
 row, so if it never returns the rows after it on its track wait for its
 deadline, as they do when the write that clears an ended predecessor's index
 row fails; a recipient that completes a buffered message without delivering it
-can still confirm it `delivered` in its answer to a later copy of it: when a
-later message of its `supersedenceKey` replaced it while it was held, when that
-later copy arrives over the other carrier, and when a retried copy arrives
-after a release that delivered nothing completed it (a retried copy that
-arrives after the copy that closed the gap was admitted and before the release
-completes is answered nothing and recorded, as while the gap stands, and the
-release confirms it only if it delivers; one recorded after the release
-committed is answered only at its next retry, and its record before the
-completion's write does not hold back the completion; one that arrives after the message's
-deadline is answered nothing: its admission finds it expired before it writes);
-a copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or
+answers a retried copy that arrives after the copy that closed the gap was
+admitted and before the release completes nothing, and records it, as while the
+gap stands, and the release confirms it only if it delivers; one recorded after
+the release committed is answered only at its next retry, and its record before
+the completion's write does not hold back the completion. Once the completion
+has run, a later copy on either carrier, of such a message or of a held one a
+later message of its `supersedenceKey` replaced, is answered
+`subtree-complete-not-subscribed` by a frozen recipient or the unicast
+addressee, and a retried copy that arrives after the message's deadline is
+answered nothing: its admission finds it expired before it writes; a copy a
+relay handed over while
+it was an authorized neighbour is delivered after that relay left the room or
 was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
 sends is a later outcome.
 

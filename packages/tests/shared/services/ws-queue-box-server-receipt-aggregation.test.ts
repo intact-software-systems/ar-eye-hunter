@@ -208,7 +208,13 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
     it('opens no receipt for a receiver room send its sender gate refuses, and receipts its resend once the bucket refills', async () => {
         const capacityLimits: WsQueueBoxServerCapacityLimits = {
             ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+            // A byte floor no message fits leaves every send to the session's one-token bucket.
+            sender: {
+                ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+                sendRate: { perSecond: 1, burst: 1 },
+                streamSendRate: { perSecond: 1, burst: 1 },
+                streamSendBytes: { perSecond: 1, burst: 1 }
+            }
         };
         const fixture = await createReceiptFixture({ fanout: 'forward', origin: 'local', capacityLimits });
         await admitRoomMessage(fixture);

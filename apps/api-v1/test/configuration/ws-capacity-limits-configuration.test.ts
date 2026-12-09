@@ -41,6 +41,23 @@ test('a sparse value overrides the figures it names and keeps every other ruled 
     });
 });
 
+test('the stream figures decode sparse, each merged over its ruled default, and one above the session\'s stops the server', () => {
+    const configuration = decodeWithCapacityLimits({
+        sender: { streamSendRate: { perSecond: 4, burst: 8 }, streams: 8 }
+    });
+
+    assert.deepEqual(configuration.wsCapacityLimits.sender, {
+        ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+        streamSendRate: { perSecond: 4, burst: 8 },
+        streams: 8
+    });
+    assert.deepEqual(
+        decodeApiV1WsCapacityLimits({ sender: { streamSendBytes: { perSecond: 512 * 1024, burst: 1024 * 1024 } } }).left
+            ?.map((issue) => [issue.path, issue.code]),
+        [['sender.streamSendBytes', 'stream-above-session']]
+    );
+});
+
 test('the JSON environment value overrides the configured figures', () => {
     const environment = readApiV1ConfigurationEnvironment({
         RALLAR_WS_CAPACITY_LIMITS_JSON: '{"sender":{"idCharacters":256}}'
