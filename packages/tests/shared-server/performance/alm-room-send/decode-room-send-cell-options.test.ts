@@ -24,6 +24,8 @@ function readIssues(argv: readonly string[]): readonly RoomSendCellOptionIssue[]
 describe('decodeRoomSendCellOptions', () => {
     it('decodes the reference invocation on either ordering, and gives a shape flag left out the value the reference shape gives it', () => {
         const referenceShape = {
+            purpose: 'notification',
+            sessions: 15,
             publishers: 5,
             sendsPerSecond: 2,
             durationS: 20,
@@ -40,6 +42,8 @@ describe('decodeRoomSendCellOptions', () => {
 
         expect(readOptions([
             '--ordering=ordering-key',
+            '--purpose=notification',
+            '--sessions=15',
             '--publishers=5',
             '--sends-per-second=2',
             '--duration-s=20',
@@ -78,10 +82,14 @@ describe('decodeRoomSendCellOptions', () => {
             '--silent-recipients=1',
             '--application-pool=10',
             '--ordering=unordered',
-            '--publishers=1'
+            '--publishers=1',
+            '--purpose=command',
+            '--sessions=2'
         ])).toEqual({
             shape: {
                 ordering: 'unordered',
+                purpose: 'command',
+                sessions: 2,
                 publishers: 1,
                 sendsPerSecond: 10,
                 durationS: 45,
@@ -101,7 +109,9 @@ describe('decodeRoomSendCellOptions', () => {
                 'silent-recipients': '1',
                 'application-pool': '10',
                 ordering: 'unordered',
-                publishers: '1'
+                publishers: '1',
+                purpose: 'command',
+                sessions: '2'
             }
         });
     });
@@ -174,18 +184,22 @@ describe('decodeRoomSendCellOptions', () => {
             '--sends-per-second=0',
             '--sender-recovery=browser',
             '--ordering=sorted',
+            '--purpose=live',
+            '--sessions=a-few',
             '--out='
         ])).toEqual([
             { code: 'malformed-argument', message: 'argument 1 is not one --name=value token' },
             {
                 code: 'unknown-option',
-                message: 'argument 3 names no option of this command: it takes --ordering, --publishers, ' +
-                    '--sends-per-second, --duration-s, --delay-ms, --sender-recovery, --silent-recipients, ' +
-                    '--application-pool, --database-url and --out'
+                message: 'argument 3 names no option of this command: it takes --ordering, --purpose, --sessions, ' +
+                    '--publishers, --sends-per-second, --duration-s, --delay-ms, --sender-recovery, ' +
+                    '--silent-recipients, --application-pool, --database-url and --out'
             },
             { code: 'repeated-option', message: '--delay-ms is given more than once' },
             { code: 'malformed-argument', message: 'argument 6 is not one --name=value token' },
             { code: 'invalid-ordering', message: '--ordering must be ordering-key or unordered' },
+            { code: 'invalid-purpose', message: '--purpose must be notification or command' },
+            { code: 'invalid-number', message: '--sessions must be a number written in digits' },
             { code: 'invalid-number', message: '--publishers must be a number written in digits' },
             { code: 'invalid-sender-recovery', message: '--sender-recovery must be none or client-stand-in' },
             {
@@ -201,6 +215,8 @@ describe('decodeRoomSendCellOptions', () => {
     it.each([
         ['a fraction', '--duration-s=2.5', 'invalid-duration-s'],
         ['more publishers than the room has sessions', '--publishers=16', 'invalid-publishers'],
+        ['a room of one session', '--sessions=1', 'invalid-sessions'],
+        ['a room larger than the cell holds', '--sessions=16', 'invalid-sessions'],
         ['an application pool of no connection', '--application-pool=0', 'invalid-application-pool'],
         ['an exponent', '--sends-per-second=1e1', 'invalid-number'],
         ['no value', '--delay-ms=', 'invalid-number'],
@@ -218,6 +234,15 @@ describe('decodeRoomSendCellOptions', () => {
             code: 'invalid-silent-recipients',
             message: 'silentRecipients must be a whole number from 0 to 1, the sessions that do not publish; ' +
                 'received 2'
+        }]);
+    });
+
+    it('bounds the publishers by the sessions the room holds', () => {
+        expect(readOptions([...REQUIRED_OPTIONS, '--sessions=2', '--publishers=1'])?.shape)
+            .toMatchObject({ sessions: 2, publishers: 1 });
+        expect(readIssues([...REQUIRED_OPTIONS, '--sessions=2'])).toEqual([{
+            code: 'invalid-publishers',
+            message: 'publishers must be a whole number from 1 to 2, the sessions of the room; received 5'
         }]);
     });
 
@@ -279,6 +304,7 @@ describe('decodeRoomSendCellOptions', () => {
             `--publishers=${DATABASE_URL}`,
             `--ordering=${DATABASE_URL}`,
             `--sender-recovery=${DATABASE_URL}`,
+            `--purpose=${DATABASE_URL}`,
             `--database-url=${DATABASE_URL}`,
             `--database-url=${DATABASE_URL}`,
             `--out=`
@@ -290,6 +316,7 @@ describe('decodeRoomSendCellOptions', () => {
             'unknown-option',
             'repeated-option',
             'invalid-ordering',
+            'invalid-purpose',
             'invalid-number',
             'invalid-sender-recovery',
             'empty-option'

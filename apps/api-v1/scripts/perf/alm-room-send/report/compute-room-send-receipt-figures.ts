@@ -1,4 +1,5 @@
 import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
+import { computeNumberExtrema } from '@shared/measurement/compute-number-extrema.ts';
 
 import type { RoomSendCellReceipt, RoomSendCellSend } from '../room-send-cell-observations.ts';
 import { computeRoomSendDelaySummary, type RoomSendDelaySummary } from './compute-room-send-delay-summary.ts';
@@ -39,6 +40,12 @@ export interface RoomSendReceiptFigures {
     readonly offerToCompleteMs: RoomSendDelaySummary;
     /** Every send counted `timedOut`, from its offer at the entry to that receipt. */
     readonly offerToTimedOutMs: RoomSendDelaySummary;
+    /**
+     * Every send counted `complete` that a recipient ACKed, from the latest ACK offered of it to that receipt: the
+     * time the server took to end the receipt and write it to its publisher once the last ACK left. A receipt read
+     * before that ACK left is in `unrecordedSamples`.
+     */
+    readonly lastAckToCompleteMs: RoomSendDelaySummary;
 }
 
 type RoomSendReceiptState = 'complete' | 'timedOut' | 'admittedWithoutTerminal' | 'noReceipt';
@@ -72,7 +79,8 @@ export function computeRoomSendReceiptFigures(
             .filter(({ receipts }) => isAdmittedReadAfterFirstTerminal(receipts)).length,
         offerToAdmittedMs: computeRoomSendDelaySummary(computeOfferToFirstReceiptMs(expected, 'admitted')),
         offerToCompleteMs: computeRoomSendDelaySummary(computeOfferToFirstReceiptMs(complete, 'complete')),
-        offerToTimedOutMs: computeRoomSendDelaySummary(computeOfferToFirstReceiptMs(timedOut, 'timed-out'))
+        offerToTimedOutMs: computeRoomSendDelaySummary(computeOfferToFirstReceiptMs(timedOut, 'timed-out')),
+        lastAckToCompleteMs: computeRoomSendDelaySummary(computeLastAckToCompleteMs(complete))
     };
 }
 
@@ -103,4 +111,12 @@ function computeOfferToFirstReceiptMs(
     return observedSends.flatMap(({ send, receipts }) =>
         receipts.filter((receipt) => receipt.phase === phase).slice(0, 1).map(({ atMs }) => atMs - send.sentAtMs)
     );
+}
+
+function computeLastAckToCompleteMs(completeSends: readonly ObservedRoomSend[]): readonly number[] {
+    return completeSends.flatMap(({ acks, receipts }) => {
+        const completeAtMs = receipts.find((receipt) => receipt.phase === 'complete')?.atMs;
+        const lastAckAtMs = computeNumberExtrema(acks.map((ack) => ack.sentAtMs))?.max;
+        return completeAtMs === undefined || lastAckAtMs === undefined ? [] : [completeAtMs - lastAckAtMs];
+    });
 }

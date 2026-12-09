@@ -1,6 +1,7 @@
 import type { RoomSendProcessFigures } from '../compute-room-send-process-figures.ts';
 import { toRoomSendInstanceLetter } from '../compute-room-send-schedule.ts';
 import type { RoomSendAnswerFigures } from '../report/compute-room-send-answer-figures.ts';
+import type { RoomSendDatabaseFigures } from '../report/compute-room-send-database-figures.ts';
 import type { RoomSendDelaySummary } from '../report/compute-room-send-delay-summary.ts';
 import type { RoomSendLiveResendInstanceFigures } from '../report/compute-room-send-live-resend-figures.ts';
 import type { RoomSendReport } from '../report/compute-room-send-report.ts';
@@ -22,6 +23,9 @@ const SHORT_COMMIT_LENGTH = 7;
 /** A percentile over expected copies is out of reach when its rank lands on a copy the server never wrote. */
 const NOT_REACHED = 'not reached';
 const NO_SAMPLE = 'no sample';
+/** In place of a statement figure of an instance whose handle counts none. */
+const NOT_COUNTED = 'not counted';
+const BYTES_PER_KIB = 1_024;
 /** In place of a figure that needs a track, for a run of unordered sends: such a figure is never printed as 0. */
 const NO_TRACK = 'not applicable: unordered sends have no track';
 
@@ -38,7 +42,7 @@ const NO_TRACK = 'not applicable: unordered sends have no track';
  * track's first control, are printed as not applicable for a run of unordered sends. A run with silent recipients
  * prints what they were written and what each instance's live resend did, after the recovery lines. Each instance's
  * capacity line says what its sender gate refused, what became of the NACKs that answered it, and what it held. The
- * last three lines are there only when a count of theirs is above zero.
+ * database line follows the process lines. The last three lines are there only when a count of theirs is above zero.
  */
 export function toRoomSendSummary(source: RoomSendSummarySource): readonly string[] {
     return [
@@ -51,6 +55,7 @@ export function toRoomSendSummary(source: RoomSendSummarySource): readonly strin
         ...source.observations.capacityByInstance.map(toCapacityLine),
         toProcessLine('send window', source.run.sendWindow),
         toProcessLine('tail', source.run.tail),
+        toDatabaseLine(source.run.database),
         ...toStrayLines(source.report)
     ];
 }
@@ -59,7 +64,8 @@ function toRunLines(source: RoomSendSummarySource): readonly string[] {
     const { shape, applicationPool, observation, loadAverage } = source;
     const commit = source.commit.slice(0, SHORT_COMMIT_LENGTH) + (source.dirty ? ' with uncommitted changes' : '');
     return [
-        `ALM room-send cell: ordering ${shape.ordering}; ${shape.publishers} publishers x ` +
+        `ALM room-send cell: ordering ${shape.ordering}, purpose ${shape.purpose}; ${shape.sessions} sessions, ` +
+        `${shape.publishers} publishers x ` +
         `${shape.sendsPerSecond} sends/s for ${shape.durationS} s; ` +
         `+${shape.delayMs} ms nominal on the delayed database round trips; ` +
         `sender recovery ${shape.senderRecovery}; application pool ${applicationPool.effectiveMaxConnections} ` +
@@ -141,7 +147,9 @@ function toReceiptLines(report: RoomSendReport): readonly string[] {
         `timed out ${receipts.timedOut}, admitted only ${receipts.admittedWithoutTerminal}, ` +
         `none ${receipts.noReceipt}`,
         `offer to admitted receipt: ${toP50AndP95(receipts.offerToAdmittedMs)}; ` +
-        `offer to complete receipt: ${toP50AndP95(receipts.offerToCompleteMs)}`,
+        `offer to complete receipt: ${toP50AndP95(receipts.offerToCompleteMs)}; ` +
+        `last ACK to complete receipt: ${toP50AndP95(receipts.lastAckToCompleteMs)}, ` +
+        `max ${toDelay(receipts.lastAckToCompleteMs.max, NO_SAMPLE)}`,
         `ACKs the recipients offered: ${acks.offered}; the entry answered ${toCountsAboveZero(acks.byAcceptance)}` +
         (acks.byAcceptance.rejected === 0 ? '' : ` (${toCountsAboveZero(acks.rejectedByCode)})`)
     ];
@@ -293,6 +301,25 @@ function toCountsAboveZero(counts: Readonly<Record<string, number>>): string {
 }
 
 /** A delay under a second in milliseconds to one decimal, a longer one in seconds to two; `absent` for none. */
+function toDatabaseLine(database: RoomSendDatabaseFigures): string {
+    const statements = database.executorByInstance
+        .map(({ instanceIndex, statements }) =>
+            `${toRoomSendInstanceLetter(instanceIndex)} ${statements ?? NOT_COUNTED}`
+        )
+        .join(', ');
+    const waits = database.executorByInstance
+        .map(({ instanceIndex, executorWaitMs }) =>
+            `${toRoomSendInstanceLetter(instanceIndex)} ${toDelay(executorWaitMs, NOT_COUNTED)}`
+        )
+        .join(', ');
+    return `database, from the window's opening to the close of the pools: statements ` +
+        `${database.statements ?? NOT_COUNTED} (${statements}), executor wait ${waits}; ` +
+        `transactions committed ${database.transactionsCommitted}, rolled back ${database.transactionsRolledBack}; ` +
+        `rows inserted ${database.rowsInserted}, updated ${database.rowsUpdated}, deleted ${database.rowsDeleted}; ` +
+        `WAL ${(database.walBytes / BYTES_PER_KIB).toFixed(1)} KiB; ` +
+        `shared buffers hit ${database.sharedBufferHits}, read ${database.sharedBufferReads}`;
+}
+
 function toDelay(delayMs: number | null, absent: string): string {
     if (delayMs === null) {
         return absent;

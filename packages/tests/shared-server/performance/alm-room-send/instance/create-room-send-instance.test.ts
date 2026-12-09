@@ -79,6 +79,31 @@ describe('createRoomSendInstance', () => {
         expect(database.statements()).toBe(7);
     });
 
+    it('reads the executor counters of its own handle, and none of a handle that counts nothing', async () => {
+        const lifecycle: Omit<ApiV1DatabaseLifecycle, 'database'> = {
+            notification: { notify: async () => undefined, listen: async () => undefined },
+            readiness: Promise.resolve(),
+            close: async () => undefined
+        };
+        const counted = await createRoomSendInstance(INPUT, CONFIG, {
+            lifecycle: {
+                ...lifecycle,
+                database: Object.assign(createCountingSql().sql, {
+                    getExecutorCounters: () => ({ statements: 12, executorWaitMs: 3.5 })
+                })
+            },
+            clock: CLOCK
+        });
+        const uncounted = await createRoomSendInstance(INPUT, CONFIG, {
+            lifecycle: { ...lifecycle, database: createCountingSql().sql },
+            clock: CLOCK
+        });
+
+        expect(counted.readExecutorCounters()).toEqual({ statements: 12, executorWaitMs: 3.5 });
+        expect(uncounted.readExecutorCounters()).toBeUndefined();
+        await Promise.all([counted.stop(), uncounted.stop()]);
+    });
+
     it('counts what its WS server\'s live resend does in the group formation metrics, nothing before it resends', async () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {

@@ -20,7 +20,8 @@ export function resolveRoomSendArtifactPath(
     }
     const { shape } = run;
     const startedAt = run.createdAt.replaceAll(/[:.]/g, '-');
-    return `${ROOM_SEND_ARTIFACT_FOLDER}/${startedAt}-${shape.ordering}-p${shape.publishers}-` +
+    return `${ROOM_SEND_ARTIFACT_FOLDER}/${startedAt}-${shape.ordering}-${shape.purpose}-s${shape.sessions}-` +
+        `p${shape.publishers}-` +
         `${shape.sendsPerSecond}hz-d${shape.delayMs}ms-${shape.durationS}s-${shape.senderRecovery}-` +
         `silent${shape.silentRecipients}-pool${shape.applicationPoolMaxConnections}.json`;
 }

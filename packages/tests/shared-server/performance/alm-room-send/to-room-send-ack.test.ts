@@ -20,7 +20,8 @@ describe('toRoomSendAck', () => {
             },
             roomRef: ROOM,
             createdAtEpochMs: 1_800_000_000_000,
-            ordering: 'ordering-key'
+            ordering: 'ordering-key',
+            purpose: 'notification'
         });
 
         const ack = toRoomSendAck({ copy, recipientPeerId: 'session-02-b', observedAtEpochMs: 1_800_000_000_040 });

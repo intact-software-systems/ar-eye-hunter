@@ -55,6 +55,8 @@ const STALLED_RUN: RoomSendSummarySource = {
     dirty: false,
     shape: {
         ordering: 'ordering-key',
+        purpose: 'notification',
+        sessions: 15,
         publishers: 5,
         sendsPerSecond: 2,
         durationS: 20,
@@ -77,6 +79,23 @@ const STALLED_RUN: RoomSendSummarySource = {
             wallMs: 75_000.2,
             loopLag: { ticks: 7_100, p50Ms: 0.2, p95Ms: 4.96, p99Ms: 12.34, maxMs: 1_250, shareOfTicksOverOneMsLate: 0.305 },
             cpu: { scope: 'whole process, every thread', userMs: 40_000, systemMs: 8_000, coresBusy: 0.64 }
+        },
+        database: {
+            walBytes: 3_250_586,
+            sharedBufferHits: 412_000,
+            sharedBufferReads: 12,
+            transactionsCommitted: 9_150,
+            transactionsRolledBack: 4,
+            rowsInserted: 3_400,
+            rowsUpdated: 5_100,
+            rowsDeleted: 0,
+            executorByInstance: [
+                { instanceIndex: 0, statements: 10_000, executorWaitMs: 1_250 },
+                { instanceIndex: 1, statements: 9_000, executorWaitMs: 900 },
+                { instanceIndex: 2, statements: 8_500, executorWaitMs: 850.5 }
+            ],
+            statements: 27_500,
+            rowCensus: [{ table: 'resource_inbox', kind: 'WS_OUTBOX AL_RECEIPT COMPLETED', rows: 200 }]
         }
     },
     report: {
@@ -113,7 +132,8 @@ const STALLED_RUN: RoomSendSummarySource = {
             admittedWithoutTerminal: 10,
             noReceipt: 9,
             offerToAdmittedMs: { ...NO_DELAYS, count: 191, p50: 180.04, p95: 2_800, p99: 3_000, max: 3_100 },
-            offerToCompleteMs: { ...NO_DELAYS, count: 23, p50: 5_830.2, p95: 7_000, p99: 7_100, max: 7_100 }
+            offerToCompleteMs: { ...NO_DELAYS, count: 23, p50: 5_830.2, p95: 7_000, p99: 7_100, max: 7_100 },
+            lastAckToCompleteMs: { ...NO_DELAYS, count: 23, p50: 12.34, p95: 48, p99: 60, max: 61 }
         },
         controls: {
             byType: { nack: 12, repair: 12 },
@@ -230,7 +250,8 @@ const SILENT_RUN: RoomSendSummarySource = {
 describe('toRoomSendSummary', () => {
     it('prints sends, copies written of expected, the due-to-first-read over expected copies with \'not reached\' for a null, receipts by state and messages handed more than once', () => {
         expect(toRoomSendSummary(STALLED_RUN)).toEqual([
-            'ALM room-send cell: ordering ordering-key; 5 publishers x 2 sends/s for 20 s; ' +
+            'ALM room-send cell: ordering ordering-key, purpose notification; 15 sessions, 5 publishers x 2 sends/s ' +
+            'for 20 s; ' +
             '+5 ms nominal on the delayed database round trips; ' +
             'sender recovery client-stand-in; application pool 5 (API default 5)',
             'commit abc1234; observed 75.0 s past the last offer; run wall time 97.3 s; ' +
@@ -247,7 +268,8 @@ describe('toRoomSendSummary', () => {
             'sends a server instance handed to its application subscriber: 31 of 200; more than once 4 ' +
             '(the most hand-offs of one send: 3); answered pending-admission and never handed 16',
             'receipts, of the 200 sends that expect one: complete 23, timed out 158, admitted only 10, none 9',
-            'offer to admitted receipt: p50 180.0 ms, p95 2.80 s; offer to complete receipt: p50 5.83 s, p95 7.00 s',
+            'offer to admitted receipt: p50 180.0 ms, p95 2.80 s; offer to complete receipt: p50 5.83 s, p95 7.00 s; ' +
+            'last ACK to complete receipt: p50 12.3 ms, p95 48.0 ms, max 61.0 ms',
             'ACKs the recipients offered: 434; the entry answered control 431, rejected 3 (unauthorized 3)',
             'controls the server sent its publishers: 12 nack (gap 12), 12 repair (missing-seq 12); ' +
             'sends that drew a nack 12, a repair request 12',
@@ -260,8 +282,31 @@ describe('toRoomSendSummary', () => {
             'send window: 19.9 s; event-loop lag p50 0.1 ms, p95 2.0 ms, p99 10.7 ms, max 31.0 ms, ' +
             '12.0% of ticks over 1 ms late; processor time of the whole process, every thread: 0.99 cores busy',
             'tail: 75.0 s; event-loop lag p50 0.2 ms, p95 5.0 ms, p99 12.3 ms, max 1.25 s, ' +
-            '30.5% of ticks over 1 ms late; processor time of the whole process, every thread: 0.64 cores busy'
+            '30.5% of ticks over 1 ms late; processor time of the whole process, every thread: 0.64 cores busy',
+            'database, from the window\'s opening to the close of the pools: statements 27500 (a 10000, b 9000, ' +
+            'c 8500), executor wait a 1.25 s, b 900.0 ms, c 850.5 ms; transactions committed 9150, rolled back 4; ' +
+            'rows inserted 3400, updated 5100, deleted 0; WAL 3174.4 KiB; shared buffers hit 412000, read 12'
         ]);
+    });
+
+    it('says the statements were not counted when an instance\'s handle counts none', () => {
+        const uncounted: RoomSendSummarySource = {
+            ...STALLED_RUN,
+            run: {
+                ...STALLED_RUN.run,
+                database: {
+                    ...STALLED_RUN.run.database,
+                    executorByInstance: [{ instanceIndex: 0, statements: null, executorWaitMs: null }],
+                    statements: null
+                }
+            }
+        };
+
+        expect(toRoomSendSummary(uncounted).at(-1)).toBe(
+            'database, from the window\'s opening to the close of the pools: statements not counted (a not counted), ' +
+                'executor wait a not counted; transactions committed 9150, rolled back 4; rows inserted 3400, ' +
+                'updated 5100, deleted 0; WAL 3174.4 KiB; shared buffers hit 412000, read 12'
+        );
     });
 
     it('prints a run that kept up without a control, a resend or a figure out of reach, and says its tree was dirty', () => {
@@ -308,9 +353,10 @@ describe('toRoomSendSummary', () => {
 
         const lines = toRoomSendSummary(keptUp);
 
-        expect(lines).toHaveLength(18);
+        expect(lines).toHaveLength(19);
         expect(lines[0]).toBe(
-            'ALM room-send cell: ordering ordering-key; 5 publishers x 2 sends/s for 20 s; ' +
+            'ALM room-send cell: ordering ordering-key, purpose notification; 15 sessions, 5 publishers x 2 sends/s ' +
+                'for 20 s; ' +
                 '+0 ms nominal on the delayed database round trips; ' +
                 'sender recovery none; application pool 10 (API default 5)'
         );
@@ -365,9 +411,10 @@ describe('toRoomSendSummary', () => {
 
         const lines = toRoomSendSummary(unordered);
 
-        expect(lines).toHaveLength(19);
+        expect(lines).toHaveLength(20);
         expect(lines[0]).toBe(
-            'ALM room-send cell: ordering unordered; 5 publishers x 2 sends/s for 20 s; ' +
+            'ALM room-send cell: ordering unordered, purpose notification; 15 sessions, 5 publishers x 2 sends/s ' +
+                'for 20 s; ' +
                 '+5 ms nominal on the delayed database round trips; ' +
                 'sender recovery client-stand-in; application pool 5 (API default 5)'
         );
@@ -400,7 +447,7 @@ describe('toRoomSendSummary', () => {
             }
         };
 
-        expect(toRoomSendSummary(withStrays).slice(19)).toEqual([
+        expect(toRoomSendSummary(withStrays).slice(20)).toEqual([
             'recorded beside the sends the cell knows: arrivalsOfUnknownMessage 2, unclassifiedControls 1',
             'delays below zero, in no figure: sends.latenessMs 1, receipts.offerToCompleteMs 2',
             'copies written before their send\'s offer was read, in no delay figure: 3'
@@ -525,13 +572,19 @@ describe('toRoomSendSummary', () => {
             ...STALLED_RUN,
             report: {
                 ...STALLED_RUN.report,
-                receipts: { ...STALLED_RUN.report.receipts, offerToAdmittedMs: NO_DELAYS, offerToCompleteMs: NO_DELAYS }
+                receipts: {
+                    ...STALLED_RUN.report.receipts,
+                    offerToAdmittedMs: NO_DELAYS,
+                    offerToCompleteMs: NO_DELAYS,
+                    lastAckToCompleteMs: NO_DELAYS
+                }
             }
         };
 
         expect(toRoomSendSummary(noReceiptRead)[11]).toBe(
             'offer to admitted receipt: p50 no sample, p95 no sample; ' +
-                'offer to complete receipt: p50 no sample, p95 no sample'
+                'offer to complete receipt: p50 no sample, p95 no sample; ' +
+                'last ACK to complete receipt: p50 no sample, p95 no sample, max no sample'
         );
     });
 });

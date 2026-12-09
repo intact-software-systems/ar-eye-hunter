@@ -41,7 +41,8 @@ function toCopyFrame(seq: number): string {
         },
         roomRef: ROOM,
         createdAtEpochMs: 1_800_000_000_000,
-        ordering: 'ordering-key'
+        ordering: 'ordering-key',
+        purpose: 'notification'
     }));
 }
 

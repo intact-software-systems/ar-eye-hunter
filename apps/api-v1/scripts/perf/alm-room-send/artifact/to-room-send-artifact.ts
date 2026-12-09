@@ -1,6 +1,7 @@
 import { computeNumberExtrema } from '@shared/measurement/compute-number-extrema.ts';
 
 import type { RoomSendProcessFigures } from '../compute-room-send-process-figures.ts';
+import type { RoomSendDatabaseFigures } from '../report/compute-room-send-database-figures.ts';
 import { computeRoomSendReport, type RoomSendReport } from '../report/compute-room-send-report.ts';
 import { ROOM_SEND_API_V1_DEFAULTS } from '../room-send-api-v1-defaults.ts';
 import { ROOM_SEND_CELL_CONSTANTS, type RoomSendCellConstants } from '../room-send-cell-constants.ts';
@@ -146,6 +147,8 @@ export interface RoomSendArtifact extends RoomSendArtifactSource {
         readonly sendWindow: RoomSendProcessFigures;
         /** The same from the last offer to the end of observation. */
         readonly tail: RoomSendProcessFigures;
+        /** What the database did from the window's opening to the close of the instances' pools. */
+        readonly database: RoomSendDatabaseFigures;
     };
     readonly limits: readonly string[];
     readonly observations: RoomSendArtifactObservations;
@@ -183,7 +186,7 @@ export function toRoomSendArtifact(input: ToRoomSendArtifactInput): RoomSendArti
             lastOfferAtMs: offeredAtMs?.max ?? null,
             endedAtMs: observations.observationEndedAtMs
         },
-        run: { wallMs: input.wallMs, sendWindow: runtime.sendWindow, tail: runtime.tail },
+        run: { wallMs: input.wallMs, sendWindow: runtime.sendWindow, tail: runtime.tail, database: runtime.database },
         limits: ROOM_SEND_CELL_LIMITS,
         observations: toArtifactObservations(observations),
         report: computeRoomSendReport(observations)

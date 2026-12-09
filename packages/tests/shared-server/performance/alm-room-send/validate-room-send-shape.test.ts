@@ -7,6 +7,8 @@ import {
 
 const REFERENCE_SHAPE: RoomSendShape = {
     ordering: 'ordering-key',
+    purpose: 'notification',
+    sessions: 15,
     publishers: 5,
     sendsPerSecond: 2,
     durationS: 20,
@@ -18,7 +20,7 @@ const REFERENCE_SHAPE: RoomSendShape = {
 
 /** A shape as decoded JSON hands it over, wrong in each field; the validator never repeats a text it was given. */
 const SHAPE_WRONG_IN_EACH_FIELD: RoomSendShape = JSON.parse(
-    '{"ordering":"postgres://app:s3cret-pw@db","publishers":16,"sendsPerSecond":0,"durationS":2.5,"delayMs":-1,' +
+    '{"ordering":"postgres://app:s3cret-pw@db","purpose":"postgres://app:s3cret-pw@db","sessions":1,"publishers":16,"sendsPerSecond":0,"durationS":2.5,"delayMs":-1,' +
         '"senderRecovery":"postgres://app:s3cret-pw@db","silentRecipients":-1,"applicationPoolMaxConnections":0}'
 );
 
@@ -36,6 +38,8 @@ describe('validateRoomSendShape', () => {
     it('returns every issue of a shape that is wrong in each field', () => {
         expect(validateRoomSendShape(SHAPE_WRONG_IN_EACH_FIELD)).toEqual([
             { code: 'invalid-ordering', message: 'ordering must be ordering-key or unordered' },
+            { code: 'invalid-purpose', message: 'purpose must be notification or command' },
+            { code: 'invalid-sessions', message: 'sessions must be a whole number from 2 to 15; received 1' },
             {
                 code: 'invalid-publishers',
                 message: 'publishers must be a whole number from 1 to 15, the sessions of the room; received 16'
@@ -75,6 +79,30 @@ describe('validateRoomSendShape', () => {
         }]);
     });
 
+    it('takes a room of two to fifteen sessions, and bounds the publishers and the silent recipients by it', () => {
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, sessions: 2, publishers: 1 })).toEqual([]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, sessions: 2, publishers: 2 })).toEqual([]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, sessions: 2, publishers: 1, silentRecipients: 1 }))
+            .toEqual([]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, sessions: 16 })).toEqual([
+            { code: 'invalid-sessions', message: 'sessions must be a whole number from 2 to 15; received 16' }
+        ]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, sessions: 2, publishers: 3 })).toEqual([{
+            code: 'invalid-publishers',
+            message: 'publishers must be a whole number from 1 to 2, the sessions of the room; received 3'
+        }]);
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, sessions: 2, publishers: 1, silentRecipients: 2 }))
+            .toEqual([{
+                code: 'invalid-silent-recipients',
+                message: 'silentRecipients must be a whole number from 0 to 1, the sessions that do not publish; ' +
+                    'received 2'
+            }]);
+    });
+
+    it('takes either purpose of a receipted channel', () => {
+        expect(validateRoomSendShape({ ...REFERENCE_SHAPE, purpose: 'command' })).toEqual([]);
+    });
+
     it('refuses an ordering it does not know, and repeats nothing of it', () => {
         const shape: RoomSendShape = JSON.parse(JSON.stringify({ ...REFERENCE_SHAPE, ordering: 'ordered' }));
 
@@ -84,6 +112,7 @@ describe('validateRoomSendShape', () => {
     });
 
     it.each([
+        ['a fraction of a session', { ...REFERENCE_SHAPE, sessions: 2.5 }, 'invalid-sessions'],
         ['no publisher', { ...REFERENCE_SHAPE, publishers: 0 }, 'invalid-publishers'],
         ['a fraction of a publisher', { ...REFERENCE_SHAPE, publishers: 1.5 }, 'invalid-publishers'],
         ['a rate that is not a number', { ...REFERENCE_SHAPE, sendsPerSecond: Number.NaN }, 'invalid-sends-per-second'],

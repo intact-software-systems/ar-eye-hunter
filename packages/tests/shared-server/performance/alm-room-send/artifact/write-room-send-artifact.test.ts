@@ -13,6 +13,8 @@ const RUN = {
     createdAt: '2026-11-26T19:24:04.123Z',
     shape: {
         ordering: 'ordering-key',
+        purpose: 'notification',
+        sessions: 15,
         publishers: 5,
         sendsPerSecond: 2,
         durationS: 20,
@@ -21,6 +23,20 @@ const RUN = {
         silentRecipients: 0,
         applicationPoolMaxConnections: 10
     }
+} as const;
+
+const NO_DATABASE_FIGURES = {
+    walBytes: 0,
+    sharedBufferHits: 0,
+    sharedBufferReads: 0,
+    transactionsCommitted: 0,
+    transactionsRolledBack: 0,
+    rowsInserted: 0,
+    rowsUpdated: 0,
+    rowsDeleted: 0,
+    executorByInstance: [],
+    statements: 0,
+    rowCensus: []
 } as const;
 
 const NO_PROCESS_FIGURES = {
@@ -61,22 +77,38 @@ const ARTIFACT = toRoomSendArtifact({
             liveResendByInstance: [],
             observationEndedAtMs: 0
         },
-        runtime: { sendWindow: NO_PROCESS_FIGURES, tail: NO_PROCESS_FIGURES, applicationPoolMaxConnections: 10 }
+        runtime: {
+            sendWindow: NO_PROCESS_FIGURES,
+            tail: NO_PROCESS_FIGURES,
+            applicationPoolMaxConnections: 10,
+            database: NO_DATABASE_FIGURES
+        }
     }
 });
 
 describe('resolveRoomSendArtifactPath', () => {
     it('names a run\'s file after its start and every field of its shape, its ordering first, under tmp/perf', () => {
         expect(resolveRoomSendArtifactPath({ kind: 'named-by-run' }, RUN)).toBe(
-            'tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-ordering-key-p5-2hz-d5ms-20s-client-stand-in-silent0-' +
-                'pool10.json'
+            'tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-ordering-key-notification-s15-p5-2hz-d5ms-20s-' +
+                'client-stand-in-silent0-pool10.json'
         );
         expect(
             resolveRoomSendArtifactPath({ kind: 'named-by-run' }, {
                 ...RUN,
-                shape: { ...RUN.shape, ordering: 'unordered', senderRecovery: 'none', silentRecipients: 1 }
+                shape: {
+                    ...RUN.shape,
+                    ordering: 'unordered',
+                    purpose: 'command',
+                    sessions: 2,
+                    publishers: 1,
+                    senderRecovery: 'none',
+                    silentRecipients: 1
+                }
             })
-        ).toBe('tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-unordered-p5-2hz-d5ms-20s-none-silent1-pool10.json');
+        ).toBe(
+            'tmp/perf/alm-room-send/2026-11-26T19-24-04-123Z-unordered-command-s2-p1-2hz-d5ms-20s-none-silent1-' +
+                'pool10.json'
+        );
     });
 
     it('takes the file the invocation named as it is', () => {

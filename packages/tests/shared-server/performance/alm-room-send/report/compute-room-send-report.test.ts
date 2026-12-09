@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { computeRoomSendReport } from '../../../../../../apps/api-v1/scripts/perf/alm-room-send/report/compute-room-send-report.ts';
 import type {
+    RoomSendCellAckOffer,
     RoomSendCellAnswer,
     RoomSendCellControl,
     RoomSendCellObservations,
@@ -35,6 +36,13 @@ const SEND = {
     acceptance: 'admitted',
     expectedRecipientPeerIds: ['recipient-1', 'recipient-2']
 } satisfies Omit<RoomSendCellOffer, 'msgId'> & RoomSendCellAnswer;
+
+const ACK = {
+    recipientPeerId: 'recipient-1',
+    sentAtMs: 0,
+    answeredAtMs: 1,
+    acceptance: 'control'
+} satisfies Omit<RoomSendCellAckOffer, 'msgId'> & RoomSendCellAnswer;
 
 const DELAY_BOUNDS_MS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 30_000, 60_000];
 
@@ -862,6 +870,43 @@ describe('computeRoomSendReport', () => {
             });
         });
 
+        it('times a complete receipt from the latest ACK offered of its send, over the sends counted complete alone', () => {
+            const report = computeRoomSendReport({
+                ...NO_OBSERVATIONS,
+                sends: [
+                    { ...SEND, msgId: 'completed', sentAtMs: 0 },
+                    { ...SEND, msgId: 'completed-later', sentAtMs: 100 },
+                    { ...SEND, msgId: 'timed-out', sentAtMs: 200 },
+                    { ...SEND, msgId: 'complete-without-ack', sentAtMs: 300 },
+                    { ...SEND, msgId: 'complete-before-last-ack', sentAtMs: 400 }
+                ],
+                acks: [
+                    { ...ACK, msgId: 'completed', recipientPeerId: 'recipient-2', sentAtMs: 20 },
+                    { ...ACK, msgId: 'completed', recipientPeerId: 'recipient-1', sentAtMs: 10 },
+                    { ...ACK, msgId: 'completed-later', recipientPeerId: 'recipient-1', sentAtMs: 105 },
+                    { ...ACK, msgId: 'completed-later', recipientPeerId: 'recipient-2', sentAtMs: 140 },
+                    { ...ACK, msgId: 'timed-out', recipientPeerId: 'recipient-1', sentAtMs: 210 },
+                    { ...ACK, msgId: 'complete-before-last-ack', recipientPeerId: 'recipient-1', sentAtMs: 450 }
+                ],
+                receipts: [
+                    { msgId: 'completed', phase: 'complete', atMs: 30 },
+                    { msgId: 'completed', phase: 'complete', atMs: 90 },
+                    { msgId: 'completed-later', phase: 'complete', atMs: 160 },
+                    { msgId: 'timed-out', phase: 'timed-out', atMs: 30_200 },
+                    { msgId: 'complete-without-ack', phase: 'complete', atMs: 320 },
+                    { msgId: 'complete-before-last-ack', phase: 'complete', atMs: 440 }
+                ]
+            });
+
+            expect(report.receipts.lastAckToCompleteMs).toMatchObject({
+                count: 2,
+                p50: 10,
+                p95: 20,
+                max: 20,
+                unrecordedSamples: 1
+            });
+        });
+
         it('expects a receipt of the sends the entry accepted only, so a rejected send is not one without a receipt', () => {
             const report = computeRoomSendReport({
                 ...NO_OBSERVATIONS,
@@ -1153,7 +1198,8 @@ describe('computeRoomSendReport', () => {
                 sendsWithAnAdmittedAfterTheirTerminal: 0,
                 offerToAdmittedMs: NO_SAMPLES,
                 offerToCompleteMs: NO_SAMPLES,
-                offerToTimedOutMs: NO_SAMPLES
+                offerToTimedOutMs: NO_SAMPLES,
+                lastAckToCompleteMs: NO_SAMPLES
             },
             controls: {
                 byType: { nack: 0, repair: 0 },

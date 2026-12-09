@@ -1,10 +1,13 @@
 import { Either } from '@shared/resilience/Either.ts';
 
 import { ROOM_SEND_API_V1_DEFAULTS } from './room-send-api-v1-defaults.ts';
+import { ROOM_SEND_CELL_CONSTANTS } from './room-send-cell-constants.ts';
 import { ROOM_SEND_ORDERINGS, type RoomSendOrdering } from './room-send-ordering.ts';
 import {
+    ROOM_SEND_PURPOSES,
     ROOM_SEND_SENDER_RECOVERIES,
     validateRoomSendShapeWithoutOrdering,
+    type RoomSendPurpose,
     type RoomSendSenderRecovery,
     type RoomSendShape,
     type RoomSendShapeIssue,
@@ -51,6 +54,8 @@ export interface RoomSendCellOptionIssue {
  * command line says so, never by omission.
  */
 export const ROOM_SEND_REFERENCE_SHAPE: RoomSendShapeWithoutOrdering = {
+    purpose: 'notification',
+    sessions: ROOM_SEND_CELL_CONSTANTS.maxSessionCount,
     publishers: 5,
     sendsPerSecond: 2,
     durationS: 20,
@@ -88,8 +93,15 @@ interface SenderRecoveryDecoded {
     readonly issues: readonly RoomSendCellOptionIssue[];
 }
 
+interface PurposeDecoded {
+    readonly value: RoomSendPurpose;
+    readonly issues: readonly RoomSendCellOptionIssue[];
+}
+
 const OPTION_NAMES = [
     'ordering',
+    'purpose',
+    'sessions',
     'publishers',
     'sends-per-second',
     'duration-s',
@@ -100,8 +112,8 @@ const OPTION_NAMES = [
     'database-url',
     'out'
 ];
-const OPTION_LIST = '--ordering, --publishers, --sends-per-second, --duration-s, --delay-ms, --sender-recovery, ' +
-    '--silent-recipients, --application-pool, --database-url and --out';
+const OPTION_LIST = '--ordering, --purpose, --sessions, --publishers, --sends-per-second, --duration-s, --delay-ms, ' +
+    '--sender-recovery, --silent-recipients, --application-pool, --database-url and --out';
 const ONE_TOKEN_OPTION = /^--([^=]+)=(.*)$/s;
 const DATABASE_URL_PROTOCOLS = ['postgres:', 'postgresql:'];
 /**
@@ -173,6 +185,8 @@ function toOptionValues(argv: readonly string[]): OptionValuesRead {
  */
 function decodeShape(values: ReadonlyMap<string, string>): ShapeDecoded {
     const ordering = decodeOrdering(values.get('ordering'));
+    const purpose = decodePurpose(values.get('purpose'));
+    const sessions = decodeNumber(values, 'sessions', ROOM_SEND_REFERENCE_SHAPE.sessions);
     const publishers = decodeNumber(values, 'publishers', ROOM_SEND_REFERENCE_SHAPE.publishers);
     const sendsPerSecond = decodeNumber(values, 'sends-per-second', ROOM_SEND_REFERENCE_SHAPE.sendsPerSecond);
     const durationS = decodeNumber(values, 'duration-s', ROOM_SEND_REFERENCE_SHAPE.durationS);
@@ -185,6 +199,8 @@ function decodeShape(values: ReadonlyMap<string, string>): ShapeDecoded {
         ROOM_SEND_REFERENCE_SHAPE.applicationPoolMaxConnections
     );
     const shapeWithoutOrdering: RoomSendShapeWithoutOrdering = {
+        purpose: purpose.value,
+        sessions: sessions.value,
         publishers: publishers.value,
         sendsPerSecond: sendsPerSecond.value,
         durationS: durationS.value,
@@ -197,6 +213,8 @@ function decodeShape(values: ReadonlyMap<string, string>): ShapeDecoded {
         shape: ordering.value === undefined ? undefined : { ordering: ordering.value, ...shapeWithoutOrdering },
         issues: [
             ...ordering.issues,
+            ...purpose.issues,
+            ...sessions.issues,
             ...publishers.issues,
             ...sendsPerSecond.issues,
             ...durationS.issues,
@@ -220,6 +238,20 @@ function decodeOrdering(text: string | undefined): OrderingDecoded {
             ? [{ code: 'invalid-ordering', message: '--ordering must be ordering-key or unordered' }]
             : []
     };
+}
+
+function decodePurpose(text: string | undefined): PurposeDecoded {
+    const referenceValue = ROOM_SEND_REFERENCE_SHAPE.purpose;
+    if (text === undefined) {
+        return { value: referenceValue, issues: [] };
+    }
+    const value = ROOM_SEND_PURPOSES.find((purpose) => purpose === text);
+    return value === undefined
+        ? {
+            value: referenceValue,
+            issues: [{ code: 'invalid-purpose', message: '--purpose must be notification or command' }]
+        }
+        : { value, issues: [] };
 }
 
 function decodeNumber(values: ReadonlyMap<string, string>, name: string, referenceValue: number): NumberDecoded {

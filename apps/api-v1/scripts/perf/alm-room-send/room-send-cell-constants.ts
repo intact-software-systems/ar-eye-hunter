@@ -2,8 +2,11 @@ import { AL_CHANNEL_SEND_DEFAULTS } from '@shared/al-contracts/resolve-al-channe
 
 /** What every run of the cell holds fixed, whatever its shape. The artifact records it beside the shape. */
 export interface RoomSendCellConstants {
-    /** The sessions of the one room, placed evenly over the instances. Each reads every send that is not its own. */
-    readonly sessionCount: number;
+    /**
+     * The most sessions the one room holds, and the reference room's: a shape's `sessions` is from 2 to it. The
+     * sessions are placed evenly over the instances, and each reads every send that is not its own.
+     */
+    readonly maxSessionCount: number;
     /** The WS server instances on the one database, sharing one store namespace and the name `server`. */
     readonly instanceCount: number;
     /** The most connections each instance's listener pool opens: its LISTEN subscriptions hold them. */
@@ -15,8 +18,8 @@ export interface RoomSendCellConstants {
     readonly poolIdleTimeoutSeconds: number;
     /**
      * How long a send lives, as the `ttlMs` of its envelope: the server gives its receipt this long to complete
-     * before it answers `timed-out`. It is the lifetime the purpose `notification` gives the sends of a browser's
-     * typed channel.
+     * before it answers `timed-out`. It is the lifetime the purposes `notification` and `command` both give the sends
+     * of a browser's typed channel, so one tail serves a run of either.
      */
     readonly sendLifetimeMs: number;
     /**
@@ -31,7 +34,7 @@ export interface RoomSendCellConstants {
 }
 
 export const ROOM_SEND_CELL_CONSTANTS: RoomSendCellConstants = {
-    sessionCount: 15,
+    maxSessionCount: 15,
     instanceCount: 3,
     listenerPoolMaxConnections: 1,
     poolIdleTimeoutSeconds: 0,

@@ -19,12 +19,14 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 import type { RoomSendScheduledSend } from './compute-room-send-schedule.ts';
 import type { RoomSendOrdering } from './room-send-ordering.ts';
+import type { RoomSendPurpose } from './validate-room-send-shape.ts';
 
 export interface ToRoomSendMessageInput {
     readonly send: RoomSendScheduledSend;
     readonly roomRef: GroupRef;
     readonly createdAtEpochMs: number;
     readonly ordering: RoomSendOrdering;
+    readonly purpose: RoomSendPurpose;
 }
 
 /**
@@ -44,9 +46,10 @@ export const ROOM_SEND_WS_CLIENT_QOS_PROVIDER: ALQosInputProvider = toALCarrierQ
 const ROOM_SEND_TOPIC_ID = 'room.cell-send';
 
 /**
- * The message a browser's WS client writes to its socket for a room send of its `notification` channel: a room
+ * The message a browser's WS client writes to its socket for a room send of its channel of the run's purpose: a room
  * broadcast of its publisher with the channel's reliability, receipt, lifetime and durability, as the client's own
- * planning leaves it. The client normalizes the envelope's QoS as an open socket's sender
+ * planning leaves it. The two purposes differ in the ACK mode alone, `all-logical-recipients` for `notification`
+ * and `receiver` for `command`, and the normalization takes both to the one ACK algorithm `receiver`. The client normalizes the envelope's QoS as an open socket's sender
  * (`toWsQueueBoxClientDispatchPlan`) and writes the expiry it selected into the frame
  * (`toProofPreservingALOutboundMessage`); both steps here are the product's own.
  *
@@ -72,10 +75,10 @@ export function toRoomSendMessage(input: ToRoomSendMessageInput): ALMessage {
     return toProofPreservingALOutboundMessage(envelope, policy.effective);
 }
 
-/** The send as a browser's `notification` channel hands it to its WS client. */
+/** The send as a browser's channel of the run's purpose hands it to its WS client. */
 function toRoomSendEnvelope(input: ToRoomSendMessageInput): ALMessage {
-    const { send, roomRef, createdAtEpochMs, ordering } = input;
-    const { reliability, ack, ttlMs, durability } = AL_CHANNEL_SEND_DEFAULTS.notification;
+    const { send, roomRef, createdAtEpochMs, ordering, purpose } = input;
+    const { reliability, ack, ttlMs, durability } = AL_CHANNEL_SEND_DEFAULTS[purpose];
     const trackPlace = ordering === 'ordering-key'
         ? { ordering: { orderingKey: toALGroupTargetKey(roomRef), seq: send.seq } }
         : {};

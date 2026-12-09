@@ -6,6 +6,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 
 import { toRoomSendStoreNamespace } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/instance/create-room-send-ws-server.ts';
+import type { RoomSendDatabaseFigures } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/report/compute-room-send-database-figures.ts';
 import { computeRoomSendReport } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/report/compute-room-send-report.ts';
 import type {
     RoomSendCellControl,
@@ -193,6 +194,8 @@ async function runSmallCell(
 
     const run = await runRoomSendCell({
         shape: {
+            purpose: 'notification',
+            sessions: 15,
             publishers: PUBLISHERS,
             sendsPerSecond: 2,
             durationS: 2,
@@ -213,7 +216,26 @@ async function runSmallCell(
     expect(sendWindow.cpu.coresBusy).toBeGreaterThan(0);
     expect(tail.loopLag.ticks).toBeGreaterThan(0);
     expect(run.right!.runtime.applicationPoolMaxConnections).toBe(API_V1_DEFAULTS.database.applicationPool.maxConnections);
+    expectTheDatabaseFiguresOfTheRun(run.right!.runtime.database);
     return { observations: run.right!.observations, record: await openRunReceiptRecord(databaseUrl, runId) };
+}
+
+/**
+ * Pins that the run reads what its database did through a connection of its own: each instance's handle counted
+ * statements, the run committed transactions and wrote WAL, and it left rows of the WS outbox and of its store
+ * namespace in its schema. The database-wide counts are no exact figure here: the tests share one database.
+ */
+function expectTheDatabaseFiguresOfTheRun(database: RoomSendDatabaseFigures): void {
+    expect(database.executorByInstance.map(({ instanceIndex }) => instanceIndex)).toEqual([0, 1, 2]);
+    expect(database.executorByInstance.every(({ statements }) => (statements ?? 0) > 0)).toBe(true);
+    expect(database.statements).toBe(
+        database.executorByInstance.reduce((sum, { statements }) => sum + (statements ?? 0), 0)
+    );
+    expect(database.transactionsCommitted).toBeGreaterThan(0);
+    expect(database.walBytes).toBeGreaterThan(0);
+    const tables = new Set(database.rowCensus.map(({ table, kind }) => `${table} ${kind.split(' ')[0]}`));
+    expect(tables.has('resource_inbox WS_OUTBOX')).toBe(true);
+    expect([...tables].some((table) => table.startsWith('runtime_state_store server-ws-qbox:'))).toBe(true);
 }
 
 function expectEverySendWrittenAndReceipted(observations: RoomSendCellObservations): void {

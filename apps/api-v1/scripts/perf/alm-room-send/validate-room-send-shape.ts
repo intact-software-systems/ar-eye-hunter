@@ -1,3 +1,5 @@
+import type { ALChannelPurpose } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
+
 import { ROOM_SEND_CELL_CONSTANTS } from './room-send-cell-constants.ts';
 import { ROOM_SEND_ORDERINGS, type RoomSendOrdering } from './room-send-ordering.ts';
 
@@ -10,13 +12,23 @@ import { ROOM_SEND_ORDERINGS, type RoomSendOrdering } from './room-send-ordering
 export type RoomSendSenderRecovery = 'none' | 'client-stand-in';
 
 /**
- * What one run of the cell varies: whether its sends name an ordering key, how many sessions publish, how fast, for
- * how long, at what database latency, what a publisher does to recover a send, how many recipients never ACK, and how
- * many connections each instance's application pool may open.
+ * The typed-channel purpose whose send defaults every send of a run takes. The two receipted purposes differ only in
+ * their ACK mode, `all-logical-recipients` against `receiver`, which a room send normalizes to one ACK algorithm.
+ */
+export type RoomSendPurpose = Extract<ALChannelPurpose, 'notification' | 'command'>;
+
+/**
+ * What one run of the cell varies: whether its sends name an ordering key, the purpose they are sent under, how many
+ * sessions the room holds and how many of them publish, how fast, for how long, at what database latency, what a
+ * publisher does to recover a send, how many recipients never ACK, and how many connections each instance's
+ * application pool may open.
  */
 export interface RoomSendShape {
     /** Whether the sends of the run name the room's ordering key, every one alike. */
     readonly ordering: RoomSendOrdering;
+    readonly purpose: RoomSendPurpose;
+    /** The sessions of the one room, from 2 to `ROOM_SEND_CELL_CONSTANTS.maxSessionCount`. */
+    readonly sessions: number;
     /** The sessions that publish. Under `ordering-key` each offers a track of its own. */
     readonly publishers: number;
     /** The sends each publisher offers every second, open-loop. */
@@ -51,6 +63,8 @@ export type RoomSendShapeWithoutOrdering = Omit<RoomSendShape, 'ordering'>;
 export interface RoomSendShapeIssue {
     readonly code:
         | 'invalid-ordering'
+        | 'invalid-purpose'
+        | 'invalid-sessions'
         | 'invalid-publishers'
         | 'invalid-sends-per-second'
         | 'invalid-duration-s'
@@ -62,6 +76,11 @@ export interface RoomSendShapeIssue {
 }
 
 export const ROOM_SEND_SENDER_RECOVERIES: readonly RoomSendSenderRecovery[] = ['none', 'client-stand-in'];
+
+export const ROOM_SEND_PURPOSES: readonly RoomSendPurpose[] = ['notification', 'command'];
+
+/** A room holds at least a publisher and one recipient. */
+const MIN_SESSION_COUNT = 2;
 
 /**
  * Every issue of a shape, in the order of its fields; none means the cell can run it. The ordering and the sender
@@ -83,7 +102,11 @@ export function validateRoomSendShape(shape: RoomSendShape): readonly RoomSendSh
 export function validateRoomSendShapeWithoutOrdering(
     shape: RoomSendShapeWithoutOrdering
 ): readonly RoomSendShapeIssue[] {
-    const issues: RoomSendShapeIssue[] = [...validateRoomSendPublishers(shape.publishers)];
+    const issues: RoomSendShapeIssue[] = [];
+    if (!ROOM_SEND_PURPOSES.includes(shape.purpose)) {
+        issues.push({ code: 'invalid-purpose', message: 'purpose must be notification or command' });
+    }
+    issues.push(...validateRoomSendSessions(shape.sessions), ...validateRoomSendPublishers(shape));
     if (!isWholeNumberOfAtLeast(shape.sendsPerSecond, 1)) {
         issues.push({
             code: 'invalid-sends-per-second',
@@ -116,13 +139,24 @@ export function validateRoomSendShapeWithoutOrdering(
     return issues;
 }
 
-/** All the sessions of the room may publish: a send still has every other session as its audience. */
-function validateRoomSendPublishers(publishers: number): readonly RoomSendShapeIssue[] {
-    const { sessionCount } = ROOM_SEND_CELL_CONSTANTS;
-    return isWholeNumberOfAtLeast(publishers, 1) && publishers <= sessionCount ? [] : [{
+function validateRoomSendSessions(sessions: number): readonly RoomSendShapeIssue[] {
+    const { maxSessionCount } = ROOM_SEND_CELL_CONSTANTS;
+    return isWholeNumberOfAtLeast(sessions, MIN_SESSION_COUNT) && sessions <= maxSessionCount ? [] : [{
+        code: 'invalid-sessions',
+        message: `sessions must be a whole number from ${MIN_SESSION_COUNT} to ${maxSessionCount}; received ${sessions}`
+    }];
+}
+
+/**
+ * All the sessions of the room may publish: a send still has every other session as its audience. Of a shape whose
+ * sessions are invalid, the largest room bounds them.
+ */
+function validateRoomSendPublishers(shape: RoomSendShapeWithoutOrdering): readonly RoomSendShapeIssue[] {
+    const sessions = resolveRoomSendSessionBound(shape);
+    return isWholeNumberOfAtLeast(shape.publishers, 1) && shape.publishers <= sessions ? [] : [{
         code: 'invalid-publishers',
-        message: `publishers must be a whole number from 1 to ${sessionCount}, the sessions of the room; ` +
-            `received ${publishers}`
+        message: `publishers must be a whole number from 1 to ${sessions}, the sessions of the room; ` +
+            `received ${shape.publishers}`
     }];
 }
 
@@ -131,14 +165,19 @@ function validateRoomSendPublishers(publishers: number): readonly RoomSendShapeI
  * publishers are invalid, every session but one publisher's.
  */
 function validateRoomSendSilentRecipients(shape: RoomSendShapeWithoutOrdering): readonly RoomSendShapeIssue[] {
-    const { sessionCount } = ROOM_SEND_CELL_CONSTANTS;
-    const publishers = validateRoomSendPublishers(shape.publishers).length === 0 ? shape.publishers : 1;
-    const largest = sessionCount - publishers;
+    const publishers = validateRoomSendPublishers(shape).length === 0 ? shape.publishers : 1;
+    const largest = resolveRoomSendSessionBound(shape) - publishers;
     return isWholeNumberOfAtLeast(shape.silentRecipients, 0) && shape.silentRecipients <= largest ? [] : [{
         code: 'invalid-silent-recipients',
         message: `silentRecipients must be a whole number from 0 to ${largest}, the sessions that do not publish; ` +
             `received ${shape.silentRecipients}`
     }];
+}
+
+function resolveRoomSendSessionBound(shape: RoomSendShapeWithoutOrdering): number {
+    return validateRoomSendSessions(shape.sessions).length === 0
+        ? shape.sessions
+        : ROOM_SEND_CELL_CONSTANTS.maxSessionCount;
 }
 
 function isWholeNumberOfAtLeast(value: number, minimum: number): boolean {

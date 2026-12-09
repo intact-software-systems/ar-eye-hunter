@@ -31,6 +31,21 @@ const TAIL = {
     cpu: { scope: 'whole process, every thread', userMs: 15_000, systemMs: 3_750, coresBusy: 0.25 }
 } as const;
 
+/** What the database did over the run: one instance's statements and one receipt row left. */
+const DATABASE = {
+    walBytes: 65_536,
+    sharedBufferHits: 900,
+    sharedBufferReads: 2,
+    transactionsCommitted: 40,
+    transactionsRolledBack: 0,
+    rowsInserted: 12,
+    rowsUpdated: 30,
+    rowsDeleted: 0,
+    executorByInstance: [{ instanceIndex: 0, statements: 80, executorWaitMs: 12.5 }],
+    statements: 80,
+    rowCensus: [{ table: 'resource_inbox', kind: 'WS_OUTBOX AL_RECEIPT COMPLETED', rows: 1 }]
+} as const;
+
 const DATABASE_URL = 'postgres://app:s3cret-pw@db.internal:5432/alm_cell_run?sslmode=require';
 
 /** Two sends of one publisher to one recipient: the first was written to its socket, the second never was. */
@@ -54,6 +69,8 @@ const INPUT: ToRoomSendArtifactInput = {
     loadAverage: { atStart: [0.5, 0.6, 0.7], atEnd: [1.5, 0.9, 0.8] },
     shape: {
         ordering: 'ordering-key',
+        purpose: 'notification',
+        sessions: 15,
         publishers: 1,
         sendsPerSecond: 2,
         durationS: 1,
@@ -103,7 +120,7 @@ const INPUT: ToRoomSendArtifactInput = {
             liveResendByInstance: [],
             observationEndedAtMs: 76_500.25
         },
-        runtime: { sendWindow: SEND_WINDOW, tail: TAIL, applicationPoolMaxConnections: 10 }
+        runtime: { sendWindow: SEND_WINDOW, tail: TAIL, applicationPoolMaxConnections: 10, database: DATABASE }
     }
 };
 
@@ -139,13 +156,13 @@ describe('toRoomSendArtifact', () => {
             environment: INPUT.environment,
             loadAverage: { atStart: [0.5, 0.6, 0.7], atEnd: [1.5, 0.9, 0.8] },
             shape: INPUT.shape,
-            constants: { sessionCount: 15, instanceCount: 3, sendLifetimeMs: 30_000, receiptGraceMs: 45_000 },
+            constants: { maxSessionCount: 15, instanceCount: 3, sendLifetimeMs: 30_000, receiptGraceMs: 45_000 },
             applicationPool: {
                 effectiveMaxConnections: 10,
                 apiV1DefaultMaxConnections: API_V1_DEFAULTS.database.applicationPool.maxConnections
             },
             observation: { tailMs: 75_000, firstOfferAtMs: 1_000.5, lastOfferAtMs: 1_500.25, endedAtMs: 76_500.25 },
-            run: { wallMs: 77_250, sendWindow: SEND_WINDOW, tail: TAIL }
+            run: { wallMs: 77_250, sendWindow: SEND_WINDOW, tail: TAIL, database: DATABASE }
         });
     });
 

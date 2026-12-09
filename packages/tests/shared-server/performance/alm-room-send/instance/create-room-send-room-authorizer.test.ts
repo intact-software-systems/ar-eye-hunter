@@ -30,7 +30,8 @@ function toAuthorizationInput(publisherPeerId: string, roomRef: GroupRef): Ralla
         },
         roomRef,
         createdAtEpochMs: 1_800_000_000_500,
-        ordering: 'ordering-key'
+        ordering: 'ordering-key',
+        purpose: 'notification'
     });
     return {
         message,

@@ -5,6 +5,11 @@ import { toError } from '@shared/resilience/to-error.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { readRoomSendCellAnswer } from './answer/read-room-send-cell-answer.ts';
+import {
+    createRoomSendDatabaseObserver,
+    type RoomSendDatabaseObserver,
+    type RoomSendDatabaseOpening
+} from './artifact/create-room-send-database-observer.ts';
 import { RoomSendClientStandIn } from './client-stand-in/room-send-client-stand-in.ts';
 import {
     computeRoomSendProcessFigures,
@@ -21,6 +26,7 @@ import { createDefaultRoomSendInstance, type RoomSendInstance } from './instance
 import { createRoomSendRoomAuthorizer } from './instance/create-room-send-room-authorizer.ts';
 import { ROOM_SEND_SERVER_PEER_ID } from './instance/create-room-send-ws-server.ts';
 import { offerRoomSendsWhenDue } from './offer-room-sends-when-due.ts';
+import type { RoomSendDatabaseFigures } from './report/compute-room-send-database-figures.ts';
 import { ROOM_SEND_CELL_CONSTANTS } from './room-send-cell-constants.ts';
 import type {
     RoomSendCellInstanceLiveResend,
@@ -36,6 +42,7 @@ import { toRoomSendAck } from './to-room-send-ack.ts';
 import { toRoomSendMessage } from './to-room-send-message.ts';
 import {
     validateRoomSendShape,
+    type RoomSendPurpose,
     type RoomSendShape,
     type RoomSendShapeIssue
 } from './validate-room-send-shape.ts';
@@ -66,6 +73,8 @@ export interface RoomSendCellRunDependencies {
     readonly clock: RoomSendClock;
     /** Reads the processor time the process has used so far, as `process.cpuUsage()` does. */
     readonly readCpuUsage: () => RoomSendCpuUsage;
+    /** Opens the run's own connection to its database, which reads what the database did and writes nothing. */
+    readonly openDatabaseObserver: (databaseUrl: string) => RoomSendDatabaseObserver;
 }
 
 /** What a run read of the process it ran in. It is for the artifact, and no part of what the report computes. */
@@ -76,6 +85,8 @@ export interface RoomSendCellRuntime {
     readonly tail: RoomSendProcessFigures;
     /** The most connections each instance's application pool opened: the shape's. */
     readonly applicationPoolMaxConnections: number;
+    /** What the database did from the window's opening to the close of the instances' pools. */
+    readonly database: RoomSendDatabaseFigures;
 }
 
 export interface RoomSendCellRunResult {
@@ -89,6 +100,8 @@ interface RoomSendRun {
     readonly schedule: RoomSendSchedule;
     /** The shape's: whether every send of the run names the room's ordering key. */
     readonly ordering: RoomSendOrdering;
+    /** The shape's: the channel purpose whose send defaults every send of the run takes. */
+    readonly purpose: RoomSendPurpose;
     readonly roomRef: GroupRef;
     readonly instances: readonly RoomSendInstance[];
     readonly ledger: RoomSendOfferLedger;
@@ -99,6 +112,14 @@ interface RoomSendRun {
     readonly clientStandIn: RoomSendClientStandIn | undefined;
     /** It grows with each ACK and each answer to a repair request: the run waits for them all before it returns. */
     readonly answersInFlight: Promise<void>[];
+    readonly databaseObserver: RoomSendDatabaseObserver;
+}
+
+/** A run observed to its end, before the database figures that are read once its instances have closed. */
+interface ObservedRoomSendRun {
+    readonly observations: RoomSendCellObservations;
+    readonly runtime: Omit<RoomSendCellRuntime, 'database'>;
+    readonly databaseOpening: RoomSendDatabaseOpening;
 }
 
 interface DueRoomSend {
@@ -130,10 +151,10 @@ const LIVE_RESEND_SAMPLE_MS = 1_000;
 const ROOM_PRESENCE_LIFETIME_MS = 24 * 60 * 60 * 1_000;
 
 /**
- * One run of the cell: three API instances in this process on one PostgreSQL database, fifteen sessions in one room,
- * and the shape's publishers each offering a receipted room send at its due instant, every send of the run on the
- * room's ordering key or every one unordered, as the shape states. Returns everything the run observed and what it
- * read of its own process, or every issue of the shape and nothing run.
+ * One run of the cell: three API instances in this process on one PostgreSQL database, the shape's sessions in one
+ * room, and the shape's publishers each offering a receipted room send of the shape's purpose at its due instant,
+ * every send of the run on the room's ordering key or every one unordered, as the shape states. Returns everything
+ * the run observed and what it read of its own process, or every issue of the shape and nothing run.
  *
  * What each thing takes on its way, as the API's own router decides it for a topic it has no definition of:
  * - a copy: the publisher's instance admits the send to the shared inbound store; whichever instance's worker takes
@@ -187,6 +208,11 @@ const ROOM_PRESENCE_LIFETIME_MS = 24 * 60 * 60 * 1_000;
  *   (`capturedRecipientEligibilityFilters`), and the middleware's inbound authorization (`authorizeInboundMessage`).
  *   Whether the outbox's re-check of a row's producer or recipients judges receipt rows was not checked.
  *
+ * What the database did is read over a connection of the run's own, which writes nothing: PostgreSQL's counts of the
+ * whole database at the window's opening and once the instances' pools have closed, the WAL between the two, what
+ * rows the run left by kind, and each instance's statements as its handle counted them. A run on a database of its
+ * own counts its own work in them, and the observer's few reads.
+ *
  * No offer fails a run: what the entry answers is recorded as its answer, and an offer that throws, of a send, of a
  * send again or of an ACK, is recorded as `threw` with the error's name and message, and the run goes on to the end
  * of its tail.
@@ -204,24 +230,45 @@ export async function runRoomSendCell(
     const schedule = computeRoomSendSchedule(input.shape);
     const roomRef = { ...ROOM_SEND_SCOPE, groupId: `room-${input.runId}` };
     const log = new RoomSendObservationLog(clock.nowMs);
-    const instances = await createRoomSendInstances(input, { schedule, roomRef, log, clock });
+    const databaseObserver = dependencies.openDatabaseObserver(input.databaseUrl);
     try {
-        return Either.ofRight(
-            await observeRoomSends({
+        const instances = await createRoomSendInstances(input, { schedule, roomRef, log, clock });
+        const observed = await observeRoomSendsToTheirStop(instances, log, () =>
+            observeRoomSends({
                 schedule,
                 ordering: input.shape.ordering,
+                purpose: input.shape.purpose,
                 roomRef,
                 instances,
                 ledger: new RoomSendOfferLedger(),
                 log,
                 clock,
                 readCpuUsage,
-                clientStandIn: input.shape.senderRecovery === 'client-stand-in'
-                    ? new RoomSendClientStandIn(ROOM_SEND_SERVER_PEER_ID)
-                    : undefined,
-                answersInFlight: []
-            }, input.observationTailMs)
-        );
+                clientStandIn: createRoomSendClientStandIn(input.shape),
+                answersInFlight: [],
+                databaseObserver
+            }, input.observationTailMs));
+        const database = await databaseObserver.readFiguresSince(observed.databaseOpening, instances);
+        return Either.ofRight({ observations: observed.observations, runtime: { ...observed.runtime, database } });
+    }
+    finally {
+        await databaseObserver.close();
+    }
+}
+
+/** What recovers a publisher's send under the shape's sender recovery; none under `none`. */
+function createRoomSendClientStandIn(shape: RoomSendShape): RoomSendClientStandIn | undefined {
+    return shape.senderRecovery === 'client-stand-in' ? new RoomSendClientStandIn(ROOM_SEND_SERVER_PEER_ID) : undefined;
+}
+
+/** Observes a run, then stops its instances and closes their pools whether or not observing threw. */
+async function observeRoomSendsToTheirStop(
+    instances: readonly RoomSendInstance[],
+    log: RoomSendObservationLog,
+    observe: () => Promise<ObservedRoomSendRun>
+): Promise<ObservedRoomSendRun> {
+    try {
+        return await observe();
     }
     finally {
         // A phase that threw left observation open: ending it here stops whatever still offers for the run.
@@ -241,12 +288,14 @@ function assertRoomSendRunInput(input: RunRoomSendCellInput): void {
 }
 
 export function createDefaultRoomSendCellRunDependencies(): RoomSendCellRunDependencies {
+    const clock = createDefaultRoomSendClock();
     return {
-        clock: createDefaultRoomSendClock(),
+        clock,
         readCpuUsage: () => {
             const { user, system } = process.cpuUsage();
             return { userMicros: user, systemMicros: system };
-        }
+        },
+        openDatabaseObserver: (databaseUrl) => createRoomSendDatabaseObserver(databaseUrl, clock.sleep)
     };
 }
 
@@ -294,9 +343,10 @@ async function createRoomSendInstances(
 async function observeRoomSends(
     run: RoomSendRun,
     observationTailMs: number
-): Promise<RoomSendCellRunResult> {
+): Promise<ObservedRoomSendRun> {
     await openRoomSendRoom(run);
 
+    const databaseOpening = await run.databaseObserver.readOpening(run.instances);
     const windowStartedAtMs = run.clock.nowMs();
     const republishedSamplings = startRepublishedSamplings(run);
     const firstHopResends = run.clientStandIn === undefined
@@ -336,7 +386,8 @@ async function observeRoomSends(
             sendWindow,
             tail,
             applicationPoolMaxConnections: run.instances[0].applicationPoolMaxConnections
-        }
+        },
+        databaseOpening
     };
 }
 
@@ -453,7 +504,8 @@ function offerRoomSend(due: DueRoomSend, run: RoomSendRun): void {
         send,
         roomRef: run.roomRef,
         createdAtEpochMs: run.clock.nowEpochMs(),
-        ordering: run.ordering
+        ordering: run.ordering,
+        purpose: run.purpose
     });
     const frame = JSON.stringify(message);
     const sentAtMs = run.clock.nowMs();

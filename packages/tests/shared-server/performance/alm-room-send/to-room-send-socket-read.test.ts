@@ -54,7 +54,8 @@ function toCopy(ordering: RoomSendOrdering): ALMessage {
         },
         roomRef: { applicationId: 'room-send-cell', workspaceId: 'default', groupId: 'room-run-1' },
         createdAtEpochMs: 1_800_000_000_000,
-        ordering
+        ordering,
+        purpose: 'notification'
     });
 }
 

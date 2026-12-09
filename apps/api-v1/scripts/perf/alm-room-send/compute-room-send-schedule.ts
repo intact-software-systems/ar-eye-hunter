@@ -17,7 +17,8 @@ export interface RoomSendScheduledSession {
     readonly role: 'publisher' | 'recipient' | 'silent-recipient';
     /**
      * How long after it first read a copy the session offers its ACK of it. The session's place in the room fixes it
-     * inside the ACK spread, as a whole millisecond.
+     * inside the ACK spread, as a whole millisecond, as its place in the largest room would: a session's offset is the
+     * same in a room of any size.
      */
     readonly ackOffsetMs: number;
 }
@@ -64,7 +65,7 @@ const MS_PER_SECOND = 1_000;
  */
 export function computeRoomSendSchedule(shape: RoomSendShape): RoomSendSchedule {
     const sessions = Array.from(
-        { length: ROOM_SEND_CELL_CONSTANTS.sessionCount },
+        { length: shape.sessions },
         (_, sessionIndex) => toScheduledSession(sessionIndex, shape)
     );
     const roomPeerIds = sessions.map(({ peerId }) => peerId);
@@ -99,13 +100,13 @@ export function toRoomSendInstanceLetter(instanceIndex: number): string {
 }
 
 function toScheduledSession(sessionIndex: number, shape: RoomSendShape): RoomSendScheduledSession {
-    const { sessionCount, instanceCount, ackSpreadMs } = ROOM_SEND_CELL_CONSTANTS;
+    const { maxSessionCount, instanceCount, ackSpreadMs } = ROOM_SEND_CELL_CONSTANTS;
     const instanceIndex = sessionIndex % instanceCount;
     return {
         peerId: `session-${String(sessionIndex + 1).padStart(2, '0')}-${toRoomSendInstanceLetter(instanceIndex)}`,
         instanceIndex,
         role: resolveRoomSendSessionRole(sessionIndex, shape),
-        ackOffsetMs: Math.floor((sessionIndex * ackSpreadMs) / sessionCount)
+        ackOffsetMs: Math.floor((sessionIndex * ackSpreadMs) / maxSessionCount)
     };
 }
 
@@ -113,7 +114,7 @@ function resolveRoomSendSessionRole(sessionIndex: number, shape: RoomSendShape):
     if (sessionIndex < shape.publishers) {
         return 'publisher';
     }
-    return sessionIndex >= ROOM_SEND_CELL_CONSTANTS.sessionCount - shape.silentRecipients
+    return sessionIndex >= shape.sessions - shape.silentRecipients
         ? 'silent-recipient'
         : 'recipient';
 }

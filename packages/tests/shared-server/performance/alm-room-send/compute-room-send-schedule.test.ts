@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { AL_CHANNEL_SEND_DEFAULTS } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
+
 import {
     computeRoomSendSchedule,
     type RoomSendScheduledSend
@@ -39,6 +41,8 @@ describe('computeRoomSendSchedule', () => {
     it('places five publishers on instances a, b, c, a, b and offers 200 sends in 20 s', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 5,
             sendsPerSecond: 2,
             durationS: 20,
@@ -95,6 +99,8 @@ describe('computeRoomSendSchedule', () => {
     it('lists the sends in the order they fall due and names each after its publisher and its number among that publisher\'s offers', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 5,
             sendsPerSecond: 2,
             durationS: 20,
@@ -125,6 +131,8 @@ describe('computeRoomSendSchedule', () => {
     it('gives one publisher sends of its own that the fourteen other sessions read', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 1,
             sendsPerSecond: 5,
             durationS: 2,
@@ -156,6 +164,8 @@ describe('computeRoomSendSchedule', () => {
     it('makes the last sessions of the room its silent recipients, never a publisher, and keeps each in every audience', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'unordered',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 5,
             sendsPerSecond: 2,
             durationS: 20,
@@ -181,6 +191,8 @@ describe('computeRoomSendSchedule', () => {
         expect(schedule.sends.map(({ msgId, dueOffsetMs }) => [msgId, dueOffsetMs])).toEqual(
             computeRoomSendSchedule({
                 ordering: 'unordered',
+                purpose: 'notification',
+                sessions: 15,
                 publishers: 5,
                 sendsPerSecond: 2,
                 durationS: 20,
@@ -195,6 +207,8 @@ describe('computeRoomSendSchedule', () => {
     it('lets all fifteen sessions publish: each send still goes to the fourteen others, never to its publisher', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 15,
             sendsPerSecond: 1,
             durationS: 2,
@@ -219,6 +233,8 @@ describe('computeRoomSendSchedule', () => {
     it('places a send at its own multiple of the period, so a period that is no whole millisecond never drifts', () => {
         const schedule = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 1,
             sendsPerSecond: 3,
             durationS: 3,
@@ -235,6 +251,8 @@ describe('computeRoomSendSchedule', () => {
     it('gives each session one ACK offset inside the spread, the same on every call and under every shape', () => {
         const reference = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 5,
             sendsPerSecond: 2,
             durationS: 20,
@@ -245,6 +263,8 @@ describe('computeRoomSendSchedule', () => {
         });
         const onePublisher = computeRoomSendSchedule({
             ordering: 'ordering-key',
+            purpose: 'notification',
+            sessions: 15,
             publishers: 1,
             sendsPerSecond: 5,
             durationS: 2,
@@ -263,6 +283,8 @@ describe('computeRoomSendSchedule', () => {
         expect(
             computeRoomSendSchedule({
                 ordering: 'ordering-key',
+                purpose: 'notification',
+                sessions: 15,
                 publishers: 5,
                 sendsPerSecond: 2,
                 durationS: 20,
@@ -275,8 +297,54 @@ describe('computeRoomSendSchedule', () => {
             .toEqual(reference);
     });
 
+    it('holds a room of two sessions: one publisher on instance a whose sends the session on instance b reads', () => {
+        const schedule = computeRoomSendSchedule({
+            ordering: 'unordered',
+            purpose: 'notification',
+            sessions: 2,
+            publishers: 1,
+            sendsPerSecond: 2,
+            durationS: 2,
+            delayMs: 0,
+            senderRecovery: 'none',
+            silentRecipients: 0,
+            applicationPoolMaxConnections: 5
+        });
+
+        expect(schedule.sessions).toEqual([
+            { peerId: 'session-01-a', instanceIndex: 0, role: 'publisher', ackOffsetMs: 0 },
+            { peerId: 'session-02-b', instanceIndex: 1, role: 'recipient', ackOffsetMs: 6 }
+        ]);
+        expect(schedule.sends.map(({ msgId, expectedRecipientPeerIds }) => [msgId, expectedRecipientPeerIds])).toEqual([
+            ['session-01-a-send-1', ['session-02-b']],
+            ['session-01-a-send-2', ['session-02-b']],
+            ['session-01-a-send-3', ['session-02-b']],
+            ['session-01-a-send-4', ['session-02-b']]
+        ]);
+    });
+
+    it('makes the last session of a smaller room its silent recipient', () => {
+        const schedule = computeRoomSendSchedule({
+            ordering: 'unordered',
+            purpose: 'notification',
+            sessions: 3,
+            publishers: 1,
+            sendsPerSecond: 1,
+            durationS: 1,
+            delayMs: 0,
+            senderRecovery: 'none',
+            silentRecipients: 1,
+            applicationPoolMaxConnections: 5
+        });
+
+        expect(schedule.sessions.map(({ role }) => role)).toEqual(['publisher', 'recipient', 'silent-recipient']);
+        expect(schedule.silentRecipientPeerIds).toEqual(['session-03-c']);
+    });
+
     it('offers unordered sends on the schedule of the same shape on the ordering key', () => {
         const load = {
+            purpose: 'notification',
+            sessions: 15,
             publishers: 5,
             sendsPerSecond: 2,
             durationS: 20,
@@ -294,7 +362,7 @@ describe('computeRoomSendSchedule', () => {
 describe('ROOM_SEND_CELL_CONSTANTS', () => {
     it('fixes fifteen sessions on three instances, a 30 s lifetime, a 45 s grace and a 100 ms ACK spread', () => {
         expect(ROOM_SEND_CELL_CONSTANTS).toEqual({
-            sessionCount: 15,
+            maxSessionCount: 15,
             instanceCount: 3,
             listenerPoolMaxConnections: 1,
             poolIdleTimeoutSeconds: 0,
@@ -302,6 +370,11 @@ describe('ROOM_SEND_CELL_CONSTANTS', () => {
             receiptGraceMs: 45_000,
             ackSpreadMs: 100
         });
+    });
+
+    it('gives the sends of both receipted purposes the lifetime the tail is cut to', () => {
+        expect(AL_CHANNEL_SEND_DEFAULTS.command.ttlMs).toBe(ROOM_SEND_CELL_CONSTANTS.sendLifetimeMs);
+        expect(AL_CHANNEL_SEND_DEFAULTS.notification.ttlMs).toBe(ROOM_SEND_CELL_CONSTANTS.sendLifetimeMs);
     });
 
     it('observes a reference run for 75 s after its last offer: a send\'s lifetime and a receipt\'s grace', () => {

@@ -1,4 +1,4 @@
-import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import type { PSqlExecutorCounters, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerWsRoomAuthorizer } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -67,6 +67,11 @@ export interface RoomSendInstance {
     getLiveResendCounts(): GroupFormationWsLiveResendCounts;
     /** What the instance's capacity gates counted so far, read in memory. */
     getCapacityCounts(): WsQueueBoxServerCapacityCountsDto;
+    /**
+     * The statements the instance's handle has sent so far and their executor wait, read in memory; undefined when
+     * the handle counts nothing. The delay the cell adds to a round trip is outside the handle, so in no wait.
+     */
+    readExecutorCounters(): PSqlExecutorCounters | undefined;
     /** Stops the queue workers, disposes the WS service and disconnects the sessions; the pools stay open. */
     stop(): Promise<void>;
     /** Closes the instance's pools. */
@@ -167,6 +172,7 @@ function wireRoomSendInstance(
         },
         getLiveResendCounts: () => server.getLiveResendCounts(),
         getCapacityCounts: () => server.getCapacityCounts(),
+        readExecutorCounters: () => lifecycle.database.getExecutorCounters?.(),
         stop: () => stopRoomSendWsServer(server, disconnects, nowEpochMs),
         close: () => lifecycle.close()
     };

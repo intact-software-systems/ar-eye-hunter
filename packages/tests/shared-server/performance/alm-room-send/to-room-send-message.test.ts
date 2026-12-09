@@ -12,11 +12,12 @@ import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-cl
 
 import type { RoomSendOrdering } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/room-send-ordering.ts';
 import { toRoomSendMessage } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/to-room-send-message.ts';
+import type { RoomSendPurpose } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/validate-room-send-shape.ts';
 
 const ROOM = { applicationId: 'room-send-cell', workspaceId: 'default', groupId: 'room-run-1' };
 const CREATED_AT_EPOCH_MS = 1_800_000_000_000;
 
-function createSeventhSend(ordering: RoomSendOrdering) {
+function createSeventhSend(ordering: RoomSendOrdering, purpose: RoomSendPurpose = 'notification') {
     return toRoomSendMessage({
         send: {
             msgId: 'session-04-a-send-7',
@@ -28,7 +29,8 @@ function createSeventhSend(ordering: RoomSendOrdering) {
         },
         roomRef: ROOM,
         createdAtEpochMs: CREATED_AT_EPOCH_MS,
-        ordering
+        ordering,
+        purpose
     });
 }
 
@@ -120,6 +122,14 @@ describe('toRoomSendMessage', () => {
         expect(message.delivery).toEqual({ ownership: 'shared', reliability: 'at-least-once', ack: 'all-logical-recipients' });
         expect(message.constraints).toEqual({ expiresAtMs: 1_800_000_030_000 });
         expect(message.qos?.durability).toEqual({ algo: 'volatile' });
+    });
+
+    it('asks what a command channel asks: a receipt of the receiver, and otherwise the notification envelope', () => {
+        const command = createSeventhSend('ordering-key', 'command');
+        const notification = createSeventhSend('ordering-key', 'notification');
+
+        expect(command.delivery).toEqual({ ownership: 'shared', reliability: 'at-least-once', ack: 'receiver' });
+        expect({ ...command, id: notification.id, delivery: notification.delivery }).toEqual(notification);
     });
 
     it('states the expiry the product\'s WS client writes into a frame: the envelope\'s own deadline', () => {

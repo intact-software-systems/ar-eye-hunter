@@ -33,7 +33,13 @@ function toFrame(seq: number): string {
 function toFirstOffer(seq: number, offeredAtMs: number, ordering: RoomSendOrdering): RoomSendClientStandIn.FirstOffer {
     return {
         send: toSend(seq),
-        message: toRoomSendMessage({ send: toSend(seq), roomRef: ROOM, createdAtEpochMs: 1_800_000_000_000, ordering }),
+        message: toRoomSendMessage({
+            send: toSend(seq),
+            roomRef: ROOM,
+            createdAtEpochMs: 1_800_000_000_000,
+            ordering,
+            purpose: 'notification'
+        }),
         frame: toFrame(seq),
         offeredAtMs
     };

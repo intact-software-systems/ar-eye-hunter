@@ -34,17 +34,23 @@ report and artifact. It measures; it gates nothing, and no figure fails a run.
 
 ## What a run is
 
-One Bun process holds three API instances on one PostgreSQL database and fifteen sessions in one
-room, five on each instance. Each instance is the real `WsQueueBoxServerService` with the real
+One Bun process holds three API instances on one PostgreSQL database and the shape's sessions in
+one room, fifteen by default (`--sessions`), dealt to the instances in turn: five on each in the
+reference room. Each instance is the real `WsQueueBoxServerService` with the real
 `RallarServerWsRouter`, its own application pool and listener pool from the API's database
 lifecycle, the PostgreSQL QueueBox bridge and the live notice subscriber, and the receipt record
 the three share on PostgreSQL, wired as the API's middleware wires them. One port is replaced: the
 room authorizer, which admits a fixed audience and reads nothing.
 
-The first sessions of the room publish. Each publisher offers the message a browser's
-`notification` channel writes to its WS socket for a room send under the `ws` strategy: a room
-broadcast that is at-least-once, asks a receipt of every recipient, lives 30 s and is volatile. It
-is built through the product's own WS client planning, so the frame is the one that client writes.
+The first sessions of the room publish. Each publisher offers the message a browser's channel of
+the run's purpose writes to its WS socket for a room send under the `ws` strategy: a room broadcast
+that is at-least-once, lives 30 s and is volatile. `--purpose=notification`, the default, asks the
+ACK mode `all-logical-recipients`; `--purpose=command` asks `receiver`
+(`AL_CHANNEL_SEND_DEFAULTS` in `packages/shared/al-contracts/resolve-al-channel-send-defaults.ts`). On a
+room send the two are one server path: the normalization takes both modes to the one ACK algorithm
+`receiver` (`toAckAlgo`, `packages/shared/al-contracts/normalize-al-qos-policy.ts:480-490`), so the
+two purposes differ in the envelope's `delivery.ack` alone. The message is built through the product's own WS client planning,
+so the frame is the one that client writes.
 `--ordering` says whether every send of the run names an ordering key;
 [the next section](#the-two-orderings) says what each ordering is. Offers are open-loop: a send is
 offered at its due instant whether or not an earlier one was answered, as a socket's frames are.
@@ -203,18 +209,20 @@ Run from the repository root, one run at a time, on a machine doing nothing else
 send window plus the 75 s tail. `npm run` prints the command line it runs, the database URL
 included; `--silent` keeps it off the terminal. The cell itself never prints or records the URL.
 
-| Option                | Default                 | Meaning                                                                                                                                                                                          |
-| --------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--ordering`          | none, required          | Whether every send of the run names the room's ordering key: `ordering-key` or `unordered`. See [the two orderings](#the-two-orderings).                                                         |
-| `--database-url`      | none, required          | The migrated database of this run, as a `postgres://` or `postgresql://` URL. A credential: it goes to the database lifecycles and nowhere else.                                                 |
-| `--publishers`        | `5`                     | How many of the fifteen sessions publish; 1 to 15. Under `ordering-key` each has a track of its own.                                                                                             |
-| `--sends-per-second`  | `2`                     | The sends each publisher offers every second; a whole number of at least 1.                                                                                                                      |
-| `--duration-s`        | `20`                    | The length of the send window in seconds; a whole number of at least 1.                                                                                                                          |
-| `--delay-ms`          | `0`                     | The nominal latency added to each delayed database round trip, in whole milliseconds. See [what is delayed](#what-the-added-latency-covers).                                                     |
-| `--sender-recovery`   | `client-stand-in`       | What a publisher does beyond offering each send once: `none` or `client-stand-in`. See [sender recovery](#sender-recovery).                                                                      |
-| `--silent-recipients` | `0`                     | How many of the last sessions of the room never ACK; 0 up to the sessions that do not publish, fifteen less `--publishers`. See [what a silent recipient shows](#what-a-silent-recipient-shows). |
-| `--application-pool`  | the API's default       | The most connections each instance's application pool opens. The default is read from `apps/api-v1/resources/configuration/defaults-config.json`.                                                |
-| `--out`               | a file named by the run | The artifact's file. Left out, the run writes `tmp/perf/alm-room-send/<start>-<ordering>-p<publishers>-<rate>hz-d<delay>ms-<duration>s-<recovery>-silent<n>-pool<n>.json`.                       |
+| Option                | Default                 | Meaning                                                                                                                                                                                               |
+| --------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ordering`          | none, required          | Whether every send of the run names the room's ordering key: `ordering-key` or `unordered`. See [the two orderings](#the-two-orderings).                                                              |
+| `--purpose`           | `notification`          | The channel whose send defaults every send takes: `notification` or `command`. See [what a run is](#what-a-run-is).                                                                                   |
+| `--sessions`          | `15`                    | How many sessions the room holds; 2 to 15, dealt to the three instances in turn. Each keeps the ACK offset it has in the room of fifteen.                                                             |
+| `--database-url`      | none, required          | The migrated database of this run, as a `postgres://` or `postgresql://` URL. A credential: it goes to the database lifecycles and nowhere else.                                                      |
+| `--publishers`        | `5`                     | How many of the room's sessions publish; 1 up to `--sessions`. Under `ordering-key` each has a track of its own.                                                                                      |
+| `--sends-per-second`  | `2`                     | The sends each publisher offers every second; a whole number of at least 1.                                                                                                                           |
+| `--duration-s`        | `20`                    | The length of the send window in seconds; a whole number of at least 1.                                                                                                                               |
+| `--delay-ms`          | `0`                     | The nominal latency added to each delayed database round trip, in whole milliseconds. See [what is delayed](#what-the-added-latency-covers).                                                          |
+| `--sender-recovery`   | `client-stand-in`       | What a publisher does beyond offering each send once: `none` or `client-stand-in`. See [sender recovery](#sender-recovery).                                                                           |
+| `--silent-recipients` | `0`                     | How many of the last sessions of the room never ACK; 0 up to the sessions that do not publish, `--sessions` less `--publishers`. See [what a silent recipient shows](#what-a-silent-recipient-shows). |
+| `--application-pool`  | the API's default       | The most connections each instance's application pool opens. The default is read from `apps/api-v1/resources/configuration/defaults-config.json`.                                                     |
+| `--out`               | a file named by the run | The artifact's file. Left out, the run writes `tmp/perf/alm-room-send/<start>-<ordering>-<purpose>-s<sessions>-p<publishers>-<rate>hz-d<delay>ms-<duration>s-<recovery>-silent<n>-pool<n>.json`.      |
 
 Each option is one `--name=value` token. `--ordering` and `--database-url` have no default, and an
 invocation that leaves either out is refused. Every other shape option it leaves out takes the
@@ -234,8 +242,12 @@ a database it cannot reach, prints the name of the error and its message, cut at
 anything URL-shaped removed, and exits with status 1. An error from the database driver may name the
 host, the role or the database, never the password.
 
-The fifteen sessions, the three instances, the listener pool of one connection, the send's lifetime
-and the tail are fixed for every run and recorded in the artifact as its constants.
+The most sessions a room holds (fifteen), the three instances, the listener pool of one connection,
+the send's lifetime and the tail are fixed for every run and recorded in the artifact as its
+constants.
+
+A run whose 1-minute load average is above **4.0** at its start or at its end is discarded from any
+comparison of runs: the artifact records both readings, and the summary's second line prints them.
 
 ## The artifact
 
@@ -253,6 +265,16 @@ unordered run of one shape never share a name. It holds:
   listed below;
 - the run's wall time and when observation ended; over the send window and over the tail, each
   apart, the event loop's lag and the processor time of the whole process, every thread;
+- what the database did, `run.database`, read over a connection of the run's own that writes
+  nothing: from the window's opening to the close of the instances' pools, the WAL written
+  (`pg_wal_lsn_diff`), the shared buffers hit and read, the transactions committed and rolled back,
+  and the rows inserted, updated and deleted, each the difference of the database's
+  `pg_stat_database` counts, which a backend reports at most once a second and once more as it
+  exits; each instance's statements and executor wait as its handle counted them, and their sum;
+  and the rows the run left, by table and kind (`rowCensus`: a queue row by its type, topic and
+  status, a state row by its namespace, with the run's id written `<run>`, and the first part of
+  its key). The counts are the whole database's, so they are the run's own only on a database of
+  its own; the observer's own few reads are among them;
 - the full report. Every group of it but `tracks` and `silentRecipients` is stated for every run.
   `tracks` holds the two figures that need a track: for a run on the ordering key it is
   `{ "kind": "ordering-key", ... }` with both, and for a run of unordered sends it is
@@ -302,7 +324,8 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
 `not applicable: unordered sends have no track` in place of a figure that needs a track.
 
 - **The first line.** It names the run's ordering as its shape states it, `ordering ordering-key`
-  or `ordering unordered`, ahead of the rest of the shape. The delay it states is nominal: what
+  or `ordering unordered`, and its purpose, ahead of the rest of the shape, the room's sessions
+  first. The delay it states is nominal: what
   `--delay-ms` asked for, added to the delayed round trips listed
   [below](#what-the-added-latency-covers) and to no others.
 - **Sends offered, and what the entry answered.** Over every send. `admitted` is an admission that
@@ -378,6 +401,9 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   A send's state is its first terminal receipt: `complete`, or `timed out` when the server gave up
   after the send's lifetime. `admitted only` read an `admitted` receipt and no terminal one before
   observation ended; `none` read no receipt at all.
+- **Last ACK to complete receipt.** On the receipts line, over the sends counted `complete`: from
+  the last ACK the run offered of a send to its `complete` receipt's read. It is how long the end of
+  a receipt took once its last confirmation was in.
 - **ACKs.** Each recipient offers one ACK for its first read of a copy, and the entry answers it as
   a `control` once its instance has counted it in the receipt record, whichever instance admitted
   the send. An ACK the entry rejected, by the code of the rejection, or whose
@@ -414,6 +440,9 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   every thread, the runtime's own among them, so it says how much of the machine the run took and
   not whether the loop was saturated; a figure near one core does not show a saturated loop, and a
   figure well below one does not rule out long stalls.
+- **Database.** After the process lines: the statements of the three instances and of each, each
+  instance's executor wait, the transactions, the rows, the WAL and the shared buffers, as the
+  artifact's `run.database` states them. A handle that counts nothing prints `not counted`.
 - **Silent recipients, and live resend by instance.** Only in a run with silent recipients, after
   the recovery lines. Of each copy a silent recipient expected: how many times the server wrote it,
   as its minimum, median and maximum and as a count of copies written once, twice, three times, four
