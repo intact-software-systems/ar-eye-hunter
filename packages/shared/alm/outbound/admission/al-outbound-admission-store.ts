@@ -537,10 +537,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         entry: ResourceEntry
     ) => Promise<ALOutboundDequeueAdmissionFacts>;
 
-    /**
-     * Missing or mismatched admission fails closed; undefined: the message's deadline has passed and its admission
-     * expired with it, so nothing remains to send.
-     */
+    /** Missing or mismatched admission fails closed; undefined: the admission expired with its message's deadline. */
     readonly readCapturedPolicy: (
         message: ALMessage,
         entry: ResourceEntry
