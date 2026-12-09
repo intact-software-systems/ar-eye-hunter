@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EdgeOrderStamp } from '@shared-web/browser/messages/edge-order/edge-order-stamp.ts';
 import type {
+    RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
     RallarTypedMessageSendOptions
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
@@ -173,15 +174,18 @@ const UNROOMED_MOVES = { ...EDGE_ORDER_TEST_MOVES, roomRef: undefined };
 const ROOM_A = { ...EDGE_ORDER_TEST_ROOM, groupId: 'room-a' };
 const ROOM_B = { ...EDGE_ORDER_TEST_ROOM, groupId: 'room-b' };
 
-/** Alice's channel that names no room, with her next connect held until the test releases it. */
-function createHeldConnectSend(alice: EdgeOrderPage): { send: RallarTypedMessageChannel<EdgeOrderTestMove>; release(): void; } {
+/** Alice's channel, by default one that names no room, with her next connect held until the test releases it. */
+function createHeldConnectSend(
+    alice: EdgeOrderPage,
+    definition: RallarRoomMessageChannelDefinition = UNROOMED_MOVES
+): { send: RallarTypedMessageChannel<EdgeOrderTestMove>; release(): void; } {
     let release = (): void => {};
     alice.heldConnects.push(
         new Promise<void>((resolve) => {
             release = resolve;
         })
     );
-    return { send: alice.messages.room<EdgeOrderTestMove>(UNROOMED_MOVES), release: () => release() };
+    return { send: alice.messages.room<EdgeOrderTestMove>(definition), release: () => release() };
 }
 
 describe('an edge-ordered room channel: a default send to one peer keeps the room of its call', () => {
@@ -217,6 +221,36 @@ describe('an edge-ordered room channel: a default send to one peer keeps the roo
         expect(alice.sent.rtc).toEqual([]);
         expect(alice.sent.ws).toEqual([]);
         expect(alice.messages.readUsage().edgeOrder).toMatchObject({ openSends: 0 });
+    });
+
+    it('refuses a send whose room had no reference at its call even when the connect finds one, and sends nothing unstamped', async () => {
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        alice.unresolvedRoomIds.add('room-c');
+        const held = createHeldConnectSend(alice, { ...UNROOMED_MOVES, roomId: 'room-c' });
+
+        const first = held.send.send({ n: 1 }, { peerId: 'bob-session' });
+        alice.unresolvedRoomIds.delete('room-c');
+        held.release();
+
+        await expect(first).rejects.toThrow(
+            expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ code: 'missing-room-ref' })]) })
+        );
+        expect(alice.sent.rtc).toEqual([]);
+        expect(alice.sent.ws).toEqual([]);
+        expect(alice.messages.readUsage().edgeOrder).toMatchObject({ openSends: 0 });
+    });
+
+    it('addresses a default send to the server in the default room of its call when that room changes during the connect', async () => {
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        alice.defaultRoom.ref = 'room-a';
+        const held = createHeldConnectSend(alice, { ...UNROOMED_MOVES, order: undefined });
+
+        const first = held.send.send({ n: 1 }, { peerId: 'server' });
+        alice.defaultRoom.ref = 'room-b';
+        held.release();
+        await first;
+
+        expect(alice.sent.ws.map((message) => readALTargetGroupRef(message))).toEqual([ROOM_A]);
     });
 });
 

@@ -2080,7 +2080,7 @@ applies, in its room or out of one and whatever its scope (`world` or
 `principal` too), and every peer send waits for the connect to learn whether its
 addressee is the server before it is checked; its payload is still fixed, and on
 an edge-ordered channel its position in the peer's stream taken, at the call, so
-a later `ws` or `rtc` send to that peer comes after it. A send to any other peer then takes the RTC peer checks (ruled 2026-12-09), in the room its call resolved, even if the page's current room changed during the connect; called in no room, it is refused `missing-room`. A `world` send on `rtc` is
+a later `ws` or `rtc` send to that peer comes after it. A send to any other peer then takes the RTC peer checks (ruled 2026-12-09). Either route addresses the room, and the room's reference, that the page gave at the call, even if the page's rooms changed during the connect: a send to another peer called in no room is refused `missing-room`, and one whose room had no reference at the call is refused `missing-room-ref`. A `world` send on `rtc` is
 admitted on RTC, refused there, and its handle ends `rejected` with refusal
 `unsupported`. An RTC leg handed to WS keeps its audience (D80): once the RTC
 origin has frozen it, WS carries the frozen multicast verbatim; handed over
