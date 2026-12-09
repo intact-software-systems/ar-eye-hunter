@@ -78,9 +78,8 @@ describe('the WS server sender gate', () => {
         }
 
         // The session's buckets admit 239, as without floors; each of the 16 floor slots admits one send and frees
-        // at its 500 ms refill, 2 a second for 10 s.
+        // at its 500 ms refill, 2 a second for 10 s. The 559 sit under the ceiling of 104 + 10 * 52 = 624.
         expect(admitted).toBe(239 + 16 * 2 * 10);
-        expect(admitted).toBeLessThanOrEqual(104 + 10 * 52);
     });
 
     it('gives the seventeenth live stream no floor, admits it from the session\'s buckets and counts it floorless', () => {
