@@ -99,12 +99,59 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(7);
         expect(resyncs).toEqual([]);
     });
+
+    // The WS server's setting, WS-leg copies naming carrier priors. Two commits delete a slot each, and the lower deleted
+    // sequence is the one just above the gap-closing copy: the stored snapshot still lists both, the newest slot neither.
+    it('releases the newest message at the lowest deleted sequence of a chain, at the WS server\'s setting', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:chain`),
+            effectWorkerId: `al-inbound:${RUN_ID}:chain`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('first', 1, 0));
+        await admit(fixture, toWsLegCopy('fourth', 4, 3, SUPERSEDENCE_KEY));
+        await admit(fixture, toWsLegCopy('sixth', 6, 4, SUPERSEDENCE_KEY));
+        await admit(fixture, toWsLegCopy('eighth', 8, 6, SUPERSEDENCE_KEY));
+
+        expect(await fixture.stores.admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now())).toMatchObject({
+            lastContiguousSeq: 1,
+            bufferedSeqs: [4, 6, 8]
+        });
+        expect(await readStoredSlot(fixture, 4)).toBeUndefined();
+        expect(await readStoredSlot(fixture, 6)).toBeUndefined();
+        expect(await readStoredSlot(fixture, 8)).toMatchObject({ status: 'omitted', priorSeq: 3 });
+
+        await admit(fixture, toWsLegCopy('third', 3, 1));
+
+        expect(await fixture.stores.admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now())).toMatchObject({
+            lastContiguousSeq: 8,
+            bufferedSeqs: []
+        });
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toEqual(['first', 'third', 'eighth']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
+        expect(resyncs).toEqual([]);
+    });
 });
 
 /** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
 function toRecordedCopy(msgId: string, seq: number, priorSeq: number, supersedenceKey?: string): ALMessage {
     const message = createInboundTestMessage({ msgId, seq, supersedenceKey });
     return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
+}
+
+/** Origin `sender`'s WS-leg copy, naming the last sequence it sent the track over WS, as the WS server reads it. */
+function toWsLegCopy(msgId: string, seq: number, carrierPriorSeq: number, supersedenceKey?: string): ALMessage {
+    const message = createInboundTestMessage({ msgId, seq, supersedenceKey });
+    return {
+        ...message,
+        ordering: { ...message.ordering!, priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq }
+    };
 }
 
 function toLatestWins(msgId: string, seq: number): ALMessage {

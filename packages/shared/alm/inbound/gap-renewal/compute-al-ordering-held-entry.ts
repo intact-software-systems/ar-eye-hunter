@@ -91,6 +91,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     const passed = computePassedPriorSeqs(liveSeqs, snapshot.bufferedSeqs);
     const priorSeqs = toALInboundBufferedPriorSeqs({
         buffered: input.live,
+        bufferedSeqs: snapshot.bufferedSeqs,
         selfPeerId: input.selfPeerId,
         observer: input.observer,
         lastContiguousSeq: snapshot.lastContiguousSeq

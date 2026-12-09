@@ -217,6 +217,7 @@ export function computeALInboundOrderingAcceptance(
         trackTtlMs: read.orderingTrackTtlMs,
         bufferedPriorSeqs: toALInboundBufferedPriorSeqs({
             buffered: read.bufferedSnapshots,
+            bufferedSeqs: read.orderingSnapshot?.bufferedSeqs ?? [],
             selfPeerId: read.selfPeerId,
             observer: read.orderingObserver,
             lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0

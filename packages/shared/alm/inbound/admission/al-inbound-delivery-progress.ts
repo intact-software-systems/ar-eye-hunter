@@ -194,6 +194,8 @@ export interface ALInboundBufferedCopy extends Pick<ALBufferedOrderedMessageSnap
 
 export interface ToALInboundBufferedPriorSeqsInput {
     readonly buffered: readonly ALInboundBufferedCopy[];
+    /** The track's buffered sequences as its snapshot holds them: one with no copy in `buffered` has lost its slot. */
+    readonly bufferedSeqs: readonly number[];
     readonly selfPeerId: string;
     readonly observer: ALOrderingObserver;
     /** The track's position, no lower than which the WS server reads a carrier prior. */
@@ -201,15 +203,19 @@ export interface ToALInboundBufferedPriorSeqsInput {
 }
 
 /**
- * The positions each buffered copy is released at, by its sequence: the prior it names for this receiver, and the prior
- * its slot's observation waits on. The two differ for a held copy rewritten past a slot a newer message of its
- * supersedence key deleted. Its record names the deleted sequence, which a stored copy below may still carry the
- * position onto by the next-sequence rule; its rewrite names what the deleted slot waited on, which the copy that
- * closes the gap, or the bounded hold, reaches instead. A copy with neither prior is absent.
+ * The positions each buffered copy is released at, by its sequence: the prior it names for this receiver, the prior its
+ * slot's observation waits on, and each buffered sequence between that prior and the copy whose slot is gone. They
+ * differ for a held copy rewritten past slots a newer message of its supersedence key deleted. Its record names the top
+ * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
+ * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
+ * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
+ * snapshot still lists each. A copy with no prior is absent.
  */
 export function toALInboundBufferedPriorSeqs(
     input: ToALInboundBufferedPriorSeqsInput
 ): Readonly<Record<number, readonly number[]>> {
+    const storedSeqs = new Set(input.buffered.map((copy) => copy.seq));
+    const vanishedSeqs = input.bufferedSeqs.filter((seq) => !storedSeqs.has(seq));
     return Object.fromEntries(input.buffered.flatMap((copy) => {
         const recordPriorSeq = resolveALOrderingObserverPriorSeq({
             msg: copy.msg,
@@ -217,9 +223,12 @@ export function toALInboundBufferedPriorSeqs(
             observer: input.observer,
             lastContiguousSeq: input.lastContiguousSeq
         });
-        const priorSeqs = [
-            ...new Set([recordPriorSeq, computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime)])
-        ].filter((priorSeq) => priorSeq !== undefined);
+        const waitedPriorSeq = computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime);
+        const passedSeqs = waitedPriorSeq === undefined
+            ? []
+            : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
+        const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
+            .filter((priorSeq) => priorSeq !== undefined);
         return priorSeqs.length === 0 ? [] : [[copy.seq, priorSeqs]];
     }));
 }
