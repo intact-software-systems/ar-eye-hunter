@@ -104,8 +104,10 @@ describe('ALM run on an agent per role', () => {
                 'relayed-unreceipted-gap-renewal'
             ],
             'rtc-with-ws-fallback': [
+                'repair-exhausted',
                 'paced-isolation-lists',
                 ...fallbackScenarioKeys,
+                'fenced-catch-up',
                 'hand-over-mid-stream',
                 'hand-over-left-out',
                 'hand-over-late-joiner',

@@ -134,7 +134,8 @@ function storedRowValue(seq: number, sentPositions: Readonly<Record<string, numb
             fallbackCarrier: null,
             admittedAudience: ['b']
         },
-        creationExpiry: 'creation-expiry'
+        creationExpiry: 'creation-expiry',
+        sendEffectIds: []
     };
 }
 

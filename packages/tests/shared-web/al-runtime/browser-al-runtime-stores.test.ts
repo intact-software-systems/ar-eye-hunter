@@ -383,7 +383,8 @@ describe('Browser AL runtime IndexedDB stores', () => {
                 }
             ],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
 
         const ownerPrefix = `${

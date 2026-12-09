@@ -254,6 +254,12 @@ export interface ALOutboundDispatchPlan<TPrepared> {
      */
     readonly recordsSentPositions?: readonly string[];
     /**
+     * The recipients each prepared copy serves, one entry per entry of `preparedMessages`: its first hop and every
+     * recipient that hop relays to. Stated by the RTC planner, whose copies each go to one first hop; absent, each copy
+     * serves every recipient the message's row records, as a WS copy to the server does.
+     */
+    readonly servedRecipientPeerIds?: readonly (readonly string[])[];
+    /**
      * The audience a server admitted the message to, carried beside the message rather than on the wire,
      * where a large room would exceed the collection limit. The owner keeps it with the captured policy and
      * hands it to its planners on every later plan. Absent when nothing admitted the message to an audience.

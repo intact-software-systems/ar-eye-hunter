@@ -649,7 +649,7 @@ lists the authenticated session's live subscriptions in topic order, each
 `{ sessionId, principalId, topicId, connectionGenerationId,
 leaseExpiresAtEpochMs }`; it is always authenticated,
 whatever `RALLAR_STATE_STRICT_READ_AUTH` says, and an unknown group lists none.
-Browser code subscribes through a granted channel's `subscribe(handler)` (see
+Browser code subscribes through a granted channel's `subscribe(listener)` (see
 WS And RTC Messages), which sends, renews and releases these requests itself.
 
 A room session registers the key its page signs granted RTC publications with.
@@ -1014,7 +1014,7 @@ Rallar has two generic message lanes:
 Both lanes expose:
 
 - `send(input)`
-- `onMessage(selector, handler)`
+- `onMessage(selector, listener)`
 
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
@@ -1146,9 +1146,9 @@ on it reads `resync-required`. Keep the live ordered tracks a session receives
 per store under 256.
 
 **Limit:** an at-least-once `ack: 'receiver'` send can be reported delivered
-although no channel handler of the receiver saw it: in one lane run the
+although no channel listener of the receiver saw it: in one lane run the
 message arrived 131 ms before the receiving page's channel had subscribed, was
-admitted and acknowledged, and no handler ran. Whether a typed channel replays
+admitted and acknowledged, and no listener ran. Whether a typed channel replays
 an arrival that predates its subscription is an open question of this release.
 
 **Congestion.** A send's QoS names a congestion policy and a priority,
@@ -1195,6 +1195,18 @@ pending until a copy leaves or the message's deadline passes, when it reads
 `expired`. Its receipt's retries are charged once the first transmission has
 left, and a retry whose own copy is held is charged as any retry. At submission a backpressured WS socket
 holds every message, controls included.
+
+**A hand-over to WS (`rtc-with-ws-fallback`).** An RTC leg admitted and then
+handed over keeps its msgId, its deadline, its frozen audience and the
+sequence its admission fixed, and its handle's `evidence.carrierFallback`
+names `from: 'rtc'`, `to: 'ws'` and the reason: `not-ready` (three consecutive
+attempts), `receipt-exhausted`, `not-yet-in-sync-exhausted`, or `track-order`
+when an earlier send of its ordering track already went to WS. From the
+hand-over the send lives as a `ws` send does. While its WS leg is not ready the
+handle reads `submitted`, and a send WS never takes reads `expired` at its
+deadline, as the same send over `ws` alone does: nothing is sent after the
+deadline, even if the WS leg recovers. A handed-over send on an ordered track
+keeps the track's order (Ordering, Repair And Resynchronization, below).
 
 Each decision, a drop, a deferral or a hand-over, is stated as a `congestion`
 outbound diagnostic naming its carrier, cause, action, priority and message
@@ -1357,7 +1369,7 @@ and `sendRtc` end `rejected` with
 director, or one the sender directs, keeps `no-leader`. `ws-then-rtc` sends every
 granted message over WS. A lane `messages.rtc.send` on a topic the cached
 snapshot grants follows the same rules. `onRtc` throws the `unsupported` issue
-at `$.access`; `subscribe(handler)` hears both carriers. A granted send names
+at `$.access`; `subscribe(listener)` hears both carriers. A granted send names
 its room; one that names none is refused `unsupported`. Before any carrier, the
 send reads the room's cached snapshot: when it grants this principal no
 effective `publish` (none for a spectator or a member that is not active), the
@@ -1390,14 +1402,14 @@ addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
 server decides.
 
-A granted channel reaches only sessions that subscribed: `subscribe(handler)`
-registers the handler and returns a `RallarTopicSubscription` token whose
+A granted channel reaches only sessions that subscribed: `subscribe(listener)`
+registers the listener and returns a `RallarTopicSubscription` token whose
 `status()` is `pending` until the server first answers, `active` while the
 subscription holds, `refused` when the server denies it (no `subscribe` grant,
 not an active member, no such room), and `lapsed` once it ended otherwise
 (unsubscribed, the session ended or its tab was replaced, or no renewal
 succeeded within the lease); `wait()` settles when the status first leaves
-`pending`, and `unsubscribe()` detaches the handler. A members channel, or one
+`pending`, and `unsubscribe()` detaches the listener. A members channel, or one
 without a `roomRef`, throws the `unsupported` issue; a room session's
 `message(...)` binds its `roomRef`. One owner per tab counts
 tokens per room and topic: the first token subscribes, each later token asks
@@ -1488,8 +1500,10 @@ to WS, and a receipt whose every recipient answered `not-subscribed` stays open
 until it is exhausted (`failed`, `failure.kind: 'receipt-exhausted'`). When
 `rtc-with-ws-fallback` hands an admitted RTC leg to WS, the WS server keeps the
 frozen set as the receipt's expected set and sends only to its own audience, so
-the carriers can disagree: a frozen session that never subscribes stays expected
-and unconfirmed on WS until the deadline, while one whose RTC copy already
+the carriers can disagree: a frozen session that never subscribes is recorded
+outside at the WS dequeue when the room holds it connected, as RTC's
+`not-subscribed` answer records it, and one the room does not hold connected
+stays expected and unconfirmed on WS until the deadline, while one whose RTC copy already
 answered `not-subscribed` and that then receives the WS copy is recorded outside
 on WS too, since that copy answers with an ACK that confirms nobody. Under
 `receiver` and `leader` a confirmation on `rtc` carries its recipient's
@@ -1750,7 +1764,7 @@ Room channels add room defaults and default `send(...)` to the existing
 `onRtc(...)` still subscribe by topic/type. Their callbacks receive the full
 `RallarMessage<T>`, and room sends that use a `roomRef` carry the target
 `GroupRef` in `message.raw.targets`. A message is dispatched only to the
-handlers of the carrier it arrived on, so register the handler on both
+listeners of the carrier it arrived on, so register the listener on both
 carriers. Validate the target reference with `isSameGroupRef` before accepting
 an inbound payload:
 
@@ -2300,8 +2314,8 @@ if (failure?.kind === 'relay-rejected' && failure.rejection.reason === 'held-by-
 
 A room channel can ask for edge order. The sending page numbers each send when
 the application calls `send`. The number, the stamp, travels wrapped with the
-payload and is removed before a handler sees it. Each receiving page puts one
-sender's messages back in that order before its handlers see them. The
+payload and is removed before a listener sees it. Each receiving page puts one
+sender's messages back in that order before its listeners see them. The
 messages travel as ordinary unordered messages over WS, RTC and any relay: no
 server and no relay orders them, and both ends do the work in memory.
 
@@ -2336,26 +2350,26 @@ stream of that audience, so it is ordered among the sends to the same audience
 only. An application that gives every message its own recipient list gets one
 stream per message and no order between them.
 
-Register the handler with both `onRtc` and `onWs`. The page sorts what both
-carriers bring as one stream, then hands each message to the handlers of the
-carrier it came over. A lane handler (`messages.rtc.onMessage`,
+Register the listener with both `onRtc` and `onWs`. The page sorts what both
+carriers bring as one stream, then hands each message to the listeners of the
+carrier it came over. A lane listener (`messages.rtc.onMessage`,
 `messages.ws.onMessage`) of the same topic and type is given the sorted
-messages too. On a granted channel, register with `subscribe(handler)`
+messages too. On a granted channel, register with `subscribe(listener)`
 instead: it gets each publisher's publications in that publisher's send order,
-over either carrier. The handler's `payload` is the application's own.
+over either carrier. The listener's `payload` is the application's own.
 
 **What it promises.** For each stream:
 
-- Handlers see the messages in the order the sender called `send`, whichever
+- Listeners see the messages in the order the sender called `send`, whichever
   carrier each came over.
 - A message is never handed over after a later one. A copy that arrives after a
   later message was handed over is dropped as late.
 - A message that can no longer arrive is skipped and reported to `onOrderGap`.
   The stream does not wait for it for good.
-- Messages are handed over one at a time: an async handler finishes before any
-  handler is given the stream's next message. Another stream's turn does not
-  wait for it. A handler that never settles stops its own stream and, like a
-  handler of any channel, the deliveries of the carrier its message came over.
+- Messages are handed over one at a time: an async listener finishes before any
+  listener is given the stream's next message. Another stream's turn does not
+  wait for it. A listener that never settles stops its own stream and, like a
+  listener of any channel, the deliveries of the carrier its message came over.
 
 **What it does not promise.**
 
@@ -2375,7 +2389,7 @@ minted in memory; a reload or another tab is a new one. Positions count from 1.
 `message.raw` is the envelope as it travelled, with the wrapped payload.
 
 **Gaps.** `onOrderGap(gap)` is called once for each run of positions the page
-gave up, in the stream's turn: after the handlers of the message before the gap
+gave up, in the stream's turn: after the listeners of the message before the gap
 and before those of the message after it. The `gap` is a
 `RallarMessageOrderGap`: `topicId`, `typeId`, `senderId`, `roomRef`, `stream`,
 `fromPosition` and `toPosition` (both included), and `reason`. What the
@@ -2634,17 +2648,21 @@ outbound admitted (a relayed browser-origin row or its own publication), for
 the audience the dequeue re-check narrowed, and sends each recipient a copy that
 carries only that recipient's entry. No WS copy carries a `proof`: a server copy
 is the server's own word, and a copy of a row no dequeue recorded (a live-only
-hand-over) carries no record either. Under `rtc-with-ws-fallback` the RTC
-origin's record also counts the sequences its session's WS leg sent the room,
-whose audience the server decides: the WS leg's `admitted` receipt names the
-recipients the server routed a send to, and the session records each at that
-sequence, while a sequence no receipt has named yet -- a send that asked no
-logical receipt, or one whose `admitted` receipt has not landed -- counts for
-every recipient. A recipient waiting for that WS copy therefore asks a gap the
-copy closes rather than reading an omission, and one the receipt left out reads
-its own prior. The server's record of a
-WS copy counts only the server's own copies, so the two may differ; a prior
-behind the recipient's position says nothing it does not know. A recipient
+hand-over) carries no record either. Under `rtc-with-ws-fallback` the two
+records meet. The RTC origin's record also counts the sequences its session's
+WS leg sent the room, whose audience the server decides: the WS leg asks the
+server for an ordering report, which the server sends live once the row's
+dequeue published it, naming the audience the route captured and the sessions
+it sent nothing, and the origin records each audience member the report does
+not name at that sequence. An RTC send on a track with a report still pending
+waits for it up to 1 s (`AL_ORDERING_REPORT_WAIT_MS`), and past that counts the
+pending sequence for every recipient. A recipient waiting for that WS copy
+therefore asks a gap the copy closes rather than reading an omission, and one a
+landed report left out reads its own prior. The WS leg's copy states the
+origin's record of its RTC-carried sends and the highest lower WS sequence the
+server may still be waiting for; the server reads both and forwards neither,
+records each recipient at the higher of its own prior and the origin's, and
+holds the copy behind that WS sequence. A recipient
 reads its prior from the record, or `seq - 1` when the record lists it not:
 
 - **No position yet, on a recorded copy**: where the record owes it the start
@@ -2735,25 +2753,26 @@ whose copy's prior exceeds 256 enters past the lost frames, and the lost frame,
 arriving later, answers `before-entry` on a recorded frozen copy; a start the
 origin cannot serve (its retention ended, it left, or the path repairs nothing)
 holds the later copies until the bounded hold ends and is then lost; under
-`rtc-with-ws-fallback` the record raises the prior of a recipient never sent
-the track to the room's WS-leg floor, so a genuine late joiner can ask a range
-the RTC origin cannot serve and enters only when its bounded hold ends; a
+`rtc-with-ws-fallback` an RTC send whose track still has a report pending after
+its 1 s wait raises the prior of a recipient never sent the track to that
+sequence, so a genuine late joiner can then ask a range the RTC origin cannot
+serve and enters only when its bounded hold ends; a
 recipient that forgot a track it delivered (one pushed off the evicted list by
 256 later evictions, a storage reset or a new connect that keeps the peer id)
 asks for its start again, receives once more the frames the origin still
 retains (at least once) and ends the hold on older ones; a live-only hand-over copy carries no record and is dropped silently
 (`ordering-rejected`, no NACK), and over plain `ws` it is dropped `stale` with
 no NACK and stays unconfirmed, repaired by nothing; under `rtc-with-ws-fallback`
-a server copy whose record meets the receiver's position can be read as an
-omission while the RTC frame for an earlier sequence is in flight, since the
-server's record does not count the RTC origin's sends, and that frame then
-arrives stale; under the same mode a recipient the WS server left out of a
-WS-leg send reads a gap the RTC origin cannot serve, and its track stalls until
-resync or the track expires, instead of a silent loss, in three cases the
-receipt does not cover: the server's dequeue dropped the session after the route
-captured the audience the receipt names, the send asked no logical receipt (its
-sequence stays a floor for every recipient until the track's row expires), or
-the `admitted` receipt arrived after the `complete` one; an `ack: 'none'`
+a recipient the WS server left out of a WS-leg send still reads a gap the RTC
+origin cannot serve, and holds until its bounded hold ends or resync, where no
+report reaches the origin in time: a report still pending past the RTC send's
+1 s wait, which happens only while the origin's WS socket is down; a report
+lost to a socket that closed before it landed, whose sequence stays pending
+until its message expires; an audience, its origin left out, of more than 256
+sessions, which gets no report; in a cluster, a recipient an instance other
+than the dequeuing one drops between ingress and its send; and a recipient
+the dequeue drops from a send handed over from RTC, which the RTC admission
+already recorded as sent (read from the code; T1 slice 5b reproduces it first); an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a
@@ -2773,8 +2792,7 @@ addressee, and a retried copy that arrives after the message's deadline is
 answered nothing: its admission finds it expired before it writes; a copy a
 relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
-was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
-sends is a later outcome.
+was removed or expelled, carrying its origin's proof.
 
 The missing sequence releases the buffered ones in order. Each release runs
 once its predecessor is delivered, and a batch that delivers one runs the
@@ -3121,9 +3139,9 @@ selection and readiness handling.
 
 `realtime.sendBinary(input)` sends binary data.
 
-`realtime.onJson(laneId, handler)` subscribes to JSON messages on a lane.
+`realtime.onJson(laneId, listener)` subscribes to JSON messages on a lane.
 
-`realtime.onBinary(laneId, handler)` subscribes to binary messages.
+`realtime.onBinary(laneId, listener)` subscribes to binary messages.
 
 `realtime.json(defaults?)` creates a typed JSON lane.
 
