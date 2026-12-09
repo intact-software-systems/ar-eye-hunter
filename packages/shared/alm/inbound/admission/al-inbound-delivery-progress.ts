@@ -109,6 +109,23 @@ export function isALInboundDeliveryReaching(
     return slot.seq <= seq && seq <= slot.completesThrough;
 }
 
+/** A delivery's place on its track: its sequence, and the progress its track's deliveries completed through. */
+export interface ALInboundDeliveryPosition {
+    readonly seq: number;
+    readonly completedThrough: number;
+}
+
+/**
+ * Whether the delivery at `position.seq` follows a slot's: the slot holds a delivery row, above the completed progress
+ * and below that sequence. A held slot there holds none: the track's position passed it, so nothing will deliver it.
+ */
+export function isALInboundDeliveryOwedBelow(
+    slot: Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'delivery'>,
+    position: ALInboundDeliveryPosition
+): boolean {
+    return slot.delivery !== undefined && position.completedThrough < slot.seq && slot.seq < position.seq;
+}
+
 /**
  * Whether a slot's completed delivery steps over `seq`: the slot waits on a predecessor below `seq`, so its completion
  * moves the progress past a sequence no delivery of its own will complete.

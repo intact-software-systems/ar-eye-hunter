@@ -5,6 +5,7 @@ import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '@shared/al-contracts/al-runtime.ts';
 import {
     computeALInboundDeliveryCompletionMutations,
+    isALInboundDeliveryOwedBelow,
     toALInboundBufferedPriorSeqs,
     type ALInboundBufferedCopy
 } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
@@ -144,6 +145,22 @@ describe('toALInboundBufferedPriorSeqs', () => {
         const held = toBufferedCopy(5, { priorSeq: 3 }, { status: 'gap', priorSeq: 1, lastContiguousSeq: 1 });
 
         expect(readPriorSeqs([held], { vanishedSeqs: [4] })).toEqual({ 5: [3] });
+    });
+});
+
+describe('isALInboundDeliveryOwedBelow', () => {
+    const RELEASED = { delivery: { effectId: 'release-effect' } };
+    const POSITION = { seq: 8, completedThrough: 3 };
+
+    it.each([
+        { name: 'a released slot between the progress and the delivery', slot: { seq: 5, ...RELEASED }, owed: true },
+        { name: 'a released slot just above the progress', slot: { seq: 4, ...RELEASED }, owed: true },
+        { name: 'a held slot between them, which the position passed', slot: { seq: 5 }, owed: false },
+        { name: 'a released slot the progress already reached', slot: { seq: 3, ...RELEASED }, owed: false },
+        { name: 'the delivery\'s own slot', slot: { seq: 8, ...RELEASED }, owed: false },
+        { name: 'a released slot above the delivery', slot: { seq: 9, ...RELEASED }, owed: false }
+    ])('reads $name as owed: $owed', ({ slot, owed }) => {
+        expect(isALInboundDeliveryOwedBelow(slot, POSITION)).toBe(owed);
     });
 });
 

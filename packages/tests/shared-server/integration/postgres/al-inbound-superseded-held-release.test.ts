@@ -26,6 +26,10 @@ import {
 const RUN_ID = `al-inbound-superseded-held-release-${crypto.randomUUID()}`;
 const TRACK_KEY = toALOrderingTrackKey(createInboundTestMessage({ msgId: 'track', seq: 1 }))!;
 const SUPERSEDENCE_KEY = 'feed-latest';
+/** Lane rounds run while the stored copy's consumer is absent, in which the slot released above it must not be delivered. */
+const HANDED_BACK_ROUNDS = 5;
+/** Longer than the wait before the next claim of a delivery set aside for an absent consumer. */
+const HANDED_BACK_DELIVERY_TIMEOUT_MS = 30_000;
 
 // The newer message's admission commit deletes the held slot its key replaces and rewrites, in the same transaction,
 // the stored slot of another message that waited on it (ruled 2026-12-09, "Approve, in store entry (Recommended)").
@@ -134,6 +138,44 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'third', 'eighth']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
+        expect(resyncs).toEqual([]);
+    });
+
+    // The WS server's setting. The stored copy 5 and the replaced 6 name one carrier prior, so the rewritten slot 8 is
+    // released above 5 while it waits on 3: its delivery follows 5's, also while 5's is handed back for an absent consumer.
+    it('delivers a stored copy before the rewritten slot released above it, at the WS server\'s setting', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        let consumerPresent = false;
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: (msg) => consumerPresent || msg.id.msgId !== 'fifth',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:owed-below`),
+            effectWorkerId: `al-inbound:${RUN_ID}:owed-below`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('first', 1, 0));
+        await admit(fixture, toWsLegCopy('replaced', 6, 3, SUPERSEDENCE_KEY));
+        await admit(fixture, toWsLegCopy('fifth', 5, 3));
+        await admit(fixture, toWsLegCopy('replacing', 8, 6, SUPERSEDENCE_KEY));
+        await admit(fixture, toWsLegCopy('third', 3, 1));
+        expect(await readStoredSlot(fixture, 8)).toMatchObject({ status: 'omitted', priorSeq: 3 });
+
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toEqual(['first', 'third']);
+        for (let round = 0; round < HANDED_BACK_ROUNDS; round += 1) {
+            await fixture.queueEngine.runOnce();
+        }
+        expect(fixture.deliveredMessages.map((msg) => msg.id.msgId)).toEqual(['first', 'third']);
+
+        consumerPresent = true;
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }, { timeout: HANDED_BACK_DELIVERY_TIMEOUT_MS }).toEqual(['first', 'third', 'fifth', 'replacing']);
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
         expect(resyncs).toEqual([]);
     });
