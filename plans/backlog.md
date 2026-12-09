@@ -1154,13 +1154,13 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- A receiver that holds a position on a latest-wins ordered track stalls on a
-  sequence its sender superseded before sending: the sender's record counts it
-  sent, the receiver asks the gap, and the repair settles it `superseded` and
-  sends nothing, so the replacement is never delivered (found building #868;
-  for a fresh receiver ruled "latest-wins tracks enter"). Options: the record
-  names the earlier prior for a superseded unsent sequence, or the repair
-  answer is read as an omission.
+- A latest-wins recipient left out of the frame that superseded its last
+  recorded sequence keeps that prior at its next frame: the RTC origin's
+  admission reads only the messages it newly supersedes (item 29, D795 (a)), so
+  if its copy of that sequence was never sent it asks the gap and stalls until
+  resync or expiry. It needs an audience change on a latest-wins track; not
+  measured, no test reproduces it. A fix reads the superseded message at the
+  recipient's recorded sequence through the track's message rows.
 - A buffered copy is acknowledged at admission, and a retried duplicate of one
   is acknowledged `delivered` while still buffered (#868 lane and fix wave), so
   a receipt can read `acknowledged` for a stream start the app has not received.
@@ -1168,7 +1168,9 @@ and it has no status list.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
-  before it was sent and wait for the bounded hold.
+  before it was sent and wait for the bounded hold. A member already holding a
+  position does not stall: the server records positions at dequeue (item 29's
+  run (b), a pin in `ws-queue-box-server-ordered-repair.test.ts`).
 - The receipt row's republication delivers one receipt more than once under
   one control id until its origin acknowledges it: in one of three runs of
   `api-v1-cluster-publisher-instance-loss` a survivor delivered the crashed

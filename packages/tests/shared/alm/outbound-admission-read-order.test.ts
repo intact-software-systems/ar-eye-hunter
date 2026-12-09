@@ -186,7 +186,8 @@ describe('outbound admission observation order', () => {
                 message: { originPeerId: message.id.senderId, msgId: message.id.msgId, expectedVersion: 1, expiresAtMs: undefined },
                 mutations: [{ kind: 'delete-sent-message', msgId: message.id.msgId }],
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             })
         ).toBe('committed');
         resume.resolve();
@@ -266,7 +267,8 @@ describe('outbound admission observation order', () => {
                 message: { originPeerId: message.id.senderId, msgId: message.id.msgId, expectedVersion: 1, expiresAtMs: undefined },
                 mutations: [{ kind: 'delete-sent-message', msgId: message.id.msgId }],
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             })
         ).toBe('committed');
         resume.resolve();

@@ -14,7 +14,7 @@ test account through `RALLAR_ARENA_TEST_USERNAME` and `RALLAR_ARENA_TEST_PASSWOR
 the environment, then run:
 
 ```sh
-RALLAR_ARENA_DEPLOYED_URL=https://ar-eye-hunter.pages.dev npx playwright test --config apps/ar-eye-hunter-v1/playwright.deployed.config.ts
+RALLAR_ARENA_DEPLOYED_URL=https://ar-eye-hunter.intact-software-systems.workers.dev npx playwright test --config apps/ar-eye-hunter-v1/playwright.deployed.config.ts
 ```
 
 This check signs in and clicks Quick Join. It may join an available public room; use

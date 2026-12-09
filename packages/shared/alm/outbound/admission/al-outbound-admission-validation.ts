@@ -48,6 +48,11 @@ export interface ALStoredOutboundMessage {
     readonly sentPositions: Readonly<Record<string, number>> | null;
     readonly policy: ALOutboundCapturedPolicy;
     readonly creationExpiry: string;
+    /**
+     * The send rows every dispatch of the message wrote, each written in the commit that wrote the send: a latest-wins
+     * replacement reads them to learn whether a carrier was handed the message.
+     */
+    readonly sendEffectIds: readonly string[];
     /** The sender stated a terminal settlement for the message: nothing more is sent, retried or repaired for it. */
     readonly ended: boolean;
 }
@@ -182,7 +187,8 @@ export function decodeALOutboundSentMessage(value: unknown, expectedMsgId: strin
         'orderingTrackKey',
         'orderingSeq',
         'policy',
-        'creationExpiry'
+        'creationExpiry',
+        'sendEffectIds'
     ], ['supersedenceKey', 'sentPositions', 'ended']);
     const reference = decodeALOutboundMessageReference(snapshot.reference);
     if (snapshot.msgId !== expectedMsgId || reference.msgId !== expectedMsgId) {
@@ -195,6 +201,7 @@ export function decodeALOutboundSentMessage(value: unknown, expectedMsgId: strin
         requirePersistedALSafeInteger(snapshot.orderingSeq, 0, 'outbound ordering sequence');
     }
     requirePersistedALNonEmptyString(snapshot.creationExpiry, 'outbound creation expiry observation');
+    requireOptionalPersistedALUniqueStringArray(snapshot.sendEffectIds, 'outbound send effect ids');
     decodeALOutboundCapturedPolicy(snapshot.policy);
     if (snapshot.ended !== undefined && snapshot.ended !== true) {
         throw new TypeError('Persisted AL outbound message end marker is invalid');

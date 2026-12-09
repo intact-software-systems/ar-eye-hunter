@@ -79,6 +79,7 @@ function toCompletingSentMessage(): ALOutboundAdmissionMutation {
         policy: captureALOutboundPolicy(toRead(HOP_REPLACING, HOP_ROW).plan),
         sentPositions: null,
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         snapshot: { msgId: MSG_ID, msg: MESSAGE, outboxKey: MESSAGE.route, supersedenceKey: null },
         ended: true
     };
@@ -155,7 +156,8 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
                     { kind: 'delete-repair-attempt', msgId: MSG_ID }
                 ],
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             },
             msg: MESSAGE,
             read: toRead(HOP_REPLACING, HOP_ROW),
@@ -176,7 +178,8 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
                 message: { originPeerId: MESSAGE.id.senderId, msgId: MSG_ID, expectedVersion: 1, expiresAtMs: undefined },
                 mutations: [{ kind: 'delete-repair-attempt', msgId: MSG_ID }],
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             },
             msg: MESSAGE,
             read: toRead(HOP_REPLACING, HOP_ROW),

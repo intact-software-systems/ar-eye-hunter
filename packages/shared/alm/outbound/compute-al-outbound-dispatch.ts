@@ -35,7 +35,7 @@ import {
 import {
     toALOutboundEndedTimeoutEffectIds,
     toALOutboundSupersededAckTimeoutEffectIds
-} from './control/write-al-outbound-timeout-completions.ts';
+} from './control/write-al-outbound-work-completions.ts';
 import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
 import {
@@ -47,6 +47,7 @@ import {
     computeALOutboundRepairAttemptCharge,
     type ALOutboundRepairBudget
 } from './repair-budget/compute-al-outbound-repair-attempt-charge.ts';
+import { toALOutboundEndedSendSettlements } from './supersedence/to-al-outbound-superseded-attempt-settlement.ts';
 import {
     toALOutboundAckTimeoutEffectId,
     toALOutboundAttemptIdentity,
@@ -110,6 +111,12 @@ interface ComputeALOutboundDispatchWritesInput<TPrepared> {
     readonly canonicalEntry: ResourceEntry;
     readonly repairCharge: readonly ALOutboundAdmissionMutation[];
     readonly completesReceiptAtAdmission: boolean;
+}
+
+/** What a dispatch's sent row records of its commit: whether it completes the receipt, and the sends it writes. */
+interface ALOutboundSentRowWrite {
+    readonly completesReceipt: boolean;
+    readonly sendEffectIds: readonly string[];
 }
 
 /** How a dispatch with no early exit is routed. */
@@ -193,7 +200,8 @@ function toDispatchBundle<TPrepared>(
             ...effect,
             retryAtMs: effect.retryAtMs ?? input.dispatchAtMs
         })),
-        endedTimeoutEffectIds: writes.endedTimeoutEffectIds
+        endedTimeoutEffectIds: writes.endedTimeoutEffectIds,
+        endedSends: read.endedSends
     };
 }
 
@@ -221,15 +229,17 @@ function computeDispatchWrites<TPrepared>(
     const messageExpiresAtMs = toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg).expiresAtMs;
     const receipt = computeReceiptWrites(input, messageExpiresAtMs);
     const firstHop = computeALOutboundFirstHopWaitWrites(dispatch, messageExpiresAtMs);
+    const sends = computePreparedEffects(dispatch, canonicalEntry);
+    const sent = { completesReceipt: receipt.completesReceipt, sendEffectIds: sends.map((send) => send.effectId) };
     return {
         mutations: [
-            ...computeMessageMutations(read, canonicalEntry, receipt.completesReceipt),
+            ...computeMessageMutations(read, canonicalEntry, sent),
             ...input.repairCharge,
             ...receipt.mutations,
             ...firstHop.mutations
         ],
         durableEffects: [
-            ...computePreparedEffects(dispatch, canonicalEntry),
+            ...sends,
             ...receipt.durableEffects,
             ...firstHop.durableEffects
         ],
@@ -282,7 +292,7 @@ function computeALOutboundRouteVerdict<TPrepared>(
 function computeMessageMutations<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
     canonicalEntry: ResourceEntry,
-    completesReceipt: boolean
+    sent: ALOutboundSentRowWrite
 ): ALOutboundAdmissionMutation[] {
     const expiresAtMs = resolveALMessageExpireAtMs(read.msg);
     const mutations: ALOutboundAdmissionMutation[] = [
@@ -292,7 +302,7 @@ function computeMessageMutations<TPrepared>(
             senderId: read.msg.id.senderId,
             expireAtTimestamp: expiresAtMs
         },
-        toSentMessageMutation(read, canonicalEntry, completesReceipt)
+        toSentMessageMutation(read, canonicalEntry, sent)
     ];
     mutations.push(...toALOutboundOrderingTrackMutations(read, expiresAtMs));
     appendSupersedenceMutations(mutations, read);
@@ -307,6 +317,7 @@ function computePreparedEffects<TPrepared>(
     const reference = toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg);
     const attemptIdentity = toALOutboundAttemptIdentity(options);
     const sentPositions = toALOutboundRecordedSentPositions(read);
+    const { servedRecipientPeerIds } = read.plan;
     return read.plan.preparedMessages.map((prepared, index) => {
         const preparedFingerprint = toALOutboundPreparedFingerprint(prepared);
         return {
@@ -325,7 +336,8 @@ function computePreparedEffects<TPrepared>(
                 preparedFingerprint,
                 attemptIdentity,
                 phase,
-                sentPositions
+                sentPositions,
+                servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null
             }
         };
     });
@@ -393,7 +405,7 @@ function toDuplicateDispatchResult<TPrepared>(
         ...duplicate,
         entries: [canonicalEntry],
         bundle: toDispatchBundle(input, canonicalEntry, {
-            mutations: [toSentMessageMutation(read, canonicalEntry, false)],
+            mutations: [toSentMessageMutation(read, canonicalEntry, { completesReceipt: false, sendEffectIds: [] })],
             durableEffects: [],
             endedTimeoutEffectIds: []
         })
@@ -489,7 +501,8 @@ export function toALOutboundCommitSettlements<TPrepared>(
         toALOutboundAdmissionVerdict(input.read.plan),
         resolveALOutboundDispatchReplanSite(input.intent, input.read)
     );
-    return [...superseded, completion, refusal].filter((fact) => fact !== undefined);
+    return [...superseded, ...toALOutboundEndedSendSettlements(input.bundle.endedSends), completion, refusal]
+        .filter((fact) => fact !== undefined);
 }
 
 /**
@@ -618,20 +631,22 @@ function toOpenReceiptWrites<TPrepared>(
 function toSentMessageMutation<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
     canonicalEntry: ResourceEntry,
-    ended: boolean
+    sent: ALOutboundSentRowWrite
 ): ALOutboundAdmissionMutation {
+    const storedSendEffectIds = read.storedMessage?.sendEffectIds ?? [];
     return {
         kind: 'set-sent-message',
         reference: toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg),
         policy: toALOutboundSentPolicy(read.storedMessage?.policy, read.plan),
         sentPositions: toALOutboundRecordedSentPositions(read),
         creationExpiry: read.creationExpiry,
+        sendEffectIds: [...new Set([...storedSendEffectIds, ...sent.sendEffectIds])],
         snapshot: {
             msgId: read.msg.id.msgId,
             msg: read.msg,
             outboxKey: canonicalEntry.key,
             supersedenceKey: read.plan.supersedenceTracking?.key ?? null
         } satisfies ALOutboundSentMessageSnapshot,
-        ended
+        ended: sent.completesReceipt
     };
 }

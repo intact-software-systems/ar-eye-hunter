@@ -1,7 +1,7 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type {
-    RallarRealtimeHandler,
     RallarRealtimeJsonSendInput,
+    RallarRealtimeListener,
     RallarRealtimeSendOptions,
     RallarRealtimeSendResult,
     RallarRoomRealtimeJsonChannel,
@@ -29,7 +29,7 @@ export namespace BrowserRoomRealtimeRuntime {
         resolveLaneId(laneId?: string): string;
         readonly rtc: RallarRtcFacade;
         sendJson<T>(input: RallarRealtimeJsonSendInput<T>): Promise<readonly RallarRealtimeSendResult[]>;
-        onJson<T>(laneId: string, handler: RallarRealtimeHandler<T>): RallarUnsubscribe;
+        onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     }
 
     export interface TargetInput<T> {
@@ -61,7 +61,7 @@ export class BrowserRoomRealtimeRuntime {
         return {
             send: async (data, options: RallarRoomRealtimeJsonSendOptions<T> = {}) =>
                 await this.send(defaults, data, options),
-            on: (handler) => this.input.onJson<T>(laneId, handler),
+            on: (listener) => this.input.onJson<T>(laneId, listener),
             status: (options: RallarRoomRealtimeTransportOptions = {}) => {
                 const room = this.requireRoom(defaults, options, 'read room realtime status');
                 return this.input.rtc.roomStatus(room, {

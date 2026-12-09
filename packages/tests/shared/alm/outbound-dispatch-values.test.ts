@@ -603,6 +603,20 @@ describe('a dispatch and the end of its message', () => {
         expect(dispatch(store, unmoved, 'repair').bundle?.endedTimeoutEffectIds).toEqual([]);
         expect(dispatch(store, opening, 'repair').bundle?.endedTimeoutEffectIds).toEqual([]);
     });
+
+    it('keeps on the sent row every send its commit writes beside those an earlier dispatch wrote', async () => {
+        const { store, read: observed } = await readAdmittedMessage(message, trackedPlanner);
+        const earlier = observed.storedMessage!.sendEffectIds;
+        const read = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT });
+
+        const repair = dispatch(store, read, 'repair', { attemptIdentity: 'repair-1' }).bundle!;
+
+        const sends = repair.durableEffects.filter((effect) => effect.payload.kind === 'send-prepared');
+        const sent = repair.mutations.find((mutation) => mutation.kind === 'set-sent-message');
+        expect(earlier).toHaveLength(1);
+        expect(sends).toHaveLength(1);
+        expect(sent?.kind === 'set-sent-message' && sent.sendEffectIds).toEqual([...earlier, sends[0]!.effectId]);
+    });
 });
 
 /** One prepared copy on the volatile lane, as each repair-budget statement here plans its message. */

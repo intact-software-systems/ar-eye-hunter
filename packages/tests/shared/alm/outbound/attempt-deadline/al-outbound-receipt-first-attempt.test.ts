@@ -376,7 +376,8 @@ async function commitReceiptRowWithoutFirstAttempt(fixture: HeldSendFixture): Pr
                 expireAtTimestamp: read.storedMessage!.reference.expiresAtMs
             }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })
     ).toBe('committed');
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { createRoomSnapshot, getRoomWorkflowMocks, resetRoomWorkflowTestRuntime } from './room-workflow-test-runtime.ts';
@@ -93,4 +94,26 @@ it('rejects a malformed checkpoint read', async () => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ checkpoint: { revision: 0, value: {} } })));
     await expect(createRallarFacade().rooms.readCheckpoint(room)).rejects.toThrow(/revision/i);
+});
+
+it.each(
+    [
+        ['save', 401],
+        ['save', 403],
+        ['read', 401],
+        ['read', 403]
+    ] as const
+)('ends the session on a %s answered %i only when the credential is refused', async (operation, status) => {
+    const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('denied', { status })));
+    const { auth, rooms } = createRallarFacade();
+    const authStates: RallarAuthState[] = [];
+    auth.onChange((state) => {
+        authStates.push(state);
+    });
+    const attempt = operation === 'save' ? rooms.saveCheckpoint({ room, save, requestId }) : rooms.readCheckpoint(room);
+
+    await expect(attempt).rejects.toMatchObject({ status });
+    expect(authStates.filter((state) => state.reason === 'unauthorized')).toHaveLength(status === 401 ? 1 : 0);
+    expect(authStates.at(-1)?.authenticated).toBe(status !== 401);
 });

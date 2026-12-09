@@ -825,7 +825,7 @@ Each item has an id for later reference, its source, and a class:
 | R4  | A send the server kept and lost in a restart reads `expired`                     | D694, decision 6                      | Should  |
 | R5  | Three stall windows under `rtc-with-ws-fallback`                                 | D525                                  | see T1  |
 | R6  | A relay does not re-send to a child that answered `not-yet-in-sync`              | D646                                  | Should  |
-| R7  | A latest-wins ordered track stalls on a sequence superseded before it was sent   | D712, D716                            | Should  |
+| R7  | A latest-wins ordered track stalls on a sequence superseded before it was sent   | D712, D716, D795                      | Should  |
 | R8  | A message can be handed to the application twice                                 | D783, #927, decision 7                | Should  |
 | R9  | One frame can follow a message's end; a cancel can die with its page             | D686, D754                            | Should  |
 | R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
@@ -1033,6 +1033,13 @@ Notes on the rows that need them:
   defaults is not stamped, because the server's own sends take an explicit plan (read in
   `al-outbound-dispatch-admission.ts` and `ws-queue-box-server-service.ts`), and the receiver-side
   rule covers it too. A stall on a 1.0 mode is not a limit, so both are queued as item 29.
+  Built as item 29 (D795): the RTC origin's record names a recipient that no carrier was handed its
+  copy of a superseded sequence that sequence's own prior, per recipient by the recipients each send
+  stored it serves, and the replacement's commit ends the sends that waited to serve it. The WS
+  server records positions at dequeue, so a member holding a position reads its server copy as an
+  omission and needs no change. The WS leg's carrier prior no longer names a superseded WS send that
+  waits, so the server delivers the replacement. A recipient left out of the frame that superseded
+  its last recorded sequence is a backlog entry.
 - **R8.** After D783 a repeat needs all three completion attempts to lose, a shutdown between
   dispatch and completion, or two instances after a lease expiry. The open choice is a delivered
   marker written with the dispatch, or a documented at-least-once contract toward the application
@@ -1280,10 +1287,10 @@ Notes on the rows that need them:
   path; fix it through AppInbox; keep it as a stated limit. Ruled: "Fix it on the second path":
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
-  store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
-  reference's Limits paragraph still names the four. #1125 (item 17, slice B) holds a retried copy
-  in the window before the release, so the paragraph's third case now reads as a retry after a
-  release that delivered nothing completed it.
+  store's direct write by one field. Its own slice, designed first, is queued (section 7). #1125
+  (item 17, slice B) holds a retried copy in the window before the release. Item 17's slice A
+  (#1132) writes the field in the three commits that end a held message without a delivery, so the
+  API reference's Limits paragraph no longer names a case that confirms `delivered`.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -1802,6 +1809,21 @@ Notes on the rows that need them:
   and heartbeat. A six-player frame is 7,137 bytes of payload in a 9,005-byte envelope; the frames
   of the room of eight averaged 9.3 KB on the wire, six players' worth, as the tree layout gives.
   Item 37's acceptance is met; item 38 remains.
+  [Built and run by item 38 slice A (#1126): the same measurement, one minute, GPU-rendered, with
+  the opt-in saturator copying the director's heartbeat as a second stream of its WS session at
+  60 a second; `main` is the slice's harness with the seven product files of `main`.] With the
+  saturator, `main` refused 2,213, 2,249 and 2,346 sends at 2, 4 and 8 players, and each peer
+  received 7, 6 and 2 of 12 heartbeats, the longest gap 15.0, 20.0 and 25.5 s. The slice refused
+  2,070, 2,106 and 2,203 sends, all of the saturator's stream, and each peer received 12 of 12
+  heartbeats, the longest gap at most 5.0 s; no stream went floorless and a session held at most
+  4 floors. No peer held the director stale in any of the six runs, `main`'s included, so the
+  stale-sample check does not tell the two apart: a 10 s freshness window outlasts the gaps
+  between the heartbeats `main` let through. Without the saturator the slice refused nothing, sent
+  no NACK, and every peer received every pose frame, snapshot and heartbeat at 2, 4 and 8
+  players: item 37's acceptance holds. The director's snapshots went on RTC in every window; the
+  ones it sent over WS before RTC was up had envelopes of at most 11.6 KB, inside a stream floor's
+  32 KiB burst. No ledger refusal occurred in any run, and the peak was 156 live messages of
+  1,000.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -2713,7 +2735,7 @@ triage, with its class now and where it ends:
 | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                       |
 | R6  | Should | Queued: item 27                                                                                                                |
-| R7  | Should | Queued: item 29                                                                                                                |
+| R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a backlog entry                                        |
 | R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                              |
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
 | R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
@@ -3303,7 +3325,12 @@ and added one row to the matrix.
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning. Joined on 2026-12-02: the WS server's
     memory pair has no budget of its own; when enforcement lands, its bound is stated as a product
-    of the enforced per-sender figures and printed then.
+    of the enforced per-sender figures and printed then. Amended on 2026-12-08 by item 38 (section
+    8, "Put by item 38's design"): the sender's send-rate and send-bytes buckets keep their ruled
+    figures and become shared behind a floor per stream (topic and message type), 2 sends a second
+    (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
+    52 sends and 512 KiB a second. A floor send charges the sender's ledger like any other, so
+    its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #1126.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3390,8 +3417,13 @@ and added one row to the matrix.
     release answers every recorded carrier if it delivers. A copy between the release's commit and
     its completion waits for a retry after the completion, and by the ruling "Narrow the guard
     (Recommended)" of 2026-12-08 its record no longer makes the completion lose: the completion's
-    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, is its own pull
-    request.
+    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, built in #1132 after
+    the rulings of 2026-12-08 ("Approve, in store entry (Recommended)", recorded word for word in
+    the store's registry entry): a held message that ends without a delivery, replaced by a newer
+    message of its key, completed undelivered, or released to nothing, has its owner row read
+    `deliveredLocally: false` in the commit that ends it, and a later copy is answered
+    `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee. The field is
+    required; a row without it fails to decode.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
@@ -3625,7 +3657,7 @@ and added one row to the matrix.
     writes outside AppInbox, departing from "AppInbox is mandatory for every incoming database
     mutation": it marks the `AL_OUTBOUND` `ack-timeout` work row (`resource_inbox`) of a receipt
     whose deadline a dispatch moves, or whose receipt it completes, NEW or RETRY to COMPLETED, in
-    the dispatch's commit (`writeALOutboundTimeoutCompletions` in
+    the dispatch's commit (`writeALOutboundWorkCompletions` in
     `ALOutboundAdmissionStore.writeCommit`) of the approved `alm-outbound-admission` store. On the
     WS server that commit runs on the incoming NACK and repair path (`acceptServerControl` →
     `outboundRuntime.acceptControlMessage` → the `repair-hint` claim →
@@ -3678,7 +3710,20 @@ and added one row to the matrix.
     `packages/shared/alm/inbound/gap-renewal/`. If the fix changes what the server's outbound store
     writes for a server-originated track, the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and its pull request says so; it is not decided
-    here.
+    here. Built (D795), ruled 2026-12-08 with the held-path rule: "Store send ids (Recommended)", and
+    widened 2026-12-09: "Store recipients (Recommended)", and for a replayed kept admission
+    2026-12-09: "Store on pending row (Recommended)". All three questions put to the maintainer, word
+    for word with their options and answers, are in the registry entry `alm-outbound-admission` and
+    the pull request. As built: the sent row keeps the send rows its dispatches wrote, and each send
+    row the recipients it serves (on RTC the first hop's subtree over the accepted and the replaced
+    layout; `null`, every recipient, when the plan states none), and a kept admission's pending row
+    each copy's set as planned, so its replay writes what a first admission would; a stamping latest-wins admission
+    names a recipient whose serving sends of the superseded sequence all wait (or that was held,
+    with none) that sequence's own prior and ends those sends in its commit; a send in flight
+    conflicts the commit until it settles; a recipient a carrier transported its copy to keeps its
+    place. The WS leg's carrier prior skips a superseded WS send. The receiver rule is unchanged. On
+    the server the sent, send and pending rows widen: it records positions at dequeue and never stamps. Not
+    covered: a recipient left out of the frame that superseded its last recorded sequence (backlog).
 30. **Queue retries on the database's clock (C5).** Ruled on 2026-12-02: "Queue the fix
     (Recommended)". `next_ts` is computed in SQL from `now()` plus the backoff, red first with a
     skewed injected clock; and the read #1022 leaves, `readCapturedPolicy`'s missing-row arm.
@@ -3784,9 +3829,48 @@ and added one row to the matrix.
     topic, the RTC carrier's limiter by sender and channel, and a bound on the topics a session
     may open, without which a sender multiplies its allowance. It changes the caps' ruled shape
     (item 10), so the design is put to the maintainer before code. #1029 does not wait for it.
-    Unblocked by: nothing; after item 37 by order. Meets:
-    `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates (item 10) and
-    `docs/rallar-alm-limits.md`.
+    The design's eight questions were ruled on 2026-12-08, each as recommended (section 8, "Put
+    by item 38's design"): a stream is a topic and its message type, digested, on both carriers; a
+    floor per stream in front of the ruled session buckets, which become shared; floors of 2 sends
+    a second (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a stream past
+    the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
+    slice. Q8 was asked again on 2026-12-08, and a third to a sixth time on 2026-12-09, each time on
+    a corrected premise, and answered "Keep enforcing (Recommended)" each time. A floor admits sends
+    `main` refuses, which is how a quiet stream keeps sending beside a busy one. A floor send also
+    leaves the session buckets unspent where `main` would have spent them, and a full session bucket
+    stops refilling, so its fractional tokens can differ from `main`'s. By send rate, the floors
+    never admit fewer in total than `main` (fuzzed, 9,000 single-stream sequences on both builds),
+    though under load several individual sends differ: some `main` admits are refused `send-rate`,
+    and others `main` refuses are admitted; a pinned sequence in `send-admission.test.ts` is one
+    exact example. By bytes, a byte-bound sender can admit fewer, larger sends: a floor send leaves
+    session bytes unspent, which a large send can then take ahead of several smaller ones (a second
+    pinned sequence admits 9 sends where `main` admits 11, but more bytes). The ledger is different.
+    A floor send charges it like any other, so a sender can reach 1,000 live messages or 4 MiB
+    sooner and a later send is then refused `live-messages` or `live-bytes`; a sender whose floor
+    sends fill the ledger with long deadlines can admit fewer in total than on `main`, as a third
+    pinned sequence in `send-admission.test.ts` shows (1,000 against 1,839). Unblocked by: nothing;
+    after item 37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's
+    capacity gates (item 10) and `docs/rallar-alm-limits.md`.
+    - **Slice A, the WS server's send buckets by stream. Built: #1126.** A
+      `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
+      a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
+      state; a send takes its stream's floors whole, or else the session's buckets, or is refused
+      `sendRate` or `sendBytes` as before. The admin read gains `limits.sender.streamSendRate`,
+      `streamSendBytes`, `streams`, the count `floorless` and `peaks.streams`; `wsCapacityLimits`
+      takes the three figures. No wire change, no new refusal code, no stored row. Proof: the sender
+      gate's unit tests, the socket ingress test where a quiet stream's sends are stored while a
+      busy one of the same session is refused, and item 36's measurement with the saturator knob
+      (`RALLAR_DIRECTOR_SEND_RATES_SATURATOR`), run on `main` and on the slice.
+    - **Slice B, the RTC carrier's limiter by channel.** After #1122 merges: the same shape,
+      constants in code (Q5). Unblocked by: #1122. Meets `initialise-browser-rtc-runtime.ts`.
+    - **Follow-up: `ALOrderedTrackRate` onto `KeyedRateLimiter`.** Both keep a `RateLimiter` a key
+      in a `LatestRepository` that expires at refill (`al-ordered-track-rate.ts` and
+      `packages/shared/cache/keyed-rate-limiter.ts`), which the code standard counts as one
+      mechanism written twice. The track rate cannot move as it stands: it holds the message ids
+      it charged beside each bucket, which must expire with the bucket, and it has no key bound,
+      where `KeyedRateLimiter` refuses a new key at its bound. The move needs an entry value
+      beside the bucket, or the bucket's expiry exposed, and a ruling on a bound for tracks.
+      Design section 8 kept it out of slice A. Unblocked by: nothing.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".
@@ -4206,6 +4290,150 @@ migration needed", so `director-player-state` goes, with its producer, receiver 
   "Fable is past your 90 % stop; Opus answers in this session now."; "Fable": "As the brief says,
   accepting that Fable may run out mid-build."; "No subagents": "This session builds it itself,
   test first." Answer: "Opus (Recommended)".
+
+### Put by item 38's design, ruled on 2026-12-08
+
+Asked on 2026-12-08, each alone, in this order, after the design of queue item 38 (limits scoped
+by stream, P13). The record the controller kept states each answer as the design's recommended
+option, not in its words, so this plan gives every option as the design put it and names the one
+chosen.
+
+- **Question 1, what a stream is (the key).** The item said "session and topic" and "sender and
+  channel". Options: (a) topic and message type, one key for both carriers, the browser's channel,
+  which separates the heartbeat with no game change, at the cost that a sender picks both strings
+  and the key is a digest (recommended); (b) topic only, as worded, which leaves AR Eye's and every
+  Rallar Game match's heartbeat in the pose frame's bucket until a game change gives it a topic of
+  its own; (c) topic, type and room, which multiplies a page's floors by its rooms. Answer: (a).
+- **Question 2, how a session's total stays bounded (changes item 10's ruled shape).** Options:
+  (a) a floor per stream in front of the ruled session bucket, whose figures stay and become
+  shared, a worst case of the ruled figure plus streams times the floor, 52 a second at the
+  defaults (recommended); (b) a full bucket per stream with a bound on streams and no session
+  bucket, 320 a second at 16 streams, and a page past the bound refused; (c) a bucket per stream
+  under the ruled session bucket as a ceiling, which protects against one busy stream only.
+  Answer: (a).
+- **Question 3, the default figures.** Options: (a) a floor of 2 a second (burst 4) and 16 KiB a
+  second (burst 32 KiB), 16 streams, a worst case of 52 a second and 512 KiB a second
+  (recommended); (b) 1 a second (burst 2) and 16 KiB a second, 16 streams, a worst case of 36 a
+  second, where a once-a-second snapshot sits on the floor's edge; (c) 2 a second and 16 KiB a
+  second, 32 streams, a worst case of 84 a second and 768 KiB a second; (d) 5 a second (burst 10)
+  and 64 KiB a second, 8 streams, a worst case of 60 a second and 768 KiB a second. Answer: (a).
+- **Question 4, a stream past the bound.** Options: (a) it holds no floor and draws from the
+  session bucket only, counted `floorless`, with no new refusal (recommended); (b) its send is
+  refused with a new limit `streams`, in the refusal union, the counts, OpenAPI and the recipe.
+  Answer: (a).
+- **Question 5, the RTC carrier.** Options: (a) the same shape with constants in code, 20 a
+  second shared and a floor of 2 a second for 16 channels (recommended); (b) leave the RTC
+  limiter as it is and state it; (c) the same shape with figures the application configures.
+  Answer: (a), as slice B.
+- **Question 6, the measurement's saturator.** Options: (a) an opt-in knob in item 36's
+  measurement, on no lane (recommended); (b) the room-send cell's stand-in client only; (c) both.
+  Answer: (a).
+- **Question 7, the order against the open branches.** Options: (a) slice A (WS server) now and
+  slice B (RTC) after #1122 merges (recommended); (b) one pull request for both, after #1122; (c)
+  slice B first. Answer: (a).
+- **Question 8, a counting-only slice first.** The ruled figures were "enforced only after a
+  counting-only slice". Options: (a) no, enforce with the slice, since it only admits more than
+  today (recommended); (b) yes, count first, with a second slice and a counting branch to delete.
+  Answer: (a).
+- **Question 8 again, on the true premise.** Asked again on 2026-12-08, because its premise,
+  "nothing admitted today is refused", was false (review 1 of slice A, M5; pinned in
+  `send-admission.test.ts`). Asked as: "Item 38 slice A: your Q8 ruling ("enforce now, no
+  counting slice") rested on the premise that nothing main admits would be refused. That premise
+  is not quite true. Each stream's floor lets more sends through, and every admitted send still
+  counts against the session's unchanged limits: 1,000 live messages and 4 MiB. A sender sending
+  as fast as its floors allow (52/s instead of 20/s) can reach those limits sooner, in about 19 s
+  instead of 50 s, if every message stays live for a long deadline. After that, a later send that
+  main would have admitted is refused with the existing `live-messages` code. A test on the real
+  code reproduces this. In the six AR Eye load runs, no send was refused by those limits on either
+  build (peak 155 live of 1,000). The total stays bounded as before, and no new refusal code is
+  added. How do you want to proceed?" Options:
+  1. "Keep enforcing (Recommended)": "(a) No code change. Commit the reproducing test as a pin of
+     this behaviour, and reword the PR's risk line and the plan's Q8 premise: no send main admits
+     is refused for rate or bytes, but a sender at up to 52/s can reach its unchanged
+     live-message limits sooner. Heartbeat starvation is fixed now."
+  2. "Separate floor allowance": "(b) Floor-path sends get their own live-message allowance per
+     sender, apart from the session's. Cost: a second ledger per sender, new limits for you to
+     rule on, new counts, OpenAPI, recipe and doc changes, and more memory per sender in the worst
+     case. It is not yet proven that this restores "main admits ⇒ slice admits" in every case."
+  3. "Count first": "(c) Your original Q8 option b: ship counting only, and enforce in a later
+     slice. Cost: the heartbeat starvation stays (2–7 of 12 heartbeats, gaps up to 25.5 s under
+     load), plus a second slice and a counting branch to delete afterwards."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a third time, on a corrected premise.** Asked on 2026-12-09, because option 1 of
+  the second asking stated that no send main admits is refused for rate or bytes, which was false
+  (review 2 of slice A, N1; pinned in `send-admission.test.ts`). Asked as: "Item 38 slice A (WS
+  send buckets by stream): a correction to the Q8 option you chose yesterday, "Keep enforcing".
+  That option said: no send that main admits is refused for rate or bytes. A reviewer has shown
+  that is not exactly true. The session's buckets hold fractional tokens, so the two builds can
+  refuse a different single send. In the reproduced sequence (one stream: 4 sends, then 40 sends
+  190 ms later, then 1 more 10 ms after), main refuses send #43 and admits #44. The slice admits
+  #43 and refuses #44 with `send-rate`. Both admit 44 in total, so neither build lets more through
+  or refuses more. Only which send gets refused differs. Nothing else changes. The heartbeat fix
+  holds, the totals stay bounded, no new refusal code is added, and the AR Eye runs saw no rate
+  refusal on either build without the saturator. Do you keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. Commit the sequence as a test that pins this
+     behaviour, and reword the PR, the plan and the Q8 record to the proven claim: the same total
+     is admitted, but at a bucket edge a different single send can be refused."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back with this corrected premise
+     (including counting first and enforcing in a later slice)."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a fourth time, on the fuzzed premise.** Asked on 2026-12-09, because the third
+  asking's premise, that only which send gets refused differs, holds for the pinned sequence only
+  (review 3 of slice A, M1; a fuzz of 9,000 single-stream sequences on both builds). Asked as: "38A
+  Q8, a small correction to yesterday's premise. You kept "Keep enforcing" on this premise: "Both
+  admit 44 in total… Only which send gets refused differs." That is exact for the one pinned
+  sequence, but not in general. A reviewer fuzzed 9,000 random single-stream sequences on both
+  builds. The slice never admitted fewer in total than main, and never fell behind at any point.
+  Under dense load (about 40 sends a second), it admitted 2 to 7 more per run. But it also refused
+  up to 11 sends per run that main would have admitted. Those are different sends, not more refusals
+  overall. So the floors never cost a sender throughput, but more than one send can differ. Do you
+  keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. The README, plan, limits page, runbook and PR
+     state: the floors never admit fewer in total than main (fuzzed, 9,000 sequences), but under
+     load several individual sends main admits can be refused send-rate while others main refuses
+     are admitted. The pin stays as the exact-sequence example."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back with this corrected premise
+     (including counting first and enforcing in a later slice)."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a fifth time, on the full premise.** Asked on 2026-12-09, because the fourth
+  asking's premise, that the floors never cost a sender throughput, holds for the rate buckets only
+  (review 4 of slice A, I1; pinned in `send-admission.test.ts`). Asked as: "38A Q8: I must correct
+  one sentence I gave you in the last question, "the floors never cost a sender throughput." That
+  holds for the rate buckets only. The full, proven picture has two parts. (1) Rate and bytes:
+  across 9,000 fuzzed sequences, the floors never admit fewer in total; under load, several
+  individual sends differ. (2) The 1,000-live-message ledger, which you saw in the second asking: a
+  floor can fill it with long-deadline sends that main would have refused. Short sends are then
+  refused `live-messages` until those expire. A reviewer built such a sequence: 17 streams,
+  30-minute deadlines, then 1-second sends. Main admitted 1,839 and the slice 1,000, 46% fewer. Do
+  you keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. Every place states both parts: rate buckets
+     never admit fewer in total (fuzzed); a sender whose floor sends fill the live-message ledger
+     with long deadlines can admit fewer, as the reviewer's sequence shows (pinned as a test)."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back on this full premise, including
+     floor sends not counting toward the ledger, or counting first and enforcing later."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a sixth time, on the corrected bytes premise.** Asked on 2026-12-09, because part
+  (1) of the fifth asking said that by rate and by bytes the floors never admit fewer in total,
+  which is false for bytes (review 5 of slice A, I1; pinned in `send-admission.test.ts`). Asked as:
+  "38A Q8, one more correction. In the last question I said that, by rate and by bytes, the floors
+  never admit fewer sends in total. The rate half holds. The bytes half is false: across those 9,000
+  fuzzed sequences every payload was 'hello', so the bytes bucket never filled. A reviewer has now
+  built a single-stream sequence on the real code, with valid payloads under 64 KiB and no ledger
+  involved. Main admits 11 sends; the slice admits 9 (18% fewer) but more bytes (529,517 against
+  516,743). The cause: the first send uses the stream's floor, which leaves session bytes free for
+  one more 64 KB send, and three later 17 KB sends no longer fit. So a byte-bound sender can admit
+  fewer, but larger, sends. The ledger part is unchanged. Do you keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. Every place states three parts: the rate
+     bucket never admits fewer in total (fuzzed); a byte-bound sender can admit fewer, larger sends
+     (this sequence, pinned as a test); and the live-message ledger part as before."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back on this full premise, including
+     floors that take rate only and leave bytes to the session bucket."
+
+  Answer: "Keep enforcing (Recommended)".
 
 ### Put by item 17's design, ruled on 2026-12-08
 

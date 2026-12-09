@@ -208,7 +208,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
                 expireAtTimestamp: expiresAtMs,
                 payload: { kind: 'repair-hint', msgId, request }
             }],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
         if (status === 'conflict') {
             throw new RetryableConflictError('Outbound repair follow-up hint commit conflict');

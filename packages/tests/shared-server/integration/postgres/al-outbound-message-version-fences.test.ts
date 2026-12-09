@@ -241,7 +241,8 @@ async function readPendingAckBundle(
         ...toALOutboundReadCommitFences({ originPeerId: message.id.senderId, msgId: message.id.msgId }, read),
         mutations: [toPendingAck(message, 1)],
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     };
 }
 
@@ -260,7 +261,8 @@ async function readRepairAttemptBundle(
             expireAtTimestamp: Date.now() + 30_000
         }],
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     };
 }
 

@@ -43,7 +43,7 @@ RALLAR_AR_EYE_ENV_FILE_DEFAULT="/etc/rallar/ar-eye-hunter-server-v1.env"
 RALLAR_AR_EYE_STORE_FAILURE_FILE_DEFAULT="/etc/rallar/ar-eye-hunter-server-v1.store-failure"
 RALLAR_AR_EYE_APP_DIR_DEFAULT="apps/ar-eye-hunter-server-v1"
 
-RALLAR_GAME_CORS_ORIGINS_DEFAULT="https://ar-eye-hunter.pages.dev,https://relic-hunters-v1.intact-software-systems.workers.dev"
+RALLAR_GAME_CORS_ORIGINS_DEFAULT="https://ar-eye-hunter.intact-software-systems.workers.dev,https://relic-hunters-v1.intact-software-systems.workers.dev"
 
 # The api role's replica units, one per line: the units the role installs and every reader of their journals.
 rallar_api_replica_services() {
