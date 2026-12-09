@@ -3735,10 +3735,13 @@ and added one row to the matrix.
     floor per stream in front of the ruled session buckets, which become shared; floors of 2 sends
     a second (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a stream past
     the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
-    slice. Q8 was asked again on 2026-12-08 on the true premise and answered "Keep enforcing
-    (Recommended)": no send `main` admits is refused `send-rate` or `send-bytes`, but a floor send
-    charges the unchanged ledger, so a sender can reach 1,000 live messages or 4 MiB sooner and a
-    later send is then refused `live-messages` or `live-bytes`. Unblocked by: nothing; after item
+    slice. Q8 was asked again on 2026-12-08 and a third time on 2026-12-09, each time on a
+    corrected premise, and answered "Keep enforcing (Recommended)" both times. A floor admits a
+    send `main` refuses; the session buckets hold fractional tokens, so at a bucket edge a
+    different single send can then be refused `send-rate`, while the pinned sequence admits the
+    same total on both builds. A floor send also charges the unchanged ledger, so a sender can
+    reach 1,000 live messages or 4 MiB sooner and a later send is then refused `live-messages` or
+    `live-bytes`. Unblocked by: nothing; after item
     37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity
     gates (item 10) and `docs/rallar-alm-limits.md`.
     - **Slice A, the WS server's send buckets by stream. Built: #1126.** A
@@ -3747,7 +3750,7 @@ and added one row to the matrix.
       state; a send takes its stream's floors whole, or else the session's buckets, or is refused
       `sendRate` or `sendBytes` as before. The admin read gains `limits.sender.streamSendRate`,
       `streamSendBytes`, `streams`, the count `floorless` and `peaks.streams`; `wsCapacityLimits`
-      takes the three figures. No wire change, no new refusal, no stored row. Proof: the sender
+      takes the three figures. No wire change, no new refusal code, no stored row. Proof: the sender
       gate's unit tests, the socket ingress test where a quiet stream's sends are stored while a
       busy one of the same session is refused, and item 36's measurement with the saturator knob
       (`RALLAR_DIRECTOR_SEND_RATES_SATURATOR`), run on `main` and on the slice.
@@ -4248,6 +4251,25 @@ chosen.
   3. "Count first": "(c) Your original Q8 option b: ship counting only, and enforce in a later
      slice. Cost: the heartbeat starvation stays (2–7 of 12 heartbeats, gaps up to 25.5 s under
      load), plus a second slice and a counting branch to delete afterwards."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a third time, on a corrected premise.** Asked on 2026-12-09, because option 1 of
+  the second asking stated that no send main admits is refused for rate or bytes, which was false
+  (review 2 of slice A, N1; pinned in `send-admission.test.ts`). Asked as: "Item 38 slice A (WS
+  send buckets by stream): a correction to the Q8 option you chose yesterday, "Keep enforcing".
+  That option said: no send that main admits is refused for rate or bytes. A reviewer has shown
+  that is not exactly true. The session's buckets hold fractional tokens, so the two builds can
+  refuse a different single send. In the reproduced sequence (one stream: 4 sends, then 40 sends
+  190 ms later, then 1 more 10 ms after), main refuses send #43 and admits #44. The slice admits
+  #43 and refuses #44 with `send-rate`. Both admit 44 in total, so neither build lets more through
+  or refuses more. Only which send gets refused differs. Nothing else changes. The heartbeat fix
+  holds, the totals stay bounded, no new refusal code is added, and the AR Eye runs saw no rate
+  refusal on either build without the saturator. Do you keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. Commit the sequence as a test that pins this
+     behaviour, and reword the PR, the plan and the Q8 record to the proven claim: the same total
+     is admitted, but at a bucket edge a different single send can be refused."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back with this corrected premise
+     (including counting first and enforcing in a later slice)."
 
   Answer: "Keep enforcing (Recommended)".
 

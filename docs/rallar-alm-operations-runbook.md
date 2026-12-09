@@ -299,11 +299,12 @@ What to watch:
 - `refused.sendRate` with `peaks.streams` low: one busy stream has spent its floor and the shared
   buckets; the session's other streams still send on their floors. A rising `floorless` means a
   session sends more than 16 streams at once, and its streams past the 16th compete for the shared
-  buckets alone.
+  buckets alone. Since the floors, the shared buckets can refuse a different single send at a bucket
+  edge than before, for the same total admitted: one such refusal is not a regression.
 - `refused.liveMessages` or `refused.liveBytes` after a deploy of the stream floors: a floor send
   charges the session ledger too, so a sender with long deadlines reaches 1,000 live messages or
   4 MiB sooner than before. Compare `peaks.liveMessages` with the limit; the AR Eye director
-  peaked at 155.
+  peaked at 156 in the measured runs.
 - `refused.sendRate`: first-hop copies and repair re-offers each spend a send token, so a retry
   storm can refuse first offers.
 - `refused.idLength`: after a deploy, open tabs loaded before #1008 are refused on every
