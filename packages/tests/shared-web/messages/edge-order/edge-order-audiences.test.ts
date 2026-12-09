@@ -121,6 +121,25 @@ describe('an edge-ordered room channel: narrowed audiences', () => {
         expect(pages.seen).toEqual([1, 2, 3]);
     });
 
+    // The stream leaves the strategy out: a default send that must wait for the connect to choose its route still
+    // takes its position at the call, ahead of a later send to the same peer on a path that waits for nothing.
+    it.each<['ws' | 'rtc']>([['ws'], ['rtc']])(
+        'positions a default send to one peer ahead of a later %s send to that peer, in call order',
+        async (laterStrategy) => {
+            const pages = createAudiencePages();
+
+            const first = pages.send.send({ n: 1 }, { peerId: 'bob-session' });
+            const second = pages.send.send({ n: 2 }, { strategy: laterStrategy, peerId: 'bob-session' });
+            await Promise.all([first, second]);
+
+            const sent = [...pages.alice.sent.rtc, ...pages.alice.sent.ws]
+                .map((message) => ({ n: JSON.parse(message.payload.resource).payload.n, stamp: readStamp(message) }))
+                .sort((left, right) => left.n - right.n);
+            expect(sent[1].stamp.stream).toBe(sent[0].stamp.stream);
+            expect(sent.map(({ stamp }) => stamp.position)).toEqual([1, 2]);
+        }
+    );
+
     it('keeps one stream for one audience, in whatever order a send lists its sessions', async () => {
         const pages = createAudiencePages();
 
@@ -167,6 +186,22 @@ describe('an edge-ordered room channel: audiences it still refuses', () => {
             expect(pages.alice.messages.readUsage().edgeOrder).toMatchObject({ openSends: 0 });
         }
     );
+
+    it('does not let a peer wait for a default send to it that a check after the connect refuses, when a later send already took the next position', async () => {
+        const pages = createAudiencePages();
+
+        const refused = pages.send.send({ n: 1 }, { peerId: 'bob-session', overlayId: 'overlay-1' });
+        const later = pages.send.send({ n: 2 }, { strategy: 'ws', peerId: 'bob-session' });
+        await expect(refused).rejects.toThrow(
+            expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path: '$.peerId', code: 'unsupported' })]) })
+        );
+        await later;
+        await pages.bob.deliver('ws', pages.alice.sent.ws[0]);
+
+        expect(readStamp(pages.alice.sent.ws[0]).position).toBe(2);
+        expect(pages.seen).toEqual([2]);
+        expect(pages.bob.messages.readUsage().edgeOrder).toMatchObject({ gaps: 0, heldMessages: 0 });
+    });
 
     it('refuses a world send, which names no room', async () => {
         const pages = createAudiencePages();

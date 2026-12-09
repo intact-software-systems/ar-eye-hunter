@@ -117,14 +117,18 @@ interface ScopedSend<T> {
     readonly actions: ALActions | undefined;
 }
 
+/** What a send fixes at its call, before it awaits anything: its validated payload and its edge-order position. */
+interface SendAtCall {
+    readonly captured: CapturedMessagePayload;
+    readonly edgeOrderSend: EdgeOrderOpenSend | undefined;
+}
+
 /** A scoped send whose audience is resolved and whose options are validated: what is left is its connect and its message. */
 interface ScopedMessageSend<T> {
     readonly scoped: ScopedSend<T>;
     readonly capture: BrowserRtcCaptureIntent;
     readonly room: string | GroupRef | undefined;
     readonly resolved: ResolvedWsMessageInput<T>;
-    readonly captured: CapturedMessagePayload;
-    readonly edgeOrderSend: EdgeOrderOpenSend | undefined;
 }
 
 /** A peer-addressed RTC send whose options are validated: what is left is its connect and its message. */
@@ -133,8 +137,6 @@ interface RtcPeerMessageSend<T> {
     readonly capture: BrowserRtcCaptureIntent;
     readonly resolved: ResolvedWsMessageInput<T>;
     readonly channel: BrowserTypedChannelPolicy | undefined;
-    readonly captured: CapturedMessagePayload;
-    readonly edgeOrderSend: EdgeOrderOpenSend | undefined;
 }
 
 interface ResolvedWsAudience<T> {
@@ -245,31 +247,29 @@ export class BrowserRallarMessageSender {
     }
 
     private async sendScoped<T>(scoped: ScopedSend<T>): Promise<RallarMessageHandle> {
-        const { send, channel } = scoped;
-        const capture = toBrowserRtcCaptureIntent(send);
-        const { room, resolved } = this.resolveWsAudience(send);
-        const { roomRef } = resolved;
+        const scopedMessage = this.toScopedMessage(scoped);
+        const atCall = this.openSendAtCall(scoped.send, scoped.channel, scopedMessage.resolved.roomRef);
+        return await endEdgeOrderSendOnFailure(atCall.edgeOrderSend, this.deliverScopedMessage(scopedMessage, atCall));
+    }
 
+    private toScopedMessage<T>(scoped: ScopedSend<T>): ScopedMessageSend<T> {
+        const { send } = scoped;
+        const { room, resolved } = this.resolveWsAudience(send);
         throwIfMessageIssues([
             ...this.input.inputValidator.validateWs(resolved),
             ...this.input.inputValidator.validateWsOrdering(resolved),
             ...validateBrowserPeerInput(send),
-            ...validateRoomContext(send.contextId, roomRef)
+            ...validateRoomContext(send.contextId, resolved.roomRef)
         ]);
-
-        const scopedMessage: ScopedMessageSend<T> = {
-            scoped,
-            capture,
-            room,
-            resolved,
-            captured: this.capturePayload(send.payload),
-            edgeOrderSend: this.input.edgeOrderStreams.openSend(toEdgeOrderChannelSend(send, channel, roomRef))
-        };
-        return await endEdgeOrderSendOnFailure(scopedMessage.edgeOrderSend, this.deliverScopedMessage(scopedMessage));
+        return { scoped, capture: toBrowserRtcCaptureIntent(send), room, resolved };
     }
 
-    private async deliverScopedMessage<T>(scopedMessage: ScopedMessageSend<T>): Promise<RallarMessageHandle> {
-        const { scoped, capture, resolved, edgeOrderSend } = scopedMessage;
+    private async deliverScopedMessage<T>(
+        scopedMessage: ScopedMessageSend<T>,
+        atCall: SendAtCall
+    ): Promise<RallarMessageHandle> {
+        const { scoped, capture, resolved } = scopedMessage;
+        const { edgeOrderSend } = atCall;
         const { send, channel } = scoped;
         const context = await this.input.connect(capture.options);
         const rtcCapture = this.input.sessionDeliveries.readRtcCapture(context);
@@ -278,7 +278,7 @@ export class BrowserRallarMessageSender {
             ...validateBrowserPeerServer({ peerId: send.peerId, strategy: 'ws', serverPeerId }),
             ...validateEdgeOrderPeer({ order: channel?.order, peerId: send.peerId, serverPeerId })
         ]);
-        const payloadValidation = this.stampPayload(scopedMessage.captured, edgeOrderSend, context);
+        const payloadValidation = this.stampPayload(atCall.captured, edgeOrderSend, context);
         const message = this.createWsSendMessage({
             createdAtEpochMs: readBrowserServerCreationEpochMs(context.serverTime),
             resolved,
@@ -372,25 +372,50 @@ export class BrowserRallarMessageSender {
 
     /**
      * Under the fallback strategy a send to the server is a WS send under the checks `ws` applies, in its room or out
-     * of it (ruled 2026-12-09); only the connect names the server, so the choice waits for it, with the payload fixed
-     * at the call as on every path. A send to any other peer takes the RTC peer path and its checks.
+     * of it (ruled 2026-12-09); only the connect names the server, so the choice waits for it. The send fixes its
+     * payload and takes its position in the peer's stream at the call, as on every path, so a later send to that peer
+     * on a path that waits for nothing still comes after it. A send to any other peer takes the RTC peer path and its
+     * checks.
      */
     private async sendFallbackPeer<T>(
         peer: BrowserRtcPeerSend<T>,
         channel: BrowserTypedChannelPolicy | undefined
     ): Promise<RallarMessageHandle> {
-        const send = { ...peer.send, payload: parseCapturedPayload<T>(this.capturePayload(peer.send.payload)) };
-        const context = await this.input.connect(toBrowserRtcCaptureIntent(send).options);
-        return context.middleware.webSocketQueueBox.serverPeerId === peer.peerId
-            ? await this.sendWs(send, channel)
-            : await this.sendRtcPeerOnRtc({ ...peer, send }, channel);
+        const roomRef = this.input.resolveRoomRef(this.resolveRtcRoom(peer.send));
+        const atCall = this.openSendAtCall(peer.send, channel, roomRef);
+        return await endEdgeOrderSendOnFailure(atCall.edgeOrderSend, this.deliverFallbackPeer(peer, channel, atCall));
+    }
+
+    private async deliverFallbackPeer<T>(
+        peer: BrowserRtcPeerSend<T>,
+        channel: BrowserTypedChannelPolicy | undefined,
+        atCall: SendAtCall
+    ): Promise<RallarMessageHandle> {
+        const context = await this.input.connect(toBrowserRtcCaptureIntent(peer.send).options);
+        if (context.middleware.webSocketQueueBox.serverPeerId !== peer.peerId) {
+            const rtcPeerMessage = endEdgeOrderSendOnRefusal(atCall, () => this.toRtcPeerMessage(peer, channel));
+            return await this.deliverRtcPeerMessage(rtcPeerMessage, atCall);
+        }
+        const scoped: ScopedSend<T> = { send: peer.send, carrier: 'ws', channel, actions: toSendActions(peer.send) };
+        return await this.deliverScopedMessage(this.toScopedMessage(scoped), atCall);
     }
 
     private async sendRtcPeerOnRtc<T>(
         peer: BrowserRtcPeerSend<T>,
         channel: BrowserTypedChannelPolicy | undefined
     ): Promise<RallarMessageHandle> {
-        const capture = toBrowserRtcCaptureIntent(peer.send);
+        const rtcPeerMessage = this.toRtcPeerMessage(peer, channel);
+        const atCall = this.openSendAtCall(peer.send, channel, rtcPeerMessage.resolved.roomRef);
+        return await endEdgeOrderSendOnFailure(
+            atCall.edgeOrderSend,
+            this.deliverRtcPeerMessage(rtcPeerMessage, atCall)
+        );
+    }
+
+    private toRtcPeerMessage<T>(
+        peer: BrowserRtcPeerSend<T>,
+        channel: BrowserTypedChannelPolicy | undefined
+    ): RtcPeerMessageSend<T> {
         const target = this.resolveRtcMessageTarget(peer.send);
         const resolved: ResolvedWsMessageInput<T> = {
             input: peer.send,
@@ -399,24 +424,15 @@ export class BrowserRallarMessageSender {
             roomRef: target.roomRef
         };
         throwIfMessageIssues(validateBrowserRtcPeerSend({ peer, resolved, inputValidator: this.input.inputValidator }));
-        const rtcPeerMessage: RtcPeerMessageSend<T> = {
-            peer,
-            capture,
-            resolved,
-            channel,
-            captured: this.capturePayload(peer.send.payload),
-            edgeOrderSend: this.input.edgeOrderStreams.openSend(
-                toEdgeOrderChannelSend(peer.send, channel, target.roomRef)
-            )
-        };
-        return await endEdgeOrderSendOnFailure(
-            rtcPeerMessage.edgeOrderSend,
-            this.deliverRtcPeerMessage(rtcPeerMessage)
-        );
+        return { peer, capture: toBrowserRtcCaptureIntent(peer.send), resolved, channel };
     }
 
-    private async deliverRtcPeerMessage<T>(rtcPeerMessage: RtcPeerMessageSend<T>): Promise<RallarMessageHandle> {
-        const { peer, capture, resolved, channel, edgeOrderSend } = rtcPeerMessage;
+    private async deliverRtcPeerMessage<T>(
+        rtcPeerMessage: RtcPeerMessageSend<T>,
+        atCall: SendAtCall
+    ): Promise<RallarMessageHandle> {
+        const { peer, capture, resolved, channel } = rtcPeerMessage;
+        const { edgeOrderSend } = atCall;
         const context = await this.input.connect(capture.options);
         const rtcCapture = this.input.sessionDeliveries.readRtcCapture(context);
         const { serverPeerId } = context.middleware.webSocketQueueBox;
@@ -424,7 +440,7 @@ export class BrowserRallarMessageSender {
             ...validateBrowserPeerServer({ peerId: peer.peerId, strategy: peer.strategy, serverPeerId }),
             ...validateEdgeOrderPeer({ order: channel?.order, peerId: peer.peerId, serverPeerId })
         ]);
-        const payloadValidation = this.stampPayload(rtcPeerMessage.captured, edgeOrderSend, context);
+        const payloadValidation = this.stampPayload(atCall.captured, edgeOrderSend, context);
         return this.startDelivery({
             requestedConfiguration: capture.requestedConfiguration,
             rtcCapture,
@@ -479,20 +495,13 @@ export class BrowserRallarMessageSender {
      * over.
      */
     private async sendRoomMessage<T>(send: RoomMessageSend<T>): Promise<RallarMessageHandle> {
-        const { input, target, channel } = send;
-        const captured = this.capturePayload(input.payload);
-        const edgeOrderSend = this.input.edgeOrderStreams.openSend(
-            toEdgeOrderChannelSend(input, channel, target.roomRef)
-        );
-        return await endEdgeOrderSendOnFailure(edgeOrderSend, this.deliverRoomMessage(send, captured, edgeOrderSend));
+        const atCall = this.openSendAtCall(send.input, send.channel, send.target.roomRef);
+        return await endEdgeOrderSendOnFailure(atCall.edgeOrderSend, this.deliverRoomMessage(send, atCall));
     }
 
-    private async deliverRoomMessage<T>(
-        send: RoomMessageSend<T>,
-        captured: CapturedMessagePayload,
-        edgeOrderSend: EdgeOrderOpenSend | undefined
-    ): Promise<RallarMessageHandle> {
+    private async deliverRoomMessage<T>(send: RoomMessageSend<T>, atCall: SendAtCall): Promise<RallarMessageHandle> {
         const { input, capture, target, channel } = send;
+        const { captured, edgeOrderSend } = atCall;
         const context = await this.input.connect(capture.options);
         const rtcCapture = this.input.sessionDeliveries.readRtcCapture(context);
         const payloadValidation = this.stampPayload(captured, edgeOrderSend, context);
@@ -534,6 +543,18 @@ export class BrowserRallarMessageSender {
             captured.serialized
         );
         return { serialized, issues: this.input.inputValidator.validateSerializedPayload(serialized) };
+    }
+
+    /** The one place a send fixes its payload and takes its edge-order position: at its call, before any await. */
+    private openSendAtCall<T>(
+        send: RallarWsSendInput<T>,
+        channel: BrowserTypedChannelPolicy | undefined,
+        roomRef: GroupRef | undefined
+    ): SendAtCall {
+        return {
+            captured: this.capturePayload(send.payload),
+            edgeOrderSend: this.input.edgeOrderStreams.openSend(toEdgeOrderChannelSend(send, channel, roomRef))
+        };
     }
 
     private capturePayload<T>(payload: T): CapturedMessagePayload {
@@ -578,10 +599,7 @@ export class BrowserRallarMessageSender {
     private resolveRtcMessageTarget<T>(
         input: RallarRtcSendInput<T>
     ): ResolvedRtcMessageTarget {
-        const room = input.roomRef ??
-            input.roomId ??
-            this.input.resolveDefaultRoom() ??
-            this.input.resolveCurrentRoomRef();
+        const room = this.resolveRtcRoom(input);
         const roomId = this.input.toRoomId(room);
 
         const roomRef = this.input.resolveRoomRef(room);
@@ -610,6 +628,10 @@ export class BrowserRallarMessageSender {
             throwRallarValidation(issues);
         }
         return { room, roomId, roomRef };
+    }
+
+    private resolveRtcRoom<T>(input: RallarRtcSendInput<T>): string | GroupRef | undefined {
+        return input.roomRef ?? input.roomId ?? this.input.resolveDefaultRoom() ?? this.input.resolveCurrentRoomRef();
     }
 
     private createWsSendMessage<T>(input: CreateWsMessageInput<T>): ALMessage {
@@ -741,8 +763,22 @@ function toSendActions(send: Pick<RallarMessageSendBase<never>, 'corrId'>): ALAc
     return send.corrId === undefined ? undefined : { corrId: send.corrId };
 }
 
+/**
+ * A check that waits for the connect ends a refused send's position in the connect's own turn: a later send to the
+ * same peer, resumed by the same connect, is then stamped with the hole and its receiver does not wait for it.
+ */
+function endEdgeOrderSendOnRefusal<R>(atCall: SendAtCall, check: () => R): R {
+    try {
+        return check();
+    }
+    catch (error) {
+        atCall.edgeOrderSend?.end();
+        throw error;
+    }
+}
+
 /** The parser sees only the immutable JSON already accepted by the configured validator. */
-function parseCapturedPayload<T = RallarMessagePayload>(payload: CapturedMessagePayload): T {
+function parseCapturedPayload(payload: CapturedMessagePayload): RallarMessagePayload {
     return JSON.parse(payload.serialized);
 }
 
