@@ -91,10 +91,6 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- ALM schema mismatch: `openIndexedDbAdmissionStorage` refuses incompatible
-  browser storage with `ALStorageSchemaMismatchError` and keeps the rows (D663),
-  so nothing reclaims a store an older build left; a reclaim is unbuilt (roadmap
-  F9, PC10).
 - `packages/shared/alm/al-runtime-state-stores.ts` holds only snapshot
   interfaces and keeps its name (S9-i, D624): 26 importers and a `mod.ts` line
   would change for a name alone. Rename it for what it holds, with its

@@ -46,7 +46,8 @@ compatibility window"; "no legacy is retained").
    build is listed in the limits page under
    [Upgrade skew](./rallar-alm-limits.md#upgrade-skew). This rule does not repeat it.
 5. **An unreadable browser store is reclaimed.** A browser store a new build cannot read must not
-   stay unusable. Not built; see
+   stay unusable. Built: a page's first open of a database of another schema empties it and states
+   how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
    its record kept. Not run; see [The rehearsal](#the-rehearsal).
@@ -59,8 +60,8 @@ compatibility window"; "no legacy is retained").
   a refused frame can deliver a message again. Delivery is at-least-once; see
   [Delivery is at-least-once](./rallar-alm-guide.md#delivery-is-at-least-once).
 - **Do not rely on a durable message or a reply surviving a version change.**
-  - A durable message waits in the browser's ALM database. A build with a new schema id refuses
-    the whole database and keeps it as it is, so its rows are never sent; see
+  - A durable message waits in the browser's ALM database. A build with another schema id empties
+    the whole database at its first open of it, so those rows are deleted unsent; see
     [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store). A row of
     another envelope version is refused `unsupported` (rule 1).
   - A reply travels over WS only, and its slot lives in the page's memory: "A request that resumes
@@ -131,39 +132,54 @@ limits page states the per-row effect under [Upgrade skew](./rallar-alm-limits.m
 When a page opens the database (`openIndexedDbAdmissionStorage`):
 
 - An absent database is created with the current schema.
-- A database whose stores, indexes or schema id differ, or whose schema id is missing, is refused
-  with `ALStorageSchemaMismatchError`. A schema id that cannot be read or decoded is refused with
-  `ALStorageSchemaIdentityError`; one that cannot be read carries the original error as its cause.
-  A store schema that cannot be read fails with `ALStorageUnavailableError`, a storage failure.
-- A refused database is kept as it is: no row is deleted, the schema is not rewritten, and the
-  opener never deletes and recreates it. Tests:
+- A database of another schema is reclaimed at this document's first open of it: its stores or
+  indexes differ, its schema id differs or is missing, or its identity row does not decode. The
+  open empties it and recreates the current stores and identity row in one IndexedDB upgrade
+  transaction, at the next version, in place; it does not delete the database and open it again.
+  IndexedDB orders that upgrade across every tab of the origin, so two opens that both found the
+  mismatch reclaim it once: the second asks for the version the first reached, runs no upgrade and
+  opens what it finds. The schema id is a label compared with `!==`, so an older build that meets a
+  newer schema id reclaims it as well; a rollback deletes what the newer build stored. Ruled
+  2026-12-09: "Empty it, state the count (Recommended)" and "Same rule both ways (Recommended)".
+- The reclaim deletes every record of every store in that database, for every session of that
+  scope in this browser: durable messages not yet sent, receipts in flight, inbound copies not yet
+  released, ordering state and queue rows. It reads none of them: it counts them and deletes them.
+  How many of them were unsent messages is not known without decoding them, which the other build's
+  rows cannot be.
+- A document that has opened the database before refuses it with `ALStorageSchemaMismatchError`
+  and keeps it. This is a tab of the other build after the new build reclaimed the database under
+  it: its connection closed on `versionchange`, and its next open finds a schema it cannot read. It
+  must reload. Only a first open reclaims, so two builds open side by side cannot empty the database
+  in turn on every reopen.
+- A schema that cannot be read keeps the database: nothing is deleted on a storage failure. An
+  identity row whose read failed, and a store schema that cannot be read, fail with
+  `ALStorageUnavailableError` carrying the original error as its cause. A connection that stays
+  open on `versionchange` blocks the upgrade; the open is then refused at once as `open-failed`,
+  the abandoned upgrade is aborted when the blocker closes, and the next open tries again.
+- Tests:
+  [`browser-al-schema-reclaim.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-schema-reclaim.test.ts)
+  ("reclaims a database another build wrote at its first open, states the count, and admits a
+  durable send at once"),
   [`browser-al-runtime-schema-preservation.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-runtime-schema-preservation.test.ts)
-  ("refuses %s without deleting live rows or rewriting the database") and
-  [`browser-al-storage-reset.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts)
-  ("refuses both concurrent incompatible opens while preserving the existing schema identity").
+  and
+  [`browser-al-storage-reset.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts).
   The [API reference](./rallar-api-reference.md) states the same under "The canonical ALM opener".
 - The database of earlier releases, under the older name, is left for the browser to evict (API
   reference, the same section).
 
 What the page sees:
 
-- The refusal is not a storage failure. `toALStorageUnavailable` maps neither error to a cause,
-  so the store's readiness rethrows it without recording it on the store's `health`
-  (`recordStorageFailure` in
-  [`al-storage-readiness.ts`](../packages/shared/alm/storage/al-storage-readiness.ts)). The
-  `storage` diagnostics port receives no event for it; the first test above asserts no event when
-  the expiry cleanup meets the refused database.
-- The inbound runtime logs `Inbound QueueBox startup failed` with the error to the console
-  ([`al-inbound-message-runtime.ts`](../packages/shared/alm/inbound/al-inbound-message-runtime.ts)).
-  A durable admission awaits the same readiness, so it rejects with the error
-  (`enqueueIfAbsent` in
-  [`al-outbound-message-runtime.ts`](../packages/shared/alm/outbound/al-outbound-message-runtime.ts)).
-  What the send's handle then reads is not verified.
-- Every schema id bump therefore leaves each browser that holds the older database without a
-  usable durable store in that scope, until the browser evicts the database.
-
-**State: not built.** The ruling requires that an unreadable browser store is reclaimed. Its code
-is its own slice.
+- The reclaiming open reports `reset` on the `storage` diagnostics port, with the event
+  `{ dbName, schemaId, reason: 'schema-mismatch', foundSchemaId, deletedRecords }`. `foundSchemaId`
+  is the schema id the database held, `null` when none decoded; `deletedRecords` counts the old
+  identity row as well. Each store of the connect reports the recovery outcome `storage-reset` with
+  the reason `schema-mismatch`, and the owners that keep memory of the store's rows forget it.
+- Durable sends are admitted as durable at once, and the inbound runtime starts.
+- Before this, the refusal rejected each store's readiness for good. Run on `main` before the
+  reclaim was built, the first test above recorded: the durable send's promise rejected with
+  `ALStorageSchemaMismatchError` instead of answering a verdict, the inbound store's readiness
+  rejected with the same error (also raised as an unhandled rejection), no `storage` event was
+  stated, and closing the session raised the error again.
 
 ## The rehearsal
 
@@ -179,9 +195,9 @@ signalled to an open tab, and rehearsed once against the previous build."
 
 ## State
 
-| Part                                   | State                    |
-| -------------------------------------- | ------------------------ |
-| The rule                               | Written (this document)  |
-| The signal to an open tab              | Not built; its own slice |
-| The reclaim of a browser store         | Not built; its own slice |
-| The rehearsal against a previous build | Not run                  |
+| Part                                   | State                                                  |
+| -------------------------------------- | ------------------------------------------------------ |
+| The rule                               | Written (this document)                                |
+| The signal to an open tab              | Not built; its own slice                               |
+| The reclaim of a browser store         | Built; the real-browser two-tab check is its own slice |
+| The rehearsal against a previous build | Not run                                                |

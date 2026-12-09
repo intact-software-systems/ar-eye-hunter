@@ -469,8 +469,9 @@ test or a documented limit may prove a cell the lane cannot stage.
 
 ## Upgrade skew
 
-ALM keeps no compatibility window between builds: the roadmap's rule of 2026-09-08 says incompatible
-browser storage is refused and kept, "no data migration, no compatibility window". Ruled
+ALM keeps no compatibility window between builds: the roadmap's rule of 2026-09-08 says "no data
+migration, no compatibility window". Incompatible browser storage is no longer refused and kept: a
+page's first open of it empties it (ruled 2026-12-09, below). Ruled
 2026-11-27: no wire freeze for 1.0, and a written upgrade rule, in which web and API deploy
 together, an open tab is told to reload, this page lists what a skew costs, and an unreadable
 browser store is reclaimed. The rule is [the upgrade rule](rallar-alm-upgrade-rule.md#the-rule). No
@@ -532,10 +533,10 @@ window below has been run against a previous build.
   - Applies to: `ws`; receipted sends in flight across an API deploy; one API process or a cluster on PostgreSQL, and a memory-only server.
   - Removed by: Nothing planned; letting receipted sends drain before the stop avoids it.
   - Source: [receipt record README, "Where its rows live"](../packages/shared/alm/receipt-record/README.md#where-its-rows-live); `writeConfirmation`, `readHeadAbsentAck` and `writeEndedReceipt` in [`ws-queue-box-server-receipt-aggregation.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts); the dispatch's catch in [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts). Read from the code after #1035 merged, not run. Ruled 2026-12-04: "Read them after the merge (Recommended)" for the reading, and "Stated limit for 1.0 (Recommended)" for this entry. [R10, question A]
-- **Blocker for 1.0; fix not started.** A browser's ALM database whose schema does not match (`AL_ADMISSION_SCHEMA_ID`, today `rallar-alm-2026-10-roster-fence`) is refused with `ALStorageSchemaMismatchError` and kept with its rows. Nothing reclaims it, so every schema bump strands that store until the browser evicts it.
-  - Applies to: Browser sessions with durable ALM storage.
-  - Removed by: Reclaiming an unreadable store ([upgrade rule](rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)).
-  - Source: `ALStorageSchemaMismatchError` and `AL_ADMISSION_SCHEMA_ID` in [`open-indexed-db-admission-database.ts`](../packages/shared/alm/open-indexed-db-admission-database.ts); [API reference](rallar-api-reference.md#ws-and-rtc-messages). [C2]
+- **Stated limit for 1.0.** A browser's ALM database of another schema (`AL_ADMISSION_SCHEMA_ID`, today `rallar-alm-2026-10-roster-fence`), older or newer, is emptied at a page's first open of it, with every record in it, for every session of that scope in the browser: durable messages not yet sent, receipts in flight, inbound copies not yet released, ordering state and queue rows. The `storage` port states a `reset` with the reason `schema-mismatch`, the schema id found and the number of records deleted; how many were unsent messages is not known. A tab of the other build that had the database open is refused with `ALStorageSchemaMismatchError` from then on and must reload; only a document's first open reclaims, so two builds open side by side do not empty it in turn. A schema that cannot be read is a storage failure and keeps the database.
+  - Applies to: Browser sessions with durable ALM storage; every schema id bump, and a rollback.
+  - Removed by: Nothing planned. Ruled 2026-12-09: "Empty it, state the count (Recommended)" and "Same rule both ways (Recommended)".
+  - Source: `openIndexedDbAdmissionStorage` and `AL_ADMISSION_SCHEMA_ID` in [`open-indexed-db-admission-database.ts`](../packages/shared/alm/open-indexed-db-admission-database.ts); `rebuildIndexedDbWithValidatedStores` in [`open-indexed-db.ts`](../packages/shared/persistence/open-indexed-db.ts); [upgrade rule](rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store); [API reference](rallar-api-reference.md#ws-and-rtc-messages). [C2]
 
 ## Outside 1.0
 

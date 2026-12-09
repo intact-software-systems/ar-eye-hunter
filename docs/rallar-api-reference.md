@@ -1708,18 +1708,28 @@ the database of earlier releases is left for the browser to evict. The
 `RallarDiagnosticsPortsInput.storage`) replaces `onStorageReset` and receives
 every `ALStorageEvent`.
 
-The canonical ALM opener creates a genuinely absent database, but refuses an existing
-store/schema mismatch or missing/different schema identity with
-`ALStorageSchemaMismatchError`, preserving its schema and rows. An unreadable or
-undecodable identity rejects with `ALStorageSchemaIdentityError` and its original
-Error cause. Acquired handles close on failure. Opening and cleanup never delete/recreate
-an incompatible database or silently rewrite its format.
+The canonical ALM opener creates a genuinely absent database. At this document's
+first open of a database of another schema (a store/index mismatch, or a missing,
+different or undecodable schema identity, older or newer), it empties the database
+and recreates the current stores and identity in one IndexedDB upgrade, in place,
+and reports a `reset` with reason `schema-mismatch`. Every record of every store is
+deleted, for every session of that scope. A document that opened the database before
+refuses another schema with `ALStorageSchemaMismatchError` and keeps it: a tab of the
+other build must reload. An identity or store schema that cannot be read is a storage
+failure (`ALStorageUnavailableError` with its original Error cause) and keeps the
+database; so does an upgrade that a connection staying open on `versionchange` blocks
+(`open-failed`). Acquired handles close on failure. See the
+[upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store).
 
-- `reset`: another context's reset (`ALStorageResetEvent`). The canonical
-  opener reports only recreation it observed after this document recorded
-  `versionchange`, with reason `other-context`, the database name and the
-  current schema id. A database-wide cleanup's external-reset
-  observation names the database instead of a store; cleanup does not cause a reset;
+- `reset`: the database was emptied and recreated (`ALStorageResetEvent`), with
+  the database name and the current schema id. Reason `other-context`: the opener
+  observed another context's recreation after this document recorded
+  `versionchange`. Reason `schema-mismatch`: this document's first open reclaimed a
+  database of another schema; the event adds `foundSchemaId` (the schema id it
+  held, `null` when none decoded) and `deletedRecords` (every record of every store,
+  the old identity row included). A database-wide cleanup's reset names the
+  database instead of a store; a cleanup reclaims a database of another schema as
+  any first open does;
 - `recovery`: what a durable store found when its lane started, once per store
   and connect (`ALStorageRecoveryOutcome`: `restored`, `expired-at-recovery`,
   `storage-created` or `storage-reset`). The session's inbound store is shared
