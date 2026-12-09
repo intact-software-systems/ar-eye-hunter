@@ -11,7 +11,8 @@ export interface OpenedIndexedDbHandle<Result> {
 
 /**
  * An open that names a version can be blocked by a connection that stays open. It is then refused at once; the
- * upgrade that would run once the blocker closes is aborted, so a refused open changes nothing.
+ * upgrade that would run once the blocker closes is aborted, so a refused open changes nothing. An upgrade that throws
+ * or rejects aborts its transaction as well, and the open rejects with its error.
  */
 export async function openIndexedDbWithUpgrade<Result>(
     dbName: string,
@@ -32,19 +33,31 @@ export async function openIndexedDbWithUpgrade<Result>(
                 request.transaction!.abort();
                 return;
             }
-            try {
-                upgrading = Promise.resolve(upgrade(request.transaction!, event.oldVersion));
-                upgrading.catch((error) => {
-                    upgradeError = toError(error);
-                });
-            }
-            catch (error) {
+            const transaction = request.transaction!;
+            upgrading = new Promise<Result>((resolveUpgrade) => resolveUpgrade(upgrade(transaction, event.oldVersion)));
+            upgrading.catch((error) => {
                 upgradeError = toError(error);
-                request.transaction!.abort();
-            }
+                abortUnfinishedUpgrade(transaction);
+            });
         };
         request.onsuccess = () => refused ? request.result.close() : resolve(request.result);
         request.onerror = () => reject(upgradeError ?? request.error ?? new Error('IndexedDB open failed'));
     });
-    return { db, upgrade: upgrading === undefined ? undefined : await upgrading };
+    try {
+        return { db, upgrade: upgrading === undefined ? undefined : await upgrading };
+    }
+    catch (error) {
+        db.close();
+        throw error;
+    }
+}
+
+/** An upgrade that rejects after its transaction committed can no longer be undone; its open then closes the handle. */
+function abortUnfinishedUpgrade(transaction: IDBTransaction): void {
+    try {
+        transaction.abort();
+    }
+    catch {
+        // The transaction already committed or aborted.
+    }
 }

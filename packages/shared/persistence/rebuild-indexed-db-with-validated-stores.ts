@@ -54,7 +54,6 @@ function rebuildIndexedDbStores<InitialRecord extends object>(
             }
             catch (error) {
                 reject(toError(error));
-                transaction.abort();
             }
         });
     });
