@@ -314,7 +314,7 @@ function toDatabaseLine(database: RoomSendDatabaseFigures): string {
         .join(', ');
     return `database, from the window's opening to the close of the pools: statements ` +
         `${database.statements ?? NOT_COUNTED} (${statements}), executor wait ${waits}; ` +
-        `transactions committed ${database.transactionsCommitted}, rolled back ${database.transactionsRolledBack}; ` +
+        `commits including autocommit statements ${database.commitsIncludingAutocommit}, rollbacks ${database.rollbacksIncludingAutocommit}; ` +
         `rows inserted ${database.rowsInserted}, updated ${database.rowsUpdated}, deleted ${database.rowsDeleted}; ` +
         `WAL ${(database.walBytes / BYTES_PER_KIB).toFixed(1)} KiB; ` +
         `shared buffers hit ${database.sharedBufferHits}, read ${database.sharedBufferReads}`;

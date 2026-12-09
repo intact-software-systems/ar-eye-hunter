@@ -239,7 +239,7 @@ function expectTheDatabaseFiguresOfTheRun(database: RoomSendDatabaseFigures): vo
     expect(database.statements).toBe(
         database.executorByInstance.reduce((sum, { statements }) => sum + (statements ?? 0), 0)
     );
-    expect(database.transactionsCommitted).toBeGreaterThan(0);
+    expect(database.commitsIncludingAutocommit).toBeGreaterThan(0);
     expect(database.walBytes).toBeGreaterThan(0);
     expect(database.rowCensus.some(({ table, kind }) => table === 'runtime_state_store' && kind.startsWith('server-ws-qbox:'))).toBe(true);
 }
