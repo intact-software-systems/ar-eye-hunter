@@ -8,7 +8,7 @@ import type {
     RallarMessage,
     RallarTypedMessageChannel,
     RallarTypedMessageSendOptions,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/rallar.ts';
 import type { ALTargets } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
@@ -46,7 +46,7 @@ export interface TypedChannelRoute {
     readonly roomRef: GroupRef | undefined;
     /**
      * `granted` only on the connect's granted selector topic, which rides RTC as the signed frozen multicast of a room
-     * multicast, a listed or principal room broadcast or a room unicast, delivered to `subscribe(handler)`.
+     * multicast, a listed or principal room broadcast or a room unicast, delivered to `subscribe(listener)`.
      */
     readonly access: 'members' | 'granted';
     readonly durability: ALDurabilityAlgo | undefined;
@@ -169,10 +169,10 @@ export class BlackBoxRallarTypedChannels {
     }
 
     /**
-     * The handler a granted election hands its channel: the connect's own subscription records every WS copy, and a
+     * The listener a granted election hands its channel: the connect's own subscription records every WS copy, and a
      * granted RTC copy reaches only an election, so this records those as a channel's `onRtc` would.
      */
-    toElectionHandler(config: BlackBoxRallarConnectionConfig): RallarTypedPayloadHandler<RallarMessagePayload> {
+    toElectionListener(config: BlackBoxRallarConnectionConfig): RallarTypedPayloadListener<RallarMessagePayload> {
         const peerId = this.#input.connection.session()?.sessionId;
         return (_payload, message) => {
             if (message.transport === 'rtc') {
@@ -218,7 +218,7 @@ export class BlackBoxRallarTypedChannels {
 
     /**
      * A combined recipe keeps its authored topic selector on WS; RTC subscribes once per type it must hear, and not at
-     * all on a granted topic, whose RTC copies only an election hears (`toElectionHandler`).
+     * all on a granted topic, whose RTC copies only an election hears (`toElectionListener`).
      */
     #subscribeSelector(config: BlackBoxRallarConnectionConfig, connectSelector: BlackBoxRallarMessageSelector): void {
         const selector = toRallarMessageSelector(connectSelector);

@@ -321,7 +321,7 @@ without a subscription is NACKed `no-leader`, and a room unicast to an
 unsubscribed session `unauthorized`. The browser room facade exposes each
 member's effective `topicGrants`, the session's `topicRole(topicId)` and the
 owner and admin workflows `rooms.grantTopic` and `rooms.revokeTopic`; a granted
-channel's `subscribe(handler)` returns a `RallarTopicSubscription` token
+channel's `subscribe(listener)` returns a `RallarTopicSubscription` token
 (`pending`, `active`, `refused`, `lapsed`), counted per tab, room and topic,
 renewed on the heartbeat cadence, re-asserted under the new generation when the
 socket reopens and released at session end (D490, D509). Since #785 the
@@ -664,7 +664,7 @@ channel's room multicast, listed or principal send and peer send ride RTC under
 granted message over WS, a send RTC cannot
 carry settles `rejected` `refused`/`unsupported` under `sendRtc` and
 `strategy: 'rtc'` and goes over WS under `rtc-with-ws-fallback`, and calling
-`onRtc` throws, since RTC copies reach `subscribe(handler)` only. Before any
+`onRtc` throws, since RTC copies reach `subscribe(listener)` only. Before any
 carrier, the dispatch reads the room's
 cached snapshot through `resolveGroupPublicationPermissions` and settles a send
 without effective `publish` `rejected` `refused`/`no-publish-grant`; with no
@@ -1220,7 +1220,7 @@ identity survives fallback and repair, and so does trace identity (I1b-i).
   reply is dropped as late. `rallar.messages.readUsage()` reports
   `repliesHeld` and `replyWaitsOpen`, which reach the growth proof.
 - A message whose `actions.replyToMsgId` is set is a reply and reaches only the
-  reply matcher, a WS inbox handler, never an `onMessage` subscriber of its
+  reply matcher, a WS inbox subscriber, never an `onMessage` subscriber of its
   type. The matcher admits it as `matched`, or drops it as `wrong-responder`
   (the request was a unicast to another peer) or `late`, with the typed
   inbound diagnostics `reply-wrong-responder` and `reply-late` (cause `replied`,

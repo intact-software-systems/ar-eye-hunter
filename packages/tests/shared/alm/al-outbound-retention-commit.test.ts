@@ -145,7 +145,8 @@ function createPendingAdmissionInput(store: ALOutboundAdmissionStore<OutboundTes
                 lane: 'volatile',
                 preparedMessages: [{ peer: 'captured' }]
             }),
-            preparedMessages: [{ peer: 'captured' }]
+            preparedMessages: [{ peer: 'captured' }],
+            servedRecipientPeerIds: null
         }
     };
 }

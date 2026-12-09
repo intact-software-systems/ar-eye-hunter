@@ -4,7 +4,7 @@ import { BrowserMessageReplyInbox } from '@shared-web/browser/messages/reply/bro
 import type { RallarMessageReplySender } from '@shared-web/browser/messages/to-rallar-message.ts';
 import type {
     BrowserWebSocketInbox,
-    BrowserWebSocketInboxHandler
+    BrowserWebSocketInboxSubscriber
 } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -125,7 +125,7 @@ describe('BrowserMessageReplyInbox', () => {
         expect(Object.keys(fixture.diagnostics[0]!).slice(-2)).toEqual(['traceId', 'corrId']);
     });
 
-    it('leaves a message that is not a reply to the other handlers', async () => {
+    it('leaves a message that is not a reply to the other subscribers', async () => {
         const fixture = createReplyInboxFixture();
         const handle = fixture.openRequest('responder-1');
         const { actions: _actions, ...request } = toReplyMessage('message-1', 'responder-1', REQUEST_ID);
@@ -176,13 +176,13 @@ function createReplyInboxFixture(): ReplyInboxFixture {
         maxEntries: 512,
         cancel: () => {}
     });
-    const handlers: BrowserWebSocketInboxHandler[] = [];
+    const subscribers: BrowserWebSocketInboxSubscriber[] = [];
     const subscribed: Readonly<{ id: string; order: number; }>[] = [];
     let unsubscribed = 0;
     const wsInbox: BrowserWebSocketInbox = {
-        subscribe: (handler) => {
-            handlers.push(handler);
-            subscribed.push({ id: handler.id, order: handler.order });
+        subscribe: (subscriber) => {
+            subscribers.push(subscriber);
+            subscribed.push({ id: subscriber.id, order: subscriber.order });
             return () => {
                 unsubscribed += 1;
             };
@@ -213,8 +213,8 @@ function createReplyInboxFixture(): ReplyInboxFixture {
         },
         openRequest: (toPeerId) => registry.open({ message: toRequestMessage(REQUEST_ID, toPeerId), carrier: 'ws', readDeadlineEpochMs: Date.now }),
         deliver: async (message) => {
-            for (const handler of handlers) {
-                await handler.onMessage(message);
+            for (const subscriber of subscribers) {
+                await subscriber.onMessage(message);
             }
         },
         stop

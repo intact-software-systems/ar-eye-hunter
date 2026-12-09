@@ -34,6 +34,7 @@ const STORED: ALStoredOutboundMessage = {
         fallbackCarrier: null
     },
     creationExpiry: 'creation-expiry',
+    sendEffectIds: [],
     ended: false
 };
 

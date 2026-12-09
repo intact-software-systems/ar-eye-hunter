@@ -125,7 +125,7 @@ describe('a granted typed channel', () => {
         }));
     });
 
-    it('onRtc on a granted channel throws the unsupported issue: its RTC copies reach subscribe(handler) only', () => {
+    it('onRtc on a granted channel throws the unsupported issue: its RTC copies reach subscribe(listener) only', () => {
         const channel = createRallarTestFacade().messages.room<FeedItem>(toGrantedDefinition());
 
         expect(() => channel.onRtc(() => {})).toThrow(expect.objectContaining({
@@ -133,7 +133,7 @@ describe('a granted typed channel', () => {
             issues: [expect.objectContaining({
                 path: '$.access',
                 code: 'unsupported',
-                message: 'A granted channel\'s RTC copies reach subscribe(handler) only; onRtc is not offered.'
+                message: 'A granted channel\'s RTC copies reach subscribe(listener) only; onRtc is not offered.'
             })]
         }));
         expect(() => channel.onWs(() => {})).not.toThrow();
