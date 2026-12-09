@@ -15,7 +15,7 @@ export const AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT = AL_MESSAGE_RESOURCE_LIMITS.r
 /** What this pair's rows say of one sequence it admitted below the copy's. */
 export interface ALOutboundCarrierSendState {
     readonly seq: number;
-    /** Its sent row is held and has not ended: the pair can still write it again. */
+    /** Its sent row is held, has not ended and no newer message superseded it: the pair can still write it again. */
     readonly servable: boolean;
     /** The server's receipt opened its receipt row: the server admitted it. */
     readonly confirmed: boolean;
@@ -47,22 +47,28 @@ export interface ALOutboundCarrierPriorWalk {
     readonly capped: boolean;
 }
 
-/** A send's state from its sent row and, for a send that tracks one, its receipt row. */
-export function toALOutboundCarrierSendState(
-    seq: number,
-    stored: Pick<ALStoredOutboundMessage, 'ended'> | undefined,
-    receipt: Pick<ALOutboundPendingAckSnapshot, 'firstAttempt'> | undefined
-): ALOutboundCarrierSendState {
+/** What the walk read of one lower send: its sent row, its supersedence and, for a send that tracks one, its receipt. */
+export interface ToALOutboundCarrierSendStateInput {
+    readonly seq: number;
+    readonly stored: Pick<ALStoredOutboundMessage, 'ended'> | undefined;
+    /** A newer message superseded it, so the send guards never hand it to the carrier again. */
+    readonly superseded: boolean;
+    readonly receipt: Pick<ALOutboundPendingAckSnapshot, 'firstAttempt'> | undefined;
+}
+
+/** A send's state from what the walk read of it. */
+export function toALOutboundCarrierSendState(input: ToALOutboundCarrierSendStateInput): ALOutboundCarrierSendState {
+    const { seq, stored, superseded, receipt } = input;
     return {
         seq,
-        servable: stored !== undefined && !stored.ended,
+        servable: stored !== undefined && !stored.ended && !superseded,
         confirmed: receipt !== undefined && receipt.firstAttempt === undefined
     };
 }
 
 /**
  * Whether the server may still be waiting for a send: it has not answered for it, and the pair can still write it
- * again. A send it confirmed it holds; one the pair can no longer write, it could never get.
+ * again. A send it confirmed it holds; one the pair can no longer write, ended or superseded, it could never get.
  */
 export function isALOutboundCarrierSendAwaited(state: ALOutboundCarrierSendState): boolean {
     return state.servable && !state.confirmed;
