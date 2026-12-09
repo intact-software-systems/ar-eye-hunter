@@ -20,6 +20,12 @@ import type { TestContext } from 'vitest';
 const repoRoot = path.resolve(__dirname, '../../..');
 const rolloutScript = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
 const spaHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-public-spa-env.sh');
+const cloudflareWorkerOrigins = [
+    'https://ar-eye-hunter.intact-software-systems.workers.dev',
+    'https://relic-hunters-v1.intact-software-systems.workers.dev',
+    'https://grumpy-town.intact-software-systems.workers.dev',
+    'https://dropworks.intact-software-systems.workers.dev'
+];
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const execFileAsync = promisify(execFile);
 
@@ -73,8 +79,10 @@ describe('Hetzner SPA public env wiring', () => {
 
         const [apiOrigins, controlOrigins] = result.stdout.trim().split('\n');
         expect(apiOrigins).toContain('https://fixture.example.test');
-        expect(apiOrigins.split(',')).toContain('https://grumpy-town.intact-software-systems.workers.dev');
-        expect(controlOrigins.split(',')).not.toContain('https://grumpy-town.intact-software-systems.workers.dev');
+        for (const workerOrigin of cloudflareWorkerOrigins) {
+            expect(apiOrigins.split(',')).toContain(workerOrigin);
+            expect(controlOrigins.split(',')).not.toContain(workerOrigin);
+        }
         expect(controlOrigins).toContain('https://fixture.example.test');
         const builds = (await readFile(buildLog, 'utf8')).trim().split('\n');
         expect(builds).toHaveLength(2);
