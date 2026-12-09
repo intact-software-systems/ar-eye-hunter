@@ -156,7 +156,7 @@ export class ALInboundDurableEffectStore {
         }
         return await this.readSlotMessage(
             session,
-            (await this.listSlots(session, trackKey)).find((slot) => isALInboundDeliveryReaching(slot, seq))
+            (await this.readSlots(session, trackKey)).find((slot) => isALInboundDeliveryReaching(slot, seq))
         );
     }
 
@@ -169,7 +169,7 @@ export class ALInboundDurableEffectStore {
         trackKey: string,
         position: ALInboundDeliveryPosition
     ): Promise<ALInboundResolvedDeliverySnapshot | undefined> {
-        const slots = await this.listSlots(session, trackKey);
+        const slots = await this.readSlots(session, trackKey);
         for (const slot of slots.filter((stored) => isALInboundDeliveryOwedBelow(stored, position))) {
             const message = await this.readSlotMessage(session, slot);
             if (message !== undefined) {
@@ -179,7 +179,7 @@ export class ALInboundDurableEffectStore {
         return undefined;
     }
 
-    private async listSlots(
+    private async readSlots(
         session: ALAdmissionReadSession,
         trackKey: string
     ): Promise<readonly ALStoredInboundBufferedSnapshot[]> {
