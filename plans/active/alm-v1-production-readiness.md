@@ -2480,8 +2480,8 @@ These should be closed:
   A call that throws leaves no handle for the lane to witness, so the server-peer and `all` cells
   rested on unit tests. #952 built a call-time refusal witness in the harness: a send command may
   declare its call refused, the browser runtime records the refusal, and the lane cell
-  `server-command-refused-at-call` is now a proof of the `server-peer-unicast` row on both RTC
-  carriers, beside its unit test. The `all` cells still rest on unit tests. It closed no `unproven`
+  `server-command-refused-at-call` is now a proof of the `server-peer-unicast` row over `rtc`,
+  beside its unit test. The `all` cells still rest on unit tests. It closed no `unproven`
   proof.
 - **T5.** Closed. `validateBrowserPeerServer` threw at the call (`$.peerId`, `unsupported`) under
   `rtc` and under `rtc-with-ws-fallback`; the strategy did not route the send to WS. Decision 16,
@@ -2493,8 +2493,14 @@ These should be closed:
   and a `world` broadcast already go to WS at routing. The matrix's `server-peer-unicast` cell under
   the strategy is `handed-to-ws` at `routing`, proven by the lane cell `server-command`, which
   reads the one WS attempt, and by `browser-rtc-peer-send.test.ts`; `server-command-refused-at-call`
-  runs over `rtc` alone. The new lane cell is withheld from the hosted manifests (T5-1).
-  - The ruling, copied from the controller session's record and not reworded:
+  runs over `rtc` alone. The new lane cell is withheld from the hosted manifests (T5-1). A
+  room-less send and a `world` send to the server were still refused at the call under the
+  strategy, by the RTC peer path's room and scope checks; ruled 2026-12-09 (T5 roomless), both are
+  routed over WS under the checks `ws` applies. A fallback peer send with no room, or with a scope
+  beyond its room, waits for the connect: to the server it is a WS send, and to any other peer it
+  is refused as RTC refuses it (`sendOutsideRoomFallbackPeer`). The unit test pins both sends on
+  `ws` and on the strategy.
+  - The rulings, copied from the controller session's record and not reworded:
   - **Ruling as shown, "T5-1 hosted" (2026-12-09), first asking.**
     - Question: "T5 (sending to a server peer over WS under the RTC-with-WS-fallback strategy) adds a new lane cell, `server-command` on `rtc-with-ws-fallback`. The hosted Hetzner manifest 18 already runs `server-command` over `ws`. If the new cell is left in, the hosted builder adds a second hosted cell to manifest 18. That changes a recorded hosted manifest and adds hosted run time. Every cell added since manifest 18 was recorded has been withheld instead. What should T5 do with the new cell?"
     - "Withhold it (Recommended)": One line in HETZNER_WITHHELD_ALM_SCENARIOS (hetzner-alm-manifest-entries.ts:136) names server-command on rtc-with-ws-fallback only, so manifest 18 stays as recorded. Cost: the hosted run does not witness the routed send; the local lane and the unit test do.
@@ -2505,6 +2511,11 @@ These should be closed:
     - "Withhold it (Recommended)": One line in HETZNER_WITHHELD_ALM_SCENARIOS names server-command on rtc-with-ws-fallback only; manifest 18 stays as recorded, as for every cell added since.
     - "Add it to manifest 18": The manifest JSON and its test change. Cost: Hetzner run time and spend, and a changed recorded manifest.
     - Answer: "Withhold it (Recommended)"
+  - **Ruling as shown, "T5 roomless" (2026-12-09).**
+    - Question: "T5 (#1130): a send to the server peer under the default `rtc-with-ws-fallback` strategy now goes over WS. Your Decision 16 reads \"under that strategy the send is routed over WS\". But two such sends are still refused at the call, by checks the RTC peer path runs before routing. First, a page outside any room that sends to the server with no `strategy` (RTC-worded `missing-room`). Second, a `scope: 'world'` send to the server. `strategy: 'ws'` accepts both. What should T5 do?"
+    - "Route them over WS too (Recommended)": Under the strategy, a send to the server skips the RTC peer path's room and scope checks and takes the WS checks, as strategy 'ws' does. Red tests first for both. Cost: a few more lines in the sender (it is near the style warn line) and a bundle measure.
+    - "Keep refusing, document it": No product change. Qualify the guide and reference to a room send, and add a limits-page entry naming the refusal and the workaround strategy: 'ws'. Cost: the default strategy refuses a call ws accepts.
+    - Answer: "Route them over WS too (Recommended)"
 - **T6.** Read from #922 and the matrix's `left-sender-send` row. Over WS the server refuses the
   send `membership-fenced`, and the lane asserts it (`fenced-rejection`); a `hop` or `subtree` send
   there ends `receipt-exhausted`, not `relay-rejected`. Over RTC the send is never stated as

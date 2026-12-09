@@ -503,7 +503,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'server-peer-unicast': {
         statement:
-            'A unicast to the server peer travels WS, the one carrier the server has: the fallback strategy routes it there, and `rtc`, which never leaves RTC, refuses it at the call.',
+            'A unicast to the server peer travels WS, the one carrier the server has: the fallback strategy routes it there, in a room, with no room or with a `world` scope, under the checks `ws` applies, and `rtc`, which never leaves RTC, refuses it at the call.',
         cells: {
             ws: {
                 kind: 'stated',
@@ -535,6 +535,13 @@ export const ALM_CARRIER_MATRIX = {
                         testName: 'sends it over WS alone on %s and ends on the server',
                         because:
                             'The send is admitted once, on WS, with no RTC admission and no RTC attempt, and its handle ends on the server\'s own receipt as a `ws` send to the server does.'
+                    },
+                    {
+                        kind: 'unit-test',
+                        testFile: BROWSER_RTC_PEER_SEND_TEST,
+                        testName: 'sends it over WS on %s from %s, with no room on the unicast',
+                        because:
+                            'A send from a page in no room, and a `world` send, are admitted once, on WS, as `ws` admits them: the RTC peer path\'s room and scope refusals do not reach a send to the server (ruled 2026-12-09).'
                     }
                 ]
             }
