@@ -69,6 +69,7 @@ import type {
     ALOrderingIndexedSequence,
     ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
+import { assertALOutboundBundleGroup } from '../lane/to-al-outbound-fence-groups.ts';
 import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
@@ -81,6 +82,7 @@ import { toALOutboundVersionKey, type ALOutboundPendingAckRef } from './al-outbo
 import {
     ALOutboundAdmissionMutations,
     assertALOutboundBundleRows,
+    hasALOutboundBundleWrites,
     type ALOutboundAdmissionMutation,
     type ALOutboundStateWrite
 } from './al-outbound-admission-mutations.ts';
@@ -1195,27 +1197,6 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             nowMs: this.nowMs,
             decodePrepared: this.decodePrepared
         }, input);
-    }
-}
-
-function hasALOutboundBundleWrites<TPrepared>(bundle: ALOutboundCommitBundle<TPrepared>): boolean {
-    return bundle.mutations.length > 0 || bundle.durableEffects.length > 0 ||
-        bundle.endedTimeoutEffectIds.length > 0;
-}
-
-/** Every bundle of one group takes one sender's one fence; a group that fences the sender read one version of it. */
-function assertALOutboundBundleGroup<TPrepared>(bundles: readonly ALOutboundCommitBundle<TPrepared>[]): void {
-    const [first] = bundles;
-    if (
-        first !== undefined &&
-        bundles.some((bundle) =>
-            bundle.senderId !== first.senderId || bundle.fencesSender !== first.fencesSender ||
-            (first.fencesSender && bundle.expectedVersion !== first.expectedVersion)
-        )
-    ) {
-        throw new TypeError(
-            'An outbound bundle group must share one sender and one sender fence, and a sender-fenced one one expected version'
-        );
     }
 }
 
