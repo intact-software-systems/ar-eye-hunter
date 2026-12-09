@@ -4,9 +4,10 @@ import { load } from 'js-yaml';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
+import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS, type PlatformBuild } from '@shared/api/api-config.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { toApiV1PublicConfiguration } from '../../../../apps/api-v1/src/configuration/to-api-v1-public-configuration.ts';
+import { createConfigRouteTestApp } from '../../../../apps/api-v1/test/routes/config-route-test-runtime.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 
 const document = requireRecord(load(readFileSync('apps/api-v1/resources/api-v1-openapi.yaml', 'utf8')), 'OpenAPI');
@@ -154,19 +155,22 @@ it('describes the WS topic policy on /api/config exactly as the server states it
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ from: route.from }] })).toBe(false);
 });
 
-it('requires the build on the clock answer: the commit and its commit time, or null', () => {
+it('requires the build on the clock answer: the commit and its commit time, or null', async () => {
     const validate = addFormats(new Ajv({ allErrors: true, strict: false, formats: { int64: true } })).compile({
         $ref: '#/components/schemas/ServerTimeResponse',
         components
     });
     const build = { id: 'b1d5e0c4a7f2963e8d0b1c2a3f4e5d6c7b8a9f01', committedAtEpochMs: 1_799_999_000_000 };
-    const served = { serverPeerId: 'default-qbox-server', serverNowEpochMs: 1_800_000_000_000, build };
+    const readServedTime = async (served: PlatformBuild | null) =>
+        await (await createConfigRouteTestApp({ build: served }).request('/api/time')).json() as Record<string, unknown>;
+    const served = await readServedTime(build);
     const { build: _build, ...olderServer } = served;
-    const withBuild = (value: object | null) => validate({ ...served, build: value });
+    const withBuild = (value: object) => validate({ ...served, build: value });
 
+    expect(served.build).toEqual(build);
     expect(validate(served), JSON.stringify(validate.errors)).toBe(true);
-    expect(withBuild(null), JSON.stringify(validate.errors)).toBe(true);
-    expect(withBuild({ ...build, id: 'f'.repeat(64) }), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(await readServedTime(null)), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(await readServedTime({ ...build, id: 'f'.repeat(64) })), JSON.stringify(validate.errors)).toBe(true);
     expect(validate(olderServer)).toBe(false);
     expect(withBuild({ id: build.id })).toBe(false);
     expect(withBuild({ committedAtEpochMs: build.committedAtEpochMs })).toBe(false);

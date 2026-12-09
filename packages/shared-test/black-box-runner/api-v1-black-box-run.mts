@@ -73,7 +73,7 @@ const MANAGED_API_PASSTHROUGH_NAMES = [
     'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS',
     'TZ'
 ] as const;
-/** The build every managed server states on its clock answers; the server-time recipe reads the same two values. */
+/** The build every managed server states on its clock answers; the server-time-build recipe reads the same two values. */
 const MANAGED_API_BUILD = {
     id: '0123456789abcdef0123456789abcdef01234567',
     committedAtEpochMs: '1800000000000'
@@ -118,9 +118,11 @@ export function toApiV1BlackBoxEnvironment(
         { topicId: 'room.bb-granted-feed', fanout: 'outbox', serverProducerIds: [] },
         { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, fanout: 'live-only', serverProducerIds: [] }
     ]);
-    env.RALLAR_BUILD_ID = env.RALLAR_BUILD_ID ?? MANAGED_API_BUILD.id;
-    env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS = env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS ??
-        MANAGED_API_BUILD.committedAtEpochMs;
+    if (!options.recipesOnly) {
+        env.RALLAR_BUILD_ID = env.RALLAR_BUILD_ID ?? MANAGED_API_BUILD.id;
+        env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS = env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS ??
+            MANAGED_API_BUILD.committedAtEpochMs;
+    }
 
     if (options.backend === 'postgres') {
         env.RALLAR_SQL_BACKEND = 'postgres';

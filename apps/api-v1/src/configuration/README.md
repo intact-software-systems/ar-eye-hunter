@@ -70,6 +70,10 @@ The configuration reader recognizes only these operational overrides:
   the shared Bun server default from `packages/shared-server/process`, and the
   hosted units set the variable with their `TimeoutStopSec`. Its drain (the
   deadline less 15 s) must outlast the HTTP idle bound.
+- Build: `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`
+  (`publicApi.build`), both or neither. Every clock answer states them as
+  `build`, or `build: null` without them; the Hetzner API replica units set both
+  from the checkout each rollout starts.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
   `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.

@@ -2387,7 +2387,27 @@
           }
         ]
       },
-      "description": "An anonymous server-time observation identifies the configured server, states the build it was started from and refuses caching."
+      "description": "An anonymous server-time observation identifies the configured server and refuses caching."
+    },
+    {
+      "id": "api-v1-server-time-build",
+      "recipe": "tests/api-v1/api-v1-server-time-build.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": ["api-v1-black-box"],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-server-time-build",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Server time states the build the runner started the managed API with; not portable, since an API started elsewhere states its own build or none."
     },
     {
       "id": "api-v1-config-ws-topic-policy",

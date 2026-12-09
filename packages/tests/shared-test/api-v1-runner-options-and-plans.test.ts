@@ -238,6 +238,15 @@ describe('API-v1 runner options and process plans', () => {
         expect(toBuilds(explicit)).toEqual(Array.from({ length: 3 }, () => ['f'.repeat(40), '1700000000000']));
     });
 
+    it('states no build for a recipes-only run, whose API was started elsewhere', () => {
+        const options = parseApiV1BlackBoxArgs(['--recipes-only']);
+
+        const env = toApiV1BlackBoxEnvironment(options, { RALLAR_API_BASE_URL: 'https://api.example.test' });
+
+        expect(env.RALLAR_BUILD_ID).toBeUndefined();
+        expect(env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS).toBeUndefined();
+    });
+
     it('creates a bounded execution token independently of caller-provided run IDs', () => {
         const options = parseApiV1BlackBoxArgs([
             '--backend=postgres',
