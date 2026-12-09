@@ -32,11 +32,9 @@ export namespace WorkshopDrawing {
         readonly epoch: number;
     }
 
-    /** The room's checkpoint row: the drawing is saved and read there, never in the room snapshot. */
-    export interface Rooms extends Pick<RoomCheckpointOperations, 'saveCheckpoint' | 'readCheckpoint'> {}
-
     export interface Dependencies {
-        readonly rooms: Rooms;
+        /** The room's checkpoint row: the drawing is saved and read there, never in the room snapshot. */
+        readonly rooms: RoomCheckpointOperations;
         readonly roomRef: GroupRef;
         readonly director: Director;
         readonly signal: AbortSignal;
@@ -77,7 +75,7 @@ export class WorkshopDrawing {
         });
     }
 
-    /** Reads the room again; a stored checkpoint this build cannot restore is answered and the drawing kept. */
+    /** Reads the room's checkpoint again; one this build cannot restore is answered and the drawing kept. */
     async refresh(): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
         const { rooms, roomRef, signal } = this.dependencies;
         return this.setCheckpoint(await rooms.readCheckpoint(roomRef, { signal }));

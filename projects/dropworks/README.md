@@ -19,7 +19,7 @@ Choose **Surprise me** beside the challenge picker for a fresh drawing surface. 
 
 The browser director builds 36 arrangements from three physics scenes. Windfall Orchard asks you to guide an apple into a basket. The Sleepy Belfry rings when its swinging bell touches the red striker. Lantern Watch needs a counterweight to hold the lantern above its height marker. The rules vary the direction, placement and elevation, and change the catch position, striker clearance or target height. Consecutive surprises have different objectives. Reroll a finished postcard after a win to get a more demanding target, or after a miss to get a gentler one. A reroll before the drop can draw from either group.
 
-The director runs locally with zero model downloads or generation API calls. Rallar carries a compact versioned board key in the existing room snapshot. That key rebuilds the scene, objective and collision geometry on join, retry and reconnect. The host continues to simulate the drop.
+The director runs locally with zero model downloads or generation API calls. Rallar carries a compact versioned board key in the room's checkpoint. That key rebuilds the scene, objective and collision geometry on join, retry and reconnect. The host continues to simulate the drop.
 
 ## Share a workshop
 
@@ -29,9 +29,9 @@ You can start your next stroke while the room confirms a previous stroke or Undo
 
 ### How the devices agree
 
-Each browser joins a temporary Rallar room with its own guest seat. A phone displays its ink immediately and keeps its pending edit in a Rallar Data store on that device, keyed to its seat, so a reload resends it. It sends the edit to the host over the room channel. The host resolves the author from the sending session, applies the drawing rules and saves the board through `rallar.rooms.update`. An edit becomes confirmed when Rallar acknowledges that save.
+Each browser joins a temporary Rallar room with its own guest seat. A phone displays its ink immediately and keeps its pending edit in a Rallar Data store on that device, keyed to its seat, so a reload resends it. It sends the edit to the host over the room channel. The host resolves the author from the sending session, applies the drawing rules and saves the board through `rallar.rooms.saveCheckpoint`. An edit becomes confirmed when Rallar acknowledges that save.
 
-Each room holds one checkpoint with a revision. Rallar checks the appointed director and the previous revision in its existing room transaction. The checkpoint contains the challenge, ink, frozen drawing and any finished result. It excludes ready votes. On reconnect a phone reads the room snapshot. A connected artist can resend a pending stroke to the new host. If both the artist and the host leave before a stroke was saved, the other players can lose that stroke.
+Each room holds one checkpoint with a revision. Rallar checks the appointed director and the previous revision in its existing room transaction. The checkpoint contains the challenge, ink, frozen drawing and any finished result. It excludes ready votes. Rallar keeps the checkpoint beside the room, not in the room snapshot, so on reconnect a phone reads it with `rallar.rooms.readCheckpoint`. A connected artist can resend a pending stroke to the new host. If both the artist and the host leave before a stroke was saved, the other players can lose that stroke.
 
 Brush previews and motion use RTC with WebSocket fallback. The host runs the physics simulation and publishes the poses to the other browsers. After host loss, Rallar's director succession selects one replacement. That browser resumes drawing, reruns a frozen drop, or shows the saved final poses, according to the checkpoint.
 
@@ -64,7 +64,7 @@ Open http://127.0.0.1:4176 on the same computer. Solo play works with just the f
 
 Run `npm run build -w dropworks` and publish the contents of `apps/dropworks/dist/` to a static HTTPS origin. Route that origin’s `/api` requests, including WebSocket upgrades, to your shared Rallar API. The Vite development and preview servers already provide this proxy locally.
 
-The shared API must support director checkpoints. Include the `dropworks` entry from the [application registration](../../apps/dropworks/config/rallar.json) in the deployment's complete `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` table. Allow the frontend origin in the API configuration. The local `start:rallar` helper runs the stock API with an in-memory database for development.
+The shared API must support director checkpoints, including the checkpoint read route `GET …/groups/{groupId}/checkpoint`. Include the `dropworks` entry from the [application registration](../../apps/dropworks/config/rallar.json) in the deployment's complete `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` table. Allow the frontend origin in the API configuration. The local `start:rallar` helper runs the stock API with an in-memory database for development.
 
 Challenges, brushes, physics and drawing limits ship in the static bundle.
 

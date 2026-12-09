@@ -68,7 +68,7 @@ export class FakeWorkshopRoom {
     }
 
     /** The room's latest save, as the checkpoint read answers it. */
-    readSavedCheckpoint(): RoomCheckpoint | null {
+    getSavedCheckpoint(): RoomCheckpoint | null {
         return this.checkpoint;
     }
 

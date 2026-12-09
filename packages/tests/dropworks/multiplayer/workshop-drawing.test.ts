@@ -22,7 +22,7 @@ const stroke: DrawingStroke = { strokeId: 'bridge', owner: 'guest', style: 'chal
  * One room whose saved checkpoint every drawing reads. `saveCheckpoint` checks the optimistic revision as the server
  * does, then applies the save and can lose its reply.
  */
-class FakeRoom implements WorkshopDrawing.Rooms {
+class FakeRoom implements RoomCheckpointOperations {
     saved: RoomCheckpoint | null = null;
     saves: RoomCheckpoint.Save[] = [];
     gate: Promise<void> = Promise.resolve();

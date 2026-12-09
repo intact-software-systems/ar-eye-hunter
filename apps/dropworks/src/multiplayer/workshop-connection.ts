@@ -1,3 +1,4 @@
+import type { RoomCheckpointOperations } from '@shared-web/browser/director/room-checkpoint-operations.ts';
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -55,7 +56,7 @@ export namespace WorkshopConnection {
     /** The room operations the seat uses: the drawing's saves, the director appointment, the roster and re-entry. */
     export interface Rooms
         extends
-            WorkshopDrawing.Rooms,
+            RoomCheckpointOperations,
             Pick<RoomDirectorOperations, 'readDirector' | 'watchDirector' | 'changeDirector'> {
         onChange(listener: () => void): () => void;
         join(
