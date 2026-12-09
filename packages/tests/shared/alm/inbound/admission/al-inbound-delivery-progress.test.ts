@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '@shared/al-contracts/al-runtime.ts';
-import { computeALInboundDeliveryCompletionMutations } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
+import {
+    computeALInboundDeliveryCompletionMutations,
+    toALInboundBufferedPriorSeqs,
+    type ALInboundBufferedCopy
+} from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundDeliveryProgress } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 
@@ -88,3 +93,66 @@ describe('computeALInboundDeliveryCompletionMutations', () => {
         expect(computeAgainstStored(ENTERED, stored).left).toBe('conflict');
     });
 });
+
+describe('toALInboundBufferedPriorSeqs', () => {
+    it('offers a held copy rewritten past a deleted slot at its record\'s prior and at the prior the rewrite set', () => {
+        const rewritten = toBufferedCopy(7, { priorSeq: 5 }, { status: 'omitted', priorSeq: 3 });
+
+        expect(readPriorSeqs([rewritten])).toEqual({ 7: [5, 3] });
+    });
+
+    it('offers a copy held for a gap that ended at its record\'s prior at that prior once', () => {
+        const held = toBufferedCopy(5, { priorSeq: 3 }, { status: 'gap', priorSeq: 3, lastContiguousSeq: 1 });
+
+        expect(readPriorSeqs([held])).toEqual({ 5: [3] });
+    });
+
+    it('offers a copy whose gap ended at no prior above its position at its record\'s prior alone', () => {
+        const held = toBufferedCopy(5, { priorSeq: 3 }, { status: 'gap', priorSeq: 1, lastContiguousSeq: 1 });
+
+        expect(readPriorSeqs([held])).toEqual({ 5: [3] });
+    });
+
+    it('leaves out a copy with no record and an observation that names no prior', () => {
+        expect(readPriorSeqs([toBufferedCopy(5, {}, { status: 'gap' })])).toEqual({});
+    });
+
+    it('offers a copy with no record at the prior its rewrite set', () => {
+        expect(readPriorSeqs([toBufferedCopy(5, {}, { status: 'omitted', priorSeq: 2 })])).toEqual({ 5: [2] });
+    });
+
+    it('reads a WS-leg copy\'s carrier prior at the WS server, no lower than the track\'s position', () => {
+        const rewritten = toBufferedCopy(7, { carrierPriorSeq: 5 }, { status: 'omitted', priorSeq: 3 });
+
+        expect(readPriorSeqs([rewritten], 'every-track', 6)).toEqual({ 7: [6, 3] });
+    });
+});
+
+/** A buffered copy of `seq` whose record names `priorSeq` for this receiver, or states a WS-leg carrier prior. */
+function toBufferedCopy(
+    seq: number,
+    record: Readonly<{ priorSeq?: number; carrierPriorSeq?: number; }>,
+    observation: Pick<ALOrderingObservation, 'status' | 'priorSeq' | 'lastContiguousSeq'>
+): ALInboundBufferedCopy {
+    const ordering: NonNullable<ALMessage['ordering']> = {
+        orderingKey: 'chat',
+        seq,
+        ...(record.priorSeq === undefined ? {} : { priorSeqByRecipient: { self: record.priorSeq } }),
+        ...(record.carrierPriorSeq === undefined
+            ? {}
+            : { priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq: record.carrierPriorSeq })
+    };
+    return {
+        seq,
+        msg: { ...toSlot('gap', seq).msg, ordering },
+        plan: { orderingRuntime: { ...observation, trackKey: TRACK_KEY, seq, missingRanges: [], releasableSeqs: [] } }
+    };
+}
+
+function readPriorSeqs(
+    buffered: readonly ALInboundBufferedCopy[],
+    observer: ALOrderingObserver = 'addressed',
+    lastContiguousSeq = 1
+) {
+    return toALInboundBufferedPriorSeqs({ buffered, selfPeerId: 'self', observer, lastContiguousSeq });
+}

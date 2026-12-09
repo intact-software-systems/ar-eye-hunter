@@ -1,6 +1,8 @@
+import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { Either } from '../../../resilience/Either.ts';
+import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-stores.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundDeliveryProgress,
@@ -11,6 +13,7 @@ import type {
     ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
+import { resolveALOrderingObserverPriorSeq, type ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */
 export interface ALInboundDeliveryCompletion {
@@ -159,21 +162,66 @@ export function computeALInboundWaitedSeq(observation: ALOrderingObservation, se
 }
 
 /**
- * The sequence a tracked copy's delivery waits on: none before an entry (`0`), the record's prior after an omission or
- * a gap that ended at it, `seq - 1` otherwise. Read from the observation its admission recorded on the copy's slot.
+ * The sequence a tracked copy's delivery waits on: none before an entry (`0`), the prior its observation waits on
+ * (`computeALOrderingWaitedPriorSeq`), `seq - 1` otherwise. Read from the observation its admission recorded on the
+ * copy's slot.
  */
 export function computeALOrderingDeliveryPredecessorSeq(observation: ALOrderingObservation): number | undefined {
-    const { status, seq, priorSeq, lastContiguousSeq } = observation;
-    if (seq === undefined) {
+    if (observation.seq === undefined) {
         return undefined;
     }
-    if (status === 'entered') {
+    if (observation.status === 'entered') {
         return 0;
     }
-    if (status === 'omitted' || (status === 'gap' && priorSeq !== undefined && priorSeq > (lastContiguousSeq ?? 0))) {
-        return priorSeq;
-    }
-    return seq - 1;
+    return computeALOrderingWaitedPriorSeq(observation) ?? observation.seq - 1;
+}
+
+/**
+ * The prior a copy's observation waits on: the one an omission names, or the one a gap ended at. A slot rewritten past a
+ * deleted one reads `omitted` with what that one waited on. `undefined` for an observation that waits on no prior.
+ */
+function computeALOrderingWaitedPriorSeq(observation: ALOrderingObservation): number | undefined {
+    const { status, priorSeq, lastContiguousSeq } = observation;
+    return status === 'omitted' || (status === 'gap' && priorSeq !== undefined && priorSeq > (lastContiguousSeq ?? 0))
+        ? priorSeq
+        : undefined;
+}
+
+/** A buffered copy as its release reads it: its message, and the observation its admission recorded on its slot. */
+export interface ALInboundBufferedCopy extends Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'msg'> {
+    readonly plan: Pick<ALMessageHandlingPlan, 'orderingRuntime'>;
+}
+
+export interface ToALInboundBufferedPriorSeqsInput {
+    readonly buffered: readonly ALInboundBufferedCopy[];
+    readonly selfPeerId: string;
+    readonly observer: ALOrderingObserver;
+    /** The track's position, no lower than which the WS server reads a carrier prior. */
+    readonly lastContiguousSeq: number;
+}
+
+/**
+ * The positions each buffered copy is released at, by its sequence: the prior it names for this receiver, and the prior
+ * its slot's observation waits on. The two differ for a held copy rewritten past a slot a newer message of its
+ * supersedence key deleted. Its record names the deleted sequence, which a stored copy below may still carry the
+ * position onto by the next-sequence rule; its rewrite names what the deleted slot waited on, which the copy that
+ * closes the gap, or the bounded hold, reaches instead. A copy with neither prior is absent.
+ */
+export function toALInboundBufferedPriorSeqs(
+    input: ToALInboundBufferedPriorSeqsInput
+): Readonly<Record<number, readonly number[]>> {
+    return Object.fromEntries(input.buffered.flatMap((copy) => {
+        const recordPriorSeq = resolveALOrderingObserverPriorSeq({
+            msg: copy.msg,
+            selfPeerId: input.selfPeerId,
+            observer: input.observer,
+            lastContiguousSeq: input.lastContiguousSeq
+        });
+        const priorSeqs = [
+            ...new Set([recordPriorSeq, computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime)])
+        ].filter((priorSeq) => priorSeq !== undefined);
+        return priorSeqs.length === 0 ? [] : [[copy.seq, priorSeqs]];
+    }));
 }
 
 /** The delivered markers a committed write sets, as a capped store's marker index records them. */

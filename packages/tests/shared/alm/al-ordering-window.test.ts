@@ -303,7 +303,7 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
         const result = observe({
             msg: recordedMessage(5, { receiver: 2 }),
             snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 6: 5 }
+            bufferedPriorSeqs: { 6: [5] }
         });
 
         expect(result.observation).toMatchObject({
@@ -321,7 +321,7 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
         const result = observe({
             msg: recordedMessage(5, { receiver: 2 }),
             snapshot: { lastContiguousSeq: 2, bufferedSeqs: [9], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 9: 5 }
+            bufferedPriorSeqs: { 9: [5] }
         });
 
         expect(result.observation).toMatchObject({ status: 'omitted', releasableSeqs: [9], lastContiguousSeq: 9 });
@@ -332,10 +332,31 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
         const result = observe({
             msg: recordedMessage(3, {}),
             snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 6: 3 }
+            bufferedPriorSeqs: { 6: [3] }
         });
 
         expect(result.observation).toMatchObject({ status: 'in-order', releasableSeqs: [6], lastContiguousSeq: 6 });
+    });
+
+    it('releases a buffered copy at either position it is released at, the later one reached past the copies below', () => {
+        const result = observe({
+            msg: recordedMessage(3, {}),
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [4, 5, 7], updatedAtMs: 1_000 },
+            bufferedPriorSeqs: { 7: [5, 3] }
+        });
+
+        expect(result.observation).toMatchObject({ status: 'in-order', releasableSeqs: [4, 5, 7], lastContiguousSeq: 7 });
+    });
+
+    it('lets go of the buffered sequence a copy released at an earlier position steps over', () => {
+        const result = observe({
+            msg: recordedMessage(3, {}),
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [5, 7, 9], updatedAtMs: 1_000 },
+            bufferedPriorSeqs: { 7: [5, 3] }
+        });
+
+        expect(result.observation).toMatchObject({ status: 'in-order', releasableSeqs: [7], lastContiguousSeq: 7 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 7, bufferedSeqs: [9], updatedAtMs: 1_001 });
     });
 
     it('asks for a gap that ends at the record\'s prior when that prior is ahead of the receiver, buffering the copy', () => {
@@ -442,7 +463,7 @@ interface ObserveInput {
     /** Absent, a recipient. */
     readonly role?: ALOrderingObserverRole;
     /** Absent, no buffered copy carries a record. */
-    readonly bufferedPriorSeqs?: Readonly<Record<number, number>>;
+    readonly bufferedPriorSeqs?: Readonly<Record<number, readonly number[]>>;
     /** Absent, the store never evicted the track at its cap. */
     readonly evictedTrack?: boolean;
     /** Absent, the copy's plan supersedes nothing. */

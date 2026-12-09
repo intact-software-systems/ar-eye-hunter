@@ -12,10 +12,10 @@ import {
     computeALSupersedenceObservation,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
+import { toALInboundBufferedPriorSeqs } from './admission/al-inbound-delivery-progress.ts';
 import { isALInboundDeliveringPlan } from './admission/al-inbound-not-subscribed-plan.ts';
 import { toALOrderingTrackStartInput } from './admission/is-al-ordering-track-start-owed.ts';
 import {
-    resolveALOrderingObserverPriorSeq,
     resolveALOrderingObserverRole,
     type ALOrderingObserver
 } from './admission/resolve-al-ordering-observer-role.ts';
@@ -215,7 +215,12 @@ export function computeALInboundOrderingAcceptance(
         snapshot: read.orderingSnapshot,
         nowMs: read.nowMs,
         trackTtlMs: read.orderingTrackTtlMs,
-        bufferedPriorSeqs: toBufferedPriorSeqs(read),
+        bufferedPriorSeqs: toALInboundBufferedPriorSeqs({
+            buffered: read.bufferedSnapshots,
+            selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
+            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
+        }),
         apply,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
@@ -243,28 +248,6 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
     'entered',
     'omitted'
 ]);
-
-/**
- * Each buffered copy's own prior for this receiver, from the record it carries. A held copy whose observation reads
- * `omitted` was rewritten past a slot a newer message of its supersedence key deleted, and waits on the prior that
- * rewrite set: the deleted slot names no prior of its own, so the record's would never be reached.
- */
-function toBufferedPriorSeqs(read: ALInboundPlannerSnapshot): Readonly<Record<number, number>> {
-    const priorSeqs: Record<number, number> = {};
-    for (const buffered of read.bufferedSnapshots) {
-        const observation = buffered.plan.orderingRuntime;
-        const priorSeq = observation.status === 'omitted' ? observation.priorSeq : resolveALOrderingObserverPriorSeq({
-            msg: buffered.msg,
-            selfPeerId: read.selfPeerId,
-            observer: read.orderingObserver,
-            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
-        });
-        if (priorSeq !== undefined) {
-            priorSeqs[buffered.seq] = priorSeq;
-        }
-    }
-    return priorSeqs;
-}
 
 function canRetainOrderedMessage(read: ALInboundPlannerSnapshot): boolean {
     if (read.bufferedSnapshots.length >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
