@@ -511,16 +511,19 @@ only the owner removes one, so no cell removes.
   (`roster-stamp`, a `{resultCache...}` token in `contains`).
 - `fenced-catch-up`: the sender floors its first send `{ aboveCurrentBy: 1 }` and waits
   for the `al.control.nack.v5` that refuses it `not-yet-in-sync`; only then does it send
-  the cue, an unfloored second send. Over `rtc` a recipient refuses the copy and the
-  sender commits its NACK. Over `ws` the server retains the send as a pending admission
+  the cue, an unfloored second send. Over the RTC carriers a recipient refuses the copy
+  and the sender commits its NACK. Over `ws` the server retains the send as a pending admission
   and answers an advisory NACK, which the sender leaves not handled, so the wait matches
   the NACK's arrival with no outcome. `recipient-b` leaves the group once the cue reaches
-  it, which moves the snapshot to the floor: over `rtc` the sender's next copy is
-  admitted, over `ws` the server's replay finds the floor met and delivers the retained
+  it, which moves the snapshot to the floor: over the RTC carriers the sender's next copy
+  is admitted, over `ws` the server's replay finds the floor met and delivers the retained
   send. The receiver receives the floored send once (`received-floored`) and nothing
-  beyond the two sends. Over `rtc` the receiver first waits for its own
+  beyond the two sends. Over the RTC carriers the receiver first waits for its own
   `admission-outcome` refusing the floored send `rejected` with a reason starting
-  `not-yet-in-sync`.
+  `not-yet-in-sync`. Over `rtc-with-ws-fallback` the copy admitted after the move
+  reaches the receiver over RTC inside the send's `not-yet-in-sync` retry budget,
+  whose exhaustion alone would hand it to WS; the cell reads the delivery, whichever
+  carrier made it, and asserts the handle's state over `ws` alone.
 - `fenced-rejection` (`ws` only): the sender leaves the group and then sends. The WS
   server, at or beyond the send's roster, finds the sender no longer an active member,
   refuses the send and NACKs it `membership-fenced`. The sender waits for the committed
@@ -945,7 +948,7 @@ page stated no invocation in that window or in the wait's own 5 s.
 The hosted combined recipe shares one connect across its cells and names no owner, so manifest 18 carries
 neither the field nor the waits.
 
-The `ordering-gap-repair` conformance scenario runs over the single-hop carriers `ws` and `rtc`
+The `ordering-gap-repair` conformance scenario runs over `ws`, `rtc` and `rtc-with-ws-fallback`
 (the `ordered-gap-repair` capability of `ALM_CARRIER_MATRIX` names it there) and repairs an in-window gap by range. The sender sends seq 1 and
 proves it left (`observe-transport-accepted-1`, asserted `transport-accepted` or `acknowledged`; a room of two pages
 gives the sender one next hop, so the carrier's acceptance orders seq 1 first), arms the native hold of its type on each carrier the cell can hold,
@@ -957,8 +960,8 @@ NACKs the range `2-2`: over `ws` the relay, over the RTC carriers the receiver. 
 the `commit-phases` of the retransmission the hint dispatched (`repair-dispatch-2`: seq 2's msgId, the cell's
 typeId, `"origin":"repair"`), and only then releases the message hold: under the hold the original is
 resubmitted as well, so a release right after the NACK would deliver seq 2 even if the hint were never served.
-The receiver receives the first send once, all three within the send budget, and never a fourth. Over `rtc` the
-receiver is the hop that buffers seq 3 behind the gap, and it proves the order with two waits on
+The receiver receives the first send once, all three within the send budget, and never a fourth. Over the RTC
+carriers the receiver is the hop that buffers seq 3 behind the gap, and it proves the order with two waits on
 `rallar.browser.alm.inbound_diagnostics` for the one `claim-settled` event of the `release-buffered` claim that
 handed seq 3 to its channel: `release-buffered-track` matches the effect id's head `release:<ordering key>%3A`
 (the cell's track), `release-buffered-3` its tail `%3A0:3` followed by the `null` identities and
@@ -967,11 +970,12 @@ URI-encoded track key, so one `contains` cannot span both. Three arrivals and a 
 3 waited in the ordered-delivery buffer until seq 2 arrived. Over `ws` the relay is that hop: it buffers seq 3
 and releases it after the repaired seq 2, out of the receiver page's sight, so the `ws` receiver sees the three
 arrive in order and carries no release wait (had it reordered them itself, it would have had a release of its
-own to show). The cell has no `rtc-with-ws-fallback` variant: a hand-over moves
-one message of an ordering track to WS, whose relay never saw the track's other messages and gates the one it
-receives as its own gap, so the hand-over of an ordered message is a carried limit, not a cell.
+own to show). Over `rtc-with-ws-fallback` the held seq 2 stays on RTC only while the release comes before its
+third `not-ready` attempt, about 100 ms after the send (D56); a slower release hands it to WS, held there too until
+the release, and its WS copy states the origin's record of the track (T1), so the server delivers it at once and the
+receiver releases seq 3 behind it all the same. The receiver's release waits hold on either path.
 
-The `repair-exhausted` conformance scenario runs over `ws` and `rtc`, on
+The `repair-exhausted` conformance scenario runs over `ws`, `rtc` and `rtc-with-ws-fallback`, on
 three agents: a sender and two receivers. Over `rtc` each receiver orders the track itself and is a requester of its
 own; over `ws` the server orders the track and is the one requester. It is the gap repair whose message hold is never
 released. The sender opens the gap only once both receivers cued that they delivered seq 1 (D630): that cue is its
@@ -993,7 +997,10 @@ absence of a second, since seq 3 and seq 4 wait for a seq 2 that never arrives: 
 `rtc`, and in the server's over `ws`, which delivers no frame of a track past a sequence it
 still waits for. The hold stays
 until the page ends: a release would let the second frame reach a receiver inside its
-absence window. Both cells are withheld from the hosted
+absence window. Over `rtc-with-ws-fallback` the cell asserts the matrix's other outcome for the carrier: the
+sender holds seq 2 on its RTC leg alone (`hold-2-rtc`), so its third `not-ready` attempt hands it to WS (D56), whose
+copy closes the gap; the sender observes seq 2 `acknowledged`, asserts the cell's `carrierFallback` (`rtc` to `ws`,
+`not-ready`) and then lifts the hold, and each receiver reads the four sends once, in order (D630, T1). Both cells are withheld from the hosted
 manifests, as the checkpoint cells are; they run in the local lane and in the observation's full read.
 
 Five fault stream cells run in the full scope of the two-agent family (D669), withheld from the hosted manifests too.

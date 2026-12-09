@@ -312,13 +312,6 @@ and it has no status list.
   (`apps/rallar-black-box/src/hetzner/hetzner-alm-manifest-entries.ts`). Four
   more cells survive the same refusal only by retry (`aggregated-receipt`,
   `unknown-ack-version`, `unsigned-ack-refused`, `granted-rtc-not-subscribed`).
-- `repair-exhausted` over `rtc-with-ws-fallback` is not asserted (S9-ii, D630).
-  What a handed-over send does while its WS copy is held too is now pinned
-  (`handed-over-send-held-on-ws.test.ts`, D700): it writes no frame, keeps no
-  receipt row (a read that bites on `local-outbox` only) and states no terminal
-  fact, reads `submitted` to its 30 s
-  deadline and `expired` after it, and sends nothing once the hold lifts late.
-  The cell observes it for at most 10 s, so it still asserts `rtc` alone.
 - A `ws` send the server leaves `not-admitted` (`storage-unavailable`) gets no
   frame from the server (S9-ii, D640). A receipted send with retries is
   written again by its first-hop wait (D677) and ends `failed`,
@@ -453,7 +446,9 @@ and it has no status list.
   `repair-exhausted` wrongly is not established, and no cell exercises it.
   Next step: a unit case with the overlay planner at the default budget.
 - A frozen session that never subscribes after a hand-over (S6-i) stays
-  expected and unconfirmed on WS.
+  expected and unconfirmed on WS when the room does not hold it connected at
+  the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's
+  presence question.
 - A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh
   receiver whose copy's prior exceeds the 256-sequence repair window enters past
   the lost frames, and the lost frame answers `before-entry` on a recorded
@@ -466,37 +461,11 @@ and it has no status list.
   plan repairs no gap enter by ruling; a live-only
   hand-over copy carries no record and is dropped silently (`ordering-rejected`, no NACK), and
   over plain `ws` it is dropped `stale` with no NACK and stays unconfirmed.
-  Under `rtc-with-ws-fallback` a server copy whose record meets the receiver's
-  position can be read as an omission while the origin's RTC frame for an
-  earlier sequence is still in flight, since the server's record does not count
-  the RTC origin's sends; the RTC record already counts the WS leg's (D525), so
-  a server-side room-wide position fed by the browser's RTC sends would close
-  the mirror.
-- The WS-leg floor raises a never-sent recipient's prior (lost-stream-start,
-  maintainer ruling 7 of 2026-11-21): under `rtc-with-ws-fallback` the RTC
-  origin's record reads every recipient no lower than the room's WS-leg floor
-  (`to-al-outbound-sent-position-priors.ts`), so a genuine late joiner never
-  sent the track can read a prior above `0`, ask a range the RTC origin cannot
-  serve, and enter only when its bounded hold ends, about 7 s later. Option:
-  the floor skips a recipient with no own and no shared position row.
-- The residual stall for a recipient the WS leg left out (S4-i and S4-ii,
-  D525): under `rtc-with-ws-fallback` the WS leg's `admitted` receipt names the
-  recipients the server routed a send to, and the browser records each at the
-  send's sequence, while the room-wide floor the RTC origin reads for every
-  recipient keeps the sequences no receipt has named. A recipient the WS server
-  left out still reads a gap the RTC origin cannot serve, and its track stalls
-  until resync or expiry, in three windows: a session the server's dequeue drops
-  after the route captured the receipt's audience (the receipt names it); a
-  send that asked no logical receipt, whose sequence stays a floor until the
-  row expires; and an `admitted` receipt that arrives after its `complete` one,
-  which writes no rows (its sequence stays pending until folded or expired).
-  Full closure needs a hold for the receipt and a receipt field that states the
-  audience the dequeue recorded, a protocol change.
 - The measured cost of ordered browser sends (S4-i, D529): every ordered own
   room send now admits through IndexedDB, a sender reads up to 256 position
-  rows per ordered send, and under `rtc-with-ws-fallback` the WS leg's
-  `admitted` receipt writes up to 256 shared position rows per receipted send
-  (S4-ii); none is measured. `readUsage().ordering` counts position events and
+  rows per ordered send, and under `rtc-with-ws-fallback` the WS server's
+  ordering report writes up to 256 shared position rows per WS-leg send (T1
+  slice 2); none is measured. `readUsage().ordering` counts position events and
   is not this measurement.
 - The view-invalidation proofs' retried-conflict class (Q-D3, S6ii-R2): a live
   view-proof collision is a replayed `changeId` that retries into the same key
