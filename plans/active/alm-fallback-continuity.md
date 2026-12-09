@@ -1,8 +1,10 @@
 # ALM fallback continuity: one send lifecycle across the hand-over (T1)
 
 This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T1, a 1.0 Blocker. It is a design. The seven
-questions in section 7 were ruled on 2026-11-29, each as recommended. Nothing is built yet. Each slice starts once the
-files it names are free.
+questions in section 7 were ruled on 2026-11-29, each as recommended. Slices 1 to 4 are on `main` (#1006, #1030, #1114,
+#1122) and slice 5 closes the matrix's four proofs and the documents. Rulings 17 and 18 of 2026-12-09 added two slices:
+5b, a dequeue drop of a handed-over send, and 5c, a `local-checkpoint` send resumed after a reload. Slice 5c is built
+(#1142); T1 closes after 5b.
 
 The design was read on `main` at `ba2b97dad`. It was also checked against #993 (branch `claude/alm-plan-records-evening`),
 which changes no line of T1, R5, T4 or T6.
@@ -345,7 +347,7 @@ meets these files:
 - the control-server reload test;
 - `EXPECTED_CELL_CARRIERS` in `alm-carrier-matrix.test.ts`.
 
-**Matrix proofs closed.** Slice 5 closes four `unproven` proofs, all on the `rtc-with-ws-fallback` cell:
+**Matrix proofs closed.** Slice 5 closes four `unproven` proofs, all in `rtc-with-ws-fallback` cells:
 
 - `ordered-gap-repair`
 - `repair-budget-exhausted`
@@ -668,6 +670,10 @@ Each question is recorded with the words it was asked in, the options offered, a
       - "No entry: make it private"
       - "Hold #1006"
     - Answer: "Accept the entry (Recommended)".
+17. 2026-12-09, the open item of slice 2: a dequeue drop of a handed-over send. Recorded word for word under "Slice 2
+    as built", after the open item. Answer: "Reproduce, fix first (Recommended)". Slice 5b builds it.
+18. 2026-12-09, a `local-checkpoint` send resumed after a reload. Recorded word for word under "Slice 4 as built",
+    after its "Not closed here" note. Answer: "Reproduce, build first (Recommended)". Slice 5c built it (#1142).
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -878,6 +884,20 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 Open item (not decided overnight): a dequeue drop of a _handed-over_ send. The RTC admission already recorded its
 frozen recipients at the send's sequence in the RTC pair's own namespace, and the report moves positions forward only,
 so a recipient the WS dequeue drops still reads a gap on the next RTC send. Slice 3's narrowing meets the same rows.
+
+Ruled on 2026-12-09 (ruling 17). Asked (header "T1 open item"): "T1 (RTC-to-WS hand-over) has one recorded open item, and its last slice deletes the plan, so the item needs a new home. Here is the problem. A send can be handed from RTC to WS, and then the server drops one recipient at dequeue. That recipient was already counted as sent in the sender's RTC record. So the next RTC send on the same track looks like a gap to it, and it waits for a message that never comes until its hold expires. What should happen to it?"
+
+- Options:
+  - "Reproduce, fix first (Recommended)": A red test first on main; if red, a slice 5b fixes it and T1 closes after it.
+    Cost: T1 stays open one slice longer; the fix is in packages/shared/alm/outbound/admission/, where R7 and #1124 are
+    active, so it queues behind them.
+  - "State as a limit, close T1": The limits page gains the line, the backlog keeps the item. Cost: the promise 'the
+    track's order is kept across the hand-over' has a stated hole.
+  - "Queue as own item, close T1": The readiness plan gains a queue item. Cost: the same hole, tracked instead of
+    stated.
+- Answer: "Reproduce, fix first (Recommended)".
+- Slice 5b builds it (section 8): a red test on `main` first, then the fix in `packages/shared/alm/outbound/admission/`,
+  after R7 and #1124. T1 closes after it.
 
 Second round (2026-12-03, on slice 2 merged with slice 1 `a06b15bc2` and `main` bd0b69b55):
 
@@ -1148,7 +1168,8 @@ Final small round (2026-12-03, on `9319bb10d`):
   receipt ended timed-out from the deadline worker. The end is not covered by the confirmation-row exception: it stays
   under R2 and R3. Asked on 2026-12-08 whether B6 receipts may end on the ACK path, the maintainer answered "Approve,
   R2/R3 still govern (Recommended)"; the registry records the ruling.
-- **The open item: a dequeue drop of a handed-over send.** Not needed for B6, and it stays open. B6 changes no one's
+- **The open item: a dequeue drop of a handed-over send.** Not needed for B6, and it stays open (ruled on 2026-12-09,
+  ruling 17, under slice 2's open item: slice 5b reproduces and fixes it). B6 changes no one's
   delivery, only the receipt's record: the left-out recipient was sent nothing at this sequence before the slice as
   well, and an unsubscribed recipient answers a later RTC send `not-subscribed`, as on RTC alone. The open item is no
   worse after the slice, and nothing in B6's acceptance depends on it.
@@ -1232,7 +1253,20 @@ Final small round (2026-12-03, on `9319bb10d`):
   receiptless resumed send that the replaced owner's running batch sends after the takeover is watched with nothing
   on this page to end it, and reads `expired` (fix round 2: reproduced by a test, stated on the limits page; closing
   it needs the new owner to learn of a send another page completed). A `local-checkpoint` send with a WS fallback that
-  a reload resumed was not listed, since the listing read the durable pair only: slice 5c lists it.
+  a reload resumed was not listed: the listing read the durable pair only, and no slice of this plan placed it.
+  Ruled on 2026-12-09 (ruling 18). Asked (header "T1 checkpoint"): "T1, second question. T1 slice 4 made one case work:
+  a durable RTC send, resumed by a reload, can hand over to WS. A `local-checkpoint` send with a WS fallback is not
+  covered, because the resumed listing reads only the durable pair. So after a reload, such a send cannot hand over.
+  The plan's words: \"no slice of this plan places it.\" What should happen to it?"
+  - Options:
+    - "Reproduce, build first (Recommended)": A red test first; the listing reads the checkpoint pair too. Cost: one
+      more browser slice, with a bundle measure.
+    - "State as a limit, close T1": One line on the limits page under D64. Cost: the reload promise holds for durable
+      sends only.
+    - "Queue as own item, close T1": The readiness plan gains a queue item; T1 closes without it.
+  - Answer: "Reproduce, build first (Recommended)".
+  - Slice 5c built it ("Slice 5c as built"): a red test first, then the resumed listing reads the checkpoint pair
+    too, with a bundle measure.
 - **The line backstop after the merge (fix round 2).** Merged with #1115 and #1116, the outbound runtime read 1 206
   lines after the discount and the multicast manager 1 209. The congestion deferral writer left the runtime for
   `outbound/congestion/`, and a carrier gap's handling plan left the manager for
@@ -1256,6 +1290,64 @@ Final small round (2026-12-03, on `9319bb10d`):
   out), then green three times on the final tree. The `rtc-with-ws-fallback` smoke scope passed (3 passed, 4 skipped), and the full scope
   of the six hand-over cells, `delivery-reload` and `durable-takeover` over `ws`, `rtc` and `rtc-with-ws-fallback`
   passed (10 passed, 11 skipped).
+
+### Slice 5 as built (2026-12-09)
+
+No product code changed. Each cell ran over the strategy on the final tree of its recipe before its proof changed;
+each passed on `main`'s product code, since slices 1 to 4 built the product.
+
+- **`ordering-gap-repair`.** Over the strategy the receiver is the hop that buffers seq 3, as over `rtc`, so it keeps
+  the two release waits (`carrier === 'ws'` alone drops them). The plan's "the track stays on RTC" holds only while
+  the release comes before the held frame's third `not-ready` attempt, about 100 ms after the send (D56). One probe
+  run released it 58 ms after the send, after one `not-ready` attempt, and the repair the hint dispatched delivered it;
+  that run failed at its own probe assertion, so the RTC path is observed, not proven by a green run. A probe that
+  forced the hand-over (`carrierFallback.reason` `not-ready`) passed: the WS copy, held until the
+  release, states the origin's record (P3), so the server delivers it at once and the receiver releases seq 3 behind
+  it all the same. The cell asserts the receiver's order and its release on either path; it does not assert which
+  carrier delivered seq 2, which no lane hold can pin, and the green runs kept no artifact that states their path:
+  the proof over the strategy is of order across either path.
+- **`repair-exhausted`.** A frame held on both carriers reads `submitted` to its deadline (B4, ruling 6), so the
+  strategy's half holds the second send on its RTC leg alone (`toRtcHeldSends`, slice 1's helper) once both
+  recipients cued the first, sends 3 and 4, observes send 2 `acknowledged` and asserts the matrix cell's outcome
+  facts (`handed-to-ws`, `after-admission`, `not-ready`, read by `toAlmCarrierOutcomeFacts`), then lifts the hold.
+  Both receivers read the four sends once, in order. The run showed the outcome the matrix states, so
+  `EXPECTED_OUTCOMES` did not move. The control-server reload model replays the exhaustion over the carriers
+  whose `repair-budget-exhausted` cell is `undelivered`, read from the matrix (today `ws` and `rtc`): over the strategy
+  the cell hands over, and the strategy's evidence is the lane's.
+- **`fenced-catch-up`.** Over the strategy the receiver refuses the floored copy `not-yet-in-sync`, and the send is
+  delivered once after the move; the cell does not assert which carrier delivered it. A first version asserted
+  `acknowledged` on the strategy as on `ws`; that wait timed out at 10 s, and the run's log records only the command
+  timeout. Read from the code, not shown: `recipient-b` is frozen into the RTC audience and then leaves, so it never
+  confirms, and over the strategy that receipt would later run out and hand over as `receipt-exhausted`, an end no cell
+  observes. The sender asserts no handle state over the strategy, as over `rtc`, and the receiver's refusal wait
+  applies to both RTC carriers.
+- **The revoked-publication chain** is pinned by a unit test, not a lane cell:
+  `browser-granted-channel.test.ts`, "a receipted publication under rtc-with-ws-fallback whose sender has not read its
+  revoke runs out on RTC, hands over to WS and ends on the server's no-publish-grant", which shares its body with the
+  peer-addressed case through one `it.each` table. A lane cell cannot stage the chain: the harness's faults are
+  outbound only, so no hop can be made to drop the frame unanswered; a lane page reads its own revoke over WS before
+  it sends; and a page that has read it refuses at its origin (S3-R8, A7). Extending `granted-rtc-revoked-publisher`
+  would therefore pin the origin's refusal, which it already does.
+- **The matrix.** Four `unproven` proofs replaced: three by their lane cells, one by the unit test.
+  `UNPROVEN_CELLS` reads three, all `left-sender-send` (T6). `EXPECTED_CELL_CARRIERS` names the strategy for the three
+  cells. The hosted test withholds the three cells on every carrier, by their own `.carriers`, so no hosted manifest
+  moves.
+- **Documents.** The limits page (the hand-over Blocker narrowed to slices 5b and 5c, the stall windows a stated limit
+  with section 5's limits, the omission Blocker removed, #1006 and #1114 out of the open list), the API reference
+  (the hand-over's lifecycle, B4's end, the ordering report and the origin's record in Ordering, its **Limits:**
+  paragraph), the addendum (limit 1 beside the dequeuing-instance line, S4-ii amended), the improvement plan (D64,
+  D525, D580, D630, F4), the backlog, the readiness plan (T1, T4, item 2, the criteria and milestones) and the lane
+  document's three scenario paragraphs.
+- **Lane** (in-memory API). The three cells over the strategy (`RALLAR_BLACK_BOX_ALM_ONLY`, full scope) passed three times
+  (3 passed, 4 skipped, each run); the whole `rtc-with-ws-fallback` full scope passed once (7 passed, 29.8 min); the
+  three cells passed once over `ws` and once over `rtc` (3 passed, 4 skipped, each). Before their proofs changed,
+  `ordering-gap-repair` and `fenced-catch-up` ran green over the strategy with their recipes as written for `rtc`, and
+  two probes of `ordering-gap-repair` read the carrier path (the RTC one failed at its own probe assertion); `repair-exhausted`'s both-carrier hold was not run over
+  the strategy, since `handed-over-send-held-on-ws.test.ts` already pins that it reads `submitted` past the cell's
+  10 s window.
+- **Not done here.** This file stays: rulings 17 and 18 place slices 5b and 5c before T1 closes. The cancel that lands
+  while the carrier admits a send (joined to queue item 2 on 2026-12-02) is not this plan's: it is the readiness
+  plan's queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 
 ### Slice 5c as built (2026-12-09)
 
@@ -1283,8 +1375,9 @@ Final small round (2026-12-03, on `9319bb10d`):
 - **The loss window stays.** A send admitted after the last completed checkpoint is not restored, so a reload loses it
   and it is not listed; a test pins that boundary, so "resumed" means "restored by the checkpoint". No checkpoint
   flush was added.
-- **The cell.** `hand-over-reload-checkpoint` is `hand-over-reload` with two `local-checkpoint` sends over
-  `rtc-with-ws-fallback`, two-agent: the sender resets its storage counters before the stream, reads the interval's
+- **The cell.** `hand-over-reload-checkpoint` is `hand-over-reload` with two unordered `local-checkpoint` sends over
+  `rtc-with-ws-fallback`, two-agent (a `local-checkpoint` send carries no sequence, so the receiver reads each send
+  once, `count` 2 present and 3 absent, where the durable cell reads the stream in order): the sender resets its storage counters before the stream, reads the interval's
   checkpoint write one interval after it, then reloads, as `checkpoint-recovery` does. Full scope; withheld from hosted
   manifests as the other hand-over cells are.
 
@@ -1353,7 +1446,17 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - Meets the four cells over the strategy and `alm-carrier-matrix.ts` with its test. #992 changes the matrix.
    - Meets the addendum's S4-ii paragraph, D525's trade, and the D64 and D630 rows.
    - Meets T1 and T4 in the readiness plan, and `docs/rallar-api-reference.md` for the strategy's lifecycle.
-   - The pull request that closes T1 deletes this file.
+   - Does not delete this file: rulings 17 and 18 place two more slices before T1 closes.
+6. **Slice 5b: a dequeue drop of a handed-over send (ruling 17).**
+   - A red test on `main` first: a send handed from RTC to WS whose dequeue drops one recipient, then the next RTC send
+     on the track, which that recipient must not read as a gap.
+   - Meets `packages/shared/alm/outbound/admission/`, after R7 and #1124.
+7. **Slice 5c: a `local-checkpoint` send resumed after a reload (ruling 18).**
+   - A red test first: a `local-checkpoint` send with a WS fallback that a reload resumed is listed and hands over.
+   - Met (as built; see "Slice 5c as built"): `outbound/fallback-carrier/` (the resumed listing reads every lane),
+     `outbound/lane/` (each lane reads its own pair) and `work/al-work-loop.ts` (the hold); measured both bundle
+     budgets.
+   - The pull request of 5b, the last of 5b and 5c, closes T1 and deletes this file.
 
 Slices 1 and 2 both meet `packages/shared/alm/outbound/admission/`, so they run one after the other. Slices 3 and 4 touch
 disjoint files and can run beside 2 once their conflicting pull requests have merged.

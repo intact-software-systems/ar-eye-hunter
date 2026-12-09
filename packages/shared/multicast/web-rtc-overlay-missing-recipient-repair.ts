@@ -122,10 +122,7 @@ export function toRtcRetriedCopyRetransmission(
             msg: copy.msg,
             preparedMessages: []
         }
-        : {
-            ...forwarding,
-            preparedMessages: forwarding.preparedMessages.filter((prepared) => isAddressedToAny(prepared, owed))
-        };
+        : { ...forwarding, ...toRtcCopiesAddressedToAny(forwarding, owed) };
     return { msg: plan.msg, plan, attemptIdentity: copy.attemptIdentity };
 }
 
@@ -172,13 +169,24 @@ function toMissingRecipientRepairPlan(
         },
         adjacency: input.adjacency
     });
-    const targets = new Set(repair.nextHopPeerIds);
-    const preparedMessages = outgoing.preparedMessages.filter((prepared) => isAddressedToAny(prepared, targets));
-    return preparedMessages.length === 0 ? undefined : {
+    const copies = toRtcCopiesAddressedToAny(outgoing, new Set(repair.nextHopPeerIds));
+    return copies.preparedMessages.length === 0 ? undefined : {
         ...outgoing,
-        preparedMessages,
+        ...copies,
         ackTracking: { ...input.ackTracking, expectedPeerIdsUpdate: 'replace' },
         repairTracking: request.repair
+    };
+}
+
+/** A plan's copies addressed to one of `peerIds`, each with the recipients the plan states it serves. */
+function toRtcCopiesAddressedToAny(
+    plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>,
+    peerIds: ReadonlySet<string>
+): Pick<ALOutboundDispatchPlan<ALOutboundTransportMessage>, 'preparedMessages' | 'servedRecipientPeerIds'> {
+    const kept = plan.preparedMessages.flatMap((prepared, index) => isAddressedToAny(prepared, peerIds) ? [index] : []);
+    return {
+        preparedMessages: kept.map((index) => plan.preparedMessages[index]!),
+        servedRecipientPeerIds: plan.servedRecipientPeerIds && kept.map((index) => plan.servedRecipientPeerIds![index]!)
     };
 }
 

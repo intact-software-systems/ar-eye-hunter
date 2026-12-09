@@ -1,5 +1,5 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
-import type { RallarRealtimeHandler, RallarRealtimeMessage } from '@shared-web/browser/rallar-realtime-facade.ts';
+import type { RallarRealtimeListener, RallarRealtimeMessage } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
@@ -31,11 +31,11 @@ export class BrowserRealtimeReceiveRuntime {
         this.input = input;
     }
 
-    onJson<T>(laneId: string, handler: RallarRealtimeHandler<T>): RallarUnsubscribe {
+    onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe {
         const listeners = this.jsonListeners.get(laneId) ??
             new AsyncNotifications<RallarRealtimeMessage<ApiJsonValue>>();
         // JSON syntax is validated below; the public generic remains the caller's application payload contract.
-        const subscription = listeners.subscribe(handler as RallarRealtimeHandler<ApiJsonValue>);
+        const subscription = listeners.subscribe(listener as RallarRealtimeListener<ApiJsonValue>);
         this.jsonListeners.set(laneId, listeners);
         this.registerLaneCallbacks(laneId);
         return () => {
@@ -46,11 +46,11 @@ export class BrowserRealtimeReceiveRuntime {
 
     onBinary(
         laneId: string,
-        handler: RallarRealtimeHandler<ArrayBuffer>
+        listener: RallarRealtimeListener<ArrayBuffer>
     ): RallarUnsubscribe {
         const listeners = this.binaryListeners.get(laneId) ??
             new AsyncNotifications<RallarRealtimeMessage<ArrayBuffer>>();
-        const subscription = listeners.subscribe(handler);
+        const subscription = listeners.subscribe(listener);
         this.binaryListeners.set(laneId, listeners);
         this.registerLaneCallbacks(laneId);
         return () => {

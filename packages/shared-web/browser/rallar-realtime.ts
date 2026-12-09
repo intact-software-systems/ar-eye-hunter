@@ -20,12 +20,12 @@ export type {
 
 export type {
     RallarRealtimeBinarySendInput,
-    RallarRealtimeHandler,
     RallarRealtimeHealthOptions,
     RallarRealtimeJsonLane,
     RallarRealtimeJsonLaneSendOptions,
     RallarRealtimeJsonSendInput,
     RallarRealtimeLaneHealth,
+    RallarRealtimeListener,
     RallarRealtimeMessage,
     RallarRealtimeSendOptions,
     RallarRealtimeSendResult,

@@ -142,7 +142,7 @@ sender's session and verified at every hop, under `rtc` and
 `rtc-with-ws-fallback`, `ws-then-rtc` and `ws`, and is refused `unsupported`
 under `rtc`. A browser session
 receives the topic once it calls the channel's
-`subscribe(handler)`, which returns a `RallarTopicSubscription` token that
+`subscribe(listener)`, which returns a `RallarTopicSubscription` token that
 renews itself, re-subscribes after a reconnect and releases on
 `unsubscribe()`; owners and admins grant with `rooms.grantTopic` and revoke with
 `rooms.revokeTopic`.

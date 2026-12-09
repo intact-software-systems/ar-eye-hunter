@@ -396,32 +396,12 @@ const LEFT_SENDER_CELL =
 
 /** Every cell some part of whose outcome nothing proves yet, and what will prove it. */
 const UNPROVEN_CELLS = [
-    [
-        'ordered-gap-repair',
-        'rtc-with-ws-fallback',
-        'a gap cell over this carrier whose track stays on RTC; a frame its sender holds is handed to WS, whose relay gates it as its own gap, until one ordering track spans the hand-over (product work)'
-    ],
-    [
-        'repair-budget-exhausted',
-        'rtc-with-ws-fallback',
-        'one lifecycle across the hand-over to WS, then a held-gap cell over this carrier'
-    ],
-    [
-        'revoked-publish-unknown-to-sender',
-        'rtc-with-ws-fallback',
-        'a receipted publication over this carrier: no hop answers the frame it drops, so the receipt runs out and the send is handed to WS, where the server refuses it `no-publish-grant`; nothing pins that chain'
-    ],
     ['left-sender-send', 'rtc', LEFT_SENDER_CELL],
     ['left-sender-send', 'rtc-with-ws-fallback', LEFT_SENDER_CELL],
     [
         'left-sender-send',
         'rtc-with-ws-fallback',
         'a receipted room send over this carrier: the receipt a fencing receiver ends is handed to WS as `receipt-exhausted`, where the server fences the send; nothing pins that end'
-    ],
-    [
-        'snapshot-floor-catch-up',
-        'rtc-with-ws-fallback',
-        'one lifecycle across the hand-over to WS, then `fenced-catch-up` over this carrier'
     ]
 ] as const;
 
@@ -515,9 +495,9 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['server-command-refused-at-call', ['rtc', 'rtc-with-ws-fallback']],
     ['ws-unicast-receipt', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['unicast-fallback', ['rtc-with-ws-fallback']],
-    ['ordering-gap-repair', ['ws', 'rtc']],
+    ['ordering-gap-repair', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['seeded-loss-unreceipted-stream', ['ws']],
-    ['repair-exhausted', ['ws', 'rtc']],
+    ['repair-exhausted', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['granted-rtc-relay-only', ['rtc']],
     ['granted-rtc-revoked-publisher', ['rtc', 'rtc-with-ws-fallback']],
     ['granted-rtc-missing-proof', ['rtc']],
@@ -532,7 +512,7 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['reply-first-wins', ['ws']],
     ['fenced-rejection', ['ws']],
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
-    ['fenced-catch-up', ['ws', 'rtc']],
+    ['fenced-catch-up', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['granted-topic-send-without-grant', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['live-publication-on-outbox-topic', ['ws', 'rtc', 'rtc-with-ws-fallback']],
