@@ -46,7 +46,6 @@ import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/r
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
-import { toALOutboundAckTrackingPlan } from '../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import {
     EnqueuedType,
     OverlayId,
@@ -99,10 +98,11 @@ import {
     toRtcPlannedOutboundDispatch,
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
+import type { ToRtcServedRecipientPeerIdsInput } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
 import {
-    toRtcServedRecipientPeerIds,
-    type ToRtcServedRecipientPeerIdsInput
-} from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
+    toRtcTargetedRepairDispatchPlan,
+    toRtcTargetedRepairRefusalPlan
+} from './dispatch-plan/to-rtc-targeted-repair-dispatch-plan.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import {
     OverlayMulticastDispatchPlan,
@@ -145,12 +145,7 @@ import {
     toRtcFrozenAudienceRepairPlan,
     toRtcOriginFrozenMessage
 } from './web-rtc-overlay-frozen-audience.ts';
-import {
-    planRtcFailedPeerRepair,
-    toRtcRetriedCopyRetransmission,
-    toRtcRetryExpectedPeerIdsUpdate,
-    toRtcTargetedRepairCopy
-} from './web-rtc-overlay-missing-recipient-repair.ts';
+import { planRtcFailedPeerRepair, toRtcRetriedCopyRetransmission } from './web-rtc-overlay-missing-recipient-repair.ts';
 
 /** Which plan of the session's own message this is; only a new admission's plan reads backpressure (D184). */
 type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
@@ -1254,20 +1249,17 @@ export class WebRtcOverlayMulticastManager {
 
         const { admission, layouts } = this.readTargetedRepairAdmission(msg, peerId);
         if (admission.kind === 'unauthorized' || admission.kind === 'pending') {
-            return {
-                dropReason: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
-                dropReasonCode: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
+            return toRtcTargetedRepairRefusalPlan(msg, admission.kind);
         }
-        // The peer relays its copy onward as any first hop does, so the copy serves the recipients of its subtree.
-        const selfPeerId = this.connectionService.input.sessionId;
-        return {
-            ...this.planTargetedRepairCopy(msg, peerId, repair),
-            servedRecipientPeerIds: toRtcServedRecipientPeerIds({ msg, selfPeerId, nextHopPeerIds: [peerId], layouts })
-        };
+        return toRtcTargetedRepairDispatchPlan({
+            msg,
+            peerId,
+            selfPeerId: this.connectionService.input.sessionId,
+            repair,
+            effective: this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective,
+            dispatch: this.planOutgoingMessage(msg, 'replan'),
+            layouts
+        });
     }
 
     private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcTargetedRepairAdmission {
@@ -1286,30 +1278,5 @@ export class WebRtcOverlayMulticastManager {
             nowMs: this.clock.nowMs()
         });
         return { admission, layouts: toALLayoutPlanningContext(admission, overlay) };
-    }
-
-    private planTargetedRepairCopy(
-        msg: ALMessage,
-        peerId: string,
-        repair: ALOutboundRepairTrackingPlan
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const normalized = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
-        return {
-            dropReasonCode: undefined,
-            lane: 'volatile',
-            msg,
-            preparedMessages: [toRtcTargetedRepairCopy({
-                dispatch: this.planOutgoingMessage(msg, 'replan'),
-                msg,
-                peerId,
-                selfPeerId: this.connectionService.input.sessionId
-            })],
-            ackTracking: toALOutboundAckTrackingPlan(
-                normalized.effective,
-                [peerId],
-                toRtcRetryExpectedPeerIdsUpdate(normalized.effective.ack.algo)
-            ),
-            repairTracking: repair
-        };
     }
 }
