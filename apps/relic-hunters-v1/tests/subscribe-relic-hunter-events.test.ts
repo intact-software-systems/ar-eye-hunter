@@ -8,7 +8,7 @@ import type {
     RallarMessage,
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/rallar.ts';
 import { newALBroadcastMessage, newALPrincipalBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
@@ -116,13 +116,13 @@ interface FacadeDouble {
 
 function createFacadeDouble(): FacadeDouble {
     const roomDefinitions: RallarRoomMessageChannelDefinition[] = [];
-    const handlers: RallarTypedPayloadHandler<RelicHunterEvent>[] = [];
+    const listeners: RallarTypedPayloadListener<RelicHunterEvent>[] = [];
     function room<T>(definition: RallarRoomMessageChannelDefinition): RallarTypedMessageChannel<T> {
         roomDefinitions.push(definition);
-        const onWs = (handler: RallarTypedPayloadHandler<T>) => {
-            handlers.push(handler as RallarTypedPayloadHandler<RelicHunterEvent>);
+        const onWs = (listener: RallarTypedPayloadListener<T>) => {
+            listeners.push(listener as RallarTypedPayloadListener<RelicHunterEvent>);
             return () => {
-                handlers.splice(0);
+                listeners.splice(0);
             };
         };
         return { send: unusedByTheChannel, sendRtc: unusedByTheChannel, sendWs: unusedByTheChannel, onRtc: unusedByTheChannel, onWs };
@@ -132,11 +132,11 @@ function createFacadeDouble(): FacadeDouble {
         messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room }
     };
     const deliver = async (payload: RelicHunterEvent, message: RallarMessage<RelicHunterEvent>) => {
-        for (const handler of handlers) {
-            await handler(payload, message);
+        for (const listener of listeners) {
+            await listener(payload, message);
         }
     };
-    return { facade, roomDefinitions, deliver, subscribed: () => handlers.length > 0 };
+    return { facade, roomDefinitions, deliver, subscribed: () => listeners.length > 0 };
 }
 
 function toPrincipalMessage(event: RelicHunterEvent, roomId: string): RallarMessage<RelicHunterEvent> {

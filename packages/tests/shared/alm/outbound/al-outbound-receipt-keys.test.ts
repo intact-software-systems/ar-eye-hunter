@@ -167,7 +167,8 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
                         expireAtTimestamp: Date.now() + 30_000
                     }],
                     durableEffects: [],
-                    endedTimeoutEffectIds: []
+                    endedTimeoutEffectIds: [],
+                    endedSends: []
                 })
             ).toBe('committed');
         }
