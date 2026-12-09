@@ -213,9 +213,26 @@ function decodeALOutboundPendingAdmission<TPrepared>(
         pending.preparedMessages,
         (prepared) => read.decodePrepared(prepared, canonical, message.key)
     );
-    const servedRecipientPeerIds = pending.servedRecipientPeerIds === null
+    return {
+        kind: 'admit-message',
+        message,
+        policy: decodeALOutboundCapturedPolicy(pending.policy),
+        preparedMessages,
+        servedRecipientPeerIds: decodeALOutboundPendingServedRecipientPeerIds(
+            pending.servedRecipientPeerIds,
+            preparedMessages
+        )
+    };
+}
+
+/** The recipients each copy of a pending admission serves, as its plan stated them: one set per copy, or none. */
+function decodeALOutboundPendingServedRecipientPeerIds(
+    value: unknown,
+    preparedMessages: readonly unknown[]
+): readonly (readonly string[])[] | null {
+    const servedRecipientPeerIds = value === null
         ? null
-        : decodeALAdmissionArray(pending.servedRecipientPeerIds, decodeALOutboundServedRecipientPeerIds);
+        : decodeALAdmissionArray(value, decodeALOutboundServedRecipientPeerIds);
     const [rejection] = validateALOutboundPlannedServedRecipients({
         preparedMessages,
         servedRecipientPeerIds: servedRecipientPeerIds ?? undefined
@@ -223,13 +240,7 @@ function decodeALOutboundPendingAdmission<TPrepared>(
     if (rejection) {
         throw new TypeError(rejection.message);
     }
-    return {
-        kind: 'admit-message',
-        message,
-        policy: decodeALOutboundCapturedPolicy(pending.policy),
-        preparedMessages,
-        servedRecipientPeerIds
-    };
+    return servedRecipientPeerIds;
 }
 
 function decodeALOutboundSendEffect<TPrepared>(
