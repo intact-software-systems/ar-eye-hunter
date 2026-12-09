@@ -244,11 +244,16 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
     'omitted'
 ]);
 
-/** Each buffered copy's own prior for this receiver, from the record it carries. */
+/**
+ * Each buffered copy's own prior for this receiver, from the record it carries. A held copy whose observation reads
+ * `omitted` was rewritten past a slot a newer message of its supersedence key deleted, and waits on the prior that
+ * rewrite set: the deleted slot names no prior of its own, so the record's would never be reached.
+ */
 function toBufferedPriorSeqs(read: ALInboundPlannerSnapshot): Readonly<Record<number, number>> {
     const priorSeqs: Record<number, number> = {};
     for (const buffered of read.bufferedSnapshots) {
-        const priorSeq = resolveALOrderingObserverPriorSeq({
+        const observation = buffered.plan.orderingRuntime;
+        const priorSeq = observation.status === 'omitted' ? observation.priorSeq : resolveALOrderingObserverPriorSeq({
             msg: buffered.msg,
             selfPeerId: read.selfPeerId,
             observer: read.orderingObserver,

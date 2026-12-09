@@ -164,6 +164,9 @@ function computeContiguousOrdering(
         released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
     }
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
+    // A copy released through its own prior steps over the buffered sequences below it, which nothing releases now:
+    // the slot a newer message of its supersedence key deleted, whose successor was rewritten to wait past it.
+    const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq).sort((a, b) => a - b);
     return {
         observation: {
             status,
@@ -176,7 +179,7 @@ function computeContiguousOrdering(
             ...toPriorSeq(track)
         },
         nextSnapshot: track.input.apply
-            ? { lastContiguousSeq, bufferedSeqs: [...buffered].sort((a, b) => a - b), updatedAtMs: track.input.nowMs }
+            ? { lastContiguousSeq, bufferedSeqs: remainingSeqs, updatedAtMs: track.input.nowMs }
             : track.snapshot
     };
 }
