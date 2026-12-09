@@ -142,7 +142,7 @@ than once (its comments of 2026-11-27). The limits page lists each path under
 A send the application calls again is a new message with a new id, and no layer drops it. If the
 application retries a send itself, put its own id in the payload and key on that.
 
-### Writing an idempotent handler
+### Writing an idempotent listener
 
 Key the effect on the message's id, `message.raw.id.msgId`. A typed listener receives it as the
 second argument, a [`RallarMessage<T>`](../packages/shared-web/browser/messages/rallar-message-contracts.ts)

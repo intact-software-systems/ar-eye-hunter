@@ -125,7 +125,7 @@ describe('BrowserMessageReplyInbox', () => {
         expect(Object.keys(fixture.diagnostics[0]!).slice(-2)).toEqual(['traceId', 'corrId']);
     });
 
-    it('leaves a message that is not a reply to the other listeners', async () => {
+    it('leaves a message that is not a reply to the other subscribers', async () => {
         const fixture = createReplyInboxFixture();
         const handle = fixture.openRequest('responder-1');
         const { actions: _actions, ...request } = toReplyMessage('message-1', 'responder-1', REQUEST_ID);
