@@ -437,6 +437,8 @@ export interface CreateInboundTestOrderedDeliveryInput {
     readonly planIncomingMessage?: ALInboundPlanner;
     /** Absent never aborts, as a runtime that is not disposed. */
     readonly signal?: AbortSignal;
+    /** Absent verifies no publication proof, as a runtime given no verifier. */
+    readonly verifyPublicationProof?: (msg: ALMessage) => Promise<boolean>;
 }
 
 /**
@@ -450,6 +452,7 @@ export function createInboundTestOrderedDelivery(
     return new ALInboundOrderedDelivery({
         admissionStore,
         planIncomingMessage: input.planIncomingMessage ?? planInboundTestMessage,
+        verifyPublicationProof: input.verifyPublicationProof,
         clock: { nowMs: Date.now },
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,

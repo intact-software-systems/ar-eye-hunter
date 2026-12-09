@@ -507,7 +507,8 @@ describe('the end of the message a control admission writes', () => {
             ackTracking: RECEIVER_TRACKING,
             retryTracking: null,
             repairTracking: null,
-            supersedenceTracking: null
+            supersedenceTracking: null,
+            fallbackCarrier: null
         },
         creationExpiry: 'creation-expiry',
         ended: false
@@ -697,7 +698,7 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
         orderingTrackKey: null,
         orderingSeq: null,
         sentPositions: null,
-        policy: { persist: true, ackTracking: RECEIVER_TRACKING, retryTracking: null, repairTracking: null, supersedenceTracking: null },
+        policy: { persist: true, ackTracking: RECEIVER_TRACKING, retryTracking: null, repairTracking: null, supersedenceTracking: null, fallbackCarrier: null },
         creationExpiry: 'creation-expiry',
         ended: false
     };
@@ -825,7 +826,8 @@ describe('an outside-audience answer for a recipient that refused, under `receiv
             ackTracking: { ...RECEIVER_TRACKING, expectedPeerIds: ['a', 'b', 'c'], nextHopPeerIds: ['a', 'b'] },
             retryTracking: null,
             repairTracking: null,
-            supersedenceTracking: null
+            supersedenceTracking: null,
+            fallbackCarrier: null
         },
         creationExpiry: 'creation-expiry',
         ended: false
@@ -1010,7 +1012,7 @@ describe('a not-yet-in-sync NACK while the sender waits on its first hop', () =>
         orderingTrackKey: null,
         orderingSeq: null,
         sentPositions: null,
-        policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null },
+        policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null, fallbackCarrier: null },
         creationExpiry: 'creation-expiry',
         ended: false
     };

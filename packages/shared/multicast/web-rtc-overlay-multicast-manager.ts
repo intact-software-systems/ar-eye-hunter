@@ -29,7 +29,6 @@ import {
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
     ALOutboundRepairTrackingPlan,
-    toALOutboundCongestionDrop,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
@@ -42,6 +41,7 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundCongestionDrop } from '../alm/outbound/congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
@@ -85,6 +85,7 @@ import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
+    planRtcCarrierGapHandling,
     toRoutedOverlayContext,
     toRtcCarrierGapFrozenMessage,
     toRtcHeldMessageAuthority,
@@ -416,6 +417,11 @@ export class WebRtcOverlayMulticastManager {
         await this.outboundRuntime.handOver(msgId);
     }
 
+    /** Hands `watch` this carrier's resumed sends that hand over to WS (P4); see `ALOutboundResumedFallbackWatch`. */
+    async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        await this.outboundRuntime.watchResumedFallbacks(watch);
+    }
+
     async enqueueIfAbsent(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
         const [result] = await this.enqueueAllIfAbsent([msg]);
         return result!;
@@ -427,8 +433,8 @@ export class WebRtcOverlayMulticastManager {
      */
     async enqueueAllIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
         const refusals = msgs.map((msg) => this.toUnsignedPublicationRefusal(msg));
-        const carried = (await this.enqueueCarriedIfAbsent(msgs.filter((_, index) => refusals[index] === undefined)))
-            .values();
+        const accepted = msgs.filter((_, index) => refusals[index] === undefined);
+        const carried = (await this.enqueueCarriedIfAbsent(accepted, null)).values();
         return msgs.map((_, index) => refusals[index] ?? carried.next().value!);
     }
 
@@ -437,7 +443,7 @@ export class WebRtcOverlayMulticastManager {
      * an inbound message its admission already bounded, so it passes the circuit breaker but spends no send quota.
      */
     async handoffControlMessages(msgs: readonly ALMessage[]): Promise<void> {
-        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs);
+        const results = this.refuseIfCarrierClosed(msgs) ?? await this.enqueueThroughCircuitBreaker(msgs, null);
         for (const result of results) {
             const error = toRtcControlHandoffError(result);
             if (error !== undefined) {
@@ -493,7 +499,7 @@ export class WebRtcOverlayMulticastManager {
             }
         }
         if (availability?.kind !== 'unavailable') {
-            const [result] = await this.enqueueCarriedIfAbsent([msg]);
+            const [result] = await this.enqueueCarriedIfAbsent([msg], carrierGap === 'hand-over' ? 'ws' : null);
             return result!;
         }
         return WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
@@ -504,7 +510,10 @@ export class WebRtcOverlayMulticastManager {
     }
 
     /** An already-open circuit spends no quota token; local quota refusals never enter failure accounting. */
-    private async enqueueCarriedIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+    private async enqueueCarriedIfAbsent(
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (msgs.length === 0) {
             return [];
         }
@@ -518,7 +527,7 @@ export class WebRtcOverlayMulticastManager {
         }
         return await this.orderingReports.admitAfterReports(
             msgs,
-            async () => await this.enqueueThroughCircuitBreaker(msgs)
+            async () => await this.enqueueThroughCircuitBreaker(msgs, fallbackCarrier)
         );
     }
 
@@ -543,11 +552,12 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private async enqueueThroughCircuitBreaker(
-        msgs: readonly ALMessage[]
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
     ): Promise<readonly ALOutboundEnqueueResult[]> {
         const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
-            () => this.outboundRuntime.enqueueAllIfAbsent(msgs),
+            () => this.outboundRuntime.enqueueAllIfAbsent(msgs, fallbackCarrier),
             (results) => results.every(isRtcEnqueueBreakerSuccess)
         );
         return either.fold(
@@ -1021,7 +1031,13 @@ export class WebRtcOverlayMulticastManager {
         gap: Extract<RtcOutboundCarrierAvailability, { kind: 'unavailable'; }>,
         alreadyOwned: boolean
     ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        const handling = this.planCarrierGapHandling(msg, gap.admission);
+        const handling = planRtcCarrierGapHandling(msg, {
+            admission: gap.admission,
+            selfPeerId: this.connectionService.input.sessionId,
+            connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
+            nowMs: this.clock.nowMs(),
+            qosProvider: this.qosProvider
+        });
         if (
             !isRtcCarrierGapHeld({
                 message: msg,
@@ -1036,21 +1052,6 @@ export class WebRtcOverlayMulticastManager {
             throw new NotReadyException(50, gap.reason);
         }
         return toRtcCarrierGapHeldDispatchPlan(msg, handling.effective);
-    }
-
-    private planCarrierGapHandling(msg: ALMessage, admission: RtcRoomSnapshotAdmission): ALMessageHandlingPlan {
-        const potential = admission.kind === 'authorized' ? admission.memberPeerIds : [];
-        const context = {
-            selfPeerId: this.connectionService.input.sessionId,
-            connectedPeerIds: this.connectionService.readyPeerIdsForLane(),
-            groupMemberPeerIds: potential,
-            overlayNeighborPeerIds: potential
-        };
-        return planALMessageHandling(
-            msg,
-            { ...context, nowMs: this.clock.nowMs() },
-            resolveALQosNormalizationInput(msg, { ...context, direction: 'outbound' }, this.qosProvider)
-        );
     }
 
     private planOutboundDispatch(

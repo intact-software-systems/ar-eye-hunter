@@ -417,6 +417,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         retryTracking: pending.policy.retryTracking ?? undefined,
         repairTracking: pending.policy.repairTracking ?? undefined,
         supersedenceTracking: pending.policy.supersedenceTracking ?? undefined,
+        fallbackCarrier: pending.policy.fallbackCarrier ?? undefined,
         mintsSequence: pending.policy.mintsSequence,
         recordsSentPositions: pending.policy.recordsSentPositions,
         admittedAudience: pending.policy.admittedAudience,

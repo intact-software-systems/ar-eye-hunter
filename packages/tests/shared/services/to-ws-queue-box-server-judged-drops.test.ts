@@ -11,6 +11,7 @@ function capturedPolicy(admittedAudience: readonly string[] | undefined): ALOutb
         retryTracking: null,
         repairTracking: null,
         supersedenceTracking: null,
+        fallbackCarrier: null,
         ...(admittedAudience === undefined ? {} : { admittedAudience })
     };
 }

@@ -79,7 +79,8 @@ export namespace BrowserMessageFallbackController {
  * Post-admission fallback for `rtc-with-ws-fallback` (D56). The registry hands it every settlement it
  * records; on a declared retryable outcome of a watched RTC leg inside the unchanged deadline it hands the
  * message to WS once: the RTC owner ends its own work without a `cancelled`, and the dispatch admits the
- * same envelope on WS. A durable message resumed after a reload has no handle, so it is never watched (Q9).
+ * same envelope on WS. A durable message resumed after a reload is watched once its page owns the session's durable
+ * work, with a WS re-admission rebuilt from its stored envelope (P4).
  *
  * The WS pair admits an ordering track's sequences in ascending order (ruling 9): the WS server reads a sequence
  * that overtook a lower one as that one's omission and drops the lower one as stale. So the track's WS work runs one
