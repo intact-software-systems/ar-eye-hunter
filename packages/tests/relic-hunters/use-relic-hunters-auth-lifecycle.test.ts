@@ -31,7 +31,7 @@ import type {
     RallarMessage,
     RallarRoomMessageChannelDefinition,
     RallarRoomState,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/rallar.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { toRallarRoomState } from '@shared-web/browser/rooms/room-group-state-translation.ts';
@@ -549,7 +549,7 @@ describe('useRelicHunters auth lifecycle', () => {
 
     it('cues the room\'s ordered round transitions and re-reads the game over REST when a track of any of its incarnations needs resynchronizing', async () => {
         let definition: RallarRoomMessageChannelDefinition | undefined;
-        let onTransition: RallarTypedPayloadHandler<RelicRoundTransitionEvent> | undefined;
+        let onTransition: RallarTypedPayloadListener<RelicRoundTransitionEvent> | undefined;
         vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
         mockRallar.messages.room.mockImplementation((roomDefinition: RallarRoomMessageChannelDefinition) => {
             if (roomDefinition.topicId !== RELIC_TOPICS.event) {
@@ -557,8 +557,8 @@ describe('useRelicHunters auth lifecycle', () => {
             }
             definition = roomDefinition;
             return {
-                onWs: vi.fn((handler: RallarTypedPayloadHandler<RelicRoundTransitionEvent>) => {
-                    onTransition = handler;
+                onWs: vi.fn((listener: RallarTypedPayloadListener<RelicRoundTransitionEvent>) => {
+                    onTransition = listener;
                     return vi.fn();
                 })
             };
@@ -775,7 +775,7 @@ describe('useRelicHunters auth lifecycle', () => {
 interface CapturedRoomChannel {
     readonly roomId: string;
     readonly definition: RallarRoomMessageChannelDefinition;
-    onTransition: RallarTypedPayloadHandler<RelicRoundTransitionEvent> | undefined;
+    onTransition: RallarTypedPayloadListener<RelicRoundTransitionEvent> | undefined;
 }
 
 interface CapturedRoomsChange {
@@ -832,8 +832,8 @@ function captureRoomChannels(): ReadonlyMap<string, CapturedRoomChannel> {
         const channel: CapturedRoomChannel = { roomId, definition, onTransition: undefined };
         channels.set(roomId, channel);
         return {
-            onWs: vi.fn((handler: RallarTypedPayloadHandler<RelicRoundTransitionEvent>) => {
-                channel.onTransition = handler;
+            onWs: vi.fn((listener: RallarTypedPayloadListener<RelicRoundTransitionEvent>) => {
+                channel.onTransition = listener;
                 return vi.fn();
             })
         };
@@ -904,18 +904,18 @@ const ROUND_STARTED: RelicRoundTransitionEvent = {
 /** The room's hunter channel the hook subscribes; other room channels stay silent. */
 function captureHunterEventChannel(): Readonly<{
     definition: () => RallarRoomMessageChannelDefinition | undefined;
-    onEvent: () => RallarTypedPayloadHandler<RelicHunterEvent> | undefined;
+    onEvent: () => RallarTypedPayloadListener<RelicHunterEvent> | undefined;
 }> {
     let definition: RallarRoomMessageChannelDefinition | undefined;
-    let onEvent: RallarTypedPayloadHandler<RelicHunterEvent> | undefined;
+    let onEvent: RallarTypedPayloadListener<RelicHunterEvent> | undefined;
     mockRallar.messages.room.mockImplementation((roomDefinition: RallarRoomMessageChannelDefinition) => {
         if (roomDefinition.topicId !== RELIC_TOPICS.hunter) {
             return idleRoomChannel();
         }
         definition = roomDefinition;
         return {
-            onWs: vi.fn((handler: RallarTypedPayloadHandler<RelicHunterEvent>) => {
-                onEvent = handler;
+            onWs: vi.fn((listener: RallarTypedPayloadListener<RelicHunterEvent>) => {
+                onEvent = listener;
                 return vi.fn(() => {
                     onEvent = undefined;
                 });

@@ -45,7 +45,9 @@ function toCapacityRefusedPlan<TPrepared>(
             `most ${limits.maxAgeMs} ms ahead.`,
         dropReasonCode: 'capacity',
         capacityLimit: refusal.limit,
-        preparedMessages: []
+        // The refusal prepares no copy, so it states no copy's served recipients either.
+        preparedMessages: [],
+        servedRecipientPeerIds: undefined
     };
 }
 

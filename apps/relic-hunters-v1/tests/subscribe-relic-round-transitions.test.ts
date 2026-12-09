@@ -8,7 +8,7 @@ import type {
     RallarMessage,
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/rallar.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundResyncCursor } from '@shared/alm/inbound/al-inbound-resync-required.ts';
@@ -115,13 +115,13 @@ describe('the Relic round-transition payload', () => {
 
 function createFacadeDouble() {
     const roomDefinitions: RallarRoomMessageChannelDefinition[] = [];
-    const handlers: RallarTypedPayloadHandler<RelicRoundTransitionEvent>[] = [];
+    const listeners: RallarTypedPayloadListener<RelicRoundTransitionEvent>[] = [];
     function room<T>(definition: RallarRoomMessageChannelDefinition): RallarTypedMessageChannel<T> {
         roomDefinitions.push(definition);
-        const onWs = (handler: RallarTypedPayloadHandler<T>) => {
-            handlers.push(handler as RallarTypedPayloadHandler<RelicRoundTransitionEvent>);
+        const onWs = (listener: RallarTypedPayloadListener<T>) => {
+            listeners.push(listener as RallarTypedPayloadListener<RelicRoundTransitionEvent>);
             return () => {
-                handlers.splice(0);
+                listeners.splice(0);
             };
         };
         return { send: unusedByTheChannel, sendRtc: unusedByTheChannel, sendWs: unusedByTheChannel, onRtc: unusedByTheChannel, onWs };
@@ -131,11 +131,11 @@ function createFacadeDouble() {
         messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room }
     };
     const deliver = async (payload: RelicRoundTransitionEvent, message: RallarMessage<RelicRoundTransitionEvent>) => {
-        for (const handler of handlers) {
-            await handler(payload, message);
+        for (const listener of listeners) {
+            await listener(payload, message);
         }
     };
-    return { facade, roomDefinitions, deliver, subscribed: () => handlers.length > 0 };
+    return { facade, roomDefinitions, deliver, subscribed: () => listeners.length > 0 };
 }
 
 function toRoomMessage(event: RelicRoundTransitionEvent, roomId: string): RallarMessage<RelicRoundTransitionEvent> {

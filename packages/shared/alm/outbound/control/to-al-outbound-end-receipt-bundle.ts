@@ -18,6 +18,7 @@ export function toALOutboundEndReceiptBundle<TPrepared>(
             { kind: 'delete-repair-attempt', msgId }
         ],
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     };
 }

@@ -3,7 +3,7 @@ import type { EdgeOrderReceiverLimits } from '@shared-web/browser/messages/edge-
 import type { EdgeOrderStreamWaits } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
 import type {
     RallarMessage,
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarMessageTransport
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import {
@@ -74,7 +74,7 @@ export class BrowserRallarMessageSubscriptions {
     }
 
     /**
-     * From here every message of the channel's topic and type is sorted before a handler sees it. One sender's
+     * From here every message of the channel's topic and type is sorted before a listener sees it. One sender's
      * stream can arrive over both carriers, so the page listens on both, whichever the application handles.
      */
     public declareEdgeOrder(route: EdgeOrderArrivals.Route, declaration: EdgeOrderArrivals.Declaration): void {
@@ -96,7 +96,7 @@ export class BrowserRallarMessageSubscriptions {
     public subscribe<T>(
         transport: RallarInboundMessageTransport,
         selectorInput: RallarMessageSelectorInput,
-        handler: RallarMessageHandler<T>
+        listener: RallarMessageListener<T>
     ): RallarUnsubscribe {
         const selector = normalizeRallarMessageSelector(selectorInput);
         if (transport === 'rtc' && !selector.typeId) {
@@ -104,8 +104,7 @@ export class BrowserRallarMessageSubscriptions {
         }
 
         const subscription = this.readOrCreateSubscription(transport, selector);
-        const listener = handler as RallarMessageHandler;
-        const registration = subscription.listeners.subscribe(listener);
+        const registration = subscription.listeners.subscribe(listener as RallarMessageListener);
         if (transport === 'rtc') {
             this.registerRtcCallback(selector);
         }
@@ -263,7 +262,7 @@ export class BrowserRallarMessageSubscriptions {
         }
     }
 
-    private async notifyListeners(listeners: Set<RallarMessageHandler>, message: RallarMessage): Promise<void> {
+    private async notifyListeners(listeners: Set<RallarMessageListener>, message: RallarMessage): Promise<void> {
         await notifyConcurrentListeners(listeners, message, (error) => {
             console.error('Error notifying Rallar message listener', error);
         });
@@ -281,8 +280,8 @@ export class BrowserRallarMessageSubscriptions {
     private matchingListeners(
         transport: RallarInboundMessageTransport,
         message: ALMessage
-    ): Set<RallarMessageHandler> {
-        const listeners = new Set<RallarMessageHandler>();
+    ): Set<RallarMessageListener> {
+        const listeners = new Set<RallarMessageListener>();
         for (const subscription of this.subscriptionRegistry(transport).values()) {
             if (!matchesRallarMessageSelector(subscription.selector, message)) {
                 continue;
