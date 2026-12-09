@@ -1,6 +1,15 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../api/api-json-value.ts';
 import { Either } from '../resilience/Either.ts';
 import {
+    decodeCrdtObject,
+    validateFiniteNumber,
+    validateNonEmptyString,
+    validateNonNegativeInteger,
+    validateOptionalNonEmptyString,
+    validateOptionalNonNegativeInteger,
+    validateProtocolVersion
+} from './crdt-field-validation.ts';
+import {
     byteLengthOfRallarCrdtJson,
     hashRallarCrdtSnapshotEnvelope,
     hashRallarCrdtUpdateEnvelope,
@@ -8,7 +17,6 @@ import {
 } from './crdt-hash.ts';
 import {
     RALLAR_CRDT_OPERATION_VERSION,
-    RALLAR_CRDT_PROTOCOL_VERSION,
     type RallarCrdtDocumentRef,
     type RallarCrdtEncryptedJsonEnvelope,
     type RallarCrdtOperation,
@@ -128,19 +136,6 @@ export function formatRallarCrdtValidationIssues(issues: readonly RallarCrdtVali
     return issues
         .map((issue) => `${issue.path}: ${issue.message}`)
         .join('\n');
-}
-
-function decodeCrdtObject<T>(
-    value: unknown,
-    notAnObject: RallarCrdtValidationIssue,
-    validateFields: (fields: ApiJsonObject) => RallarCrdtValidationIssue[]
-): Either<readonly RallarCrdtValidationIssue[], T> {
-    if (!isApiJsonObject(value)) {
-        return Either.ofLeft([notAnObject]);
-    }
-
-    const issues = validateFields(value);
-    return issues.length === 0 ? Either.ofRight(value as T) : Either.ofLeft(issues);
 }
 
 function validateDocumentRefFields(
@@ -1075,12 +1070,6 @@ function toPathKey(path: RallarCrdtPath): string {
     return JSON.stringify(path);
 }
 
-function validateProtocolVersion(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return value === RALLAR_CRDT_PROTOCOL_VERSION
-        ? []
-        : [{ path, code: 'unknown-protocol-version', message: `Expected ${RALLAR_CRDT_PROTOCOL_VERSION}.` }];
-}
-
 interface VersionAllowance {
     readonly allowed: readonly number[] | undefined;
     readonly code: string;
@@ -1105,32 +1094,6 @@ function validateAllowedVersion(
         });
     }
     return issues;
-}
-
-function validateNonNegativeInteger(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return Number.isInteger(value) && (value as number) >= 0
-        ? []
-        : [{ path, code: 'invalid-non-negative-integer', message: 'Expected a non-negative integer.' }];
-}
-
-function validateOptionalNonNegativeInteger(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return value === undefined ? [] : validateNonNegativeInteger(value, path);
-}
-
-function validateFiniteNumber(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return typeof value === 'number' && Number.isFinite(value)
-        ? []
-        : [{ path, code: 'invalid-finite-number', message: 'Expected a finite number.' }];
-}
-
-function validateNonEmptyString(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return typeof value === 'string' && value.trim().length > 0
-        ? []
-        : [{ path, code: 'invalid-non-empty-string', message: 'Expected a non-empty string.' }];
-}
-
-function validateOptionalNonEmptyString(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return value === undefined ? [] : validateNonEmptyString(value, path);
 }
 
 interface StringLengthLimit {

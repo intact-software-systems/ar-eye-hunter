@@ -8,22 +8,24 @@ import {
     type RallarCrdtValidationOptions,
     type RallarCrdtValidationResult
 } from '@shared/crdt/mod.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
+import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
+import {
+    decodeRallarCrdtCatchUpRequestEnvelope,
+    decodeRallarCrdtCatchUpResponseEnvelope
+} from './decode-rallar-crdt-catch-up-envelope.ts';
 import type {
     RallarCrdtServerEnvelopeKind,
     RallarCrdtServerLiveValidationContext,
     RallarCrdtServerTopicBridgeOptions,
     RallarCrdtServerTopicScope
 } from './rallar-crdt-server-contracts.ts';
-import {
-    validateRallarCrdtCatchUpRequestEnvelope,
-    validateRallarCrdtCatchUpResponseEnvelope
-} from './validate-rallar-crdt-catch-up-envelope.ts';
 
 export interface ValidateRallarCrdtServerLiveEnvelopeInput {
     readonly kind: RallarCrdtServerEnvelopeKind;
     readonly topicScope: RallarCrdtServerTopicScope;
-    readonly value: unknown;
+    readonly value: JsonWireValue;
     readonly context: RallarCrdtServerLiveValidationContext;
     readonly options?: RallarCrdtServerTopicBridgeOptions;
 }
@@ -32,8 +34,8 @@ export function validateRallarCrdtServerLiveEnvelope(
     input: ValidateRallarCrdtServerLiveEnvelopeInput
 ): RallarCrdtValidationResult {
     const options = input.options ?? {};
-    const base = validateEnvelopeByKind(input.kind, input.value, toSharedValidationOptions(options));
-    const issues = [...base.issues];
+    const envelope = decodeEnvelopeByKind(input.kind, input.value, toSharedValidationOptions(options));
+    const issues = [...(envelope.left ?? [])];
 
     if (input.kind === 'update' && !options.mutationIngress) {
         issues.push({
@@ -43,27 +45,15 @@ export function validateRallarCrdtServerLiveEnvelope(
         });
     }
 
-    if (base.valid) {
-        const document = input.value && typeof input.value === 'object'
-            ? readEnvelopeDocument(input.value)
-            : undefined;
-        if (!document) {
-            issues.push({
-                path: '$.document',
-                code: 'missing-document-ref',
-                message: 'CRDT live envelope must contain a document ref.'
-            });
-        }
-        else {
-            issues.push(
-                ...validateLiveDocumentScope({
-                    document,
-                    topicScope: input.topicScope,
-                    context: input.context,
-                    options
-                })
-            );
-        }
+    if (envelope.right !== undefined) {
+        issues.push(
+            ...validateLiveDocumentScope({
+                document: envelope.right.document,
+                topicScope: input.topicScope,
+                context: input.context,
+                options
+            })
+        );
     }
 
     issues.push(...validateKnownBinaryJsonShapes(input.value));
@@ -173,29 +163,23 @@ function validateRoomDocumentScope(
     return issues;
 }
 
-function validateEnvelopeByKind(
+function decodeEnvelopeByKind(
     kind: RallarCrdtServerEnvelopeKind,
-    value: unknown,
+    value: JsonWireValue,
     options: RallarCrdtValidationOptions
-): RallarCrdtValidationResult {
+): Either<readonly RallarCrdtValidationIssue[], Readonly<{ document: RallarCrdtDocumentRef; }>> {
     switch (kind) {
         case 'update':
-            return toValidationResult(decodeRallarCrdtUpdateEnvelope(value, '$', options).left);
+            return decodeRallarCrdtUpdateEnvelope(value, '$', options);
         case 'sync-request':
-            return toValidationResult(decodeRallarCrdtSyncRequestEnvelope(value, '$', options).left);
+            return decodeRallarCrdtSyncRequestEnvelope(value, '$', options);
         case 'sync-response':
-            return toValidationResult(decodeRallarCrdtSyncResponseEnvelope(value, '$', options).left);
+            return decodeRallarCrdtSyncResponseEnvelope(value, '$', options);
         case 'catch-up-request':
-            return validateRallarCrdtCatchUpRequestEnvelope(value, '$', options);
+            return decodeRallarCrdtCatchUpRequestEnvelope(value, '$', options);
         case 'catch-up-response':
-            return validateRallarCrdtCatchUpResponseEnvelope(value, '$', options);
+            return decodeRallarCrdtCatchUpResponseEnvelope(value, '$', options);
     }
-}
-
-function toValidationResult(
-    issues: readonly RallarCrdtValidationIssue[] | undefined
-): RallarCrdtValidationResult {
-    return { valid: issues === undefined, issues: issues ?? [] };
 }
 
 function toSharedValidationOptions(
@@ -214,7 +198,7 @@ function toSharedValidationOptions(
     };
 }
 
-function validateKnownBinaryJsonShapes(value: unknown): readonly RallarCrdtValidationIssue[] {
+function validateKnownBinaryJsonShapes(value: JsonWireValue): readonly RallarCrdtValidationIssue[] {
     const issues: RallarCrdtValidationIssue[] = [];
     if (value && typeof value === 'object') {
         validateKnownBinaryJsonShapesAt(value, '$', issues);
@@ -253,11 +237,6 @@ function validateKnownBinaryJsonShapesAt(
             validateKnownBinaryJsonShapesAt(entry, `${path}.${key}`, issues);
         }
     });
-}
-
-function readEnvelopeDocument(value: object): RallarCrdtDocumentRef | undefined {
-    const document = Reflect.get(value, 'document');
-    return document && typeof document === 'object' ? (document as RallarCrdtDocumentRef) : undefined;
 }
 
 function sameGroupRef(left: GroupRef, right: GroupRef): boolean {

@@ -6,6 +6,7 @@ import {
     type RallarCrdtDependencyBlockedUpdate,
     type RallarCrdtDocumentRef,
     type RallarCrdtFailedPendingUpdate,
+    type RallarCrdtJsonValue,
     type RallarCrdtOperationBatch,
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtUpdateEnvelope
@@ -51,7 +52,7 @@ export type RallarCrdtLocalCorruptArtifact = Readonly<{
 }>;
 
 export type RallarCrdtLocalDocumentState<
-    TValue = unknown,
+    TValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 > = Readonly<{
     documentKey: string;
@@ -65,7 +66,7 @@ export type RallarCrdtLocalDocumentState<
 }>;
 
 export type RallarCrdtLocalStore = Readonly<{
-    loadDocument<TValue = unknown, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+    loadDocument<TValue = RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
         ref: RallarCrdtDocumentRef
     ): Promise<RallarCrdtLocalDocumentState<TValue, TPayload>>;
     writeSnapshot<TValue>(
@@ -156,7 +157,10 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
         this.stores = stores;
     }
 
-    public async loadDocument<TValue = unknown, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+    public async loadDocument<
+        TValue = RallarCrdtJsonValue,
+        TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+    >(
         ref: RallarCrdtDocumentRef
     ): Promise<RallarCrdtLocalDocumentState<TValue, TPayload>> {
         const documentKey = toRallarCrdtDocumentKey(ref);
@@ -436,7 +440,7 @@ function validateSnapshotArtifact<TValue>(
 }
 
 function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
-    entries: Array<Readonly<{ key: string; value: unknown; }>>,
+    entries: Array<Readonly<{ key: string; value: RallarCrdtUpdateEnvelope; }>>,
     store: RallarCrdtLocalStoreName,
     corruptArtifacts: RallarCrdtLocalCorruptArtifact[]
 ): RallarCrdtUpdateEnvelope<TPayload>[] {
@@ -461,15 +465,17 @@ function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
 }
 
 function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: RallarCrdtUpdateEnvelope; }>>(
-    entries: Array<Readonly<{ key: string; value: unknown; }>>,
+    entries: Array<Readonly<{ key: string; value: Readonly<{ update: RallarCrdtUpdateEnvelope; }>; }>>,
     store: RallarCrdtLocalStoreName,
     corruptArtifacts: RallarCrdtLocalCorruptArtifact[]
 ): TArtifact[] {
     const artifacts: TArtifact[] = [];
 
     for (const entry of entries) {
-        const update = readNestedUpdate(entry.value);
-        const decoded = decodeRallarCrdtUpdateEnvelope(update);
+        // A persisted artifact can be corrupt whatever its declared type, so the record itself is checked too.
+        const decoded = decodeRallarCrdtUpdateEnvelope(
+            typeof entry.value === 'object' && entry.value !== null ? entry.value.update : undefined
+        );
         if (decoded.left === undefined) {
             artifacts.push(entry.value as TArtifact);
         }
@@ -484,10 +490,4 @@ function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: 
     }
 
     return artifacts;
-}
-
-function readNestedUpdate(value: unknown): unknown {
-    return value && typeof value === 'object' && 'update' in value
-        ? (value as { update?: unknown; }).update
-        : undefined;
 }
