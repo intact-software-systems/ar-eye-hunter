@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -608,8 +608,12 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         }
         return captured.candidateSessionIds;
     };
+    const publisher = options.cluster === true
+        ? createQueueBoxPubSubOutboxPublisher({ bridge: new LoopbackBridge(), channel: 'ws', publisherId: SERVER_ID })
+        : undefined;
     const service = createDefaultWsQueueBoxServerService({
-        capturedRecipientEligibilityFilters: !rechecksAudience ? undefined : { durable: recheck, local: recheck, socket: recheck },
+        clusterPublisher: publisher?.publish,
+        capturedRecipientEligibilityFilters: !rechecksAudience ? undefined : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck },
         inboundVolatileStores: undefined,
         outbox,
         socket: socketServer,
@@ -657,8 +661,8 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         }
     });
     onTestFinished(() => service.dispose());
-    if (options.cluster === true) {
-        await installQueueBoxPubSubBridge({ wsQBoxServerService: service, bridge: new LoopbackBridge(), channel: 'ws', publisherId: SERVER_ID });
+    if (publisher !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     }
     return {
         service,
@@ -880,7 +884,7 @@ async function readRetrySendPeerIds(server: OrderedServer, msgId: string): Promi
 
 /** One engine pass, then the observation: the poll that calls it waits for the server's asynchronous sends. */
 async function runEngine<T>(server: OrderedServer, observe: () => T): Promise<T> {
-    await server.engine.executeOnce();
+    await server.engine.runOnce();
     return observe();
 }
 
@@ -902,7 +906,7 @@ async function runEngineAdvancing<T>(server: OrderedServer, observe: () => T): P
 /** Further passes after the awaited outcome, so a send that should not happen has had its chance to. */
 async function settle(server: OrderedServer): Promise<void> {
     for (let pass = 0; pass < 5; pass += 1) {
-        await server.engine.executeOnce();
+        await server.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 10));
     }
 }

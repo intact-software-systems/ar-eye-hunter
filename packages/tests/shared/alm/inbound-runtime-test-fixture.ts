@@ -306,7 +306,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
 export async function runInboundWorkDueNow(fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores'>): Promise<void> {
     let settledRounds = 0;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         // A batch a commit scheduled for itself is not awaited by its caller: let it reach storage.
         await new Promise((resolve) => setTimeout(resolve, 0));
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
@@ -437,6 +437,8 @@ export interface CreateInboundTestOrderedDeliveryInput {
     readonly planIncomingMessage?: ALInboundPlanner;
     /** Absent never aborts, as a runtime that is not disposed. */
     readonly signal?: AbortSignal;
+    /** Absent verifies no publication proof, as a runtime given no verifier. */
+    readonly verifyPublicationProof?: (msg: ALMessage) => Promise<boolean>;
 }
 
 /**
@@ -450,6 +452,7 @@ export function createInboundTestOrderedDelivery(
     return new ALInboundOrderedDelivery({
         admissionStore,
         planIncomingMessage: input.planIncomingMessage ?? planInboundTestMessage,
+        verifyPublicationProof: input.verifyPublicationProof,
         clock: { nowMs: Date.now },
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,

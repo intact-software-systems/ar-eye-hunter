@@ -46,8 +46,8 @@ describe('registered queue reader probes', () => {
         });
 
         // An idle pass is one round: before step 2g each lane probed in a statement of its own.
-        await engine.executeOnce();
-        await engine.executeOnce();
+        await engine.runOnce();
+        await engine.runOnce();
 
         expect(statements.filter((statement) => statement.includes('as has_new'))).toHaveLength(2);
         expect(statements).toHaveLength(2);

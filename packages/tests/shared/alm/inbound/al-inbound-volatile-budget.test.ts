@@ -203,6 +203,9 @@ function toReceivedNack(): ALMessage {
             toPeerId: INBOUND_TEST_SELF_PEER_ID,
             msgId: 'sent-message',
             reason: 'gap',
+            orderingKey: 'track',
+            expectedSeq: 1,
+            missingRanges: [{ from: 1, to: 1 }],
             observedAtEpochMs: Date.now()
         })
     );

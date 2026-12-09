@@ -153,6 +153,9 @@ function createClockFixture(): LiveClockFixture {
 function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService {
     const service = new WsQueueBoxServerService({
         creationNow: Temporal.Now.instant,
+        keepsVolatileMessageInMemory: undefined,
+        receiptObserver: undefined,
+        dequeueTiming: undefined,
         socket: fixture.socket,
         name: 'server',
         qosProvider: toALCarrierQosInputProvider(AL_WS_SERVER_CAPABILITIES, undefined),
@@ -165,6 +168,7 @@ function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService 
         },
         readProducerProvenance: undefined,
         capturedRecipientEligibilityFilters: undefined,
+        clusterPublisher: undefined,
         timers: createDefaultBackgroundTimers(),
         inboundRuntime: createDefaultALInboundRuntimeResources({
             selfPeerId: 'server',

@@ -1,10 +1,12 @@
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupStateTestService } from '../group-state-test-runtime.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
+import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
+import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import { expect, it } from 'vitest';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { createService, requireSnapshot, seedOpenGroup } from '../presence/group-presence-test-runtime.ts';
-import { SCOPE } from './group-mutation-test-runtime.ts';
+import { groupRef, SCOPE } from './group-mutation-test-runtime.ts';
 
 interface TestCourt {
     readonly writer: GroupStateTestService;
@@ -12,12 +14,11 @@ interface TestCourt {
     readonly base: number;
     readonly owner: { actorPrincipalId: string; actorSessionId: string };
     readonly player: { actorPrincipalId: string; actorSessionId: string };
-    snapshot(): ReturnType<typeof requireSnapshot>;
+    checkpoint(): Promise<RoomCheckpoint | undefined>;
     metadata(): Promise<ApiJsonObject>;
 }
 
-async function createCourt(): Promise<TestCourt> {
-    const database = new GroupBarrierRepository();
+async function createCourt(database = new GroupBarrierRepository()): Promise<TestCourt> {
     const base = Date.now();
     database.nowEpochMs = () => base;
     await seedOpenGroup(database, 'court');
@@ -44,7 +45,9 @@ async function createCourt(): Promise<TestCourt> {
         });
     }
     const metadata = async () => (await requireSnapshot(database, 'court')).group.metadata;
-    return { writer, writerAt, base, owner, player, metadata, snapshot: () => requireSnapshot(database, 'court') };
+    const checkpoint = async () =>
+        (await createTestGroupStateRepository(database).findGroupCheckpointEntry(groupRef('court')))?.value.checkpoint;
+    return { writer, writerAt, base, owner, player, metadata, checkpoint };
 }
 
 it('serializes appointments and opens the deputy window on director disconnect', async () => {
@@ -87,7 +90,7 @@ it('serializes appointments and opens the deputy window on director disconnect',
 });
 
 it('a new director can continue a saved room checkpoint after the first director leaves', async () => {
-    const { writer, writerAt, owner, player, snapshot } = await createCourt();
+    const { writer, writerAt, owner, player, checkpoint } = await createCourt();
     const appoint = (epoch: number, actor: typeof owner) => writer.appointDirector(SCOPE, 'court', {
         ...owner, requestId: 'appoint-checkpoint-' + epoch, succession: {
             operation: 'appoint', expectedDirectorEpoch: epoch,
@@ -100,18 +103,60 @@ it('a new director can continue a saved room checkpoint after the first director
             roomCheckpoint: { expectedDirectorEpoch: epoch, expectedRevision: revision, value: { strokes } }
         });
     await appoint(0, owner);
-    const first = await save(owner, 1, 0, ['bridge'], 'save-bridge');
-    expect(first.result?.snapshot.group.checkpoint).toEqual({ revision: 1, value: { strokes: ['bridge'] } });
+    await save(owner, 1, 0, ['bridge'], 'save-bridge');
+    expect(await checkpoint()).toEqual({ revision: 1, value: { strokes: ['bridge'] } });
     await appoint(1, player);
     await writer.disconnectPresenceSession(SCOPE, 'court', owner.actorSessionId, {
         ...owner, principalId: owner.actorPrincipalId, generationId: 'presence-alice', reason: 'closed', requestId: 'leave'
     });
-    const recovered = await snapshot();
-    expect(recovered?.group.checkpoint).toEqual(first.result?.snapshot.group.checkpoint);
+    expect(await checkpoint()).toEqual({ revision: 1, value: { strokes: ['bridge'] } });
     await expect(save(owner, 1, 1, ['late'], 'late-save')).rejects.toMatchObject({ code: 'room-director-changed' });
     await expect(save(player, 2, 0, ['outdated'], 'stale-save')).rejects.toMatchObject({ status: 409 });
-    const next = await save(player, 2, 1, ['bridge', 'ball'], 'next-save');
-    expect(next.result?.snapshot.group.checkpoint).toEqual({ revision: 2, value: { strokes: ['bridge', 'ball'] } });
+    await save(player, 2, 1, ['bridge', 'ball'], 'next-save');
+    expect(await checkpoint()).toEqual({ revision: 2, value: { strokes: ['bridge', 'ball'] } });
+});
+
+it('commits only one of two simultaneous checkpoint saves based on the same revision', async () => {
+    const database = new GroupBarrierRepository();
+    const { writer, writerAt, owner, checkpoint } = await createCourt(database);
+    await writer.appointDirector(SCOPE, 'court', {
+        ...owner, requestId: 'appoint-writer', succession: {
+            operation: 'appoint', expectedDirectorEpoch: 0,
+            targetPrincipalId: owner.actorPrincipalId, targetSessionId: owner.actorSessionId
+        }
+    });
+
+    database.armGroupReadBarrier(2);
+    const proposals = ['bridge', 'lever'];
+    const save = (drawing: string) => writerAt(2010).updateGroup(SCOPE, 'court', {
+        ...owner, requestId: 'save-' + drawing,
+        roomCheckpoint: { expectedDirectorEpoch: 1, expectedRevision: 0, value: { drawing } }
+    });
+    const results = await Promise.allSettled(proposals.map(save));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(result => result.status === 'rejected')?.reason)
+        .toMatchObject({ code: 'runtime-state-write-conflict' });
+
+    // A service call delivers one attempt. Re-deliver the losing request with the same identity.
+    const loser = proposals[results.findIndex(result => result.status === 'rejected')];
+    await expect(save(loser)).rejects.toMatchObject({ status: 409, code: 'room-checkpoint-revision-conflict' });
+    const winner = proposals[results.findIndex(result => result.status === 'fulfilled')];
+    expect(await checkpoint()).toEqual({ revision: 1, value: { drawing: winner } });
+});
+
+it('refuses a checkpoint from the director of a group that is not a room', async () => {
+    const { writer, writerAt, owner } = await createCourt();
+    await writer.appointDirector(SCOPE, 'court', {
+        ...owner, requestId: 'appoint-room-director', succession: {
+            operation: 'appoint', expectedDirectorEpoch: 0,
+            targetPrincipalId: owner.actorPrincipalId, targetSessionId: owner.actorSessionId
+        }
+    });
+    await writer.updateGroup(SCOPE, 'court', { ...owner, requestId: 'become-party', kind: 'party' });
+    await expect(writerAt(2010).updateGroup(SCOPE, 'court', {
+        ...owner, requestId: 'party-save',
+        roomCheckpoint: { expectedDirectorEpoch: 1, expectedRevision: 0, value: { drawing: 'bridge' } }
+    })).rejects.toMatchObject({ status: 400, code: 'group-mutation-rejected' });
 });
 
 it('admits a specifically appointed spectator and refuses a session from another account', async () => {

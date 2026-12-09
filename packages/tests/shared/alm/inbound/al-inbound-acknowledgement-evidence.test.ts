@@ -348,7 +348,7 @@ class AcknowledgementCaptureScenario {
     };
 }
 
-/** Exercises a mandatory post-handoff clock failure through the real handler and retry repository. */
+/** Exercises a mandatory post-handoff clock failure through the real work loop and retry repository. */
 class AcknowledgementClaimClockScenario {
     readonly events: ALInboundRuntimeDiagnosticsEvent[] = [];
     readonly trace: string[] = [];

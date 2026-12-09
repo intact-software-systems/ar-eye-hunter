@@ -27,8 +27,8 @@ import {
     ALVolatileSessionBudget
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type {
     IndexedDbOperationCounts,
@@ -166,7 +166,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         const port = createOutboundWorkPort(observer);
         let nowMs = NOW_MS;
         const engine = new InboxOutboxEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'al-outbound:counts',
             port,
@@ -183,25 +183,25 @@ describe('outbound work owner IndexedDB scan volume', () => {
             diagnostics: undefined
         });
 
-        await handler.ready();
+        await workLoop.ready();
         const before = observer.getCounts().byKind['work-page'] ?? 0;
 
         // A hundred engine passes at the engine's fixed 100 ms delay: ten idle seconds of an owner
         // with nothing to do, which is the shape the hosted runner spent 61 % of its storage on.
         for (let pass = 0; pass < 100; pass += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
             nowMs += 100;
         }
 
         expect((observer.getCounts().byKind['work-page'] ?? 0) - before).toBe(4);
-        await handler.dispose();
+        await workLoop.dispose();
     });
     it('claims a row an external writer enqueued once a wake announces it', async () => {
         const observer = createCountingIndexedDbOperationObserver();
         const port = createOutboundWorkPort(observer);
         const claimed: string[] = [];
         const engine = new InboxOutboxEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'al-outbound:external-wake',
             port,
@@ -221,17 +221,17 @@ describe('outbound work owner IndexedDB scan volume', () => {
             diagnostics: undefined
         });
 
-        await handler.ready();
-        await engine.executeOnce();
+        await workLoop.ready();
+        await engine.runOnce();
 
         // The row reaches the queue without this runtime's admission: only the external-write wake
         // announces it.
         await port.retainIfAbsent(newOutboundWorkEntry(WORK_TYPES[1], 'external-write'));
         engine.wakeAfterExternalWrite(new Set([WORK_TYPES[1]]));
-        await engine.executeOnce();
+        await engine.runOnce();
 
         await vi.waitFor(() => expect(claimed).toEqual(['external-write']));
-        await handler.dispose();
+        await workLoop.dispose();
     });
 });
 
@@ -581,9 +581,9 @@ describe('work batch release volume', () => {
  * One batch of `claimCount` retained rows run to completion, counted by `work-release` alone.
  *
  * The engine's own task pump starts a batch and returns without awaiting it (`ComputeAsyncTask`
- * tracks the runnable rather than blocking the pump on it), so `engine.executeOnce()` resolves
+ * tracks the runnable rather than blocking the pump on it), so `engine.runOnce()` resolves
  * before the batch's own releases land. The `work-batch` diagnostic fires only once every claim in
- * the batch released, so waiting on it -- rather than on `executeOnce()` alone -- is what makes
+ * the batch released, so waiting on it -- rather than on `runOnce()` alone -- is what makes
  * this measurement observe the batch's completed cost instead of a mid-flight snapshot.
  */
 async function readCompletedBatchReleaseOperations(claimCount: number): Promise<number> {
@@ -594,7 +594,7 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
     const batchSettled = new Promise<void>((resolve) => {
         onBatchSettled = resolve;
     });
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'al-outbound:batched-release',
         port,
@@ -616,17 +616,17 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
             }
         }
     });
-    await handler.ready();
+    await workLoop.ready();
     for (let index = 0; index < claimCount; index += 1) {
         await port.retainIfAbsent(newOutboundWorkEntry(WORK_TYPES[0], `batched-${index}`));
     }
-    // The rows reach the queue behind the handler's back, so only this wake announces them.
+    // The rows reach the queue behind the work loop's back, so only this wake announces them.
     engine.wakeAfterExternalWrite(new Set([WORK_TYPES[0]]));
     const before = observer.getCounts().byKind['work-release'] ?? 0;
-    await engine.executeOnce();
+    await engine.runOnce();
     await batchSettled;
     const released = (observer.getCounts().byKind['work-release'] ?? 0) - before;
-    await handler.dispose();
+    await workLoop.dispose();
     await engine.stop();
     return released;
 }
@@ -663,7 +663,7 @@ async function readIdleInboundRotation(scanned: 'empty-queue' | 'deferred-row'):
     const eventsBefore = fixture.diagnostics.length;
 
     for (let round = 0; round < INBOUND_IDLE_ROUNDS; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         // This fixture never starts its engine; stop joins the pass without starting another one.
         await fixture.queueEngine.stop();
     }
@@ -774,7 +774,7 @@ async function runInboundRotationUntilSettled(
         if (await readSettledInboundWork(workQueue)) {
             return;
         }
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         // A batch a commit scheduled for itself is not awaited by its caller: let it reach storage.
         await new Promise((resolve) => setTimeout(resolve, 0));
     }

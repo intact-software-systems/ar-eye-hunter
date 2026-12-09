@@ -24,7 +24,7 @@ import type { RallarServerWsSelector } from '@shared/api/ws-topic-policy/rallar-
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
     createRallarGameAuthorityEnvelope,
-    isRallarGameAuthorityEnvelope,
+    decodeRallarGameAuthorityEnvelope,
     type RallarGameAuthorityEnvelope,
     type RallarGameAuthorityRef
 } from '@shared/rallar-game/mod.ts';
@@ -115,6 +115,34 @@ describe('Rallar Game Authority server installer', () => {
                 toWireValue({
                     ...envelope({ kind: 'command', senderId: 'peer-a', payload: { action: 'move' }, seq: 1 }),
                     senderId: 'peer-b'
+                }),
+                fake.context('peer-a')
+            )
+        ).toBe(false);
+    });
+
+    it('refuses a command frame without a payload at the wire validator', async () => {
+        const fake = createFakeServerRallar();
+        installRallarGameAuthorityServer<Command, Snapshot, Event>({
+            rallar: fake.rallar,
+            protocol: 'test.authority.v1',
+            topicId: 'game.authority',
+            authority,
+            decodeCommand,
+            nowEpochMs,
+            decideCommand: async () => ({ status: 'accepted' })
+        });
+
+        expect(
+            await fake.definition('game.authority.command.v1').validate?.(
+                toWireValue({
+                    protocol: 'test.authority.v1',
+                    kind: 'command',
+                    roomId: 'room-1',
+                    senderId: 'peer-a',
+                    seq: 1,
+                    sentAtEpochMs: 1_001,
+                    authority
                 }),
                 fake.context('peer-a')
             )
@@ -816,11 +844,12 @@ function parseEnvelope(message: ALMessage): RallarGameAuthorityEnvelope<JsonWire
         JSON.parse(message.payload.resource),
         'Published game authority envelope'
     );
-    if (!isRallarGameAuthorityEnvelope(value, 'test.authority.v1')) {
-        throw new Error('Published game authority envelope is malformed');
-    }
-
-    return value as RallarGameAuthorityEnvelope<JsonWireValue>;
+    return decodeRallarGameAuthorityEnvelope(value, 'test.authority.v1').fold(
+        (issue) => {
+            throw new Error(`Published game authority envelope is malformed: ${issue}`);
+        },
+        (decoded) => decoded as RallarGameAuthorityEnvelope<JsonWireValue>
+    );
 }
 
 function toWireValue(value: JsonWireValue | object): JsonWireValue {

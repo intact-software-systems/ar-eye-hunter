@@ -56,8 +56,8 @@ import {
 import { computeALOutboundDispatch, type ALOutboundComputeIntent } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
-import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
+import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-loop.ts';
 import {
     createALWorkQueuePort,
     type ALWorkOutcome,
@@ -150,12 +150,12 @@ interface OutboundTestRuntimeInputFor<TPrepared> extends OutboundTestRuntimeInpu
 /** Wakes a caller-supplied engine and runs one pass, forcing a registered task's due work now. */
 export async function drainEngine(engine: InboxOutboxEngine): Promise<void> {
     engine.wake();
-    await engine.executeOnce();
+    await engine.runOnce();
 }
 
 /**
  * Spies on a caller-supplied, not-yet-constructed engine and returns a function that invokes the
- * outbound runtime's own registered task exactly once. `InboxOutboxEngine.executeOnce` instead loops a task's `runnable` while its
+ * outbound runtime's own registered task exactly once. `InboxOutboxEngine.runOnce` instead loops a task's `runnable` while its
  * own `isWork()` stays true, which can drive extra attempts a single-attempt assertion does not
  * expect; call this before constructing the runtime so the `includeTask` registration is observed.
  */

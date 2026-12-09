@@ -156,6 +156,10 @@ describe('Release Gate lanes', () => {
         expect(matrix?.include).toBeUndefined();
     });
 
+    it('lists the ALM full scope among the blocking lanes; its exact shape is pinned in alm-observation-workflow.test.ts', () => {
+        expect(Object.keys(releaseGate.jobs)).toContain('alm-full');
+    });
+
     it('runs the standard black-box shares and the cluster profile in separate lanes', () => {
         const lane = releaseGate.jobs['black-box'];
         const includes = lane.strategy?.matrix.include ?? [];

@@ -23,6 +23,7 @@ const POLICY: ALOutboundCapturedPolicy = {
     retryTracking: null,
     repairTracking: null,
     supersedenceTracking: null,
+    fallbackCarrier: null,
     admittedAudience: ['b']
 };
 const { admittedAudience: _admittedAudience, ...AUDIENCE_FREE } = POLICY;
@@ -136,7 +137,7 @@ describe('the terminal ends of a dequeued tracked row', () => {
         expect(toALOutboundTrackIndexEnd(undefined, 'failed')).toBeUndefined();
     });
 
-    it('ends a failure only when the work handler settles it non-retryable', () => {
+    it('ends a failure only when the work loop settles it non-retryable', () => {
         expect(toALOutboundFailedTrackIndexEndCause(new NonRetryableException('gone'))).toBe('failed');
         expect(toALOutboundFailedTrackIndexEndCause(new ALAdmissionCorruptionError('key', new TypeError('bad')))).toBe('failed');
         expect(toALOutboundFailedTrackIndexEndCause(new Error('transient'))).toBeUndefined();

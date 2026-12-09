@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { expect, it } from 'vitest';
 
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -38,7 +38,7 @@ it('awaited disposal joins the mandatory release of a directly committed batch',
             }
         }
     };
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'disposal-worker',
         port,
@@ -56,13 +56,13 @@ it('awaited disposal joins the mandatory release of a directly committed batch',
         runClaim: async () => ({ status: 'completed' }),
         diagnostics: undefined
     });
-    await handler.ready();
+    await workLoop.ready();
     const entry = newWorkEntry('AL_TEST', 'dispose-in-flight');
     await port.retainIfAbsent(entry);
-    handler.committed({ dueByMs: nowMs, writtenKeys: [] });
+    workLoop.committed({ dueByMs: nowMs, writtenKeys: [] });
     await releaseStarted.promise;
     let disposed = false;
-    const disposal = Promise.resolve(handler.dispose()).then(() => {
+    const disposal = Promise.resolve(workLoop.dispose()).then(() => {
         disposed = true;
     });
     try {
@@ -107,7 +107,7 @@ it('awaited disposal joins retained settlement and its release after the batch h
     };
     const entry = newWorkEntry('AL_TEST', 'dispose-retained');
     await port.retainIfAbsent(entry);
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'retained-disposal-worker',
         port,
@@ -123,10 +123,10 @@ it('awaited disposal joins retained settlement and its release after the batch h
         runClaim: async () => ({ status: 'retained', settled: settlement.promise }),
         diagnostics: undefined
     });
-    await handler.ready();
+    await workLoop.ready();
     expect((await port.readEntry(entry.key))?.status).toBe(EntityStatus.RESERVED);
     let disposed = false;
-    const disposal = Promise.resolve(handler.dispose()).then(() => {
+    const disposal = Promise.resolve(workLoop.dispose()).then(() => {
         disposed = true;
     });
     try {

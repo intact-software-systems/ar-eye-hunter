@@ -101,10 +101,11 @@ describe('governance gate workflow', () => {
                 },
                 'release-gate': {
                     name: 'Release Gate',
-                    needs: ['governance-gate', 'validation-evidence'],
+                    needs: ['governance-gate', 'validation-evidence', 'alm-changes'],
                     uses: './.github/workflows/release-gate.yml',
                     with: {
                         candidate_ref: '${{ github.event.pull_request.head.sha }}',
+                        alm_full_scope: '${{ needs.alm-changes.outputs.run_full_scope != \'false\' }}',
                         changed_repo_style_base: '${{ contains(github.event.pull_request.labels.*.name, \'skip-changed-gates\')' +
                             ' && \'\' || github.event.pull_request.base.sha }}'
                     }

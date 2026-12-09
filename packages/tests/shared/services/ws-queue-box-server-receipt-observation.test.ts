@@ -203,7 +203,7 @@ async function waitForReceiptCompletion(
     phases: readonly ALReceiptPayload['phase'][]
 ): Promise<void> {
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return readSentReceipts(service).map((message) => {
             const control = decodeALControlMessage(message).right;
             return control?.type === 'receipt' ? control.payload.phase : undefined;
@@ -466,7 +466,7 @@ describe('private upstream receipt observation', () => {
             // The ended work retries a retained admission until the outbox holds its row: the retry reads the row the
             // replay stored as the outbox's duplicate, under the one control id, and sends nothing more.
             await expect.poll(async () => {
-                await engine.executeOnce();
+                await engine.runOnce();
                 return events.filter((event) => event.kind === 'receipt-outbox' && event.receipt.phase === 'complete');
             }).toEqual([
                 pending,
@@ -907,10 +907,10 @@ async function openObservedReceipt(record: ALReceiptRecord, msgId: string, expec
     }
 }
 
-/** Drives the engine as the record worker's own tests do: `executeOnce` starts a batch it does not wait for. */
+/** Drives the engine as the record worker's own tests do: `runOnce` starts a batch it does not wait for. */
 async function runEngine(engine: InboxOutboxEngine): Promise<void> {
     for (let round = 0; round < 4; round += 1) {
-        await engine.executeOnce();
+        await engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

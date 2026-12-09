@@ -26,7 +26,7 @@ import {
 import { evaluateStaticTruth } from './mutation-static-semantics.ts';
 import { resolveSwitchEntries } from './mutation-switch-semantics.ts';
 
-export function executeMutationPaths<State>(
+export function walkMutationPaths<State>(
     root: MutationAstNode,
     states: readonly State[],
     adapter: MutationExecutionAdapter<State>
@@ -38,10 +38,10 @@ export function executeMutationPaths<State>(
         state
     }));
     const rootFunction = isMutationAstFunction(root) ? root : undefined;
-    return executeNode(rootFunction ? rootFunction.body : root, paths, adapter, rootFunction);
+    return walkNode(rootFunction ? rootFunction.body : root, paths, adapter, rootFunction);
 }
 
-function executeNode<State>(
+function walkNode<State>(
     value: MutationAstValue,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
@@ -49,7 +49,7 @@ function executeNode<State>(
     loopLabel?: string
 ): readonly MutationExecutionPath<State>[] {
     if (Array.isArray(value)) {
-        return executeSequence(value, paths, adapter, rootFunction);
+        return walkSequence(value, paths, adapter, rootFunction);
     }
     const node = asMutationAstNode(value);
     if (!node) {
@@ -60,7 +60,7 @@ function executeNode<State>(
             return paths;
         }
         const entered = visitExecutionPaths(node, paths, adapter);
-        executeSequence(
+        walkSequence(
             [...readMutationAstValues(node.params), node.body],
             entered.map((path) => ({ ...path, completion: NORMAL_COMPLETION })),
             adapter,
@@ -74,32 +74,32 @@ function executeNode<State>(
         return carried;
     }
     if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
-        let evaluated = executeNode(node.callee, normal, adapter, rootFunction);
-        evaluated = executeSequence(readMutationAstValues(node.arguments), evaluated, adapter, rootFunction);
+        let evaluated = walkNode(node.callee, normal, adapter, rootFunction);
+        evaluated = walkSequence(readMutationAstValues(node.arguments), evaluated, adapter, rootFunction);
         return [...carried, ...visitExecutionPaths(node, evaluated, adapter)];
     }
     const entered = visitExecutionPaths(node, normal, adapter);
     if (node.type === 'BlockStatement' || node.type === 'Program') {
-        return [...carried, ...executeSequence(asMutationAstNodes(node.body), entered, adapter, rootFunction)];
+        return [...carried, ...walkSequence(asMutationAstNodes(node.body), entered, adapter, rootFunction)];
     }
     if (node.type === 'IfStatement' || node.type === 'ConditionalExpression') {
-        return [...carried, ...executeConditional(node, entered, adapter, rootFunction)];
+        return [...carried, ...walkConditional(node, entered, adapter, rootFunction)];
     }
     if (node.type === 'LogicalExpression') {
-        return [...carried, ...executeLogical(node, entered, adapter, rootFunction)];
+        return [...carried, ...walkLogical(node, entered, adapter, rootFunction)];
     }
     if (node.type === 'SwitchStatement') {
-        return [...carried, ...executeSwitch(node, entered, adapter, rootFunction)];
+        return [...carried, ...walkSwitch(node, entered, adapter, rootFunction)];
     }
     const loopNode = asMutationAstNode(node);
     if (isExecutionLoop(loopNode)) {
-        return [...carried, ...executeLoop(loopNode, entered, adapter, rootFunction, loopLabel)];
+        return [...carried, ...walkLoop(loopNode, entered, adapter, rootFunction, loopLabel)];
     }
     if (node.type === 'LabeledStatement') {
-        return [...carried, ...executeLabeled(node, entered, adapter, rootFunction)];
+        return [...carried, ...walkLabeled(node, entered, adapter, rootFunction)];
     }
     if (node.type === 'TryStatement') {
-        return [...carried, ...executeTry(node, entered, adapter, rootFunction)];
+        return [...carried, ...walkTry(node, entered, adapter, rootFunction)];
     }
     if (node.type === 'BreakStatement' || node.type === 'ContinueStatement') {
         const kind = node.type === 'BreakStatement' ? 'break' : 'continue';
@@ -109,7 +109,7 @@ function executeNode<State>(
         ];
     }
     if (node.type === 'ReturnStatement' || node.type === 'ThrowStatement') {
-        const evaluated = executeNode(node.argument, entered, adapter, rootFunction);
+        const evaluated = walkNode(node.argument, entered, adapter, rootFunction);
         const kind = node.type === 'ReturnStatement' ? 'return' : 'throw';
         return [...carried, ...completeExecutionPaths(evaluated, { kind })];
     }
@@ -117,7 +117,7 @@ function executeNode<State>(
     for (const [key, child] of Object.entries(node)) {
         if (!MUTATION_AST_METADATA_KEYS.has(key)) {
             current = coalesceExecutionPaths(
-                executeNode(child, current, adapter, rootFunction),
+                walkNode(child, current, adapter, rootFunction),
                 adapter
             );
         }
@@ -125,7 +125,7 @@ function executeNode<State>(
     return [...carried, ...writeExecutionLexicalPaths(node, current, adapter)];
 }
 
-function executeSequence<State>(
+function walkSequence<State>(
     values: readonly MutationAstValue[],
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
@@ -134,20 +134,20 @@ function executeSequence<State>(
     let current = paths;
     for (const value of values) {
         current = coalesceExecutionPaths(
-            executeNode(value, current, adapter, rootFunction),
+            walkNode(value, current, adapter, rootFunction),
             adapter
         );
     }
     return current;
 }
 
-function executeConditional<State>(
+function walkConditional<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
-    const tested = executeNode(node.test, paths, adapter, rootFunction);
+    const tested = walkNode(node.test, paths, adapter, rootFunction);
     return tested.flatMap((path) => {
         if (path.completion.kind !== 'normal') {
             return [path];
@@ -155,19 +155,19 @@ function executeConditional<State>(
         const truth = evaluateStaticTruth(node.test, adapter.lexical(path.state));
         if (truth !== undefined) {
             return restoreExecutionContext(
-                executeNode(truth ? node.consequent : node.alternate, [path], adapter, rootFunction),
+                walkNode(truth ? node.consequent : node.alternate, [path], adapter, rootFunction),
                 path
             );
         }
         const hasAlternate = !!asMutationAstNode(node.alternate);
-        const consequent = executeNode(
+        const consequent = walkNode(
             node.consequent,
             [withExecutionBranch(path, node, 0, hasAlternate ? 2 : 1, !hasAlternate)],
             adapter,
             rootFunction
         );
         const alternate = hasAlternate
-            ? executeNode(
+            ? walkNode(
                 node.alternate,
                 [withExecutionBranch(path, node, 1, 2, false)],
                 adapter,
@@ -178,14 +178,14 @@ function executeConditional<State>(
     });
 }
 
-function executeLogical<State>(
+function walkLogical<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
     const left = coalesceExecutionPaths(
-        executeNode(node.left, paths, adapter, rootFunction),
+        walkNode(node.left, paths, adapter, rootFunction),
         adapter
     );
     const outcomes = left.flatMap((path) => {
@@ -204,7 +204,7 @@ function executeLogical<State>(
             ? truth !== false
             : false;
         const right = reachesRight
-            ? executeNode(
+            ? walkNode(
                 node.right,
                 truth === undefined ? [withExecutionBranch(path, node, 0, 1, true)] : [path],
                 adapter,
@@ -216,13 +216,13 @@ function executeLogical<State>(
     return coalesceExecutionPaths(outcomes, adapter);
 }
 
-function executeSwitch<State>(
+function walkSwitch<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
-    const discriminants = executeNode(node.discriminant, paths, adapter, rootFunction);
+    const discriminants = walkNode(node.discriminant, paths, adapter, rootFunction);
     return discriminants.flatMap((path) => {
         if (path.completion.kind !== 'normal') {
             return [path];
@@ -231,7 +231,7 @@ function executeSwitch<State>(
         const entries = resolveSwitchEntries(node.discriminant, cases, adapter.lexical(path.state));
         const alternative = entries.entryIndices.length > 1 || entries.noMatchPossible;
         const tested = alternative
-            ? executeSequence(cases.map((switchCase) => switchCase.test), [path], adapter, rootFunction)
+            ? walkSequence(cases.map((switchCase) => switchCase.test), [path], adapter, rootFunction)
             : [path];
         return tested.flatMap((testedPath) => {
             if (testedPath.completion.kind !== 'normal') {
@@ -248,7 +248,7 @@ function executeSwitch<State>(
                     )
                     : testedPath;
                 const statements = cases.slice(entryIndex).flatMap((switchCase) => asMutationAstNodes(switchCase.consequent));
-                return executeSequence(statements, [entryPath], adapter, rootFunction);
+                return walkSequence(statements, [entryPath], adapter, rootFunction);
             });
             const noMatch = entries.noMatchPossible ? [testedPath] : [];
             return restoreExecutionContext(
@@ -259,7 +259,7 @@ function executeSwitch<State>(
     });
 }
 
-function executeLabeled<State>(
+function walkLabeled<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
@@ -267,7 +267,7 @@ function executeLabeled<State>(
 ): readonly MutationExecutionPath<State>[] {
     const label = readExecutionName(node.label);
     const body = asMutationAstNode(node.body);
-    const outcomes = executeNode(
+    const outcomes = walkNode(
         body,
         paths,
         adapter,
@@ -281,17 +281,17 @@ function executeLabeled<State>(
     );
 }
 
-function executeTry<State>(
+function walkTry<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
-    const attempted = executeNode(node.block, paths, adapter, rootFunction);
+    const attempted = walkNode(node.block, paths, adapter, rootFunction);
     const handler = asMutationAstNode(node.handler);
     const caught = attempted.flatMap((path) =>
         path.completion.kind === 'throw' && handler
-            ? executeNode(
+            ? walkNode(
                 handler.body,
                 [{ ...path, completion: NORMAL_COMPLETION }],
                 adapter,
@@ -308,7 +308,7 @@ function executeTry<State>(
             return [path];
         }
         const prior = path.completion;
-        return executeNode(
+        return walkNode(
             finalizer,
             [{ ...path, completion: NORMAL_COMPLETION }],
             adapter,
@@ -319,7 +319,7 @@ function executeTry<State>(
     });
 }
 
-function executeLoop<State>(
+function walkLoop<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
@@ -327,14 +327,14 @@ function executeLoop<State>(
     label: string | undefined
 ): readonly MutationExecutionPath<State>[] {
     if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
-        return executeCollectionLoop(node, paths, adapter, rootFunction, label);
+        return walkCollectionLoop(node, paths, adapter, rootFunction, label);
     }
     let entered = paths;
     if (node.type === 'ForStatement') {
-        entered = executeNode(node.init, entered, adapter, rootFunction);
+        entered = walkNode(node.init, entered, adapter, rootFunction);
     }
     if (node.type !== 'DoWhileStatement') {
-        entered = executeNode(node.test, entered, adapter, rootFunction);
+        entered = walkNode(node.test, entered, adapter, rootFunction);
     }
     return entered.flatMap((path) => {
         if (path.completion.kind !== 'normal') {
@@ -350,15 +350,15 @@ function executeLoop<State>(
         }
         const bodyPath = truth === undefined ? withExecutionBranch(path, node, 0, 1, true) : path;
         const body = classifyLoopBodyOutcomes(
-            executeNode(node.body, [bodyPath], adapter, rootFunction),
+            walkNode(node.body, [bodyPath], adapter, rootFunction),
             label
         );
         let phase = body.continuing;
         if (node.type === 'ForStatement') {
-            phase = executeNode(node.update, phase, adapter, rootFunction);
+            phase = walkNode(node.update, phase, adapter, rootFunction);
         }
         if (node.test) {
-            phase = executeNode(node.test, phase, adapter, rootFunction);
+            phase = walkNode(node.test, phase, adapter, rootFunction);
         }
         phase = classifyExecutionLoopTest(phase, node.test, adapter);
         return restoreExecutionContext(
@@ -368,14 +368,14 @@ function executeLoop<State>(
     });
 }
 
-function executeCollectionLoop<State>(
+function walkCollectionLoop<State>(
     node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: MutationAstNode | undefined,
     label: string | undefined
 ): readonly MutationExecutionPath<State>[] {
-    const evaluated = executeNode(node.right, paths, adapter, rootFunction);
+    const evaluated = walkNode(node.right, paths, adapter, rootFunction);
     return evaluated.flatMap((path) => {
         if (path.completion.kind !== 'normal') {
             return [path];
@@ -392,7 +392,7 @@ function executeCollectionLoop<State>(
                 true
             );
             const body = classifyLoopBodyOutcomes(
-                executeNode(node.body, [bodyPath], adapter, rootFunction),
+                walkNode(node.body, [bodyPath], adapter, rootFunction),
                 label
             );
             return restoreExecutionContext([path, ...body.exited, ...body.escaped], path);
@@ -403,7 +403,7 @@ function executeCollectionLoop<State>(
         for (const element of elements) {
             const iteration = active.map((candidate) => bindExecutionLoopPath(candidate, node.left, element ? [element] : [], !element, adapter));
             const outcomes = classifyLoopBodyOutcomes(
-                executeNode(node.body, iteration, adapter, rootFunction),
+                walkNode(node.body, iteration, adapter, rootFunction),
                 label
             );
             active = outcomes.continuing;

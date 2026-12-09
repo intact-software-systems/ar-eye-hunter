@@ -31,10 +31,10 @@ states that `duplicate`, and the delivery it wrote waits for the rotation.
 The runtime constructs its [`ALWorkQueuePort`](../work/al-work-queue-port.ts),
 [`ALInboundMessageAdmission`](./al-inbound-message-admission.ts) and
 [`ALInboundAdmittedDelivery`](./al-inbound-admitted-delivery.ts) before passing them to
-[`ALWorkHandler`](../work/al-work-handler.ts) — the same worker the outbound runtime
+[`ALWorkLoop`](../work/al-work-loop.ts) — the same worker the outbound runtime
 uses, with `maxConcurrency` fixed at one task. The inbound half of that worker is
 [`createALInboundWorkSelector`](./read-al-inbound-work-selection.ts): it owns the rotating
-new/retry/reserved page scan that answers the handler's readiness probe and turns one observed
+new/retry/reserved page scan that answers the work loop's readiness probe and turns one observed
 page into claims. The worker registers
 with [`InboxOutboxEngine`](../../services/inbox-outbox-engine.ts); registration does
 not invoke admission or delivery. Storage readiness precedes the first work scan.
@@ -391,8 +391,9 @@ recorded outside nor relayed a confirmation for by the same statement. When the 
 that recorded the recipient outside, no recorder is left: the relay forwards the control and the origin judges it,
 refusing one for a recipient it holds outside. A non-gap NACK is
 refused as past the persistence limits when the row's outside list is full (256) and does not already name its
-recipient, since the list gains a recipient only when it is absent. A `gap` NACK must carry its `orderingKey`,
-`expectedSeq` and `missingRanges` (else it is refused as malformed); the relay writes no row for it and forwards it,
+recipient, since the list gains a recipient only when it is absent. A `gap` NACK must carry its `orderingKey` and
+`expectedSeq` (else it is refused as malformed), and the control decoder refuses one that names no `missingRanges`;
+the relay writes no row for it and forwards it,
 one relay hop lower and otherwise as the recipient signed it, to its current upstream peer, or to the row's parent when
 none resolves, so the origin repairs that recipient through the relay (S4ii-R3). A send
 that asks for no receipt leaves no relay row: on a lane that passes a copy down again (it supplies
@@ -833,7 +834,7 @@ way. An operator's prune of the runtime-state category cannot leave a slot witho
 removes fewer rows than it read, because a row was rewritten after the page read, throws and rolls back whole
 ([`admin-prune-page-worker.ts`](../../../shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts)).
 A work claim that ends on a corrupt record, these faults' among them, prints one line, `ALM work ended on a corrupt
-record`, naming its work row's key and the error ([`al-work-handler.ts`](../work/al-work-handler.ts)); a designed end,
+record`, naming its work row's key and the error ([`al-work-loop.ts`](../work/al-work-loop.ts)); a designed end,
 such as an expired copy's `NonRetryableException`, prints nothing. Two other reads still throw corruption for a message
 that only expired, so the line prints for them as well: a dispatch's read of its retained message
 (`readStoredDeliveryObservation`, [`al-inbound-admitted-delivery.ts`](./al-inbound-admitted-delivery.ts)) and the
@@ -1143,7 +1144,7 @@ of a track and defers the rest. One rule carries a track on, whichever kind its 
 batch that completes a delivery of track T, a dispatch or a release, claims the delivery T's next message waits on.
 Who claims is the lane's own work batch that ran the completing claim (on the WS server the instance whose worker
 completed it, over the store every instance shares; in a browser the tab that owns the session's work). The completion
-states the position it committed, `completedThrough` k, and the handler hands it to the selector's
+states the position it committed, `completedThrough` k, and the work loop hands it to the selector's
 `claimOrderedSuccessor` ([`claim-al-inbound-ordered-successor.ts`](./lane/claim-al-inbound-ordered-successor.ts)),
 which finds the successor by one read of T's slot at seq k + 1 and then the row that slot names, by its key, not by
 searching a page. It reserves the row only when it is this lane's work type, not expired, due (a new row, or a retried
@@ -1296,14 +1297,14 @@ browser never drops a message for it.
 A commit announces the work it wrote, and only that. A data or control replay whose own
 commit persisted work, and an inline control admission whose commit wrote a row, announce
 it through `commitWork()`: it asks the rotation page for a head read
-([`ALInboundRotationPage`](./lane/al-inbound-rotation-page.ts)) and then tells the handler.
+([`ALInboundRotationPage`](./lane/al-inbound-rotation-page.ts)) and then tells the work loop.
 The next page read starts at the head of NEW and stores no position, so the rotation resumes
 where it stood; a page a probe held is dropped without moving the rotation. The row reaches the
 batch the commit starts when the owner is idle, or the follow-up batch the running batch's end
 runs. Both land one batch later when a head batch ran since the last rotation read. At most one
 head read runs between two rotation reads: a commit that lands during a head batch, or after one
 before the next rotation read, waits for the read after that rotation read, and the lane announces it again at that
-rotation read, so the handler's own follow-up batch runs it. The rotation therefore advances at
+rotation read, so the work loop's own follow-up batch runs it. The rotation therefore advances at
 least every other page read while commits keep arriving, and later NEW pages, RETRY rows and expired
 reservations keep their turn. A retained
 conflict announces for the same reason, and only when retention left a claimable row: a message
@@ -1536,8 +1537,8 @@ a member's storage throw once every member ran: a message the round already admi
 does not throw, because the multicast manager's circuit breaker answers a throw as `failed` values,
 as it answered a single send's throw before grouping. The WS server writes to the sockets it holds
 and admits nothing, except a control whose target has no socket on the instance that claimed its
-row. Any instance of a deployment may claim that row, so with a cluster publisher registered the
-control is admitted as one durable `WS_OUTBOX` row, idempotent by message id, whose first dequeue
+row. Any instance of a deployment may claim that row, so with a cluster publisher constructed
+the control is admitted as one durable `WS_OUTBOX` row, idempotent by message id, whose first dequeue
 publishes it to every instance once; the instance holding the target's socket sends it, and the row
 completes whether or not one does. Without a cluster publisher the control is dropped with a
 warning. A throw in the WS server's round sends the messages before it a second time, which
@@ -1628,7 +1629,7 @@ mandatory work and clocks. A returned handoff remains returned if the enclosing
 claim later throws, for example at its existing duration-clock read.
 Ingress publishes after its mandatory lane wake and outbound callback, including
 original exception unwind. Replay and actual `sendControlInRound` outcomes use the
-handler's existing deferral and publish after mandatory release/end/failure/clear/
+work loop's existing deferral and publish after mandatory release/end/failure/clear/
 pending-commit work. Failed optional batch construction discards publications.
 There are no additional store reads, generated IDs or clock reads. Commit return
 is not independent persisted readback; handoff is not native receipt; absent events

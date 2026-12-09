@@ -8,6 +8,7 @@ import {
 } from '../services/filter-durably-live-ws-session-ids.ts';
 import { filterEligibleDurableWsSessionIds } from '../services/filter-eligible-live-ws-session-ids.ts';
 import { filterGrantedWsRecipientSessionIds } from '../services/filter-granted-ws-recipient-session-ids.ts';
+import { filterRoomAudienceWsSessionIds } from '../services/filter-room-audience-ws-session-ids.ts';
 
 export interface CreateApiV1CapturedRecipientEligibilityFiltersInput {
     readonly socketServer: JsonWebSocketServer;
@@ -20,7 +21,8 @@ export interface CreateApiV1CapturedRecipientEligibilityFiltersInput {
 
 /**
  * Durable presence judges a captured row at the dequeue and the retry; this instance's open sockets judge it at send,
- * re-reading a granted row's subscriptions only for a send its dequeue did not judge.
+ * re-reading a granted row's subscriptions only for a send its dequeue did not judge. The room's audience judges the
+ * frozen recipients a granted row's route left out at its dequeue.
  */
 export function createApiV1CapturedRecipientEligibilityFilters(
     input: CreateApiV1CapturedRecipientEligibilityFiltersInput
@@ -53,6 +55,8 @@ export function createApiV1CapturedRecipientEligibilityFilters(
                 ...captured,
                 socketServer,
                 nowMs: nowEpochMs()
-            }))
+            })),
+        roomAudience: async (candidates) =>
+            await filterRoomAudienceWsSessionIds({ ...candidates, readPublicationAuthority, nowEpochMs: nowEpochMs() })
     };
 }

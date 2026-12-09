@@ -128,9 +128,9 @@ describe('Relic committed notifications', () => {
             lateSocket.open();
             attachTestWebSocket(sockets, new ConnectionContext({ id: 'late-owner-session', socket: lateSocket }));
             expect(peers.get(owner.sessionId)?.sent).toEqual([]);
-            await engine.executeOnce();
+            await engine.runOnce();
             await expect.poll(async () => {
-                await engine.executeOnce();
+                await engine.runOnce();
                 return (await stores.admissionStore.readSentMessage(transitions[0].id.msgId))?.msg.id.msgId;
             }, { timeout: 5_000 })
                 .toBe(transitions[0].id.msgId);
@@ -141,7 +141,7 @@ describe('Relic committed notifications', () => {
                     throw new Error('Round transitions require an ordering track');
                 }
                 await expect.poll(async () => {
-                    await engine.executeOnce();
+                    await engine.runOnce();
                     return (await stores.admissionStore.readSentMessageByOrdering(track, sequence))?.msg.id.msgId;
                 }, { timeout: 5_000 })
                     .toBe(transition.id.msgId);
@@ -151,7 +151,7 @@ describe('Relic committed notifications', () => {
             for (const [sessionId, socket] of peers) {
                 // Raw WebSocket delivery is at least once; ordered application is a receiver responsibility.
                 await expect.poll(async () => {
-                    await engine.executeOnce();
+                    await engine.runOnce();
                     const received = socket.sent.map((frame) => decodePersistedALMessage(frame));
                     const transitionIds = received.filter((message) => message.payload.typeId === 'relic.event.v1')
                         .map((message) => message.id.msgId);
@@ -195,7 +195,7 @@ describe('Relic committed notifications', () => {
             }
             const readJoinerTransitionFrames = () => joinerSocket.sent.filter((frame) => decodePersistedALMessage(frame).payload.typeId === 'relic.event.v1');
             await expect.poll(async () => {
-                await engine.executeOnce();
+                await engine.runOnce();
                 return [...new Set(readJoinerTransitionFrames().map((frame) => decodePersistedALMessage(frame).id.msgId))].sort();
             }, { timeout: 5_000 }).toEqual(transitions.slice(1).map((message) => message.id.msgId).sort());
             const joinerTransitionFrames = readJoinerTransitionFrames();

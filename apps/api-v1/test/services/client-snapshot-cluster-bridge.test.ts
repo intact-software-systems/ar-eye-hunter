@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { toDomain, type ResourceInboxRow } from '@shared-server/queuebox/postgres/resource-inbox-row-codec.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { WsOutboxProvenanceReader } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
@@ -90,7 +94,11 @@ for (
             const remoteEngine = new InboxOutboxEngine();
             const publisherSocket = placement === 'remote' ? new JsonWebSocketServer() : recipientSocket;
             const remoteSocket = placement === 'remote' ? recipientSocket : new JsonWebSocketServer();
+            const bridge = new SnapshotBridge();
+            const publisherCluster = placement === 'unbridged' ? undefined : createSnapshotClusterPublisher(bridge, publisherSocket, 'publisher');
+            const remoteCluster = placement === 'unbridged' ? undefined : createSnapshotClusterPublisher(bridge, remoteSocket, 'remote');
             const publisher = createDefaultWsQueueBoxServerService({
+                clusterPublisher: publisherCluster?.publish,
                 inboundVolatileStores: undefined,
                 name: 'publisher',
                 socket: publisherSocket,
@@ -101,6 +109,7 @@ for (
                 readProducerProvenance: (message, row) => reader.readProducerProvenance(message, row)
             });
             const remote = createDefaultWsQueueBoxServerService({
+                clusterPublisher: remoteCluster?.publish,
                 inboundVolatileStores: undefined,
                 name: 'remote',
                 socket: remoteSocket,
@@ -109,25 +118,14 @@ for (
                 queueEngine: remoteEngine,
                 readAuthenticatedConnectionScope: readAuthorisedWsConnectionEligibility
             });
-            const bridge = new SnapshotBridge();
             let bodyFailure: Error | undefined;
             try {
-                const bridged = placement === 'unbridged' ? [] : [[publisher, publisherSocket, 'publisher'], [remote, remoteSocket, 'remote']] as const;
-                for (const [service, socket, id] of bridged) {
-                    const socketFilter: WsCapturedRecipientEligibilityFilter = (captured) =>
-                        Promise.resolve(
-                            filterEligibleDurableWsSessionIds({ ...captured, socketServer: socket, nowMs: Date.now() })
-                        );
-                    await installQueueBoxPubSubBridge({
-                        wsQBoxServerService: service,
-                        bridge,
-                        channel: 'snapshot',
-                        publisherId: id,
-                        capturedRecipientEligibilityFilters: { local: socketFilter, socket: socketFilter }
-                    });
+                if (publisherCluster !== undefined && remoteCluster !== undefined) {
+                    await installQueueBoxPubSubBridge({ publisher: publisherCluster, wsQBoxServerService: publisher });
+                    await installQueueBoxPubSubBridge({ publisher: remoteCluster, wsQBoxServerService: remote });
                 }
                 await stores.workQueue.enqueue(entry);
-                await publisherEngine.executeOnce();
+                await publisherEngine.runOnce();
                 for (let attempt = 0; attempt < 100 && (await stores.workQueue.getItem(entry.key))?.status !== EntityStatus.COMPLETED; attempt++) {
                     await new Promise((resolve) => setTimeout(resolve, 10));
                 }
@@ -242,6 +240,22 @@ function registerRecipientConnection(socket: JsonWebSocketServer, recipient: Sna
         platform: 'web',
         capabilities: [],
         expiresAtEpochMs: recipient.now + 60_000
+    });
+}
+
+/** One instance's snapshot publisher, rechecking captured sessions against that instance's own sockets. */
+function createSnapshotClusterPublisher(
+    bridge: SnapshotBridge,
+    socket: JsonWebSocketServer,
+    publisherId: string
+): QueueBoxPubSubOutboxPublisher {
+    const socketFilter: WsCapturedRecipientEligibilityFilter = (captured) =>
+        Promise.resolve(filterEligibleDurableWsSessionIds({ ...captured, socketServer: socket, nowMs: Date.now() }));
+    return createQueueBoxPubSubOutboxPublisher({
+        bridge,
+        channel: 'snapshot',
+        publisherId,
+        capturedRecipientEligibilityFilters: { local: socketFilter, socket: socketFilter }
     });
 }
 

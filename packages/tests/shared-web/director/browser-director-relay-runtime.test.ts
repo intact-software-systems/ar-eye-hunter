@@ -1194,7 +1194,8 @@ function resetDirectorWsDoubles(): void {
         reconnectEnabled: false,
         reconnectAttempts: 0,
         maxReconnectAttempts: 12,
-        reconnectExhausted: false
+        reconnectExhausted: false,
+        replaced: false
     });
     mocks.webSocketQueueBox.close.mockImplementation((code, reason) => {
         mocks.webSocket.close(code, reason);

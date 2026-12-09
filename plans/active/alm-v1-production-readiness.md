@@ -65,15 +65,18 @@ it:
    nobody received on a cluster, R21 and R22, both 1.0 Blockers by ruling; both are closed, R22 by
    #984 and R21 by #990 and #997. Since #1007 a control the WS server hands to the cluster again
    keeps its expiry, so it no longer ends on a corrupt record.
-3. **No gate blocks an ALM regression outside the smoke scope.** The full scope is an observation
-   that nothing waits for (D702). It was green on all five legs at `main` `6ccebbb` (checked, run
-   45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
-   of 28 runs on `main` on 2026-11-27; #966 gave its two relayed gap cells budgets that follow from
-   the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2). The lane wait after a failed
-   cell, for the knock-on #966 left, is on `main` (#980). On its first CI run the next cell failed
-   at a later step instead; the leading candidate, not established, is that cell failing on its
-   own on a slow store, and its fix is folded into the parked control's fix slice by ruling (G2).
-   That slice is #1003, open, and its lane runs read the cell still red on slow runners.
+3. **Over `rtc` and `rtc-with-ws-fallback`, no gate blocks an ALM regression outside the smoke
+   scope.** Over `ws` the full scope is required since G1: the Release Gate's `alm-full` lane, on
+   every pull request the lane selects (ruled by the maintainer on 2026-12-08). Over the other two
+   carriers it is an observation that nothing waits for (D702). It was green on all five legs at
+   `main` `6ccebbb` (checked, run 45815136110), and four cells are known intermittents. The `rtc`
+   three-agent leg was red on 19 of 28 runs on `main` on 2026-11-27; #966 gave its two relayed gap
+   cells budgets that follow from the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2).
+   The lane wait after a failed cell, for the knock-on #966 left, is on `main` (#980). On its first
+   CI run the next cell failed at a later step instead; the leading candidate, not established, is
+   that cell failing on its own on a slow store, and its fix is folded into the parked control's fix
+   slice by ruling (G2). That slice is #1003, open, and its lane runs read the cell still red on
+   slow runners.
 4. **Nothing is measured at scale.** The publication workload family has fifteen local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
    two publishers each (#933); that first point under seeded loss, over `ws` and over `rtc`
@@ -105,7 +108,8 @@ it:
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
-   confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3),
+   confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3;
+   built in #1118),
    the upgrade rule is written
    (decision 5, #1001) and its signal, reclaim and rehearsal are not built, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
@@ -1776,7 +1780,7 @@ Notes on the rows that need them:
 
 | Id | Item                                               | Source                 | Class   |
 | -- | -------------------------------------------------- | ---------------------- | ------- |
-| G1 | The full scope gates nothing                       | D702                   | Blocker |
+| G1 | The full scope gates only `ws`                     | D702, D794             | Blocker |
 | G2 | Four known intermittent cells                      | D761, D763, backlog    | Blocker |
 | G3 | Open issues on or near ALM paths                   | #797, #799, #745, #896 | Should  |
 | G4 | Newer families run on the local lane only          | D505, D521, D731       | Should  |
@@ -1788,8 +1792,9 @@ Notes on the rows that need them:
 
 - **G1.** A carrier may become required when its last ten counted runs are green with no rerun and
   every read failure has a root cause; promotion is the maintainer's decision in its own pull
-  request (D639, D702). The ledger that counts exists (#882). The workflow reports success whatever
-  the cells did, so only the ledger shows a red.
+  request (D639, D702). The ledger that counts exists (#882). Over `rtc` and the fallback, the
+  observation workflow reports success whatever the cells did, so only the ledger shows a red; over
+  `ws`, since G1, a red on a selected pull request is a red Release Gate.
 
   The count, read on 2026-12-02 over the last 40 `main` push runs (from `d904866` to `8d6d079`):
   `ws` 28 green in a row of 37 read, and each of its two reds has a recorded cause
@@ -1798,9 +1803,14 @@ Notes on the rows that need them:
   `ws/run/<id>` with no plan; read again alone, run 46245130521 attributes to
   `edge-order-unretried-loss-stream`. `rtc` and `rtc-with-ws-fallback` are at 0: `rtc` waits on
   R1b (item 18) and on `checkpoint-recovery`'s two product causes (G2), the fallback on the
-  server clock's retries (#1028). Making `ws` required is its own pull request and the maintainer's
-  decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8), it lands
-  only when the maintainer confirms it.
+  server clock's retries (#1028). Making `ws` required was its own pull request and the
+  maintainer's decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8)
+  and confirmed by the maintainer on 2026-12-08 (D794). Since then `ws`'s full scope is the Release
+  Gate's `alm-full` lane, two runners split by family on the PostgreSQL API: the Branch Release
+  Gate runs it on every ready pull request its own `alm-changes` job selects, `Branch Release Gate
+  result` waits for it, and the main-push deploy does not run it. `alm-conformance-observation.yml`
+  still observes `ws` on `main` pushes and dispatch, so the ledger keeps counting it, and no longer
+  on a pull request. G1 stays open until `rtc` and `rtc-with-ws-fallback` are required too.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
   cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
   `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
@@ -1943,7 +1953,12 @@ Notes on the rows that need them:
   decoder still accepts a gap NACK that names no range (`packages/tests/shared/al-control.test.ts`,
   read on 2026-12-02), and the backlog lists 13 tests built on that shape, which no producer
   emits. Ruled on 2026-12-02, "Restate, then refuse (Recommended)", which changes D692's call on
-  this point: queue item 31.
+  this point: queue item 31. Built (#1117). As built:
+  the restated tests use a ranged gap NACK on an ordered track, or a `retransmit` repair request
+  where they asked for the whole message; `decodeALNackPayload` refuses a gap NACK whose missing
+  ranges are absent or empty ("NACK missing ranges are required on a gap"), a malformed decode under
+  the same control type ids; the two paths that existed only for that shape are gone (the inbound
+  relay's `missingRanges` hint check, and the hint's rangeless no-number guard).
 - **G9.** [Read.] The worker reserves every `WS_OUTBOX` row whatever store namespace wrote it
   (`packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`). That is correct across the
   instances of one deployment. It is a constraint for tests and tooling that share a database:
@@ -1994,8 +2009,10 @@ Notes on the rows that need them:
   replay, `admission-outcome` carries `fromPeerId`, and a retained control's replay records the
   verdict it reached. A first forward dropped with no forwarding plan, and a pending forward whose
   deadline passes before any replay, are still not reported (`plans/backlog.md`). The lapsed held
-  row is built in #1057: the lane that released it states it from memory at the deadline. The socket
-  decision's reason and the two leftovers stay queued.
+  row is built in #1057: the lane that released it states it from memory at the deadline. The rest
+  is built in #1116: the socket decision's `notAdmittedReason`, an ingress test of an unavailable
+  store, and a log line for each `LISTEN` the notification listener makes again, read once in the
+  database-session recipe; which path then carried the delivery stays unread (`plans/backlog.md`).
 - **C5.** A released row's `next_ts` is written from the API process's clock
   (`p-sql-queue-box.ts`) and the next claim compares it with PostgreSQL's `now()` (read on
   2026-12-02), so each retry comes early or late by the drift between the two clocks. The expiry
@@ -2028,7 +2045,7 @@ Notes on the rows that need them:
   item 35 now puts them to the maintainer one at a time, the measured capacity after the first
   rung. A1 is a Blocker of criterion 8, not of criterion 2.
 - **A2.** Closed by #950. Each criterion states what is evidenced and what is not, read at
-  `e8620c0`. Met: 4. Partial: 1 (7 `unproven` proofs, a full scope that gates nothing), 2 (S1), 3
+  `e8620c0`. Met: 4. Partial: 1 (7 `unproven` proofs, a full scope that gates only `ws`), 2 (S1), 3
   (an unreceipted at-least-once send, and what #939 left), 5 (the durable send's pin rose past D87's
   budget in #869 with no decision row; met once a row accepts 11 or the extra read is removed), 6
   (no RTC receiver checks a room send's context, a stated limit), 7 (no game sends `world`), 8 (S7),
@@ -2059,7 +2076,8 @@ Notes on the rows that need them:
   ("Confirm, fix two (Recommended)": two fixes queued in item 26, and the rangeless gap NACK
   changed by G8's ruling, item 31); D696, D698, D699 and D701; D704, D705, D707, D708, D722, D727,
   D728, D729 and D734; and Slice 8's D601 to D606 with the controller parts of D582, D586, D595
-  and D597. Changed: D403, `setPublisher` replaced by construction (item 26). Of the rows the
+  and D597. Changed: D403, `setPublisher` replaced by construction (item 26 (h), built in
+  #1118). Of the rows the
   lists named, D664, D665 and D667 were already confirmed by D672, and D662's L-7 needed no
   question: deleting unused helpers is the maintainer's standing rule. What remains is the
   list above, PL9 to PL25, PL27 and PL28, every Slice 4 ruling, the builder calls in Slices 5 to 7,
@@ -2303,11 +2321,12 @@ Notes on the rows that need them:
   question 10's notice and socket opening as incoming.
 
   Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
-  which section 7 queues: the ledger in the registry and the fix slices of R1b's two gaps (#1003,
-  open) and of the `deliveredLocally` correction. The answers to questions 4, 7, 8 and 9 are
-  written into the path. The follow-up reviews of the row lock and of one transaction are done (#981, #983). Closed when
-  the rule documents and the code say the same thing and a guard fails on a new writer outside the
-  registry; the guard part is met since #959. Its class stays Decide until the `end` is ruled.
+  which section 7 queues: the fix slice of the `deliveredLocally` correction. The fix slice of
+  R1b's two gaps is merged (#1003), and the ledger in the registry is built (#1123). The answers to
+  questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of
+  one transaction are done (#981, #983). Closed when the rule documents and the code say the same
+  thing and a guard fails on a new writer outside the registry; the guard part is met since #959.
+  Its class stays Decide until the `end` is ruled.
 
 ### 5.7 Carrier parity between WS and RTC
 
@@ -2538,7 +2557,7 @@ Product and receipt behaviour:
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
-| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Queued: item 28                                                     |
+| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
 | The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
 | A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
 | A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
@@ -2609,13 +2628,14 @@ Roadmap and D642 leftovers:
 | Whole-formation loss before the join, busy share, polls (roadmap D411)              | read                      | Dropped: paused by D434 (issue #693), carried in the backlog     |
 
 Of the six deferrals of D410, `setPublisher` stayed by D403's call; that call is changed by the
-ruling "Replace by construction (Recommended)" and is item 26 (h).
+ruling "Replace by construction (Recommended)" and is item 26 (h), built in #1118: the setter is
+deleted.
 
 Lane, harness and hosted:
 
 | Leftover                                                                        | Checked                        | Outcome                               |
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
-| The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause likely, not proven | Queued: item 26                       |
+| The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause reproduced locally | Built in #1118                        |
 | `control-generated-alm-reload` cases never assert their result (`backlog`)      | read                           | Dropped: fixed by #853                |
 | The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Built in #1047                        |
 | Authored role timeouts exceed the lane's 180 s role deadline (`backlog`)        | read; count not redone         | Dropped: a guard deadline, by design  |
@@ -2624,7 +2644,7 @@ Lane, harness and hosted:
 | About 160 refused room creates a full lane run (`backlog`)                      | read; count not redone         | Queued: item 1                        |
 | The restart proof has no reload witness in the lane (`backlog`)                 | read                           | Queued: item 1                        |
 | The lost-race outbox write is unmeasured (`backlog`)                            | read                           | Queued: item 7                        |
-| The database-session recipe's delivery path is unread (`backlog`)               | read                           | Queued: item 28                       |
+| The database-session recipe's delivery path is unread (`backlog`)               | read                           | Built in #1116; the path: `backlog`   |
 | Hosted workers share the api host with the API (`backlog`)                      | read                           | Queued: item 7                        |
 | No hosted 15-agent delivery pass on record (campaign targets)                   | not checked                    | Queued: item 7                        |
 | Whether the live API returns Metered ICE servers (campaign targets)             | read; not settled              | Queued: item 7                        |
@@ -2694,14 +2714,14 @@ triage, with its class now and where it ends:
 | G4  | Should | Queued: item 4                                                                                                                 |
 | G5  | Should | Queued: item 8                                                                                                                 |
 | G6  | Should | Queued: item 1                                                                                                                 |
-| G8  | Should | Queued: item 31                                                                                                                |
+| G8  | Should | Built: item 31 (#1117)                                                                                                         |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
-| C4  | Should | Three fields built in #1048 and the held row in #1057; the rest queued: item 28                                                |
+| C4  | Should | Three fields built in #1048, the held row in #1057 and the rest in #1116; which path a delivery took after a cut: `backlog`    |
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
-| A10 | Decide | Queued: items 14, 17 and 18; the `end` after its measurement (decision 2)                                                      |
+| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
@@ -2821,14 +2841,14 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                    |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                   |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
+| Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                 |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                        |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                         |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35.      |
 
 ### The next two slices
 
@@ -3095,7 +3115,8 @@ AppInbox-backed count is measured before the revisit.
   admission path" (#986), the row lock is reviewed and kept (#981), and question 6's two steps are
   kept with their invariant (#983). The record's `open` follows question 1's answer unless the
   maintainer rules otherwise. Still owed: the `end` measurement, then its ruling; and the rest of
-  the work the rulings create, queue items 14 to 18. Before criterion 8 is marked, and before any
+  the work the rulings create, queue items 17 and 18 (the ledger, item 14, is built in #1123).
+  Before criterion 8 is marked, and before any
   pull request that builds on the receipt record's storage.
 
 ### The queue after the two slices
@@ -3149,8 +3170,9 @@ and added one row to the matrix.
    `repair-exhausted` over `ws` as well as `rtc`. What was left after them (#1028):
    `checkpoint-recovery`'s reload red is the product's, recorded with its cause, its fixes a slice
    of their own; the fallback's reconnect red is the server clock's, whose retries #1028 shortens,
-   the entry open until slow runs read it green; the `ws` count meets G1, and its promotion is its
-   own pull request, for the maintainer to confirm. Unblocked by: nothing. Meets:
+   the entry open until slow runs read it green; the `ws` count met G1, and its promotion, confirmed
+   by the maintainer on 2026-12-08, made `ws`'s full scope the Release Gate's `alm-full` lane in a
+   pull request of its own (D794). Unblocked by: nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/` and
    `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
    Joined on 2026-12-02: G6's `frame-written` diagnostic and the cells that read it, by the ruling
@@ -3285,17 +3307,22 @@ and added one row to the matrix.
     "My answers here stand (Recommended)". The review and the doctrine now record the answers:
     questions 4, 7, 8 and 9 as ruled requirements of the path, and question 10's notice and socket
     opening as incoming.
-14. **The ledger in the registry (A10).** A departures list per store in
-    `docs/app-inbox-direct-write-registry.md`, as ruled: each entry with the doctrine rule it
-    departs from, the code, the evidence, the pinning test, the maintainer's quoted answer, an end
-    trigger and "not a precedent", for the entries questions 5 to 9 rule (the row lock, the
-    intermediate work row, one check per call, insert-if-absent with the parked control excluded
-    or carried as the known gap, and results in memory); and `check:direct-writes` fails when the
-    code moves without its entry or an entry has no code. Unblocked by: nothing. Meets: the
-    registry and `scripts/direct-write-check/`. A default-branch commit or push that changes the
-    registry quotes its whole diff (`AGENTS.md`). After #986 the registry holds no departures list
-    (checked after #989: it has no entry naming a departure, a ledger or "not a precedent"); the
-    doctrine's "The transport admission path" now states the four differences as ruled.
+14. **The ledger in the registry (A10).** Done (#1123). Each approved store in
+    `docs/app-inbox-direct-write-registry.md` holds a `departures` list, as ruled: each entry with
+    the doctrine rule it departs from quoted word for word, the code, the evidence, the pinning
+    tests, the maintainer's quoted answer, an end trigger and "not a precedent". Ten entries, one
+    per departure that exists today: the in-call retries (question 4), one authorization per call
+    (7), insert-if-absent (8) and results from stored rows (9) under both stores; the intermediate
+    work row (6) under `alm-inbound-admission` only, since question 6's other path is the receipt
+    record, which is under review and records none; and the row lock (5) under
+    `alm-outbound-admission` only, since only its dequeue commit holds a claimed row. The parked
+    control is inside the insert-if-absent entries, not a known gap: #1003 refuses a differing
+    control under its key. Two pinning tests were new (one authorization per call, inbound; the
+    inbound work row before dispatch), and the row-lock proof gates on its `describe` so that the
+    check can resolve it. `check:direct-writes` now fails, before any analysis, when an entry
+    names no code or no test, when its code no longer declares the symbol it names, when its test
+    is gone or renamed, or when its rule is not in the doctrine. No write changed: against
+    `origin/main` the check reports `+0 -0 ~2`, the two stores whose entries gained the list.
 15. **A unicast outside a room to an addressee on another server (R21), a Blocker. Done: #990,
     #997.** Ruled "Fix
     it in its own slice (Recommended)": a cross-server path as room messages have; then "Yes: both
@@ -3511,9 +3538,14 @@ and added one row to the matrix.
       slice names and the receipt row's decoder.
     - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
       shape; no write changes.
-    - (h) D403's `setPublisher` is replaced by construction, by the ruling "Replace by construction
-      (Recommended)", after #1002 and #1003. Meets `ws-queue-box-server-cluster-publication.ts` and
-      `ws-queue-box-server-service.ts`.
+    - (h) Built in #1118: D403's `setPublisher` is replaced by construction, by the ruling
+      "Replace by construction (Recommended)". The cluster publisher is a construction input of the
+      WS server service, absent on a single instance; the service's built dependencies and its
+      cluster publication state that absence as `Publisher | undefined`. It is built from the
+      pub/sub bridge before the service (`createQueueBoxPubSubOutboxPublisher`); the service hands
+      itself to each publication as a narrow local-delivery port, as D649 did for the connection
+      service, and `installQueueBoxPubSubBridge` only subscribes. The setter and the service's
+      registration callback are deleted. No write changes.
     - (i) Built in #1042 (A8): the two test-only runtime factories and the unused message-input
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
@@ -3524,13 +3556,16 @@ and added one row to the matrix.
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
-      might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
-      the IndexedDB diagnostics case that reads its drain events before they are reported under
-      load. Meets `inbound-admission-diagnostics.test.ts`.
+      might still run is fixed in #1047: it joins its bootstrap batch before it reads. The IndexedDB
+      diagnostics case that read its drain events before they were reported under load is fixed in
+      #1118: it holds the delivering batch's work release until the delivery is seen, which opens
+      the window on every run, and joins the batch before it reads. A test race, not a product one:
+      the drain is reported when its batch ends, after the release. The join needs acknowledgement
+      capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
-    (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
-    approved `alm-outbound-admission` store; if that commit runs on an incoming control path, as
+    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    built. (e) completes a work row inside an existing commit of the approved
+    `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and it is not decided here. (f) is a read-side
     refusal and writes nothing. The other parts change no database write on an incoming path.
@@ -3541,24 +3576,33 @@ and added one row to the matrix.
     which changed the same multicast folder, is on `main`. Meets:
     `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts`, the relay's forward
     retry in `packages/shared/multicast/` and the bundle budgets. Browser stores only.
-28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4).** R14 ruled on
-    2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader counts and logs
-    each exhausted outbox row by type, the admin read reports it, and the runbook has the line; and
-    of C4, a relayed forward that later ends refused is reported, `admission-outcome` carries
-    `fromPeerId`, and a retained control's replay records its verdict. Built in #1057 by the ruling
-    of 2026-12-04, "Build it with no new stored row (Recommended)": a browser lane states `expired`
-    to the handle and the `held-send-expired` outbound diagnostic at the deadline of a send it
-    released held, from memory; no row, column or write is added. Two more rulings of 2026-12-04
-    shape it: "Should the WS server's lane also state a held send's deadline?", answered "Browser
-    lanes only (Recommended)"; and "should the ALM smoke cell `deadline-expiry` wait for the new
-    `held-send-expired` diagnostic over `rtc`?", answered "Add the wait (Recommended)". Still
-    queued: the socket-decision timing carries the `not-admitted` reason, with the missing
-    ingress test of an unavailable store (`storage-unavailable`); and each re-subscribe of the
-    notification listener is logged and one local run of the database-session recipe read. Unblocked
-    by: nothing; #1018 and #1019 for the socket ingress part. Meets:
-    `packages/shared/services/outbox-queue-reader.ts` and its composition,
-    `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the pub/sub bridge
-    and the runbook. Counting writes no row.
+28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4). Done: #1116.**
+    R14 ruled on 2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader
+    counts and logs each exhausted outbox row by type, the admin read reports it, and the runbook
+    has the line; and of C4, a relayed forward that later ends refused is reported,
+    `admission-outcome` carries `fromPeerId`, and a retained control's replay records its verdict.
+    Built in #1057 by the ruling of 2026-12-04, "Build it with no new stored row (Recommended)": a
+    browser lane states `expired` to the handle and the `held-send-expired` outbound diagnostic at
+    the deadline of a send it released held, from memory; no row, column or write is added. Two more
+    rulings of 2026-12-04 shape it: "Should the WS server's lane also state a held send's
+    deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
+    `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
+    the wait (Recommended)". Built in #1116, as built: a business message's
+    `business-socket-decision` record carries `notAdmittedReason`, the reason `admission-outcome`
+    states, required and `undefined` for every other outcome (an ACK never ends `not-admitted` at
+    socket ingress, so its record has none); an ingress test sends a receipted room message to a
+    store that throws `ALStorageUnavailableError` and reads `not-admitted`, `storage-unavailable`
+    recorded and no frame sent (it passed on main but for the field; no server store raises that
+    error, so the PostgreSQL store's failure stays `Callback onMessage failed:`); and the PostgreSQL
+    QueueBox bridge logs `PostgreSQL QueueBox notification listener subscribed again`, with the
+    channel and the count of subscriptions, for each `LISTEN` after the first, and the live WS
+    notice and AppInbox completion notice listeners log `PostgreSQL live WS notice listener
+    subscribed again` and `PostgreSQL AppInbox completion notice listener subscribed again` the same
+    way. One local cluster run's database-session recipe logged the first with `subscriptions: 2`
+    before the recipient's ACK of the second broadcast. Unblocked by: nothing; #1018 and #1019 for
+    the socket ingress part. Meets: `packages/shared/services/outbox-queue-reader.ts` and its
+    composition, `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the
+    pub/sub bridge and the runbook. Counting writes no row.
 29. **A latest-wins ordered track stalls on a sequence superseded before it was sent (R7).** Red
     first, then one of the backlog's two options. The receiver-side rule, a `superseded` repair
     answer read as an omission, also covers a server-originated latest-wins send that the server's
@@ -3579,7 +3623,12 @@ and added one row to the matrix.
     (Recommended)". The 13 tests the backlog lists are restated to production shapes, then the
     decoder refuses a gap NACK with no range; no producer emits one. It changes D692's call on this
     point. Unblocked by: #1003. Meets: the 13 test files and the control decode in
-    `packages/shared/al-contracts/`.
+    `packages/shared/al-contracts/`. Built (#1117). As
+    built: the probe of the refusal found more tests on the shape than the 13 (control admission,
+    inbound authorization, fence contention, parked control gaps, terminal NACK receipt end, the two
+    volatile budgets, the inbound relay's gap admission and the repair hint), each restated or, where
+    the shape was its only subject, deleted; the decoder refuses it as malformed under the same type
+    ids, with no compatibility read.
 32. **RTC routing: the cap and a stale planned layout.** Ruled on 2026-12-02 with D645 and D646:
     "Confirm, fix the two (Recommended)". An incoming accepted offer at a full cap closes
     replaced-layout edges oldest first, as an outgoing one does; and one predicate, "the planned
@@ -3671,6 +3720,115 @@ and added one row to the matrix.
     Unblocked by: nothing; after item 37 by order. Meets:
     `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates (item 10) and
     `docs/rallar-alm-limits.md`.
+39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
+    2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
+    connect (Recommended)".
+    - What `main` did before: the newer tab held the socket, the older tab kept the durable-owner
+      lock, and a durable `ws` send from either tab expired. It needed a channel that declares
+      `local-outbox` or `local-inbox`; neither game declares one.
+    - What #1070 builds: the close the server sends a replaced socket (code 1000,
+      `connection-replaced`) ends that tab's connect
+      (`packages/shared-web/browser/session/session-connection-lifecycle.ts`). Its lock is released,
+      and the tab that connected last owns the session's durable work and sends what the replaced tab
+      had admitted. A send from the replaced tab is refused at the call until it connects again, and
+      every handle it holds for a send that had not ended reads `unobservable` at once (one lifecycle
+      participant, `registerBrowserDeliveryLifecycle`; a disconnect and a lost server clock leave
+      handles as they were). The application learns it from the `close` lifecycle event it already
+      got, followed by `disconnected` with reason `connection-replaced`; no public type changed.
+    - The build added internal state, which ruling 17 accepts: a `replaced` flag in the WS health
+      and a lifecycle flag that refuses an operation's on-demand connect until the application calls
+      `rallar.connect()`. The limits page states it under "Delivery and repeats". A connect ends
+      once (ruling 18): a disconnect that a replaced or server-clock end overtook before it ran ends
+      nothing, so the application hears the end that came first.
+    - No server code, no stored row, no registry line, no wire field.
+    - Proof: `tests/playwright/rallar-black-box/full-stack-two-page-session.spec.ts`, the test of
+      draft #1067 taken over and rewritten to the wanted behaviour, in the in-memory full-stack lane;
+      unit tests in `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts` and
+      `packages/tests/shared-web/composition/browser-lifecycle-composition.test.ts`.
+    - Not covered by a test: an RTC send with two tabs open, three tabs, a browser without the Locks
+      API, one session in two browser profiles, a `local-checkpoint` or `local-inbox` send, and two
+      builds side by side.
+    - The design file `plans/active/alm-two-tab-socket-owner.md` is deleted by #1070, which finishes
+      it. Its other candidates were not chosen; the waiting-tab candidate (A2) is by ruling only.
+    - The rulings, copied from the controller session's record and not reworded:
+    - **Ruling as shown, "3. Two tabs of one session: what to do about the observed behaviour".**
+      - Question: "The two-page test is written (draft #1067, test only, passes on main in 27.5 s) and it observed the failure that was read from the code. With two pages of one session open in one browser: alone, the first page holds the socket and the durable-owner lock and its durable ws send is submitted, received and acknowledged. When the second page connects, the server gives it the socket and closes the first page's as 'connection-replaced'; the first page does not reconnect (8 s later or after the sends), and the durable-owner lock stays with the first page, as read from both pages. After that a durable ws send from the first page and one from the second page both answer not-ready and expire; the receiver gets only the send made while the first page was alone. I read the test's assertions myself; I have not run it. What do you want done about the behaviour?"
+      - "Fix for 1.0, design first (Recommended)": A session writes a short design of how the socket and the durable owner are kept on one page (the candidates and what each breaks), and it comes to you before any code. It adds a slice to the 1.0 queue; until it lands every session with two tabs loses its durable ws sends.
+      - "Stated limit for 1.0": The limits page says that a session open in two tabs gets no durable ws sends while both stay open, the test pins it, and nothing is built for 1.0.
+      - "Backlog": The test merges as the record of the behaviour; neither a fix nor a limits-page statement is made now.
+      - Answer: "Fix for 1.0, design first (Recommended)"
+    - **Ruling as shown, "4. When the design is written".**
+      - Question: "You ruled the two-tab behaviour is fixed for 1.0, design first. This morning's order has the paused drafts next (#1044, #1046, #1030), and the other new slices wait until those are in. The R10 session has the code paths of this defect loaded now. When should its design be written?"
+      - "Design next, before the drafts (Recommended)": The R10 session writes the design now, as a document only, and it comes to you; #1044 resumes when the design is handed in. The build is scheduled by your answer to the design.
+      - "Design after the drafts": #1044, #1046 and #1030 go first; the design is written with the other new slices, by a session that reads the code paths again then.
+      - Answer: "Design next, before the drafts (Recommended)"
+    - **Ruling as shown, "9. The two-page test (#1067) until the fix".**
+      - Question: "Draft #1067 holds the two-page test (one Playwright spec, about 30 s, plus one package.json line that puts it in the in-memory full-stack lane the release gate runs). It passes on main because it asserts the defect as observed: durable ws sends from both pages expire. When the two-tab fix lands, those assertions must be rewritten to the wanted behaviour. What should happen to the test until then?"
+      - "Hold it for the fix (Recommended)": #1067 stays a draft; the fix slice takes the test over, rewrites the assertions to the wanted behaviour and lands them together. Nothing in the gate pins the defect meanwhile.
+      - "Merge it now, in the gate lane": The test lands as it is and every ready pull request runs it (about 30 s more); it pins today's behaviour, so the fix must change it, and a change of that behaviour by accident turns the gate red.
+      - "Merge it now, as a manual suite": The test lands but is registered in tests/manual-suites.json, so no lane runs it; it is a record that can be run by hand until the fix takes it over.
+      - Answer: "Hold it for the fix (Recommended)"
+    - **Ruling as shown, "10. Does ruling 3 stand with the narrower reach".**
+      - Question: "A correction to what I showed you before you ruled 'Fix for 1.0, design first'. My option text said that until the fix lands 'every session with two tabs loses its durable ws sends'. The design (draft #1070) reads it narrower, from the code, not run: the full failure needs a channel that declares local-outbox or local-inbox. Neither game declares one: Relic's commands are local-checkpoint, which the new tab still sends, unsaved, and AR Eye keeps its session per tab by default. Today the failure is met by the black-box app and by any application that declares a durable lane. The design's recommended fix is small: one browser file, no server code, no stored row, no wire change. With that narrower reach, does your ruling stand?"
+      - "Yes, still fix for 1.0 (Recommended)": The fix is one browser file and removes a failure every application with a durable lane would meet; I put the design's questions to you next.
+      - "Stated limit for 1.0 instead": Nothing is built: the limits page says a session open in two tabs gets no durable ws sends while both stay open, #1067's test pins it, and the design is kept for after 1.0.
+      - "Fix, but after the drafts": The ruling stands, but the build waits behind #1044, #1046 and #1030 instead of being scheduled now; I still put the design's questions to you next.
+      - Answer: "Yes, still fix for 1.0 (Recommended)"
+    - **Ruling as shown, "11. The two-tab design (design question 1 of #1070)".**
+      - Question: "With two tabs of one session open, the newer tab has the socket and the older tab keeps the durable-owner lock, so durable ws sends from both expire (#1067). How should the socket and the owner be kept on one page? (The design's question 1, draft #1070; its recommendation first. None of the four adds, moves or widens a database write on an incoming path; none changes server code.)"
+      - "End the replaced tab's connect (Recommended)": The newer tab becomes the owner at once and sends what the older tab left; the older tab is disconnected and its sends are refused at the call. One browser file; no new state, no row, channel or wire change.
+      - "Replaced tab stays a waiting tab": The older tab hands the lock over but keeps admitting durable sends, which the newer tab sends. It is what the API reference describes. Ownership must become reversible in four shared files and two browser files, and a checkpoint is restored while the page that wrote it still holds its rows.
+      - "Owner tab retakes the socket": The older tab reconnects and the newer tab loses its socket. Small, but the tab the user just opened receives nothing, and one session in two browser profiles replaces itself without end.
+      - "Owner sends through the other tab": The lock and the socket stay apart and frames cross tabs. A new protocol between tabs, and two builds stop hearing each other.
+      - Answer: "End the replaced tab's connect (Recommended)"
+    - **Ruling as shown, "12. The API reference's promise (design question 2)".**
+      - Question: "The API reference says a tab with no socket still sends durable messages through the owner (docs/rallar-api-reference.md:1646-1653). Ending the replaced tab's connect removes that for a replaced tab. What happens to the promise?"
+      - "Reword the reference with the build (Recommended)": It says a replaced tab is disconnected and what it had admitted is sent by the tab that replaced it.
+      - "Reword, and state it on the limits page": The same, plus an entry that a replaced tab cannot send.
+      - "Reword now, waiting tab on the backlog": The same rewording, and the waiting-tab design is recorded in plans/backlog.md for after 1.0.
+      - Answer: "Reword the reference with the build (Recommended)"
+    - **Ruling as shown, "13. What the application is told (design question 3)".**
+      - Question: "With the replaced tab's connect ended, how does an application learn that its tab was replaced?"
+      - "The close event it already gets (Recommended)": rallar.ws.onLifecycle already delivers the close with code 1000 and reason connection-replaced. No public type changes.
+      - "A typed state": A named state on the public surface, so a game can show 'open in another tab' without matching a reason string. It changes the public API snapshots and the bundle measure.
+      - Answer: "The close event it already gets (Recommended)"
+    - The controller's note after entry 13, as written: Design question 4 (where #1067's test runs) was not put again: entry 9 above already answers it, "Hold it for the fix (Recommended)".
+    - **Ruling as shown, "14. When the two-tab fix is built".**
+      - Question: "The two-tab design is answered: end the replaced tab's connect, reword the API reference with the build, and the application learns it from the close event it already gets. The build is one browser file (browser-transport-runtime.ts) plus #1067's test rewritten to the wanted behaviour and the reference text; its first step reads what an open handle on the replaced page reports and whether Relic or AR Eye reconnects on its own after a drop. When is it built?"
+      - "Now, before #1044 (Recommended)": The R10 session builds it next while it has the code paths loaded, test first; #1053's point 1 is written with it. #1044 resumes when the fix is handed off.
+      - "After the three drafts": #1053's point 1 is written now and lands; #1044, #1046 and #1030 go first, and the fix is built after them, before the pose-frame slice.
+      - "With the other new slices": The fix joins the list after the pose-frame slice, #1037 and #1029; a session reads the code paths again then.
+      - Answer: "Now, before #1044 (Recommended)"
+    - **Ruling as shown, "15. Open handles on the replaced tab".**
+      - Question: "The two-tab fix ends the replaced tab's connect. A send that tab had made and that was not settled yet keeps an open handle there, and that tab can no longer hear how it ends: today's code would let the handle read 'expired' at the message's deadline even when the newer tab delivered it, and leave a handle with no deadline open until sign-out. (This is what rallar.disconnect() does to open handles today; the fix makes a replaced tab meet it. Read from the code by the R10 session before any product change.) What should those handles report?"
+      - "End them as unobservable at once (Recommended)": When a connect ends as replaced, every open handle on that tab ends at once as the existing state 'unobservable' ("The observation was lost before a terminal settlement."). No false 'expired', no handle left open. One lifecycle participant and a unit test in shared-web; no public type, no row, no wire field. A later connect on that tab does not follow those sends again.
+      - "Leave them as a disconnect leaves them": No code. 'expired' at the deadline even when the message was delivered, and no end without a deadline; the API reference says so.
+      - "Leave them, and state it on the limits page": The same, plus a limits-page entry.
+      - Answer: "End them as unobservable at once (Recommended)"
+    - The rulings on the build of 2026-12-05, copied from the record of the session that built it
+      and not reworded:
+    - **Ruling as shown, "17. New state in the two-tab build".**
+      - Question: "#1070, two tabs: to make a replaced tab's sends "refused at the call", the build needed internal state, though the option you ruled said "no new state". Without it, the replaced page reconnected itself on its next send, took the socket back, and the room presence was lost (the spec showed this). The state is a `replaced` flag in internal WS health, plus a lifecycle flag that refuses an operation's on-demand connect until the app calls rallar.connect() itself. There is no public type, row, wire or server change. Do you accept this?"
+      - "Accept as built (Recommended)": Keep both internal flags. The spec is green and the PR text discloses them. Nothing else changes.
+      - "Accept, state it on limits page": Same code, plus a limits-page entry: a replaced tab stays disconnected until the application calls rallar.connect().
+      - "Refuse; rethink first": Hold #1070. A session puts a different way to keep the replaced tab from reconnecting to you before any more code.
+      - Answer: "Accept, state it on limits page"
+    - **Ruling as shown, "18. Double end".**
+      - Question: "#1070: if an application calls rallar.disconnect() synchronously inside its listener for the replaced tab's `close`, it hears `disconnected` twice: first `connection-replaced`, then `rallar-disconnect`. A disconnect that races a lost server clock can already do the same today. No test covers either case. What should happen?"
+      - "Fix both now, in #1070 (Recommended)": A connect ends once: whichever end comes second is dropped, for both the replaced and the server-clock case. Test first, one shared-web file, no public type change; the bundle grows a few bytes.
+      - "Fix only the replaced case": Only the race this PR adds is closed; the older server-clock race stays as it is.
+      - "Leave it, state it": No code. The PR and the API reference say an app can hear disconnected twice if it disconnects inside the close listener.
+      - Answer: "Fix both now, in #1070 (Recommended)"
+    - **Ruling as shown, "19. Limits text".**
+      - Question: "#1070: the limits page's receipt-row entry under "Upgrade skew" was changed beyond the point you ruled on. It used to say that row corruption holds "for two tabs of one session on two builds for as long as both stay open". It now says it holds "for a tab of one build that takes over the session's durable work from a tab of the other build", and it adds a sentence that starts "Two tabs of one session are not connected side by side since #1070". This was read from the code and never run on two builds. Do you accept the new wording?"
+      - "Accept as written (Recommended)": The entry stays as it now reads, and the PR says it was read from the code, not run on two builds.
+      - "Revert to point 1 only": The entry goes back to main's wording, except for moving point 1 to Closed, so it overstates the two-tab case until someone runs it on two builds.
+      - Answer: "Accept as written (Recommended)"
+    - **Ruling as shown, "20. Ready".**
+      - Question: "#1070: once the limits-page entry and the fix for a connect ending twice are in and the spec is green again, should I mark it ready? My brief from the controller said the PR stays a draft, but I can't reach the controller ("session not found"). Marking it ready starts the broad Branch Release Gate, and I would stay with that run until it passes or a concrete blocker comes up. Merging stays yours."
+      - "Mark ready, stay with the gate (Recommended)": I mark it ready once, after those two changes and their checks, and watch the run for this head until the required gate result is in. Then I report back. No merge.
+      - "Keep it a draft": I push the two changes and leave the PR in draft for the controller or you to mark ready later.
+      - Answer: "Mark ready, stay with the gate (Recommended)"
 
 ### Notes for the maintainer, not queued
 
@@ -5540,6 +5698,7 @@ leaves A3's list; the roadmap's rows are not rewritten, by the maintainer's note
   registered". Answer: "Replace by construction (Recommended)". That option read: "D403's call is
   changed: the publisher is constructed before the cluster publication, as D649 did for the
   connection service. It joins the small-fixes queue item, after #1002 and #1003." (queue item 26).
+  Built in #1118.
 
 ### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed
 
@@ -5564,6 +5723,9 @@ every option, the one taken, and what it costs if it is wrong.
   of its own; under D702 the promotion is the maintainer's decision, so its pull request lands only
   when the maintainer confirms it. Cost if wrong: every pull request the lane selects waits on
   `ws`'s full scope, and a `ws` flake reddens it until it is fixed.
+  Confirmed by the maintainer on 2026-12-08. Asked: "Making `ws` required (G1)… Options: promote
+  `ws`'s full scope in its own pull request now (Recommended); wait for the maintainer". Answer:
+  "Promote ws full scope (Recommended)". Built as D794: the Release Gate's `alm-full` lane.
 
 ### Topic-policy advertisement (A7): decided overnight on 2026-12-02, confirmed by the maintainer on 2026-12-03
 
@@ -6103,7 +6265,7 @@ here; the controller session relayed the answers. Each is a stored-row change on
     settles the "not determined" of point 1. The reach, read from the code and not run: a channel
     that declares `local-outbox` or `local-inbox`. The limits page now states point 1 as "Change
     ruled; not started", with the ruled change. The pull request that builds the change corrects
-    the entry again. The three rulings of 2026-12-05 that set this entry, as the maintainer was
+    the entry again: #1070 moves it to the page's Closed section (queue item 39). The three rulings of 2026-12-05 that set this entry, as the maintainer was
     shown them and answered them, copied from the controller's record and not reworded:
     - **#1053's position.** Question: "#1053 (documents only: #1035's four upgrade-skew points on the
       limits page) has points 2, 3 and 4 done as stated limits and its draft checks green. Its point 1

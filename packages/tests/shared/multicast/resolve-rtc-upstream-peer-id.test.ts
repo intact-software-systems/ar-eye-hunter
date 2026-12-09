@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { toALOverlayAdjacency } from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -199,7 +200,9 @@ function toRoomMessage() {
     });
 }
 
+/** The gap NACK `c` sends when seq 2 of `a`'s feed reveals that it missed seq 1. */
 function toTestNack() {
+    const revealing = { ...toRoomMessage(), ordering: { orderingKey: 'feed', epoch: 1, seq: 2 } };
     return {
         msgId: 'subject',
         fromPeerId: 'c',
@@ -208,6 +211,9 @@ function toTestNack() {
         originPeerId: 'a',
         reason: 'gap',
         observedAtEpochMs: REPLACED_AT_MS,
+        orderingKey: toALOrderingTrackKey(revealing),
+        expectedSeq: 1,
+        missingRanges: [{ from: 1, to: 1 }],
         proof: null
     } as const;
 }

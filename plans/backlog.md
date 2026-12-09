@@ -300,10 +300,6 @@ and it has no status list.
   `duplicate` label.
 - `apps/api-v1/test/db/concurrent-session-native-admission.test.ts` runs close
   to its 5 s limit at `d70f2f165`.
-- `packages/tests/shared/alm/inbound-admission-diagnostics.test.ts` ("names the
-  message an ingress committed and the drain that delivered it over
-  indexeddb") failed once in four doubled-load `test:unit:main` runs and passes
-  alone 3 of 3: a load flake.
 - `missing-recipient-retry` over `rtc` fails about one run in four, on `main`
   too (S9-ii): the first copy is refused `not-yet-in-sync` at both recipients
   and the honest retry lands inside the receiver's absence window. A page now
@@ -329,14 +325,18 @@ and it has no status list.
   `receipt-exhausted`, when its retries are spent, unless a resent copy is
   admitted; one with `ack: 'none'` or retry `none` is never resent. The client
   side, a server that answers nothing, is pinned by
-  `al-outbound-first-hop-wait.test.ts`; the server's `not-admitted` half of the
-  path is not tested. What a relay's refusal of a
+  `al-outbound-first-hop-wait.test.ts`; the server's half, a socket frame its
+  store cannot persist, by `ws-queue-box-server-ingress.test.ts` (#1116). No
+  server store answers `storage-unavailable`: the PostgreSQL store's failed
+  write throws, and the socket logs `Callback onMessage failed:` and records no
+  decision. Follow-up, ruled C5's work in the review of #1116 (M3): map a
+  PostgreSQL connection failure in the inbound store
+  (`create-p-sql-al-runtime-stores.ts`) to `ALStorageUnavailableError`, so the
+  socket answers `not-admitted` and its decision records `storage-unavailable`.
+  What a relay's refusal of a
   held send means was the held-send slice's, which is built (D696–D700): a send
   the server keeps and its room then refuses is answered with the refusal's
   NACK when the refusal sends one (D698).
-- The WS server's `business-socket-decision` timing record omits the
-  `not-admitted` reason (S9-ii; `recordSocketDecision` in
-  `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`).
 - `capacity-tracks`' receiver role observes nothing (S9-ii, D641): it exists
   only because every conformance scenario requires a receiver recipe and the
   sender's connect waits for one ready peer; a scenario shape without a
@@ -871,7 +871,7 @@ and it has no status list.
     track at 4 a second parks 6 to 13 sends was not probed.
   - The full batch. A lane whose pages are already full of claimable work
     hands nothing on and behaves as before: the page bound
-    (`ALWorkHandler`, `packages/shared/alm/work/al-work-handler.ts`) asks for a
+    (`ALWorkLoop`, `packages/shared/alm/work/al-work-loop.ts`) asks for a
     successor only while the batch holds fewer than 16 claims. No measured cell
     had a lane full of other work.
   - The climbing lag. A backlog is handed on up to a page at a time. Under load
@@ -1077,21 +1077,6 @@ and it has no status list.
   browser. What that plan listed as open is closed: the game director's event
   stream is the real consumer (#947, #961), and the maintainer ruled on
   2026-11-28 that hop order stays as it is.
-- Thirteen tests use a gap NACK that names no range as a whole-message resend,
-  a shape no producer emits, so the decoder still accepts it (D692):
-  `al-indexeddb-runtime-stores.test.ts`, `al-outbound-durable-effects.test.ts`
-  and `al-outbound-message-runtime.test.ts` (each a rangeless `retransmit`
-  request in production terms); two cases of `alm/al-outbound-repair-policy.test.ts`
-  and `alm/outbound-room-repair-authority.test.ts` (a ranged gap NACK of the
-  sequence); three cases of `receipt-proof/sign-al-inbound-receipt-controls.test.ts`
-  (an ordered arrival past a gap, so the planner plans it); and
-  `rtc-receipt-forgery.test.ts`, `rtc-relay-ownership.test.ts`,
-  `web-rtc-overlay-backpressure.test.ts` and
-  `web-rtc-overlay-frozen-audience.test.ts`, for which no production path to a
-  whole-message targeted repair other than a ranged gap NACK was established.
-  Next step: restate each to its production shape, then refuse a rangeless gap
-  NACK. Open decision: whether the rangeless gap NACK leaves the wire now, in
-  the id move to `al.control.nack.v4` (D679), rather than after the restatement.
 - The control-server model of `repair-exhausted` records no commit for a
   repeated request number, so it states two repair commits before the
   settlement where the product commits four (each requester's repeat finds its
@@ -1260,9 +1245,12 @@ and it has no status list.
   held is not shown: the PostgreSQL cluster cases lose an instance by disposing
   it, and only the black-box cluster recipe kills a process.
 - The database-session recipe (D666) proves delivery to the cut process's
-  socket resumes; it does not say by which path. The secondary's log shows one
-  `listener-subscribe`, at start, and no error after the cut, so whether the
-  notification listener was re-established or a poll delivered is unread.
+  socket resumes; it does not say by which path. Read once locally on
+  2026-12-08 (#1116): the cut process logs `PostgreSQL QueueBox notification
+  listener subscribed again` (`subscriptions: 2`) after the cut and before the
+  recipient's ACK of the second broadcast, so the listener is re-established.
+  Which path carried that broadcast stays unread: the cut process records no
+  `cluster-receive` and no outbox send for it before the ACK.
 - A black-box recipe has no cleanup phase: `cleanupSteps` is in the recipe
   schema and nothing executes it. The runner restores faulted servers itself
   (D666); any other leftover of a failed recipe stays.

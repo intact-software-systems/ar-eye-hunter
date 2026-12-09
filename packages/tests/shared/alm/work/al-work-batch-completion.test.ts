@@ -1,6 +1,6 @@
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALWorkBatchObservations } from '@shared/alm/work/al-work-batch-observations.ts';
-import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -21,7 +21,7 @@ interface BatchFailureCase {
 }
 
 interface GatedCommitBatches {
-    readonly handler: ALWorkHandler;
+    readonly workLoop: ALWorkLoop;
     readonly engine: InboxOutboxEngine;
     readonly port: ALWorkQueuePort;
     readonly runRegistered: () => Promise<void>;
@@ -66,7 +66,7 @@ function createGatedCommitBatches(failures: BatchFailureCase = {}): GatedCommitB
         leaseRecovery: { kind: 'every-batch' }
     });
     let selectNext = false;
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'al-outbound:commit-completion',
         port,
@@ -92,7 +92,7 @@ function createGatedCommitBatches(failures: BatchFailureCase = {}): GatedCommitB
         runClaim: async () => ({ status: 'completed' }),
         diagnostics: undefined
     });
-    return { handler, engine, port, runRegistered, firstEntered, firstAllowed, nextEntered, nextAllowed, nextEnded, publications };
+    return { workLoop, engine, port, runRegistered, firstEntered, firstAllowed, nextEntered, nextAllowed, nextEnded, publications };
 }
 
 it('registered owner operation joins the actual follow-up owed by a commit during its batch', async () => {
@@ -102,13 +102,13 @@ it('registered owner operation joins the actual follow-up owed by a commit durin
     const next = newWorkEntry('AL_TEST', 'follow-up');
     await fixture.port.retainIfAbsent(first);
     let completed = false;
-    const bootstrap = fixture.handler.ready();
+    const bootstrap = fixture.workLoop.ready();
     await fixture.firstEntered.promise;
     const working = fixture.runRegistered().then(() => {
         completed = true;
     });
     await fixture.port.retainIfAbsent(next);
-    fixture.handler.committed({ dueByMs: Date.now(), writtenKeys: [] });
+    fixture.workLoop.committed({ dueByMs: Date.now(), writtenKeys: [] });
     fixture.firstAllowed.resolve();
     await fixture.nextEntered.promise;
     try {
@@ -125,7 +125,7 @@ it('registered owner operation joins the actual follow-up owed by a commit durin
         fixture.firstAllowed.resolve();
         fixture.nextAllowed.resolve();
         await fixture.nextEnded.promise;
-        await Promise.all([bootstrap, working, fixture.handler.dispose(), fixture.engine.stop()]);
+        await Promise.all([bootstrap, working, fixture.workLoop.dispose(), fixture.engine.stop()]);
     }
 });
 
@@ -140,9 +140,9 @@ it.each(['primary', 'follow-up', 'both'] as const)('keeps independent %s failure
         primary: failureCase === 'follow-up' ? undefined : primary,
         followUp: failureCase === 'primary' ? undefined : followUp
     });
-    const working = fixture.handler.ready().then(() => undefined, (error: Error) => error);
+    const working = fixture.workLoop.ready().then(() => undefined, (error: Error) => error);
     await fixture.firstEntered.promise;
-    fixture.handler.committed({ dueByMs: Date.now(), writtenKeys: [] });
+    fixture.workLoop.committed({ dueByMs: Date.now(), writtenKeys: [] });
     fixture.firstAllowed.resolve();
     await fixture.nextEntered.promise;
     fixture.nextAllowed.resolve();
@@ -153,5 +153,5 @@ it.each(['primary', 'follow-up', 'both'] as const)('keeps independent %s failure
         expect(await reported.promise).toBe(followUp);
         expect(logged).toHaveBeenCalledWith('ALM work batch failed', followUp);
     }
-    await Promise.all([fixture.handler.dispose(), fixture.engine.stop()]);
+    await Promise.all([fixture.workLoop.dispose(), fixture.engine.stop()]);
 });

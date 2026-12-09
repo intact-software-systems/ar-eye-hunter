@@ -57,7 +57,7 @@ it('sends each control two tabs hand off for one admission once, in hand-off ord
         const results = await Promise.all(session.tabs.map(async (tab) => {
             const [result] = await tab.runtime.enqueueAllIfAbsent([
                 createControlMessage(msgId, session.nowMs())
-            ]);
+            ], null);
             return result!.verdict.kind;
         }));
         verdictsByControl.set(msgId, results.toSorted());
@@ -86,18 +86,18 @@ it('sends each control once, in hand-off order, when the tab that committed the 
     expect(
         (await first.runtime.enqueueAllIfAbsent([
             createControlMessage(SECOND_TAB_SEQUENCE[0], session.nowMs())
-        ]))[0]!.verdict.kind
+        ], null))[0]!.verdict.kind
     )
         .toBe('admitted');
     // The other tab's inbound owner runs the same send-control row again, then the admission's next one.
     const retried = await second.runtime.enqueueAllIfAbsent([
         createControlMessage(SECOND_TAB_SEQUENCE[0], session.nowMs())
-    ]);
+    ], null);
     expect(retried[0]!.verdict.kind).toBe('duplicate');
     expect(
         (await second.runtime.enqueueAllIfAbsent([
             createControlMessage(SECOND_TAB_SEQUENCE[1], session.nowMs())
-        ]))[0]!.verdict.kind
+        ], null))[0]!.verdict.kind
     )
         .toBe('admitted');
     // Both tabs run their work: the closed one must claim nothing.
@@ -121,14 +121,14 @@ it('retries a control the closed tab never finished sending only once that tab l
         expect(
             (await first.runtime.enqueueAllIfAbsent([
                 createControlMessage('control-1', session.nowMs())
-            ]))[0]!.verdict.kind
+            ], null))[0]!.verdict.kind
         )
             .toBe('admitted');
         await expect.poll(() => session.crashedInsideTransport).toBe(true);
         disposing = first.runtime.dispose();
         const retried = await second.runtime.enqueueAllIfAbsent([
             createControlMessage('control-1', session.nowMs())
-        ]);
+        ], null);
         expect(retried[0]!.verdict.kind).toBe('duplicate');
         await drainTabs(session, [second]);
         // The closed tab's lease still holds the send, on either commit path, until it lapses: the only

@@ -9,6 +9,7 @@ import {
 } from './browser-communication-composition.ts';
 import { createBrowserFacadeAssembly } from './browser-facade-assembly.ts';
 import {
+    registerBrowserDeliveryLifecycle,
     registerBrowserMediaLifecycle,
     registerBrowserStateLifecycle,
     registerBrowserTransportLifecycle
@@ -137,6 +138,11 @@ function registerBrowserFacadeLifecycle(
         wsController: compositions.realtime.wsController,
         realtimeReceive: compositions.realtime.realtimeReceive,
         rtcLifecycle: compositions.realtime.rtcController.lifecycle
+    });
+    registerBrowserDeliveryLifecycle({
+        lifecycle: foundation.lifecycle,
+        deliveries: browserDeliveryComposition.deliveries,
+        resumedSends: compositions.messaging.messagesController
     });
     registerBrowserMediaLifecycle({
         lifecycle: foundation.lifecycle,

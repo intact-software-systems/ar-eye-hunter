@@ -20,7 +20,7 @@ import type { RallarGamePresenceSendOptions } from '../transport/rallar-game-pre
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import type { RallarGameDiagnostics } from './diagnostics.ts';
 import type { RallarGameLaneReadyOptions, RallarGamePeerReadiness } from './rallar-game-match-egress-contracts.ts';
-import type { RallarGameMatchStatus, RallarGameStatusHandler } from './rallar-game-match-status.ts';
+import type { RallarGameMatchStatus, RallarGameStatusListener } from './rallar-game-match-status.ts';
 
 export type RallarGameRallarFacade = Pick<
     RallarFacade,
@@ -45,7 +45,7 @@ export interface RallarGameTypeIds {
     readonly live: string;
 }
 
-export type RallarGameEnvelopeHandler<T> = (
+export type RallarGameEnvelopeListener<T> = (
     envelope: RallarGameEnvelope<T>
 ) => void | Promise<void>;
 
@@ -72,16 +72,16 @@ export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPres
         | undefined
         | Promise<TSnapshot | undefined>;
     readonly autoSnapshotIntervalMs?: number | false;
-    readonly onPresence?: RallarGameEnvelopeHandler<TPresence>;
-    readonly onInput?: RallarGameEnvelopeHandler<TInput>;
-    readonly onIntent?: RallarGameEnvelopeHandler<TIntent>;
-    readonly onSnapshot?: RallarGameEnvelopeHandler<TSnapshot>;
-    readonly onEvent?: RallarGameEnvelopeHandler<TEvent>;
-    readonly onSyncRequest?: RallarGameEnvelopeHandler<object>;
+    readonly onPresence?: RallarGameEnvelopeListener<TPresence>;
+    readonly onInput?: RallarGameEnvelopeListener<TInput>;
+    readonly onIntent?: RallarGameEnvelopeListener<TIntent>;
+    readonly onSnapshot?: RallarGameEnvelopeListener<TSnapshot>;
+    readonly onEvent?: RallarGameEnvelopeListener<TEvent>;
+    readonly onSyncRequest?: RallarGameEnvelopeListener<object>;
     /** Paces the director's live values; absent, the match declares no live channel. */
     readonly livePublication?: ALPublicationPolicy;
     /** Receives the fresh director's live values; one no newer than a value already received is dropped. */
-    readonly onLive?: RallarGameEnvelopeHandler<TLive>;
+    readonly onLive?: RallarGameEnvelopeListener<TLive>;
 }
 
 export interface RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput, TLive = never> {
@@ -115,6 +115,6 @@ export interface RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPres
      */
     publishLive(value: TLive): Promise<RallarGameSendResult>;
     requestSync(payload?: object): Promise<RallarGameSendResult>;
-    onPresence(handler: RallarGameEnvelopeHandler<TPresence>): RallarUnsubscribe;
-    onStatus(handler: RallarGameStatusHandler): RallarUnsubscribe;
+    onPresence(listener: RallarGameEnvelopeListener<TPresence>): RallarUnsubscribe;
+    onStatus(listener: RallarGameStatusListener): RallarUnsubscribe;
 }

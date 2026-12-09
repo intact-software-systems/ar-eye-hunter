@@ -1,9 +1,10 @@
 import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type { RallarConnectionRuntimePort } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
-import type {
-    BrowserTransportInitOptions,
-    BrowserTransportRuntime,
-    BrowserTransportRuntimePort
+import {
+    RALLAR_NOT_CONNECTED_MESSAGE,
+    type BrowserTransportInitOptions,
+    type BrowserTransportRuntime,
+    type BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { createBrowserConnectionReservation } from '@shared-web/browser/connection/create-browser-connection-reservation.ts';
@@ -35,9 +36,15 @@ import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publicat
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import { isConnectionReplacedClose } from '@shared/websocket/is-connection-replaced-close.ts';
 
 export interface RallarSessionConnectionInput {
     readonly rtcCaptureConfiguration: RtcSignalingDiagnostics.CaptureConfiguration;
+    /**
+     * `application` for `rallar.connect()`; `operation` for a connect an operation starts on demand, which a connect
+     * another page of the session replaced refuses until the application connects again.
+     */
+    readonly requestedBy: 'application' | 'operation';
     readonly session: AuthSession;
     readonly scope: StateScope | undefined;
     readonly operationOptions: RallarOperationOptions;
@@ -54,6 +61,8 @@ export interface RallarSessionConnectionLifecycle {
 }
 
 const RALLAR_SESSION_DISCONNECT: RallarConnectionEnd = { kind: 'disconnect' };
+const RALLAR_SESSION_REPLACED: RallarConnectionEnd = { kind: 'connection-replaced' };
+const RALLAR_SESSION_REPLACEMENT_CALLBACK_ID = 'rallar:session:connection-replaced';
 
 interface PendingSessionConnection {
     readonly middlewareOptions: BrowserTransportInitOptions;
@@ -87,6 +96,14 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     private lifecycleIsDisconnected = false;
     private acceptingConnection = false;
     private stopClockObservation: (() => void) | undefined;
+    private stopReplacementObservation: (() => void) | undefined;
+    /** Set when a connect ends as replaced: an operation's connect would replace the page that replaced it. */
+    private replacedUntilApplicationConnects = false;
+    /**
+     * Counts the ends the lifecycle reported. A disconnect that a replaced or server-clock end overtook before it ran
+     * ends nothing, so a connect ends once and the application hears the end that came first.
+     */
+    private connectionEnds = 0;
     private readonly input: BrowserSessionConnectionLifecycle.Input;
 
     public constructor(input: BrowserSessionConnectionLifecycle.Input) {
@@ -102,7 +119,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         }
 
         const middleware = this.input.connectionRuntime.readMiddleware();
+        const endsBeforeDisconnect = this.connectionEnds;
         this.disconnectPromise = Promise.resolve().then(() => {
+            if (this.connectionEnds !== endsBeforeDisconnect) {
+                return;
+            }
             this.connectionGeneration += 1;
             this.connectionPromise = undefined;
             this.rtcCaptureConfiguration = undefined;
@@ -137,7 +158,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         if (this.connectionPromise) {
             return await waitForRallarOperation(this.connectionPromise, input.operationOptions);
         }
+        if (input.requestedBy === 'operation' && this.replacedUntilApplicationConnects) {
+            throw new Error(RALLAR_NOT_CONNECTED_MESSAGE);
+        }
 
+        this.replacedUntilApplicationConnects = false;
         this.rtcCaptureConfiguration = Object.freeze({ ...input.rtcCaptureConfiguration });
         const storage = input.diagnosticsPorts.storage;
         const middlewareOptions = {
@@ -224,6 +249,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         this.acceptingConnection = true;
         try {
             connected.serverClock.signal.throwIfAborted();
+            this.observeReplacement(connected, generation);
             this.observeClockLifetime(connected, generation);
             this.input.connectionRuntime.setConnectState('connected');
             connected.serverClock.signal.throwIfAborted();
@@ -235,13 +261,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         }
         catch (error) {
             if (generation === this.connectionGeneration) {
-                this.connectionPromise = undefined;
-                try {
-                    this.cleanupConnection(middleware, RALLAR_SESSION_DISCONNECT);
-                }
-                catch (failure) {
-                    reportBrowserConnectionCleanupFailure(toError(failure));
-                }
+                this.stopRefusedConnection(middleware);
             }
             throw error;
         }
@@ -250,32 +270,81 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         }
     }
 
+    /** Ends a connect acceptance refused: as replaced when the server already gave its socket to a later connect. */
+    private stopRefusedConnection(middleware: ApiMiddleware): void {
+        this.connectionPromise = undefined;
+        const end = middleware.middleware.webSocketQueueBox.readHealth().replaced
+            ? RALLAR_SESSION_REPLACED
+            : RALLAR_SESSION_DISCONNECT;
+        try {
+            this.cleanupConnection(middleware, end);
+        }
+        catch (failure) {
+            reportBrowserConnectionCleanupFailure(toError(failure));
+        }
+    }
+
     private observeClockLifetime(connected: BrowserTransportRuntime.Connection, generation: number): void {
-        const end = (): void => {
-            // Acceptance owns rollback until all callbacks in its current notification have returned.
-            if (this.acceptingConnection || generation !== this.connectionGeneration || this.lifecycleIsDisconnected) {
-                return;
-            }
-            this.connectionGeneration += 1;
-            this.connectionPromise = undefined;
-            try {
-                this.cleanupConnection(connected.middleware, {
-                    kind: 'server-clock-ended',
-                    reason: toError(connected.serverClock.signal.reason).message
-                });
-            }
-            catch (failure) {
-                reportBrowserConnectionCleanupFailure(toError(failure));
-            }
-        };
+        const end = (): void =>
+            this.endConnection(connected, generation, {
+                kind: 'server-clock-ended',
+                reason: toError(connected.serverClock.signal.reason).message
+            });
         connected.serverClock.signal.addEventListener('abort', end, { once: true });
         this.stopClockObservation = () => connected.serverClock.signal.removeEventListener('abort', end);
     }
 
+    /**
+     * The server keeps one socket per session. When a later connect of the session takes it, this connect ends, so the
+     * session's durable-owner lock follows the socket to the page that holds it. A socket already replaced refuses the
+     * connect before any participant attaches. The end waits for a microtask: the client reports a close to every
+     * socket callback synchronously, and ending detaches participants and removes their callbacks, so waiting lets
+     * every callback of that close run first, whatever order they were registered in, and the application hears the
+     * close before the disconnect.
+     */
+    private observeReplacement(connected: BrowserTransportRuntime.Connection, generation: number): void {
+        const { webSocketQueueBox } = connected.middleware.middleware;
+        if (webSocketQueueBox.readHealth().replaced) {
+            throw new Error('Rallar connection was replaced by another page of the session.');
+        }
+        webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID, {
+            onClose: (close) => {
+                if (isConnectionReplacedClose(close)) {
+                    queueMicrotask(() => this.endConnection(connected, generation, RALLAR_SESSION_REPLACED));
+                }
+            }
+        });
+        this.stopReplacementObservation = () =>
+            webSocketQueueBox.socket.removeWebsocketCallbackById(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID);
+    }
+
+    private endConnection(
+        connected: BrowserTransportRuntime.Connection,
+        generation: number,
+        end: RallarConnectionEnd
+    ): void {
+        // Acceptance owns rollback until all callbacks in its current notification have returned.
+        if (this.acceptingConnection || generation !== this.connectionGeneration || this.lifecycleIsDisconnected) {
+            return;
+        }
+        this.connectionGeneration += 1;
+        this.connectionPromise = undefined;
+        try {
+            this.cleanupConnection(connected.middleware, end);
+        }
+        catch (failure) {
+            reportBrowserConnectionCleanupFailure(toError(failure));
+        }
+    }
+
     private cleanupConnection(middleware: ApiMiddleware | undefined, end: RallarConnectionEnd): void {
         this.lifecycleIsDisconnected = true;
+        this.connectionEnds += 1;
+        this.replacedUntilApplicationConnects = end.kind === 'connection-replaced';
         this.stopClockObservation?.();
         this.stopClockObservation = undefined;
+        this.stopReplacementObservation?.();
+        this.stopReplacementObservation = undefined;
         this.rtcCaptureConfiguration = undefined;
         let failure: Error | undefined;
         const attempt = (cleanup: () => void): void => {

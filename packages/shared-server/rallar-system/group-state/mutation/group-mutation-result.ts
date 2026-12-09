@@ -35,6 +35,7 @@ import { GroupPolicyDeniedError } from '../policy/group-policy-result.ts';
 import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type { GroupPlannedLayoutRow, PlannedLayoutPromotion } from './aggregate/compute-planned-layout-promotion.ts';
 import type {
+    GroupCheckpointWrite,
     GroupGuardCandidate,
     GroupLayoutTombstones,
     GroupMutationCommand,
@@ -59,7 +60,7 @@ import {
     GroupClockRevisionConflictError,
     GroupLobbyRegistrationRevisionConflictError,
     GroupDeadlineRevisionConflictError,
-    RoomCheckpointRevisionConflictError,
+    GroupCheckpointRevisionConflictError,
     GroupDirectorChangedError,
     type GroupMutationRejectionCode
 } from './group-mutation-rejection-codes.ts';
@@ -74,6 +75,7 @@ export interface GroupMutationWriteInput {
     readonly revisedLobby?: RoomLobby;
     readonly sessionIntentEffects?: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite?: GroupSessionReservationWrite;
+    readonly checkpointWrite?: GroupCheckpointWrite;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
@@ -195,6 +197,7 @@ export function computeGroupMutationWriteResult(
         lobbyEffects: [...lobby.effects, ...standbyLobby.effects],
         sessionIntentEffects: [...(input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects), ...standby.effects],
         sessionReservationWrite,
+        checkpointWrite: input.checkpointWrite ?? null,
         guard: input.guard,
         members: input.members,
         initialPresenceSummary: input.initialPresenceSummary,
@@ -317,7 +320,7 @@ export function toGroupMutationRejectionError(
     | GroupClockRevisionConflictError
     | GroupLobbyRegistrationRevisionConflictError
     | GroupDeadlineRevisionConflictError
-    | RoomCheckpointRevisionConflictError
+    | GroupCheckpointRevisionConflictError
     | GroupRetiredError
     | GroupAlreadyExistsError
     | GroupConnectDeniedError
@@ -332,7 +335,7 @@ export function toGroupMutationRejectionError(
         case 'room-lobby-registration-revision-conflict':
             return new GroupLobbyRegistrationRevisionConflictError(message);
         case 'room-checkpoint-revision-conflict':
-            return new RoomCheckpointRevisionConflictError(message);
+            return new GroupCheckpointRevisionConflictError(message);
         case 'room-clock-revision-conflict':
             return new GroupClockRevisionConflictError(message);
         case 'room-deadline-revision-conflict':

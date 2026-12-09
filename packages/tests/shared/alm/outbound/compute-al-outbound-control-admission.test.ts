@@ -10,11 +10,9 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, type ALAckStatus } from '@shared/al-contracts/al-control.ts';
 import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
-import type {
-    ALOutboundAckTrackingPlan,
-    ALOutboundSettlementFact
-} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundAckTrackingPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     computeALOutboundControlAdmission,
     toALOutboundControlSettlements,
@@ -48,7 +46,7 @@ const RECEIVER_TRACKING: ALOutboundAckTrackingPlan = {
 
 interface OriginFixture {
     readonly msg: ALMessage;
-    readonly facts: readonly ALOutboundSettlementFact[];
+    readonly facts: readonly ALDeliverySettlement[];
     accept(control: ALMessage): Promise<string>;
     admit(control: ALMessage): Promise<ALOutboundControlAdmissionResult>;
 }
@@ -57,7 +55,7 @@ async function createOriginFixture(
     id: string,
     tracking: ALOutboundAckTrackingPlan = RECEIVER_TRACKING
 ): Promise<OriginFixture> {
-    const facts: ALOutboundSettlementFact[] = [];
+    const facts: ALDeliverySettlement[] = [];
     const runtime = createDefaultOutboundTestRuntime({
         settlements: (fact) => facts.push(fact),
         sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
@@ -137,7 +135,7 @@ function toRelayedAck(msg: ALMessage, logicalRecipientPeerId: string, own?: OwnA
     );
 }
 
-function toAcknowledgements(facts: readonly ALOutboundSettlementFact[]) {
+function toAcknowledgements(facts: readonly ALDeliverySettlement[]) {
     return facts.flatMap((fact) =>
         fact.kind === 'acknowledgement'
             ? [{
@@ -509,7 +507,8 @@ describe('the end of the message a control admission writes', () => {
             ackTracking: RECEIVER_TRACKING,
             retryTracking: null,
             repairTracking: null,
-            supersedenceTracking: null
+            supersedenceTracking: null,
+            fallbackCarrier: null
         },
         creationExpiry: 'creation-expiry',
         ended: false
@@ -698,7 +697,7 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
         orderingTrackKey: null,
         orderingSeq: null,
         sentPositions: null,
-        policy: { persist: true, ackTracking: RECEIVER_TRACKING, retryTracking: null, repairTracking: null, supersedenceTracking: null },
+        policy: { persist: true, ackTracking: RECEIVER_TRACKING, retryTracking: null, repairTracking: null, supersedenceTracking: null, fallbackCarrier: null },
         creationExpiry: 'creation-expiry',
         ended: false
     };
@@ -823,7 +822,8 @@ describe('an outside-audience answer for a recipient that refused, under `receiv
             ackTracking: { ...RECEIVER_TRACKING, expectedPeerIds: ['a', 'b', 'c'], nextHopPeerIds: ['a', 'b'] },
             retryTracking: null,
             repairTracking: null,
-            supersedenceTracking: null
+            supersedenceTracking: null,
+            fallbackCarrier: null
         },
         creationExpiry: 'creation-expiry',
         ended: false
@@ -1007,7 +1007,7 @@ describe('a not-yet-in-sync NACK while the sender waits on its first hop', () =>
         orderingTrackKey: null,
         orderingSeq: null,
         sentPositions: null,
-        policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null },
+        policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null, fallbackCarrier: null },
         creationExpiry: 'creation-expiry',
         ended: false
     };

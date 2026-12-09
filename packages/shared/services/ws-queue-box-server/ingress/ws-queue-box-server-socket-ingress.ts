@@ -327,7 +327,10 @@ export class WsQueueBoxServerSocketIngress {
                 authenticatedScope: decision.socketFacts?.authenticatedScope,
                 scopeDisposition: decision.socketFacts?.scopeDisposition ?? 'unobserved',
                 outcome,
-                rejectionCode: decision.result.left?.code
+                rejectionCode: decision.result.left?.code,
+                notAdmittedReason: decision.result.right?.kind === 'not-admitted'
+                    ? decision.result.right.reason
+                    : undefined
             });
         }
         return decision.result;

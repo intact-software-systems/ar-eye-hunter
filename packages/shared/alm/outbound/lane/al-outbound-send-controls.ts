@@ -1,6 +1,6 @@
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '../../ALStoreRetention.ts';
-import type { ALWorkAttemptResult } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 
 /** What a `cancel` call decided: a message the owner never saw still moves the set and returns `cancelled`. */
 export type ALOutboundCancelOutcome = 'cancelled' | 'already-cancelled';

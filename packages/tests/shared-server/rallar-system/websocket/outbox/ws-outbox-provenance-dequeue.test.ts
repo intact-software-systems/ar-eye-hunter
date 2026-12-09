@@ -88,7 +88,7 @@ describe('producer provenance through WS dequeue', () => {
             );
 
             await fixture.stores.workQueue.enqueue(entry);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status)
                 .not.toBe(EntityStatus.RESERVED);
             await expect.poll(async () => fixture.service.readCapturedPolicy(message, entry, undefined)).toMatchObject({
@@ -148,7 +148,7 @@ describe('producer provenance through WS dequeue', () => {
             }
 
             await fixture.stores.workQueue.enqueue(entry);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status)
                 .not.toBe(EntityStatus.RESERVED);
             await expect.poll(async () => fixture.service.readCapturedPolicy(message, entry, undefined)).toMatchObject({
@@ -199,7 +199,7 @@ describe('producer provenance through WS dequeue', () => {
                 : fixture.entry;
             expect(() => decodePersistedALMessage(entry.resource)).not.toThrow();
             await fixture.stores.workQueue.enqueue(entry);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.NON_RETRYABLE);
             expect(fixture.native.sent).toEqual([]);
         }
@@ -222,7 +222,7 @@ describe('producer provenance through WS dequeue', () => {
                 fixture.authentication.scope = { ...SCOPE, workspaceId: 'other' };
             }
             await fixture.stores.workQueue.enqueue(fixture.entry);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(() => fixture.settled.length).toBe(1);
             expect(fixture.native.sent).toHaveLength(recipient === 'same-scope' ? 1 : 0);
             expect(replacement.sent).toEqual([]);
@@ -238,7 +238,7 @@ describe('producer provenance through WS dequeue', () => {
             }
             await fixture.stores.workQueue.replaceIfObserved(completed, { ...completed, status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
             fixture.engine.wakeAfterExternalWrite(new Set([EnqueuedType.WS_OUTBOX]));
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => (await fixture.stores.workQueue.getItem(fixture.entry.key))?.status).toBe(EntityStatus.COMPLETED);
             expect(await fixture.service.readCapturedPolicy(fixture.message, fixture.entry, undefined)).toMatchObject({
                 admittedAudience: ['peer'],

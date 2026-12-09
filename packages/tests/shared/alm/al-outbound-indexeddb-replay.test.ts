@@ -224,7 +224,7 @@ describe('outbound IndexedDB durable queue replay', () => {
         expect(sent).toEqual(['engine-owned']);
 
         vi.setSystemTime(Date.now() + 100);
-        await engine.executeOnce();
+        await engine.runOnce();
         await vi.advanceTimersByTimeAsync(0);
         expect(sent).toEqual(['engine-owned', 'engine-owned']);
 
@@ -239,7 +239,7 @@ describe('outbound IndexedDB durable queue replay', () => {
             ongoingTasks: []
         });
         await runtime.dispose();
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(unrelatedWork).toBe(false);
         expect(sent).toEqual(['engine-owned', 'engine-owned']);
     });

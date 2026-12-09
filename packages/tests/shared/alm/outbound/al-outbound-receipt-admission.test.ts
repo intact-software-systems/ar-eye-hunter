@@ -56,6 +56,8 @@ interface ReceiptAdmissionFixture {
     readonly commits: RecordedCommit[];
     /** Runs once, just before the WS pair's next commit: another writer landing between its read and its commit. */
     readonly beforeNextCommit: (() => Promise<void>)[];
+    /** How many of the WS pair's next commits lose, as a commit whose fence moved does, writing nothing. */
+    readonly lostCommits: { remaining: number; };
 }
 
 describe('the WS leg\'s ordering report admission on a head both carriers share', () => {
@@ -254,14 +256,76 @@ describe('a server receipt and the end of its message', () => {
     });
 });
 
+// A server control whose commit loses reads, decides and writes again in the same call, three attempts in all, and
+// parks only once all three lost: the transport admission path's in-call retries.
+describe('a server control\'s in-call attempts', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('commits a server receipt on its third in-call attempt when its first two commits lose, parking nothing', async () => {
+        const fixture = createReceiptAdmissionFixture();
+        const [send] = await sendRoomBroadcasts(fixture, ['first']);
+        const committed = fixture.commits.length;
+        fixture.lostCommits.remaining = 2;
+
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase: 'admitted', expectedRecipientPeerIds: ['a', 'b'] })))
+            .toEqual({ kind: 'committed' });
+
+        expect(fixture.commits.slice(committed).map((commit) => commit.status)).toEqual(['conflict', 'conflict', 'committed']);
+    });
+
+    it('parks a server receipt only after all its in-call attempts lose their commits', async () => {
+        const fixture = createReceiptAdmissionFixture();
+        const [send] = await sendRoomBroadcasts(fixture, ['first']);
+        const committed = fixture.commits.length;
+        fixture.lostCommits.remaining = 3;
+
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase: 'admitted', expectedRecipientPeerIds: ['a', 'b'] })))
+            .toMatchObject({ kind: 'pending-control' });
+
+        expect(fixture.commits.slice(committed).map((commit) => commit.status)).toEqual(['conflict', 'conflict', 'conflict']);
+    });
+
+    it('commits an ordering report on its third in-call attempt when its first two commits lose, parking nothing', async () => {
+        const fixture = createReceiptAdmissionFixture();
+        const sends = await sendRoomBroadcasts(fixture, ['first']);
+        const committed = fixture.commits.length;
+        fixture.lostCommits.remaining = 2;
+
+        expect(await fixture.ws.acceptServerControl(createServerOrderingReport(sends[0]!, ['a'])))
+            .toEqual({ kind: 'committed' });
+
+        expect(fixture.commits.slice(committed).map((commit) => commit.status)).toEqual(['conflict', 'conflict', 'committed']);
+    });
+
+    it('parks an ordering report only after all its in-call attempts lose their commits', async () => {
+        const fixture = createReceiptAdmissionFixture();
+        const sends = await sendRoomBroadcasts(fixture, ['first']);
+        const committed = fixture.commits.length;
+        fixture.lostCommits.remaining = 3;
+
+        expect(await fixture.ws.acceptServerControl(createServerOrderingReport(sends[0]!, ['a'])))
+            .toEqual({ kind: 'pending-control' });
+
+        expect(fixture.commits.slice(committed).map((commit) => commit.status)).toEqual(['conflict', 'conflict', 'conflict']);
+    });
+});
+
 function createReceiptAdmissionFixture(): ReceiptAdmissionFixture {
     const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now);
     const stores = createSharedHeadCarrierStores(SESSION_ID, backend);
     const commits: RecordedCommit[] = [];
     const beforeNextCommit: (() => Promise<void>)[] = [];
+    const lostCommits = { remaining: 0 };
     const commitBundle = stores.ws.admissionStore.commitBundle.bind(stores.ws.admissionStore);
     vi.spyOn(stores.ws.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
         await beforeNextCommit.shift()?.();
+        if (lostCommits.remaining > 0) {
+            lostCommits.remaining -= 1;
+            commits.push({ kinds: bundle.mutations.map((mutation) => mutation.kind), status: 'conflict' });
+            return 'conflict';
+        }
         const status = await commitBundle(bundle, observation);
         commits.push({ kinds: bundle.mutations.map((mutation) => mutation.kind), status });
         return status;
@@ -272,7 +336,7 @@ function createReceiptAdmissionFixture(): ReceiptAdmissionFixture {
         planOutgoingMessage: WS_CLIENT_PLANNER,
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
-    return { backend, stores, ws, commits, beforeNextCommit };
+    return { backend, stores, ws, commits, beforeNextCommit, lostCommits };
 }
 
 /** Each WS room broadcast admitted in order, as its minted copy: the WS leg records nobody, so each moves the floor. */

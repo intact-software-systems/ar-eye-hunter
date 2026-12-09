@@ -104,7 +104,7 @@ it('takes a row committed during a rotation batch in the follow-up batch that ba
         )
     ).toBe('committed');
     for (let round = 0; round < 8 && !heldEntered; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
     expect(heldEntered).toBe(true);
@@ -118,7 +118,7 @@ it('takes a row committed during a rotation batch in the follow-up batch that ba
         .toEqual({ kind: 'admitted' });
     held.resolve();
 
-    // No engine round runs after the commit, so only a batch the handler runs itself can deliver
+    // No engine round runs after the commit, so only a batch the work loop runs itself can deliver
     // `follow-up`: the rotation-held batch had already moved the rotation past NEW, and the follow-up
     // batch its end starts takes the row through the head read the commit asked for.
     await expect.poll(() => dispatchedIds).toEqual(['rotation-held', 'follow-up']);

@@ -23,6 +23,21 @@ const KEY_BUILDER_ID = `${KEYS_PATH}#toALInboundAdmittedKey`;
 const EXCEPTION_ID = 'alm-inbound-admission/admitted-row';
 const EXCEPTION_TEST_PATH = 'packages/tests/shared/alm/inbound/al-inbound-admission-store.test.ts';
 const ADMIT_OWNER = `${INBOUND_PATH}#ALInboundAdmissionStore.admit`;
+const DOCTRINE_PATH = '.agents/skills/rallar-code-writing/references/convergent-service-writing.md';
+const DEPARTURE_ID = 'alm-inbound-admission/in-call-retries';
+const DEPARTURE_TEST_PATH = 'packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts';
+const STORE_APPROVAL = {
+    state: 'approved',
+    question: 'This writes outside AppInbox: may the inbound store keep its own transaction?',
+    options: [
+        { label: 'Keep the direct write', description: 'The inbound store keeps the transaction it opens.' },
+        { label: 'Move the write through AppInbox', description: 'The write becomes an AppInbox command.' }
+    ],
+    recommended: 'Move the write through AppInbox',
+    costOfAppInbox: 'not measured',
+    answer: 'Keep the direct write',
+    answeredOn: '2026-11-28'
+};
 const fixtureRoots: string[] = [];
 
 afterEach(() => {
@@ -146,18 +161,6 @@ describe('direct-write check command', () => {
     it('fails before any analysis when the registry moved from the review pins the check reads, or they are missing', () => {
         const registry = baseRegistry();
         const [store] = registry.stores;
-        const approval = {
-            state: 'approved',
-            question: 'This writes outside AppInbox: may the inbound store keep its own transaction?',
-            options: [
-                { label: 'Keep the direct write', description: 'The inbound store keeps the transaction it opens.' },
-                { label: 'Move the write through AppInbox', description: 'The write becomes an AppInbox command.' }
-            ],
-            recommended: 'Move the write through AppInbox',
-            costOfAppInbox: 'not measured',
-            answer: 'Keep the direct write',
-            answeredOn: '2026-11-28'
-        };
         const displayedStore = { ...store, id: 'alm-displayed-record' };
         const displayedWrite = {
             id: 'packages/shared/alm/displayed/al-displayed-record.ts#ALDisplayedRecord.write',
@@ -166,7 +169,7 @@ describe('direct-write check command', () => {
             basis: BASIS,
             stores: ['alm-displayed-record']
         };
-        const approved = createTree(baseSources(), { ...registry, stores: [{ ...store, review: approval }] });
+        const approved = createTree(baseSources(), { ...registry, stores: [{ ...store, review: STORE_APPROVAL }] });
         const fourthStore = createTree(baseSources(), {
             ...registry,
             stores: [store, displayedStore],
@@ -256,6 +259,40 @@ describe('direct-write check command', () => {
         expect(results[1]?.stderr).toContain(
             `direct-write.registry-invalid exceptions ${EXCEPTION_ID}: condition C1: ${EXCEPTION_TEST_PATH} holds no ` +
                 'test "admits a message once"'
+        );
+    });
+
+    it('passes a departure whose code and test resolve, and fails before any analysis when either moved or it names no code', () => {
+        const renamedSources = {
+            ...departureSources(),
+            [INBOUND_PATH]: departureSources()[INBOUND_PATH].replace('async admit()', 'async admitOnce()')
+        };
+        const testlessSources: Record<string, string> = departureSources();
+        delete testlessSources[DEPARTURE_TEST_PATH];
+        const roots = [
+            createTree(departureSources(), departureRegistry(), departurePins()),
+            createTree(renamedSources, departureRegistry(), departurePins()),
+            createTree(testlessSources, departureRegistry(), departurePins()),
+            createTree(departureSources(), departureRegistry([]), departurePins())
+        ];
+
+        const [resolved, moved, testless, codeless] = roots.map((root) => runCheck(root));
+
+        expect(resolved?.stderr).toBe('');
+        expect(resolved?.status).toBe(0);
+        expect([moved, testless, codeless].map((result) => result?.status)).toEqual([1, 1, 1]);
+        expect([moved, testless, codeless].map((result) => `${result?.stdout}${result?.stderr}`.includes('analysed')))
+            .toEqual([false, false, false]);
+        expect(moved?.stderr).toContain(
+            `direct-write.registry-invalid departures ${DEPARTURE_ID}: code ${ADMIT_OWNER} is not declared in ` +
+                `${INBOUND_PATH}; the code moved without its entry`
+        );
+        expect(testless?.stderr).toContain(
+            `direct-write.registry-invalid departures ${DEPARTURE_ID} names ${DEPARTURE_TEST_PATH}, which cannot be read`
+        );
+        expect(codeless?.stderr).toContain(
+            `direct-write.registry-invalid departures ${DEPARTURE_ID}: code must name at least one path#symbol the ` +
+                'source declares'
         );
     });
 
@@ -506,6 +543,41 @@ function exceptionPins() {
             ...pins.surfaces,
             [`rowFamilies ${KEY_BUILDER_ID}`]: { class: 'transport-direct', stores: ['alm-inbound-admission'] }
         }
+    };
+}
+
+function departureSources(): Record<string, string> {
+    return {
+        ...baseSources(),
+        [DOCTRINE_PATH]: '## Transaction and retry ownership\n\nOne delivery makes one attempt, and a conflict\nreturns to queue redelivery.\n',
+        [DEPARTURE_TEST_PATH]: 'it(\'parks an admission that loses exactly three writes\', async () => {});\n'
+    };
+}
+
+/** The base registry with its inbound store approved and holding one departure, whose code is `code`. */
+function departureRegistry(code: readonly string[] = [ADMIT_OWNER]) {
+    const registry = baseRegistry();
+    const [store] = registry.stores;
+    const departure = {
+        id: DEPARTURE_ID,
+        rule: 'One delivery makes one attempt, and a conflict returns to queue redelivery.',
+        departure: 'A lost write is tried again at once, three attempts in one call, then the parked-work row.',
+        code,
+        evidence: ['Question 4 of the review, answered on 2026-11-29.'],
+        tests: [{ path: DEPARTURE_TEST_PATH, name: 'parks an admission that loses exactly three writes' }],
+        answer: 'Option 1',
+        answeredOn: '2026-11-29',
+        endTrigger: 'A lost write is tried a fourth time in one call.',
+        precedent: 'not a precedent'
+    };
+    return { ...registry, stores: [{ ...store, review: STORE_APPROVAL, departures: [departure] }] };
+}
+
+function departurePins() {
+    return {
+        ...basePins(),
+        approvedStoreIds: ['alm-inbound-admission'],
+        stores: [{ id: 'alm-inbound-admission', state: 'approved' }]
     };
 }
 

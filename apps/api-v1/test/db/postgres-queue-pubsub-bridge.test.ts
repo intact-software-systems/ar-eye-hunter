@@ -1,12 +1,19 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { encodeLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import type { QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
+import type {
+    QueueBoxPubSubBridge,
+    QueueBoxPubSubMessage
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 
-import { createPostgresLiveWsNoticeTransport } from '../../src/db/create-postgres-live-ws-notice-transport.ts';
+import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
+import {
+    createPostgresLiveWsNoticeTransport,
+    type ManagedLiveWsNoticeTransport
+} from '../../src/db/create-postgres-live-ws-notice-transport.ts';
 import { createPostgresQueuePubSubBridge } from '../../src/db/create-postgres-queue-pub-sub-bridge.ts';
 
 interface RecordedPostgresNotification {
@@ -206,29 +213,80 @@ function createMessage(
     };
 }
 
+const RESUBSCRIPTION_LINE_BY_KIND = {
+    durable: 'PostgreSQL QueueBox notification listener subscribed again',
+    live: 'PostgreSQL live WS notice listener subscribed again'
+} as const;
+
 for (const kind of ['durable', 'live'] as const) {
     test(`PostgreSQL ${kind} transport forwards every LISTEN readiness generation`, async () => {
-        const subscribed: Array<() => void> = [];
-        const notification = {
+        const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const { notification, subscribed } = createReadinessRecordingNotification();
+            let refreshes = 0;
+            await createTransport(kind, notification).subscribe('views', () => undefined, () => {
+                refreshes += 1;
+            });
+            assert.equal(subscribed.length, 1);
+            subscribed[0]();
+            assert.equal(refreshes, 1);
+            subscribed[0]();
+            assert.equal(refreshes, 2);
+            assert.deepEqual(warnings.mock.calls, [
+                [RESUBSCRIPTION_LINE_BY_KIND[kind], { channel: 'views', subscriptions: 2 }]
+            ]);
+        }
+        finally {
+            warnings.mockRestore();
+        }
+    });
+
+    test(`PostgreSQL ${kind} transport logs one line for each LISTEN it makes again after its first`, async () => {
+        const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const { notification, subscribed } = createReadinessRecordingNotification();
+            // A subscriber that asks for no readiness still has its listener's later subscriptions logged.
+            await createTransport(kind, notification).subscribe('views', () => undefined);
+            assert.equal(subscribed.length, 1);
+            subscribed[0]();
+            assert.deepEqual(warnings.mock.calls, []);
+            subscribed[0]();
+            subscribed[0]();
+            assert.deepEqual(warnings.mock.calls, [
+                [RESUBSCRIPTION_LINE_BY_KIND[kind], { channel: 'views', subscriptions: 2 }],
+                [RESUBSCRIPTION_LINE_BY_KIND[kind], { channel: 'views', subscriptions: 3 }]
+            ]);
+        }
+        finally {
+            warnings.mockRestore();
+        }
+    });
+}
+
+function createReadinessRecordingNotification(): {
+    readonly notification: ApiV1DatabaseNotificationPort;
+    readonly subscribed: Array<() => void>;
+} {
+    const subscribed: Array<() => void> = [];
+    return {
+        subscribed,
+        notification: {
             notify: () => Promise.resolve(),
-            listen: (_channel: string, _onMessage: (payload: string) => void | Promise<void>, onSubscribed?: () => void) => {
+            listen: (_channel, _onMessage, onSubscribed) => {
                 if (onSubscribed !== undefined) {
                     subscribed.push(onSubscribed);
                 }
                 return Promise.resolve();
             }
-        };
-        let refreshes = 0;
-        const transport = kind === 'live'
-            ? createPostgresLiveWsNoticeTransport(notification, () => 100)
-            : createPostgresQueuePubSubBridge(notification);
-        await transport.subscribe('views', () => undefined, () => {
-            refreshes += 1;
-        });
-        assert.equal(subscribed.length, 1);
-        subscribed[0]();
-        assert.equal(refreshes, 1);
-        subscribed[0]();
-        assert.equal(refreshes, 2);
-    });
+        }
+    };
+}
+
+function createTransport(
+    kind: keyof typeof RESUBSCRIPTION_LINE_BY_KIND,
+    notification: ApiV1DatabaseNotificationPort
+): ManagedLiveWsNoticeTransport | QueueBoxPubSubBridge {
+    return kind === 'live'
+        ? createPostgresLiveWsNoticeTransport(notification, () => 100)
+        : createPostgresQueuePubSubBridge(notification);
 }

@@ -1,7 +1,7 @@
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
-import type { ALWorkClaimResult } from '../../work/al-work-handler.ts';
+import type { ALWorkClaimResult } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import { resolveALWorkEntryReadyAt } from '../../work/read-al-work-ready-at.ts';
 import type { ALInboundAdmissionStore } from '../al-inbound-admission-store.ts';

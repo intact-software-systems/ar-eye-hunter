@@ -208,6 +208,7 @@ describe('ALM conformance hosted lane families', () => {
             // The hand-over cells' evidence is the local lane's, as the fault streams' is.
             'alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder',
             'alm-rtc-with-ws-fallback-hand-over-track-order',
+            'alm-rtc-with-ws-fallback-hand-over-reload',
             // The edge order cells' evidence is the local full lane's too.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-edge-order-stream`),
             'alm-ws-edge-order-jitter-stream',

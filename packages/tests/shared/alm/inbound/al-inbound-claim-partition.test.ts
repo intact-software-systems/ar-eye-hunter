@@ -68,7 +68,7 @@ function toRtcPeer(peerId: string): ALInboundMessageRuntime.Source {
 async function drain(runtimes: readonly InboundTestRuntime[]): Promise<void> {
     for (let round = 0; round < DRAIN_ROUNDS; round += 1) {
         for (const runtime of runtimes) {
-            await runtime.queueEngine.executeOnce();
+            await runtime.queueEngine.runOnce();
         }
         await new Promise((resolve) => setTimeout(resolve, 0));
     }

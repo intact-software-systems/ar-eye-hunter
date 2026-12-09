@@ -6,7 +6,7 @@ import {
 } from 'vitest';
 
 import type { RallarAlmReceiptDiagnosticsRecorder } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { isRoomScopedALMessage, newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -78,6 +78,14 @@ export interface CreateReceiptServerInput {
     /** Durable presence and its siblings; undefined, no filter, so every captured session stays eligible. */
     readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
     readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
+    /** The bus the instance joins the cluster over; undefined, a single instance. */
+    readonly cluster: ReceiptServerCluster | undefined;
+}
+
+/** The bus an instance joins and the publisher id it publishes under there. */
+export interface ReceiptServerCluster {
+    readonly bus: QueueBoxPubSubBridge;
+    readonly publisherId: string;
 }
 
 /** The inbound admission and receipt record state every instance of one test shares, as instances share PostgreSQL. */
@@ -233,10 +241,14 @@ export async function createReceiptServer(input: CreateReceiptServerInput): Prom
     }
     const recipients = () => [...socketServer.connections.keys()].map((peerId) => ({ peerId, connectionId: peerId }));
     const engine = new InboxOutboxEngine();
+    const publisher = input.cluster === undefined
+        ? undefined
+        : createQueueBoxPubSubOutboxPublisher({ bridge: input.cluster.bus, channel: 'ws', publisherId: input.cluster.publisherId });
     const service = createDefaultWsQueueBoxServerService({
         inboundStores: input.inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         receiptRecordStores: input.receiptRecordStores,
+        clusterPublisher: publisher?.publish,
         outbox: input.outbox,
         socket: socketServer,
         name: RECEIPT_SERVER_PEER_ID,
@@ -261,13 +273,16 @@ export async function createReceiptServer(input: CreateReceiptServerInput): Prom
         }
     });
     onTestFinished(() => service.dispose());
+    if (publisher !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    }
     return { service, engine, sockets };
 }
 
 /** Runs the engine past every receipt row it could still send, so a test may assert one never comes. */
 export async function settleQueueEngine(engine: InboxOutboxEngine): Promise<void> {
     for (let pass = 0; pass < 4; pass += 1) {
-        await engine.executeOnce();
+        await engine.runOnce();
     }
 }
 
@@ -284,7 +299,9 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
             peerId: connection.id,
             connectionId: connection.id
         }));
+    const publisher = createQueueBoxPubSubOutboxPublisher({ bridge: input.bus, channel: 'ws', publisherId: input.publisherId });
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher.publish,
         inboundStores: input.inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         receiptRecordStores: input.receiptRecordStores,
@@ -322,7 +339,7 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
             throw failure.reason;
         }
     });
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: service, bridge: input.bus, channel: 'ws', publisherId: input.publisherId });
+    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     return { service, engine, server };
 }
 

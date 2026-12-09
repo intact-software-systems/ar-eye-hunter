@@ -24,7 +24,7 @@ export function toALOutboundControlRepairHint(
             : {}),
         orderingTrackKey: payload.orderingKey,
         missingRanges,
-        ...(missingRanges.length > 0 ? toALGapRequestNumberField(payload.gapRequestNumber) : {}),
+        ...toALGapRequestNumberField(payload.gapRequestNumber),
         failedPeerIds: []
     };
 }

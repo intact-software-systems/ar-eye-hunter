@@ -1,5 +1,6 @@
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
+import { CONNECTION_REPLACED_CLOSE } from './is-connection-replaced-close.ts';
 
 export interface WebSocketServerCallbacks {
     onConnection?: (ctx: ConnectionContext) => void;
@@ -187,7 +188,7 @@ export class JsonWebSocketServer {
         const existing = this.connections.get(ctx.id);
         this.connections.set(ctx.id, ctx);
         if (existing && existing !== ctx) {
-            this.closeContext(existing, 1000, 'connection-replaced');
+            this.closeContext(existing, CONNECTION_REPLACED_CLOSE.code, CONNECTION_REPLACED_CLOSE.reason);
         }
         return true;
     }

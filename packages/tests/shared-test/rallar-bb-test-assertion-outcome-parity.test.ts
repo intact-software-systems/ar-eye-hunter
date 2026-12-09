@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import {
     computeComparatorOutcomeParityRows,
     computeCompleteArrayOutcomeParityRows,
@@ -79,7 +79,7 @@ describe('rallar-bb-test assertion outcome parity', () => {
     });
 
     it('agrees with the runner absence verdicts on buffered and clean evidence', async () => {
-        expectRowsHold(await runAbsenceOutcomeParityRows(createDefaultExecutionDependencies()));
+        expectRowsHold(await runAbsenceOutcomeParityRows(createDefaultRunDependencies()));
     });
 
     it('agrees with the runner polling verdicts for convergence and exhaustion', async () => {

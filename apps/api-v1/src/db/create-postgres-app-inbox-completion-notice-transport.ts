@@ -37,5 +37,9 @@ export function createApiV1AppInboxCompletionNotices(
 export function createPostgresAppInboxCompletionNoticeTransport(
     notification: ApiV1DatabaseNotificationPort
 ): AppInboxCompletionNoticeTransport {
-    return createPostgresNoticeTransport({ notification, decode: decodeAppInboxCompletionNotice });
+    return createPostgresNoticeTransport({
+        notification,
+        decode: decodeAppInboxCompletionNotice,
+        resubscriptionMessage: 'PostgreSQL AppInbox completion notice listener subscribed again'
+    });
 }

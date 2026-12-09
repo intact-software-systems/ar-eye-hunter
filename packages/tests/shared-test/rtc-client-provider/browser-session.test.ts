@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarBrowserRtcProvider } from '../../../shared-test/black-box-runner/rallar-browser-rtc-provider.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarBrowserRtcProvider bridges browser runtime events into RTC report', async () => {
     const pageEvents: Record<string, Array<(event?: any) => void>> = {};
@@ -111,7 +111,7 @@ test('createRallarBrowserRtcProvider bridges browser runtime events into RTC rep
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -304,7 +304,7 @@ test('createRallarBrowserRtcProvider opens local-only CRDT without RTC connect',
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 CRDT: {
@@ -431,7 +431,7 @@ test('createRallarBrowserRtcProvider auto-closes browser resources at run end', 
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -511,7 +511,7 @@ test('createRallarBrowserRtcProvider cleans up browser resources when setup fail
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -753,7 +753,7 @@ test('createRallarBrowserRtcProvider records browser console and Rallar request 
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {

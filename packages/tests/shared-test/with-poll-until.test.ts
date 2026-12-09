@@ -20,8 +20,8 @@ function toAttempts(statuses: readonly string[]): () => Promise<{ status: string
 
 describe('withPollUntil', () => {
     it('runs once and returns when the first attempt succeeds', async () => {
-        const execute = toAttempts([SUCCESS]);
-        const status: any = await withPollUntil({ now: Date.now, request: { poll: { backoffMs: 0 } }, execute });
+        const attempt = toAttempts([SUCCESS]);
+        const status: any = await withPollUntil({ now: Date.now, request: { poll: { backoffMs: 0 } }, attempt });
 
         expect(status.status).toBe(SUCCESS);
         expect(status.pollAttempts).toBe(1);
@@ -29,8 +29,8 @@ describe('withPollUntil', () => {
     });
 
     it('retries until the condition holds', async () => {
-        const execute = toAttempts([FAILURE, FAILURE, SUCCESS]);
-        const status: any = await withPollUntil({ now: Date.now, request: { poll: { maxAttempts: 5, backoffMs: 0 } }, execute });
+        const attempt = toAttempts([FAILURE, FAILURE, SUCCESS]);
+        const status: any = await withPollUntil({ now: Date.now, request: { poll: { maxAttempts: 5, backoffMs: 0 } }, attempt });
 
         expect(status.status).toBe(SUCCESS);
         expect(status.pollAttempts).toBe(3);
@@ -39,20 +39,20 @@ describe('withPollUntil', () => {
     // Exhaustion carries the last attempt's status rather than inventing one,
     // so the failure a recipe reads is the real one.
     it('returns the last failing status when attempts are exhausted', async () => {
-        const execute = toAttempts([FAILURE]);
-        const status: any = await withPollUntil({ now: Date.now, request: { poll: { maxAttempts: 3, backoffMs: 0 } }, execute });
+        const attempt = toAttempts([FAILURE]);
+        const status: any = await withPollUntil({ now: Date.now, request: { poll: { maxAttempts: 3, backoffMs: 0 } }, attempt });
 
         expect(status.status).toBe(FAILURE);
         expect(status.pollAttempts).toBe(3);
         expect(status.pollExhausted).toBe(true);
     });
 
-    it('executes exactly once when no poll policy is declared', async () => {
+    it('attempts exactly once when no poll policy is declared', async () => {
         let calls = 0;
         const status: any = await withPollUntil({
             now: Date.now,
             request: {},
-            execute: () => {
+            attempt: () => {
                 calls += 1;
                 return Promise.resolve({ status: FAILURE });
             }
@@ -70,7 +70,7 @@ describe('withPollUntil', () => {
         const status: any = await withPollUntil({
             now: Date.now,
             request: { poll: { maxAttempts: 20, backoffMs: 5, backoffMultiplier: 1, stableForMs: 30 } },
-            execute: () => {
+            attempt: () => {
                 calls += 1;
                 return Promise.resolve({ status: SUCCESS });
             }
@@ -82,11 +82,11 @@ describe('withPollUntil', () => {
 
     it('restarts the stability window when the condition lapses', async () => {
         const statuses = [SUCCESS, FAILURE, SUCCESS, SUCCESS, SUCCESS, SUCCESS, SUCCESS, SUCCESS];
-        const execute = toAttempts(statuses);
+        const attempt = toAttempts(statuses);
         const status: any = await withPollUntil({
             now: Date.now,
             request: { poll: { maxAttempts: 20, backoffMs: 5, backoffMultiplier: 1, stableForMs: 20 } },
-            execute
+            attempt
         });
 
         expect(status.status).toBe(SUCCESS);
@@ -94,8 +94,8 @@ describe('withPollUntil', () => {
     });
 
     it('fails when the condition never holds long enough', async () => {
-        const execute = toAttempts([SUCCESS, FAILURE]);
-        const status: any = await withPollUntil({ now: Date.now, request: { poll: { maxAttempts: 4, backoffMs: 0, stableForMs: 10_000 } }, execute });
+        const attempt = toAttempts([SUCCESS, FAILURE]);
+        const status: any = await withPollUntil({ now: Date.now, request: { poll: { maxAttempts: 4, backoffMs: 0, stableForMs: 10_000 } }, attempt });
 
         expect(status.status).toBe(FAILURE);
         expect(status.pollExhausted).toBe(true);
@@ -109,7 +109,7 @@ describe('withPollUntil', () => {
         const status = await withPollUntil({
             now: Date.now,
             request: { poll: { maxAttempts: 0 } },
-            execute: () => {
+            attempt: () => {
                 calls += 1;
                 return Promise.resolve({ status: 'SUCCESS' });
             }
@@ -124,7 +124,7 @@ describe('withPollUntil', () => {
         const status = await withPollUntil({
             now: Date.now,
             request: { poll: { backoffMultiplier: '2x' } },
-            execute: () => Promise.resolve({ status: 'SUCCESS' })
+            attempt: () => Promise.resolve({ status: 'SUCCESS' })
         });
 
         expect(status.status).toBe('FAILURE');
@@ -138,7 +138,7 @@ describe('withPollUntil', () => {
         await withPollUntil({
             now: Date.now,
             request: { action: 'poll-until' },
-            execute: () => {
+            attempt: () => {
                 calls += 1;
                 return Promise.resolve(calls >= 3 ? { status: 'SUCCESS' } : { status: 'FAILURE' });
             }

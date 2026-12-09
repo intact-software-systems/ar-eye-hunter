@@ -6,7 +6,7 @@ import {
     onTestFinished
 } from 'vitest';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -61,7 +61,7 @@ describe('persisted public unicast scope replay', () => {
             );
         }
         else {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(() => fixture.bridge.published.length).toBe(1);
         }
 
@@ -93,7 +93,18 @@ async function createReplayFixture(): Promise<ReplayFixture> {
     const proof = { scope: SCOPE, expiresAtEpochMs: Date.now() + 30_000 };
     const engine = new InboxOutboxEngine();
     const outboundStores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
+    const bridge = new RecordingBridge();
+    const publisher = createQueueBoxPubSubOutboxPublisher({
+        bridge,
+        channel: 'events',
+        publisherId: 'local',
+        capturedRecipientEligibilityFilters: {
+            local: async (input) => input.candidateSessionIds,
+            socket: async (input) => input.candidateSessionIds
+        }
+    });
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher.publish,
         inboundVolatileStores: undefined,
         name: 'server',
         socket,
@@ -109,17 +120,7 @@ async function createReplayFixture(): Promise<ReplayFixture> {
             throw failure.reason;
         }
     });
-    const bridge = new RecordingBridge();
-    await installQueueBoxPubSubBridge({
-        wsQBoxServerService: service,
-        bridge,
-        channel: 'events',
-        publisherId: 'local',
-        capturedRecipientEligibilityFilters: {
-            local: async (input) => input.candidateSessionIds,
-            socket: async (input) => input.candidateSessionIds
-        }
-    });
+    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     return { service, socket, native, proof, engine, bridge };
 }
 

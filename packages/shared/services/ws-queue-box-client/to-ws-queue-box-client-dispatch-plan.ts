@@ -9,14 +9,12 @@ import {
 } from '../../al-contracts/al-policy.ts';
 import { computeALOutboundAckRefusal } from '../../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
 import { computeALOutboundOrderingRefusal } from '../../alm/outbound/admission/sequencing/compute-al-outbound-ordering-refusal.ts';
-import {
-    toALOutboundCongestionDrop,
-    type ALOutboundDispatchPlan
-} from '../../alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundDispatchPlan } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import {
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../../alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundCongestionDrop } from '../../alm/outbound/congestion/to-al-outbound-congestion-drop.ts';
 import { toProofPreservingALOutboundMessage } from '../../alm/outbound/to-al-outbound-message.ts';
 import {
     toALOutboundRepairTrackingPlan,
