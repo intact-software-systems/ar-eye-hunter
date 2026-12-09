@@ -1094,15 +1094,6 @@ and it has no status list.
   hold past the lane's bound of 1,024 work rows, and any row of the WS server's
   lane. For these, and for a sent message that is never answered, a handle reads
   `expired` only when it is read.
-- The handle's deadline and the store's can differ: the registry takes it only
-  from `constraints.expiresAtMs`, the store the earlier of that and
-  `qos.expiry`, so a caller's earlier `qos.expiry` is honoured by the store and
-  not by the handle, which reads `submitted` until the TTL (D693). A send a
-  browser lane holds to the store's earlier deadline now settles `expired` there
-  (#1057); any other send still reads `submitted` until the TTL. It predates
-  the slice; part D widens it to every held first frame, bounded by the TTL.
-  Next step: the registry takes its deadline from `resolveALMessageExpireAtMs`
-  (`al-policy.ts`).
 - A complete receipt row is called a final snapshot, but a leased `ack-timeout`
   that runs after the ACK re-arms on it and `commitClearPendingAck` then
   deletes it. It predates the slice. No step ruled; for the maintainer.
