@@ -153,9 +153,9 @@ describe('PSql admission optimistic retry', () => {
         const orderedDelivery = createInboundTestOrderedDelivery(store);
         expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
         const ownerRow = { backend, namespace, msgId: 'owner-moved', senderId: INBOUND_TEST_SENDER_PEER_ID };
-        const moved = await readInboundTestMessageOwner(ownerRow);
+        const moved = { ...await readInboundTestMessageOwner(ownerRow), supersedenceKey: 'moved-after-read' };
         const begin = storage.sql.begin;
-        const commits = vi.spyOn(storage.sql, 'begin').mockImplementationOnce(async (write) => {
+        vi.spyOn(storage.sql, 'begin').mockImplementationOnce(async (write) => {
             await storage.repository.upsert({
                 namespace,
                 key: toALInboundMessageOwnerKey(namespace, 'owner-moved', INBOUND_TEST_SENDER_PEER_ID),
@@ -170,8 +170,11 @@ describe('PSql admission optimistic retry', () => {
             position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
         });
 
-        expect(commits).toHaveBeenCalledTimes(2);
-        expect(await readInboundTestMessageOwner(ownerRow)).toMatchObject({ deliveredLocally: false });
+        // A write over the stale read would restore its null supersedence key.
+        expect(await readInboundTestMessageOwner(ownerRow)).toMatchObject({
+            supersedenceKey: 'moved-after-read',
+            deliveredLocally: false
+        });
     });
 
     it('retains an inbound apply-time CAS loss for fresh admission after restart', async () => {
