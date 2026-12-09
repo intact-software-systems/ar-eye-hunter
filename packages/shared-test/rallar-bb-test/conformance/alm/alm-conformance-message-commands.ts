@@ -237,32 +237,6 @@ export function toResultAssertion(
 }
 
 /**
- * The first send's handle reaches `state`, and each fact holds on that observation: the observe first, then one
- * assertion per fact on its result.
- */
-export function toVerdictCommands(
-    sender: AlmConformanceStepInput,
-    state: ALDeliveryState,
-    facts: readonly AlmConformanceVerdictFact[]
-): readonly RallarBlackBoxTestCommand[] {
-    return [
-        toObserveCommand({ ...sender, index: 1, state }),
-        ...toFactAssertions(sender, `observe-${state}-1`, facts)
-    ];
-}
-
-/** One assertion per fact on the first send's observation `resultName`. */
-export function toFactAssertions(
-    sender: AlmConformanceStepInput,
-    resultName: string,
-    facts: readonly AlmConformanceVerdictFact[]
-): readonly RallarBlackBoxTestCommand[] {
-    return facts.map(([name, field, operator, expected]) =>
-        toResultAssertion({ step: sender, name: `assert-${name}-1`, resultName, field, operator, expected })
-    );
-}
-
-/**
  * The handle reached its receipt after a hand-over: acknowledged, with a settled attempt on each carrier
  * (D56). Which copy the receiver delivered is the receiver's own evidence.
  */

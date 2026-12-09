@@ -1,11 +1,7 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import {
-    toAdmissionCommands,
-    toSendCommand,
-    toVerdictCommands
-} from '../../alm-conformance-message-commands.ts';
-import { toAudiencePayload, toSelfAbsenceCommand } from '../../alm-conformance-receipt-commands.ts';
+import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
+import { toAudiencePayload, toSelfAbsenceCommand, toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import { toReceivedCommand, toSingleArrivalReceiverCommands } from '../../alm-conformance-receiver-commands.ts';
 import { ALM_CONFORMANCE_SAME_PRINCIPAL_ROLES } from '../../alm-conformance-roles.ts';
 import {

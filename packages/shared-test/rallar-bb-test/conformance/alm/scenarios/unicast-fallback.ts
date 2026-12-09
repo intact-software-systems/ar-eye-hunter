@@ -2,8 +2,8 @@ import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-c
 
 import { MESSAGE_CONTROL_TIMEOUT_MS, toBudgetMs } from '../alm-conformance-budgets.ts';
 import { toRtcDropFaultCommand } from '../alm-conformance-fault-commands.ts';
-import { toFactAssertions, toHandedOverAssertions } from '../alm-conformance-message-commands.ts';
-import { toAddressedSendCommands } from '../alm-conformance-receipt-commands.ts';
+import { toHandedOverAssertions } from '../alm-conformance-message-commands.ts';
+import { toAddressedSendCommands, toFactAssertions } from '../alm-conformance-receipt-commands.ts';
 import { toAdmissionOutcomeWait, toReceivedCommand } from '../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,
