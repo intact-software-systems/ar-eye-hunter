@@ -213,10 +213,14 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends under database load.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 15](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #968. Ruled: "Keep 2 s, state the limit".
-- **Stated limit for 1.0.** A receiver that completed a held message without handing it to the application (a later message of its `supersedenceKey` replaced it while held, or its release or completion delivered nothing) answers a later copy of it, on either carrier, `subtree-complete-not-subscribed` when it is a frozen recipient or the unicast addressee: the answer says "not subscribed" of a recipient that was subscribed and did not deliver, so the receipt can end with that recipient recorded outside the audience. A retried copy that arrives after the gap-closing copy was admitted and before the release completes is answered nothing and recorded on the held slot, and the release confirms it only if it delivers; one recorded after the release committed is answered only at its next retry, and its record before the completion's write does not make the release's completion lose. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes. The newer message that replaced a held one is delivered in order once the gap below both closes.
+- **Stated limit for 1.0.** A receiver that completed a held message without handing it to the application (a later message of its `supersedenceKey` replaced it while held, or its release or completion delivered nothing) answers a later copy of it, on either carrier, `subtree-complete-not-subscribed` when it is a frozen recipient or the unicast addressee: the answer says "not subscribed" of a recipient that was subscribed and did not deliver, so the receipt can end with that recipient recorded outside the audience. A retried copy that arrives after the gap-closing copy was admitted and before the release completes is answered nothing and recorded on the held slot, and the release confirms it only if it delivers; one recorded after the release committed is answered only at its next retry, and its record before the completion's write does not make the release's completion lose. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Nothing planned.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); [inbound README](../packages/shared/alm/inbound/README.md) on the owner row and the superseded held slot; #965; #1125; #1132; item 17 slice C. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the window before the release: "Hold and record"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)"; 2026-12-08, on the answer once the row reads `false`: "not-subscribed, both (Recommended)". [R20]
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); [inbound README](../packages/shared/alm/inbound/README.md) on the owner row; #965; #1125; #1132. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the window before the release: "Hold and record"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)"; 2026-12-08, on the answer once the row reads `false`: "not-subscribed, both (Recommended)". [R20]
+- **Open: changed by #1138.** On an ordered track, a later message of a `supersedenceKey` that arrives while an older message of the key is held for a gap deletes the older message's slot, and the track then stalls: once the gap closes, the release of the deleted sequence finds no slot and ends `NON_RETRYABLE`, the track's progress stays below it, and every later message of the track, the newer message among them, is never delivered and is sent `resync-required`. It happens whenever the two messages are not adjacent on the track and the copy between them arrives after the newer one, or the older message was already admitted in order or released (its delivery then also ends `NON_RETRYABLE`). #1138 replaces only a held slot whose waiting copy is already here and rewrites that copy to wait past it, so the newer message is delivered in order; when the copy between them has not arrived, the older message is kept and both are delivered.
+  - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
+  - Removed by: #1138 (open).
+  - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1132; #1138. Ruled 2026-12-09, on the rewrite of the waiting slot of another message: "Approve, in store entry (Recommended)". [R20]
 - **Stated limit for 1.0.** A receiver confirms `delivered` for an unordered message, and for an ordered one admitted in order, when it admits it, before the application has it. If the plan at dispatch then drops it, the application never gets it and the confirmation stands.
   - Applies to: Every carrier; receipted sends that are unordered or arrive in order.
   - Removed by: Nothing planned. Correcting it would be a new write in the completion of an unordered message, asked separately.
@@ -690,12 +694,9 @@ who looks for it finds where it went.
   that delivered nothing completed it. #1132 writes the owner row's `deliveredLocally: false` in the
   commit that completes the message without a delivery, or that replaces it while held, so a later
   copy on either carrier is answered `subtree-complete-not-subscribed` by a frozen recipient or the
-  unicast addressee; #1125 holds a retried copy in the window before the release. In the first case
-  the newer message was then never delivered: once the gap closed, the track stalled below the
-  replaced message's sequence and the receiver sent the newer one `resync-required`. Item 17 slice C
-  fixes that: the slot that waited on the replaced one steps over it. The entry under
-  [Delivery and repeats](#delivery-and-repeats) states what is left. Ruled 2026-12-08: "Approve, in
-  store entry (Recommended)". [R20]
+  unicast addressee; #1125 holds a retried copy in the window before the release. The entries under
+  [Delivery and repeats](#delivery-and-repeats) state what is left, the track stall of the first case
+  among them. Ruled 2026-12-08: "Approve, in store entry (Recommended)". [R20]
 
 ## Changed by open pull requests
 
@@ -714,6 +715,8 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1057: a browser lane states `expired` and the `held-send-expired` outbound diagnostic at the
   deadline of a send it held; it adds two entries under [Delivery and repeats](#delivery-and-repeats),
   the lapse residual and the reload limit of plan item 26 (c).
+- #1138: a held message of a `supersedenceKey` that a later message of the key replaces no longer stalls its track
+  ([Delivery and repeats](#delivery-and-repeats), [R20]).
 - #1029, stacked on #1018: the WS server enforces its capacity limits, so the capacity Blocker's entry states the
   enforcement, and three limits of the enforcement are added ([Capacity](#capacity), [Upgrade skew](#upgrade-skew),
   [S7]).

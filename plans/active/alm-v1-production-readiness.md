@@ -1284,8 +1284,8 @@ Notes on the rows that need them:
   (section 7). #1125 (item 17, slice B, merged) holds a retried copy in the window before the
   release. Item 17's slice A (#1132, merged) writes the field in the three commits that end a held
   message without a delivery, so the API reference's Limits paragraph no longer names a case that
-  confirms `delivered`. Item 17's slice C fixes the track stall a held message replaced by a newer
-  message of its key left once the gap closed.
+  confirms `delivered`. Item 17's slice C (#1138) fixes the track stall a held message replaced by
+  a newer message of its key left once the gap closed.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -3418,16 +3418,22 @@ and added one row to the matrix.
     message of its key, completed undelivered, or released to nothing, has its owner row read
     `deliveredLocally: false` in the commit that ends it, and a later copy is answered
     `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee. The field is
-    required; a row without it fails to decode. Slice C, built in this pull request, fixes the
-    track stall slice A's review found, the same on `main`: once the gap closed, the release of the
-    held slot a newer message of its key deleted found no slot and ended `NON_RETRYABLE`, the track
-    stayed below the deleted sequence, and the newer message was never delivered and was sent
-    `resync-required`. The commit that deletes the held slot now rewrites each remaining slot of
-    the track that waited on it, the newer message's own included, to wait on what the deleted slot
-    waited on, as an omission waits on its prior, and the gap-closing admission writes no release
-    row for a deleted sequence a remaining slot steps over. The rewrite is the buffered slot row of
-    the observed track in the commit that already deletes the held slot, and the gap-closing commit
-    writes one release row fewer: no new row kind, write call or transaction.
+    required; a row without it fails to decode. Slice C, built in #1138, fixes the track stall
+    slice A's review found, the same on `main`: once the gap closed, the release of the held slot a
+    newer message of its key deleted found no slot and ended `NON_RETRYABLE`, the track stayed
+    below the deleted sequence, and the newer message was never delivered and was sent
+    `resync-required`. #1138's first review found the stall also when the copy between the two
+    messages arrived after the newer one, and when the deleted slot had already been released or
+    admitted in order. A newer message now replaces a slot of its key only when that slot is held
+    (no delivery row owns it) and the copy that waits on it is already stored or is the newer
+    message itself; otherwise both are delivered in order. The commit that deletes the held slot
+    rewrites each slot of the track that waited on it, the newer message's own included, to wait on
+    what the deleted slot waited on, as an omission waits on its prior, and the gap-closing
+    admission writes no release row for a deleted sequence a stored slot steps over. The rewrite of
+    another message's slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in
+    store entry (Recommended)"; the question and its options are recorded word for word in the
+    store's registry entry. The gap-closing commit writes one release row fewer; no new row kind,
+    write call or transaction.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox

@@ -252,18 +252,32 @@ A held message that a newer message of its supersedence key replaces is never de
 itself held, deletes the older slot in its commit
 ([`toALInboundDeliveryMutations`](./admission/al-inbound-delivery-mutations.ts)). The ordering snapshot still counts the
 deleted sequence as received, so the copy that closes the gap releases it with the rest, and no delivery will complete
-it. The same commit therefore rewrites each remaining slot of the track that waited on a deleted one, the newer
-message's own included, to wait on what the deleted slot waited on, as an omission waits on its prior: its observation
-becomes `omitted` with that `priorSeq`
-([`toALInboundObservationPastDeleted`](./admission/al-inbound-delivery-progress.ts)), so its delivery completes once
-that predecessor has and moves the progress past the deleted sequence. The gap-closing admission writes no
-`release-buffered` row for a deleted sequence a remaining slot steps over (`isALInboundDeliveryPassing`); a slot that
-vanished otherwise, an expired one, keeps its confirmation-only row, which still ends `NonRetryableException` while the
-progress has not passed it. The rewrite is the `set-buffered` row of a slot on the observed track, in the commit that
-deletes the older slot and under its observation fence over the track's buffered slots: no new row kind, write call or
-transaction. Before item 17 slice C the deleted sequence's release and the newer message's both ended
-`NON_RETRYABLE`, the track stayed below the deleted sequence, and the receiver sent the newer message
-`resync-required`
+it. The newer message therefore replaces a slot of its key only when two things hold
+(`toALInboundReplacedHeldSlots`). The slot is held: no delivery row owns it yet, so a message admitted in order, or one
+a closed gap already released, is delivered and never deleted. And the copy that waits on it is already here: it is the
+newer message itself, or another stored slot of the track. When the copy between them has not arrived, the older
+message is kept and both are delivered in order, since a copy that arrived later would wait on a sequence nothing
+completes. The same commit rewrites each slot that waited on a deleted one, the newer message's own included, to wait
+on what the deleted slot waited on, as an omission waits on its prior: its observation becomes `omitted` with that
+`priorSeq` ([`toALInboundObservationPastDeleted`](./admission/al-inbound-delivery-progress.ts), which walks down a
+chain of deleted slots), so its delivery completes once that predecessor has and moves the progress past the deleted
+sequence. The gap-closing admission writes no `release-buffered` row for a deleted sequence a stored slot steps over
+(`isALInboundDeliveryPassing`); a slot that vanished otherwise, an expired one, keeps its confirmation-only row, which
+still ends `NonRetryableException` while the progress has not passed it. A bounded hold that ends on such a track treats
+a deleted slot as it treats an expired one and enters at the lowest slot still stored.
+
+The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
+deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
+in store entry (Recommended)", recorded in the store's entry in
+[`app-inbox-direct-write-registry.md`](../../../../docs/app-inbox-direct-write-registry.md)). Its expiry is restated by
+the recorded-copy rule (`computeALInboundSlotExpiryMs`): its message's deadline, or this commit's clock plus
+`bufferedMessageTtlMs` when it names none, never past its own owner row's retention. The bundle counts that expiry among
+its owned work, as it counts a released slot's in a gap-closing commit, so the newer message's owner row and canonical
+message row are kept at least as long, never longer than the other message's owner row. Before item 17 slice C the
+deleted sequence's release and the newer message's both ended `NON_RETRYABLE`, the track stayed below the deleted
+sequence, and the receiver sent the newer message `resync-required`. A slot already released or admitted in order was
+deleted too, and its own release or completion found no slot and ended `NON_RETRYABLE`; and a copy that arrived between
+the two after the newer one waited on the deleted sequence, so the track stalled whenever the two were not adjacent
 ([`al-inbound-superseded-held-release.test.ts`](../../../tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts)).
 
 The control and ACK row family — `pending`, `acks`, and the owner index — is
