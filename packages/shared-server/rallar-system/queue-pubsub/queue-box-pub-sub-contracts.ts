@@ -1,5 +1,5 @@
 import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
-import { resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';

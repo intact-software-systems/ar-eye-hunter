@@ -1,9 +1,12 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     normalizeALQosPolicy,
-    planALMessageHandling,
-    resolveALMessageExpireAtMs
+    planALMessageHandling
 } from '@shared/al-contracts/al-policy.ts';
+import {
+    resolveALMessageEffectiveExpireAtMs,
+    resolveALMessageExpireAtMs
+} from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import {
     describe,
     expect,
@@ -145,5 +148,38 @@ describe('AL message expiry', () => {
         expect(resolveALMessageExpireAtMs(message)).toBeUndefined();
         expect(resolveALMessageExpireAtMs(msg)).toBeUndefined();
         expect(resolveALMessageExpireAtMs(msg, normalizeALQosPolicy(msg).effective)).toBeUndefined();
+    });
+});
+
+describe('AL message effective expiry', () => {
+    it.each(
+        [
+            {
+                source: 'constraints.expiresAtMs',
+                msg: { ...message, constraints: { expiresAtMs: 2_000 } },
+                expected: 2_000
+            },
+            {
+                source: 'qos.expiry.opts.expiresAtMs',
+                msg: { ...message, constraints: { expiresAtMs: 10_000 }, qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: 3_000 } } } },
+                expected: 3_000
+            },
+            {
+                source: 'a fresh-until chat.v1 send at the default staleness',
+                msg: { ...message, qos: { expiry: { algo: 'fresh-until' } } },
+                expected: 61_000
+            },
+            {
+                source: 'a fresh-until chat.typing.v1 send at the default staleness',
+                msg: { ...message, payload: { ...message.payload, typeId: 'chat.typing.v1' }, qos: { expiry: { algo: 'fresh-until' } } },
+                expected: 6_000
+            }
+        ] satisfies readonly { source: string; msg: ALMessage; expected: number; }[]
+    )('reads the deadline from $source', ({ msg, expected }) => {
+        expect(resolveALMessageEffectiveExpireAtMs(msg)).toBe(expected);
+    });
+
+    it('states no deadline for a message that names none', () => {
+        expect(resolveALMessageEffectiveExpireAtMs(message)).toBeUndefined();
     });
 });

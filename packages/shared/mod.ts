@@ -4,6 +4,7 @@ export * from './al-contracts/al-control-type-ids.ts';
 export * from './al-contracts/al-control.ts';
 export * from './al-contracts/al-policy.ts';
 export * from './al-contracts/al-runtime.ts';
+export * from './al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 export * from './api/authoritative-state-validation.ts';
 
 export * from './api/admin-operations-types.ts';

@@ -3,8 +3,8 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS,
     computeALMessageEnvelopeBytes
 } from '../../al-contracts/al-message-resource-limits.ts';
-import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALVolatileSessionBudget } from './al-volatile-session-budget.ts';
 
 /**

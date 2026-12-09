@@ -8,7 +8,7 @@ import {
     requireOptionalPersistedALStringArray,
     requirePersistedALNonEmptyString
 } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
-import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import {
     decodeALAdmissionArray,
