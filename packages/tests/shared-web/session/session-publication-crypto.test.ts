@@ -6,7 +6,7 @@ import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-gro
 
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
-import { InMemoryPublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
+import { createPagePublicationKeyStore, InMemoryDurablePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { readAuthSessionContractMocks, resetAuthSessionContractMocks } from './browser-auth-session-contract-fixture.ts';
 
@@ -20,34 +20,34 @@ beforeEach(async () => {
 
 describe('the publication key of the session a page is signed into', () => {
     it('gives two pages of one session the one stored public key', async () => {
-        const store = new InMemoryPublicationKeyStore();
-        const firstPage = await createSessionController(store);
-        const secondPage = await createSessionController(store);
+        const durable = new InMemoryDurablePublicationKeyStore();
+        const firstPage = await createSessionController(durable);
+        const secondPage = await createSessionController(durable);
 
         const firstKey = await firstPage.readPublicationKey();
 
         expect(firstKey).not.toBeNull();
         expect(await secondPage.readPublicationKey()).toStrictEqual(firstKey);
-        expect([...store.pairs.keys()]).toStrictEqual([mocks.ctx.session.sessionId]);
+        expect([...durable.pairs.keys()]).toStrictEqual([mocks.ctx.session.sessionId]);
     });
 
     it('reads the key again when the page signs into another session', async () => {
-        const store = new InMemoryPublicationKeyStore();
-        const page = await createSessionController(store);
+        const durable = new InMemoryDurablePublicationKeyStore();
+        const page = await createSessionController(durable);
         const firstSessionKey = await page.readPublicationKey();
 
         mocks.readSession.mockReturnValue({ ...mocks.ctx.session, sessionId: 'session-2' });
         const secondSessionKey = await page.readPublicationKey();
 
         expect(secondSessionKey?.keyId).not.toBe(firstSessionKey?.keyId);
-        expect(secondSessionKey?.keyId).toBe(store.pairs.get('session-2')?.keyId);
+        expect(secondSessionKey?.keyId).toBe(durable.pairs.get('session-2')?.keyId);
         mocks.readSession.mockReturnValue(mocks.ctx.session);
         expect(await page.readPublicationKey()).toStrictEqual(firstSessionKey);
     });
 
     it('hands each connect the key of the session it connects', async () => {
-        const store = new InMemoryPublicationKeyStore();
-        const page = await createSessionController(store);
+        const durable = new InMemoryDurablePublicationKeyStore();
+        const page = await createSessionController(durable);
         onTestFinished(() => page.disconnect());
 
         await page.connect();
@@ -57,18 +57,18 @@ describe('the publication key of the session a page is signed into', () => {
         expect(toGroupPresencePublicationKey(await options!.publicationCrypto)).toStrictEqual(
             await page.readPublicationKey()
         );
-        expect([...store.pairs.keys()]).toStrictEqual([mocks.ctx.session.sessionId]);
+        expect([...durable.pairs.keys()]).toStrictEqual([mocks.ctx.session.sessionId]);
     });
 });
 
-/** A page's session controller over its own runtime foundation and the browser's one key store. */
-async function createSessionController(store: InMemoryPublicationKeyStore): Promise<RallarSessionController> {
+/** A page's session controller over its own runtime foundation and key store, on the browser's one storage. */
+async function createSessionController(durable: InMemoryDurablePublicationKeyStore): Promise<RallarSessionController> {
     const { createBrowserRuntimeFoundation } = await import('@shared-web/browser/composition/browser-runtime-composition.ts');
     const { browserDeliveryComposition } = await import('@shared-web/browser/composition/browser-delivery-composition.ts');
     const { BrowserSessionDeliveries } = await import('@shared-web/browser/messages/browser-session-deliveries.ts');
     const { createRallarSessionController } = await import('@shared-web/browser/session/rallar-session-controller.ts');
     const { createDefaultBrowserSessionQosInputs } = await import('@shared-web/browser/composition/browser-session-composition.ts');
-    const foundation = createBrowserRuntimeFoundation({ subtle: globalThis.crypto.subtle, publicationKeyStore: store });
+    const foundation = createBrowserRuntimeFoundation({ subtle: globalThis.crypto.subtle, publicationKeyStore: createPagePublicationKeyStore({ durable }) });
     return createRallarSessionController({
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: new BrowserSessionDeliveries(

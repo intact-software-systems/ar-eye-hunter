@@ -2,7 +2,7 @@ import '../../setup-browser-indexeddb.ts';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultPublicationKeyStore } from '@shared-web/browser/composition/create-default-publication-key-store.ts';
+import { createDefaultPublicationKeyStore, createIndexedDbPublicationKeyStore } from '@shared-web/browser/composition/create-default-publication-key-store.ts';
 import { waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { openIndexedDbWithStores } from '@shared/persistence/open-indexed-db.ts';
 import {
@@ -14,7 +14,50 @@ import {
 } from '@shared/signature/ecdsa-p256-signature.ts';
 import { readOrCreatePublicationCrypto } from '@shared/signature/read-or-create-publication-crypto.ts';
 
+import { createPagePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
+import { FakeBroadcastChannel } from '../data/rallar-data-test-runtime.ts';
+
 const subtle = globalThis.crypto.subtle;
+
+describe('the browser\'s default session key store', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        FakeBroadcastChannel.clear();
+    });
+
+    it('gives two pages of one session whose IndexedDB open fails one pair over their BroadcastChannel, and marks it unstored', async () => {
+        vi.stubGlobal('indexedDB', {
+            open: () => {
+                throw new DOMException('IndexedDB open refused.', 'UnknownError');
+            }
+        });
+        vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+        captureWarnings();
+        const sessionId = `failing-storage-${crypto.randomUUID()}`;
+
+        const first = await readOrCreatePublicationCrypto({ subtle, store: createDefaultPublicationKeyStore(), sessionId });
+        const second = await readOrCreatePublicationCrypto({ subtle, store: createDefaultPublicationKeyStore(), sessionId });
+
+        expect(first.kind === 'available' && first.keyPair.keyId).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(second.kind === 'available' && second.keyPair.keyId).toBe(first.kind === 'available' && first.keyPair.keyId);
+        expect(FakeBroadcastChannel.openNames()).toStrictEqual([`rallar-publication-key:${sessionId}`]);
+        expect((await navigator.locks.query()).held?.map((lock) => [lock.name, lock.mode])).toContainEqual([
+            `rallar:publication-key-unstored:${sessionId}`,
+            'shared'
+        ]);
+    });
+
+    it('signs each page of a runtime without IndexedDB with a pair of its own, reaching no other page', async () => {
+        vi.stubGlobal('indexedDB', undefined);
+        vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+
+        const first = await readOrCreatePublicationCrypto({ subtle, store: createDefaultPublicationKeyStore(), sessionId: 'no-indexeddb' });
+        const second = await readOrCreatePublicationCrypto({ subtle, store: createDefaultPublicationKeyStore(), sessionId: 'no-indexeddb' });
+
+        expect(second.kind === 'available' && second.keyPair.keyId).not.toBe(first.kind === 'available' && first.keyPair.keyId);
+    });
+});
 
 describe('the browser\'s session publication key pairs in IndexedDB', () => {
     afterEach(() => {
@@ -23,9 +66,9 @@ describe('the browser\'s session publication key pairs in IndexedDB', () => {
 
     it('hands another page of the session the stored pair, its private key still non-extractable and signing', async () => {
         const keyPair = await createKeyPair();
-        expect((await createDefaultPublicationKeyStore().write('round-trip', keyPair)).right).toBe('stored');
+        expect((await createIndexedDbPublicationKeyStore().write('round-trip', keyPair)).right).toBe('stored');
 
-        const read = (await createDefaultPublicationKeyStore().read('round-trip')).right;
+        const read = (await createIndexedDbPublicationKeyStore().read('round-trip')).right;
 
         expect(read?.keyId).toBe(keyPair.keyId);
         expect(read?.publicJwk).toStrictEqual(keyPair.publicJwk);
@@ -34,21 +77,21 @@ describe('the browser\'s session publication key pairs in IndexedDB', () => {
     });
 
     it('reads null for a session no page stored a pair for', async () => {
-        expect((await createDefaultPublicationKeyStore().read('never-stored')).right).toBeNull();
+        expect((await createIndexedDbPublicationKeyStore().read('never-stored')).right).toBeNull();
     });
 
     it('keeps the first pair stored for a session when another page writes its own', async () => {
         const [first, second] = [await createKeyPair(), await createKeyPair()];
-        const store = createDefaultPublicationKeyStore();
+        const store = createIndexedDbPublicationKeyStore();
 
-        await Promise.all([store.write('first-wins', first), createDefaultPublicationKeyStore().write('first-wins', second)]);
+        await Promise.all([store.write('first-wins', first), createIndexedDbPublicationKeyStore().write('first-wins', second)]);
 
         expect((await store.read('first-wins')).right?.keyId).toBe(first.keyId);
     });
 
     it('leaves the pairs of other sessions stored', async () => {
         const [earlier, later] = [await createKeyPair(), await createKeyPair()];
-        const store = createDefaultPublicationKeyStore();
+        const store = createIndexedDbPublicationKeyStore();
 
         await store.write('earlier-session', earlier);
         await store.write('later-session', later);
@@ -59,7 +102,7 @@ describe('the browser\'s session publication key pairs in IndexedDB', () => {
 
     it('answers storage-unavailable without IndexedDB', async () => {
         vi.stubGlobal('indexedDB', undefined);
-        const store = createDefaultPublicationKeyStore();
+        const store = createIndexedDbPublicationKeyStore();
 
         expect((await store.read('no-indexeddb')).left?.kind).toBe('storage-unavailable');
         expect((await store.write('no-indexeddb', await createKeyPair())).left?.kind).toBe('storage-unavailable');
@@ -86,12 +129,20 @@ describe('a stored session pair that does not decode', () => {
         await putStoredRecord(await toRecord(sessionId));
         const warnings = captureWarnings();
 
-        const first = await readOrCreatePublicationCrypto({ subtle, store: createDefaultPublicationKeyStore(), sessionId });
-        const second = await readOrCreatePublicationCrypto({ subtle, store: createDefaultPublicationKeyStore(), sessionId });
+        const first = await readOrCreatePublicationCrypto({
+            subtle,
+            store: createPagePublicationKeyStore({ durable: createIndexedDbPublicationKeyStore() }),
+            sessionId
+        });
+        const second = await readOrCreatePublicationCrypto({
+            subtle,
+            store: createPagePublicationKeyStore({ durable: createIndexedDbPublicationKeyStore() }),
+            sessionId
+        });
 
         expect(first.kind === 'available' && first.keyPair.keyId).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(second.kind === 'available' && second.keyPair.keyId).toBe(first.kind === 'available' && first.keyPair.keyId);
-        expect((await createDefaultPublicationKeyStore().read(sessionId)).right?.keyId).toBe(
+        expect((await createIndexedDbPublicationKeyStore().read(sessionId)).right?.keyId).toBe(
             first.kind === 'available' ? first.keyPair.keyId : undefined
         );
         expect(warnings).toStrictEqual([[`The stored publication key pair of ${sessionId} does not decode; it is read as absent.`]]);

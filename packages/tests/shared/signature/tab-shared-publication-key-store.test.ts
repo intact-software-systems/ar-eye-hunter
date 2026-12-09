@@ -1,0 +1,327 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createSigningKeyPair, type SigningKeyPair } from '@shared/signature/ecdsa-p256-signature.ts';
+import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
+import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
+import { readOrCreatePublicationCrypto } from '@shared/signature/read-or-create-publication-crypto.ts';
+
+import { FakeBroadcastChannel } from '../../shared-web/data/rallar-data-test-runtime.ts';
+import {
+    createPagePublicationKeyStore,
+    InMemoryDurablePublicationKeyStore,
+    InMemoryPublicationKeyLocks,
+    TEST_PAGE_WAIT_MS
+} from './publication-key-store-fixtures.ts';
+
+const subtle = globalThis.crypto.subtle;
+const SESSION = 'session-1';
+const FAILED_READ = { read: { kind: 'storage-failed', detail: 'open rejected' } } as const;
+const FAILED_WRITE = { write: { kind: 'storage-failed', detail: 'quota exceeded' } } as const;
+
+describe('the session key pair the pages of one session share', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        FakeBroadcastChannel.clear();
+    });
+
+    it('gives a page whose storage works the pair a page whose storage fails already signs with', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const working = new InMemoryDurablePublicationKeyStore();
+        working.pairs.set(SESSION, await createKeyPair());
+
+        const failing = await readSessionKeyId(browser.openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ)));
+        const stored = await readSessionKeyId(browser.openPage(working));
+
+        expect(stored).toBe(failing);
+        expect(failing).not.toBe(working.pairs.get(SESSION)?.keyId);
+    });
+
+    it('keeps the pair a failing page created once that page closed, through the working page that took it', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const working = new InMemoryDurablePublicationKeyStore();
+        working.pairs.set(SESSION, await createKeyPair());
+        const failing = await readSessionKeyId(browser.openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ)));
+        await readSessionKeyId(browser.openPage(working));
+        browser.closePage(0);
+
+        const late = await readSessionKeyId(browser.openPage(working));
+
+        expect(late).toBe(failing);
+    });
+
+    it('trusts working storage at once, with no wait, while no page signs with a pair storage does not keep', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const browser = new BrowserPages();
+        const working = new InMemoryDurablePublicationKeyStore();
+
+        const first = await readSessionKeyId(browser.openPage(working));
+        const second = await readSessionKeyId(browser.openPage(working));
+
+        expect(second).toBe(first);
+        expect(working.pairs.get(SESSION)?.keyId).toBe(first);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('signs with a pair of its own, at once, in a runtime without IndexedDB', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const browser = new BrowserPages();
+        const unavailable = new InMemoryDurablePublicationKeyStore({
+            read: { kind: 'storage-unavailable', detail: 'no IndexedDB' },
+            write: { kind: 'storage-unavailable', detail: 'no IndexedDB' }
+        });
+
+        const keyId = await readSessionKeyId(browser.openPage(unavailable));
+
+        expect(keyId).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(await browser.locks.readHeld(`rallar:publication-key-unstored:${SESSION}`)).toBe(false);
+    });
+
+    it('gives a page whose storage fails the pair a page whose storage works stored', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const working = new InMemoryDurablePublicationKeyStore();
+
+        const stored = await readSessionKeyId(browser.openPage(working));
+        const failing = await readSessionKeyId(browser.openPage(new InMemoryDurablePublicationKeyStore(FAILED_WRITE)));
+
+        expect(failing).toBe(stored);
+        expect(working.pairs.get(SESSION)?.keyId).toBe(stored);
+    });
+
+    it('settles pages that start at once, working and failing storage alike, on the one pair storage kept', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const working = new InMemoryDurablePublicationKeyStore();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_READ);
+
+        const keyIds = await Promise.all([
+            readSessionKeyId(browser.openPage(failing)),
+            readSessionKeyId(browser.openPage(working)),
+            readSessionKeyId(browser.openPage(failing)),
+            readSessionKeyId(browser.openPage(working))
+        ]);
+
+        expect(new Set(keyIds)).toStrictEqual(new Set([working.pairs.get(SESSION)?.keyId]));
+    });
+
+    it('settles pages whose storage fails and that offer pairs at once on the lowest key id among the offers', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_WRITE);
+        const offered: string[] = [];
+        const pages = [0, 1, 2].map(() => {
+            const page = browser.openPage(failing);
+            const write = page.write.bind(page);
+            vi.spyOn(page, 'write').mockImplementation(async (sessionId, keyPair) => {
+                offered.push(keyPair.keyId);
+                return await write(sessionId, keyPair);
+            });
+            return page;
+        });
+
+        const keyIds = await Promise.all(pages.map(readSessionKeyId));
+
+        expect(offered).toHaveLength(3);
+        expect(keyIds).toStrictEqual(Array(3).fill(offered.toSorted()[0]));
+        expect(failing.pairs.size).toBe(0);
+    });
+
+    it('answers a page that joins later with the pair the live pages settled on', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_READ);
+        const first = await readSessionKeyId(browser.openPage(failing));
+        const second = await readSessionKeyId(browser.openPage(failing));
+
+        const late = await readSessionKeyId(browser.openPage(failing));
+
+        expect([second, late]).toStrictEqual([first, first]);
+    });
+
+    it('answers a late page from a remaining page once the page that created the pair closed', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_READ);
+        const first = await readSessionKeyId(browser.openPage(failing));
+        await readSessionKeyId(browser.openPage(failing));
+        browser.closePage(0);
+
+        const late = await readSessionKeyId(browser.openPage(failing));
+
+        expect(late).toBe(first);
+    });
+
+    it('creates a new pair for a page that finds no live page of the session and no storage', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_READ);
+        const first = await readSessionKeyId(browser.openPage(failing));
+        browser.closePage(0);
+
+        const next = await readSessionKeyId(browser.openPage(failing));
+
+        expect(next).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(next).not.toBe(first);
+    });
+
+    it('waits one wait for an answer and one for other offers, then signs with its own pair', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        captureWarnings();
+        const store = new BrowserPages().openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ));
+        let crypto: PublicationCrypto | undefined;
+        void readOrCreatePublicationCrypto({ subtle, store, sessionId: SESSION }).then((read) => {
+            crypto = read;
+        });
+
+        await vi.advanceTimersByTimeAsync(TEST_PAGE_WAIT_MS - 1);
+        expect([crypto, vi.getTimerCount()]).toStrictEqual([undefined, 1]);
+        await vi.advanceTimersByTimeAsync(1);
+        // Key generation runs on WebCrypto, outside the fake clock: the offer's wait starts once it answers.
+        await waitForRealTurns(() => vi.getTimerCount() === 1);
+        await vi.advanceTimersByTimeAsync(TEST_PAGE_WAIT_MS - 1);
+        expect(crypto).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+
+        await waitForRealTurns(() => crypto !== undefined);
+        expect(crypto?.kind).toBe('available');
+    });
+
+    it('signs with its own pair at once where the page reaches no other page', async () => {
+        vi.useFakeTimers();
+        captureWarnings();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_READ);
+
+        const crypto = await readOrCreatePublicationCrypto({
+            subtle,
+            store: createPagePublicationKeyStore({ durable: failing }),
+            sessionId: SESSION
+        });
+
+        expect(crypto.kind).toBe('available');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('warns once per session that its storage failed', async () => {
+        const warnings = captureWarnings();
+        const store = new BrowserPages().openPage(new InMemoryDurablePublicationKeyStore({ ...FAILED_READ, ...FAILED_WRITE }));
+
+        await readOrCreatePublicationCrypto({ subtle, store, sessionId: SESSION });
+
+        expect(warnings).toStrictEqual([
+            ['Publication key storage-failed: open rejected; the session\'s pages share its key over their channel.']
+        ]);
+    });
+
+    it('closes the channel of a session the page left and ignores messages of another session', async () => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const failing = new InMemoryDurablePublicationKeyStore(FAILED_READ);
+        const page = browser.openPage(failing);
+        await readSessionKeyId(page);
+
+        await readOrCreatePublicationCrypto({ subtle, store: page, sessionId: 'session-2' });
+
+        expect(FakeBroadcastChannel.openNames()).toStrictEqual(['rallar-publication-key:session-2']);
+    });
+
+    it('ends a read of a session the page left while it waited, posting nothing on the closed channel', async () => {
+        captureWarnings();
+        const page = createPagePublicationKeyStore({
+            durable: new InMemoryDurablePublicationKeyStore(FAILED_READ),
+            openPort: (name) => new ClosingBroadcastChannel(name)
+        });
+
+        const left = readOrCreatePublicationCrypto({ subtle, store: page, sessionId: SESSION });
+        const next = await readOrCreatePublicationCrypto({ subtle, store: page, sessionId: 'session-2' });
+
+        expect((await left).kind).toBe('available');
+        expect(next.kind).toBe('available');
+    });
+});
+
+/** Refuses a post once closed, as the browser's `BroadcastChannel` does. */
+class ClosingBroadcastChannel extends FakeBroadcastChannel {
+    #closed = false;
+
+    override postMessage(message: object): void {
+        if (this.#closed) {
+            throw new DOMException('BroadcastChannel is closed.', 'InvalidStateError');
+        }
+        super.postMessage(message);
+    }
+
+    override close(): void {
+        this.#closed = true;
+        super.close();
+    }
+}
+
+/** The pages of one browser profile: each its own store, all on the browser's BroadcastChannels. */
+class BrowserPages {
+    readonly locks = new InMemoryPublicationKeyLocks();
+    readonly #closes: (() => void)[][] = [];
+
+    openPage(durable: InMemoryDurablePublicationKeyStore): PublicationKeyStore {
+        const closes: (() => void)[] = [];
+        this.#closes.push(closes);
+        return createPagePublicationKeyStore({
+            durable,
+            openPort: (name) => {
+                const port = new FakeBroadcastChannel(name);
+                closes.push(() => port.close());
+                return port;
+            },
+            locks: {
+                readHeld: async (name) => await this.locks.readHeld(name),
+                startSharedHold: (name) => {
+                    const release = this.locks.startSharedHold(name);
+                    closes.push(release);
+                    return release;
+                }
+            }
+        });
+    }
+
+    /** A page that closes closes its channels and ends its locks. */
+    closePage(index: number): void {
+        for (const close of this.#closes[index] ?? []) {
+            close();
+        }
+    }
+}
+
+async function readSessionKeyId(store: PublicationKeyStore): Promise<string | undefined> {
+    return readKeyId(await readOrCreatePublicationCrypto({ subtle, store, sessionId: SESSION }));
+}
+
+function readKeyId(crypto: PublicationCrypto): string | undefined {
+    return crypto.kind === 'available' ? crypto.keyPair.keyId : undefined;
+}
+
+async function createKeyPair(): Promise<SigningKeyPair> {
+    return (await createSigningKeyPair(subtle)).fold(
+        (failure) => {
+            throw new Error(failure.message);
+        },
+        (keyPair) => keyPair
+    );
+}
+
+async function waitForRealTurns(predicate: () => boolean): Promise<void> {
+    for (let turn = 0; turn < 1_000 && !predicate(); turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(predicate()).toBe(true);
+}
+
+function captureWarnings(): string[][] {
+    const warnings: string[][] = [];
+    vi.spyOn(console, 'warn').mockImplementation((...messages: string[]) => {
+        warnings.push(messages);
+    });
+    return warnings;
+}

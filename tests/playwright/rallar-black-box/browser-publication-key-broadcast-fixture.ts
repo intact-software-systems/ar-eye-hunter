@@ -1,3 +1,4 @@
+import { createDefaultPublicationKeyStore } from '../../../packages/shared-web/browser/composition/create-default-publication-key-store.ts';
 import {
     createSigningKeyPair,
     importEcdsaP256PublicKey,
@@ -5,6 +6,7 @@ import {
     verifyDetached,
     type SigningKeyPair
 } from '../../../packages/shared/signature/ecdsa-p256-signature.ts';
+import { readOrCreatePublicationCrypto } from '../../../packages/shared/signature/read-or-create-publication-crypto.ts';
 
 /** What the receiving page holds once a page of its origin posted it a session key pair over a `BroadcastChannel`. */
 export interface ReceivedPublicationKeyPair {
@@ -79,4 +81,30 @@ export async function verifyWithAnnouncedPublicKey(signature: string): Promise<s
         return undefined;
     }
     return (await verifyDetached({ subtle: crypto.subtle, publicKey, bytes: PROBE_BYTES, signature })).right;
+}
+
+/** Makes every IndexedDB open of the page fail, as a broken or refused browser database does. */
+export function failIndexedDbOpens(): void {
+    indexedDB.open = () => {
+        throw new DOMException('IndexedDB open refused by the test.', 'UnknownError');
+    };
+}
+
+/** The session's pair as the browser's default key store settles it; the page keeps it to sign and verify with. */
+export async function readSessionKeyPairThroughDefaultStore(sessionId: string): Promise<string | undefined> {
+    const crypto = await readOrCreatePublicationCrypto({
+        subtle: globalThis.crypto.subtle,
+        store: createDefaultPublicationKeyStore(),
+        sessionId
+    });
+    probeWindow.announced = crypto.kind === 'available' ? crypto.keyPair : undefined;
+    return probeWindow.announced?.keyId;
+}
+
+/** This page's signature over the probe bytes with the pair it settled on. */
+export async function signProbeWithSettledKeyPair(): Promise<string | undefined> {
+    const settled = probeWindow.announced;
+    return settled === undefined
+        ? undefined
+        : (await signDetached(crypto.subtle, settled.privateKey, PROBE_BYTES)).right;
 }

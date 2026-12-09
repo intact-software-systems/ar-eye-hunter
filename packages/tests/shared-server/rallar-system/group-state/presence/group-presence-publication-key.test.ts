@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { validateGroupPresenceMutationRequest } from '@shared-server/rallar-system/group-state/mutation/command-validation/group-mutation-request-validation.ts';
 import type { GroupPresenceSummaryComputedWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
@@ -17,14 +17,19 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
+import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 import { readOrCreatePublicationCrypto } from '@shared/signature/read-or-create-publication-crypto.ts';
 
+import { FakeBroadcastChannel } from '../../../../shared-web/data/rallar-data-test-runtime.ts';
 import {
     RFC_7517_PRIVATE_D,
     RFC_7517_PUBLICATION_KEY,
     ROTATED_PUBLICATION_KEY
 } from '../../../../shared/api/group-presence/group-presence-publication-key-fixtures.ts';
-import { InMemoryPublicationKeyStore } from '../../../../shared/signature/publication-key-store-fixtures.ts';
+import {
+    createPagePublicationKeyStore,
+    InMemoryDurablePublicationKeyStore
+} from '../../../../shared/signature/publication-key-store-fixtures.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import type { GroupStateTestService } from '../group-state-test-runtime.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
@@ -104,12 +109,12 @@ describe('the publication key on the presence row', () => {
     });
 
     it('renews the lease without summary work when a second page of the session heartbeats with the stored key', async () => {
-        const store = new InMemoryPublicationKeyStore();
-        const firstPage = await readSessionPublicationKey(store);
+        const durable = new InMemoryDurablePublicationKeyStore();
+        const firstPage = await readSessionPublicationKey(createPagePublicationKeyStore({ durable }));
         const scenario = await createConnectedScenario('key-second-page', firstPage);
         await converge(scenario, 'key-second-page-converge');
 
-        const receipt = await heartbeat(scenario, await readSessionPublicationKey(store), 1);
+        const receipt = await heartbeat(scenario, await readSessionPublicationKey(createPagePublicationKeyStore({ durable })), 1);
 
         expect(firstPage).not.toBeNull();
         expect(receipt.outboxIds).toEqual([]);
@@ -179,10 +184,15 @@ describe('the publication key on the presence row', () => {
 });
 
 /**
- * PL27 with a key store that fails: each page of the session signs with a pair of its own, and each heartbeat writes
- * its page's key on the session's one presence row. A third member judges each page's ordinary RTC room send.
+ * PL27 with a key store that fails: each heartbeat writes its page's key on the session's one presence row, so the
+ * pages must sign with one pair, which they share over their channel. A third member judges each page's ordinary RTC
+ * room send.
  */
 describe('two pages of one session whose publication key store fails', () => {
+    afterEach(() => {
+        FakeBroadcastChannel.clear();
+    });
+
     it.each(
         [
             // An IndexedDB open that rejects reaches the session key as this failed read does.
@@ -191,8 +201,12 @@ describe('two pages of one session whose publication key store fails', () => {
         ] as const
     )('delivers each page\'s room send at a third member across heartbeats when the store fails to %s', async (label, failures) => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const store = new InMemoryPublicationKeyStore(failures);
-        const pages = [await readSessionPublicationCrypto(store), await readSessionPublicationCrypto(store)] as const;
+        const durable = new InMemoryDurablePublicationKeyStore(failures);
+        const openPort = (name: string) => new FakeBroadcastChannel(name);
+        const pages = [
+            await readSessionPublicationCrypto(createPagePublicationKeyStore({ durable, openPort })),
+            await readSessionPublicationCrypto(createPagePublicationKeyStore({ durable, openPort }))
+        ] as const;
         const scenario = await createConnectedScenario(`key-failing-${label}`, toGroupPresencePublicationKey(pages[0]));
         await converge(scenario, `key-failing-${label}-converge`);
         const rounds: RoomSendRound[] = [];
@@ -408,13 +422,13 @@ function createSummaryWork(runtime: GroupBarrierRepository, nowEpochMs: number):
 }
 
 /** The key a page of the session registers: the session's stored pair, read or created through the shared store. */
-async function readSessionPublicationKey(store: InMemoryPublicationKeyStore): Promise<GroupPresencePublicationKey | null> {
+async function readSessionPublicationKey(store: PublicationKeyStore): Promise<GroupPresencePublicationKey | null> {
     return toGroupPresencePublicationKey(
         await readOrCreatePublicationCrypto({ subtle: globalThis.crypto.subtle, store, sessionId: BOB_SESSION })
     );
 }
 
-async function readSessionPublicationCrypto(store: InMemoryPublicationKeyStore): Promise<PublicationCrypto> {
+async function readSessionPublicationCrypto(store: PublicationKeyStore): Promise<PublicationCrypto> {
     return await readOrCreatePublicationCrypto({ subtle: globalThis.crypto.subtle, store, sessionId: BOB_SESSION });
 }
 

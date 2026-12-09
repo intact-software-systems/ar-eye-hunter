@@ -40,3 +40,37 @@ test('hands another page of the origin a non-extractable session key pair over B
     });
     expect(verified).toBe('verified');
 });
+
+test('settles two pages of one session whose IndexedDB fails on one key pair through the default key store', async ({ context }) => {
+    const pages = [await context.newPage(), await context.newPage()];
+    await Promise.all(pages.map((page) => page.goto('/')));
+    const sessionId = `failing-storage-${crypto.randomUUID()}`;
+    for (const page of pages) {
+        await page.evaluate(async (url) => {
+            const fixture: Fixture = await import(url);
+            fixture.failIndexedDbOpens();
+        }, FIXTURE_URL);
+    }
+
+    const keyIds: (string | undefined)[] = [];
+    for (const page of pages) {
+        keyIds.push(
+            await page.evaluate(async ([url, id]) => {
+                const fixture: Fixture = await import(url);
+                return await fixture.readSessionKeyPairThroughDefaultStore(id);
+            }, [FIXTURE_URL, sessionId] as const)
+        );
+    }
+    const signature = await pages[1].evaluate(async (url) => {
+        const fixture: Fixture = await import(url);
+        return await fixture.signProbeWithSettledKeyPair();
+    }, FIXTURE_URL);
+    const verified = await pages[0].evaluate(async ([url, signed]) => {
+        const fixture: Fixture = await import(url);
+        return await fixture.verifyWithAnnouncedPublicKey(signed);
+    }, [FIXTURE_URL, signature ?? ''] as const);
+
+    expect(keyIds[0]).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(keyIds[1]).toBe(keyIds[0]);
+    expect(verified).toBe('verified');
+});
