@@ -8,8 +8,8 @@ export interface RoomSendDatabaseReading {
     readonly walLsn: string;
     readonly sharedBufferHits: number;
     readonly sharedBufferReads: number;
-    readonly transactionsCommitted: number;
-    readonly transactionsRolledBack: number;
+    readonly commitsIncludingAutocommit: number;
+    readonly rollbacksIncludingAutocommit: number;
     readonly rowsInserted: number;
     readonly rowsUpdated: number;
     readonly rowsDeleted: number;
@@ -52,11 +52,13 @@ export interface RoomSendExecutorFigures {
  * executors' is the whole database's, so a run on a database of its own counts its own work and the readings'.
  */
 export interface RoomSendDatabaseFigures {
+    /** The cluster's WAL position moved, not the database's: a checkpoint in the window adds full-page images. */
     readonly walBytes: number;
     readonly sharedBufferHits: number;
     readonly sharedBufferReads: number;
-    readonly transactionsCommitted: number;
-    readonly transactionsRolledBack: number;
+    /** `xact_commit`: each autocommit statement is one, so this is no count of transactions. */
+    readonly commitsIncludingAutocommit: number;
+    readonly rollbacksIncludingAutocommit: number;
     readonly rowsInserted: number;
     readonly rowsUpdated: number;
     readonly rowsDeleted: number;
@@ -75,8 +77,8 @@ export function computeRoomSendDatabaseFigures(input: ComputeRoomSendDatabaseFig
         walBytes: input.walBytes,
         sharedBufferHits: after.sharedBufferHits - before.sharedBufferHits,
         sharedBufferReads: after.sharedBufferReads - before.sharedBufferReads,
-        transactionsCommitted: after.transactionsCommitted - before.transactionsCommitted,
-        transactionsRolledBack: after.transactionsRolledBack - before.transactionsRolledBack,
+        commitsIncludingAutocommit: after.commitsIncludingAutocommit - before.commitsIncludingAutocommit,
+        rollbacksIncludingAutocommit: after.rollbacksIncludingAutocommit - before.rollbacksIncludingAutocommit,
         rowsInserted: after.rowsInserted - before.rowsInserted,
         rowsUpdated: after.rowsUpdated - before.rowsUpdated,
         rowsDeleted: after.rowsDeleted - before.rowsDeleted,

@@ -84,8 +84,8 @@ const STALLED_RUN: RoomSendSummarySource = {
             walBytes: 3_250_586,
             sharedBufferHits: 412_000,
             sharedBufferReads: 12,
-            transactionsCommitted: 9_150,
-            transactionsRolledBack: 4,
+            commitsIncludingAutocommit: 9_150,
+            rollbacksIncludingAutocommit: 4,
             rowsInserted: 3_400,
             rowsUpdated: 5_100,
             rowsDeleted: 0,
@@ -284,7 +284,7 @@ describe('toRoomSendSummary', () => {
             'tail: 75.0 s; event-loop lag p50 0.2 ms, p95 5.0 ms, p99 12.3 ms, max 1.25 s, ' +
             '30.5% of ticks over 1 ms late; processor time of the whole process, every thread: 0.64 cores busy',
             'database, from the window\'s opening to the close of the pools: statements 27500 (a 10000, b 9000, ' +
-            'c 8500), executor wait a 1.25 s, b 900.0 ms, c 850.5 ms; transactions committed 9150, rolled back 4; ' +
+            'c 8500), executor wait a 1.25 s, b 900.0 ms, c 850.5 ms; commits including autocommit statements 9150, rollbacks 4; ' +
             'rows inserted 3400, updated 5100, deleted 0; WAL 3174.4 KiB; shared buffers hit 412000, read 12'
         ]);
     });
@@ -304,7 +304,7 @@ describe('toRoomSendSummary', () => {
 
         expect(toRoomSendSummary(uncounted).at(-1)).toBe(
             'database, from the window\'s opening to the close of the pools: statements not counted (a not counted), ' +
-                'executor wait a not counted; transactions committed 9150, rolled back 4; rows inserted 3400, ' +
+                'executor wait a not counted; commits including autocommit statements 9150, rollbacks 4; rows inserted 3400, ' +
                 'updated 5100, deleted 0; WAL 3174.4 KiB; shared buffers hit 412000, read 12'
         );
     });

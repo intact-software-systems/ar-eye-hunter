@@ -268,14 +268,22 @@ unordered run of one shape never share a name. It holds:
   apart, the event loop's lag and the processor time of the whole process, every thread;
 - what the database did, `run.database`, read over a connection of the run's own that writes
   nothing: from the window's opening to the close of the instances' pools, the WAL written
-  (`pg_wal_lsn_diff`), the shared buffers hit and read, the transactions committed and rolled back,
-  and the rows inserted, updated and deleted, each the difference of the database's
+  (`pg_wal_lsn_diff`), the shared buffers hit and read, the commits and rollbacks
+  (`commitsIncludingAutocommit`, `rollbacksIncludingAutocommit`), and the rows inserted, updated
+  and deleted, each the difference of the database's
   `pg_stat_database` counts, which a backend reports at most once a second and once more as it
   exits; each instance's statements and executor wait as its handle counted them, and their sum;
   and the rows the run left, by table and kind (`rowCensus`: a queue row by its type, topic and
   status, a state row by its namespace, with the run's id written `<run>`, and the first part of
   its key). The counts are the whole database's, so they are the run's own only on a database of
-  its own; the observer's own few reads are among them;
+  its own; the observer's own few reads are among them. Two of them need care when two runs are
+  compared:
+  - `commitsIncludingAutocommit` is `xact_commit`, which counts each autocommit statement as a
+    commit. It is not a count of transactions: how many transactions a change adds is read from the
+    statements it runs, never from this difference.
+  - The WAL is the cluster's, not the database's (`pg_current_wal_lsn()`), and a checkpoint inside
+    one run's window and not its pair's changes the full-page images that run writes. Judge a WAL
+    difference against the WAL spread of repeated runs of one shape, not against the latency's;
 - the full report. Every group of it but `tracks` and `silentRecipients` is stated for every run.
   `tracks` holds the two figures that need a track: for a run on the ordering key it is
   `{ "kind": "ordering-key", ... }` with both, and for a run of unordered sends it is

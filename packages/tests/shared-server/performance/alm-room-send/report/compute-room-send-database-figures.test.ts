@@ -9,8 +9,8 @@ const BEFORE: RoomSendDatabaseReading = {
     walLsn: '0/1000000',
     sharedBufferHits: 1_000,
     sharedBufferReads: 10,
-    transactionsCommitted: 500,
-    transactionsRolledBack: 3,
+    commitsIncludingAutocommit: 500,
+    rollbacksIncludingAutocommit: 3,
     rowsInserted: 40,
     rowsUpdated: 20,
     rowsDeleted: 1
@@ -20,8 +20,8 @@ const AFTER: RoomSendDatabaseReading = {
     walLsn: '0/1100000',
     sharedBufferHits: 91_000,
     sharedBufferReads: 15,
-    transactionsCommitted: 4_500,
-    transactionsRolledBack: 7,
+    commitsIncludingAutocommit: 4_500,
+    rollbacksIncludingAutocommit: 7,
     rowsInserted: 2_040,
     rowsUpdated: 1_020,
     rowsDeleted: 101
@@ -39,8 +39,8 @@ describe('computeRoomSendDatabaseFigures', () => {
             walBytes: 1_048_576,
             sharedBufferHits: 90_000,
             sharedBufferReads: 5,
-            transactionsCommitted: 4_000,
-            transactionsRolledBack: 4,
+            commitsIncludingAutocommit: 4_000,
+            rollbacksIncludingAutocommit: 4,
             rowsInserted: 2_000,
             rowsUpdated: 1_000,
             rowsDeleted: 100
@@ -106,12 +106,12 @@ describe('computeRoomSendDatabaseFigures', () => {
             rowCensus: [
                 { table: 'runtime_state_store', kind: 'receipt', rows: 200 },
                 { table: 'resource_inbox', kind: 'WS_OUTBOX AL_RECEIPT COMPLETED', rows: 200 },
-                { table: 'resource_inbox', kind: 'APP_INBOX app:alm:receipt-end COMPLETED', rows: 200 }
+                { table: 'resource_inbox', kind: 'APP_INBOX app:example:command COMPLETED', rows: 200 }
             ]
         });
 
         expect(figures.rowCensus).toEqual([
-            { table: 'resource_inbox', kind: 'APP_INBOX app:alm:receipt-end COMPLETED', rows: 200 },
+            { table: 'resource_inbox', kind: 'APP_INBOX app:example:command COMPLETED', rows: 200 },
             { table: 'resource_inbox', kind: 'WS_OUTBOX AL_RECEIPT COMPLETED', rows: 200 },
             { table: 'runtime_state_store', kind: 'receipt', rows: 200 }
         ]);

@@ -43,8 +43,8 @@ export interface RoomSendDatabaseObserver {
 const STATISTICS_SETTLE_MS = 1_100;
 
 interface RoomSendDatabaseCountRow {
-    readonly transactions_committed: number | string;
-    readonly transactions_rolled_back: number | string;
+    readonly commits_including_autocommit: number | string;
+    readonly rollbacks_including_autocommit: number | string;
     readonly rows_inserted: number | string;
     readonly rows_updated: number | string;
     readonly rows_deleted: number | string;
@@ -101,8 +101,8 @@ export function createRoomSendDatabaseObserver(
 async function readRoomSendDatabaseReading(sql: Sql): Promise<RoomSendDatabaseReading> {
     const counters = await readStateWritePostgresCounters(sql);
     const [row] = await sql<RoomSendDatabaseCountRow[]>`
-        select xact_commit as transactions_committed,
-               xact_rollback as transactions_rolled_back,
+        select xact_commit as commits_including_autocommit,
+               xact_rollback as rollbacks_including_autocommit,
                tup_inserted as rows_inserted,
                tup_updated as rows_updated,
                tup_deleted as rows_deleted
@@ -114,8 +114,8 @@ async function readRoomSendDatabaseReading(sql: Sql): Promise<RoomSendDatabaseRe
     }
     return {
         ...counters,
-        transactionsCommitted: Number(row.transactions_committed),
-        transactionsRolledBack: Number(row.transactions_rolled_back),
+        commitsIncludingAutocommit: Number(row.commits_including_autocommit),
+        rollbacksIncludingAutocommit: Number(row.rollbacks_including_autocommit),
         rowsInserted: Number(row.rows_inserted),
         rowsUpdated: Number(row.rows_updated),
         rowsDeleted: Number(row.rows_deleted)
