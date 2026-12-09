@@ -1321,8 +1321,9 @@ frame carries `{}`), and its commit moves each recipient below the sequence to i
 the same sender version. A latest-wins copy's admission also reads each message it supersedes on its track, with every
 send its sent row keeps in `sendEffectIds` and the recipients each send stored it serves (`servedRecipientPeerIds`: on
 RTC the frozen audience's recipients below the copy's first hop in the accepted and the replaced layout,
-[`toRtcServedRecipientPeerIds`](../../multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts); `null` when the plan
-states none, and then the send serves every recipient). It decides per recipient
+[`toRtcServedRecipientPeerIds`](../../multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts), and for a targeted
+repair's copy the recipients of its peer's subtree; `null` when the plan states none, and then the send serves every
+recipient). It decides per recipient
 ([`toALOutboundPriorsPastSuperseded`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)): when every
 send serving a recipient of the superseded sequence that recipient is recorded at is still `NEW`, `RETRY` or
 `RESERVED` -- a held message, whose `sendEffectIds` is empty, has none -- the copy names that recipient the superseded
