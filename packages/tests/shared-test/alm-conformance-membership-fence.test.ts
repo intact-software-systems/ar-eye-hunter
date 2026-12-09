@@ -6,6 +6,7 @@ import {
 
 import {
     ALM_CONFORMANCE_CARRIERS,
+    ALM_CONFORMANCE_RTC_CARRIERS,
     ALM_CONFORMANCE_SINGLE_HOP_CARRIERS
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import type { CreateAlmConformanceRecipesInput } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
@@ -213,7 +214,7 @@ describe('fenced-delivery', () => {
 });
 
 describe('fenced-catch-up', () => {
-    it.each(ALM_CONFORMANCE_SINGLE_HOP_CARRIERS)(
+    it.each(ALM_CONFORMANCE_CARRIERS)(
         'sends a floored %s send, reads its NACK, then the cue; recipient-b leaves on the cue; the receiver gets the floored send once',
         (carrier) => {
             const scenario = findScenario(toConformanceInput(carrier), 'fenced-catch-up');
@@ -234,7 +235,7 @@ describe('fenced-catch-up', () => {
             expect(toCommandNames(requireRecipientB(scenario))).toEqual([...PROLOGUE, 'received-roster-move', 'leave-roster', 'stats']);
             expect(toCommandNames(scenario.receiver)).toEqual([
                 ...PROLOGUE,
-                ...(carrier === 'rtc' ? ['not-yet-in-sync-outcome'] : []),
+                ...(carrier === 'ws' ? [] : ['not-yet-in-sync-outcome']),
                 'received-floored',
                 'received-3',
                 'stats'
@@ -333,31 +334,36 @@ describe('fenced-catch-up', () => {
         });
     });
 
-    it('waits for the rtc receiver\'s own not-yet-in-sync refusal before the delivery; over ws the server refuses', () => {
-        const { receiver } = findScenario(toConformanceInput('rtc'), 'fenced-catch-up');
+    // The refusal is the RTC receiver's own on both RTC carriers: over the strategy the floored send arrives on RTC first.
+    it.each(ALM_CONFORMANCE_RTC_CARRIERS)(
+        'waits for the %s receiver\'s own not-yet-in-sync refusal before the delivery; over ws the server refuses',
+        (carrier) => {
+            const { receiver } = findScenario(toConformanceInput(carrier), 'fenced-catch-up');
+            const typeId = `alm.conformance.${carrier}.fenced-catch-up`;
 
-        expect(findCommand(receiver, 'not-yet-in-sync-outcome')).toEqual({
-            kind: 'wait',
-            commandId: 'alm-rtc-fenced-catch-up-receiver-not-yet-in-sync-outcome',
-            match: {
-                kind: 'diagnostic',
-                topic: INBOUND_DIAGNOSTICS_TOPIC,
-                payloadFields: {
-                    'data.kind': 'admission-outcome',
-                    'data.typeId': 'alm.conformance.rtc.fenced-catch-up'
+            expect(findCommand(receiver, 'not-yet-in-sync-outcome')).toEqual({
+                kind: 'wait',
+                commandId: `alm-${carrier}-fenced-catch-up-receiver-not-yet-in-sync-outcome`,
+                match: {
+                    kind: 'diagnostic',
+                    topic: INBOUND_DIAGNOSTICS_TOPIC,
+                    payloadFields: {
+                        'data.kind': 'admission-outcome',
+                        'data.typeId': typeId
+                    },
+                    payloadPath: 'data',
+                    contains: `"typeId":"${typeId}","carrier":"rtc","outcome":"rejected","reason":"not-yet-in-sync`,
+                    sinceCommandIdPrefix: `alm-${carrier}-fenced-catch-up-receiver-`
                 },
-                payloadPath: 'data',
-                contains: '"typeId":"alm.conformance.rtc.fenced-catch-up","carrier":"rtc","outcome":"rejected","reason":"not-yet-in-sync',
-                sinceCommandIdPrefix: 'alm-rtc-fenced-catch-up-receiver-'
-            },
-            timeoutMs: 27_000
-        });
-        expect(findCommand(receiver, 'received-floored')).toMatchObject({
-            kind: 'wait',
-            match: { payloadPath: 'data.payload', equals: { marker: 'fenced-catch-up', carrier: 'rtc', send: 'floored' } }
-        });
-        expect(findCommand(receiver, 'received-3')).toMatchObject({ kind: 'messages.received', count: 3, absent: true, windowMs: 17_000 });
-    });
+                timeoutMs: 27_000
+            });
+            expect(findCommand(receiver, 'received-floored')).toMatchObject({
+                kind: 'wait',
+                match: { payloadPath: 'data.payload', equals: { marker: 'fenced-catch-up', carrier, send: 'floored' } }
+            });
+            expect(findCommand(receiver, 'received-3')).toMatchObject({ kind: 'messages.received', count: 3, absent: true, windowMs: 17_000 });
+        }
+    );
 });
 
 describe('fenced-rejection', () => {

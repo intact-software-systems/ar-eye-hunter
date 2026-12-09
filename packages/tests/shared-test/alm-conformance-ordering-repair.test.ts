@@ -115,8 +115,6 @@ function toHeldSecondSendNames(carrier: Carrier): readonly string[] {
 }
 
 describe('ordering repair conformance scenarios', () => {
-    // Over rtc-with-ws-fallback the gap repair proves its order across either path, and the exhausted repair runs its
-    // hand-over half: the matrix names both cells as that carrier's lane proofs.
     it.each(ALM_CONFORMANCE_CARRIERS)(
         'catalogs the exhausted repair and the gap repair over %s, in the full tag only',
         (carrier) => {
@@ -149,7 +147,7 @@ describe('ordering repair conformance scenarios', () => {
 });
 
 describe('ordering-gap-repair', () => {
-    it.each(ALM_CONFORMANCE_SINGLE_HOP_CARRIERS)(
+    it.each(ALM_CONFORMANCE_CARRIERS)(
         'holds the %s sender\'s second frame, reads the range NACK and the repair dispatch, releases it and delivers all three in order',
         (carrier) => {
             const { sender, receiver } = findScenario(toConformanceInput(carrier), 'ordering-gap-repair');
@@ -173,7 +171,7 @@ describe('ordering-gap-repair', () => {
                 'connect',
                 'received-1',
                 'received-3',
-                ...(carrier === 'rtc' ? ['release-buffered-track', 'release-buffered-3'] : []),
+                ...(carrier === 'ws' ? [] : ['release-buffered-track', 'release-buffered-3']),
                 'received-4',
                 'stats'
             ]);
@@ -461,7 +459,7 @@ describe('repair-exhausted', () => {
         }
     });
 
-    it.each(REPAIR_EXHAUSTED_CARRIERS)('states a repair budget of one on each of its four %s ordered sends', (carrier) => {
+    it.each(ALM_CONFORMANCE_CARRIERS)('states a repair budget of one on each of its four %s ordered sends', (carrier) => {
         const { sender } = findScenario(toConformanceInput(carrier), 'repair-exhausted');
 
         for (const seq of [1, 2, 3, 4]) {
@@ -472,6 +470,101 @@ describe('repair-exhausted', () => {
     it.each(ALM_CONFORMANCE_CARRIERS)('leaves the repair budget of every other %s cell\'s send to the product', (carrier) => {
         for (const [scenarioId, recipes] of toOtherCellRecipesJson(carrier)) {
             expect(recipes, scenarioId).not.toContain('"maxRepairs"');
+        }
+    });
+
+    // Over the strategy the held second send never reaches the RTC repair: D56 hands it to WS, whose copy closes the gap.
+    it('holds the rtc-with-ws-fallback second send on its RTC leg alone, reads its hand-over, and only then lifts the hold', () => {
+        const carrier = 'rtc-with-ws-fallback';
+        const { sender, receiver, recipientB } = findScenario(toConformanceInput(carrier), 'repair-exhausted');
+        const cue = `alm-${carrier}-repair-exhausted-cues-sender-cue`;
+        const observation = `resultCache.alm-${carrier}-repair-exhausted-sender-observe-acknowledged-2.value`;
+
+        // The hold is lifted only after the handle stated its hand-over, so no RTC copy of send 2 ever leaves.
+        expect(toCommandNames(sender)).toEqual([
+            'ensure-group',
+            'ensure-member',
+            'close-before-ordered-track-rate',
+            'connect',
+            `${cue}-listen`,
+            `${cue}-listen-sent`,
+            'storage-counters-connected',
+            'send-1',
+            'observe-admitted-1',
+            'assert-admitted-1',
+            `${cue}-receiver-delivered-1-received`,
+            `${cue}-recipient-b-delivered-1-received`,
+            'hold-2-rtc',
+            'send-2',
+            'observe-admitted-2',
+            'assert-admitted-2',
+            'hold-message-2-rtc',
+            'release-2-rtc',
+            'send-3',
+            'observe-admitted-3',
+            'assert-admitted-3',
+            'send-4',
+            'observe-admitted-4',
+            'assert-admitted-4',
+            'observe-acknowledged-2',
+            'assert-reached-2',
+            'assert-fallback-from-2',
+            'assert-fallback-to-2',
+            'assert-fallback-reason-2',
+            'release-message-2-rtc',
+            'stats'
+        ]);
+        expect(sender.commands.filter((command) => command.kind === 'fault.inject').map((command) => command.carrier))
+            .toEqual(['rtc', 'rtc', 'rtc', 'rtc']);
+        expect(findCommand(sender, 'hold-message-2-rtc')).toMatchObject({
+            match: { msgId: `{resultCache.alm-${carrier}-repair-exhausted-sender-send-2.value.msgId}` },
+            action: 'drop',
+            remaining: 'until-cleared'
+        });
+        expect(findCommand(sender, 'observe-acknowledged-2')).toMatchObject({
+            kind: 'messages.observe',
+            handleId: `alm-${carrier}-repair-exhausted-send-2`,
+            state: ['acknowledged']
+        });
+        for (
+            const [name, field, expected] of [
+                ['reached', 'state', 'acknowledged'],
+                ['fallback-from', 'carrierFallback.from', 'rtc'],
+                ['fallback-to', 'carrierFallback.to', 'ws'],
+                ['fallback-reason', 'carrierFallback.reason', 'not-ready']
+            ] as const
+        ) {
+            expect(findCommand(sender, `assert-${name}-2`)).toMatchObject({
+                kind: 'assert',
+                source: `${observation}.${field}`,
+                operator: 'equals',
+                expected
+            });
+        }
+        // Receipted, so the handle of send 2 states its hand-over on its receipt.
+        for (const seq of [1, 2, 3, 4]) {
+            expect(findCommand(sender, `send-${seq}`)).toMatchObject({ kind: 'messages.send', seq, ack: 'receiver' });
+        }
+        expect(recipientB).toBeDefined();
+        for (const recipient of [receiver, recipientB!]) {
+            const role = recipient === receiver ? 'receiver' : 'recipient-b';
+            const recipientCue = `alm-${carrier}-repair-exhausted-cues-${role}-cue-${role}-delivered-1`;
+            expect(toCommandNames(recipient)).toEqual([
+                'ensure-group',
+                'ensure-member',
+                'connect',
+                'received-1',
+                recipientCue,
+                `${recipientCue}-sent`,
+                'received-4',
+                'received-5',
+                'no-omitted',
+                'no-before-entry',
+                'no-stale',
+                'stats'
+            ]);
+            expect(findCommand(recipient, 'received-4')).toMatchObject({ kind: 'messages.received', count: 4, absent: false, ascendingBy: 'seq' });
+            expect(findCommand(recipient, 'received-5')).toMatchObject({ kind: 'messages.received', count: 5, absent: true });
         }
     });
 
