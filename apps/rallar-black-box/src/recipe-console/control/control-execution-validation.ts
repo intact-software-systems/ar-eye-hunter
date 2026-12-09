@@ -6,79 +6,78 @@ import {
     RALLAR_BLACK_BOX_DISTRIBUTED_TARGET_POLICY_MODES,
     type RallarBlackBoxDistributedTargetResolution
 } from '@shared-test/rallar-bb-test/distributed-run.ts';
+import {
+    isPlainJsonArray,
+    isPlainJsonValue,
+    type PlainJsonRecord,
+    type PlainJsonValue
+} from '@shared/repository/compare-plain-json.ts';
+import { Try, type Either } from '@shared/resilience/Either.ts';
 import { validateControlDistributedRuns } from './control-snapshot-validation.ts';
 
-export function validateControlExecutionRun(
-    value: unknown
-): asserts value is ControlDistributedRunSnapshot {
-    validateControlDistributedRuns([value]);
+type PlainJsonField = PlainJsonValue | undefined;
+
+export function decodeControlExecutionRun(value: unknown): Either<Error, ControlDistributedRunSnapshot> {
+    return Try.compute(() => {
+        const runs = [decodePlainJson(value, 'run')];
+        validateControlDistributedRuns(runs);
+        return runs[0];
+    });
 }
 
-export function validateControlExecutionTargetResolution(
+export function decodeControlExecutionTargetResolution(
     value: unknown
-): asserts value is RallarBlackBoxDistributedTargetResolution {
-    const resolution = record(value, 'target resolution');
-    const group = record(resolution.group, 'target resolution.group');
+): Either<Error, RallarBlackBoxDistributedTargetResolution> {
+    return Try.compute(() => {
+        const resolution = toRecord(decodePlainJson(value, 'target resolution'), 'target resolution');
+        validateTargetResolution(resolution);
+        return resolution;
+    });
+}
+
+export function decodeControlExecutionArtifactBundle(
+    value: unknown
+): Either<Error, ControlDistributedRunArtifactBundle> {
+    return Try.compute(() => {
+        const artifact = toRecord(decodePlainJson(value, 'artifact'), 'artifact');
+        validateArtifactBundle(artifact);
+        return artifact;
+    });
+}
+
+function validateTargetResolution(
+    resolution: PlainJsonRecord
+): asserts resolution is PlainJsonRecord & RallarBlackBoxDistributedTargetResolution {
+    const group = toRecord(resolution.group, 'target resolution.group');
     for (const field of ['applicationId', 'workspaceId', 'groupId'] as const) {
-        stringField(group, field, `target resolution.group.${field}`);
+        validateStringField(group, field, `target resolution.group.${field}`);
     }
-    numberField(resolution, 'resolvedAtEpochMs', 'target resolution.resolvedAtEpochMs');
-    numberField(resolution, 'staleAfterMs', 'target resolution.staleAfterMs');
-    stringField(resolution, 'targetPolicyMode', 'target resolution.targetPolicyMode');
-    if (
-        !(RALLAR_BLACK_BOX_DISTRIBUTED_TARGET_POLICY_MODES as readonly unknown[])
-            .includes(resolution.targetPolicyMode)
-    ) {
+    validateNumberField(resolution, 'resolvedAtEpochMs', 'target resolution.resolvedAtEpochMs');
+    validateNumberField(resolution, 'staleAfterMs', 'target resolution.staleAfterMs');
+    const mode = resolution.targetPolicyMode;
+    if (typeof mode !== 'string' || !RALLAR_BLACK_BOX_DISTRIBUTED_TARGET_POLICY_MODES.some((known) => known === mode)) {
         fail('target resolution.targetPolicyMode must be a known target-policy mode');
     }
 
-    const targetAgentIds = arrayField(
-        resolution,
-        'targetAgentIds',
-        'target resolution.targetAgentIds'
-    );
-    stringArray(targetAgentIds, 'target resolution.targetAgentIds');
-    uniqueStrings(targetAgentIds, 'target resolution.targetAgentIds');
+    const targetAgentIds = toArrayField(resolution, 'targetAgentIds', 'target resolution.targetAgentIds');
+    validateStringArray(targetAgentIds, 'target resolution.targetAgentIds');
+    validateUniqueValues(targetAgentIds, 'target resolution.targetAgentIds');
 
-    const roleAssignments = arrayField(
-        resolution,
-        'roleAssignments',
-        'target resolution.roleAssignments'
-    );
-    roleAssignments.forEach((value, index) => {
-        const assignment = record(
-            value,
-            `target resolution.roleAssignments[${index}]`
-        );
-        stringField(
-            assignment,
-            'agentId',
-            `target resolution.roleAssignments[${index}].agentId`
-        );
-        stringField(
-            assignment,
-            'role',
-            `target resolution.roleAssignments[${index}].role`
-        );
+    toArrayField(resolution, 'roleAssignments', 'target resolution.roleAssignments').forEach((value, index) => {
+        const path = `target resolution.roleAssignments[${index}]`;
+        const assignment = toRecord(value, path);
+        validateStringField(assignment, 'agentId', `${path}.agentId`);
+        validateStringField(assignment, 'role', `${path}.role`);
     });
 
-    const blockers = arrayField(
-        resolution,
-        'blockers',
-        'target resolution.blockers'
-    );
-    blockers.forEach((value, index) => {
-        const blocker = record(value, `target resolution.blockers[${index}]`);
+    toArrayField(resolution, 'blockers', 'target resolution.blockers').forEach((value, index) => {
+        const blocker = toRecord(value, `target resolution.blockers[${index}]`);
         for (const field of ['agentId', 'status', 'reason'] as const) {
-            stringField(
-                blocker,
-                field,
-                `target resolution.blockers[${index}].${field}`
-            );
+            validateStringField(blocker, field, `target resolution.blockers[${index}].${field}`);
         }
     });
 
-    const summary = record(resolution.summary, 'target resolution.summary');
+    const summary = toRecord(resolution.summary, 'target resolution.summary');
     for (
         const field of [
             'agents',
@@ -91,38 +90,27 @@ export function validateControlExecutionTargetResolution(
             'agentsWithoutIdentity'
         ] as const
     ) {
-        numberField(summary, field, `target resolution.summary.${field}`);
+        validateNumberField(summary, field, `target resolution.summary.${field}`);
     }
     if (summary.expectedParticipantCount !== undefined) {
-        numberField(
-            summary,
-            'expectedParticipantCount',
-            'target resolution.summary.expectedParticipantCount'
-        );
+        validateNumberField(summary, 'expectedParticipantCount', 'target resolution.summary.expectedParticipantCount');
     }
     for (const field of ['roleCounts', 'regions', 'providers'] as const) {
-        numericRecord(summary[field], `target resolution.summary.${field}`);
+        validateNumericRecord(summary[field], `target resolution.summary.${field}`);
     }
 }
 
-export function validateControlExecutionArtifactBundle(
-    value: unknown
-): asserts value is ControlDistributedRunArtifactBundle {
-    const artifact = record(value, 'artifact');
+function validateArtifactBundle(
+    artifact: PlainJsonRecord
+): asserts artifact is PlainJsonRecord & ControlDistributedRunArtifactBundle {
     if (artifact.artifactSchemaVersion !== 2) {
         fail('artifact.artifactSchemaVersion must be 2');
     }
-    stringField(artifact, 'distributedRunId', 'artifact.distributedRunId');
-    numberField(artifact, 'generatedAtEpochMs', 'artifact.generatedAtEpochMs');
-    const files = record(artifact.files, 'artifact.files');
-    for (
-        const file of [
-            'distributed-run.json',
-            'manifest.json',
-            'control-run.json'
-        ]
-    ) {
-        stringField(files, file, `artifact.files.${file}`);
+    validateStringField(artifact, 'distributedRunId', 'artifact.distributedRunId');
+    validateNumberField(artifact, 'generatedAtEpochMs', 'artifact.generatedAtEpochMs');
+    const files = toRecord(artifact.files, 'artifact.files');
+    for (const file of ['distributed-run.json', 'manifest.json', 'control-run.json']) {
+        validateStringField(files, file, `artifact.files.${file}`);
     }
     for (const [file, content] of Object.entries(files)) {
         if (typeof content !== 'string') {
@@ -131,45 +119,42 @@ export function validateControlExecutionArtifactBundle(
     }
 }
 
-function record(value: unknown, path: string): Record<string, unknown> {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+function decodePlainJson(value: unknown, path: string): PlainJsonValue {
+    if (!isPlainJsonValue(value)) {
+        fail(`${path} must be plain JSON`);
+    }
+    return value;
+}
+
+function toRecord(value: PlainJsonField, path: string): PlainJsonRecord {
+    if (typeof value !== 'object' || value === null || isPlainJsonArray(value)) {
         fail(`${path} must be an object`);
     }
-    return value as Record<string, unknown>;
+    return value;
 }
 
-function arrayField(
-    value: Record<string, unknown>,
-    field: string,
-    path: string
-): readonly unknown[] {
-    if (!Array.isArray(value[field])) {
+function toArrayField(value: PlainJsonRecord, field: string, path: string): readonly PlainJsonValue[] {
+    const member = value[field];
+    if (!Array.isArray(member)) {
         fail(`${path} must be an array`);
     }
-    return value[field] as readonly unknown[];
+    return member;
 }
 
-function stringField(
-    value: Record<string, unknown>,
-    field: string,
-    path: string
-): void {
+function validateStringField(value: PlainJsonRecord, field: string, path: string): void {
     if (typeof value[field] !== 'string') {
         fail(`${path} must be a string`);
     }
 }
 
-function numberField(
-    value: Record<string, unknown>,
-    field: string,
-    path: string
-): void {
-    if (typeof value[field] !== 'number' || !Number.isFinite(value[field])) {
+function validateNumberField(value: PlainJsonRecord, field: string, path: string): void {
+    const member = value[field];
+    if (typeof member !== 'number' || !Number.isFinite(member)) {
         fail(`${path} must be a finite number`);
     }
 }
 
-function stringArray(values: readonly unknown[], path: string): void {
+function validateStringArray(values: readonly PlainJsonValue[], path: string): void {
     values.forEach((value, index) => {
         if (typeof value !== 'string') {
             fail(`${path}[${index}] must be a string`);
@@ -177,15 +162,14 @@ function stringArray(values: readonly unknown[], path: string): void {
     });
 }
 
-function uniqueStrings(values: readonly unknown[], path: string): void {
+function validateUniqueValues(values: readonly PlainJsonValue[], path: string): void {
     if (new Set(values).size !== values.length) {
         fail(`${path} must contain unique values`);
     }
 }
 
-function numericRecord(value: unknown, path: string): void {
-    const counts = record(value, path);
-    for (const [key, count] of Object.entries(counts)) {
+function validateNumericRecord(value: PlainJsonField, path: string): void {
+    for (const [key, count] of Object.entries(toRecord(value, path))) {
         if (typeof count !== 'number' || !Number.isFinite(count)) {
             fail(`${path}.${key} must be a finite number`);
         }
