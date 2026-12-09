@@ -8,12 +8,14 @@ import {
 } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { toALOutboundRepairRequesterKey } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 
-import { drainUntil } from '../advance-until.ts';
+import { advanceUntil, drainUntil } from '../advance-until.ts';
+import { toAcceptedLayout, toPromotedLayout } from './rtc-layout-mesh-fixture.ts';
 import { ORIGIN_ROOM, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
 import { createOriginRelayChain, type OriginRelayChain } from './rtc-relay-chain-test-support.ts';
 import { GRANTS } from './rtc-relay-gap-chain-fixture.ts';
@@ -106,9 +108,9 @@ describe('an RTC origin whose member reports one gap directly and through a rela
 });
 
 describe('an RTC origin whose two members each report one gap at the default repair budget', () => {
-    // Breaks when a planner whose copy the hint addresses (the overlay planner's targeted repair, one copy per
-    // requester) spends a requester's budget of four early, writing fewer frames than requests charged, or states
-    // `repair-exhausted` while that requester's budget has requests left (D573 at D681's default of 4).
+    // Breaks when a second member's request is charged to the first member's budget, when a member's four charged
+    // requests write fewer than four frames, or when `repair-exhausted` is stated before its fifth (D681's default
+    // of 4). D573's own condition, one attempt identity meeting a changed copy, is the two-route case above.
     it('writes one frame per charged request to its requester, and states repair-exhausted once, at the fifth request of a spent budget', async () => {
         const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
         const { origin } = chain;
@@ -160,6 +162,34 @@ describe('an RTC origin whose two members each report one gap at the default rep
     });
 });
 
+describe('an RTC origin whose member asks once, without a number, for a message whose layout changes before its hint runs again', () => {
+    // Characterises a defect (D573, un-numbered path): an un-numbered `retransmit` repair request is charged per
+    // execution of its hint, not once. Its hint keeps its own attempt identity, and only the send rows' fingerprints
+    // tell a re-execution from a first one; the overlay planner re-plans the copy from the current layout, so a hint
+    // that runs again after its owner died before releasing it (the lease expires, and the timeout sweep claims it
+    // again) finds no row of the new copy and charges the member a second time for its one request.
+    it('charges the one request twice, and writes the re-planned copy, when the hint runs again after an expired lease across a layout change', async () => {
+        const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
+        const { origin } = chain;
+        const [missing] = await publishUnfrozenFrames(origin);
+        const repairsBefore = readRepairCopies(origin, missing).c;
+        dropFirstRepairHintRelease(origin);
+
+        expect(await requestRetransmit(origin, missing)).toBe('committed');
+        await drainUntil(() => readRepairCopies(origin, missing).c > repairsBefore);
+        expect(await readRepairAttempts(origin, missing, 'c')).toBe(1);
+
+        const promoted = toAcceptedLayout(chain.snapshot, toPromotedLayout({ a: ['c'], c: ['a', 'r'], r: ['c'] }), 'a');
+        origin.groups.accept('room', promoted.snapshot);
+        origin.acceptOverlay(promoted.overlay);
+        await advanceUntil(() => readRepairCopies(origin, missing).c > repairsBefore + 1, 1_000, AL_OUTBOUND_WORK_LEASE_MS / 1_000 + 10);
+
+        const repairCopies = origin.channels.c!.sent.filter((copy) => copy.id.msgId === missing.id.msgId).slice(1);
+        expect(repairCopies.map((copy) => copy.diagnostics?.visitedPeerIds)).toEqual([['a', 'r', 'c'], ['a', 'c']]);
+        expect(await readRepairAttempts(origin, missing, 'c')).toBe(2);
+    });
+});
+
 /** The member's gap NACK for seq 2 revealed by seq 3: its own, or the relay's copy carrying the member's signature. */
 async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route, requesterPeerId, gapRequestNumber }: GapReport): Promise<string> {
     const fromPeerId = route === 'direct' ? requesterPeerId : 'r';
@@ -185,6 +215,33 @@ async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route,
         payload
     ));
     return result.kind;
+}
+
+/** The member `c`'s request to resend `message`, as a receiver that misses a child it owns sends one: no range, no number. */
+async function requestRetransmit(origin: RtcOriginOverlayFixture, message: ALMessage): Promise<string> {
+    const result = await origin.manager.acceptControlMessage(newALRepairControlMessage(
+        { v: 4, msgId: 'retransmit-c', ts: Date.now(), senderId: 'c', traceId: message.id.traceId },
+        { msgId: message.id.msgId, fromPeerId: 'c', toPeerId: 'a', reason: 'retransmit', observedAtEpochMs: Date.now() }
+    ));
+    return result.kind;
+}
+
+/**
+ * The origin's work queue loses the first release that names a repair hint, as an owner that committed the hint's
+ * dispatch and died before its release does: the row stays reserved until its lease expires.
+ */
+function dropFirstRepairHintRelease(origin: RtcOriginOverlayFixture): void {
+    const { workQueue } = origin.resources;
+    const release = workQueue.releaseEntries.bind(workQueue);
+    let dropped = false;
+    vi.spyOn(workQueue, 'releaseEntries').mockImplementation(async (releases) => {
+        const isHint = (candidate: (typeof releases)[number]) => JSON.stringify(candidate.entry.key).includes('repair-hint');
+        if (dropped || !releases.some(isHint)) {
+            return await release(releases);
+        }
+        dropped = true;
+        return await release(releases.filter((candidate) => !isHint(candidate)));
+    });
 }
 
 /** The origin's seq 2 and 3 of a room broadcast that asks for no receipt and froze no audience. */
