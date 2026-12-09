@@ -64,13 +64,15 @@ describe('browser cleanup schema reclaim', () => {
             const handles = recordOpenedHandles(factory);
             const events: ALStorageEvent[] = [];
 
-            await deleteExpiredBrowserALRuntimeEntries({
+            const result = await deleteExpiredBrowserALRuntimeEntries({
                 currentScope: { applicationId: 'preservation', workspaceId: crypto.randomUUID() },
                 storage: (event) => events.push(event),
                 nowMs: 100
             });
             vi.restoreAllMocks();
 
+            // The reclaim's deletions are stated in its reset; the sweep then scans the emptied database.
+            expect(result).toMatchObject({ dbNames: [dbName], scanned: 0, deleted: 0 });
             expect(events).toEqual([{
                 kind: 'reset',
                 storeId: dbName,
