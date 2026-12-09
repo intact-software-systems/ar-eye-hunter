@@ -493,6 +493,7 @@ describe('toRoomSendSummary', () => {
             liveMessages: 40,
             liveBytes: 20_000,
             tracks: 5,
+            streams: 2,
             sendRateDraw: 40,
             sendBytesDraw: 20_000,
             deadlineAheadMs: 30_000

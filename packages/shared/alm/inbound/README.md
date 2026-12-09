@@ -183,11 +183,15 @@ another session's id first: every RTC room send carries its origin's verified pu
 a unicast included, must name its channel peer as its sender
 ([`readALInboundMessageAuthorization`](./read-al-inbound-message-authorization.ts), Q6). An owner row an older build
 wrote with `originAuthenticated` fails to decode until its message's retention expires.
-The message-owner row records whether the recipient delivers the message, at once or on its ordered release
-(`deliveredLocally`; a row written
-before the field existed reads as delivered), so a WS copy that meets the RTC admission of a frozen recipient that
-answered `not-subscribed` answers `subtree-complete-not-subscribed`, never `delivered`, and the WS server's receipt
-aggregation records that recipient in `outsideAudienceRecipientPeerIds`, never as a confirmation.
+The message-owner row records whether the recipient hands the message to its application (`deliveredLocally`, which
+every row carries). The admission states what its plan does, at once or on the ordered release; a buffered message
+that ends without that release states `false` in the commit that ends it: a release that delivers nothing, a
+completion that hands the application nothing, and the admission of a newer message of its supersedence key that
+replaces it while held. So a later copy, on either carrier, that meets the admission of a frozen recipient or the
+unicast addressee that delivered nothing answers `subtree-complete-not-subscribed`, never `delivered`, and the WS
+server's receipt aggregation records that recipient in `outsideAudienceRecipientPeerIds`, never as a confirmation. On
+the volatile lane the rewrite restates the live-id marker of an unreceipted message, so the sweep still reclaims the
+row.
 The WS server narrows its current room to the frozen audience, so a session that left after the RTC
 freeze is absent from the WS receipt rather than read unconfirmed.
 
@@ -463,7 +467,8 @@ other carrier sends its own ACK again over the carrier the copy came in on
 (R-S3b-1). A peer that holds a relay row does the same, since its own
 delivery is what the other carrier's receipt counts; the ACKs it relayed stay
 on the first carrier (R-S3b-21). One rule holds on both carriers: a copy whose sequence its track still holds buffered
-draws no answer on either, so no `delivered` confirms a message before its release. Answering one would complete the
+draws no answer on either, nor does one whose held slot outlives the gap until its release completes, which may
+deliver nothing, so no `delivered` confirms a message before its release. Answering one would complete the
 recipient's statement at its relay and its origin, which then refuse every renewal of the gap that holds the
 message back. The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
 carrier with the peer its copy acknowledges to, the slot's own pair first, each pair once): a copy from a pair the slot
@@ -471,7 +476,11 @@ does not record yet adds it, and the release sends `delivered` to each recorded 
 message over (D56) holds its receipt on the carrier it moved to, and a parent a reshape gave this peer while the gap
 held holds its own on the same carrier as the first, so each receipt is confirmed once the message is delivered. A
 slot holding `collectionEntries` (256) pairs, the most its decoder reads, records no further pair, whose copy then
-draws no answer at the release.
+draws no answer at the release. A copy that arrives after the release committed and before its delivery completed is
+recorded after the release answered, so it is answered only at a retry after the completion; its record between the
+completion's read and its write does not make the completion lose, since the completion's guard leaves the recorded
+pairs out; on PostgreSQL one that commits inside the write's own round trip still costs an attempt, as any row-version
+move does ("A delivery's completion").
 
 No retried copy is delivered locally twice: a copy meets the dedup row, or the owner row of its id and sender. The
 one admitted message is handed to the application again only when its own work runs twice: an ordered delivery's
@@ -768,8 +777,9 @@ delivery progress and deletes the slot in one write guarded on its position and 
 (`commitDeliveryCompletion`), keeping the later of the stored and observed expiry, so an admission's expiry refresh or
 a control row written meanwhile does not conflict it. The write places the new position itself, from the stored slot
 and the stored `completedThrough` (`computeALInboundDeliveryCompletion`), and writes nothing when they place none. The
-slot is compared whole, the retention its message row gives it (`ownerRetainUntilMs`) included, so any rewrite of the
-slot between the completion's read and its write, a retention extension among them, costs the completion one attempt.
+slot is compared but for the pairs held copies recorded on it (`copyCarriers`; ruled 2026-12-08, "Narrow the guard"),
+the retention its message row gives it (`ownerRetainUntilMs`) included, so any other rewrite of the slot between the
+completion's read and its write, a retention extension among them, costs the completion one attempt.
 A write that loses, to a moved position or slot, or on PostgreSQL to a row version another commit moved inside the
 write's own round trip, starts a fresh attempt: the completion reads the slot and the progress again as they then are,
 decides again (a position already past the message reads it completed), and writes again, three attempts in all, one

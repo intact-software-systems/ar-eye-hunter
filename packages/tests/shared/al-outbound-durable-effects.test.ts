@@ -548,6 +548,46 @@ describe('AL outbound durable effect lifecycle', () => {
         await runtime.dispose();
     });
 
+    it('commits a send on its second in-call attempt under the one plan its enqueue made, though a new plan would drop it', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const msg = createOutboundMessage('msg-planned-once');
+        const plans: Array<'send' | 'drop'> = [];
+        let revoked = false;
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        const commits: string[] = [];
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
+            if (commits.length === 0) {
+                revoked = true;
+                commits.push('conflict');
+                return 'conflict';
+            }
+            const committed = await commitBundle(bundle, observation);
+            commits.push(committed);
+            return committed;
+        });
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
+            planOutgoingMessage: (plannedMsg) => {
+                plans.push(revoked ? 'drop' : 'send');
+                return {
+                    msg: plannedMsg,
+                    dropReasonCode: revoked ? 'unauthorized' : undefined,
+                    lane: 'durable',
+                    preparedMessages: revoked ? [] : [{ kind: 'send', msgId: plannedMsg.id.msgId }]
+                };
+            }
+        });
+
+        const enqueued = await runtime.enqueueIfAbsent(msg);
+
+        expect(enqueued.verdict.kind).toBe('admitted');
+        expect(commits).toEqual(['conflict', 'committed']);
+        // The enqueue planned once; its second attempt read and decided again under that plan, asking for none.
+        expect(plans).toEqual(['send']);
+        await runtime.dispose();
+    });
+
     it('a replayed first admission keeps the receipt keys its plan froze', async () => {
         vi.useFakeTimers();
 

@@ -154,14 +154,15 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL inb
         const recorded = createRecordedStores(name);
         const first = createOrderedMessage(1);
         await admitPostgresInboundTestMessage(recorded.store, first);
-        expect(await createInboundTestOrderedDelivery(recorded.store).complete(first)).toMatchObject({ kind: 'completed' });
+        expect(await createInboundTestOrderedDelivery(recorded.store).complete(first, 'delivered')).toMatchObject({ kind: 'completed' });
         await admitPostgresInboundTestMessage(recorded.store, createOrderedMessage(2, Date.now() + SHORT_LIVED_MS));
         const read = (await recorded.store.readBufferedRelease({ trackKey: TRACK_KEY, seq: 2, nowMs: Date.now() }))!;
         const completion: ALInboundDeliveryCompletion = {
             trackKey: TRACK_KEY,
             seq: 2,
             observedSlot: read.snapshot,
-            observedProgress: read.observations.deliveryProgress!.value!
+            observedProgress: read.observations.deliveryProgress!.value!,
+            undeliveredOwner: null
         };
         return { ...recorded, completion };
     }

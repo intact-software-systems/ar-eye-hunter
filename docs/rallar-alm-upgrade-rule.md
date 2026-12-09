@@ -34,9 +34,9 @@ compatibility window"; "no legacy is retained").
      "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
      [controller README](../scripts/hosted-rallar/controller/README.md#controlled-rollout)). So
      the hosted API has no window in which two API builds run side by side.
-   - The Cloudflare web apps (`ar-eye-hunter`, `rallar-kit`, `relic-hunters-v1`) do not ship with
-     the API. Cloudflare's Git integration publishes them when `main` moves, without waiting for
-     the release gate, while the servers roll out only when the Hetzner workflow is dispatched
+   - The Cloudflare web apps (`ar-eye-hunter`, `relic-hunters-v1`, `grumpy-town`, `dropworks`)
+     do not ship with the API. **Deploy Web + API** publishes them when the `main` Release Gate
+     passes, while the servers roll out only when the Hetzner workflow is dispatched
      ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
      the two, a new page meets the old API.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
@@ -73,7 +73,7 @@ compatibility window"; "no legacy is retained").
 ## What an operator does
 
 - **Deploy the web app and the API from one commit, close together.** On the hosted fleet, a
-  `main` push publishes the Cloudflare apps at once; dispatch **Deploy Hetzner Controller** with
+  `main` push publishes the Cloudflare apps once its Release Gate passes; dispatch **Deploy Hetzner Controller** with
   that exact commit SHA right after
   ([`production-deployment.md`](./production-deployment.md), "Human verification", step 3). The
   time between the two is a skew window.

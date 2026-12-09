@@ -2,6 +2,7 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
+import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
 import { computeALInboundDeliveryCompletion } from './admission/al-inbound-delivery-progress.ts';
 import {
     computeALInboundBufferedRelease,
@@ -54,6 +55,9 @@ export namespace ALInboundOrderedDelivery {
 
     /** What a delivery answers its claim: completed, or `retry`, which hands the work back. */
     export type Completion = Completed | 'retry';
+
+    /** Whether a completed message was handed to the application, which its owner row states to a later copy. */
+    export type Outcome = 'delivered' | 'undelivered';
 
     export type Readiness =
         | { readonly kind: 'ready' | 'waiting'; }
@@ -180,7 +184,7 @@ export class ALInboundOrderedDelivery {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
                 disposition: plan.dropReason ? 'plan-dropped' : 'local-disabled',
-                completion: await this.complete(read.snapshot.msg)
+                completion: await this.complete(read.snapshot.msg, 'undelivered')
             };
         }
         return await this.writeRelease(read, plan);
@@ -235,7 +239,7 @@ export class ALInboundOrderedDelivery {
         }
         const delivery = computed.localDelivery;
         if (delivery === undefined) {
-            return await this.complete(read.snapshot.msg);
+            return await this.complete(read.snapshot.msg, 'undelivered');
         }
         return delivery;
     }
@@ -355,23 +359,32 @@ export class ALInboundOrderedDelivery {
      * message, when the progress row is gone, or when the slot is gone and the position has not moved past the message.
      *
      * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
-     * message already completed. A message on no ordering track completes with no position.
+     * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
+     * marks the message's owner row in the same write, so a later copy is not answered delivered.
      */
-    async complete(msg: ALMessage): Promise<ALInboundOrderedDelivery.Completion> {
+    async complete(
+        msg: ALMessage,
+        outcome: ALInboundOrderedDelivery.Outcome
+    ): Promise<ALInboundOrderedDelivery.Completion> {
         const trackKey = toALOrderingTrackKey(msg);
         const seq = msg.ordering?.seq;
         if (trackKey === undefined || seq === undefined) {
             return AL_INBOUND_COMPLETED_OFF_TRACK;
         }
         const completed = await retryALInboundLostWrite({
-            attempt: () => this.completeOnce(msg, trackKey, seq),
+            attempt: () => this.completeOnce(msg, outcome, { trackKey, seq }),
             isLostWrite: (attempt) => attempt === 'conflict'
         });
         return completed === 'conflict' ? 'retry' : completed;
     }
 
     /** One fresh read of the slot and the progress, its decision, and its write. */
-    private async completeOnce(msg: ALMessage, trackKey: string, seq: number): Promise<ALInboundCompletionAttempt> {
+    private async completeOnce(
+        msg: ALMessage,
+        outcome: ALInboundOrderedDelivery.Outcome,
+        position: Readonly<{ trackKey: string; seq: number; }>
+    ): Promise<ALInboundCompletionAttempt> {
+        const { trackKey, seq } = position;
         const read = await this.dependencies.admissionStore.readBufferedRelease({
             trackKey,
             seq,
@@ -403,7 +416,10 @@ export class ALInboundOrderedDelivery {
             trackKey,
             seq,
             observedSlot: read.snapshot,
-            observedProgress: progress
+            observedProgress: progress,
+            undeliveredOwner: outcome === 'undelivered'
+                ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
+                : null
         });
         return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
     }

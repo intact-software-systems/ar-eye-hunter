@@ -17,6 +17,7 @@ import type { ALInboundMessageAdmission } from '@shared/alm/inbound/al-inbound-m
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundPendingAdmission } from '@shared/alm/inbound/al-inbound-pending-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
     createInboundTestDispatch,
@@ -31,6 +32,7 @@ import {
     planInboundTestMessage,
     readInboundTestAdmission,
     readInboundTestDecisionSurface,
+    readInboundTestWorkRows,
     setNextAdmissionWritePhaseInterleaved,
     setNextInboundCommitConflicted
 } from '../inbound-runtime-test-fixture.ts';
@@ -382,6 +384,26 @@ it('admits one message in 1 surface, 1 fence and 1 write', async () => {
     await admission.attempt(msg, INBOUND_TEST_SOURCE, planInboundTestMessage);
 
     expect(recorded.modes(), 'ALInboundMessageAdmission.attempt').toEqual(COMMITTING_ADMISSION_ATTEMPT);
+});
+
+// The admission's commit ends at its work row; the final outbox row is written by the dispatch that claims it, in a
+// later transaction, because it depends on what only the dispatch reads.
+it('commits an admitted message as a dispatch-local work row, and dispatches it only from that row', async () => {
+    const stores = await createAdmissionFixture();
+    const admission = createInboundTestAdmission(stores);
+    const dispatch = createInboundTestDispatch(stores, Date.now);
+    const msg = createInboundTestMessage({ msgId: 'two-steps' });
+
+    expect((await admission.attempt(msg, INBOUND_TEST_SOURCE, planInboundTestMessage)).right)
+        .toEqual({ kind: 'completed', acceptance: { kind: 'admitted' }, wroteWork: true });
+
+    const rows = await readInboundTestWorkRows(stores);
+    expect(rows.map((row) => ({ kind: row.payload.kind, status: row.entry.status })))
+        .toEqual([{ kind: 'dispatch-local', status: EntityStatus.NEW }]);
+    expect(dispatch.dispatched).toEqual([]);
+    const readiness = await dispatch.delivery.readReadiness(rows[0]!, Date.now());
+    expect(await dispatch.delivery.deliver(rows[0]!, readiness.observed)).toEqual({ kind: 'completed', position: undefined });
+    expect(dispatch.dispatched).toEqual(['two-steps']);
 });
 
 it('retains a conflicted admission and replays it to completion', async () => {

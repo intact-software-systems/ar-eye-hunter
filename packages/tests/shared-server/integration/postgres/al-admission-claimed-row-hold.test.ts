@@ -20,8 +20,6 @@ import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-te
 import { holdPostgresCommit } from './test-support/hold-postgres-commit.ts';
 import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
 
-const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
-
 const WORK_TYPE = 'alm-work';
 /** Far longer than one uncontended recovery pass; a recovery still running after it is waiting on a lock. */
 const BLOCKED_AFTER_MS = 5_000;
@@ -32,8 +30,8 @@ const BLOCKED_AFTER_MS = 5_000;
  * claim between the check and COMMIT. Without the lock, recovery could reclaim the row in that window and two
  * attempts of one message would both commit their effects.
  */
-describe('Postgres ALM dequeue commit hold on a claimed row', () => {
-    postgresIt('keeps a claimed row from timed-out recovery while the commit that holds it is open', async () => {
+describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('Postgres ALM dequeue commit hold on a claimed row', () => {
+    it('keeps a claimed row from timed-out recovery while the commit that holds it is open', async () => {
         const storage = await createResourceInboxTestStorage('alm_claimed_hold', 4, 'postgres');
         onTestFinished(() => storage.close());
         const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(storage.sql, () => new Date()), Temporal.Now.instant);

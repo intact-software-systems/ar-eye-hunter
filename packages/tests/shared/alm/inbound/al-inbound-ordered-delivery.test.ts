@@ -6,7 +6,9 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore, ALInboundPlanner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
+import { toRtcPublicationHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import {
     createInboundTestBackendStores,
@@ -18,6 +20,7 @@ import {
     INBOUND_TEST_SOURCE,
     planInboundTestMessage,
     readInboundTestAdmission,
+    readInboundTestDecisionSurface,
     readInboundTestWorkRows,
     runInboundWorkDueNow
 } from '../inbound-runtime-test-fixture.ts';
@@ -64,7 +67,7 @@ it('hands the work back when every attempt of its completion conflicts', async (
     const admissionStore = await createAdmittedStore();
     loseNextCompletionWrites(admissionStore, 3);
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST)).toBe('retry');
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toBe('retry');
 
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(0);
     expect(await readSlot(admissionStore)).toBeDefined();
@@ -75,7 +78,7 @@ it('completes on the last attempt after two lost writes', async () => {
     const admissionStore = await createAdmittedStore();
     loseNextCompletionWrites(admissionStore, 2);
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST)).toEqual(completedThrough(1));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(1));
 
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(1);
     expect(await readSlot(admissionStore)).toBeUndefined();
@@ -100,7 +103,8 @@ it('answers a completion whose position another completion moved, without writin
                 trackKey: TRACK_KEY,
                 seq: 1,
                 observedSlot: competing.snapshot,
-                observedProgress: { ...observedProgress, expireAtTimestamp: extendedExpiry }
+                observedProgress: { ...observedProgress, expireAtTimestamp: extendedExpiry },
+                undeliveredOwner: null
             })
         ).toBe('committed');
         competitorProgress = await readProgress();
@@ -110,7 +114,7 @@ it('answers a completion whose position another completion moved, without writin
         return stale;
     });
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST)).toEqual(completedThrough(1));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(1));
 
     expect(await readProgress()).toEqual(competitorProgress);
     expect(await readSlot(admissionStore)).toBeUndefined();
@@ -138,13 +142,13 @@ it('answers the position it read for a completion that finds its message already
     vi.spyOn(backend, 'read').mockImplementation(async (key, decode) => {
         if (!held && key === `${namespace}:delivered:${TRACK_KEY}`) {
             held = true;
-            expect(await competing.complete(FIRST)).toEqual(completedThrough(1));
-            expect(await competing.complete(SECOND)).toEqual(completedThrough(2));
+            expect(await competing.complete(FIRST, 'delivered')).toEqual(completedThrough(1));
+            expect(await competing.complete(SECOND, 'delivered')).toEqual(completedThrough(2));
         }
         return await read(key, decode);
     });
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST)).toEqual(completedThrough(2));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(2));
 
     expect(held).toBe(true);
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
@@ -171,7 +175,7 @@ it('answers the position its write committed for a slot that reaches past its ow
     expect(await admissionStore.commitBundle(reaching)).toBe('committed');
     expect((await readSlot(admissionStore))?.snapshot.completesThrough).toBe(3);
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST)).toEqual(completedThrough(3));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(3));
 
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4)).completedThrough).toBe(3);
     expect(await readSlot(admissionStore)).toBeUndefined();
@@ -183,7 +187,7 @@ it('lets a store failure that is not a conflict out of the completion', async ()
     const failure = new Error('admission storage unavailable');
     vi.spyOn(admissionStore, 'commitDeliveryCompletion').mockRejectedValueOnce(failure);
 
-    await expect(createInboundTestOrderedDelivery(admissionStore).complete(FIRST)).rejects.toBe(failure);
+    await expect(createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).rejects.toBe(failure);
 
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(0);
     expect(await readSlot(admissionStore)).toBeDefined();
@@ -195,8 +199,11 @@ function createAcknowledgedMessage(seq: number): ALMessage {
 }
 
 // Sequence 2 is held behind the gap at 1, released by sequence 1, and its copy on another carrier arrives during its
-// completion: the slot stays as the completion read it, and the copy is answered `delivered` on its own carrier.
-it('answers a copy on another carrier that arrives during a released message\'s completion delivered on that carrier', async () => {
+// completion. The slot is still stored, so the copy is held as while the gap stood (item 17, ruled 2026-12-08): its carrier
+// is recorded after the release answered, so it draws no answer then. The completion is expected to complete and deliver
+// nothing twice; its guard leaves that record out ("Narrow the guard", ruled 2026-12-08), pinned on every backend by the
+// delivery completion guard contract. The copy's retry on that carrier is answered delivered.
+it('answers a copy on another carrier that arrives during a released message\'s completion at its retry, and completes once', async () => {
     const fixture = createInboundTestRuntime({
         carrier: 'ws',
         stores: createInboundTestStores({
@@ -237,9 +244,13 @@ it('answers a copy on another carrier that arrives during a released message\'s 
     const read = await readBufferedRelease({ trackKey: TRACK_KEY, seq: 2, nowMs: Date.now() });
     expect(read?.snapshot.msg.id.msgId).toBe('message-2');
 
-    const copy = await fixture.runtime.admitIncomingMessage(released, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
+    const rtcSource = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID } as const;
+    const copy = await fixture.runtime.admitIncomingMessage(released, rtcSource);
     expect(copy.right?.kind).toBe('duplicate');
-    expect((await readBufferedRelease({ trackKey: TRACK_KEY, seq: 2, nowMs: Date.now() }))?.snapshot).toEqual(read?.snapshot);
+    expect((await readBufferedRelease({ trackKey: TRACK_KEY, seq: 2, nowMs: Date.now() }))?.snapshot.copyCarriers).toEqual([
+        { carrier: 'ws', ackToPeerId: INBOUND_TEST_SENDER_PEER_ID },
+        { carrier: 'rtc', ackToPeerId: INBOUND_TEST_SENDER_PEER_ID }
+    ]);
     releaseCompletion.resolve();
     await draining;
     await runInboundWorkDueNow(fixture);
@@ -247,9 +258,16 @@ it('answers a copy on another carrier that arrives during a released message\'s 
     expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
     expect(await readStoredAcks(fixture.stores, released.id.msgId)).toEqual([
+        { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
+    ]);
+
+    expect((await fixture.runtime.admitIncomingMessage(released, rtcSource)).right?.kind).toBe('duplicate');
+
+    expect(await readStoredAcks(fixture.stores, released.id.msgId)).toEqual([
         { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' },
         { carrier: 'rtc', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
     ]);
+    expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
 });
 
 const SECOND = createInboundTestMessage({ msgId: 'message-2', seq: 2 });
@@ -279,7 +297,7 @@ async function createReleasableStore(predecessor: 'completed' | 'pending'): Prom
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, msg))).toBe('committed');
     }
     if (predecessor === 'completed') {
-        expect(await createInboundTestOrderedDelivery(admissionStore).complete(first)).toEqual(completedThrough(1));
+        expect(await createInboundTestOrderedDelivery(admissionStore).complete(first, 'delivered')).toEqual(completedThrough(1));
     }
     const effectId = (await readReleaseSlot(admissionStore))!.snapshot.delivery!.effectId;
     return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId } };
@@ -361,6 +379,28 @@ it('releases a held message on the last attempt after two lost writes', async ()
     expect(await readStoredAcks(stores, 'message-2')).toEqual([SECOND_DELIVERED_ACK]);
 });
 
+// A release is checked again at every attempt, not once per call: a publication proof that fails after the first lost
+// write refuses the second attempt, and the message is not released.
+it('verifies the held message\'s publication proof again at every attempt, refusing a release whose proof fails after its first lost write', async () => {
+    const { stores, admissionStore, release } = await createReleasableStore('completed');
+    const before = await readReleaseFacts(stores);
+    loseNextReleaseWrites(admissionStore, 1);
+    const verified: string[] = [];
+    const verifyPublicationProof = async (msg: ALMessage): Promise<boolean> => {
+        verified.push(msg.id.msgId);
+        if (verified.length > 1) {
+            throw new Error('publication proof no longer verifies');
+        }
+        return true;
+    };
+
+    await expect(createInboundTestOrderedDelivery(admissionStore, { verifyPublicationProof }).release(release))
+        .rejects.toThrow('publication proof no longer verifies');
+
+    expect(verified).toEqual(['message-2', 'message-2']);
+    expect(await readReleaseFacts(stores)).toEqual(before);
+});
+
 // Only a lost write is attempted again: a predecessor that has not completed writes nothing, and a second read finds
 // the same. The planner's list is the only record of the attempts, since the waiting release writes nothing.
 it('answers retry at once for a release whose predecessor has not completed', async () => {
@@ -411,11 +451,12 @@ it('answers the position its readiness read for a release whose message complete
                 trackKey: TRACK_KEY,
                 seq: 2,
                 observedSlot: read.snapshot,
-                observedProgress: read.observations.deliveryProgress!.value!
+                observedProgress: read.observations.deliveryProgress!.value!,
+                undeliveredOwner: null
             })
         ).toBe('committed');
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');
-        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third)).toEqual(completedThrough(3));
+        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third, 'delivered')).toEqual(completedThrough(3));
         return read;
     });
 
@@ -442,11 +483,12 @@ it('answers completed for a release whose slot another release took and complete
                 trackKey: TRACK_KEY,
                 seq: 2,
                 observedSlot: competing.snapshot,
-                observedProgress: competing.observations.deliveryProgress!.value!
+                observedProgress: competing.observations.deliveryProgress!.value!,
+                undeliveredOwner: null
             })
         ).toBe('committed');
         expect(await commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');
-        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third)).toEqual(completedThrough(3));
+        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third, 'delivered')).toEqual(completedThrough(3));
         const stale = await commitBundle(bundle);
         expect(stale).toBe('conflict');
         return stale;
@@ -507,6 +549,29 @@ it('lets a store failure that is no conflict out of the release, from the first 
 
     await expect(delivery.release(release)).rejects.toBe(failure);
     expect(await readReleaseFacts(stores)).toEqual(before);
+});
+
+/** Message 2's room now grants this peer forwarding only, so its release hands the application nothing. */
+const FORWARD_ONLY_PLANNER: ALInboundPlanner = (msg, source, observations) =>
+    toRtcPublicationHandlingPlan(
+        planInboundTestMessage(msg, source, observations),
+        Either.ofRight({ delivery: 'forward-only' }),
+        INBOUND_TEST_SENDER_PEER_ID
+    );
+
+// R20 case 3, after the completion: the owner row is what a later copy of message 2 is answered from, so it states
+// whether the release handed the message to the application.
+it.each([
+    { release: 'hands the application nothing', planner: FORWARD_ONLY_PLANNER, answer: 'undelivered', deliveredLocally: false },
+    { release: 'delivers', planner: planInboundTestMessage, answer: 'dispatch-local', deliveredLocally: true }
+])('a release that $release leaves the owner row delivering $deliveredLocally', async ({ planner, answer, deliveredLocally }) => {
+    const { admissionStore, release } = await createReleasableStore('completed');
+
+    expect(await createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: planner }).release(release))
+        .toMatchObject({ kind: answer });
+
+    expect((await readInboundTestDecisionSurface(admissionStore, createAcknowledgedMessage(2))).observations.messageOwner)
+        .toMatchObject({ msgId: 'message-2', deliveredLocally });
 });
 
 /** Each ACK of `msgId` the store holds a `send-control` row for: its carrier, recipient and status. */

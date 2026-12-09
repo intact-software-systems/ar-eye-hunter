@@ -33,9 +33,11 @@ describe('the WS server capacity counts', () => {
                 liveMessages: 0,
                 liveBytes: 0,
                 tracks: 0,
+                streams: 0,
                 deepestDraws: { frameRate: 0, frameBytes: 0, sendRate: 0, sendBytes: 0 },
                 farthestDeadlineAheadMs: { data: 0, signal: 0 }
             },
+            floorless: 0,
             longestKeys: { messageId: 0, orderingKey: 0, semanticKey: 0, supersedenceKey: 0, replacesMessageId: 0 },
             held: { connections: 0, senders: 0 }
         });

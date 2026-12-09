@@ -359,7 +359,8 @@ Where each gate sits, and the state it keeps:
   `retainIncomingMessage` on the retain path, for a message whose application
   authorization is still pending, since that writes a pending row too. One state per proven peer id (`fromPeerId`, or the retained source's
   `peerId`), kept across that peer's connections on this server: the send-rate
-  and send-bytes buckets, the session ledger and the tracks. It judges the
+  and send-bytes buckets, the stream floors in front of them, the session ledger
+  and the tracks. It judges the
   message under the policy the admission plans it under (the receipt
   aggregation's `resolveClientPolicy`), exempts a relay-only RTC signal
   (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
@@ -378,9 +379,48 @@ Where each gate sits, and the state it keeps:
   spends only the send buckets and is judged no further, so a clock that stepped
   back cannot refuse it. The ledger holds one release per charged id, which a
   raise moves in place, so its releases never outnumber its live messages. A sender that holds nothing
-  (an empty ledger, no track the stores still keep, both buckets full) is
-  evicted, at most once a minute, on a later call of the gate. A control is not
+  (an empty ledger, no track the stores still keep, both session buckets full,
+  no stream floor held) is evicted, at most once a minute, on a later call of the gate. A control is not
   judged at all: the ingress passes it before it resolves any policy.
+
+**Send buckets by stream.** A busy stream must not starve a quiet one of the same
+session (item 38, P13). The maintainer ruled on 2026-12-08 "a floor bucket per
+stream in front of the ruled session bucket, which keeps its figures and becomes
+shared". A stream is the message's topic and `payload.typeId`, digested by
+[`toALSendStreamKey`](../../al-contracts/publication/to-al-publication-stream-key.ts)
+(the same key RTC will use). Each stream holds a send-rate floor
+(`sender.streamSendRate`, 2 a second, burst 4) and a send-bytes floor
+(`sender.streamSendBytes`, 16 KiB a second, burst 32 KiB), at most
+`sender.streams` (16) streams a session, each a
+[`KeyedRateLimiter`](../../cache/keyed-rate-limiter.ts) key.
+A send takes one path whole: its stream's floors when both hold it, otherwise
+the session's shared buckets; when neither holds it, it is refused `sendRate` or
+`sendBytes` as before, and the refusal's message states the shorter of the two
+paths' waits. A refusal spends nothing on either path. A stream's floor is held
+until it has refilled, and then its slot frees. A stream past the 16th holds no
+floor: it draws from the session buckets only and is counted `floorless`; it is
+not refused for that. The worst case a session can send is the session figures
+plus 16 floors: 52 sends a second (104 at burst) and 512 KiB a second. A floor
+admits sends the shared buckets alone would refuse, which is how a quiet stream
+keeps sending beside a busy one. A floor send also leaves the session buckets
+unspent where the shared buckets alone would have spent them, and a full session
+bucket stops refilling, so its fractional tokens can differ from theirs. By send
+rate, the floors never admit fewer in total than the shared buckets alone
+(fuzzed over 9,000 single-stream sequences, with and without the floors), though
+under load several individual sends differ: some the shared buckets alone admit
+are refused `sendRate`, and others they refuse are admitted; a pinned sequence
+in the sender gate's unit tests is one exact example. By bytes, a byte-bound
+sender can admit fewer, larger sends: a floor send leaves session bytes unspent,
+which a large send can then take ahead of several smaller ones, as a second
+pinned sequence shows. The ledger is different. A floor send charges it like any
+other, so a sender can reach its unchanged 1,000 live messages or 4 MiB sooner
+than the shared buckets alone would let it, and a later send is then refused
+`liveMessages` or `liveBytes`; a sender whose floor sends fill the ledger with
+long deadlines can admit fewer in total than the shared buckets alone, as a
+third pinned sequence shows. The maintainer re-confirmed enforcement on these
+premises on 2026-12-08 and 2026-12-09, "Keep enforcing (Recommended)". The
+validator refuses a stream figure whose rate or burst exceeds the session's
+(`stream-above-session`).
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the
@@ -421,7 +461,11 @@ They hold:
 - the configured `limits`, so the read explains itself.
 - `refused`: one per refusal answered, under `frameRate`, `frameBytes`,
   `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`,
-  `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`.
+  `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`. `sendRate` and
+  `sendBytes` count a send that neither its stream's floor nor the session's
+  buckets hold.
+- `floorless`: admitted sends of a stream that found no floor slot free, which
+  drew from the session buckets alone.
 - `refusalNacks`: what became of each refusal's one NACK, so the three sum to
   the `refused` total. `sent`: written to a socket of the refused sender.
   `withheld`: held back by the connection's refusal NACK budget. `unaddressed`:
@@ -430,7 +474,9 @@ They hold:
   control limits refuse).
 - `peaks`: the highest seen over all connections and senders, read after each
   admitted spend: frames and bytes in flight, live messages and bytes, tracks;
-  each bucket's deepest draw (tokens spent below its burst); and the farthest
+  `streams`, the most stream floors one session held; each bucket's deepest
+  draw (tokens spent below its burst; for the sender, the session buckets, not
+  the floors); and the farthest
   deadline ahead of the admission's clock the sender gate admitted, for a data
   message and for an exempt signal. A deadline past its horizon raises no peak:
   it is refused under `deadlineHorizon`.
