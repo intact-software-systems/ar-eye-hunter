@@ -1,10 +1,24 @@
+import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
+
+import type { TownMatchCheckpoints } from '../agreement/match-checkpoints.ts';
 import { permitsGuestFrame } from '../guest-round-clock.ts';
 import type { TownMatchFrame } from '../match-protocol.ts';
-import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import type { TownMatchRoom } from '../town-match-room.ts';
 import type { TownMatchRound } from '../town-match-round.ts';
 import type { TownMatchSession } from '../town-match-session.ts';
+import type { TownMatchIdentity } from '../town-match.ts';
 import type { TownMatchTransport } from './town-match-transport.ts';
+
+export namespace TownMatchConnection {
+    export interface Input {
+        readonly dependencies: TownMatchSession.Dependencies;
+        readonly room: TownMatchRoom;
+        readonly round: TownMatchRound;
+        readonly transport: TownMatchTransport;
+        readonly signal: AbortSignal;
+        readonly changes: SynchronousNotifications<void>;
+    }
+}
 
 export class TownMatchConnection {
     error = '';
@@ -18,20 +32,13 @@ export class TownMatchConnection {
     private readonly signal: AbortSignal;
     private readonly changes: SynchronousNotifications<void>;
 
-    constructor(
-        dependencies: TownMatchSession.Dependencies,
-        room: TownMatchRoom,
-        round: TownMatchRound,
-        transport: TownMatchTransport,
-        signal: AbortSignal,
-        changes: SynchronousNotifications<void>
-    ) {
-        this.dependencies = dependencies;
-        this.room = room;
-        this.round = round;
-        this.transport = transport;
-        this.signal = signal;
-        this.changes = changes;
+    constructor(input: TownMatchConnection.Input) {
+        this.dependencies = input.dependencies;
+        this.room = input.room;
+        this.round = input.round;
+        this.transport = input.transport;
+        this.signal = input.signal;
+        this.changes = input.changes;
     }
 
     getView(): TownMatchSession.View {
@@ -57,11 +64,9 @@ export class TownMatchConnection {
             isDirector: director.isDirector,
             available,
             observing: Boolean(
-                match &&
-                    !match.seats.some((seat) => seat.id === session?.clientId && seat.status === 'active')
+                match && !match.seats.some((seat) => seat.id === session?.clientId && seat.status === 'active')
             ),
-            waitingForLobbyPeers: director.isDirector && members.length > 1 && checkpoint?.pending?.checkpoint.state.phase === 'lobby' &&
-                members.some(peer => !match?.members.some(member => member.sessionId === peer.sessionId)),
+            waitingForLobbyPeers: director.isDirector && isWaitingForLobbyPeers(checkpoint, members),
             recovering,
             interruption,
             inputGeneration: this.round.generation,
@@ -84,8 +89,14 @@ export class TownMatchConnection {
         this.appointmentError = '';
         this.changes.publishLatest(undefined);
         try {
-            await this.room.appoint();
-            if (!this.signal.aborted) {
+            const appointed = await this.room.appoint();
+            if (this.signal.aborted) {
+                return;
+            }
+            if (appointed.left !== undefined) {
+                this.appointmentError = appointed.left;
+            }
+            else {
                 this.reconcileAuthority();
             }
         }
@@ -145,16 +156,24 @@ export class TownMatchConnection {
     }
 
     permitsMatchFrame(senderId: string, frame: TownMatchFrame): boolean {
-        const local = this.dependencies.browser.session()?.sessionId;
-        if (!local || !this.dependencies.browser.isConnected()) return false;
-        const { members } = this.room.getView();
-        const sender = members.find(member => member.sessionId === senderId);
-        const receiver = members.find(member => member.sessionId === local);
-        if (!sender || !receiver) return false;
         const browser = this.dependencies.browser;
+        const local = browser.session()?.sessionId;
+        if (!local || !browser.isConnected()) {
+            return false;
+        }
+        const { members } = this.room.getView();
+        const sender = members.find((member) => member.sessionId === senderId);
+        const receiver = members.find((member) => member.sessionId === local);
         const snapshot = browser.rooms.current();
-        if (!snapshot) return false;
-        return permitsGuestFrame(snapshot, { sender: sender.id, receiver: receiver.id, frame, now: browser.deadlineAfter(0) });
+        if (!sender || !receiver || !snapshot) {
+            return false;
+        }
+        return permitsGuestFrame(snapshot, {
+            sender: sender.id,
+            receiver: receiver.id,
+            frame,
+            now: browser.deadlineAfter(0)
+        });
     }
 
     isCurrent(generation: number): boolean {
@@ -167,4 +186,14 @@ export class TownMatchConnection {
             this.changes.publishLatest(undefined);
         }
     }
+}
+
+/** A lobby checkpoint the director proposed is still missing a present member. */
+function isWaitingForLobbyPeers(
+    checkpoint: TownMatchCheckpoints.State | undefined,
+    members: readonly TownMatchIdentity[]
+): boolean {
+    const match = checkpoint?.committed?.state;
+    return members.length > 1 && checkpoint?.pending?.checkpoint.state.phase === 'lobby' &&
+        members.some((peer) => !match?.members.some((member) => member.sessionId === peer.sessionId));
 }

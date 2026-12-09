@@ -213,10 +213,14 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends under database load.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 15](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #968. Ruled: "Keep 2 s, state the limit".
-- **Open: changed by #1125.** A receiver can confirm `delivered` for a message it then completes without handing it to the application, to a retried copy that arrives after the gap-closing copy was admitted and before the release that delivers nothing: no completion has run yet. Once a message completes without a delivery, or a later message of its `supersedenceKey` replaces it while held, its owner row states `deliveredLocally: false` in the same commit, and a later copy on either carrier is answered `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes. #1125 answers a copy in the window before the release nothing and records it on the held slot, so the release confirms it only if it delivers.
+- **Open: changed by #1132.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in three cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after a release that delivered nothing completed it. A retried copy that arrives after the gap-closing copy was admitted and before the release completes is answered nothing and recorded on the held slot, and the release confirms it only if it delivers; one recorded after the release committed is answered only at its next retry, and its record before the completion's write does not make the release's completion lose (#1125). A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes. #1132 writes the owner row's `deliveredLocally: false` in the commit that completes the message without a delivery, or that replaces it while held, so a later copy on either carrier is answered `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee.
   - Applies to: Every carrier; hop-ordered tracks.
-  - Removed by: #1125 (open), for the window before the release.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)". [R20]
+  - Removed by: #1132 (open).
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965; #1125. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the window before the release: "Hold and record"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)". [R20]
+- **Stated limit for 1.0.** A receiver confirms `delivered` for an unordered message, and for an ordered one admitted in order, when it admits it, before the application has it. If the plan at dispatch then drops it, the application never gets it and the confirmation stands.
+  - Applies to: Every carrier; receipted sends that are unordered or arrive in order.
+  - Removed by: Nothing planned. Correcting it would be a new write in the completion of an unordered message, asked separately.
+  - Source: [`compute-al-inbound-admission.ts`](../packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts) (`toImmediateAckStatus`) and [`al-inbound-admitted-delivery.ts`](../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts) (the dispatch's `plan-dropped` and `local-disabled` completions); #1125. Ruled 2026-12-08: left out of item 17 and named here. [R20]
 - **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane. On the in-memory lane the hour cap holds for an unreceipted message's live-id marker only; a receipted message's owner row there lives to its deadline plus 30 s, however far that is. Give every new message a new id.
   - Applies to: Every carrier and durability.
   - Removed by: Nothing planned.
@@ -698,8 +702,8 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1057: a browser lane states `expired` and the `held-send-expired` outbound diagnostic at the
   deadline of a send it held; it adds two entries under [Delivery and repeats](#delivery-and-repeats),
   the lapse residual and the reload limit of plan item 26 (c).
-- #1125: a retried copy that arrives before the release of a held message is answered nothing and recorded on the
-  held slot, so the release confirms it only if it delivers ([Delivery and repeats](#delivery-and-repeats), [R20]).
+- #1132: the owner row of a message completed without a delivery, or replaced while held, states
+  `deliveredLocally: false`, so a later copy is not confirmed `delivered` ([Delivery and repeats](#delivery-and-repeats), [R20]).
 - #1029, stacked on #1018: the WS server enforces its capacity limits, so the capacity Blocker's entry states the
   enforcement, and three limits of the enforcement are added ([Capacity](#capacity), [Upgrade skew](#upgrade-skew),
   [S7]).

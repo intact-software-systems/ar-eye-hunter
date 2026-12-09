@@ -34,13 +34,27 @@ function toSlot(status: ALOrderingObservation['status'], completesThrough: numbe
     };
 }
 
-function computeAgainstStored(slot: ALInboundResolvedDeliverySnapshot) {
+function computeAgainstStored(slot: ALInboundResolvedDeliverySnapshot, storedSlot = slot) {
     return computeALInboundDeliveryCompletionMutations(
         { trackKey: TRACK_KEY, seq: 3, observedSlot: slot, observedProgress: PROGRESS, undeliveredOwner: null },
-        slot,
+        storedSlot,
         PROGRESS
     );
 }
+
+const ENTERED = toSlot('entered', 3);
+
+/** Every slot fact but its recorded copies, each changed the way another writer of the slot could change it. */
+const OTHER_SLOT_CHANGES: readonly { readonly fact: string; readonly stored: ALInboundResolvedDeliverySnapshot; }[] = [
+    { fact: 'trackKey', stored: { ...ENTERED, trackKey: 'chat:sender:1' } },
+    { fact: 'seq', stored: { ...ENTERED, seq: 4 } },
+    { fact: 'msg', stored: { ...ENTERED, msg: { ...ENTERED.msg, id: { ...ENTERED.msg.id, msgId: 'other-copy-3' } } } },
+    { fact: 'plan', stored: { ...ENTERED, plan: { ...ENTERED.plan, localDelivery: { ...ENTERED.plan.localDelivery, deferred: true } } } },
+    { fact: 'carrier', stored: { ...ENTERED, carrier: 'ws' } },
+    { fact: 'completesThrough', stored: { ...ENTERED, completesThrough: 4 } },
+    { fact: 'delivery', stored: { ...ENTERED, delivery: { effectId: 'release-effect' } } },
+    { fact: 'ownerRetainUntilMs', stored: { ...ENTERED, ownerRetainUntilMs: 2_000 } }
+];
 
 describe('computeALInboundDeliveryCompletionMutations', () => {
     // The write places the completion from the facts it guards, so no caller's position is written unchecked.
@@ -54,5 +68,23 @@ describe('computeALInboundDeliveryCompletionMutations', () => {
             { kind: 'set-delivery-progress', trackKey: TRACK_KEY, value: { completedThrough: 4, expireAtTimestamp: 1_000 } },
             { kind: 'delete-buffered', trackKey: TRACK_KEY, seq: 3 }
         ]);
+    });
+
+    // A held copy that arrives after the release only records its carrier and peer on the slot, and is answered at its
+    // next retry; the completion that deletes the slot is not undone by it ("Narrow the guard", ruled 2026-12-08).
+    it('completes a slot whose recorded copy carriers grew since the read', () => {
+        const recorded = { ...ENTERED, copyCarriers: [...ENTERED.copyCarriers, { carrier: 'ws' as const, ackToPeerId: 'sender' }] };
+
+        expect(computeAgainstStored(ENTERED, recorded).right).toEqual(computeAgainstStored(ENTERED).right);
+    });
+
+    it.each(OTHER_SLOT_CHANGES)('refuses a completion whose stored slot changed its $fact since the read', ({ stored }) => {
+        expect(computeAgainstStored(ENTERED, stored).left).toBe('conflict');
+    });
+
+    it('refuses a completion whose stored slot changed its recorded copies and another fact', () => {
+        const stored = { ...ENTERED, completesThrough: 4, copyCarriers: [...ENTERED.copyCarriers, { carrier: 'ws' as const, ackToPeerId: 'sender' }] };
+
+        expect(computeAgainstStored(ENTERED, stored).left).toBe('conflict');
     });
 });

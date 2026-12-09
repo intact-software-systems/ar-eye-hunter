@@ -13,7 +13,7 @@ import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index
 export interface ALInboundDeliveryCompletion {
     readonly trackKey: string;
     readonly seq: number;
-    /** The slot as the completion read it; the write requires the stored slot to equal it. */
+    /** The slot as the completion read it; the write requires the stored slot to equal it but for its recorded copies. */
     readonly observedSlot: ALInboundResolvedDeliverySnapshot;
     /** The progress as the completion read it; the write requires the stored `completedThrough` to equal its. */
     readonly observedProgress: ALInboundDeliveryProgress;
@@ -24,8 +24,11 @@ export interface ALInboundDeliveryCompletion {
 /**
  * The completion's write against what the store holds now: the progress moved to the position the stored slot and the
  * stored `completedThrough` place it at (`computeALInboundDeliveryCompletion`), and the delivered slot deleted, keeping
- * the later of the stored and observed expiry; the owner row of a message handed to no application marked so. `conflict` when the stored `completedThrough` or the stored slot is not
- * the one the completion read, or when those facts place no completion; nothing is written then.
+ * the later of the stored and observed expiry; the owner row of a message handed to no application marked so. `conflict`
+ * when the stored `completedThrough` or the stored slot is not the one the completion read, or when those facts place no
+ * completion; nothing is written then. The slot's recorded copies are not compared: a held copy that arrives after the
+ * release records its pair there, and that copy is answered at its next retry, so it must not undo a completion whose
+ * message the application already holds.
  */
 export function computeALInboundDeliveryCompletionMutations(
     completion: ALInboundDeliveryCompletion,
@@ -36,7 +39,7 @@ export function computeALInboundDeliveryCompletionMutations(
     if (
         storedSlot === undefined || storedProgress === undefined ||
         storedProgress.completedThrough !== observedProgress.completedThrough ||
-        !jsonEquals(storedSlot, completion.observedSlot)
+        !jsonEquals(toGuardedSlot(storedSlot), toGuardedSlot(completion.observedSlot))
     ) {
         return Either.ofLeft('conflict');
     }
@@ -61,6 +64,14 @@ export function computeALInboundDeliveryCompletionMutations(
         { kind: 'delete-buffered', trackKey, seq },
         ...(completion.undeliveredOwner === null ? [] : [completion.undeliveredOwner])
     ]);
+}
+
+/** Every fact of the slot the completion's guard compares: all but the pairs held copies recorded. */
+function toGuardedSlot(
+    slot: ALInboundResolvedDeliverySnapshot
+): Omit<ALInboundResolvedDeliverySnapshot, 'copyCarriers'> {
+    const { copyCarriers: _copyCarriers, ...guarded } = slot;
+    return guarded;
 }
 
 export interface ALInboundDeliveryCompletionInput {

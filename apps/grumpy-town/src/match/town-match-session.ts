@@ -1,26 +1,25 @@
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+import { readRoomTimeline, type RoomTimeline } from '@shared/api/group-deadlines/room-timeline.ts';
 import type { RallarGroupDirectorAppointmentEligibility } from '@shared/api/group-director.ts';
-import { readRoomTimeline } from '@shared/api/group-deadlines/room-timeline.ts';
-import { writeGuestRoundClock } from './guest-round-clock.ts';
-import { computeTownMatchExtension } from './match-extension.ts';
-import { computeTownMatchStart, TOWN_MATCH_RATE } from './town-match.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import type { PracticeInput } from '../practice-rules.ts';
+import type { TownMatchCheckpoints } from './agreement/match-checkpoints.ts';
+import { TownMatchExchange } from './agreement/town-match-exchange.ts';
+import { writeGuestRoundClock } from './guest-round-clock.ts';
+import { computeTownMatchExtension } from './match-extension.ts';
 import type { TownMatchAction } from './match-protocol.ts';
+import { TownMatchConnection } from './realtime/town-match-connection.ts';
+import { TownMatchFrames } from './realtime/town-match-frames.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
 import { TownMatchTransport } from './realtime/town-match-transport.ts';
 import { TownMatchRoom } from './town-match-room.ts';
-import type { TownMatchState } from './town-match.ts';
-
-import { TownMatchExchange } from './agreement/town-match-exchange.ts';
-import { TownMatchConnection } from './realtime/town-match-connection.ts';
-import { TownMatchFrames } from './realtime/town-match-frames.ts';
 import { TownMatchRound } from './town-match-round.ts';
+import { computeTownMatchStart, TOWN_MATCH_RATE, type TownMatchState } from './town-match.ts';
 
 export namespace TownMatchSession {
     export type Intent =
@@ -58,7 +57,7 @@ export namespace TownMatchSession {
         readonly appointmentEligibility: RallarGroupDirectorAppointmentEligibility;
         readonly appointing: boolean;
         readonly livePoses: TownMatchLivePoses.Sample | undefined;
-        readonly liveSend: ReturnType<TownMatchTransport['getLiveSend']>;
+        readonly liveSend: TownMatchTransport.LiveSend;
         /** Carrier of the last authenticated control frame received by this host, not an acknowledgement. */
         readonly inputTransport: 'rtc' | 'ws' | 'none';
     }
@@ -88,7 +87,7 @@ export class TownMatchSession {
         this.roomRef = roomRef;
         this.transport = new TownMatchTransport({
             timers: dependencies.timers,
-            reliable: dependencies.browser.messages.room<string>({
+            messages: dependencies.browser.messages.room<string>({
                 roomRef,
                 topicId: 'app.grumpy-town.match',
                 typeId: 'grumpy-town.match.frame',
@@ -100,14 +99,14 @@ export class TownMatchSession {
         this.room = new TownMatchRoom(dependencies, roomRef);
         const signal = this.lifetime.signal;
         this.round = new TownMatchRound(dependencies, this.room, signal);
-        this.connection = new TownMatchConnection(
+        this.connection = new TownMatchConnection({
             dependencies,
-            this.room,
-            this.round,
-            this.transport,
+            room: this.room,
+            round: this.round,
+            transport: this.transport,
             signal,
-            this.changes
-        );
+            changes: this.changes
+        });
         this.frames = new TownMatchFrames(
             dependencies,
             roomRef,
@@ -150,7 +149,9 @@ export class TownMatchSession {
 
     async act(action: TownMatchSession.Intent): Promise<void> {
         if (action.kind === 'start' || action.kind === 'extend') {
-            if (this.clockWrite) return;
+            if (this.clockWrite) {
+                return;
+            }
             const update = this.publishRoundClock(action);
             this.clockWrite = update;
             try {
@@ -184,27 +185,55 @@ export class TownMatchSession {
         this.round.simulation?.stop();
     }
 
-    private async publishRoundClock(action: Extract<TownMatchSession.Intent, { kind: 'start' | 'extend' }> | { kind: 'finish' }): Promise<void> {
+    private async publishRoundClock(
+        action: Extract<TownMatchSession.Intent, { kind: 'start' | 'extend'; }> | { kind: 'finish'; }
+    ): Promise<void> {
+        const context = this.readRoundClockContext();
+        if (!context) {
+            return;
+        }
+        const { match, snapshot, timeline } = context;
+        const base = { room: this.roomRef, matchId: match.matchId, directorEpoch: context.directorEpoch, timeline };
+        const rooms = this.dependencies.browser.rooms;
+        if (action.kind === 'start') {
+            if (computeTownMatchStart(match) === match || !hasGuestParticipant(match, snapshot)) {
+                return;
+            }
+            await writeGuestRoundClock(rooms, {
+                ...base,
+                action: {
+                    kind: 'start',
+                    players: match.participants.map((player) => player.id),
+                    durationMs: 3000 + 1000 * match.remainingTicks / TOWN_MATCH_RATE
+                }
+            });
+        }
+        else if (action.kind === 'extend' && computeTownMatchExtension(match, action.expectedDurationTicks) !== match) {
+            await writeGuestRoundClock(rooms, {
+                ...base,
+                action: {
+                    kind: 'extend',
+                    durationMs: 60000,
+                    totalDurationMs: 3000 + 60000 + 1000 * action.expectedDurationTicks / TOWN_MATCH_RATE
+                }
+            });
+        }
+        else if (action.kind === 'finish' && timeline?.phase === match.matchId) {
+            await writeGuestRoundClock(rooms, { ...base, action });
+        }
+    }
+
+    /** The committed match and room clock a fresh director of this room may change; undefined otherwise. */
+    private readRoundClockContext(): RoundClockContext | undefined {
         const { browser } = this.dependencies;
         const match = this.connection.getView().match;
         const snapshot = browser.rooms.current();
         const director = browser.director.status(this.roomRef);
-        if (!match || !director.isDirector || !director.isFresh || !director.appointment || !snapshot) return;
+        if (!match || !director.isDirector || !director.isFresh || !director.appointment || !snapshot) {
+            return undefined;
+        }
         const timeline = readRoomTimeline(snapshot.group.metadata, 'guest-play');
-        const base = { room: this.roomRef, matchId: match.matchId, directorEpoch: director.appointment.epoch, timeline };
-        if (action.kind === 'start') {
-            if (computeTownMatchStart(match) === match ||
-                !snapshot.members.some(member => member.guestLease && match.participants.some(player => player.id === member.principalId))) return;
-            await writeGuestRoundClock(browser.rooms, { ...base, action: { kind: 'start', players: match.participants.map(p => p.id),
-                durationMs: 3000 + 1000 * match.remainingTicks / TOWN_MATCH_RATE } });
-        }
-        else if (action.kind === 'extend' && computeTownMatchExtension(match, action.expectedDurationTicks) !== match) {
-            await writeGuestRoundClock(browser.rooms, { ...base, action: { kind: 'extend', durationMs: 60000,
-                totalDurationMs: 3000 + 60000 + 1000 * action.expectedDurationTicks / TOWN_MATCH_RATE } });
-        }
-        else if (action.kind === 'finish' && timeline?.phase === match.matchId) {
-            await writeGuestRoundClock(browser.rooms, { ...base, action });
-        }
+        return { match, snapshot, timeline, directorEpoch: director.appointment.epoch };
     }
 
     private async advance(): Promise<void> {
@@ -214,26 +243,21 @@ export class TownMatchSession {
             if (this.lifetime.signal.aborted) {
                 return;
             }
-            if (!this.connection.getView().available || !this.round.checkpoints) {
-                this.round.simulation?.pause(this.dependencies.timers.nowMs());
-                this.round.controls = { x: 0, z: 0, dash: this.round.controls.dash };
+            const checkpoints = this.round.checkpoints;
+            if (!this.connection.getView().available || !checkpoints) {
+                this.pauseRound(this.dependencies.timers.nowMs());
                 this.changes.publishLatest(undefined);
                 return;
             }
             const now = this.dependencies.timers.nowMs();
             const view = this.connection.getView();
             if (view.recovering) {
-                this.round.simulation?.pause(now);
-                this.round.controls = { x: 0, z: 0, dash: this.round.controls.dash };
+                this.pauseRound(now);
             }
             else if (view.isDirector) {
-                this.round.simulation?.advance(
-                    now,
-                    this.round.checkpoints.getState().committed?.state,
-                    this.dependencies.browser
-                );
+                this.round.simulation?.advance(now, checkpoints.getState().committed?.state, this.dependencies.browser);
             }
-            const match = this.round.checkpoints.getState().committed?.state;
+            const match = checkpoints.getState().committed?.state;
             if (match?.phase === 'playing' && now - this.lastInput >= 50) {
                 this.lastInput = now;
                 await this.act({ kind: 'controls', ...this.round.controls });
@@ -241,25 +265,75 @@ export class TownMatchSession {
                     await this.exchange.publishLivePoses();
                 }
             }
-            const checkpoint = this.round.checkpoints.getState();
-            if (!this.clockWrite && view.isDirector && (match?.phase === 'finished' || match?.phase === 'interrupted') &&
-                readRoomTimeline(this.dependencies.browser.rooms.current()?.group.metadata ?? {}, 'guest-play')?.phase === match.matchId) {
-                this.clockWrite = this.publishRoundClock({ kind: 'finish' });
-                try { await this.clockWrite; }
-                finally { this.clockWrite = undefined; }
-            }
-            const settledLobby = match?.phase === 'lobby' && !checkpoint.pending && !checkpoint.recoveryRequired &&
-                !this.round.intent && (!view.isDirector || this.round.simulation?.getState() === match);
-            // A quiet lobby still retransmits for a peer that missed commitment.
-            // New rosters, commands and unsettled checkpoints use the normal exchange interval.
-            if (now - this.lastExchange >= (settledLobby ? 1000 : 100)) {
-                this.lastExchange = now;
-                await this.exchange.exchangeCheckpoints(view.recovering);
-            }
+            const checkpoint = checkpoints.getState();
+            await this.finishRoundClock(match, view.isDirector);
+            await this.exchangeCheckpointsWhenDue(view, now, this.isSettledLobby(match, checkpoint, view.isDirector));
             this.changes.publishLatest(undefined);
         }
         catch (error) {
             this.connection.report(error instanceof Error ? error.message : 'The match connection failed.');
         }
     }
+
+    private pauseRound(now: number): void {
+        this.round.simulation?.pause(now);
+        this.round.controls = { x: 0, z: 0, dash: this.round.controls.dash };
+    }
+
+    /** A director closes the guest round clock once its match has ended. */
+    private async finishRoundClock(match: TownMatchState | undefined, isDirector: boolean): Promise<void> {
+        const ended = match?.phase === 'finished' || match?.phase === 'interrupted';
+        const timeline = readRoomTimeline(
+            this.dependencies.browser.rooms.current()?.group.metadata ?? {},
+            'guest-play'
+        );
+        if (this.clockWrite || !isDirector || !ended || timeline?.phase !== match.matchId) {
+            return;
+        }
+        this.clockWrite = this.publishRoundClock({ kind: 'finish' });
+        try {
+            await this.clockWrite;
+        }
+        finally {
+            this.clockWrite = undefined;
+        }
+    }
+
+    private isSettledLobby(
+        match: TownMatchState | undefined,
+        checkpoint: TownMatchCheckpoints.State,
+        isDirector: boolean
+    ): boolean {
+        return match?.phase === 'lobby' && !checkpoint.pending && !checkpoint.recoveryRequired &&
+            !this.round.intent && (!isDirector || this.round.simulation?.getState() === match);
+    }
+
+    /**
+     * A quiet lobby still retransmits for a peer that missed commitment. New rosters, commands and unsettled
+     * checkpoints use the normal exchange interval.
+     */
+    private async exchangeCheckpointsWhenDue(
+        view: TownMatchSession.View,
+        now: number,
+        settledLobby: boolean
+    ): Promise<void> {
+        if (now - this.lastExchange >= (settledLobby ? 1000 : 100)) {
+            this.lastExchange = now;
+            await this.exchange.exchangeCheckpoints(view.recovering);
+        }
+    }
+}
+
+interface RoundClockContext {
+    readonly match: TownMatchState;
+    readonly snapshot: GroupSnapshot;
+    readonly timeline: RoomTimeline | null;
+    readonly directorEpoch: number;
+}
+
+/** Only a match with a guest player runs on the room's guest round clock. */
+function hasGuestParticipant(match: TownMatchState, snapshot: GroupSnapshot): boolean {
+    return snapshot.members.some((member) =>
+        member.guestLease && match.participants.some((player) => player.id === member.principalId)
+    );
 }
