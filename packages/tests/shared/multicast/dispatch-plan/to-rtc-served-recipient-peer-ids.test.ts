@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { toRtcServedRecipientPeerIds } from '@shared/multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
+
+/** The origin `a` with first hops `b` and `c`; `b` relays to `d`. */
+const RELAY_TREE = { a: ['b', 'c'], b: ['a', 'd'], c: ['a'], d: ['b'] };
+
+/** The same members after a re-plan that hangs `d` below `c`. */
+const PROMOTED_TREE = { a: ['b', 'c'], b: ['a'], c: ['a', 'd'], d: ['c'] };
+
+describe('the recipients each first-hop copy of a frozen multicast serves', () => {
+    it('reads each first hop and the recipients it relays to over the accepted layout', () => {
+        expect(toRtcServedRecipientPeerIds({
+            msg: createFrozenMulticast(['b', 'c', 'd']),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b', 'c'],
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+        })).toEqual([['b', 'd'], ['c']]);
+    });
+
+    it('reads a recipient below either first hop while the replaced layout is in force: a relay routes over both', () => {
+        expect(toRtcServedRecipientPeerIds({
+            msg: createFrozenMulticast(['b', 'c', 'd']),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b', 'c'],
+            layouts: {
+                overlayNextHopsBySessionId: PROMOTED_TREE,
+                previousOverlayLayout: { neighborPeerIds: ['b', 'c'], nextHopsBySessionId: RELAY_TREE }
+            }
+        })).toEqual([['b', 'd'], ['c', 'd']]);
+    });
+
+    it('makes each copy serve every recipient when a layout cannot place them all', () => {
+        expect(toRtcServedRecipientPeerIds({
+            msg: createFrozenMulticast(['b', 'c', 'x']),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b', 'c'],
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+        })).toEqual([['b', 'c', 'x'], ['b', 'c', 'x']]);
+        expect(toRtcServedRecipientPeerIds({
+            msg: createFrozenMulticast(['b', 'c']),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b', 'c'],
+            layouts: {}
+        })).toEqual([['b', 'c'], ['b', 'c']]);
+    });
+
+    it('states nothing for a multicast with no frozen audience', () => {
+        expect(toRtcServedRecipientPeerIds({
+            msg: createMulticast(),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b'],
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+        })).toBeUndefined();
+    });
+});
+
+function createFrozenMulticast(recipientPeerIds: readonly string[]): ALMessage {
+    return toALFrozenMulticastMessage(createMulticast(), { recipientPeerIds, snapshotVersion: 1 });
+}
+
+function createMulticast(): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'position', resourceId: 'pose', contextId: 'room' },
+        groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
+        typeId: 'position.frame.v1',
+        resource: {}
+    });
+}

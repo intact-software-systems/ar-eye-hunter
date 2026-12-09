@@ -39,7 +39,8 @@ describe('persisted ALM prepared fingerprints', () => {
             prepared,
             preparedFingerprint: fingerprint,
             attemptIdentity: 'initial',
-            phase: 'immediate'
+            phase: 'immediate',
+            servedRecipientPeerIds: null
         }));
         expect(toALOutboundPreparedFingerprint(prepared)).toBe(fingerprint);
         expect(decodeALOutboundEffectPayload(stored, `send:message:immediate:initial:0:${fingerprint}`, {

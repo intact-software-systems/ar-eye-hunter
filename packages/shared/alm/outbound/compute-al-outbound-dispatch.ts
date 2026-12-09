@@ -49,6 +49,7 @@ import {
     toALOutboundSendEffectId
 } from './to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-fingerprint.ts';
+import { toALOutboundSupersededAttemptSettlement } from './to-al-outbound-superseded-attempt-settlement.ts';
 import {
     isALOutboundAckTrackingWritable,
     toALOutboundTrackedReceiptAlgo,
@@ -305,6 +306,7 @@ function computePreparedEffects<TPrepared>(
     const reference = toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg);
     const attemptIdentity = toALOutboundAttemptIdentity(options);
     const sentPositions = toALOutboundRecordedSentPositions(read);
+    const servedRecipientPeerIds = toALOutboundServedRecipientPeerIds(read.plan);
     return read.plan.preparedMessages.map((prepared, index) => {
         const preparedFingerprint = toALOutboundPreparedFingerprint(prepared);
         return {
@@ -323,10 +325,23 @@ function computePreparedEffects<TPrepared>(
                 preparedFingerprint,
                 attemptIdentity,
                 phase,
-                sentPositions
+                sentPositions,
+                servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null
             }
         };
     });
+}
+
+/** The recipients each prepared copy serves, as the plan states them, one entry per copy; absent when it states none. */
+function toALOutboundServedRecipientPeerIds<TPrepared>(
+    plan: ALOutboundDispatchPlan<TPrepared>
+): readonly (readonly string[])[] | undefined {
+    if (
+        plan.servedRecipientPeerIds !== undefined && plan.servedRecipientPeerIds.length !== plan.preparedMessages.length
+    ) {
+        throw new Error('An outbound dispatch plan states the served recipients of a copy it does not prepare');
+    }
+    return plan.servedRecipientPeerIds;
 }
 
 function toEarlyDispatchResult<TPrepared>(
@@ -486,7 +501,17 @@ export function toALOutboundCommitSettlements<TPrepared>(
         toALOutboundAdmissionVerdict(input.read.plan),
         resolveALOutboundDispatchReplanSite(input.intent, input.read)
     );
-    return [...superseded, completion, refusal].filter((fact) => fact !== undefined);
+    return [...superseded, ...toALOutboundEndedSendSettlements(input.bundle), completion, refusal]
+        .filter((fact) => fact !== undefined);
+}
+
+/** Each superseded send the commit ended settles as its own attempt would have: superseded before its carrier ran. */
+function toALOutboundEndedSendSettlements<TPrepared>(
+    bundle: ALOutboundCommitBundle<TPrepared>
+): readonly ALOutboundSettlementFact[] {
+    return bundle.endedSends.map((send) =>
+        toALOutboundSupersededAttemptSettlement({ msgId: send.msgId, traceId: send.traceId, attemptId: send.effectId })
+    );
 }
 
 /**

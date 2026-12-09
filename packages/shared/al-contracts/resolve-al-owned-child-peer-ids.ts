@@ -209,11 +209,48 @@ export function resolveALChildPeerIdsTowardRecipients(
     return childPeerIds.filter((childPeerId) => hasRecipientInSubtree(childPeerId, adjacency, recipients));
 }
 
-/** A walk that never re-enters this peer or a visited peer, so it visits each session of the layout at most once. */
+/**
+ * The recipients a copy to `childPeerId` reaches: those its subtree, rooted away from this peer over the adjacency the
+ * caller passes, holds. Without an adjacency, or with a recipient the adjacency does not place, every recipient: the
+ * layout cannot prove that the subtree holds none of them.
+ */
+export function resolveALRecipientPeerIdsBelowChild(
+    childPeerId: string,
+    adjacency: ALOverlayAdjacency | undefined,
+    recipientPeerIds: readonly string[]
+): readonly string[] {
+    if (
+        adjacency === undefined ||
+        recipientPeerIds.some((peerId) =>
+            peerId !== adjacency.selfPeerId && !Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+        )
+    ) {
+        return recipientPeerIds;
+    }
+    const subtree = new Set<string>();
+    findALSubtreePeer(childPeerId, adjacency, (peerId) => {
+        subtree.add(peerId);
+        return false;
+    });
+    return recipientPeerIds.filter((peerId) => subtree.has(peerId));
+}
+
 function hasRecipientInSubtree(
     childPeerId: string,
     adjacency: ALOverlayAdjacency,
     recipients: ReadonlySet<string>
+): boolean {
+    return findALSubtreePeer(childPeerId, adjacency, (peerId) => recipients.has(peerId));
+}
+
+/**
+ * Walks the subtree rooted at `childPeerId` away from this peer until `isFound` answers true. The walk never re-enters
+ * this peer or a visited peer, so it visits each session of the layout at most once.
+ */
+function findALSubtreePeer(
+    childPeerId: string,
+    adjacency: ALOverlayAdjacency,
+    isFound: (peerId: string) => boolean
 ): boolean {
     const visited = new Set([adjacency.selfPeerId]);
     const pending = [childPeerId];
@@ -221,7 +258,7 @@ function hasRecipientInSubtree(
         if (visited.has(peerId)) {
             continue;
         }
-        if (recipients.has(peerId)) {
+        if (isFound(peerId)) {
             return true;
         }
         visited.add(peerId);

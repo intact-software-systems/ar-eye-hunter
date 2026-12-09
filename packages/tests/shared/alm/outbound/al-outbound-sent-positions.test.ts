@@ -202,7 +202,7 @@ describe('a latest-wins replacement of a frame whose send waits for its carrier'
         expect((await stores.admissionStore.readSentMessage('seq-2'))?.msg.ordering?.priorSeqByRecipient).toEqual({});
     });
 
-    it('reads the replaced send once to admit the replacement, and its commit reads it twice and writes it once', async () => {
+    it('reads the replaced send once to admit the replacement, and its commit reads it once and writes it once', async () => {
         const stores = createDefaultOutboundTestStores();
         const waiting = await admitWaitingReplacedFrame(stores);
         const sendKey = toKeyAsString(toALOutboundWorkKey(NAMESPACE, waiting));
@@ -213,7 +213,52 @@ describe('a latest-wins replacement of a frame whose send waits for its carrier'
         expect(reads).toEqual({ reads: 1, writes: 0 });
         const commit = countCommitWork(stores, sendKey);
         expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
-        expect(commit).toEqual({ reads: 2, writes: 1 });
+        expect(commit).toEqual({ reads: 1, writes: 1 });
+    });
+});
+
+describe('a latest-wins replacement admitted while a carrier sends the frame it replaces', () => {
+    it('keeps the replacement while the send is held, then commits and sends it once the send settles', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const held = Promise.withResolvers<void>();
+        const sending = Promise.withResolvers<void>();
+        const sent: ALMessage[] = [];
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            planOutgoingMessage: LATEST_WINS_PLANNER,
+            sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
+                if (lifecycle.canonicalMessage.id.msgId === 'seq-2') {
+                    sending.resolve();
+                    await held.promise;
+                }
+                sent.push(lifecycle.canonicalMessage);
+                return { status: 'sent', submissionAttempted: true };
+            }
+        });
+        await runtime.enqueueIfAbsent(createFeedFrame('seq-1', 1, ['b']));
+        await runOutboundWorkTask(runtime);
+        await runtime.enqueueIfAbsent(createFeedFrame('seq-2', 2, ['b']));
+        const carrier = runOutboundWorkTask(runtime);
+        await sending.promise;
+        const [effectId] = (await stores.admissionStore.readStoredMessage('seq-2'))!.sendEffectIds;
+        expect((await readSend(stores, effectId!)).status).toBe(EntityStatus.RESERVED);
+
+        const kept = await runtime.enqueueIfAbsent(createFeedFrame('seq-3', 3, ['b']));
+
+        expect(kept.verdict.kind).toBe('pending');
+        expect(await stores.admissionStore.readSentMessage('seq-3')).toBeUndefined();
+        held.resolve();
+        await carrier;
+        await runOutboundWorkTask(runtime);
+        await waitForOutboundWorkDrained(stores);
+        expect((await readSend(stores, effectId!)).status).toBe(EntityStatus.COMPLETED);
+        // The carrier sent sequence 2, so `b` keeps its place there: the replacement names no prior past it.
+        expect(sent.map((frame) => [frame.id.msgId, frame.ordering?.priorSeqByRecipient])).toEqual([
+            ['seq-1', {}],
+            ['seq-2', {}],
+            ['seq-3', {}]
+        ]);
+        expect(await readSentPositions(stores, createFeedFrame('seq-3', 3, ['b']), ['b'])).toEqual({ b: 3 });
     });
 });
 

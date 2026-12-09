@@ -3,7 +3,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 
-import { createLayoutMesh, exchangeOver, exchangeUntilQuiet, type LayoutMesh, type TransportCopy } from './rtc-layout-mesh-fixture.ts';
+import {
+    acceptMeshLayout,
+    createLayoutMesh,
+    DIAMOND_PREVIOUS,
+    DIAMOND_PROMOTED,
+    DIAMOND_SESSION_IDS,
+    exchangeOver,
+    exchangeUntilQuiet,
+    toOpenEdgePeerIds,
+    toPromotedLayout,
+    type LayoutMesh,
+    type SessionNextHops,
+    type TransportCopy
+} from './rtc-layout-mesh-fixture.ts';
 import { createOriginOverlay, createOriginSnapshot, enqueueAndDrain, useFakeClock } from './rtc-origin-overlay-fixture.ts';
 
 /** The origin `a` and the member `b`, one edge between them. */
@@ -117,6 +130,53 @@ describe('a latest-wins ordered track whose next sends to one first hop the carr
         expect(readDelivered(mesh, 'd')).toEqual([1, replaced.at(-1)]);
         expect(readDelivered(mesh, 'c')).toEqual([1, 2, 3, 4]);
     });
+
+    it('delivers a single replacement to the member behind the full channel while the other member got the superseded frame', async () => {
+        const mesh = createTreeMesh(STAR_TREE);
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+        await exchangeUntilQuiet(mesh);
+        const release = holdChannelFull(mesh, 'c');
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(2));
+        await exchangeUntilQuiet(mesh);
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(3));
+        release();
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(readDelivered(mesh, 'b')).toEqual([1, 2, 3]);
+        expect(readDelivered(mesh, 'c')).toEqual([1, 3]);
+    });
+});
+
+describe('a latest-wins ordered track whose relay tree changed between a superseded send and its replacement', () => {
+    useFakeClock();
+
+    it('names the members the dropped send served past it, though the new tree routes them through the first hop that got it', async () => {
+        const mesh = createTreeMesh(DIAMOND_PREVIOUS, [DIAMOND_PREVIOUS, DIAMOND_PROMOTED]);
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+        await exchangeUntilQuiet(mesh);
+        // Sequence 2 goes out over the old tree: its send to `b` serves `b`, `d` and `e`, and waits behind the full channel.
+        const release = holdChannelFull(mesh, 'b');
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(2));
+        await exchangeUntilQuiet(mesh);
+        // The new tree hangs `d` and `e` below `c`, whose send of sequence 2 completed.
+        for (const sessionId of DIAMOND_SESSION_IDS) {
+            acceptMeshLayout(mesh, sessionId, toPromotedLayout(DIAMOND_PROMOTED));
+        }
+        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(3));
+        release();
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(readDelivered(mesh, 'b')).toEqual([1, 3]);
+        expect(readDelivered(mesh, 'd')).toEqual([1, 3]);
+        expect(readDelivered(mesh, 'e')).toEqual([1, 3]);
+        expect(readDelivered(mesh, 'c')).toEqual([1, 2, 3]);
+    });
 });
 
 /** The origin `a` with two first hops, `b` and `c`. */
@@ -125,15 +185,28 @@ const STAR_TREE = { a: ['b', 'c'], b: ['a'], c: ['a'] } as const;
 /** The origin `a` with two first hops, `b` and `c`; `b` relays to `d`. */
 const RELAY_TREE = { a: ['b', 'c'], b: ['a', 'd'], c: ['a'], d: ['b'] } as const;
 
-function createTreeMesh(tree: Readonly<Record<string, readonly string[]>>): LayoutMesh {
+/** Every session starts on `tree`; each edge of `openTrees` is open. */
+function createTreeMesh(tree: SessionNextHops, openTrees: readonly SessionNextHops[] = [tree]): LayoutMesh {
     const sessionIds = Object.keys(tree);
     return createLayoutMesh({
         snapshot: createOriginSnapshot(sessionIds, 4),
         initialTree: tree,
         sessionIds,
-        openEdgePeerIds: (sessionId) => tree[sessionId] ?? [],
+        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, openTrees),
         copyBudget: EXCHANGE_COPY_BUDGET
     });
+}
+
+/** Holds the origin's channel to `peerId` at its high watermark, so each send to it is dropped and retried. */
+function holdChannelFull(mesh: LayoutMesh, peerId: string): () => void {
+    const channel = mesh.origin.channels[peerId]!.channel;
+    const health = channel.readHealth();
+    const full = vi.spyOn(channel, 'readHealth').mockReturnValue({
+        ...health,
+        readyState: 'open',
+        bufferedAmount: health.flowControl.highWatermarkBytes
+    });
+    return () => full.mockReturnValue({ ...health, readyState: 'open', bufferedAmount: 0 });
 }
 
 /**
@@ -143,19 +216,13 @@ function createTreeMesh(tree: Readonly<Record<string, readonly string[]>>): Layo
 async function sendBehindFullChannelToB(mesh: LayoutMesh): Promise<readonly number[]> {
     await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
     await exchangeUntilQuiet(mesh);
-    const channel = mesh.origin.channels.b!.channel;
-    const health = channel.readHealth();
-    const full = vi.spyOn(channel, 'readHealth').mockReturnValue({
-        ...health,
-        readyState: 'open',
-        bufferedAmount: health.flowControl.highWatermarkBytes
-    });
+    const release = holdChannelFull(mesh, 'b');
     const replaced = [2, 3, 4];
     for (const seq of replaced) {
         expect((await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(seq))).verdict.kind).toBe('admitted');
         await exchangeUntilQuiet(mesh);
     }
-    full.mockReturnValue({ ...health, readyState: 'open', bufferedAmount: 0 });
+    release();
     await vi.advanceTimersByTimeAsync(5_000);
     return replaced;
 }

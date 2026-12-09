@@ -5,6 +5,7 @@ import type {
     ALOrderingReportPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
+import { decodePersistedALMessageRow } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
 import type { ALSupersedenceInput } from '../../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '../../../al-contracts/al-runtime.ts';
@@ -46,7 +47,7 @@ import {
     readALOutboundReferenceExpiredInStore
 } from '../al-outbound-canonical-storage.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
-import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
+import { decodeALOutboundWorkEntry, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import { decodeALOutboundFirstHopWait } from '../first-hop/decode-al-outbound-first-hop-wait.ts';
@@ -74,6 +75,7 @@ import type {
     ALOutboundOrderingHead,
     ALOutboundOutgoingReadInput,
     ALOutboundPlanner,
+    ALOutboundPreparedMessageDecoder,
     ALOutboundRepairReadDto,
     ALOutboundReportTrackPositions,
     ALOutboundSendAttemptIdentity,
@@ -127,9 +129,9 @@ import {
     type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
 import {
-    toALOutboundPriorsPastUnsent,
-    toALOutboundUnsentSuperseded,
-    type ALOutboundSupersededRow
+    toALOutboundPriorsPastSuperseded,
+    type ALOutboundSupersededRow,
+    type ALOutboundSupersededSend
 } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
@@ -162,7 +164,7 @@ export function isALOutboundReadExpired<TPrepared>(
     return read.expiredInStore || expiresAtMs <= atMs;
 }
 
-export interface CreateALOutboundAdmissionReadsInput {
+export interface CreateALOutboundAdmissionReadsInput<TPrepared> {
     readonly nowMs: () => number;
     readonly namespace: string;
     /** Where the sender's ordering-track heads live: this pair's namespace, or the one its session's pairs share. */
@@ -179,6 +181,7 @@ export interface CreateALOutboundAdmissionReadsInput {
     readonly canonicalScope: string;
     readonly backend: ALAdmissionWorkBackend;
     readonly supersedenceTrackTtlMs: number;
+    readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
 }
 
 /** The rows a control's admission asks of the message's owner; the admission decides whether it reads the wait. */
@@ -247,8 +250,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly canonicalScope: string;
     private readonly backend: ALAdmissionWorkBackend;
     private readonly supersedenceTrackTtlMs: number;
+    private readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
 
-    constructor(input: CreateALOutboundAdmissionReadsInput) {
+    constructor(input: CreateALOutboundAdmissionReadsInput<TPrepared>) {
         this.nowMs = input.nowMs;
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
@@ -258,6 +262,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         this.canonicalScope = input.canonicalScope;
         this.backend = input.backend;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
+        this.decodePrepared = input.decodePrepared;
     }
 
     /**
@@ -783,9 +788,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
      * version this session read. Only a row that holds no positions yet records -- a first attempt, the replay of the
      * request a lost commit retained, or a WS row's first dequeue -- so a re-admission keeps what its row holds. A
      * first admission stamps its copy with the record (`computeALOrderingPriorSeqRecord`), naming for a recipient last
-     * recorded at a sequence this admission supersedes before any carrier was handed it that sequence's own stamped
-     * prior (`toALOutboundPriorsPastUnsent`); a dequeue's copy is the row as admitted, and its carrier derives each
-     * copy's entry from the kept positions.
+     * recorded at a sequence this admission supersedes before any carrier was handed a copy for it that sequence's own
+     * stamped prior (`toALOutboundPriorsPastSuperseded`); a dequeue's copy is the row as admitted, and its carrier
+     * derives each copy's entry from the kept positions.
      */
     private async readSentPositionRecord(
         session: ALAdmissionReadSession,
@@ -808,32 +813,50 @@ export class ALOutboundAdmissionReads<TPrepared> {
         if (!recording.stampsCopy) {
             return { plan, sentPositions, endedSends: [] };
         }
-        const unsent = toALOutboundUnsentSuperseded(
+        const past = toALOutboundPriorsPastSuperseded({
             trackKey,
-            await Promise.all(recording.supersededMsgIds.map((msgId) => this.readSupersededRow(session, msgId)))
-        );
-        const stamped = {
-            ...sentPositions,
-            priorSeqByRecipient: toALOutboundPriorsPastUnsent(sentPositions.priorSeqByRecipient, unsent.copies)
-        };
+            priorSeqByRecipient: sentPositions.priorSeqByRecipient,
+            rows: await Promise.all(recording.supersededMsgIds.map((msgId) => this.readSupersededRow(session, msgId)))
+        });
+        const stamped = { ...sentPositions, priorSeqByRecipient: past.priorSeqByRecipient };
         const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(stamped) };
-        return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: unsent.endedSends };
+        return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: past.endedSends };
     }
 
-    /** A row a latest-wins admission supersedes, with its canonical row and every send its dispatches wrote. */
+    /**
+     * A row a latest-wins admission supersedes, with its canonical row and every send its dispatches wrote, each with
+     * the recipients it stored it serves.
+     */
     private async readSupersededRow(session: ALAdmissionReadSession, msgId: string): Promise<ALOutboundSupersededRow> {
         const stored = await this.readStoredMessage(session, msgId);
-        if (stored === undefined) {
-            return { stored, canonical: undefined, sends: [] };
+        const canonical = stored && await this.readQueueItem(session, stored.reference.key);
+        if (stored === undefined || canonical === undefined) {
+            return { stored, canonical, sends: [] };
         }
-        const [canonical, sends] = await Promise.all([
-            this.readQueueItem(session, stored.reference.key),
-            Promise.all(stored.sendEffectIds.map(async (effectId) => ({
-                effectId,
-                observed: await this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId))
-            })))
-        ]);
+        const message = decodePersistedALMessageRow(canonical);
+        const sends = await Promise.all(
+            stored.sendEffectIds.map((effectId) => this.readSupersededSend(session, effectId, message))
+        );
         return { stored, canonical, sends };
+    }
+
+    private async readSupersededSend(
+        session: ALAdmissionReadSession,
+        effectId: string,
+        message: ALMessage
+    ): Promise<ALOutboundSupersededSend> {
+        const observed = await this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId));
+        if (observed === undefined) {
+            return { effectId, observed };
+        }
+        const { payload } = decodeALOutboundWorkEntry(observed, this.namespace, {
+            decodePrepared: this.decodePrepared,
+            message
+        });
+        if (payload.kind !== 'send-prepared') {
+            throw new ALAdmissionCorruptionError(JSON.stringify(observed.key), new TypeError('A send row is no send'));
+        }
+        return { effectId, observed, servedRecipientPeerIds: payload.servedRecipientPeerIds };
     }
 
     /**

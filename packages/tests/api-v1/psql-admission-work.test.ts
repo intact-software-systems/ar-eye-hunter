@@ -292,6 +292,7 @@ describe('PostgreSQL outbound admission', () => {
                         message: toALOutboundMessageReference(store.canonicalScope, bundle.canonicalEntry!, msg),
                         attemptIdentity: 'initial',
                         sentPositions: null,
+                        servedRecipientPeerIds: null,
                         prepared,
                         preparedFingerprint,
                         phase: 'immediate'

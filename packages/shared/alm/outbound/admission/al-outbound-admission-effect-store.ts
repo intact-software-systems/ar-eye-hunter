@@ -175,7 +175,7 @@ export class ALOutboundAdmissionEffectStore<TPrepared> {
     }
 
     /** Re-reads every candidate's queue slot inside the write at once; a moved row is a conflict, never a throw. */
-    async validateObservedWork(
+    async readObservedWorkIssues(
         tx: ALAdmissionWorkWriteContext,
         candidates: readonly ALOutboundEffectCandidate<TPrepared>[]
     ): Promise<readonly ALOutboundEffectIssue[]> {
@@ -199,7 +199,7 @@ export class ALOutboundAdmissionEffectStore<TPrepared> {
      * that moved since the read, is a conflict, never a throw: the admission retries until the send settles, and so keeps
      * its place, or its lease is reclaimed.
      */
-    async validateEndedSends(
+    async readEndedSendIssues(
         tx: ALAdmissionWorkWriteContext,
         sends: readonly ALOutboundEndedSend[]
     ): Promise<readonly ALOutboundEffectIssue[]> {
@@ -295,6 +295,7 @@ function readALOutboundWorkMessageReference(entry: ResourceEntry): ALOutboundMes
             'attemptIdentity',
             'phase',
             'sentPositions',
+            'servedRecipientPeerIds',
             'msgId',
             'msg',
             'source',

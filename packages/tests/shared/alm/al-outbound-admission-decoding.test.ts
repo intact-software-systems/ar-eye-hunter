@@ -677,6 +677,7 @@ function createEffect(msg: ALMessage): OutboundEffectFixture {
             message: reference,
             attemptIdentity: 'initial',
             sentPositions: null,
+            servedRecipientPeerIds: null,
             prepared,
             preparedFingerprint,
             phase: 'immediate' as const

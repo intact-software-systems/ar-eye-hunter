@@ -14,7 +14,8 @@ import {
     decodeALAdmissionArray,
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
-    decodeALAdmissionSeqRanges
+    decodeALAdmissionSeqRanges,
+    decodeALAdmissionUniqueStrings
 } from '../al-admission-value-validation.ts';
 import { toALMessageWithoutTransport } from '../delivery/to-al-message-without-transport.ts';
 import type {
@@ -95,6 +96,7 @@ export function decodeALOutboundEffectPayload<TPrepared>(
         'attemptIdentity',
         'phase',
         'sentPositions',
+        'servedRecipientPeerIds',
         'entry',
         'replaceExisting',
         'msgId',
@@ -222,7 +224,8 @@ function decodeALOutboundSendEffect<TPrepared>(
         'prepared',
         'preparedFingerprint',
         'attemptIdentity',
-        'phase'
+        'phase',
+        'servedRecipientPeerIds'
     ], ['sentPositions']);
     const message = decodeALOutboundMessageReference(payload.message);
     const sentPositions = decodeALOutboundSentPositionRecord(payload.sentPositions);
@@ -250,7 +253,10 @@ function decodeALOutboundSendEffect<TPrepared>(
         prepared: preparedRead.decodePrepared(payload.prepared, msg, message.key),
         preparedFingerprint: payload.preparedFingerprint,
         ...attempt,
-        sentPositions
+        sentPositions,
+        servedRecipientPeerIds: payload.servedRecipientPeerIds === null
+            ? null
+            : decodeALAdmissionUniqueStrings(payload.servedRecipientPeerIds, 'served recipients')
     };
 }
 

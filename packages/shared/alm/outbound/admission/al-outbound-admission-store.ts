@@ -54,7 +54,10 @@ import {
     type CreateALOutboundControlAdmissionInput
 } from '../control/al-outbound-control-admission.ts';
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
-import { writeALOutboundWorkCompletions } from '../control/write-al-outbound-work-completions.ts';
+import {
+    writeALOutboundEndedSends,
+    writeALOutboundWorkCompletions
+} from '../control/write-al-outbound-work-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import type { ALOutboundEndedReason } from '../lane/al-outbound-send-controls.ts';
 import type {
@@ -368,6 +371,13 @@ export type ALOutboundDurableEffect<TPrepared> =
          * recorded them. The stored row omits a `null` (`toALOutboundStoredEffectPayload`).
          */
         sentPositions: Readonly<Record<string, number>> | null;
+        /**
+         * The recipients this copy serves: its first hop and every recipient that hop relays to as the dispatch planned
+         * it; `null` when the plan stated none, so the copy serves every recipient the message's row records. A
+         * latest-wins admission that supersedes the message reads it to decide, per recipient, whether a carrier was
+         * handed a copy for it (`toALOutboundPriorsPastSuperseded`).
+         */
+        servedRecipientPeerIds: readonly string[] | null;
     }>
     | Readonly<{
         kind: 'ack-timeout';
@@ -679,7 +689,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             backend: input.backend,
-            supersedenceTrackTtlMs: input.supersedenceTrackTtlMs
+            supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
+            decodePrepared: input.decodePrepared
         });
         this.mutations = new ALOutboundAdmissionMutations({
             namespace: input.namespace,
@@ -1038,10 +1049,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const canonicalWrites = candidates.flatMap((candidate) => candidate.canonicalWrites);
         const effects = candidates.flatMap((candidate) => candidate.effects);
         const mutations = candidates.flatMap((candidate) => candidate.mutations);
-        const endedWorkEffectIds = candidates.flatMap(({ bundle }) => [
-            ...bundle.endedTimeoutEffectIds,
-            ...bundle.endedSends.map((send) => send.effectId)
-        ]);
+        const endedTimeoutEffectIds = candidates.flatMap(({ bundle }) => bundle.endedTimeoutEffectIds);
         try {
             return await this.backend.write(async (tx) => {
                 // A deadline the reads above already crossed answers before any fence: the message is
@@ -1061,7 +1069,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 }
                 this.effectStore.writeEffects(tx, effects);
                 await this.mutations.writeStateWrites(tx, mutations);
-                await writeALOutboundWorkCompletions(tx, this.namespace, endedWorkEffectIds);
+                await writeALOutboundWorkCompletions(tx, this.namespace, endedTimeoutEffectIds);
+                writeALOutboundEndedSends(tx, candidates.flatMap(({ bundle }) => bundle.endedSends));
                 if (bundle.fencesSender) {
                     await tx.setFence(
                         toALOutboundVersionKey(this.namespace, bundle.senderId),
@@ -1131,8 +1140,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             .all([
                 this.reads.readMessageVersion(tx, bundle.message),
                 bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
-                this.effectStore.validateObservedWork(tx, effects),
-                this.effectStore.validateEndedSends(tx, bundle.endedSends),
+                this.effectStore.readObservedWorkIssues(tx, effects),
+                this.effectStore.readEndedSendIssues(tx, bundle.endedSends),
                 this.mutations.readGuardConflict(tx, mutations),
                 this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
             ]);

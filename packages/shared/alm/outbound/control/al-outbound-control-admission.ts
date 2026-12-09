@@ -216,7 +216,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 if (!await this.hasCurrentControlFence(tx, computed)) {
                     throw new ALAdmissionBackendConflictError('AL control message moved before its commit');
                 }
-                if ((await this.effectStore.validateObservedWork(tx, effects)).length > 0) {
+                if ((await this.effectStore.readObservedWorkIssues(tx, effects)).length > 0) {
                     throw new ALAdmissionBackendConflictError('AL control work moved before its commit');
                 }
                 this.effectStore.writeEffects(tx, effects);
@@ -280,7 +280,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 if (current?.version !== schedule.expectedVersion) {
                     throw new ALAdmissionBackendConflictError('AL retry sender version moved before its commit');
                 }
-                if ((await this.effectStore.validateObservedWork(tx, candidates)).length > 0) {
+                if ((await this.effectStore.readObservedWorkIssues(tx, candidates)).length > 0) {
                     throw new ALAdmissionBackendConflictError('AL retry work moved before its commit');
                 }
                 if (expireAt <= this.clock.nowMs()) {
