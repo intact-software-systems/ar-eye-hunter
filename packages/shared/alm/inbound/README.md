@@ -302,7 +302,10 @@ deliveries would be ready at once without this wait: a lower delivery handed bac
 passed by the higher one and then read completed with no dispatch, its message never delivered. A held slot below a
 released one holds no delivery row and is not waited on: the position let go of it. The lookup lists the track's slots,
 as the lookup of a slot whose reach passes the predecessor does, and only for a delivery whose own predecessor completed
-with no slot just above the progress.
+with no slot just above the progress. The slot above shares the lower delivery's end: where the lower copy can never be
+delivered, because it arrived naming a sequence a newer message of a key had already deleted, which only a record that
+contradicts itself does, its delivery ends `NON_RETRYABLE` and the slot above ends with it, both sent
+`resync-required`; before, the slot above was delivered.
 
 One stall of the release rule is older than slice C and not changed by it. At the WS server, two stored WS-leg copies
 of a track that name one carrier prior, their sequences not adjacent, are both offered at that prior alone. The copy
