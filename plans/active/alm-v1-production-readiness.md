@@ -1280,10 +1280,12 @@ Notes on the rows that need them:
   path; fix it through AppInbox; keep it as a stated limit. Ruled: "Fix it on the second path":
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
-  store's direct write by one field. Its own slice, designed first, is queued (section 7). #1125
-  (item 17, slice B) holds a retried copy in the window before the release. Item 17's slice A
-  (#1132) writes the field in the three commits that end a held message without a delivery, so the
-  API reference's Limits paragraph no longer names a case that confirms `delivered`.
+  store's direct write by one field. Its own slice, designed first, was queued as item 17
+  (section 7). #1125 (item 17, slice B, merged) holds a retried copy in the window before the
+  release. Item 17's slice A (#1132, merged) writes the field in the three commits that end a held
+  message without a delivery, so the API reference's Limits paragraph no longer names a case that
+  confirms `delivered`. Item 17's slice C fixes the track stall a held message replaced by a newer
+  message of its key left once the gap closed.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -3403,14 +3405,14 @@ and added one row to the matrix.
     the message without a delivery, written as part of the second write path (item 13). It widens
     the inbound store's direct write by one field, so its pull request says so in the rule's
     words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
-    API reference's Limits paragraph, which names the four cases today. Designed on 2026-12-08 in
-    two slices, and its five questions ruled the same day (section 8, "Put by item 17's design").
-    Slice B, the window before the release, built in #1125: a retried copy is answered nothing,
+    API reference's Limits paragraph, which named the four cases until #1132. Designed on 2026-12-08 in
+    two slices (a third, slice C, followed slice A's review), and its five questions ruled the same day (section 8, "Put by item 17's design").
+    Slice B, the window before the release, built and merged in #1125: a retried copy is answered nothing,
     and its carrier recorded on the slot, while the slot of its held copy is still stored, and the
     release answers every recorded carrier if it delivers. A copy between the release's commit and
     its completion waits for a retry after the completion, and by the ruling "Narrow the guard
     (Recommended)" of 2026-12-08 its record no longer makes the completion lose: the completion's
-    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, built in #1132 after
+    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, built and merged in #1132 after
     the rulings of 2026-12-08 ("Approve, in store entry (Recommended)", recorded word for word in
     the store's registry entry): a held message that ends without a delivery, replaced by a newer
     message of its key, completed undelivered, or released to nothing, has its owner row read
@@ -3423,8 +3425,9 @@ and added one row to the matrix.
     `resync-required`. The commit that deletes the held slot now rewrites each remaining slot of
     the track that waited on it, the newer message's own included, to wait on what the deleted slot
     waited on, as an omission waits on its prior, and the gap-closing admission writes no release
-    row for a deleted sequence a remaining slot steps over. Both are rows those commits already
-    write (the buffered slot, and the release rows): no new row kind, write call or transaction.
+    row for a deleted sequence a remaining slot steps over. The rewrite is the buffered slot row of
+    the observed track in the commit that already deletes the held slot, and the gap-closing commit
+    writes one release row fewer: no new row kind, write call or transaction.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
