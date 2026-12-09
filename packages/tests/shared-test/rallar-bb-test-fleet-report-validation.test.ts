@@ -228,29 +228,32 @@ describe('fleet report runtime decoding', () => {
         }]);
     });
 
-    it('decodes a schema-v1 report, keeps extension fields, and repairs a legacy missing label agentId', () => {
+    it('decodes a schema-v1 report to its domain fields only and repairs a legacy missing label agentId', () => {
         const { agentId: _omittedLabelAgentId, ...legacyLabel } = validAgent().label;
+        const validRegion = validReport().regions[0];
         const report = {
             ...validReport(),
+            group: { ...validReport().group, futureGroupField: 1 },
+            timing: { ...validReport().timing, run: { ...validReport().timing.run, futureTimingField: 1 } },
             agents: [{
                 ...validAgent(),
-                label: { ...legacyLabel, futureLabelField: 'preserved' }
+                label: {
+                    ...legacyLabel,
+                    location: { ...legacyLabel.location, futureLocationField: 1 },
+                    futureLabelField: 'dropped'
+                },
+                futureAgentField: 1
             }],
+            regions: [{ ...validRegion, futureRegionField: 1 }],
             futureReportField: { enabled: true }
         };
         const before = JSON.stringify(report);
         deepFreeze(report);
 
-        const result = decodeControlFleetRunReport(report);
+        const result = decodeControlFleetRunReportCollection([report]);
 
         expect(result.left).toBeUndefined();
-        expect(result.right?.agents[0]?.label).toMatchObject({
-            agentId: 'agent-1',
-            futureLabelField: 'preserved'
-        });
-        expect(result.right).toMatchObject({
-            futureReportField: { enabled: true }
-        });
+        expect(result.right).toEqual([validReport()]);
         expect(JSON.stringify(report)).toBe(before);
     });
 
@@ -321,11 +324,12 @@ describe('fleet report runtime decoding', () => {
         expect(result.left?.issues.map((issue) => issue.code)).toContain(issueCode);
     });
 
-    it('decodes a complete response and keeps extension fields', () => {
+    it('decodes a complete response to its domain fields only', () => {
         const response = {
-            reports: [validReport()],
+            reports: [{ ...validReport(), futureReportField: true }],
             aggregate: {
                 ...validAggregate(),
+                timing: { ...validAggregate().timing, futureTimingField: true },
                 futureAggregateField: true
             },
             nextCursor: 'future-cursor'
@@ -334,10 +338,7 @@ describe('fleet report runtime decoding', () => {
         const result = decodeControlFleetReportsResponse(response);
 
         expect(result.left).toBeUndefined();
-        expect(result.right?.aggregate).toMatchObject({ futureAggregateField: true });
-        expect(result.right?.reports.map((report) => report.distributedRunId)).toEqual([
-            'distributed-1'
-        ]);
+        expect(result.right).toEqual({ reports: [validReport()], aggregate: validAggregate() });
     });
 
     it('refuses a response that is not an object with nothing accepted', () => {
@@ -450,18 +451,17 @@ describe('fleet report runtime decoding', () => {
 });
 
 describe('fleet report bundle runtime decoding', () => {
-    it('decodes exactly the four contract files and keeps their text and envelope extension fields', () => {
+    it('decodes exactly the four contract files with their text and drops unknown envelope fields', () => {
         const files = validBundleFiles();
         const envelope = {
             ...bundle('distributed-1', files),
-            futureBundleField: 'preserved'
+            futureBundleField: 'dropped'
         };
 
         const result = decodeControlFleetReportBundle(envelope, 'distributed-1');
 
         expect(result.left).toBeUndefined();
-        expect(result.right).toMatchObject({ futureBundleField: 'preserved' });
-        expect(result.right?.files).toEqual(files);
+        expect(result.right).toEqual(bundle('distributed-1', files));
     });
 
     it('refuses a bundle that is not an object', () => {

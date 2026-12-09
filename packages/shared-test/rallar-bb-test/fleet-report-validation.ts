@@ -4,10 +4,12 @@ import {
     RALLAR_BLACK_BOX_FLEET_REPORT_SCHEMA_VERSION,
     type ControlFleetAgentLabel,
     type ControlFleetAgentRunOutcome,
+    type ControlFleetAgentState,
     type ControlFleetAggregateReport,
     type ControlFleetFailureSignature,
     type ControlFleetRegionSummary,
     type ControlFleetReportBundle,
+    type ControlFleetReportFiles,
     type ControlFleetReportsResponse,
     type ControlFleetRunReport,
     type ControlFleetTimingDistribution
@@ -56,15 +58,8 @@ export interface ControlFleetReportsResponseRefusal extends ControlFleetRunRepor
     readonly acceptedAggregate: ControlFleetAggregateReport | undefined;
 }
 
-type ValidationIssueInput =
-    & Omit<ControlFleetReportValidationIssue, 'path' | 'message'>
-    & Readonly<{
-        path: string;
-        message: string;
-    }>;
-
 type ValidationIssueCollector = Readonly<{
-    add(issue: ValidationIssueInput): void;
+    add(issue: ControlFleetReportValidationIssue): void;
     count(): number;
     finish(): ControlFleetReportValidationSummary;
 }>;
@@ -81,6 +76,20 @@ interface FleetDecodeSite {
 }
 
 type FleetDecoder<Value> = (value: unknown, site: FleetDecodeSite) => Value | undefined;
+
+/** One decoder per field of Value; an optional field's decoder returns undefined, filing nothing, when it is absent. */
+type FleetFieldDecoders<Value> = { readonly [Key in keyof Value]-?: FleetDecoder<Value[Key]>; };
+
+/** The values a Fleet field decodes to. */
+type DecodedFleetField = string | number | boolean | object;
+
+/** An object whose every field decodes to a DecodedFleetField, or is an absent optional field. */
+type DecodedFleetObject<Value> = { readonly [Key in keyof Value]: DecodedFleetField | undefined; };
+
+interface FleetObjectContract<Value> {
+    readonly objectMessage: string;
+    readonly fields: FleetFieldDecoders<Value>;
+}
 
 interface FleetArrayContract<Item> {
     readonly arrayMessage: string;
@@ -103,7 +112,7 @@ const FLEET_REPORT_BUNDLE_FILE_NAMES = [
 
 const FLEET_REPORT_BUNDLE_FILE_NAME_SET = new Set<string>(FLEET_REPORT_BUNDLE_FILE_NAMES);
 
-const FLEET_AGENT_STATES = new Set([
+const FLEET_AGENT_STATES: readonly ControlFleetAgentState[] = [
     'passed',
     'failed',
     'missing',
@@ -111,9 +120,9 @@ const FLEET_AGENT_STATES = new Set([
     'cancelled',
     'timed-out',
     'unknown'
-]);
+];
 
-const FLEET_FAILURE_CATEGORIES = new Set([
+const FLEET_FAILURE_CATEGORIES: readonly ControlFleetFailureSignature['category'][] = [
     'targeting',
     'readiness',
     'barrier',
@@ -121,70 +130,9 @@ const FLEET_FAILURE_CATEGORIES = new Set([
     'diagnostic',
     'runtime',
     'unknown'
-]);
+];
 
-const DISTRIBUTED_RUN_STATES = new Set<string>(
-    RALLAR_BLACK_BOX_DISTRIBUTED_RUN_STATES
-);
-
-const AGENT_COUNT_KEYS = [
-    'commandCount',
-    'failedCommandCount',
-    'resultCount',
-    'eventCount',
-    'diagnosticCount',
-    'reconnectCount'
-] as const;
-
-const AGENT_LABEL_TEXT_KEYS = [
-    'region',
-    'provider',
-    'datacenter',
-    'hostId',
-    'agentPoolId',
-    'deploymentId',
-    'browserName',
-    'browserVersion',
-    'os'
-] as const;
-
-const REPORT_SUMMARY_COUNT_KEYS = [
-    'agents',
-    'regions',
-    'passed',
-    'failed',
-    'missing',
-    'flaky',
-    'stale',
-    'failureGroups'
-] as const;
-
-const AGGREGATE_COUNT_KEYS = [
-    'generatedAtEpochMs',
-    'reportCount',
-    'runCount',
-    'agentCount',
-    'regionCount',
-    'staleAgentCount',
-    'flakyAgentCount',
-    'failureGroupCount'
-] as const;
-
-const FAILURE_SIGNATURE_TEXT_KEYS = [
-    'signatureId',
-    'title',
-    'normalizedMessage',
-    'likelyCause',
-    'nextAction'
-] as const;
-
-const FAILURE_SIGNATURE_OPTIONAL_TEXT_KEYS = [
-    'code',
-    'recipeId',
-    'commandKind',
-    'diagnosticTypeId',
-    'transport'
-] as const;
+const LOCATION_PRECISIONS: readonly RallarBlackBoxGeoLocation['precision'][] = ['exact', 'approximate'];
 
 const LATITUDE: CoordinateAxis = { name: 'Latitude', bound: 90 };
 const LONGITUDE: CoordinateAxis = { name: 'Longitude', bound: 180 };
@@ -209,18 +157,165 @@ const FAILURE_SIGNATURE_ARRAY: FleetArrayContract<ControlFleetFailureSignature> 
     decodeItem: decodeFailureSignature
 };
 
+const TIMING_DISTRIBUTION: FleetObjectContract<ControlFleetTimingDistribution> = {
+    objectMessage: 'Fleet timing distribution must be an object.',
+    fields: {
+        count: decodeNonNegativeInteger,
+        minMs: decodeOptionalNumber,
+        p50Ms: decodeOptionalNumber,
+        p90Ms: decodeOptionalNumber,
+        p95Ms: decodeOptionalNumber,
+        maxMs: decodeOptionalNumber
+    }
+};
+
+const LOCATION: FleetObjectContract<RallarBlackBoxGeoLocation> = {
+    objectMessage: 'Fleet agent location must be an object.',
+    fields: {
+        latitude: decodeLatitude,
+        longitude: decodeLongitude,
+        label: decodeOptionalString,
+        precision: decodeLocationPrecision
+    }
+};
+
+const REGION: FleetObjectContract<ControlFleetRegionSummary> = {
+    objectMessage: 'Fleet region summary must be an object.',
+    fields: {
+        region: decodeNonEmptyString,
+        provider: decodeOptionalString,
+        agentCount: decodeNonNegativeInteger,
+        passed: decodeNonNegativeInteger,
+        failed: decodeNonNegativeInteger,
+        missing: decodeNonNegativeInteger,
+        flaky: decodeNonNegativeInteger,
+        stale: decodeNonNegativeInteger,
+        passRate: decodeFiniteNumber,
+        timing: decodeTimingDistribution,
+        dominantFailureSignatureId: decodeOptionalString
+    }
+};
+
+const FAILURE_SIGNATURE: FleetObjectContract<ControlFleetFailureSignature> = {
+    objectMessage: 'Fleet failure signature must be an object.',
+    fields: {
+        signatureId: decodeNonEmptyString,
+        category: decodeFailureCategory,
+        title: decodeNonEmptyString,
+        normalizedMessage: decodeNonEmptyString,
+        code: decodeOptionalString,
+        recipeId: decodeOptionalString,
+        commandKind: decodeOptionalString,
+        diagnosticTypeId: decodeOptionalString,
+        transport: decodeOptionalString,
+        count: decodeNonNegativeInteger,
+        firstSeenAtEpochMs: decodeOptionalNonNegativeInteger,
+        lastSeenAtEpochMs: decodeOptionalNonNegativeInteger,
+        affectedAgents: decodeStringArray,
+        affectedRegions: decodeStringArray,
+        affectedRuns: decodeStringArray,
+        likelyCause: decodeNonEmptyString,
+        nextAction: decodeNonEmptyString
+    }
+};
+
+const RUN_GROUP: FleetObjectContract<ControlFleetRunReport['group']> = {
+    objectMessage: 'Fleet report group must be an object.',
+    fields: {
+        applicationId: decodeNonEmptyString,
+        workspaceId: decodeNonEmptyString,
+        groupId: decodeNonEmptyString
+    }
+};
+
+const RUN_SUMMARY: FleetObjectContract<ControlFleetRunReport['summary']> = {
+    objectMessage: 'Fleet report summary must be an object.',
+    fields: {
+        agents: decodeNonNegativeInteger,
+        regions: decodeNonNegativeInteger,
+        passed: decodeNonNegativeInteger,
+        failed: decodeNonNegativeInteger,
+        missing: decodeNonNegativeInteger,
+        flaky: decodeNonNegativeInteger,
+        stale: decodeNonNegativeInteger,
+        passRate: decodeFiniteNumber,
+        failureGroups: decodeNonNegativeInteger
+    }
+};
+
+const RUN_TIMING: FleetObjectContract<ControlFleetRunReport['timing']> = {
+    objectMessage: 'Fleet report timing must be an object.',
+    fields: {
+        run: decodeTimingDistribution,
+        commands: decodeTimingDistribution
+    }
+};
+
+const RUN_ARTIFACT_REFS: FleetObjectContract<ControlFleetRunReport['artifactRefs']> = {
+    objectMessage: 'Fleet artifact references must be an object.',
+    fields: {
+        distributedRun: decodeNonEmptyString,
+        controlRun: decodeNonEmptyString,
+        fleetReport: decodeNonEmptyString
+    }
+};
+
+const RUN_REPORT: FleetObjectContract<ControlFleetRunReport> = {
+    objectMessage: 'Fleet run report must be an object.',
+    fields: {
+        fleetReportSchemaVersion: decodeFleetSchemaVersion,
+        distributedRunId: decodeNonEmptyString,
+        controlRunId: decodeNonEmptyString,
+        generatedAtEpochMs: decodeNonNegativeInteger,
+        state: decodeDistributedRunState,
+        ok: decodeBoolean,
+        group: (value, site) => decodeFleetObject(value, site, RUN_GROUP),
+        recipeIds: decodeStringArray,
+        runDurationMs: decodeOptionalNumber,
+        summary: (value, site) => decodeFleetObject(value, site, RUN_SUMMARY),
+        timing: (value, site) => decodeFleetObject(value, site, RUN_TIMING),
+        agents: (value, site) => decodeFleetArray(value, site, AGENT_ARRAY),
+        regions: decodeRegions,
+        failureSignatures: decodeFailureSignatures,
+        artifactRefs: (value, site) => decodeFleetObject(value, site, RUN_ARTIFACT_REFS)
+    }
+};
+
+const AGGREGATE_TIMING: FleetObjectContract<ControlFleetAggregateReport['timing']> = {
+    objectMessage: 'Aggregate timing must be an object.',
+    fields: {
+        runs: decodeTimingDistribution,
+        commands: decodeTimingDistribution
+    }
+};
+
+const AGGREGATE_REPORT: FleetObjectContract<ControlFleetAggregateReport> = {
+    objectMessage: 'Fleet aggregate report must be an object.',
+    fields: {
+        generatedAtEpochMs: decodeNonNegativeInteger,
+        reportCount: decodeNonNegativeInteger,
+        runCount: decodeNonNegativeInteger,
+        agentCount: decodeNonNegativeInteger,
+        regionCount: decodeNonNegativeInteger,
+        passRate: decodeFiniteNumber,
+        staleAgentCount: decodeNonNegativeInteger,
+        flakyAgentCount: decodeNonNegativeInteger,
+        failureGroupCount: decodeNonNegativeInteger,
+        timing: (value, site) => decodeFleetObject(value, site, AGGREGATE_TIMING),
+        regions: decodeRegions,
+        failureSignatures: decodeFailureSignatures
+    }
+};
+
 export function decodeControlFleetRunReport(
     value: unknown
 ): Either<ControlFleetReportValidationSummary, ControlFleetRunReport> {
     const collector = createValidationIssueCollector();
-    const report = decodeRunReport(value, {
+    const report = decodeFleetObject(value, {
         path: '$',
         source: 'report',
-        collector: collectorForDistributedRun(
-            collector,
-            decodeCandidateDistributedRunId(value)
-        )
-    });
+        collector: collectorForDistributedRun(collector, decodeCandidateText(value, 'distributedRunId'))
+    }, RUN_REPORT);
     return report === undefined
         ? Either.ofLeft(collector.finish())
         : Either.ofRight(report);
@@ -235,9 +330,10 @@ export function decodeControlFleetReportsResponse(
         { path: '$', source: 'response', collector },
         'Fleet reports response must be an object.'
     );
-    const aggregate = record === undefined ? undefined : decodeAggregateReport(
+    const aggregate = record === undefined ? undefined : decodeFleetObject(
         record.aggregate,
-        { path: '$.aggregate', source: 'aggregate', collector }
+        { path: '$.aggregate', source: 'aggregate', collector },
+        AGGREGATE_REPORT
     );
     const decoded = record === undefined
         ? { acceptedReports: [], sourceCount: 0 }
@@ -262,10 +358,14 @@ export function decodeControlFleetReportBundle(
     requestedDistributedRunId: string
 ): Either<ControlFleetReportValidationSummary, ControlFleetReportBundle> {
     const collector = createValidationIssueCollector();
-    const bundle = decodeBundle(value, requestedDistributedRunId, {
-        path: '$',
-        source: 'bundle',
-        collector
+    const bundle = decodeFleetObject(value, { path: '$', source: 'bundle', collector }, {
+        objectMessage: 'Fleet report bundle must be an object.',
+        fields: {
+            fleetReportSchemaVersion: decodeFleetSchemaVersion,
+            distributedRunId: (runId, site) => decodeBundleRunId(runId, requestedDistributedRunId, site),
+            generatedAtEpochMs: decodeNonNegativeInteger,
+            files: decodeBundleFiles
+        }
     });
     return bundle === undefined
         ? Either.ofLeft(collector.finish())
@@ -285,13 +385,15 @@ function decodeRunReports(
         });
         return { acceptedReports: [], sourceCount: 0 };
     }
-    const candidateIds = value.map((candidate) => decodeCandidateDistributedRunId(candidate));
+    const candidateIds = value.map((candidate) => decodeCandidateText(candidate, 'distributedRunId'));
     const duplicateCounts = computeDuplicateRunIdCounts(candidateIds);
     for (const [distributedRunId, count] of duplicateCounts) {
         collector.add(toDuplicateRunIdIssue(distributedRunId, count));
     }
     const acceptedReports = value
-        .map((candidate, index) => decodeRunReport(candidate, collectionReportSite(collector, candidateIds[index])))
+        .map((candidate, index) =>
+            decodeFleetObject(candidate, collectionReportSite(collector, candidateIds[index]), RUN_REPORT)
+        )
         .filter((report): report is ControlFleetRunReport =>
             report !== undefined && !duplicateCounts.has(report.distributedRunId)
         )
@@ -299,104 +401,81 @@ function decodeRunReports(
     return { acceptedReports, sourceCount: value.length };
 }
 
-function decodeRunReport(value: unknown, site: FleetDecodeSite): ControlFleetRunReport | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet run report must be an object.');
+/**
+ * Every field decoder yields its own field's type and files an issue whenever it refuses, so an object whose
+ * fields filed no issue holds a Value; an absent optional field stays absent rather than becoming undefined.
+ */
+function decodeFleetObject<Value extends DecodedFleetObject<Value>>(
+    value: unknown,
+    site: FleetDecodeSite,
+    contract: FleetObjectContract<Value>
+): Value | undefined {
+    const record = decodeFleetRecord(value, site, contract.objectMessage);
     if (record === undefined) {
         return undefined;
     }
     const issueCountBefore = site.collector.count();
-    decodeFleetSchemaVersion(record.fleetReportSchemaVersion, fieldSite(site, 'fleetReportSchemaVersion'));
-    decodeNonEmptyString(record.distributedRunId, fieldSite(site, 'distributedRunId'));
-    decodeNonEmptyString(record.controlRunId, fieldSite(site, 'controlRunId'));
-    decodeNonNegativeInteger(record.generatedAtEpochMs, fieldSite(site, 'generatedAtEpochMs'));
-    decodeEnumString(record.state, DISTRIBUTED_RUN_STATES, fieldSite(site, 'state'));
-    decodeBoolean(record.ok, fieldSite(site, 'ok'));
-    decodeGroup(record.group, fieldSite(site, 'group'));
-    decodeStringArray(record.recipeIds, fieldSite(site, 'recipeIds'));
-    decodeOptionalNumber(record.runDurationMs, fieldSite(site, 'runDurationMs'));
-    decodeReportSummary(record.summary, fieldSite(site, 'summary'));
-    decodeReportTiming(record.timing, fieldSite(site, 'timing'));
-    const agents = decodeFleetArray(record.agents, fieldSite(site, 'agents'), AGENT_ARRAY);
-    decodeFleetArray(record.regions, fieldSite(site, 'regions'), REGION_ARRAY);
-    decodeFleetArray(record.failureSignatures, fieldSite(site, 'failureSignatures'), FAILURE_SIGNATURE_ARRAY);
-    decodeArtifactRefs(record.artifactRefs, fieldSite(site, 'artifactRefs'));
-    return site.collector.count() === issueCountBefore && agents !== undefined
-        ? { ...record, agents } as ControlFleetRunReport
-        : undefined;
-}
-
-function decodeAggregateReport(value: unknown, site: FleetDecodeSite): ControlFleetAggregateReport | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet aggregate report must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    for (const key of AGGREGATE_COUNT_KEYS) {
-        decodeNonNegativeInteger(record[key], fieldSite(site, key));
-    }
-    decodeFiniteNumber(record.passRate, fieldSite(site, 'passRate'));
-    const timingSite = fieldSite(site, 'timing');
-    const timing = decodeFleetRecord(record.timing, timingSite, 'Aggregate timing must be an object.');
-    if (timing !== undefined) {
-        decodeTimingDistribution(timing.runs, fieldSite(timingSite, 'runs'));
-        decodeTimingDistribution(timing.commands, fieldSite(timingSite, 'commands'));
-    }
-    decodeFleetArray(record.regions, fieldSite(site, 'regions'), REGION_ARRAY);
-    decodeFleetArray(record.failureSignatures, fieldSite(site, 'failureSignatures'), FAILURE_SIGNATURE_ARRAY);
+    const fields: Readonly<Record<string, FleetDecoder<DecodedFleetField | undefined>>> = contract.fields;
+    const decodedFields = Object.entries(fields)
+        .map(([key, decodeField]) => [key, decodeField(record[key], fieldSite(site, key))] as const)
+        .filter(([, field]) => field !== undefined);
     return site.collector.count() === issueCountBefore
-        ? record as ControlFleetAggregateReport
+        ? Object.fromEntries(decodedFields) as Value
         : undefined;
 }
 
 function decodeAgent(value: unknown, site: FleetDecodeSite): ControlFleetAgentRunOutcome | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet agent outcome must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    const agentId = decodeNonEmptyString(record.agentId, fieldSite(site, 'agentId'));
-    const label = decodeAgentLabel(record.label, agentId, fieldSite(site, 'label'));
-    decodeEnumString(record.state, FLEET_AGENT_STATES, fieldSite(site, 'state'));
-    for (const key of ['ok', 'missing', 'flaky', 'stale'] as const) {
-        decodeBoolean(record[key], fieldSite(site, key));
-    }
-    for (const key of AGENT_COUNT_KEYS) {
-        decodeNonNegativeInteger(record[key], fieldSite(site, key));
-    }
-    decodeOptionalNumber(record.durationMs, fieldSite(site, 'durationMs'));
-    decodeOptionalNonNegativeInteger(record.lastHeartbeatAtEpochMs, fieldSite(site, 'lastHeartbeatAtEpochMs'));
-    decodeStringArray(record.failureSignatureIds, fieldSite(site, 'failureSignatureIds'));
-    return site.collector.count() === issueCountBefore && label !== undefined
-        ? { ...record, label } as ControlFleetAgentRunOutcome
-        : undefined;
+    const outerAgentId = decodeCandidateText(value, 'agentId');
+    return decodeFleetObject(value, site, {
+        objectMessage: 'Fleet agent outcome must be an object.',
+        fields: {
+            agentId: decodeNonEmptyString,
+            label: (label, labelSite) => decodeAgentLabel(label, outerAgentId, labelSite),
+            state: decodeAgentState,
+            ok: decodeBoolean,
+            missing: decodeBoolean,
+            flaky: decodeBoolean,
+            stale: decodeBoolean,
+            commandCount: decodeNonNegativeInteger,
+            failedCommandCount: decodeNonNegativeInteger,
+            resultCount: decodeNonNegativeInteger,
+            eventCount: decodeNonNegativeInteger,
+            diagnosticCount: decodeNonNegativeInteger,
+            reconnectCount: decodeNonNegativeInteger,
+            durationMs: decodeOptionalNumber,
+            lastHeartbeatAtEpochMs: decodeOptionalNonNegativeInteger,
+            failureSignatureIds: decodeStringArray
+        }
+    });
 }
 
-/** A legacy label without its own agentId takes the outer agentId; an accepted label never names another agent. */
+/**
+ * A legacy label without its own agentId takes the outer agentId; an accepted label never names another agent.
+ * Without an outer agentId the label is never accepted: its agent has already filed that issue.
+ */
 function decodeAgentLabel(
     value: unknown,
     outerAgentId: string | undefined,
     site: FleetDecodeSite
 ): ControlFleetAgentLabel | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet agent label must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    if (record.agentId !== undefined) {
-        decodeLabelAgentId(record.agentId, outerAgentId, fieldSite(site, 'agentId'));
-    }
-    for (const key of AGENT_LABEL_TEXT_KEYS) {
-        decodeOptionalString(record[key], fieldSite(site, key));
-    }
-    if (record.tags !== undefined) {
-        decodeStringArray(record.tags, fieldSite(site, 'tags'));
-    }
-    if (record.location !== undefined) {
-        decodeLocation(record.location, fieldSite(site, 'location'));
-    }
-    return site.collector.count() === issueCountBefore && outerAgentId !== undefined
-        ? { ...record, agentId: outerAgentId } as ControlFleetAgentLabel
-        : undefined;
+    const label = decodeFleetObject(value, site, {
+        objectMessage: 'Fleet agent label must be an object.',
+        fields: {
+            agentId: (agentId, agentIdSite) => decodeLabelAgentId(agentId, outerAgentId, agentIdSite),
+            region: decodeOptionalString,
+            provider: decodeOptionalString,
+            datacenter: decodeOptionalString,
+            hostId: decodeOptionalString,
+            agentPoolId: decodeOptionalString,
+            deploymentId: decodeOptionalString,
+            browserName: decodeOptionalString,
+            browserVersion: decodeOptionalString,
+            os: decodeOptionalString,
+            tags: decodeOptionalStringArray,
+            location: decodeOptionalLocation
+        }
+    });
+    return outerAgentId === undefined ? undefined : label;
 }
 
 function decodeLabelAgentId(
@@ -404,38 +483,30 @@ function decodeLabelAgentId(
     outerAgentId: string | undefined,
     site: FleetDecodeSite
 ): string | undefined {
+    if (value === undefined) {
+        return outerAgentId;
+    }
     const agentId = decodeNonEmptyString(value, site);
-    if (agentId !== undefined && outerAgentId !== undefined && agentId !== outerAgentId) {
+    if (agentId === undefined) {
+        return undefined;
+    }
+    if (outerAgentId !== undefined && agentId !== outerAgentId) {
         addIssue(site, 'invalid-value', 'Fleet agent label agentId must match the outer agentId.');
         return undefined;
     }
-    return agentId;
+    return outerAgentId;
 }
 
-function decodeLocation(value: unknown, site: FleetDecodeSite): RallarBlackBoxGeoLocation | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet agent location must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const latitude = decodeCoordinate(record.latitude, LATITUDE, fieldSite(site, 'latitude'));
-    const longitude = decodeCoordinate(record.longitude, LONGITUDE, fieldSite(site, 'longitude'));
-    const label = decodeOptionalString(record.label, fieldSite(site, 'label'));
-    const precision = decodeLocationPrecision(record.precision, fieldSite(site, 'precision'));
-    const labelAccepted = record.label === undefined || label !== undefined;
-    return latitude !== undefined && longitude !== undefined && labelAccepted && precision !== undefined
-        ? { latitude, longitude, ...(label === undefined ? {} : { label }), precision }
-        : undefined;
+function decodeOptionalLocation(value: unknown, site: FleetDecodeSite): RallarBlackBoxGeoLocation | undefined {
+    return value === undefined ? undefined : decodeFleetObject(value, site, LOCATION);
 }
 
-function decodeLocationPrecision(
-    value: unknown,
-    site: FleetDecodeSite
-): RallarBlackBoxGeoLocation['precision'] | undefined {
-    if (value === 'exact' || value === 'approximate') {
-        return value;
-    }
-    addIssue(site, 'invalid-value', 'Location precision must be exact or approximate.');
-    return undefined;
+function decodeLatitude(value: unknown, site: FleetDecodeSite): number | undefined {
+    return decodeCoordinate(value, LATITUDE, site);
+}
+
+function decodeLongitude(value: unknown, site: FleetDecodeSite): number | undefined {
+    return decodeCoordinate(value, LONGITUDE, site);
 }
 
 function decodeCoordinate(value: unknown, axis: CoordinateAxis, site: FleetDecodeSite): number | undefined {
@@ -450,142 +521,40 @@ function decodeCoordinate(value: unknown, axis: CoordinateAxis, site: FleetDecod
     return undefined;
 }
 
-function decodeGroup(value: unknown, site: FleetDecodeSite): ControlFleetRunReport['group'] | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet report group must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    for (const key of ['applicationId', 'workspaceId', 'groupId'] as const) {
-        decodeNonEmptyString(record[key], fieldSite(site, key));
-    }
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetRunReport['group']
-        : undefined;
-}
-
-function decodeReportSummary(value: unknown, site: FleetDecodeSite): ControlFleetRunReport['summary'] | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet report summary must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    for (const key of REPORT_SUMMARY_COUNT_KEYS) {
-        decodeNonNegativeInteger(record[key], fieldSite(site, key));
-    }
-    decodeFiniteNumber(record.passRate, fieldSite(site, 'passRate'));
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetRunReport['summary']
-        : undefined;
-}
-
-function decodeReportTiming(value: unknown, site: FleetDecodeSite): ControlFleetRunReport['timing'] | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet report timing must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const run = decodeTimingDistribution(record.run, fieldSite(site, 'run'));
-    const commands = decodeTimingDistribution(record.commands, fieldSite(site, 'commands'));
-    return run !== undefined && commands !== undefined
-        ? record as ControlFleetRunReport['timing']
-        : undefined;
-}
-
-function decodeTimingDistribution(
+function decodeLocationPrecision(
     value: unknown,
     site: FleetDecodeSite
-): ControlFleetTimingDistribution | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet timing distribution must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    decodeNonNegativeInteger(record.count, fieldSite(site, 'count'));
-    for (const key of ['minMs', 'p50Ms', 'p90Ms', 'p95Ms', 'maxMs'] as const) {
-        decodeOptionalNumber(record[key], fieldSite(site, key));
-    }
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetTimingDistribution
+): RallarBlackBoxGeoLocation['precision'] | undefined {
+    const precision = typeof value === 'string'
+        ? LOCATION_PRECISIONS.find((candidate) => candidate === value)
         : undefined;
+    if (precision === undefined) {
+        addIssue(site, 'invalid-value', 'Location precision must be exact or approximate.');
+    }
+    return precision;
+}
+
+function decodeTimingDistribution(value: unknown, site: FleetDecodeSite): ControlFleetTimingDistribution | undefined {
+    return decodeFleetObject(value, site, TIMING_DISTRIBUTION);
+}
+
+function decodeRegions(value: unknown, site: FleetDecodeSite): readonly ControlFleetRegionSummary[] | undefined {
+    return decodeFleetArray(value, site, REGION_ARRAY);
 }
 
 function decodeRegion(value: unknown, site: FleetDecodeSite): ControlFleetRegionSummary | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet region summary must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    decodeNonEmptyString(record.region, fieldSite(site, 'region'));
-    decodeOptionalString(record.provider, fieldSite(site, 'provider'));
-    for (const key of ['agentCount', 'passed', 'failed', 'missing', 'flaky', 'stale'] as const) {
-        decodeNonNegativeInteger(record[key], fieldSite(site, key));
-    }
-    decodeFiniteNumber(record.passRate, fieldSite(site, 'passRate'));
-    decodeTimingDistribution(record.timing, fieldSite(site, 'timing'));
-    decodeOptionalString(record.dominantFailureSignatureId, fieldSite(site, 'dominantFailureSignatureId'));
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetRegionSummary
-        : undefined;
+    return decodeFleetObject(value, site, REGION);
+}
+
+function decodeFailureSignatures(
+    value: unknown,
+    site: FleetDecodeSite
+): readonly ControlFleetFailureSignature[] | undefined {
+    return decodeFleetArray(value, site, FAILURE_SIGNATURE_ARRAY);
 }
 
 function decodeFailureSignature(value: unknown, site: FleetDecodeSite): ControlFleetFailureSignature | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet failure signature must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    for (const key of FAILURE_SIGNATURE_TEXT_KEYS) {
-        decodeNonEmptyString(record[key], fieldSite(site, key));
-    }
-    decodeEnumString(record.category, FLEET_FAILURE_CATEGORIES, fieldSite(site, 'category'));
-    for (const key of FAILURE_SIGNATURE_OPTIONAL_TEXT_KEYS) {
-        decodeOptionalString(record[key], fieldSite(site, key));
-    }
-    decodeNonNegativeInteger(record.count, fieldSite(site, 'count'));
-    decodeOptionalNonNegativeInteger(record.firstSeenAtEpochMs, fieldSite(site, 'firstSeenAtEpochMs'));
-    decodeOptionalNonNegativeInteger(record.lastSeenAtEpochMs, fieldSite(site, 'lastSeenAtEpochMs'));
-    for (const key of ['affectedAgents', 'affectedRegions', 'affectedRuns'] as const) {
-        decodeStringArray(record[key], fieldSite(site, key));
-    }
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetFailureSignature
-        : undefined;
-}
-
-function decodeArtifactRefs(value: unknown, site: FleetDecodeSite): ControlFleetRunReport['artifactRefs'] | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet artifact references must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    for (const key of ['distributedRun', 'controlRun', 'fleetReport'] as const) {
-        decodeNonEmptyString(record[key], fieldSite(site, key));
-    }
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetRunReport['artifactRefs']
-        : undefined;
-}
-
-function decodeBundle(
-    value: unknown,
-    requestedDistributedRunId: string,
-    site: FleetDecodeSite
-): ControlFleetReportBundle | undefined {
-    const record = decodeFleetRecord(value, site, 'Fleet report bundle must be an object.');
-    if (record === undefined) {
-        return undefined;
-    }
-    const issueCountBefore = site.collector.count();
-    decodeFleetSchemaVersion(record.fleetReportSchemaVersion, fieldSite(site, 'fleetReportSchemaVersion'));
-    decodeBundleRunId(record.distributedRunId, requestedDistributedRunId, fieldSite(site, 'distributedRunId'));
-    decodeNonNegativeInteger(record.generatedAtEpochMs, fieldSite(site, 'generatedAtEpochMs'));
-    const filesSite = fieldSite(site, 'files');
-    for (const issue of validateBundleFileSizes(decodeBundleFileTexts(record.files, filesSite), filesSite)) {
-        site.collector.add(issue);
-    }
-    return site.collector.count() === issueCountBefore
-        ? record as ControlFleetReportBundle
-        : undefined;
+    return decodeFleetObject(value, site, FAILURE_SIGNATURE);
 }
 
 function decodeBundleRunId(
@@ -607,6 +576,28 @@ function decodeBundleRunId(
         distributedRunId
     });
     return undefined;
+}
+
+/** The contract files, accepted only when every one decoded as text and the size limits hold. */
+function decodeBundleFiles(value: unknown, site: FleetDecodeSite): ControlFleetReportFiles | undefined {
+    const issueCountBefore = site.collector.count();
+    const texts = decodeBundleFileTexts(value, site);
+    for (const issue of validateBundleFileSizes(texts, site)) {
+        site.collector.add(issue);
+    }
+    const fleetReport = texts.get('fleet-report.json');
+    const summary = texts.get('summary.md');
+    const agentResults = texts.get('agent-results.csv');
+    const failureSignatures = texts.get('failure-signatures.csv');
+    return site.collector.count() === issueCountBefore && fleetReport !== undefined && summary !== undefined &&
+            agentResults !== undefined && failureSignatures !== undefined
+        ? {
+            'fleet-report.json': fleetReport,
+            'summary.md': summary,
+            'agent-results.csv': agentResults,
+            'failure-signatures.csv': failureSignatures
+        }
+        : undefined;
 }
 
 /** The texts of the contract files that decoded; the size limits apply to these even when another file is refused. */
@@ -642,8 +633,8 @@ function decodeBundleFileTexts(value: unknown, site: FleetDecodeSite): ReadonlyM
 function validateBundleFileSizes(
     texts: ReadonlyMap<string, string>,
     site: FleetDecodeSite
-): readonly ValidationIssueInput[] {
-    const issues: ValidationIssueInput[] = [];
+): readonly ControlFleetReportValidationIssue[] {
+    const issues: ControlFleetReportValidationIssue[] = [];
     let totalBytes = 0;
     for (const [fileName, text] of texts) {
         const fileBytes = new TextEncoder().encode(text).byteLength;
@@ -698,6 +689,10 @@ function decodeStringArray(value: unknown, site: FleetDecodeSite): readonly stri
     return decodeFleetArray(value, site, STRING_ARRAY);
 }
 
+function decodeOptionalStringArray(value: unknown, site: FleetDecodeSite): readonly string[] | undefined {
+    return value === undefined ? undefined : decodeStringArray(value, site);
+}
+
 function decodeArrayEntryString(value: unknown, site: FleetDecodeSite): string | undefined {
     if (typeof value === 'string') {
         return value;
@@ -733,16 +728,34 @@ function decodeFleetSchemaVersion(
     return undefined;
 }
 
-function decodeEnumString(
+function decodeDistributedRunState(
     value: unknown,
-    allowed: ReadonlySet<string>,
     site: FleetDecodeSite
-): string | undefined {
-    if (typeof value === 'string' && allowed.has(value)) {
-        return value;
+): ControlFleetRunReport['state'] | undefined {
+    return decodeEnumString(value, RALLAR_BLACK_BOX_DISTRIBUTED_RUN_STATES, site);
+}
+
+function decodeAgentState(value: unknown, site: FleetDecodeSite): ControlFleetAgentState | undefined {
+    return decodeEnumString(value, FLEET_AGENT_STATES, site);
+}
+
+function decodeFailureCategory(
+    value: unknown,
+    site: FleetDecodeSite
+): ControlFleetFailureSignature['category'] | undefined {
+    return decodeEnumString(value, FLEET_FAILURE_CATEGORIES, site);
+}
+
+function decodeEnumString<Allowed extends string>(
+    value: unknown,
+    allowed: readonly Allowed[],
+    site: FleetDecodeSite
+): Allowed | undefined {
+    const decoded = typeof value === 'string' ? allowed.find((candidate) => candidate === value) : undefined;
+    if (decoded === undefined) {
+        addIssue(site, 'invalid-value', 'Value is not one of the supported strings.');
     }
-    addIssue(site, 'invalid-value', 'Value is not one of the supported strings.');
-    return undefined;
+    return decoded;
 }
 
 function decodeNonEmptyString(value: unknown, site: FleetDecodeSite): string | undefined {
@@ -808,14 +821,13 @@ function decodeOptionalNonNegativeInteger(value: unknown, site: FleetDecodeSite)
     return value === undefined ? undefined : decodeNonNegativeInteger(value, site);
 }
 
-function decodeCandidateDistributedRunId(value: unknown): string | undefined {
+/** A non-empty text field of a candidate record, read without filing an issue. */
+function decodeCandidateText(value: unknown, key: string): string | undefined {
     if (!isFleetRecord(value)) {
         return undefined;
     }
-    const distributedRunId = value.distributedRunId;
-    return typeof distributedRunId === 'string' && distributedRunId.trim().length > 0
-        ? distributedRunId
-        : undefined;
+    const text = value[key];
+    return typeof text === 'string' && text.trim().length > 0 ? text : undefined;
 }
 
 function isFleetRecord(value: unknown): value is RallarBlackBoxTestRecord {
@@ -834,7 +846,7 @@ function computeDuplicateRunIdCounts(
     return new Map([...counts].filter(([, count]) => count >= 2));
 }
 
-function toDuplicateRunIdIssue(distributedRunId: string, count: number): ValidationIssueInput {
+function toDuplicateRunIdIssue(distributedRunId: string, count: number): ControlFleetReportValidationIssue {
     return {
         source: 'report',
         code: 'duplicate-distributed-run-id',
