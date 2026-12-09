@@ -5,13 +5,14 @@ import {
 } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { MAX_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS } from '@shared-server/rallar-system/topology/planning/resolve-rtt-replan-promotion.ts';
-import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS, type PlatformBuild } from '@shared/api/api-config.ts';
+import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
+import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
 import type {
@@ -53,8 +54,6 @@ import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
-/** What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality. */
-const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
@@ -191,31 +190,8 @@ function decodePublicApi(
             0,
             MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS
         ),
-        build: decodePlatformBuild(decoder)
+        build: decodeApiV1PlatformBuild(decoder)
     };
-}
-
-/** The rollout writes both values into each replica's unit from the checkout it starts; without them the process states none. */
-function decodePlatformBuild(decoder: ApiV1ConfigurationValueDecoder): PlatformBuild | null {
-    const idPath = 'publicApi.build.id';
-    const committedAtPath = 'publicApi.build.committedAtEpochMs';
-    const [hasId, hasCommittedAt] = [decoder.hasValue(idPath), decoder.hasValue(committedAtPath)];
-    if (!hasId && !hasCommittedAt) {
-        return null;
-    }
-    if (hasId !== hasCommittedAt) {
-        decoder.invariant(
-            hasId ? committedAtPath : idPath,
-            'incomplete-build',
-            'A build states both its commit id and its commit time, or neither.'
-        );
-        return null;
-    }
-    const id = decoder.nonEmptyString(idPath);
-    if (id.length > 0 && !FULL_COMMIT_ID.test(id)) {
-        decoder.sourceIssue(idPath, 'invalid-commit-id', 'Value must be a full lower-case hexadecimal commit id.');
-    }
-    return { id, committedAtEpochMs: decoder.integer(committedAtPath, 0) };
 }
 
 function decodeDatabase(
