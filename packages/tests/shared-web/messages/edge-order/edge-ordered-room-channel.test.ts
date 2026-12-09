@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe('an edge-ordered room channel: order', () => {
-    it.each(['ws', 'rtc'] as const)('hands in-order arrivals over %s to the handler at once, each with its position', async (carrier) => {
+    it.each(['ws', 'rtc'] as const)('hands in-order arrivals over %s to the listener at once, each with its position', async (carrier) => {
         const pages = createTwoPages();
         const sent = await sendMoves(pages, carrier, 3);
 
@@ -102,7 +102,7 @@ describe('an edge-ordered room channel: order', () => {
         expect(readEdgeOrderDrops(pages.bob)).toEqual([]);
     });
 
-    it('sorts one stream that arrives over both carriers, and gives each message to its own carrier\'s handlers', async () => {
+    it('sorts one stream that arrives over both carriers, and gives each message to its own carrier\'s listeners', async () => {
         const pages = createTwoPages();
         await pages.send.send({ n: 1 }, { strategy: 'rtc' });
         await pages.send.send({ n: 2 }, { strategy: 'ws' });
@@ -140,7 +140,7 @@ describe('an edge-ordered room channel: order', () => {
         ]);
     });
 
-    it('sorts a stream through a carrier the application has no handler on', async () => {
+    it('sorts a stream through a carrier the application has no listener on', async () => {
         const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
         const bob = createEdgeOrderPage({ sessionId: 'bob-session' });
         const seen: number[] = [];
@@ -159,7 +159,7 @@ describe('an edge-ordered room channel: order', () => {
         expect(readEdgeOrderDrops(bob)).toEqual([]);
     });
 
-    it('waits for an async handler to finish one message before it is given the next', async () => {
+    it('waits for an async listener to finish one message before it is given the next', async () => {
         const pages = createTwoPages();
         const steps: string[] = [];
         let finishFirst: () => void = () => {};
@@ -186,7 +186,7 @@ describe('an edge-ordered room channel: order', () => {
 });
 
 describe('an edge-ordered room channel: the wrapper', () => {
-    it('gives the handler the application payload, never the wrapper, and leaves the envelope as it travelled', async () => {
+    it('gives the listener the application payload, never the wrapper, and leaves the envelope as it travelled', async () => {
         const pages = createTwoPages();
         const laneSeen: object[] = [];
         pages.bob.messages.ws.onMessage<EdgeOrderTestMove>({ topicId: 'room.moves' }, (message) => {

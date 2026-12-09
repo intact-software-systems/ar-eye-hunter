@@ -220,7 +220,7 @@ describe('Rallar realtime send and listen', () => {
         expect(lane.channel.readHealth().rawCallbackCount).toBe(0);
     });
 
-    it('registers listeners added after connect and preserves duplicate handler identity', async () => {
+    it('registers listeners added after connect and preserves duplicate listener identity', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const lane = await createNativeRealtimeLaneFixture('peer-1', 'realtime');
         connection.activePeerIds.mockReturnValue(['peer-1']);

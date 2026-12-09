@@ -226,7 +226,7 @@ describe('edge order: a receiver that joins mid-stream', () => {
 });
 
 describe('edge order: hand-over, one stream at a time', () => {
-    it('goes on handing over a stream that arrives over the other carrier while one stream\'s handler never settles', async () => {
+    it('goes on handing over a stream that arrives over the other carrier while one stream\'s listener never settles', async () => {
         const bob = createReceiver('bob-session', (move) => move.n === 1 ? new Promise<void>(() => {}) : undefined);
         const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
         const carol = createEdgeOrderPage({ sessionId: 'carol-session' });
@@ -243,7 +243,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(movesOf(bob).filter((n) => n > 30)).toEqual([31, 32]);
     });
 
-    it('does not hand over a message whose deadline passed while it waited behind its stream\'s handler', async () => {
+    it('does not hand over a message whose deadline passed while it waited behind its stream\'s listener', async () => {
         const release = Promise.withResolvers<void>();
         const bob = createReceiver('bob-session', async (move) => {
             if (move.n === 1) {
@@ -273,7 +273,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         expect(bob.page.messages.readUsage().edgeOrder.gaps).toBe(1);
     });
 
-    it('keeps one stream\'s messages one at a time, each handler finished before the next starts', async () => {
+    it('keeps one stream\'s messages one at a time, each listener finished before the next starts', async () => {
         const steps: string[] = [];
         const release = Promise.withResolvers<void>();
         const bob = createReceiver('bob-session', async (move) => {
