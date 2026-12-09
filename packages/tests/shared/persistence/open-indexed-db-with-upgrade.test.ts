@@ -32,8 +32,9 @@ it('aborts an upgrade whose result rejects, so the database keeps its version an
     expect({ version: reopened.version, stores: [...reopened.objectStoreNames] }).toEqual({ version: 1, stores: ['kept'] });
     reopened.close();
     const deletion = factory.deleteDatabase('upgrade-rejects');
-    const blocked = vi.fn();
-    deletion.onblocked = blocked;
-    await readIndexedDbRequest(deletion);
-    expect(blocked).not.toHaveBeenCalled();
+    const deleted = await new Promise<string>((resolve) => {
+        deletion.onblocked = () => resolve('blocked by an open handle');
+        deletion.onsuccess = () => resolve('deleted');
+    });
+    expect(deleted).toBe('deleted');
 });
