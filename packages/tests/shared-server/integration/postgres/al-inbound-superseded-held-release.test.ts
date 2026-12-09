@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 
 import {
     createInboundTestMessage,
@@ -47,7 +48,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
     });
 
     it('stores the waiting slot of another message past the replaced one, and delivers both in order once the gap closes', async () => {
-        const resyncs: unknown[] = [];
+        const resyncs: ALInboundResyncRequired[] = [];
         const fixture = createInboundTestRuntime({
             carrier: 'ws',
             stores: createPostgresInboundRuntimeStores(sql!, RUN_ID),
