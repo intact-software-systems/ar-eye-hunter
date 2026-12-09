@@ -686,7 +686,8 @@ describe('AL outbound durable effect lifecycle', () => {
             prepared,
             preparedFingerprint,
             phase: 'immediate',
-            sentPositions: null
+            sentPositions: null,
+            servedRecipientPeerIds: null
         } as const;
         const effectId = toALOutboundEffectId([
             'send',

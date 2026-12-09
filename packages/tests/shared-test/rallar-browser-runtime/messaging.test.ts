@@ -397,12 +397,12 @@ it('keeps explicit workspace routing in WebSocket diagnostics and delivery', asy
 it('emits received WebSocket payloads and releases their subscription on close', async () => {
     const { runtime } = await loadConnectedMessageRuntime();
     await sendWebSocketMessage(runtime);
-    const handler = facade.records.wsMessageSubscriptions[0]?.[1];
-    if (handler === undefined) {
+    const listener = facade.records.wsMessageSubscriptions[0]?.[1];
+    if (listener === undefined) {
         throw new Error('The WebSocket message subscription was not recorded.');
     }
 
-    await handler(inboundMessage());
+    await listener(inboundMessage());
 
     expect(events).toEqual(expect.arrayContaining([
         expect.objectContaining({
@@ -432,11 +432,11 @@ it('emits typed channel deliveries once per selector, with the roster a room sen
     await sendTypedMessage(runtime, 'handle-2');
 
     expect(facade.records.typedChannelOpens).toHaveLength(2);
-    expect(facade.records.typedWsHandlers).toHaveLength(1);
-    expect(facade.records.typedRtcHandlers).toHaveLength(1);
-    const wsHandler = facade.records.typedWsHandlers[0];
-    const rtcHandler = facade.records.typedRtcHandlers[0];
-    if (wsHandler === undefined || rtcHandler === undefined) {
+    expect(facade.records.typedWsListeners).toHaveLength(1);
+    expect(facade.records.typedRtcListeners).toHaveLength(1);
+    const wsListener = facade.records.typedWsListeners[0];
+    const rtcListener = facade.records.typedRtcListeners[0];
+    if (wsListener === undefined || rtcListener === undefined) {
         throw new Error('The typed channel subscriptions were not recorded.');
     }
 
@@ -446,8 +446,8 @@ it('emits typed channel deliveries once per selector, with the roster a room sen
         transport: 'rtc',
         raw: { ...deliveredOverWs.raw, targets: { mode: 'multicast', groupRef: roomRef, rosterVersion: 4 } }
     };
-    await wsHandler(deliveredOverWs.payload, deliveredOverWs);
-    await rtcHandler(deliveredOverRtc.payload, deliveredOverRtc);
+    await wsListener(deliveredOverWs.payload, deliveredOverWs);
+    await rtcListener(deliveredOverRtc.payload, deliveredOverRtc);
 
     expect(events).toEqual(expect.arrayContaining([
         expect.objectContaining({
@@ -505,16 +505,16 @@ it.each(['messages.rtc', 'messages.ws'] as const)(
             purpose: 'notification',
             access: 'members'
         }]);
-        const wsHandler = facade.records.typedWsHandlers[0];
-        const rtcHandler = facade.records.typedRtcHandlers[0];
-        if (wsHandler === undefined || rtcHandler === undefined) {
+        const wsListener = facade.records.typedWsListeners[0];
+        const rtcListener = facade.records.typedRtcListeners[0];
+        if (wsListener === undefined || rtcListener === undefined) {
             throw new Error('The connect-time typed channel subscriptions were not recorded.');
         }
 
         const deliveredOverWs = connectedTypedInboundMessage();
         const deliveredOverRtc: RallarMessage<ChatMessagePayload> = { ...deliveredOverWs, transport: 'rtc' };
-        await wsHandler(deliveredOverWs.payload, deliveredOverWs);
-        await rtcHandler(deliveredOverRtc.payload, deliveredOverRtc);
+        await wsListener(deliveredOverWs.payload, deliveredOverWs);
+        await rtcListener(deliveredOverRtc.payload, deliveredOverRtc);
 
         expect(events).toEqual(expect.arrayContaining([
             expect.objectContaining({
@@ -538,8 +538,8 @@ it('leaves a realtime connection without any typed inbound subscription', async 
     await loadConnectedMessageRuntime();
 
     expect(facade.records.typedChannelOpens).toEqual([]);
-    expect(facade.records.typedWsHandlers).toEqual([]);
-    expect(facade.records.typedRtcHandlers).toEqual([]);
+    expect(facade.records.typedWsListeners).toEqual([]);
+    expect(facade.records.typedRtcListeners).toEqual([]);
 });
 
 async function loadConnectedMessageRuntime(

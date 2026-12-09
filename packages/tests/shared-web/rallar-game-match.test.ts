@@ -11,11 +11,11 @@ import type {
     RallarDirectorStatus,
     RallarMessage,
     RallarMessageHandle,
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarMessageSelectorInput,
     RallarPeopleState,
-    RallarRealtimeHandler,
     RallarRealtimeJsonSendInput,
+    RallarRealtimeListener,
     RallarRealtimeMessage,
     RallarRealtimeSendResult,
     RallarRoomMember,
@@ -1174,8 +1174,8 @@ interface FakeRallarHandlers {
     readonly peopleChangeHandlers: Array<RallarStateListener<RallarPeopleState>>;
     readonly directorStatusHandlers: Array<(status: RallarDirectorStatus) => void | Promise<void>>;
     readonly rtcStatusHandlers: RallarRtcStatusListener[];
-    readonly wsMessageHandlers: Array<RallarMessageHandler<ApiJsonValue>>;
-    readonly realtimeJsonHandlers: Map<string, Array<RallarRealtimeHandler<ApiJsonValue>>>;
+    readonly wsMessageListeners: Array<RallarMessageListener<ApiJsonValue>>;
+    readonly realtimeJsonListeners: Map<string, Array<RallarRealtimeListener<ApiJsonValue>>>;
 }
 
 interface FakeRelayPorts {
@@ -1297,8 +1297,8 @@ function createFakeRallarHandlers(): FakeRallarHandlers {
         peopleChangeHandlers: [],
         directorStatusHandlers: [],
         rtcStatusHandlers: [],
-        wsMessageHandlers: [],
-        realtimeJsonHandlers: new Map<string, Array<RallarRealtimeHandler<ApiJsonValue>>>()
+        wsMessageListeners: [],
+        realtimeJsonListeners: new Map<string, Array<RallarRealtimeListener<ApiJsonValue>>>()
     };
 }
 
@@ -1592,14 +1592,14 @@ function createFakeRealtimeFacade(input: FakeRallarAssembly): RallarGameRallarFa
         sendJson: input.realtimePorts.realtimeSendJson,
         room: <T>(defaults: RallarRoomRealtimeJsonDefaults = {}) => ({
             send: async (data: T, options: RallarRoomRealtimeJsonSendOptions<T> = {}) => await input.realtimePorts.roomRealtimeSend(defaults, data, options),
-            on: (handler: RallarRealtimeHandler<T>) => subscribeFakeRealtime(input, defaults.laneId ?? 'realtime', handler),
+            on: (listener: RallarRealtimeListener<T>) => subscribeFakeRealtime(input, defaults.laneId ?? 'realtime', listener),
             status: () => createFakeRoomTransportStatus(input),
             wait: async () => createFakeRoomTransportStatus(input)
         }),
         onJson: <T>(
             laneId: string,
-            handler: RallarRealtimeHandler<T>
-        ) => subscribeFakeRealtime(input, laneId, handler),
+            listener: RallarRealtimeListener<T>
+        ) => subscribeFakeRealtime(input, laneId, listener),
         health: () => []
     };
 }
@@ -1607,13 +1607,13 @@ function createFakeRealtimeFacade(input: FakeRallarAssembly): RallarGameRallarFa
 function subscribeFakeRealtime<T>(
     input: FakeRallarAssembly,
     laneId: string,
-    handler: RallarRealtimeHandler<T>
+    listener: RallarRealtimeListener<T>
 ): () => void {
-    const handlers = input.handlers.realtimeJsonHandlers.get(laneId) ?? [];
-    const storedHandler = handler as RallarRealtimeHandler<ApiJsonValue>;
-    handlers.push(storedHandler);
-    input.handlers.realtimeJsonHandlers.set(laneId, handlers);
-    return () => remove(handlers, storedHandler);
+    const listeners = input.handlers.realtimeJsonListeners.get(laneId) ?? [];
+    const storedListener = listener as RallarRealtimeListener<ApiJsonValue>;
+    listeners.push(storedListener);
+    input.handlers.realtimeJsonListeners.set(laneId, listeners);
+    return () => remove(listeners, storedListener);
 }
 
 function createFakeMessagesFacade(input: FakeRallarAssembly): RallarGameRallarFacade['messages'] {
@@ -1624,11 +1624,11 @@ function createFakeMessagesFacade(input: FakeRallarAssembly): RallarGameRallarFa
             send: input.wsSend,
             onMessage: <T = never>(
                 _selector: RallarMessageSelectorInput,
-                handler: RallarMessageHandler<T>
+                listener: RallarMessageListener<T>
             ) => {
-                const storedHandler = handler as RallarMessageHandler<ApiJsonValue>;
-                input.handlers.wsMessageHandlers.push(storedHandler);
-                return () => remove(input.handlers.wsMessageHandlers, storedHandler);
+                const storedListener = listener as RallarMessageListener<ApiJsonValue>;
+                input.handlers.wsMessageListeners.push(storedListener);
+                return () => remove(input.handlers.wsMessageListeners, storedListener);
             }
         }
     };
@@ -1677,11 +1677,11 @@ async function emitFakeCapability(
         receivedAtEpochMs: 1_100,
         reply: vi.fn()
     };
-    await Promise.all(input.handlers.wsMessageHandlers.map((handler) => handler(message)));
+    await Promise.all(input.handlers.wsMessageListeners.map((listener) => listener(message)));
 }
 
 async function emitFakeRealtime(input: EmitFakeRealtimeInput): Promise<void> {
-    const handlers = input.assembly.handlers.realtimeJsonHandlers.get(input.laneId) ?? [];
+    const listeners = input.assembly.handlers.realtimeJsonListeners.get(input.laneId) ?? [];
     const data = toTestJsonValue(input.data) ?? null;
     const message: RallarRealtimeMessage<ApiJsonValue> = {
         peerId: input.peerId,
@@ -1690,7 +1690,7 @@ async function emitFakeRealtime(input: EmitFakeRealtimeInput): Promise<void> {
         event: new MessageEvent('message', { data: JSON.stringify(data) }),
         receivedAtEpochMs: 2_000
     };
-    await Promise.all(handlers.map((handler) => handler(message)));
+    await Promise.all(listeners.map((listener) => listener(message)));
 }
 
 function createDirectorStatus(
