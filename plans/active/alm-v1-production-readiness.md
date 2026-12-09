@@ -3629,16 +3629,18 @@ and added one row to the matrix.
     writes for a server-originated track, the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and its pull request says so; it is not decided
     here. Built (D795), ruled 2026-12-08 with the held-path rule: "Store send ids (Recommended)", and
-    widened 2026-12-09: "Store recipients (Recommended)". Both questions put to the maintainer, word
+    widened 2026-12-09: "Store recipients (Recommended)", and for a replayed kept admission
+    2026-12-09: "Store on pending row (Recommended)". All three questions put to the maintainer, word
     for word with their options and answers, are in the registry entry `alm-outbound-admission` and
     the pull request. As built: the sent row keeps the send rows its dispatches wrote, and each send
     row the recipients it serves (on RTC the first hop's subtree over the accepted and the replaced
-    layout; `null`, every recipient, when the plan states none); a stamping latest-wins admission
+    layout; `null`, every recipient, when the plan states none), and a kept admission's pending row
+    each copy's set as planned, so its replay writes what a first admission would; a stamping latest-wins admission
     names a recipient whose serving sends of the superseded sequence all wait (or that was held,
     with none) that sequence's own prior and ends those sends in its commit; a send in flight
     conflicts the commit until it settles; a recipient a carrier transported its copy to keeps its
     place. The WS leg's carrier prior skips a superseded WS send. The receiver rule is unchanged. On
-    the server the sent and send rows widen: it records positions at dequeue and never stamps. Not
+    the server the sent, send and pending rows widen: it records positions at dequeue and never stamps. Not
     covered: a recipient left out of the frame that superseded its last recorded sequence (backlog).
 30. **Queue retries on the database's clock (C5).** Ruled on 2026-12-02: "Queue the fix
     (Recommended)". `next_ts` is computed in SQL from `now()` plus the backoff, red first with a

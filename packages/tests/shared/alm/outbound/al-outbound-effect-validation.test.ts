@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { ALOutboundDurableEffect } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import { captureALOutboundPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import { decodeALOutboundEffectPayload } from '@shared/alm/outbound/al-outbound-effect-validation.ts';
+import { toALOutboundPendingAdmissionId } from '@shared/alm/outbound/al-outbound-pending-admission.ts';
 import { toALOutboundPreparedFingerprint } from '@shared/alm/outbound/to-al-outbound-prepared-fingerprint.ts';
 
 const MESSAGE: ALMessage = {
@@ -45,6 +47,53 @@ describe('the recipients a stored send row serves', () => {
         expect(() => decodeSendRow(served === undefined ? {} : { servedRecipientPeerIds: served })).toThrow(TypeError);
     });
 });
+
+describe('the recipients a pending admission row records for its copies', () => {
+    it.each([
+        { label: 'one set for each copy its plan prepared', served: [['b'], ['c', 'd']] },
+        { label: 'none, as a plan that states none records', served: null }
+    ])('decodes $label', ({ served }) => {
+        expect(decodePendingRow({ servedRecipientPeerIds: served })).toMatchObject({ servedRecipientPeerIds: served });
+    });
+
+    it.each([
+        { label: 'no served recipients, as a row written before they were stored', served: undefined },
+        { label: 'a set for a copy it does not prepare', served: [['b'], ['c'], ['d']] },
+        { label: 'fewer sets than the copies it prepares', served: [['b']] },
+        { label: 'a repeated recipient', served: [['b', 'b'], ['c']] },
+        {
+            label: 'more recipients than a collection holds',
+            served: [
+                Array.from({ length: AL_MESSAGE_RESOURCE_LIMITS.collectionEntries + 1 }, (_, index) => `p${index}`),
+                ['c']
+            ]
+        }
+    ])('refuses a pending row that keeps $label', ({ served }) => {
+        expect(() => decodePendingRow(served === undefined ? {} : { servedRecipientPeerIds: served })).toThrow(TypeError);
+    });
+});
+
+/** A stored pending admission of two copies keeping the given served recipients, or none when the field is left out. */
+function decodePendingRow(
+    served: { readonly servedRecipientPeerIds?: readonly (readonly string[])[] | null; }
+): ALOutboundDurableEffect<typeof PREPARED> {
+    return decodeALOutboundEffectPayload(
+        {
+            kind: 'admit-message',
+            message: REFERENCE,
+            policy: captureALOutboundPolicy({
+                msg: MESSAGE,
+                dropReasonCode: undefined,
+                lane: 'durable',
+                preparedMessages: [PREPARED, PREPARED]
+            }),
+            preparedMessages: [PREPARED, PREPARED],
+            ...served
+        },
+        toALOutboundPendingAdmissionId(REFERENCE),
+        { message: MESSAGE, decodePrepared: () => PREPARED }
+    );
+}
 
 /** A stored send row keeping the given served recipients, or none when the field is left out. */
 function decodeSendRow(

@@ -414,6 +414,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         dropReasonCode: undefined,
         lane: toALOutboundCapturedLane(pending.policy),
         preparedMessages: pending.preparedMessages,
+        servedRecipientPeerIds: pending.servedRecipientPeerIds ?? undefined,
         ackTracking: pending.policy.ackTracking ?? undefined,
         retryTracking: pending.policy.retryTracking ?? undefined,
         repairTracking: pending.policy.repairTracking ?? undefined,

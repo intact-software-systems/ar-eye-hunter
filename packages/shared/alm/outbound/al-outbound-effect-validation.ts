@@ -39,6 +39,7 @@ import {
     type ALOutboundSendEffectIdentity
 } from './to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-fingerprint.ts';
+import { validateALOutboundPlannedServedRecipients } from './validate-al-outbound-dispatch.ts';
 
 export interface ALOutboundPreparedRead<TPrepared> {
     readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
@@ -192,7 +193,13 @@ function decodeALOutboundPendingAdmission<TPrepared>(
     effectId: string,
     read: ALOutboundPreparedRead<TPrepared>
 ): ALOutboundPendingAdmission<TPrepared> {
-    const pending = decodeALAdmissionRecord(value, ['kind', 'message', 'policy', 'preparedMessages']);
+    const pending = decodeALAdmissionRecord(value, [
+        'kind',
+        'message',
+        'policy',
+        'preparedMessages',
+        'servedRecipientPeerIds'
+    ]);
     const message = decodeALOutboundMessageReference(pending.message);
     const canonical = read.message;
     if (
@@ -202,14 +209,26 @@ function decodeALOutboundPendingAdmission<TPrepared>(
     ) {
         throw new TypeError('Pending admission requires its exact canonical message');
     }
+    const preparedMessages = decodeALAdmissionArray(
+        pending.preparedMessages,
+        (prepared) => read.decodePrepared(prepared, canonical, message.key)
+    );
+    const servedRecipientPeerIds = pending.servedRecipientPeerIds === null
+        ? null
+        : decodeALAdmissionArray(pending.servedRecipientPeerIds, decodeALOutboundServedRecipientPeerIds);
+    const [rejection] = validateALOutboundPlannedServedRecipients({
+        preparedMessages,
+        servedRecipientPeerIds: servedRecipientPeerIds ?? undefined
+    });
+    if (rejection) {
+        throw new TypeError(rejection.message);
+    }
     return {
         kind: 'admit-message',
         message,
         policy: decodeALOutboundCapturedPolicy(pending.policy),
-        preparedMessages: decodeALAdmissionArray(
-            pending.preparedMessages,
-            (prepared) => read.decodePrepared(prepared, canonical, message.key)
-        )
+        preparedMessages,
+        servedRecipientPeerIds
     };
 }
 

@@ -189,7 +189,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                         lane: 'volatile',
                         preparedMessages: [{ peer: 'held' }]
                     }),
-                    preparedMessages: [{ peer: 'held' }]
+                    preparedMessages: [{ peer: 'held' }],
+                    servedRecipientPeerIds: null
                 }
             })
         ).toBe('pending');

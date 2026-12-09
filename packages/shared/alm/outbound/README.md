@@ -1323,7 +1323,8 @@ send its sent row keeps in `sendEffectIds` and the recipients each send stored i
 RTC the frozen audience's recipients below the copy's first hop in the accepted and the replaced layout,
 [`toRtcServedRecipientPeerIds`](../../multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts), and for a targeted
 repair's copy the recipients of its peer's subtree; `null` when the plan states none, and then the send serves every
-recipient). It decides per recipient
+recipient; a kept admission's pending row keeps each copy's set as its plan stated it, so its replay, after a reload too,
+writes the sets a first admission would). It decides per recipient
 ([`toALOutboundPriorsPastSuperseded`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)): when every
 send serving a recipient of the superseded sequence that recipient is recorded at is still `NEW`, `RETRY` or
 `RESERVED` -- a held message, whose `sendEffectIds` is empty, has none -- the copy names that recipient the superseded
