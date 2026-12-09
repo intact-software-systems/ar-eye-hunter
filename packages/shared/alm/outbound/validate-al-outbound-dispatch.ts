@@ -14,6 +14,7 @@ import {
     toALOutboundRequestComparableMessage,
     toALOutboundUnmintedMessage
 } from './admission/to-al-outbound-request-comparable-message.ts';
+import type { ALOutboundDispatchPlan } from './al-outbound-message-runtime.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 
 /** Checks the candidate against its captured read; never repairs or rewrites it. */
@@ -57,6 +58,16 @@ export function validateALOutboundPlannedMessage(
     planned: ALMessage
 ): readonly ALMessageRejection[] {
     return validateALOutboundMessageAuthority(original, planned, toALOutboundUnmintedMessage);
+}
+
+/** A plan that states served recipients states one set for each copy it prepares. */
+export function validateALOutboundPlannedServedRecipients<TPrepared>(
+    plan: Pick<ALOutboundDispatchPlan<TPrepared>, 'preparedMessages' | 'servedRecipientPeerIds'>
+): readonly ALMessageRejection[] {
+    const served = plan.servedRecipientPeerIds;
+    return served === undefined || served.length === plan.preparedMessages.length
+        ? []
+        : [{ code: 'malformed', message: 'Outbound plan states served recipients for a copy it does not prepare' }];
 }
 
 /** An admitted copy against its request: it may also carry the sequence, record and proof its admission added. */

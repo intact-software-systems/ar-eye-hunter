@@ -18,11 +18,11 @@ interface SeenMove {
 interface GrantedPages {
     readonly alice: EdgeOrderPage;
     readonly bob: EdgeOrderPage;
-    /** What the handler of Bob's election was given, in the order it was given it. */
+    /** What the listener of Bob's election was given, in the order it was given it. */
     readonly seen: SeenMove[];
 }
 
-/** Alice publishes on the granted channel; Bob elects to receive it, as `subscribe(handler)` does. */
+/** Alice publishes on the granted channel; Bob elects to receive it, as `subscribe(listener)` does. */
 function createGrantedPages(): GrantedPages {
     const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
     const bob = createEdgeOrderPage({ sessionId: 'bob-session' });

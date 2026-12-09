@@ -7,7 +7,7 @@ import type { RallarMessageReplySender } from '@shared-web/browser/messages/to-r
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import type {
     BrowserWebSocketInbox,
-    BrowserWebSocketInboxHandler
+    BrowserWebSocketInboxSubscriber
 } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -181,11 +181,11 @@ interface SubscriptionsFixture {
 }
 
 function createSubscriptionsFixture(): SubscriptionsFixture {
-    const handlers = new Map<string, BrowserWebSocketInboxHandler>();
+    const subscribers = new Map<string, BrowserWebSocketInboxSubscriber>();
     const wsInbox: BrowserWebSocketInbox = {
-        subscribe: (handler) => {
-            handlers.set(handler.id, handler);
-            return () => handlers.delete(handler.id);
+        subscribe: (subscriber) => {
+            subscribers.set(subscriber.id, subscriber);
+            return () => subscribers.delete(subscriber.id);
         },
         attach: () => {},
         detach: () => {},
@@ -225,8 +225,8 @@ function createSubscriptionsFixture(): SubscriptionsFixture {
         sendReply,
         diagnostics,
         deliver: async (message) => {
-            for (const handler of handlers.values()) {
-                await handler.onMessage(message);
+            for (const subscriber of subscribers.values()) {
+                await subscriber.onMessage(message);
             }
         },
         deliverRtc: async (message) => {

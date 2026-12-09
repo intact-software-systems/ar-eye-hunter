@@ -1,6 +1,6 @@
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
-import type { RallarMessage, RallarMessageHandler } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarMessage, RallarMessageListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -54,7 +54,7 @@ describe('built-in CRDT message admission', () => {
                 received.push(message.payload);
             }
         );
-        const listener = onMessage.mock.calls[0][1] as RallarMessageHandler<typeof payload>;
+        const listener = onMessage.mock.calls[0][1] as RallarMessageListener<typeof payload>;
         const message: RallarMessage<typeof payload> = {
             transport: carrier,
             typeId: 'update',

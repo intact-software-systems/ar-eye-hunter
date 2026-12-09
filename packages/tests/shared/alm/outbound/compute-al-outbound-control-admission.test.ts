@@ -511,6 +511,7 @@ describe('the end of the message a control admission writes', () => {
             fallbackCarrier: null
         },
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
     const OPEN: ALOutboundPendingAckSnapshot = {
@@ -699,6 +700,7 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
         sentPositions: null,
         policy: { persist: true, ackTracking: RECEIVER_TRACKING, retryTracking: null, repairTracking: null, supersedenceTracking: null, fallbackCarrier: null },
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
 
@@ -826,6 +828,7 @@ describe('an outside-audience answer for a recipient that refused, under `receiv
             fallbackCarrier: null
         },
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
     /** `a` confirmed, `b` refused with `stale`, `c` still owed. */
@@ -1009,6 +1012,7 @@ describe('a not-yet-in-sync NACK while the sender waits on its first hop', () =>
         sentPositions: null,
         policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null, fallbackCarrier: null },
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
 
