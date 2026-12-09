@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import {
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import {
@@ -134,7 +135,60 @@ describe('browser ALM observed storage lifecycle', () => {
         expect(await readSchemaId(reclaimed.db)).toBe(AL_ADMISSION_SCHEMA_ID);
         reclaimed.db.close();
     });
+
+    it.each([
+        {
+            failure: 'a count of the records it deletes',
+            fail: () =>
+                vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementation(() => {
+                    throw new DOMException('count failed', 'UnknownError');
+                })
+        },
+        {
+            failure: 'a creation of a required store',
+            fail: () =>
+                vi.spyOn(IDBDatabase.prototype, 'createObjectStore').mockImplementation(() => {
+                    throw new DOMException('create failed', 'UnknownError');
+                })
+        }
+    ])('keeps the database exactly as it was when $failure fails inside the reclaim', async ({ fail }) => {
+        const events: ALStorageResetEvent[] = [];
+        const input = createDefaultAdmissionStorageInput(`al-failed-reclaim-${crypto.randomUUID()}`, events);
+        const older = await openAdmissionDatabaseInAnotherDocument({ ...input, schemaId: 'older-schema' });
+        await readIndexedDbRequest(older.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).put({ key: 'unsent', value: 'kept' }));
+        older.close();
+        const before = await readDatabaseSnapshot(input.dbName);
+        fail();
+
+        const failed = await openIndexedDbAdmissionStorage(input).catch((error: Error) => error);
+        vi.restoreAllMocks();
+
+        expect(failed instanceof ALStorageUnavailableError && failed.unavailable.cause).toBe('open-failed');
+        expect(events).toEqual([]);
+        expect(await readDatabaseSnapshot(input.dbName)).toEqual(before);
+    });
 });
+
+/** The version, every store with its key path and indexes, and every record with its key. */
+async function readDatabaseSnapshot(dbName: string): Promise<object> {
+    const db = await readIndexedDbRequest(indexedDB.open(dbName));
+    try {
+        const stores = await Promise.all([...db.objectStoreNames].map(async (name) => {
+            const store = db.transaction(name).objectStore(name);
+            return {
+                name,
+                keyPath: store.keyPath,
+                indexes: [...store.indexNames],
+                keys: await readIndexedDbRequest(store.getAllKeys()),
+                records: await readIndexedDbRequest(store.getAll())
+            };
+        }));
+        return { version: db.version, stores };
+    }
+    finally {
+        db.close();
+    }
+}
 
 async function readSchemaId(db: IDBDatabase): Promise<string | undefined> {
     const row: { value: string; } | undefined = await readIndexedDbRequest(db.transaction(STORE_NAME).objectStore(STORE_NAME).get(AL_ADMISSION_SCHEMA_KEY));
