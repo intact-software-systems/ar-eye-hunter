@@ -1,6 +1,6 @@
 import '../../setup-browser-indexeddb.ts';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createDefaultPublicationKeyStore, createIndexedDbPublicationKeyStore } from '@shared-web/browser/composition/create-default-publication-key-store.ts';
 import { SessionPublicationCrypto } from '@shared-web/browser/session/session-publication-crypto.ts';
@@ -49,55 +49,37 @@ describe('the browser\'s default session key store', () => {
         ]);
     });
 
-    it.each<[string, () => void]>([
-        ['the runtime refuses to open a BroadcastChannel', () => {
-            vi.stubGlobal(
-                'BroadcastChannel',
-                class {
-                    constructor() {
-                        throw new DOMException('refused', 'SecurityError');
-                    }
-                }
-            );
-        }],
-        ['the runtime rejects a Web Locks query and request', () => {
-            vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
-            vi.spyOn(navigator.locks, 'query').mockRejectedValue(new DOMException('refused', 'SecurityError'));
-            vi.spyOn(navigator.locks, 'request').mockRejectedValue(new DOMException('refused', 'SecurityError'));
-        }]
-    ])('reads the stored pair of a page whose IndexedDB works where %s', async (label, refuse) => {
-        refuse();
-        captureWarnings();
-        const sessionId = `refused-${crypto.randomUUID()}`;
-        const keyPair = await createKeyPair();
-        await createIndexedDbPublicationKeyStore().write(sessionId, keyPair);
-        const pageCrypto = new SessionPublicationCrypto({ subtle, store: createDefaultPublicationKeyStore() });
-
-        const read = await pageCrypto.read(sessionId);
-
-        expect(read.kind === 'available' && read.keyPair.keyId).toBe(keyPair.keyId);
-    });
-
-    it('signs a page whose IndexedDB fails and whose channel cannot clone a post with a pair of its own', async () => {
+    it('signs a page whose IndexedDB fails where the runtime refuses its Web Locks, the unstored mark\'s hold included', async () => {
         vi.stubGlobal('indexedDB', {
             open: () => {
                 throw new DOMException('IndexedDB open refused.', 'UnknownError');
             }
         });
-        vi.stubGlobal(
-            'BroadcastChannel',
-            class extends FakeBroadcastChannel {
-                override postMessage(): void {
-                    throw new DOMException('cannot clone', 'DataCloneError');
-                }
+        vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+        // A plain object, not a spy: a spy settles the promises it returns, so their rejections are never unhandled.
+        const requestedModes: (LockMode | undefined)[] = [];
+        const refuse = async (): Promise<never> => {
+            throw new DOMException('Web Locks refused.', 'SecurityError');
+        };
+        vi.stubGlobal('navigator', {
+            locks: {
+                request: async (_name: string, options: LockOptions) => {
+                    requestedModes.push(options.mode);
+                    return await refuse();
+                },
+                query: refuse
             }
-        );
+        });
+        const unhandled = captureUnhandledRejections();
         captureWarnings();
         const pageCrypto = new SessionPublicationCrypto({ subtle, store: createDefaultPublicationKeyStore() });
 
-        const read = await pageCrypto.read(`uncloneable-${globalThis.crypto.randomUUID()}`);
+        const read = await pageCrypto.read(`refused-locks-${globalThis.crypto.randomUUID()}`);
+        await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(read.kind).toBe('available');
+        expect(requestedModes).toContain('shared');
+        expect(unhandled).toStrictEqual([]);
     });
 
     it('signs each page of a runtime without IndexedDB with a pair of its own, reaching no other page', async () => {
@@ -216,6 +198,18 @@ async function createForeignKeyPair(algorithm: EcKeyGenParams, usages: KeyUsage[
     const valid = await createKeyPair();
     const foreign = await subtle.generateKey(algorithm, false, usages);
     return { ...valid, privateKey: foreign.privateKey };
+}
+
+function captureUnhandledRejections(): unknown[] {
+    const reasons: unknown[] = [];
+    const record = (reason: unknown): void => {
+        reasons.push(reason);
+    };
+    process.on('unhandledRejection', record);
+    onTestFinished(() => {
+        process.off('unhandledRejection', record);
+    });
+    return reasons;
 }
 
 function captureWarnings(): string[][] {

@@ -15,18 +15,13 @@ export interface InMemoryDurablePublicationKeyStoreFailures {
     readonly write?: PublicationKeyStoreFailure;
 }
 
-/**
- * A browser's stored session key pairs in memory, keeping the first pair written per session, as IndexedDB does. A
- * write takes `writeDelayMs` on the clock, so a race test can hold it across another page's turn.
- */
+/** A browser's stored session key pairs in memory, keeping the first pair written per session, as IndexedDB does. */
 export class InMemoryDurablePublicationKeyStore implements DurablePublicationKeyStore {
     readonly pairs = new Map<string, SigningKeyPair>();
     readonly #failures: InMemoryDurablePublicationKeyStoreFailures;
-    readonly #writeDelayMs: number;
 
-    constructor(failures: InMemoryDurablePublicationKeyStoreFailures = {}, writeDelayMs = 0) {
+    constructor(failures: InMemoryDurablePublicationKeyStoreFailures = {}) {
         this.#failures = failures;
-        this.#writeDelayMs = writeDelayMs;
     }
 
     async read(sessionId: string): Promise<Either<PublicationKeyStoreFailure, SigningKeyPair | null>> {
@@ -39,14 +34,22 @@ export class InMemoryDurablePublicationKeyStore implements DurablePublicationKey
         if (this.#failures.write !== undefined) {
             return Either.ofLeft(this.#failures.write);
         }
-        if (this.#writeDelayMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, this.#writeDelayMs));
-        }
         if (!this.pairs.has(sessionId)) {
             this.pairs.set(sessionId, keyPair);
         }
         return Either.ofRight('stored');
     }
+}
+
+/** The browser's storage as one page sees it: each of the page's writes lands `delayMs` later on the clock. */
+export function delayWrites(durable: DurablePublicationKeyStore, delayMs: number): DurablePublicationKeyStore {
+    return {
+        read: async (sessionId) => await durable.read(sessionId),
+        write: async (sessionId, keyPair) => {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            return await durable.write(sessionId, keyPair);
+        }
+    };
 }
 
 /** A browser's Web Locks in memory: exclusive locks that queue, and the shared holds of the test's pages, by name. */

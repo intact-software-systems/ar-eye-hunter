@@ -10,6 +10,7 @@ import type { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-
 import {
     BrowserPages,
     createPagePublicationKeyStore,
+    delayWrites,
     InMemoryDurablePublicationKeyStore,
     InMemoryPublicationKeyLocks,
     TEST_PAGE_WAIT_MS
@@ -65,6 +66,17 @@ describe('the session key pair the pages of one session share', () => {
         expect(second).toBe(first);
         expect(working.pairs.get(SESSION)?.keyId).toBe(first);
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('leaves the session unmarked where pages whose storage works take the stored pair from each other', async () => {
+        const browser = new BrowserPages();
+        const working = new InMemoryDurablePublicationKeyStore();
+        working.pairs.set(SESSION, await createKeyPair());
+
+        const keyIds = await Promise.all([0, 1, 2].map(async () => await readSessionKeyId(browser.openPage(working))));
+
+        expect(keyIds).toStrictEqual(Array(3).fill(working.pairs.get(SESSION)?.keyId));
+        expect(await browser.locks?.readHeld(`rallar:publication-key-unstored:${SESSION}`)).toBe(false);
     });
 
     it('signs with a pair of its own, at once, in a runtime without IndexedDB', async () => {
@@ -171,7 +183,7 @@ describe('the session key pair the pages of one session share', () => {
         expect(next).not.toBe(first);
     });
 
-    it('waits one wait for an answer and one for other offers, then signs with its own pair', async () => {
+    it('waits one wait for an answer before it creates its pair and one more after, then signs with it', async () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         captureWarnings();
         const store = new BrowserPages().openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ));
@@ -271,10 +283,10 @@ describe('the session key pair under channel latency, queued Web Locks and slow 
         const [low, middle, high] = await createSortedKeyPairs(3);
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         const browser = new BrowserPages({ latencyMs: RACE_LATENCY_MS, waitMs: RACE_WAIT_MS });
-        const working = new InMemoryDurablePublicationKeyStore({}, 20);
+        const working = new InMemoryDurablePublicationKeyStore();
 
         const failingKeyId = startPageAt(browser.openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE)), 0, low);
-        const workingKeyId = startPageAt(browser.openPage(working), 390, middle);
+        const workingKeyId = startPageAt(browser.openPage(delayWrites(working, 20)), 390, middle);
         setTimeout(() => browser.closePage(0), 2_000);
         const laterKeyId = startPageAt(browser.openPage(working), 2_400, high);
         await vi.advanceTimersByTimeAsync(10_000);
@@ -291,10 +303,45 @@ describe('the session key pair under channel latency, queued Web Locks and slow 
         const browser = new BrowserPages({ latencyMs: RACE_LATENCY_MS, waitMs: RACE_WAIT_MS });
 
         const failingKeyId = startPageAt(browser.openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE)), 0, low);
-        const workingKeyId = startPageAt(browser.openPage(new InMemoryDurablePublicationKeyStore({}, 2)), 399, middle);
+        const workingKeyId = startPageAt(browser.openPage(delayWrites(new InMemoryDurablePublicationKeyStore(), 2)), 399, middle);
         await vi.advanceTimersByTimeAsync(10_000);
 
         expect(await workingKeyId).toBe(await failingKeyId);
+    });
+
+    it('marks the session from a page that takes an announced pair while its storage write is pending', async () => {
+        captureWarnings();
+        const [low, middle, high] = await createSortedKeyPairs(3);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const browser = new BrowserPages({ latencyMs: RACE_LATENCY_MS, waitMs: RACE_WAIT_MS });
+        const storage = new InMemoryDurablePublicationKeyStore();
+
+        const failingKeyId = startPageAt(browser.openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE)), 0, low);
+        const slowKeyId = startPageAt(browser.openPage(delayWrites(storage, 1_000)), 100, middle);
+        setTimeout(() => browser.closePage(0), 1_250);
+        const laterKeyId = startPageAt(browser.openPage(storage), 1_300, high);
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(await slowKeyId).toBe(await failingKeyId);
+        expect(await laterKeyId).toBe(await slowKeyId);
+    });
+
+    it.each([
+        ['fails', () => new InMemoryDurablePublicationKeyStore(FAILED_READ_AND_WRITE)],
+        ['works', () => delayWrites(new InMemoryDurablePublicationKeyStore(), 20)]
+    ])('leaves no channel and no mark of a session the page stops while it reads, where storage %s', async (label, toDurable) => {
+        captureWarnings();
+        const browser = new BrowserPages();
+        const page = browser.openPage(toDurable());
+
+        const read = readOrCreatePublicationCrypto({ subtle, store: page, sessionId: SESSION });
+        setTimeout(() => page.stop(SESSION), 10);
+
+        expect((await read).kind).toBe('available');
+        expect(browser.readOpenChannelNames()).toStrictEqual([]);
+        expect(await browser.locks?.readHeld(`rallar:publication-key-unstored:${SESSION}`)).toBe(false);
+        await readSessionKeyId(page);
+        expect(browser.readOpenChannelNames()).toStrictEqual([`rallar-publication-key:${SESSION}`]);
     });
 
     it('shares the pair over the channel, with a warning, where storage keeps a written pair no read finds', async () => {

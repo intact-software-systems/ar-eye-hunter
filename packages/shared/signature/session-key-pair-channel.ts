@@ -33,6 +33,8 @@ export namespace SessionKeyPairChannel {
         readonly timers: Timers;
         /** How long a page waits for the session's other pages to answer, or to offer a pair at once with it. */
         readonly waitMs: number;
+        /** The page settled on a pair another page announced, whether or not the page was settling then. */
+        readonly onAdopt: (keyPair: SigningKeyPair) => void;
     }
 }
 
@@ -107,6 +109,7 @@ export class SessionKeyPairChannel {
         }
         else if (message?.kind === 'pair' && this.#settled === undefined) {
             this.#adopt(message.keyPair);
+            this.#input.onAdopt(message.keyPair);
         }
     }
 

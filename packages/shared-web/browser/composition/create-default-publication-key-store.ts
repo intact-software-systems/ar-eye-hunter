@@ -64,8 +64,8 @@ function readPublicationKeyLocks(): TabSharedPublicationKeyStore.Locks | undefin
     return {
         exclusive,
         readHeld: async (name) => {
-            const { held = [], pending = [] } = await locks.query();
-            return [...held, ...pending].some((lock) => lock.name === name);
+            const { held = [] } = await locks.query();
+            return held.some((lock) => lock.name === name);
         },
         startSharedHold: (name) => {
             const hold = Promise.withResolvers<void>();

@@ -14,7 +14,7 @@ export namespace TabSharedPublicationKeyStore {
     export interface Locks {
         /** One page of the session at a time settles on a pair no live page answered. */
         readonly exclusive: ALBrowserLocks;
-        /** Whether a page of this origin holds the named lock or waits for it. */
+        /** Whether a page of this origin holds the named lock. */
         readHeld(name: string): Promise<boolean>;
         /** Holds the named lock, shared with every other holder, until the answered release runs or the page closes. */
         startSharedHold(name: string): () => void;
@@ -38,6 +38,13 @@ export namespace TabSharedPublicationKeyStore {
 
 type StoredKeyPair = Either<PublicationKeyStoreFailure, SigningKeyPair | null>;
 
+interface SettlingSession {
+    readonly channel: SessionKeyPairChannel;
+    readonly releaseMark: (() => void) | undefined;
+    /** The key id the page's storage last answered for the session; undefined where it answered none. */
+    readonly storedKeyId: string | undefined;
+}
+
 /** The written pair as storage reads it back; a read that finds none is a failure, since the page cannot rely on it. */
 type KeptKeyPair = Either<PublicationKeyStoreFailure, SigningKeyPair>;
 
@@ -51,7 +58,9 @@ type KeptKeyPair = Either<PublicationKeyStoreFailure, SigningKeyPair>;
  */
 export class TabSharedPublicationKeyStore implements PublicationKeyStore {
     readonly #input: TabSharedPublicationKeyStore.Input;
-    #session: Readonly<{ channel: SessionKeyPairChannel; releaseMark: (() => void) | undefined; }> | undefined;
+    #session: SettlingSession | undefined;
+    /** A session the page stopped while a read or write of it was in flight: neither may reopen its channel or mark. */
+    #stoppedSessionId: string | undefined;
     #warnedSessionId: string | undefined;
 
     constructor(input: TabSharedPublicationKeyStore.Input) {
@@ -59,41 +68,44 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
     }
 
     async read(sessionId: string): Promise<SigningKeyPair | null> {
+        if (this.#stoppedSessionId === sessionId) {
+            this.#stoppedSessionId = undefined;
+        }
         const settled = this.#getSettled(sessionId);
         if (settled !== undefined) {
             return settled;
         }
         const stored = await this.#input.durable.read(sessionId);
-        if (stored.left?.kind === 'storage-unavailable') {
-            return null;
+        if (stored.left?.kind === 'storage-unavailable' || this.#stoppedSessionId === sessionId) {
+            return stored.right ?? null;
         }
         const channel = this.#openChannel(sessionId);
+        this.#setStoredKeyId(sessionId, stored.right?.keyId);
         this.#writeStorageFailureWarning(sessionId, stored.left);
         return await this.#runSettling(sessionId, async () => await this.#settleRead(channel, stored));
     }
 
     async write(sessionId: string, keyPair: SigningKeyPair): Promise<SigningKeyPair> {
         const settled = this.#getSettled(sessionId);
-        if (settled !== undefined) {
-            return settled;
+        if (settled !== undefined || this.#stoppedSessionId === sessionId) {
+            return settled ?? keyPair;
         }
         const written = await this.#input.durable.write(sessionId, keyPair);
-        if (written.left?.kind === 'storage-unavailable') {
+        if (written.left?.kind === 'storage-unavailable' || this.#stoppedSessionId === sessionId) {
             return keyPair;
         }
         const channel = this.#openChannel(sessionId);
         const kept = written.left === undefined
             ? await this.#readKept(sessionId)
             : Either.ofLeft<PublicationKeyStoreFailure, SigningKeyPair>(written.left);
+        this.#setStoredKeyId(sessionId, kept.right?.keyId);
         this.#writeStorageFailureWarning(sessionId, kept.left);
-        return await this.#runSettling(
-            sessionId,
-            async (locked) => await this.#settleWrite({ channel, keyPair, kept, locked })
-        );
+        return await this.#runSettling(sessionId, async () => await this.#settleWrite(channel, keyPair, kept));
     }
 
     /** The page left the session: it stops answering the session's pages and releases the session's unstored mark. */
     stop(sessionId: string): void {
+        this.#stoppedSessionId = sessionId;
         if (this.#session?.channel.sessionId === sessionId) {
             this.#session.channel.close();
             this.#session.releaseMark?.();
@@ -113,16 +125,19 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
         return keyPair ? this.#settleMarkingUnstored(channel, keyPair, stored.right?.keyId) : null;
     }
 
-    /** As `#settleRead`, for the page's new pair; without the settle lock, pages offering pairs at once settle alike. */
+    /**
+     * As `#settleRead`, for the page's new pair, which a page whose storage failed offers. Without the settle lock, pages
+     * offering pairs at once settle on the lowest key id; under it no other page offers one while the page waits, so the
+     * offer is answered as a request is.
+     */
     async #settleWrite(
-        input: Readonly<
-            { channel: SessionKeyPairChannel; keyPair: SigningKeyPair; kept: KeptKeyPair; locked: boolean; }
-        >
+        channel: SessionKeyPairChannel,
+        keyPair: SigningKeyPair,
+        kept: KeptKeyPair
     ): Promise<SigningKeyPair> {
-        const { channel, keyPair, kept, locked } = input;
         if (channel.getSettled() === undefined && kept.left !== undefined) {
             this.#startUnstoredMark(channel.sessionId);
-            await (locked ? channel.ask() : channel.claim(keyPair));
+            await channel.claim(keyPair);
         }
         else if (channel.getSettled() === undefined && await this.#readMarked(channel)) {
             await channel.ask();
@@ -144,23 +159,23 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
     }
 
     /** Runs the section under the session's settle lock; where the runtime refuses the lock, without it. */
-    async #runSettling<Result>(sessionId: string, section: (locked: boolean) => Promise<Result>): Promise<Result> {
+    async #runSettling<Result>(sessionId: string, section: () => Promise<Result>): Promise<Result> {
         const locks = this.#input.locks;
         if (locks === undefined) {
-            return await section(false);
+            return await section();
         }
         let entered = false;
         try {
             return await locks.exclusive.request(toSettleLockName(sessionId), { mode: 'exclusive' }, async () => {
                 entered = true;
-                return await section(true);
+                return await section();
             });
         }
         catch (error) {
             if (entered) {
                 throw error;
             }
-            return await section(false);
+            return await section();
         }
     }
 
@@ -192,9 +207,23 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
     #startUnstoredMark(sessionId: string): void {
         if (this.#session?.channel.sessionId === sessionId && this.#session.releaseMark === undefined) {
             this.#session = {
-                channel: this.#session.channel,
+                ...this.#session,
                 releaseMark: this.#input.locks?.startSharedHold(toUnstoredMarkName(sessionId))
             };
+        }
+    }
+
+    /** The key id storage last answered for the session, against which a pair the page takes is unstored. */
+    #setStoredKeyId(sessionId: string, storedKeyId: string | undefined): void {
+        if (this.#session?.channel.sessionId === sessionId) {
+            this.#session = { ...this.#session, storedKeyId };
+        }
+    }
+
+    /** At once, outside the page's settle section, so the mark never lapses between the announcing page and this one. */
+    #markAdoptedPair(sessionId: string, keyPair: SigningKeyPair): void {
+        if (this.#session?.channel.sessionId === sessionId && keyPair.keyId !== this.#session.storedKeyId) {
+            this.#startUnstoredMark(sessionId);
         }
     }
 
@@ -204,9 +233,11 @@ export class TabSharedPublicationKeyStore implements PublicationKeyStore {
             this.#session?.channel.close();
             this.#session?.releaseMark?.();
             const { openPort, timers, waitMs } = this.#input;
+            const onAdopt = (keyPair: SigningKeyPair): void => this.#markAdoptedPair(sessionId, keyPair);
             this.#session = {
-                channel: new SessionKeyPairChannel({ sessionId, openPort, timers, waitMs }),
-                releaseMark: undefined
+                channel: new SessionKeyPairChannel({ sessionId, openPort, timers, waitMs, onAdopt }),
+                releaseMark: undefined,
+                storedKeyId: undefined
             };
         }
         return this.#session.channel;
