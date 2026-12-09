@@ -260,7 +260,7 @@ export function toVerdictCommands(
     ];
 }
 
-/** One assertion per fact on the first send's observation `resultName`. */
+/** One assertion per fact on the first send's result `resultName`: its observation or its own return. */
 export function toFactAssertions(
     sender: AlmConformanceStepInput,
     resultName: string,
