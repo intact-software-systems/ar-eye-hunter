@@ -332,7 +332,6 @@ function computePreparedEffects<TPrepared>(
     });
 }
 
-/** The recipients each prepared copy serves, as the plan states them, one entry per copy; absent when it states none. */
 function toEarlyDispatchResult<TPrepared>(
     input: ComputeALOutboundDispatchInput<TPrepared>
 ): ALOutboundComputedDto<TPrepared> | undefined {

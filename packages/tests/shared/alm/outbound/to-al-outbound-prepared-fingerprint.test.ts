@@ -32,7 +32,7 @@ describe('persisted ALM prepared fingerprints', () => {
             [{ payload: { ['\u00e9']: 'first', ['e\u0301']: 'second' } }, '3k4zo7mf2o5tu'],
             [{ payload: { ['e\u0301']: 'second', ['\u00e9']: 'first' } }, '2aewqa2qez7ja']
         ] as const
-    )('decodes the historical send row without changing its fingerprint %#', (prepared, fingerprint) => {
+    )('decodes a current send row without changing its fingerprint %#', (prepared, fingerprint) => {
         const stored = JSON.parse(JSON.stringify({
             kind: 'send-prepared',
             message: REFERENCE,
