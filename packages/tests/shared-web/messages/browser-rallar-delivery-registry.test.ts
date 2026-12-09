@@ -431,6 +431,28 @@ describe('BrowserRallarDeliveryRegistry', () => {
             expect(await pending).toMatchObject({ status: 'settled', lifecycle: { state: 'expired' } });
         });
 
+        it.each([
+            { typeId: 'chat.message.v1', defaultStalenessMs: 60_000 },
+            { typeId: 'chat.typing.v1', defaultStalenessMs: 5_000 }
+        ])(
+            'reads a fresh-until $typeId send that names no maxStalenessMs at the policy\'s default staleness from the first read',
+            async ({ typeId, defaultStalenessMs }) => {
+                const harness = new DeliveryRegistryHarness();
+                const message = toExpiringTestMessage('msg-1', START_MS + 90_000);
+                const handle = harness.registry.open({
+                    message: { ...message, payload: { ...message.payload, typeId }, qos: { expiry: { algo: 'fresh-until', opts: {} } } },
+                    carrier: 'rtc',
+                    readDeadlineEpochMs: harness.readDeadlineEpochMs
+                });
+
+                expect(handle.lifecycle().expiresAtMs).toBe(START_MS + defaultStalenessMs);
+                const pending = handle.wait();
+                await harness.advanceMs(defaultStalenessMs);
+
+                expect(await pending).toMatchObject({ status: 'settled', lifecycle: { state: 'expired' } });
+            }
+        );
+
         it('reads expired from the first read when the message has no hop left to travel', () => {
             const harness = new DeliveryRegistryHarness();
             const message = toExpiringTestMessage('msg-1', START_MS + 5_000);

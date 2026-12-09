@@ -1100,13 +1100,6 @@ and it has no status list.
   hold past the lane's bound of 1,024 work rows, and any row of the WS server's
   lane. For these, and for a sent message that is never answered, a handle reads
   `expired` only when it is read.
-- Until a send's first carrier admission returns, its handle reads the deadline
-  of the caller's `qos` request, not of the effective policy the store judges:
-  a `fresh-until` request without `maxStalenessMs` reads the constraint
-  deadline until the admitted copy brings the normalized default (5 s for a
-  `*.typing.v1` type, 60 s otherwise). Every other source of the deadline is
-  read from the first read on (R12, #NNNN). Closing it needs the sender to open
-  the handle with the normalized policy; not built.
 - A complete receipt row is called a final snapshot, but a leased `ack-timeout`
   that runs after the ACK re-arms on it and `commitClearPendingAck` then
   deletes it. It predates the slice. No step ruled; for the maintainer.

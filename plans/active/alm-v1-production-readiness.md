@@ -830,7 +830,7 @@ Each item has an id for later reference, its source, and a class:
 | R9  | One frame can follow a message's end; a cancel can die with its page             | D686, D754                            | Should  |
 | R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
 | R11 | A lost only or last frame of an `ack: 'none'` stream is not recovered            | D683, 2026-12-02                      | Closed  |
-| R12 | Handle deadline and store deadline can differ                                    | D693, #NNNN                           | Closed  |
+| R12 | Handle deadline and store deadline can differ                                    | D693, #1129                           | Closed  |
 | R13 | Two publications of one server track can commit out of order                     | D155, 2026-12-03                      | Closed  |
 | R14 | Room authority work that fails silently                                          | backlog                               | Should  |
 | R15 | An admission on an ordered track threw on a read torn by an expiry               | #927, #885, #955, #963                | Closed  |
@@ -1092,7 +1092,7 @@ Notes on the rows that need them:
   on the new path is also lost, derived from code and pinned by no test), the maintainer answered
   "Stated limit (Recommended)". Both are printed in the limits page, "Delivery and repeats", and
   both backlog lines are removed. A stream-end statement for an `ack: 'none'` stream is in section 5.8.
-- **R12.** Closed by #NNNN (item 26 (j)). The registry took a handle's deadline only from
+- **R12.** Closed by #1129 (item 26 (j)). The registry took a handle's deadline only from
   `constraints.expiresAtMs`, the store from the earlier of that and `qos.expiry`. It now reads
   `resolveALMessageExpireAtMs`, when it opens the handle and when an admitted copy moves the
   deadline, which still moves only earlier: a `qos.expiry` deadline, or `fresh-until`'s creation
@@ -1105,17 +1105,22 @@ Notes on the rows that need them:
   store's deadline; a probe held the WS admission past it and read `submitted` on `main`, `expired`
   with the fix. The dispatch's own refusals, a skipped storage lane and the ordered-track rate
   refusal hand the sender's envelope unstamped, which carries `qos`, so the registry resolves them
-  too. What stays: the envelope `open` receives carries the caller's `qos` request, not the
-  effective policy, so a `fresh-until` request without `maxStalenessMs` reads the constraint until
-  the admitted copy brings the normalized default (5 s for a `*.typing.v1` type, 60 s otherwise); it
-  is a backlog line. A send with no hop left (`ttlHops` 0) now reads `expired` from its first read;
-  on `main` it read `submitted` until its carrier refused it `expired`, nothing sent, in the same
-  send. Three other reads of `constraints.expiresAtMs` alone (the fallback controller's deadline,
+  too. The envelope `open` receives carries the caller's `qos` request, not the effective policy, so
+  a `fresh-until` request without `maxStalenessMs` read the constraint until the admitted copy
+  brought the normalized default (5 s for a `*.typing.v1` type, 60 s otherwise); the registry now
+  resolves the deadline under `normalizeALQosPolicy`'s effective policy, the normalizer every carrier
+  plans with, so the default is read from the first read (a real-carrier probe: 5,000 ms at open
+  and after admission). The browser's QoS provider is empty and its carrier capabilities name every
+  expiry algorithm, so the carriers' effective expiry is the normalizer's own. A send with no hop
+  left (`ttlHops` 0) now reads `expired` from its first read; on `main` it read `submitted` until
+  its carrier refused it `expired`, nothing sent, in the same send; the maintainer kept it (item 26
+  (j)). Three other reads of `constraints.expiresAtMs` alone (the fallback controller's deadline,
   the dispatch's admission check and its fallback disposition) were probed with an earlier
   `qos.expiry`: none lets an admission or a hand-over through after the store's deadline, since a
   carrier refuses such a send `expired`, which is no fallback verdict, and the controller watches a
-  stamped copy. They are unchanged. Both bundles shrank: the facade 362,231 to 362,158 bytes brotli,
-  the headless agent 468,412 to 468,389.
+  stamped copy. They are unchanged. Bundles, brotli: the facade 362,231 bytes on `main` to 362,323
+  (353.831 KiB; 46 bytes more minified), over its 353.8 KiB budget, which rises to 353.9; the
+  headless agent 468,412 to 468,339 (457.362 KiB), inside its 457.5 KiB budget.
 - **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03:
   two transitions of one server track published concurrently, with the first commit losing the
   server's sender version, were sequenced in the order they committed, and so are delivered in it,
@@ -2711,7 +2716,7 @@ triage, with its class now and where it ends:
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
 | R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
 | R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                              |
-| R12 | Closed | Built in #NNNN (item 26 (j))                                                                                                   |
+| R12 | Closed | Built in #1129 (item 26 (j))                                                                                                   |
 | R13 | Closed | Closed by ruling as a limit: Ordering                                                                                          |
 | R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                         |
 | R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                         |
@@ -3570,10 +3575,26 @@ and added one row to the matrix.
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
       change.
-    - (j) Built in #NNNN (R12): the delivery registry reads `resolveALMessageExpireAtMs` at the
-      handle's creation and in `updateDeadline`, red first with a `qos.expiry` earlier than
-      `constraints.expiresAtMs`, one case for each of the resolver's three sources. No budget
-      moved: both bundles shrank.
+    - (j) Built in #1129 (R12): the delivery registry reads `resolveALMessageExpireAtMs` under
+      `normalizeALQosPolicy`'s effective policy at the handle's creation and in `updateDeadline`,
+      red first with a `qos.expiry` earlier than `constraints.expiresAtMs`, one case for each of the
+      resolver's three sources, and a `fresh-until` send without `maxStalenessMs` that read the
+      constraint until its first admission and now reads the policy's default staleness from the
+      first read. The facade budget rises from 353.8 to 353.9 KiB (measured 353.831). A send with
+      `ttlHops: 0` now reads `expired` from its first read. Asked on 2026-12-09, header "26j
+      ttlHops 0": "Item 26 (j), R12: the delivery handle now takes its deadline from the message's
+      resolved expiry, the same rule the stores use. That changes one edge case. A send with
+      `qos.expiry` `ttlHops: 0` has expired before it starts, so it is never sent, on main or on
+      this branch. On main, its handle first read `submitted`, then turned `expired` within the
+      same send when the carrier refused it. Now it reads `expired` from the first read, with
+      `expiresAtMs` 0. What should a `ttlHops: 0` send do?" Options: "Keep the early expired
+      (Recommended)" — No further change. The handle states the store's own verdict at once, and
+      a test pins it. "Also refuse it at the call" — browser-message-input-validator.ts:266 also
+      refuses ttlHops: 0, so the send throws a validation issue instead of returning an expired
+      handle. Cost: the public input contract changes; callers and the reference follow. "Carve
+      it out in the registry" — The registry keeps reading submitted for this case. Cost:
+      duplicates the resolver's rule, and the handle disagrees with the store again (the defect
+      R12 fixes). The maintainer answered "Keep the early expired (Recommended)".
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
