@@ -77,7 +77,7 @@ describe('Postgres inbound delivery completion', () => {
         });
         onTestFinished(() => held.mockRestore());
 
-        expect(await createInboundTestOrderedDelivery(completingStore).complete(first)).toEqual({
+        expect(await createInboundTestOrderedDelivery(completingStore).complete(first, 'delivered')).toEqual({
             kind: 'completed',
             position: { trackKey, completedThrough: 1 }
         });

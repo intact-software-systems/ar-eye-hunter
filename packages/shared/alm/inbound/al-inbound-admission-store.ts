@@ -108,8 +108,10 @@ export interface ALInboundMessageOwner {
     readonly source: ALInboundMessageRuntime.Source;
     readonly supersedenceKey: string | null;
     /**
-     * Whether the admission that wrote the row delivers the message here, now or on its release from a gap's buffer;
-     * a later copy is never delivered again.
+     * Whether this receiver hands the message to its application. An admission states what its plan does, now or on
+     * the release from a gap's buffer; a buffered message that ends without that release states `false`: a release
+     * that delivers nothing, a completion that hands the application nothing, and a newer message of its supersedence
+     * key that replaces it while held. A later copy is never delivered again, and is answered from this.
      */
     readonly deliveredLocally: boolean;
 }
@@ -290,6 +292,19 @@ export interface ALInboundBufferedReleaseReadDto {
     readonly durability: ALStoreDurability;
 }
 
+/**
+ * A buffered message that ends without its delivery: its owner row, read in the write's own transaction, comes to state
+ * `deliveredLocally: false`. A row already stating it, or gone, is left as it is.
+ */
+export type ALInboundUndeliveredOwnerMutation = Readonly<{
+    kind: 'mark-msg-owner-undelivered';
+    msgId: string;
+    senderId: string;
+    expireAtTimestamp: number;
+    /** Until when the live-id marker restates it; `null` for a message the lane keeps no marker of. */
+    liveIdMarkerExpireAtTimestamp: number | null;
+}>;
+
 export type ALInboundAdmissionMutation =
     | Readonly<{
         kind: 'mark-terminal-volatile-msg-owner';
@@ -304,6 +319,7 @@ export type ALInboundAdmissionMutation =
         value: ALInboundMessageOwner;
         expireAtTimestamp: number;
     }>
+    | ALInboundUndeliveredOwnerMutation
     | Readonly<{
         kind: 'set-inbound-message';
         value: ALStoredInboundMessage;
@@ -1075,7 +1091,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     ): Promise<void> {
         if (
             mutation.kind === 'set-msg-owner' || mutation.kind === 'set-inbound-message' ||
-            mutation.kind === 'mark-terminal-volatile-msg-owner'
+            mutation.kind === 'mark-terminal-volatile-msg-owner' || mutation.kind === 'mark-msg-owner-undelivered'
         ) {
             return await this.writeMessageProvenance(tx, mutation);
         }
@@ -1131,12 +1147,18 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
     private async writeMessageProvenance(
         tx: ALAdmissionWriteContext,
         mutation: Extract<ALInboundAdmissionMutation, {
-            kind: 'set-msg-owner' | 'set-inbound-message' | 'mark-terminal-volatile-msg-owner';
+            kind:
+                | 'set-msg-owner'
+                | 'set-inbound-message'
+                | 'mark-terminal-volatile-msg-owner'
+                | 'mark-msg-owner-undelivered';
         }>
     ): Promise<void> {
         switch (mutation.kind) {
             case 'mark-terminal-volatile-msg-owner':
                 return await markALInboundVolatileOwnerTerminal(tx, this.namespace, mutation);
+            case 'mark-msg-owner-undelivered':
+                return await this.writeMessageOwnerUndelivered(tx, mutation);
             case 'set-msg-owner':
                 return await tx.set(
                     toALInboundMessageOwnerKey(this.namespace, mutation.value.msgId, mutation.value.senderId),
@@ -1149,6 +1171,36 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                     mutation.value,
                     mutation.expireAtTimestamp
                 );
+        }
+    }
+
+    /**
+     * The owner row is read in the write's transaction, so a store that conditions each write on the revision its read
+     * saw conflicts with any write to the row between the two. The row it rewrites on the volatile lane stays the
+     * sweep's to reclaim, and the marker that outlives it restates the delivery.
+     */
+    private async writeMessageOwnerUndelivered(
+        tx: ALAdmissionWriteContext,
+        mutation: ALInboundUndeliveredOwnerMutation
+    ): Promise<void> {
+        const { msgId, senderId, liveIdMarkerExpireAtTimestamp } = mutation;
+        const owner = await readALInboundMessageOwner({ database: tx, namespace: this.namespace, msgId, senderId });
+        if (owner?.deliveredLocally !== true) {
+            return;
+        }
+        await tx.set(
+            toALInboundMessageOwnerKey(this.namespace, msgId, senderId),
+            { ...owner, deliveredLocally: false },
+            mutation.expireAtTimestamp
+        );
+        if (liveIdMarkerExpireAtTimestamp !== null) {
+            await markALInboundVolatileOwnerTerminal(tx, this.namespace, {
+                kind: 'mark-terminal-volatile-msg-owner',
+                msgId,
+                senderId,
+                liveIdMarker: { deliveredLocally: false },
+                liveIdMarkerExpireAtTimestamp
+            });
         }
     }
 

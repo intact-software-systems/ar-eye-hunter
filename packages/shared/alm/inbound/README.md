@@ -183,11 +183,15 @@ another session's id first: every RTC room send carries its origin's verified pu
 a unicast included, must name its channel peer as its sender
 ([`readALInboundMessageAuthorization`](./read-al-inbound-message-authorization.ts), Q6). An owner row an older build
 wrote with `originAuthenticated` fails to decode until its message's retention expires.
-The message-owner row records whether the recipient delivers the message, at once or on its ordered release
-(`deliveredLocally`; a row written
-before the field existed reads as delivered), so a WS copy that meets the RTC admission of a frozen recipient that
-answered `not-subscribed` answers `subtree-complete-not-subscribed`, never `delivered`, and the WS server's receipt
-aggregation records that recipient in `outsideAudienceRecipientPeerIds`, never as a confirmation.
+The message-owner row records whether the recipient hands the message to its application (`deliveredLocally`, which
+every row carries). The admission states what its plan does, at once or on the ordered release; a buffered message
+that ends without that release states `false` in the commit that ends it: a release that delivers nothing, a
+completion that hands the application nothing, and the admission of a newer message of its supersedence key that
+replaces it while held. So a later copy, on either carrier, that meets the admission of a frozen recipient or the
+unicast addressee that delivered nothing answers `subtree-complete-not-subscribed`, never `delivered`, and the WS
+server's receipt aggregation records that recipient in `outsideAudienceRecipientPeerIds`, never as a confirmation. On
+the volatile lane the rewrite restates the live-id marker of an unreceipted message, so the sweep still reclaims the
+row.
 The WS server narrows its current room to the frozen audience, so a session that left after the RTC
 freeze is absent from the WS receipt rather than read unconfirmed.
 

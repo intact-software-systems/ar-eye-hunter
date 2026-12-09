@@ -66,7 +66,7 @@ describe('Postgres inbound admission after a lost write', () => {
         const second = createInboundTestMessage({ msgId: 'message-2', seq: 2 });
         await admitPostgresInboundTestMessage(admittingStore, first);
         const stale = await readInboundTestAdmission(admittingStore, second);
-        expect(await createInboundTestOrderedDelivery(completingStore).complete(first)).toEqual({
+        expect(await createInboundTestOrderedDelivery(completingStore).complete(first, 'delivered')).toEqual({
             kind: 'completed',
             position: { trackKey: toALOrderingTrackKey(first), completedThrough: 1 }
         });

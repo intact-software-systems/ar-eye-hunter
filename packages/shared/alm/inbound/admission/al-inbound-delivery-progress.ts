@@ -1,11 +1,15 @@
 import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { Either } from '../../../resilience/Either.ts';
-import type { ALInboundAdmissionMutation, ALInboundDeliveryProgress } from '../al-inbound-admission-store.ts';
+import type {
+    ALInboundAdmissionMutation,
+    ALInboundDeliveryProgress,
+    ALInboundUndeliveredOwnerMutation
+} from '../al-inbound-admission-store.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
 
-/** One ordered delivery's completion: what it read. */
+/** One ordered delivery's completion: what it read, and whether the application was handed the message. */
 export interface ALInboundDeliveryCompletion {
     readonly trackKey: string;
     readonly seq: number;
@@ -13,12 +17,14 @@ export interface ALInboundDeliveryCompletion {
     readonly observedSlot: ALInboundResolvedDeliverySnapshot;
     /** The progress as the completion read it; the write requires the stored `completedThrough` to equal its. */
     readonly observedProgress: ALInboundDeliveryProgress;
+    /** The owner row of a message the completion hands the application nothing of; `null` after a delivery. */
+    readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
 }
 
 /**
  * The completion's write against what the store holds now: the progress moved to the position the stored slot and the
  * stored `completedThrough` place it at (`computeALInboundDeliveryCompletion`), and the delivered slot deleted, keeping
- * the later of the stored and observed expiry. `conflict` when the stored `completedThrough` or the stored slot is not
+ * the later of the stored and observed expiry; the owner row of a message handed to no application marked so. `conflict` when the stored `completedThrough` or the stored slot is not
  * the one the completion read, or when those facts place no completion; nothing is written then.
  */
 export function computeALInboundDeliveryCompletionMutations(
@@ -43,14 +49,18 @@ export function computeALInboundDeliveryCompletionMutations(
     if (completes === undefined) {
         return Either.ofLeft('conflict');
     }
-    return Either.ofRight([{
-        kind: 'set-delivery-progress',
-        trackKey,
-        value: {
-            completedThrough: completes,
-            expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
-        }
-    }, { kind: 'delete-buffered', trackKey, seq }]);
+    return Either.ofRight([
+        {
+            kind: 'set-delivery-progress',
+            trackKey,
+            value: {
+                completedThrough: completes,
+                expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
+            }
+        },
+        { kind: 'delete-buffered', trackKey, seq },
+        ...(completion.undeliveredOwner === null ? [] : [completion.undeliveredOwner])
+    ]);
 }
 
 export interface ALInboundDeliveryCompletionInput {

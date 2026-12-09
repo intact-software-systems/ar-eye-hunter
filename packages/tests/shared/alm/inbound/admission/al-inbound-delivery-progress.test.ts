@@ -36,7 +36,7 @@ function toSlot(status: ALOrderingObservation['status'], completesThrough: numbe
 
 function computeAgainstStored(slot: ALInboundResolvedDeliverySnapshot) {
     return computeALInboundDeliveryCompletionMutations(
-        { trackKey: TRACK_KEY, seq: 3, observedSlot: slot, observedProgress: PROGRESS },
+        { trackKey: TRACK_KEY, seq: 3, observedSlot: slot, observedProgress: PROGRESS, undeliveredOwner: null },
         slot,
         PROGRESS
     );

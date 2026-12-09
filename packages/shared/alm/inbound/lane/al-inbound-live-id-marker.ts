@@ -1,10 +1,12 @@
+import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import type { ALAdmissionWriteContext } from '../../al-admission-backend.ts';
 import { decodeALAdmissionRecord } from '../../al-admission-value-validation.ts';
 import { markTerminalVolatileAdmissionRow } from '../../storage/in-memory-admission-work-write-buffer.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundAdmissionObservations,
-    ALInboundMessageOwner
+    ALInboundMessageOwner,
+    ALInboundMessageReadDto
 } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageOwnerKey, type ALInboundMessageRowsRead } from '../al-inbound-source-validation.ts';
 
@@ -20,6 +22,21 @@ export type ALInboundLiveIdMarkerRead = Readonly<{ held: ALInboundLiveIdMarker |
 
 export function toALInboundLiveIdMarkerKey(namespace: string, msgId: string, senderId: string): string {
     return `${namespace}:live-id:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
+}
+
+/**
+ * Until when the marker of a message's id lives: the owner row's own lifetime, the deadline plus the receipt grace,
+ * within the owner TTL. `null` for a message the lane keeps no marker of: any but an unreceipted one on the volatile
+ * lane.
+ */
+export function computeALInboundLiveIdMarkerExpiryMs(
+    read: Pick<ALInboundMessageReadDto, 'durability' | 'nowMs' | 'retention'>,
+    effective: ALQosEffectivePolicy,
+    ownerExpireAtTimestamp: number
+): number | null {
+    return read.durability === 'volatile' && effective.ack.algo === 'none'
+        ? Math.min(ownerExpireAtTimestamp, read.nowMs + read.retention.msgOwnerTtlMs)
+        : null;
 }
 
 /**

@@ -241,4 +241,24 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
         expect(validateALInboundAdmissionMutation(toSlot(8), toMovingBundle([toSlot(8)])))
             .toEqual(['Inbound admission candidate has a buffered slot whose completion reaches below its own sequence']);
     });
+
+    // R20 case 1: an admission marks the owner row of a held message of its sender only beside the deletion of a slot
+    // on the track it observed.
+    it('admits the owner mark of a replaced held message only beside the deletion of its slot on the observed track', () => {
+        const mark = (senderId: string): ALInboundAdmissionMutation => ({
+            kind: 'mark-msg-owner-undelivered',
+            msgId: 'replaced',
+            senderId,
+            expireAtTimestamp: 1_000,
+            liveIdMarkerExpireAtTimestamp: null
+        });
+        const deleted: ALInboundAdmissionMutation = { kind: 'delete-buffered', trackKey, seq: 4 };
+        const outside = ['Inbound admission candidate writes outside its original observations'];
+
+        expect(validateALInboundAdmissionMutation(mark(SENDER_ID), toMovingBundle([deleted, mark(SENDER_ID)])))
+            .toEqual([]);
+        expect(validateALInboundAdmissionMutation(mark(SENDER_ID), toMovingBundle([mark(SENDER_ID)]))).toEqual(outside);
+        expect(validateALInboundAdmissionMutation(mark('another-sender'), toMovingBundle([deleted, mark('another-sender')])))
+            .toEqual(outside);
+    });
 });

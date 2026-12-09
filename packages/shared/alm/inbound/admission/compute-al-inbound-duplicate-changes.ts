@@ -303,21 +303,21 @@ function toReparentedRowMutation(
 
 /**
  * A peer outside the frozen audience, or not subscribed, delivered nothing: its ACK only ends its own empty subtree.
- * A frozen recipient whose first admission delivered nothing never confirms itself on a later copy either, whatever
- * the carrier it arrives on plans: the copy is a duplicate, so it is not delivered now.
+ * A frozen recipient or the unicast addressee whose message this receiver did not hand its application never confirms
+ * itself on a later copy either, whatever the carrier it arrives on plans: the copy is a duplicate, so it is not
+ * delivered now.
  */
 function toOwnAckStatus(read: ALInboundMessageReadDto, selfPeerId: string): ALAckStatus {
     if (isALInboundNotSubscribedPlan(read.plan)) {
         return 'subtree-complete-not-subscribed';
     }
-    const frozen = resolveALFrozenMulticastAudience(read.msg.targets);
-    if (frozen === undefined) {
-        return 'delivered';
-    }
-    if (!frozen.recipientPeerIds.includes(selfPeerId)) {
+    const { targets } = read.msg;
+    const frozen = resolveALFrozenMulticastAudience(targets);
+    if (frozen !== undefined && !frozen.recipientPeerIds.includes(selfPeerId)) {
         return 'subtree-complete';
     }
-    return toALInboundFirstAdmission(read.observations)?.deliveredLocally === false
+    const addressed = frozen !== undefined || (targets?.mode === 'unicast' && targets.toPeerId === selfPeerId);
+    return addressed && toALInboundFirstAdmission(read.observations)?.deliveredLocally === false
         ? 'subtree-complete-not-subscribed'
         : 'delivered';
 }

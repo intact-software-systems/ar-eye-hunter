@@ -83,6 +83,13 @@ function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle
             return mutation.msgId === observed.msgId && mutation.senderId === observed.senderId;
         case 'set-control-owners':
             return mutation.msgId === observed.msgId;
+        // An admission marks the owner row of the held message its newer message of the key replaces, whose slot on
+        // the observed track it deletes.
+        case 'mark-msg-owner-undelivered':
+            return mutation.senderId === observed.senderId &&
+                bundle.mutations.some((candidate) =>
+                    candidate.kind === 'delete-buffered' && candidate.trackKey === observed.ordering?.trackKey
+                );
         case 'set-dedup':
             return mutation.dedupKey === observed.dedup?.key;
         case 'set-claim':

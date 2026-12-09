@@ -552,7 +552,13 @@ function conflictNextInboundCommit({ storage, namespace, msg, nowMs, row }: Conf
     const competing = row === 'owner'
         ? {
             key: `${namespace}:msg-owner:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`,
-            value: { msgId, senderId, source: { kind: 'ws-client', peerId: senderId, authenticatedScope: AUTHENTICATED_SCOPE }, supersedenceKey: null }
+            value: {
+                msgId,
+                senderId,
+                source: { kind: 'ws-client', peerId: senderId, authenticatedScope: AUTHENTICATED_SCOPE },
+                supersedenceKey: null,
+                deliveredLocally: true
+            }
         }
         : {
             key: toALInboundMessageKey(namespace, { senderId, msgId }),
