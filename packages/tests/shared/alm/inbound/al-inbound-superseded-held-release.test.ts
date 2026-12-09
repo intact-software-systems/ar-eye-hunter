@@ -162,17 +162,126 @@ describe('a held message a newer message of its supersedence key replaced', () =
         });
     });
 
-    // With no gap neither message is held, so nothing is deleted: both are delivered in order.
-    it('delivers both messages of the key when neither is held', async () => {
+    // The two messages of the key are not adjacent and the copy between them arrives after the newer one: nothing that
+    // waits on the older slot is known when the newer message is admitted, so it does not replace it.
+    it.each(CASES)(
+        'delivers both messages of the key when the copy between them arrives after the newer one ($carrier, $storage)',
+        async ({ carrier, storage }) => {
+            const runtime = createRuntime(carrier, storage);
+            await runtime.admit(toLatestWins('older', 2));
+            await runtime.admit(toLatestWins('newer', 4));
+            await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+            await runInboundWorkDueNow(runtime.fixture);
+            expect((await readOutcome(runtime)).delivered).toEqual(['first', 'older']);
+
+            await runtime.admit(createInboundTestMessage({ msgId: 'third', seq: 3 }));
+            await runInboundWorkDueNow(runtime.fixture);
+
+            expect(await readOutcome(runtime)).toEqual({
+                delivered: ['first', 'older', 'third', 'newer'],
+                completedThrough: 4,
+                unfinishedRows: [],
+                controlRows: 0,
+                resyncs: 0
+            });
+        }
+    );
+
+    it('delivers both messages of the key when the copy between them arrives after the newer one, before the gap closes', async () => {
         const runtime = createRuntime('ws', 'memory');
-        await runtime.admit(toLatestWins('earlier', 1));
-        await runtime.admit(toLatestWins('later', 2));
+        await runtime.admit(toLatestWins('older', 2));
+        await runtime.admit(toLatestWins('newer', 4));
+        await runtime.admit(createInboundTestMessage({ msgId: 'third', seq: 3 }));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
 
         await runInboundWorkDueNow(runtime.fixture);
 
         expect(await readOutcome(runtime)).toEqual({
-            delivered: ['earlier', 'later'],
-            completedThrough: 2,
+            delivered: ['first', 'older', 'third', 'newer'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+
+    it('delivers both messages of the key when the copy between them arrives before a second gap closes', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('older', 3));
+        await runtime.admit(toLatestWins('newer', 5));
+        await runtime.admit(createInboundTestMessage({ msgId: 'fourth', seq: 4 }));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+        await runtime.admit(createInboundTestMessage({ msgId: 'second', seq: 2 }));
+
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'second', 'older', 'fourth', 'newer'],
+            completedThrough: 5,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+
+    // One commit deletes two held slots of the key: the newer message waits past both, down to the first copy.
+    it('delivers the newer message past two held slots of the key that one admission replaces', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('third', 3));
+        await runtime.admit(toLatestWins('second', 2));
+        await runtime.admit(toLatestWins('fourth', 4));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'fourth'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+});
+
+/** A slot whose delivery row is already written is not held: a newer message of its key does not replace it. */
+describe('a message of a supersedence key whose delivery row is already written', () => {
+    it('delivers a message admitted in order that a held newer message of its key follows before it is dispatched', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+        await runInboundWorkDueNow(runtime.fixture);
+        await runtime.admit(toLatestWins('older', 2));
+        await runtime.admit(toLatestWins('newer', 4));
+        await runInboundWorkDueNow(runtime.fixture);
+        expect((await readOutcome(runtime)).delivered).toEqual(['first', 'older']);
+
+        await runtime.admit(createInboundTestMessage({ msgId: 'third', seq: 3 }));
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'older', 'third', 'newer'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+    });
+
+    it('delivers a released message that a held newer message of its key follows before the release runs', async () => {
+        const runtime = createRuntime('ws', 'memory');
+        await runtime.admit(toLatestWins('older', 2));
+        await runtime.admit(createInboundTestMessage({ msgId: 'between', seq: 3 }));
+        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
+        await runtime.admit(toLatestWins('newer', 5));
+        await runInboundWorkDueNow(runtime.fixture);
+        expect((await readOutcome(runtime)).delivered).toEqual(['first', 'older', 'between']);
+
+        await runtime.admit(createInboundTestMessage({ msgId: 'fourth', seq: 4 }));
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'older', 'between', 'fourth', 'newer'],
+            completedThrough: 5,
             unfinishedRows: [],
             controlRows: 0,
             resyncs: 0
