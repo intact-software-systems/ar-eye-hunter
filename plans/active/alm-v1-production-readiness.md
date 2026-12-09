@@ -2075,7 +2075,7 @@ Notes on the rows that need them:
 
 | Id  | Item                                                                            | Source                                             | Class   |
 | --- | ------------------------------------------------------------------------------- | -------------------------------------------------- | ------- |
-| A1  | The contracts are not adopted                                                   | addendum §6, §9                                    | Blocker |
+| A1  | Adopted 2026-12-09 (item 35); the measured capacity is open                     | addendum §6, §9                                    | Blocker |
 | A2  | Each criterion of the product description carries a mark: one met, nine partial | product description, #950                          | Closed  |
 | A3  | Rulings recorded as provisional or made for the maintainer                      | D513 to D578, D607 to D641, D717, D719, D757, D770 | Decide  |
 | A4  | No consumer for anything delivered after Release 8                              | roadmap                                            | Blocker |
@@ -2088,9 +2088,12 @@ Notes on the rows that need them:
 
 - **A1.** The addendum asks for a scope, default and cutover decision, a truthful security and
   revocation contract, the requirement-to-evidence matrix for the advertised modes, and current
-  measured capacity. It records none as taken. No queue item carried them before 2026-12-02;
-  item 35 now puts them to the maintainer one at a time, the measured capacity after the first
-  rung. A1 is a Blocker of criterion 8, not of criterion 2.
+  measured capacity. The maintainer ruled the first three on 2026-12-09 (item 35), and item 35's
+  documents pull request records them: the contracts adopted as shipped at decision 4's scope,
+  `members` by default with no default grants, the upgrade rule as cutover (the guide's "Preview
+  capabilities"); the guide's "Trust and revocation"; and the 16 rows of the addendum's section 8
+  marked in the carrier matrix document. The measured capacity follows the first rung (item 7). A1
+  is a Blocker of criterion 8, not of criterion 2.
 - **A2.** Closed by #950. Each criterion states what is evidenced and what is not, read at
   `e8620c0`. Met: 4. Partial: 1 (7 `unproven` proofs, a full scope that gates only `ws`), 2 (S1), 3
   (an unreceipted at-least-once send, and what #939 left), 5 (the durable send's pin rose past D87's
@@ -2867,7 +2870,9 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
    statements among them, and changed D403 (section 8); what remains of A3 (PL9 to PL25, PL27,
    PL28, every Slice 4 ruling, the builder calls in Slices 5 to 7, D607 to D641, D717, D719, D757
-   and D770) is queue item 35, with A1's decisions. The
+   and D770) is queue item 35, with A1's decisions. A1's scope, default and cutover, its trust
+   contract and its evidence matrix were ruled on 2026-12-09 and are documented; its measured
+   capacity waits for item 7. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
    since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
    `alm-receipt-record/confirmation-row` and `alm-inbound-admission/parked-message`, both
@@ -3759,7 +3764,8 @@ and added one row to the matrix.
     (decision 2). A1: the addendum's scope, default and cutover decision, its security and
     revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
     measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
-    measurement for D770. Meets: no code.
+    measurement for D770. Meets: no code. Ruled 2026-12-09; A1's first three are documented in the
+    guide, the limits page and the carrier matrix document (A1).
 36. **What AR Eye's director sends through the RTC limiter and the caps (P13). Read and run:
     #1037; its question is ruled, and items 37 and 38 follow from it (section 8).** Ruled on
     2026-12-03: "Read the director first (Recommended)". By reading: what the director sends for

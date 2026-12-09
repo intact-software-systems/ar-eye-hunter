@@ -342,11 +342,80 @@ These ship as preview, the first four by the ruling of 2026-11-27:
   sends one.
 
 Each is promoted to 1.0 on its own, "when each has a consumer, hosted evidence and its open items
-closed". The ruling says nothing more about what preview promises. Nothing in the code marks these
-capabilities as preview: no type, option, diagnostic or doc comment names one, and a preview call
-takes the same API as a 1.0 call. The upgrade rule keeps no compatibility window for any mode,
-1.0 or preview. The limits page lists their limits under
-[Preview capabilities](./rallar-alm-limits.md#preview-capabilities).
+closed". On 2026-12-09 the maintainer adopted the publication contracts as `main` ships them
+("Adopt as shipped (Recommended)"). Their scope is the ruling of 2026-11-27: the 1.0 modes above,
+and these capabilities as preview. Their default is `members` with no default grants: a room
+session's `message<T>('name')` fills `access: 'members'`
+([`room-session.ts`](../packages/shared-web/browser/rooms/room-session.ts)), a lane send names no
+channel and is `members`
+([`resolveBrowserChannelAccess`](../packages/shared-web/browser/messages/to-browser-message-send-defaults.ts)),
+a typed channel states its `access` itself
+([`rallar-message-contracts.ts`](../packages/shared-web/browser/messages/rallar-message-contracts.ts)),
+a topic is granted only when the server declares it so, and a room's creator holds a grant only
+when it declares one
+([Group Policy And State Routes](./rallar-api-reference.md#group-policy-and-state-routes)). Their
+cutover is the [ALM upgrade rule](./rallar-alm-upgrade-rule.md): no release keeps a decoder for a
+shape it changed, and nothing is migrated. Preview promises only what the limits page prints under
+[Preview capabilities](./rallar-alm-limits.md#preview-capabilities). Nothing in the code marks
+these capabilities as preview: no type, option, diagnostic or doc comment names one, and a preview
+call takes the same API as a 1.0 call. The upgrade rule keeps no compatibility window for any mode,
+1.0 or preview. Who may publish and read, and what a revoke changes, is under
+[Trust and revocation](#trust-and-revocation).
+
+## Trust and revocation
+
+This section collects what the other documents state; each sentence names its source, and the
+source wins where they differ. Granted topics and subscriptions are
+[preview](#preview-capabilities).
+
+**Who may publish.** On a `members` topic every active member of the room may publish; on a topic
+the server declares `participation: 'granted'`, only a principal its room grants `publish`
+([Group Policy And State Routes](./rallar-api-reference.md#group-policy-and-state-routes)). The WS
+server refuses a send without that grant `no-publish-grant`
+([`compute-room-publication-admission.ts`](../packages/shared-server/rallar-system/websocket/room-publication/compute-room-publication-admission.ts)).
+Over RTC every room send carries its origin's signature, and every hop verifies it before it
+forwards or delivers; a hop whose room snapshot is as new as a granted frame and grants its
+publisher no `publish` drops it `no-publish-grant`
+([WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages);
+[`compute-rtc-publication-admission.ts`](../packages/shared/multicast/publication/compute-rtc-publication-admission.ts)).
+
+**Who may read, and what a relay sees.** A granted publication is delivered only to a session
+whose principal holds `subscribe` and whose subscription is `active`
+([WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages);
+[`compute-rtc-publication-admission.ts`](../packages/shared/multicast/publication/compute-rtc-publication-admission.ts)).
+Over RTC a relay needs only room membership to forward it, and a relay can read the payload bytes:
+the signature proves who published, not that the payload is secret
+([WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages): "The proof authenticates
+the publisher, never the payload's confidentiality"). A topic that needs subscriber-only bytes stays
+on `ws` ([Carriers](./rallar-alm-limits.md#carriers)), and encrypted publications are outside 1.0
+([Outside 1.0](./rallar-alm-limits.md#outside-10)).
+
+**How fast a revoke takes effect.** A page reads that its `subscribe` was revoked at its next
+subscription renewal, up to 20 s later, and until then its subscription reads `active`
+([Preview capabilities](./rallar-alm-limits.md#preview-capabilities); the renewal every
+`SESSION_HEARTBEAT_INTERVAL_MS` in
+[`browser-topic-subscriptions.ts`](../packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts)).
+A revoke of `publish` reaches an RTC hop with the room delta or heartbeat that carries it, which
+the limits page states as 20 to 60 s ([Carriers](./rallar-alm-limits.md#carriers); matrix row
+`revoked-publish-unknown-to-sender` in the
+[carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md)).
+
+**What a revoked or departed party can still cause.**
+
+- An unsubscribe followed by a subscribe on one connection, before the earlier row's lease ends, is
+  one subscription, so repair can send that session a message published in between
+  ([Preview capabilities](./rallar-alm-limits.md#preview-capabilities); the row's key
+  `(ref, sessionId, topicId)` in
+  [`group-topic-subscription-write-descriptors.ts`](../packages/shared-server/rallar-system/group-state/persistence/subscription/group-topic-subscription-write-descriptors.ts)).
+- A stored granted publication is re-sent over RTC only while its origin's cached snapshot still
+  grants it `publish`; once that snapshot shows the revoke, its next repair, re-plan or dequeue ends
+  the handle `rejected` with `no-publish-grant`, and nothing is handed to WS
+  ([WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages);
+  [`compute-rtc-repair-refusal.ts`](../packages/shared/multicast/publication/compute-rtc-repair-refusal.ts)).
+- A copy a relay handed over while it was an authorized neighbour is delivered after that relay
+  left the room or was removed; the copy carries its origin's signature, so the relay vouches only
+  for when it handed it over ([Carriers](./rallar-alm-limits.md#carriers);
+  [inbound README](../packages/shared/alm/inbound/README.md)).
 
 ## Upgrades
 
