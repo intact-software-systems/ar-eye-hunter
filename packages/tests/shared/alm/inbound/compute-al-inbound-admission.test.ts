@@ -7,8 +7,12 @@ import {
     type ALPeerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
+import {
+    computeALInboundAdmission,
+    computeALInboundBufferedRelease
+} from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
 import type {
     ALInboundAdmissionStore,
     ALInboundCommitBundle,
@@ -212,5 +216,42 @@ describe('the gap request number an arrival states', () => {
 
         expect(nacks).toEqual([{ type: 'nack', payload: expect.objectContaining({ reason: 'expired' }) }]);
         expect(nacks[0]!.payload).not.toHaveProperty('gapRequestNumber');
+    });
+});
+
+// R20 case 3, after the completion: the owner row a release rewrites states whether it hands the application the
+// message. A planner that is not told of the supersedence plans a delivery the release itself finds superseded.
+describe('the owner row a buffered release writes', () => {
+    function toLatestWins(message: ALMessage, replacesMsgId?: string): ALMessage {
+        return {
+            ...message,
+            qos: { ...message.qos, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'feed-latest', replacesMsgId } } }
+        };
+    }
+
+    it('states that a release its supersedence key replaced since the hold delivers nothing', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = toLatestWins(createFrozenReceiptedMessage('superseded-held', { seq: 2 }));
+        const arrivals = [
+            held,
+            toLatestWins(createFrozenReceiptedMessage('superseded-replacing'), held.id.msgId),
+            createFrozenReceiptedMessage('superseded-predecessor', { seq: 1 })
+        ];
+        for (const msg of arrivals) {
+            expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, SUBSCRIBED_LEAF))).toBe('committed');
+        }
+        const nowMs = Date.now();
+        const read = await admissionStore.readBufferedRelease({ trackKey: toALOrderingTrackKey(held)!, seq: 2, nowMs });
+
+        const release = computeALInboundBufferedRelease({
+            read: read!,
+            plan: SUBSCRIBED_LEAF.planner(held, RTC_SOURCE, { nowMs, copy: 'admitted' }),
+            facts: readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT)
+        });
+
+        expect(release.localDelivery).toBeUndefined();
+        expect(release.mutations.find((mutation) => mutation.kind === 'set-msg-owner')).toMatchObject({
+            value: { msgId: 'superseded-held', deliveredLocally: false }
+        });
     });
 });

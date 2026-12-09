@@ -50,7 +50,7 @@ import {
 } from '../transition-al-pending-ack.ts';
 import { toALInboundCopyCarrierReleaseAcks } from './al-inbound-buffered-copy-carriers.ts';
 import {
-    computeALInboundMessageOwnerExpiryMs,
+    computeALInboundReleasedOwnerExpiryMs,
     toALInboundAdmittedMessageMutations,
     toALInboundDeliveryMutations,
     toALInboundSupersedenceMutations
@@ -240,8 +240,6 @@ export function computeALInboundBufferedRelease(
         })[0]
             ?.payload
         : undefined;
-    const expiresAtMs = resolveALMessageExpireAtMs(read.snapshot.msg, plan.effective);
-    const expireAtTimestamp = expiresAtMs ?? read.nowMs + read.retention.durableEffectTtlMs;
     const localDelivery = intent?.kind === 'dispatch-local' ? intent : undefined;
     const bundle = prepareALInboundCommitBundle({
         read,
@@ -254,12 +252,9 @@ export function computeALInboundBufferedRelease(
                     senderId: read.snapshot.msg.id.senderId,
                     source: read.source,
                     supersedenceKey: read.snapshot.plan.supersedence.key ?? null,
-                    deliveredLocally: isALInboundDeliveringPlan(plan)
+                    deliveredLocally: deliverable
                 },
-                expireAtTimestamp: Math.max(
-                    computeALInboundMessageOwnerExpiryMs(read, expireAtTimestamp),
-                    expireAtTimestamp
-                )
+                expireAtTimestamp: computeALInboundReleasedOwnerExpiryMs(read, read.snapshot.msg, plan.effective)
             },
             ...(deliverable
                 ? toALInboundSupersedenceMutations(supersedenceAcceptance, {
