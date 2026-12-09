@@ -1,6 +1,6 @@
 import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-contracts.ts';
 
-import { toAddresseeReceiptAssertions, toResultAssertion } from '../alm-conformance-message-commands.ts';
+import { toAddresseeReceiptAssertions, toFactAssertions } from '../alm-conformance-message-commands.ts';
 import { toAddressedSendCommands } from '../alm-conformance-receipt-commands.ts';
 import { toReceivedCommand } from '../alm-conformance-receiver-commands.ts';
 import {
@@ -49,14 +49,5 @@ function toWsRouteAssertions(sender: AlmConformanceStepInput): readonly RallarBl
     if (outcome.kind !== 'handed-to-ws' || outcome.at !== 'routing') {
         return [];
     }
-    return toAlmCarrierOutcomeFacts(outcome).map(([name, field, operator, expected]) =>
-        toResultAssertion({
-            step: sender,
-            name: `assert-${name}-1`,
-            resultName: 'observe-acknowledged-1',
-            field,
-            operator,
-            expected
-        })
-    );
+    return toFactAssertions(sender, 'observe-acknowledged-1', toAlmCarrierOutcomeFacts(outcome));
 }

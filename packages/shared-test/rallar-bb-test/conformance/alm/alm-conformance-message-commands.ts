@@ -247,17 +247,19 @@ export function toVerdictCommands(
 ): readonly RallarBlackBoxTestCommand[] {
     return [
         toObserveCommand({ ...sender, index: 1, state }),
-        ...facts.map(([name, field, operator, expected]) =>
-            toResultAssertion({
-                step: sender,
-                name: `assert-${name}-1`,
-                resultName: `observe-${state}-1`,
-                field,
-                operator,
-                expected
-            })
-        )
+        ...toFactAssertions(sender, `observe-${state}-1`, facts)
     ];
+}
+
+/** One assertion per fact on the first send's observation `resultName`. */
+export function toFactAssertions(
+    sender: AlmConformanceStepInput,
+    resultName: string,
+    facts: readonly AlmConformanceVerdictFact[]
+): readonly RallarBlackBoxTestCommand[] {
+    return facts.map(([name, field, operator, expected]) =>
+        toResultAssertion({ step: sender, name: `assert-${name}-1`, resultName, field, operator, expected })
+    );
 }
 
 /**
