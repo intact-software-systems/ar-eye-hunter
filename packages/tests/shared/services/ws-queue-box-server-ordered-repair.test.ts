@@ -7,10 +7,12 @@ import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, type ALNackReason } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { toALOutboundOrderingMessageKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -98,6 +100,8 @@ interface OrderedServerOptions {
      * that reads it stays running.
      */
     readonly recheckGate?: Readonly<{ msgId: string; released: Promise<void>; }>;
+    /** The server composition's QoS provider: its defaults apply to the server's own publications. */
+    readonly qosProvider?: ALQosInputProvider;
 }
 
 interface NackInput {
@@ -554,6 +558,19 @@ describe.each([
         expect(server.trackIndexEnds).toEqual([expect.objectContaining({ kind: 'track-index-end', msgId: 's-event-1', outcome: 'failed' })]);
     });
 
+    it('names a member holding 1 its prior 1 on the replacement of a latest-wins row its provider defaults superseded before its dequeue: an omission it delivers', async () => {
+        const server = await createOrderedServer({ qosProvider: ROUND_STATE_LATEST_WINS });
+        await publishEvent(server, roundStateEvent('state-1'), ADMITTED_AUDIENCE);
+        await enqueueEvents(server, { from: 2, to: 3, audience: ADMITTED_AUDIENCE, toMessage: (index) => roundStateEvent(`state-${index}`) });
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.b!))).toContain('state-3');
+
+        const replacement = readCopy(server.sockets.b!, 'state-3');
+        expect(readMsgIds(server.sockets.b!)).toEqual(['state-1', 'state-3']);
+        expect(replacement.qos?.supersedence).toBeUndefined();
+        expect(replacement.ordering?.priorSeqByRecipient).toEqual({ b: 1 });
+        expect(observeAtMember(replacement, 'b', 1).status).toBe('omitted');
+    });
+
     it('never waits for a sequence nobody wrote: 3 then 5 deliver in order with no hold on 4', async () => {
         const server = await createOrderedServer({ cluster });
         await writeProducerRow(server, producerEvent(3), ['b']);
@@ -616,6 +633,7 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         capturedRecipientEligibilityFilters: !rechecksAudience ? undefined : { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck },
         inboundVolatileStores: undefined,
         outbox,
+        qosProvider: options.qosProvider,
         socket: socketServer,
         name: SERVER_ID,
         queueEngine: engine,
@@ -739,11 +757,11 @@ async function publishEvents(
 /** Admits `event-<from>` .. `event-<to>` to the audience at once, leaving their dequeues to group as they will. */
 async function enqueueEvents(
     server: OrderedServer,
-    input: Readonly<{ from: number; to: number; audience: readonly string[]; }>
+    input: Readonly<{ from: number; to: number; audience: readonly string[]; toMessage?: (index: number) => ALMessage; }>
 ): Promise<void> {
     for (let index = input.from; index <= input.to; index += 1) {
         await server.service.enqueueOutboxIfAbsent(
-            roundEvent(`event-${index}`),
+            input.toMessage?.(index) ?? roundEvent(`event-${index}`),
             { admittedAudience: input.audience, admittedConnectionGenerationIds: undefined, recipientScope: undefined }
         );
     }
@@ -807,6 +825,41 @@ function roundEvent(msgId: string, ack: 'receiver' | 'none' = 'receiver'): ALMes
         }
     );
     return { ...message, id: { ...message.id, msgId } };
+}
+
+/** The server's keyed round state: every one names the same resource, so latest-wins keeps only the newest. */
+function roundStateEvent(msgId: string): ALMessage {
+    const message = roundEvent(msgId, 'none');
+    return { ...message, route: { ...message.route, resourceId: 'round-state' } };
+}
+
+/** The server composition's provider applies latest-wins to round state: the publication itself asks none. */
+const ROUND_STATE_LATEST_WINS: ALQosInputProvider = {
+    defaultsForMessage: (msg) => msg.route.resourceId === 'round-state' ? { supersedence: { algo: 'latest-wins', opts: {} } } : undefined
+};
+
+/** The copy of `msgId` the socket was sent. */
+function readCopy(socket: SimulatedWebSocket, msgId: string): ALMessage {
+    return socket.sent.map((frame) => decodePersistedALMessage(frame)).find((message) => message.id.msgId === msgId)!;
+}
+
+/** What a WS client holding `lastContiguousSeq` on the copy's track observes, by the inbound ordering rule. */
+function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousSeq: number) {
+    const nowMs = Date.now();
+    return computeALOrderingObservation({
+        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        msg: message,
+        nowMs,
+        trackTtlMs: 60_000,
+        apply: true,
+        role: 'recipient',
+        observer: 'addressed',
+        selfPeerId,
+        bufferedPriorSeqs: {},
+        evictedTrack: false,
+        latestWins: false,
+        repairsGaps: true
+    }).observation;
 }
 
 /** The receiver's NACK as its WS client sends it: addressed to the server, naming the server's track. */

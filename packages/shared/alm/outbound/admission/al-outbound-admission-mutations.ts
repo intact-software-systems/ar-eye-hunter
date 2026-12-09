@@ -99,6 +99,7 @@ export type ALOutboundAdmissionMutation =
         policy: ALOutboundCapturedPolicy;
         sentPositions: Readonly<Record<string, number>> | null;
         creationExpiry: string;
+        sendEffectIds: readonly string[];
         snapshot: ALOutboundSentMessageSnapshot;
         /**
          * True exactly on the dispatch that completes its receipt: the one whose own tracking completes, and so deletes,
@@ -575,6 +576,7 @@ export class ALOutboundAdmissionMutations {
             sentPositions: mutation.sentPositions,
             policy: mutation.policy,
             creationExpiry: mutation.creationExpiry,
+            sendEffectIds: mutation.sendEffectIds,
             ended: mutation.ended
         }, nowMs);
     }

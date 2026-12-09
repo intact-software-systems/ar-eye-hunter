@@ -75,7 +75,7 @@ export namespace EdgeOrderArrivals {
          */
         readonly timers: Timers;
         readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
-        /** Runs the handlers of the carrier the message came over. Never rejects. */
+        /** Runs the listeners of the carrier the message came over. Never rejects. */
         handOver(handOver: HandOver): Promise<void>;
     }
 }
@@ -98,7 +98,7 @@ export class EdgeOrderArrivals {
     private readonly dependencies: EdgeOrderArrivals.Dependencies;
     /**
      * Per stream, its hand-overs and gap reports in the stream's order: the next starts when the one before it
-     * settles, so an async handler finishes a message first, and one stream's turns do not wait for another's.
+     * settles, so an async listener finishes a message first, and one stream's turns do not wait for another's.
      */
     private readonly streamRuns = new KeyedSerialRuns<string>();
     /** The runs of positions given up since the page loaded, whatever the reason. */
@@ -206,7 +206,7 @@ export class EdgeOrderArrivals {
     }
 
     /**
-     * A message's turn in its stream. It waited behind the handlers of the messages before it, so its deadline is
+     * A message's turn in its stream. It waited behind the listeners of the messages before it, so its deadline is
      * judged again here, as the inbound runtime judges a hand-over: past it, the position is a gap.
      */
     private async handOverInTurn(origin: EdgeOrderStreamOrigin, handOver: EdgeOrderArrivals.HandOver): Promise<void> {

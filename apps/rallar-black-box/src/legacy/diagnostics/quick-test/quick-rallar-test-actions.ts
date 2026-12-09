@@ -230,7 +230,7 @@ export class QuickRallarTestActions {
                         typeId: this.input.activeTypeId,
                         ...(this.input.activeTopicId ? { topicId: this.input.activeTopicId } : {})
                     },
-                    handler: (message) => this.receiveMessage(context, message),
+                    listener: (message) => this.receiveMessage(context, message),
                     readFacade: loadBrowserRallarFacade,
                     signal: this.input.lifetime.signal,
                     subscriptions: this.input.lifetime.subscriptions

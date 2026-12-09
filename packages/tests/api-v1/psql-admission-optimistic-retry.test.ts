@@ -206,7 +206,8 @@ describe('PSql admission optimistic retry', () => {
                 senderId: 'self'
             }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).resolves.toBe('conflict');
     });
 
@@ -270,7 +271,8 @@ describe('PSql admission optimistic retry', () => {
                 senderId: 'self'
             }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).rejects.toThrow('outbound storage unavailable');
     });
 
