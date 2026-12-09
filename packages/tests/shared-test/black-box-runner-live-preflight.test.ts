@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { describe, expect, it } from 'vitest';
 import {
     runBlackBoxRunnerLivePreflight,
@@ -5,17 +6,19 @@ import {
     type BlackBoxRunnerLivePreflightInput
 } from '../../shared-test/black-box-runner/preflight/live-preflight.ts';
 
+type FakeSocketEvent = Readonly<{ type: 'open' | 'error' | 'close'; }>;
+
 type FetchCall = Readonly<{
     url: string;
     method: string;
     headers: Record<string, string>;
-    body?: unknown;
+    body?: ApiJsonValue;
 }>;
 
 class OpeningWebSocket {
-    onopen: ((event: unknown) => void) | null = null;
-    onerror: ((event: unknown) => void) | null = null;
-    onclose: ((event: unknown) => void) | null = null;
+    onopen: ((event: FakeSocketEvent) => void) | null = null;
+    onerror: ((event: FakeSocketEvent) => void) | null = null;
+    onclose: ((event: FakeSocketEvent) => void) | null = null;
 
     readonly url: string;
 
@@ -30,9 +33,9 @@ class OpeningWebSocket {
 }
 
 class FailingWebSocket {
-    onopen: ((event: unknown) => void) | null = null;
-    onerror: ((event: unknown) => void) | null = null;
-    onclose: ((event: unknown) => void) | null = null;
+    onopen: ((event: FakeSocketEvent) => void) | null = null;
+    onerror: ((event: FakeSocketEvent) => void) | null = null;
+    onclose: ((event: FakeSocketEvent) => void) | null = null;
 
     readonly url: string;
 
@@ -54,7 +57,7 @@ function headersFrom(init?: RequestInit): Record<string, string> {
     return output;
 }
 
-function jsonResponse(value: unknown, init: ResponseInit = {}): Response {
+function jsonResponse(value: ApiJsonValue, init: ResponseInit = {}): Response {
     return new Response(JSON.stringify(value), {
         status: init.status ?? 200,
         headers: {
