@@ -8,7 +8,11 @@ export function socketClockRequest(nonce: string): string {
 }
 
 /** Connection-local control frames live outside the queued application-message namespace. */
-export function replyToSocketClockRequest(data: string, peerId: string, now: () => number): string | undefined {
+export function replyToSocketClockRequest(
+    data: string,
+    server: Omit<ServerTimeResponse, 'serverNowEpochMs'>,
+    now: () => number
+): string | undefined {
     if (data.length !== requestPrefix.length + 36 || !data.startsWith(requestPrefix)) {
         return undefined;
     }
@@ -16,6 +20,10 @@ export function replyToSocketClockRequest(data: string, peerId: string, now: () 
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce)) {
         return undefined;
     }
-    const reading: ServerTimeResponse = { serverPeerId: peerId, serverNowEpochMs: now() };
+    const reading: ServerTimeResponse = {
+        serverPeerId: server.serverPeerId,
+        serverNowEpochMs: now(),
+        build: server.build
+    };
     return SOCKET_CLOCK_REPLY_PREFIX + nonce + ' ' + JSON.stringify(reading);
 }

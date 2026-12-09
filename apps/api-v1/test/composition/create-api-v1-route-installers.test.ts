@@ -225,6 +225,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             rtcReplacedLayoutOverlapMs: 7_000,
             serverPeerId: 'default-qbox-server'
         },
+        build: null,
         ice: {
             mode: 'local',
             cacheTtlMs: 300_000,

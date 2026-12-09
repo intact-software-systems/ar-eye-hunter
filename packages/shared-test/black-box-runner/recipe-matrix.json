@@ -2387,7 +2387,7 @@
           }
         ]
       },
-      "description": "An anonymous server-time observation identifies the configured server and refuses caching."
+      "description": "An anonymous server-time observation identifies the configured server, states the build it was started from and refuses caching."
     },
     {
       "id": "api-v1-config-ws-topic-policy",

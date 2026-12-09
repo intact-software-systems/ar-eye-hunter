@@ -212,6 +212,32 @@ describe('API-v1 runner options and process plans', () => {
             .toEqual([topics, topics, topics]);
     });
 
+    it('gives every managed server one build by default, preserves an explicit one and lets the recipes read it', () => {
+        const options = parseApiV1BlackBoxArgs([
+            '--backend=postgres',
+            '--port=18080',
+            '--secondary-port=18081',
+            '--tertiary-port=18082'
+        ]);
+        const toBuilds = (env: Record<string, string>) =>
+            toManagedApiServerPlans(options, env, '/tmp/api-v1-bb').map((plan) => [
+                plan.env.RALLAR_BUILD_ID,
+                plan.env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
+            ]);
+        const defaulted = toApiV1BlackBoxEnvironment(options, {});
+        const explicit = toApiV1BlackBoxEnvironment(options, {
+            RALLAR_BUILD_ID: 'f'.repeat(40),
+            RALLAR_BUILD_COMMITTED_AT_EPOCH_MS: '1700000000000'
+        });
+
+        expect(defaulted.RALLAR_BUILD_ID).toMatch(/^[0-9a-f]{40}$/);
+        expect(defaulted.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS).toMatch(/^[1-9][0-9]*$/);
+        expect(toBuilds(defaulted)).toEqual(
+            Array.from({ length: 3 }, () => [defaulted.RALLAR_BUILD_ID, defaulted.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS])
+        );
+        expect(toBuilds(explicit)).toEqual(Array.from({ length: 3 }, () => ['f'.repeat(40), '1700000000000']));
+    });
+
     it('creates a bounded execution token independently of caller-provided run IDs', () => {
         const options = parseApiV1BlackBoxArgs([
             '--backend=postgres',

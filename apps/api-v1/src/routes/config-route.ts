@@ -5,7 +5,7 @@ import type { AuthPasswordDerivationAdmission } from '@shared-server/rallar-syst
 import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
-import type { ApiConfigResponse, ServerTimeResponse } from '@shared/api/api-config.ts';
+import type { ApiConfigResponse, PlatformBuild, ServerTimeResponse } from '@shared/api/api-config.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
 import type {
@@ -49,6 +49,8 @@ export interface ConfigRouteDependencies {
     >;
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
     readonly publicConfiguration: Omit<ApiConfigResponse, 'wsTopicPolicy'>;
+    /** Stated on every clock answer, never on `/api/config`, which a page reads only once per connect. */
+    readonly build: PlatformBuild | null;
     /** Read per request: a topic declared after the server was composed is part of the policy. */
     readonly getWsTopicPolicy: () => RallarServerWsTopicPolicy;
 }
@@ -71,7 +73,8 @@ export function registerConfigRoutes(
     app.get('/api/time', (context) => {
         const observation: ServerTimeResponse = {
             serverPeerId: dependencies.publicConfiguration.clockPeerId ?? dependencies.publicConfiguration.serverPeerId,
-            serverNowEpochMs: dependencies.now()
+            serverNowEpochMs: dependencies.now(),
+            build: dependencies.build
         };
         context.header('cache-control', 'no-store');
         return context.json(observation);

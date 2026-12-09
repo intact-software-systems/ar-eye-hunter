@@ -83,7 +83,8 @@ it('requires the replaced-layout overlap on the body api-v1 serves at /api/confi
         ...toApiV1PublicConfiguration({
             apiBaseUrl: 'https://api.example.test',
             wsBaseUrl: 'wss://api.example.test',
-            rtcReplacedLayoutOverlapMs: 7_000
+            rtcReplacedLayoutOverlapMs: 7_000,
+            build: null
         }),
         serverPeerId: 'default-qbox-server',
         wsTopicPolicy: NO_DECLARATIONS
@@ -116,7 +117,8 @@ it('describes the WS topic policy on /api/config exactly as the server states it
         ...toApiV1PublicConfiguration({
             apiBaseUrl: 'https://api.example.test',
             wsBaseUrl: 'wss://api.example.test',
-            rtcReplacedLayoutOverlapMs: 7_000
+            rtcReplacedLayoutOverlapMs: 7_000,
+            build: null
         }),
         serverPeerId: 'default-qbox-server',
         wsTopicPolicy
@@ -150,6 +152,27 @@ it('describes the WS topic policy on /api/config exactly as the server states it
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, scope: 1 }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ ...route, from: {} }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ from: route.from }] })).toBe(false);
+});
+
+it('requires the build on the clock answer: the commit and its commit time, or null', () => {
+    const validate = addFormats(new Ajv({ allErrors: true, strict: false, formats: { int64: true } })).compile({
+        $ref: '#/components/schemas/ServerTimeResponse',
+        components
+    });
+    const build = { id: 'b1d5e0c4a7f2963e8d0b1c2a3f4e5d6c7b8a9f01', committedAtEpochMs: 1_799_999_000_000 };
+    const served = { serverPeerId: 'default-qbox-server', serverNowEpochMs: 1_800_000_000_000, build };
+    const { build: _build, ...olderServer } = served;
+    const withBuild = (value: object | null) => validate({ ...served, build: value });
+
+    expect(validate(served), JSON.stringify(validate.errors)).toBe(true);
+    expect(withBuild(null), JSON.stringify(validate.errors)).toBe(true);
+    expect(withBuild({ ...build, id: 'f'.repeat(64) }), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(olderServer)).toBe(false);
+    expect(withBuild({ id: build.id })).toBe(false);
+    expect(withBuild({ committedAtEpochMs: build.committedAtEpochMs })).toBe(false);
+    expect(withBuild({ ...build, id: build.id.slice(0, 12) })).toBe(false);
+    expect(withBuild({ ...build, committedAtEpochMs: -1 })).toBe(false);
+    expect(withBuild({ ...build, branch: 'main' })).toBe(false);
 });
 
 it('describes checkpoint saves as standalone group updates', () => {
