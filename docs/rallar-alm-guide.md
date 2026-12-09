@@ -76,7 +76,8 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 the other exit criteria met in full. Still open: the blockers for loss and duplication (a room
 unicast of 8,000 bytes or more, open in #984; a receipt for a unicast that names no room, open in
 #997; continuity across a fallback
-hand-over, designed in #1006; and the matrix's `unproven` cells); the
+hand-over, built in #1006, #1030, #1114 and #1122 with two cases left to T1's slices 5b and 5c; and
+the matrix's three `unproven` proofs, each for a sender that left before it sent); the
 lane's `full` scope as a required gate on all three carriers; the first hosted load rung; the trust
 contract, which signs every ordinary RTC room send and is not built; the upgrade rule's reload
 signal, store reclaim and rehearsal; and a game consumer for each mode.
@@ -289,8 +290,8 @@ stage, and that a proof may stay `unproven` while it names what closes it and a 
 list. The [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md)
 states each such capability's outcome on each carrier with its proof, in
 [`alm-carrier-matrix.ts`](../packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts):
-23 capabilities, with 7 `unproven` proofs in 6 cells: five cells under `rtc-with-ws-fallback`,
-and `left-sender-send` under `rtc`
+31 capabilities, with 3 `unproven` proofs in 2 cells: `left-sender-send` under `rtc` and under
+`rtc-with-ws-fallback`
 (`UNPROVEN_CELLS` in
 [`alm-carrier-matrix.test.ts`](../packages/tests/shared-test/alm-carrier-matrix.test.ts)). Among
 the rows: an exclusive claim is decided by the WS server alone; `world` is refused on RTC; a send to

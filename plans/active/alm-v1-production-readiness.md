@@ -1940,7 +1940,8 @@ Notes on the rows that need them:
   waits for its absence when the lane records an owner; `all` is pinned by unit tests as a refusal
   at the call on every carrier; `repair-exhausted` runs over `ws` in the lane, where the server is
   the one requester; `fenced-rejection` over the RTC carriers and `repair-exhausted` over the
-  fallback strategy are `unproven` proofs of the matrix. No lane cell meets a kept send over `rtc`;
+  fallback strategy are `unproven` proofs of the matrix; T1 slice 5 closed the second with a lane
+  cell. No lane cell meets a kept send over `rtc`;
   the matrix's nearest entry is a unit test that reads a kept unicast's handle `expired` at its
   deadline.
 - **G8.** One more of the kind:
@@ -2780,7 +2781,7 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
 
 1. _Scope is named._ Ruled (decision 4): 1.0 covers the modes with consumers and evidence, and the
    preview capabilities are promoted one by one when each has a consumer, hosted evidence and its
-   open items closed. The matrix states 26 capabilities. 3 proofs in 2 cells are `unproven`, all on
+   open items closed. The matrix states 31 capabilities. 3 proofs in 2 cells are `unproven`, all on
    a left member's send (T4, T6); T1 slice 5 closed four, and `UNPROVEN_CELLS` in
    `alm-carrier-matrix.test.ts` pins the list.
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
@@ -3192,7 +3193,7 @@ and added one row to the matrix.
    a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
    every receipt, and survives a reload. The plan is `plans/active/alm-fallback-continuity.md`: its
    design and slice 1 merged in #1006, slices 2 to 4 in #1030, #1114 and #1122, and slice 5 closed
-   four of the matrix's unproven proofs (the fifth waits on T6, item 3) and brought the documents to
+   four of the matrix's unproven proofs (the other three wait on T6, item 3) and brought the documents to
    what is built, `repair-exhausted` over the strategy among them. Ruled on 2026-12-09, each as
    recommended, two slices remain, and T1 closes after both:
    - 5b, "Reproduce, fix first (Recommended)": a red test on `main` first for a recipient the WS

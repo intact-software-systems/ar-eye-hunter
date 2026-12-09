@@ -520,9 +520,7 @@ only the owner removes one, so no cell removes.
   send. The receiver receives the floored send once (`received-floored`) and nothing
   beyond the two sends. Over the RTC carriers the receiver first waits for its own
   `admission-outcome` refusing the floored send `rejected` with a reason starting
-  `not-yet-in-sync`. Over `rtc-with-ws-fallback` the copy admitted after the move
-  reaches the receiver over RTC inside the send's `not-yet-in-sync` retry budget,
-  whose exhaustion alone would hand it to WS; the cell reads the delivery, whichever
+  `not-yet-in-sync`. Over `rtc-with-ws-fallback` the cell reads the delivery, whichever
   carrier made it, and asserts the handle's state over `ws` alone.
 - `fenced-rejection` (`ws` only): the sender leaves the group and then sends. The WS
   server, at or beyond the send's roster, finds the sender no longer an active member,
@@ -973,7 +971,8 @@ arrive in order and carries no release wait (had it reordered them itself, it wo
 own to show). Over `rtc-with-ws-fallback` the held seq 2 stays on RTC only while the release comes before its
 third `not-ready` attempt, about 100 ms after the send (D56); a slower release hands it to WS, held there too until
 the release, and its WS copy states the origin's record of the track (T1), so the server delivers it at once and the
-receiver releases seq 3 behind it all the same. The receiver's release waits hold on either path.
+receiver releases seq 3 behind it all the same. The receiver's release waits hold on either path; the cell proves
+the order across either path and does not record which one a run took.
 
 The `repair-exhausted` conformance scenario runs over `ws`, `rtc` and `rtc-with-ws-fallback`, on
 three agents: a sender and two receivers. Over `rtc` each receiver orders the track itself and is a requester of its

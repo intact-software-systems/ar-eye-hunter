@@ -1298,12 +1298,14 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
 
 - **`ordering-gap-repair`.** Over the strategy the receiver is the hop that buffers seq 3, as over `rtc`, so it keeps
   the two release waits (`carrier === 'ws'` alone drops them). The plan's "the track stays on RTC" holds only while
-  the release comes before the held frame's third `not-ready` attempt, about 100 ms after the send (D56): a local run
-  released it 58 ms after the send, after one `not-ready` attempt, and the repair the hint dispatched delivered it. A
-  probe that forced the hand-over (`carrierFallback.reason` `not-ready`) passed too: the WS copy, held until the
+  the release comes before the held frame's third `not-ready` attempt, about 100 ms after the send (D56). One probe
+  run released it 58 ms after the send, after one `not-ready` attempt, and the repair the hint dispatched delivered it;
+  that run failed at its own probe assertion, so the RTC path is observed, not proven by a green run. A probe that
+  forced the hand-over (`carrierFallback.reason` `not-ready`) passed: the WS copy, held until the
   release, states the origin's record (P3), so the server delivers it at once and the receiver releases seq 3 behind
   it all the same. The cell asserts the receiver's order and its release on either path; it does not assert which
-  carrier delivered seq 2, which no lane hold can pin.
+  carrier delivered seq 2, which no lane hold can pin, and the green runs kept no artifact that states their path:
+  the proof over the strategy is of order across either path.
 - **`repair-exhausted`.** A frame held on both carriers reads `submitted` to its deadline (B4, ruling 6), so the
   strategy's half holds the second send on its RTC leg alone (`toRtcHeldSends`, slice 1's helper) once both
   recipients cued the first, sends 3 and 4, observes send 2 `acknowledged` and asserts the matrix cell's outcome
@@ -1312,11 +1314,13 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
   `EXPECTED_OUTCOMES` did not move. The control-server reload model replays the exhaustion over `ws` and `rtc`
   only (`ALM_CONFORMANCE_SINGLE_HOP_CARRIERS`): its fixture models a held fallback that hands over, and the
   strategy's evidence is the lane's.
-- **`fenced-catch-up`.** Over the strategy the receiver refuses the floored copy `not-yet-in-sync` and the retry after
-  the move reaches it over RTC, inside the send's `not-yet-in-sync` retry budget, whose exhaustion alone would hand it
-  to WS. A first version asserted `acknowledged` on the strategy as on `ws`; that wait timed out at 10 s, so the
-  sender asserts no handle state over the strategy, as over `rtc`, and the receiver's refusal wait applies to both
-  RTC carriers.
+- **`fenced-catch-up`.** Over the strategy the receiver refuses the floored copy `not-yet-in-sync`, and the send is
+  delivered once after the move; the cell does not assert which carrier delivered it. A first version asserted
+  `acknowledged` on the strategy as on `ws`; that wait timed out at 10 s, and the run's log records only the command
+  timeout. Read from the code, not shown: `recipient-b` is frozen into the RTC audience and then leaves, so it never
+  confirms, and over the strategy that receipt would later run out and hand over as `receipt-exhausted`, an end no cell
+  observes. The sender asserts no handle state over the strategy, as over `rtc`, and the receiver's refusal wait
+  applies to both RTC carriers.
 - **The revoked-publication chain** is pinned by a unit test, not a lane cell:
   `browser-granted-channel.test.ts`, "a receipted publication under rtc-with-ws-fallback whose sender has not read its
   revoke runs out on RTC, hands over to WS and ends on the server's no-publish-grant", which shares its body with the
@@ -1338,7 +1342,7 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
   (3 passed, 4 skipped, each run); the whole `rtc-with-ws-fallback` full scope passed once (7 passed, 29.8 min); the
   three cells passed once over `ws` and once over `rtc` (3 passed, 4 skipped, each). Before their proofs changed,
   `ordering-gap-repair` and `fenced-catch-up` ran green over the strategy with their recipes as written for `rtc`, and
-  two probes of `ordering-gap-repair` read the carrier path; `repair-exhausted`'s both-carrier hold was not run over
+  two probes of `ordering-gap-repair` read the carrier path (the RTC one failed at its own probe assertion); `repair-exhausted`'s both-carrier hold was not run over
   the strategy, since `handed-over-send-held-on-ws.test.ts` already pins that it reads `submitted` past the cell's
   10 s window.
 - **Not done here.** This file stays: rulings 17 and 18 place slices 5b and 5c before T1 closes. The cancel that lands

@@ -21,10 +21,10 @@ import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-co
  * own release; over `ws` the relay is, and the receiver sees the three arrive in order.
  *
  * Over `rtc-with-ws-fallback` the held second frame stays on RTC only while the release comes before its third
- * `not-ready` attempt, about 100 ms after the send (D56): a local run released it 58 ms after the send, after one
- * `not-ready` attempt, and the repair the hint dispatched delivered it. A slower run hands it to WS, held there too
- * until the release, and its WS copy states the origin's prior on the track (P3), so the server delivers it at once
- * and the receiver releases seq 3 behind it all the same. Either way the receiver orders the track and releases seq 3.
+ * `not-ready` attempt, about 100 ms after the send (D56). A slower release hands it to WS, held there too until the
+ * release, and its WS copy states the origin's prior on the track (P3), so the server delivers it at once and the
+ * receiver releases seq 3 behind it all the same. The cell proves the order across either path and does not record
+ * which one a run took: no lane hold can keep the frame on RTC past D56's hand-over.
  */
 export const orderingGapRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'ordering-gap-repair',

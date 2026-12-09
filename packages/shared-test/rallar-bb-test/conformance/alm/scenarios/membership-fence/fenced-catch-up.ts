@@ -27,8 +27,7 @@ type CatchUpSend = 'floored' | 'roster-move';
  * The sender's second send is the cue: `recipient-b` leaves once it arrives, so the move follows the refusal. Over
  * `ws` the server retains the send, answers an advisory NACK and delivers the send itself once the move meets its
  * floor; over the RTC carriers the receiver refuses and states its refusal, and the sender's retry after the move is
- * admitted. Over `rtc-with-ws-fallback` that retry reaches the receiver over RTC inside the send's not-yet-in-sync
- * retry budget, whose exhaustion alone would hand it to WS; the cell reads the delivery, whichever carrier made it.
+ * admitted. Over `rtc-with-ws-fallback` the cell reads the delivery, whichever carrier made it.
  * Over `ws` the kept send's receipt starts when the server admits it, so its handle ends `acknowledged`. Either way
  * the receiver gets the floored send once.
  */

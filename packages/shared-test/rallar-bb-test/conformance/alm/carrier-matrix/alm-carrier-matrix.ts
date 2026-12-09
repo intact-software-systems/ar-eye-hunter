@@ -1032,9 +1032,9 @@ export const ALM_CARRIER_MATRIX = {
                         kind: 'unit-test',
                         testFile: 'packages/tests/shared-web/messages/browser-granted-channel.test.ts',
                         testName:
-                            'a receipted publication under rtc-with-ws-fallback whose sender has not read its revoke runs out on RTC, hands over to WS and ends on the server',
+                            'a receipted publication under rtc-with-ws-fallback whose sender has not read its revoke runs out on RTC, hands over to WS and ends on the server\'s no-publish-grant',
                         because:
-                            'A receipt that runs out with every recipient unconfirmed, as it does when each hop drops the frame unanswered, hands the send to WS as `receipt-exhausted`; the page still reads its `publish`, so WS admits it, and the server\'s `no-publish-grant` refusal ends it `rejected` by the trusted server.'
+                            'A receipt that runs out with every recipient unconfirmed, as it does when each hop drops the frame unanswered, hands the send to WS as `receipt-exhausted`; the page still reads its `publish`, so WS admits it, and the server\'s `no-publish-grant` refusal ends it `rejected` by the trusted server. The cell\'s outcome is the frame\'s, which a hop refuses; the receipted handle\'s own end, after the hand-over, is that `rejected`, its failure `relay-rejected` by the trusted server.'
                     }
                 ]
             }

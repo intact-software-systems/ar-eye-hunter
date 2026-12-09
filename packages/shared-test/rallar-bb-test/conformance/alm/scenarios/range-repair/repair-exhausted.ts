@@ -174,7 +174,7 @@ function toHandedOverSenderCommands(sender: AlmConformanceStepInput): readonly R
         ...toSend(3),
         ...toSend(4),
         ...toReachedCommands({ ...sender, index: 2 }),
-        ...toHandOverFacts(sender.input.carrier).map(([name, field, operator, expected]) =>
+        ...toExhaustedHandOverFacts(sender.input.carrier).map(([name, field, operator, expected]) =>
             toResultAssertion({
                 step: sender,
                 name: `assert-${name}-2`,
@@ -189,7 +189,7 @@ function toHandedOverSenderCommands(sender: AlmConformanceStepInput): readonly R
 }
 
 /** The hand-over the held second send's handle states over `carrier`, as its cell states it. */
-function toHandOverFacts(carrier: AlmConformanceCarrier): readonly AlmConformanceVerdictFact[] {
+function toExhaustedHandOverFacts(carrier: AlmConformanceCarrier): readonly AlmConformanceVerdictFact[] {
     const { outcome } = EXHAUSTED_CELLS[carrier];
     if (outcome.kind !== 'handed-to-ws' || outcome.at !== 'after-admission') {
         throw new Error(

@@ -9,10 +9,12 @@ import {
 } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import type { CreateAlmConformanceRecipesInput } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-scenario-definition.ts';
 import { toAlmReloadCheckpoints, toAlmReloadPair } from '@shared-test/rallar-bb-test/conformance/alm/alm-reload-pair.ts';
+import { ALM_CARRIER_MATRIX } from '@shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts';
 import {
     createAlmConformanceRecipes,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
+import { repairExhausted } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/repair-exhausted.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestRecipe,
@@ -354,9 +356,14 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
     });
 }
 
-// Over rtc-with-ws-fallback the cell hands its held send to WS instead, which the local lane proves; the model runs the
-// carriers whose cell ends the send on its exhausted budget.
-for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
+// The model runs the carriers whose matrix cell ends the send on its exhausted budget; where the cell hands its held send
+// to WS instead (rtc-with-ws-fallback), the local lane proves it.
+const REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS = repairExhausted.carriers.filter((carrier) => {
+    const cell = ALM_CARRIER_MATRIX['repair-budget-exhausted'].cells[carrier];
+    return cell.kind === 'stated' && cell.outcome.kind === 'undelivered';
+});
+
+for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {
     // The sender opens the gap only once both recipients cued that they delivered the first frame, so the three pages
     // replay in the lane's order around that gate: the first send through its admission, both recipients' arrival and
     // cue, then the rest, which starts with the sender's waits for those cues.

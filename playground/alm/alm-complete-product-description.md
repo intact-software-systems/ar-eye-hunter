@@ -1655,7 +1655,7 @@ by release.
    **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   scope is required (D702). Not evidenced: 7 proofs of the carrier matrix are `unproven`
+   scope is required (D702). Not evidenced: 3 proofs of the carrier matrix are `unproven`, each for a sender that left before it sent
    (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`),
    and the `full` scope gates only `ws` (D794); over `rtc` and
    `rtc-with-ws-fallback` it is an observation (D702).
