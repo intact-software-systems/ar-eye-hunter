@@ -98,7 +98,7 @@ jobs:
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
-        run: npx playwright test --config apps/dropworks/playwright.config.js --workers=1
+        run: npx playwright test --config apps/dropworks/playwright.config.ts --workers=1
 
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
