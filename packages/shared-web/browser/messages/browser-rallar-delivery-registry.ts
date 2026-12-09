@@ -13,6 +13,7 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { toALCorrId } from '@shared/al-contracts/reply/to-al-reply-actions.ts';
 import {
@@ -138,7 +139,7 @@ export class BrowserRallarDeliveryRegistry {
 
     updateDeadline(message: ALMessage): void {
         const observation = this.entries.get(message.id.msgId)?.observation;
-        const expiresAtMs = message.constraints?.expiresAtMs;
+        const expiresAtMs = resolveALMessageExpireAtMs(message);
         if (
             !observation || expiresAtMs === undefined ||
             expiresAtMs >= (observation.lifecycle.expiresAtMs ?? Infinity)
@@ -305,7 +306,7 @@ export class BrowserRallarDeliveryRegistry {
                 typeId: message.payload.typeId,
                 ackMode: message.delivery?.ack ?? 'none',
                 receiptAlgo: resolveALDeliveryReceiptAlgo(message),
-                expiresAtMs: message.constraints?.expiresAtMs,
+                expiresAtMs: resolveALMessageExpireAtMs(message),
                 submittedAtMs: message.id.ts
             }),
             carrier,

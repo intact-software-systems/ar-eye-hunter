@@ -830,7 +830,7 @@ Each item has an id for later reference, its source, and a class:
 | R9  | One frame can follow a message's end; a cancel can die with its page             | D686, D754                            | Should  |
 | R10 | Receipt semantics with open decisions                                            | D685, D590, D692, decision 10         | Should  |
 | R11 | A lost only or last frame of an `ack: 'none'` stream is not recovered            | D683, 2026-12-02                      | Closed  |
-| R12 | Handle deadline and store deadline can differ                                    | D693                                  | Should  |
+| R12 | Handle deadline and store deadline can differ                                    | D693, #NNNN                           | Closed  |
 | R13 | Two publications of one server track can commit out of order                     | D155, 2026-12-03                      | Closed  |
 | R14 | Room authority work that fails silently                                          | backlog                               | Should  |
 | R15 | An admission on an ordered track threw on a read torn by an expiry               | #927, #885, #955, #963                | Closed  |
@@ -1092,10 +1092,30 @@ Notes on the rows that need them:
   on the new path is also lost, derived from code and pinned by no test), the maintainer answered
   "Stated limit (Recommended)". Both are printed in the limits page, "Delivery and repeats", and
   both backlog lines are removed. A stream-end statement for an `ack: 'none'` stream is in section 5.8.
-- **R12.** The registry takes its deadline only from `constraints.expiresAtMs`, the store from the
-  earlier of that and `qos.expiry`. The backlog names the fix: read `resolveALMessageExpireAtMs`.
-  Read on 2026-12-02 in `browser-rallar-delivery-registry.ts`; whether every dispatch path hands the
-  registry a stamped copy is not verified. Queued as item 26 (j), red first.
+- **R12.** Closed by #NNNN (item 26 (j)). The registry took a handle's deadline only from
+  `constraints.expiresAtMs`, the store from the earlier of that and `qos.expiry`. It now reads
+  `resolveALMessageExpireAtMs`, when it opens the handle and when an admitted copy moves the
+  deadline, which still moves only earlier: a `qos.expiry` deadline, or `fresh-until`'s creation
+  plus `maxStalenessMs`, earlier than the constraint settles the handle `expired` there. The open
+  point, answered on the real carriers: every admission a carrier plans hands `updateDeadline` its
+  planned copy, which `toALOutboundMessage` stamps with the resolved deadline (a disposed or closed
+  carrier returns the envelope it was given), so on `main` a
+  handle already took the earlier deadline once its first carrier admission returned. The gap was
+  the time before that, a staged or slow first admission, when the handle read `submitted` past the
+  store's deadline; a probe held the WS admission past it and read `submitted` on `main`, `expired`
+  with the fix. The dispatch's own refusals, a skipped storage lane and the ordered-track rate
+  refusal hand the sender's envelope unstamped, which carries `qos`, so the registry resolves them
+  too. What stays: the envelope `open` receives carries the caller's `qos` request, not the
+  effective policy, so a `fresh-until` request without `maxStalenessMs` reads the constraint until
+  the admitted copy brings the normalized default (5 s for a `*.typing.v1` type, 60 s otherwise); it
+  is a backlog line. A send with no hop left (`ttlHops` 0) now reads `expired` from its first read;
+  on `main` it read `submitted` until its carrier refused it `expired`, nothing sent, in the same
+  send. Three other reads of `constraints.expiresAtMs` alone (the fallback controller's deadline,
+  the dispatch's admission check and its fallback disposition) were probed with an earlier
+  `qos.expiry`: none lets an admission or a hand-over through after the store's deadline, since a
+  carrier refuses such a send `expired`, which is no fallback verdict, and the controller watches a
+  stamped copy. They are unchanged. Both bundles shrank: the facade 362,231 to 362,158 bytes brotli,
+  the headless agent 468,412 to 468,389.
 - **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03:
   two transitions of one server track published concurrently, with the first commit losing the
   server's sender version, were sequenced in the order they committed, and so are delivered in it,
@@ -2691,7 +2711,7 @@ triage, with its class now and where it ends:
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
 | R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
 | R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                              |
-| R12 | Should | Queued: item 26                                                                                                                |
+| R12 | Closed | Built in #NNNN (item 26 (j))                                                                                                   |
 | R13 | Closed | Closed by ruling as a limit: Ordering                                                                                          |
 | R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                         |
 | R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                         |
@@ -3550,9 +3570,10 @@ and added one row to the matrix.
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
       change.
-    - (j) R12: the delivery registry reads `resolveALMessageExpireAtMs`, red first with a
-      `qos.expiry` earlier than `constraints.expiresAtMs`. Meets
-      `browser-rallar-delivery-registry.ts` and the bundle budget.
+    - (j) Built in #NNNN (R12): the delivery registry reads `resolveALMessageExpireAtMs` at the
+      handle's creation and in `updateDeadline`, red first with a `qos.expiry` earlier than
+      `constraints.expiresAtMs`, one case for each of the resolver's three sources. No budget
+      moved: both bundles shrank.
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
@@ -3563,7 +3584,7 @@ and added one row to the matrix.
       the drain is reported when its batch ends, after the release. The join needs acknowledgement
       capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    Unblocked by: nothing for (d); #1005 for (b); #1019 for (e) and (f). (h), (j) and (l) are
     built. (e) completes a work row inside an existing commit of the approved
     `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
