@@ -1232,7 +1232,7 @@ Final small round (2026-12-03, on `9319bb10d`):
   receiptless resumed send that the replaced owner's running batch sends after the takeover is watched with nothing
   on this page to end it, and reads `expired` (fix round 2: reproduced by a test, stated on the limits page; closing
   it needs the new owner to learn of a send another page completed). A `local-checkpoint` send with a WS fallback that
-  a reload resumed is not listed: the listing reads the durable pair only, and no slice of this plan places it.
+  a reload resumed was not listed, since the listing read the durable pair only: slice 5c lists it.
 - **The line backstop after the merge (fix round 2).** Merged with #1115 and #1116, the outbound runtime read 1 206
   lines after the discount and the multicast manager 1 209. The congestion deferral writer left the runtime for
   `outbound/congestion/`, and a carrier gap's handling plan left the manager for
@@ -1256,6 +1256,37 @@ Final small round (2026-12-03, on `9319bb10d`):
   out), then green three times on the final tree. The `rtc-with-ws-fallback` smoke scope passed (3 passed, 4 skipped), and the full scope
   of the six hand-over cells, `delivery-reload` and `durable-takeover` over `ws`, `rtc` and `rtc-with-ws-fallback`
   passed (10 passed, 11 skipped).
+
+### Slice 5c as built (2026-12-09)
+
+- **The red tests (ruled 2026-12-09, "Reproduce, build first").** On `main` 2bce325bb a `local-checkpoint` send with
+  a WS fallback, admitted to the checkpoint lane, checkpointed and reloaded, was handed to the resumed-send watcher as
+  an empty list, and through
+  `BrowserRallarMessageDispatch.watchResumedLegs` it never reached WS
+  (`al-outbound-resumed-checkpoint-fallbacks.test.ts`, `browser-message-resumed-checkpoint-hand-over.test.ts`). A test
+  established, before any product edit, that a restored checkpoint row keeps `policy.fallbackCarrier`: the checkpoint
+  pair's own read listed it, so no stored shape changed.
+- **One read path.** Each store lane reads its own pair (`ALOutboundStoreLane.readResumedFallbacks`): the durable
+  lane's store as before, and the checkpoint lane's after its restore, which a page that took the session's work over
+  runs at the takeover, after the lane opened. `ALOutboundResumedFallbackWatch` waits for every lane's readiness, reads
+  each lane, states every refused row as `resumed-send-refused` and hands the watcher one list. The read itself is
+  `readALOutboundResumedFallbacks`, unchanged, so a receiptless send whose frame went out is not listed (I1) and a
+  refused row is skipped alone, for both pairs.
+- **The hold for the checkpoint lane.** Red first: in a held runtime the checkpoint lane claimed a restored
+  `ack-timeout` row already due before the watch ran, both when the page owned the work from construction and when it
+  took it over. The checkpoint lane runs its work from memory in every runtime, so it cannot follow the durable lane's
+  held ownership: the hold would keep a page that does not own the work from sending its own checkpointed sends and
+  announce its memory commits to another tab. The work loop instead gained a hold (`ALWorkLoop`'s `hold`): while held,
+  no batch starts and no engine round asks for one. The watch holds the checkpoint lane while the page owns the work
+  and the first watch has not run, and its release wakes the lane. A page that does not own the work runs its live
+  checkpointed sends at once; a test pins it.
+- **The loss window stays.** A send admitted after the last completed checkpoint is not restored, so a reload loses it
+  and it is not listed; a test pins that boundary, so "resumed" means "restored by the checkpoint". No checkpoint
+  flush was added.
+- **The cell.** `hand-over-reload-checkpoint` is `hand-over-reload` with two `local-checkpoint` sends over
+  `rtc-with-ws-fallback`, two-agent: the sender resets its storage counters before the stream, reads the interval's
+  checkpoint write one interval after it, then reloads, as `checkpoint-recovery` does. Full scope; withheld from hosted
+  manifests as the other hand-over cells are.
 
 ## 8. Slices, in order, and the files each meets
 

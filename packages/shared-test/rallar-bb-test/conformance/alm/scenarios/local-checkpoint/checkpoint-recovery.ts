@@ -74,7 +74,7 @@ function toCheckpointRecoverySenderCommands(sender: AlmConformanceStepInput): re
  * The send path writes nothing, so after the reset before the send, the first admission write is the interval's one
  * checkpoint readwrite. The pause lets the interval run out.
  */
-function toCheckpointWriteCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+export function toCheckpointWriteCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
         toPauseCommand(
             sender,

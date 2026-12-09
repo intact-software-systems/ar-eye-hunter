@@ -10,15 +10,21 @@ import {
     ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
     toDiagnosticWait
 } from '../../alm-conformance-diagnostic-waits.ts';
-import { toOrderedSendCommands } from '../../alm-conformance-ordering-commands.ts';
+import { toStorageCountersCommand } from '../../alm-conformance-message-commands.ts';
+import {
+    toOrderedSendCommands,
+    type AlmConformanceOrderedSendOptions
+} from '../../alm-conformance-ordering-commands.ts';
 import { toAckHoldFaultCommand } from '../../alm-conformance-receipt-commands.ts';
 import {
+    FULL_TAGS,
     SMOKE_TAGS,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toRecoveryTtlMs } from '../../alm-conformance-session-commands.ts';
 import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
+import type { AlmReloadCheckpoint } from '../../alm-reload-pair.ts';
 import {
     toAlmReloadCheckpoint,
     toReloadCommand,
@@ -26,6 +32,7 @@ import {
     toRestoredReconnectCommand
 } from '../../cell/to-alm-reload-checkpoint.ts';
 import { toSequences } from '../fault-streams/ordered-stream.ts';
+import { toCheckpointWriteCommands } from '../local-checkpoint/checkpoint-recovery.ts';
 import { SUBSCRIPTION_ABSENCE_MS } from '../topic-subscription/topic-subscription-budgets.ts';
 import { HAND_OVER_SEND_OPTIONS, toInOrderOnceRecipientCommands } from './hand-over-commands.ts';
 
@@ -55,27 +62,55 @@ export const handOverReload: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
-    toSenderCommands: toHandOverReloadSenderCommands,
+    toSenderCommands: (sender) => toHandOverReloadSenderCommands(sender, 'local-outbox'),
     toRecipientCommands: toHandOverReloadReceiverCommands,
-    toReloadCheckpoint: (step) =>
-        toAlmReloadCheckpoint(step, {
-            senderPrefixEnd: `assert-admitted-${STREAM_LENGTH}`,
-            senderSuffixEnd: 'no-resumed-unacknowledged',
-            receiverReadyEnd: 'health-before',
-            receiverAbsenceEnd: `arrived-${STREAM_LENGTH}`,
-            receiverRecoveryEnd: 'health-after'
-        })
+    toReloadCheckpoint: (step) => toHandOverReloadCheckpoint(step, `assert-admitted-${STREAM_LENGTH}`)
 };
 
-/** The reload follows the last admission at once, so it lands well inside the RTC receipt's retries. */
-function toHandOverReloadSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+/**
+ * The same hand-over for two `local-checkpoint` sends: the reloaded page restores them from the checkpoint the old page
+ * completed, so the sender reads that checkpoint's write before it reloads. A send admitted after the last completed
+ * checkpoint is lost with its page (the stated loss window), so "resumed" here means "restored by the checkpoint".
+ */
+export const handOverReloadCheckpoint: AlmConformanceScenarioDefinition = {
+    ...handOverReload,
+    scenarioId: 'hand-over-reload-checkpoint',
+    scenarioKey: 'hand-over-reload-checkpoint',
+    tags: FULL_TAGS,
+    toSenderCommands: (sender) => toHandOverReloadSenderCommands(sender, 'local-checkpoint'),
+    toReloadCheckpoint: (step) => toHandOverReloadCheckpoint(step, 'assert-checkpoint-write')
+};
+
+function toHandOverReloadCheckpoint(step: AlmConformanceStepInput, senderPrefixEnd: string): AlmReloadCheckpoint {
+    return toAlmReloadCheckpoint(step, {
+        senderPrefixEnd,
+        senderSuffixEnd: 'no-resumed-unacknowledged',
+        receiverReadyEnd: 'health-before',
+        receiverAbsenceEnd: `arrived-${STREAM_LENGTH}`,
+        receiverRecoveryEnd: 'health-after'
+    });
+}
+
+/**
+ * The reload follows the last admission, or the checkpoint write of a `local-checkpoint` stream one interval later, so
+ * it lands well inside the RTC receipt's retries. A `local-checkpoint` stream resets the storage counters before its
+ * first send, so the write it reads is the interval's checkpoint.
+ */
+function toHandOverReloadSenderCommands(
+    sender: AlmConformanceStepInput,
+    durability: NonNullable<AlmConformanceOrderedSendOptions['durability']>
+): readonly RallarBlackBoxTestCommand[] {
     const options = {
         ...HAND_OVER_SEND_OPTIONS,
+        durability,
         ttlMs: toRecoveryTtlMs(sender.input.deadlineMs),
         commandTimeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS
     };
+    const checkpointed = durability === 'local-checkpoint';
     return [
+        ...(checkpointed ? [toStorageCountersCommand(sender, 'storage-counters-before-send', true)] : []),
         ...STREAM.flatMap((seq) => toOrderedSendCommands(sender, seq, options)),
+        ...(checkpointed ? toCheckpointWriteCommands(sender) : []),
         toReloadCommand(sender),
         toRestoredReconnectCommand(sender),
         toResumedOutcomeWait(sender, 'acknowledged'),

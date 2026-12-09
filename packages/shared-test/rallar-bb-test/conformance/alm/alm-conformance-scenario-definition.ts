@@ -148,6 +148,7 @@ export type AlmConformanceScenarioId =
     | 'hand-over-left-out'
     | 'hand-over-mid-stream'
     | 'hand-over-reload'
+    | 'hand-over-reload-checkpoint'
     | 'hand-over-track-order'
     | 'hand-over-ws-leg-reorder'
     | 'leader-confirms'

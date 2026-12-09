@@ -2435,7 +2435,9 @@ These should be closed:
 - **T1.** `rtc-with-ws-fallback` is the browser's default strategy, so one lifecycle across the
   hand-over is the parity promise applications meet first. What breaks it today:
   - the three stall windows of R5, and the late joiner's 7 to 10.5 s hold;
-  - a durable RTC message resumed after a reload has no handle and never hands over (D64);
+  - an RTC send resumed after a reload, durable (#1122) or `local-checkpoint` and restored from the
+    last completed checkpoint (T1 slice 5c), hands over to WS but has no handle, so its end is read
+    only from the `resumed-send-outcome` diagnostic (D64);
   - a handed-over message leaves its ordering and supersedence track on the first carrier;
   - a handed-over send that WS then holds reads `submitted` to its 30 s deadline and `expired`
     after it, and `repair-exhausted` over the strategy is not asserted (D630, D700);
