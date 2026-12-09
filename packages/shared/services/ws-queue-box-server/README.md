@@ -404,20 +404,23 @@ plus 16 floors: 52 sends a second (104 at burst) and 512 KiB a second. A floor
 admits sends the shared buckets alone would refuse, which is how a quiet stream
 keeps sending beside a busy one. A floor send also leaves the session buckets
 unspent where the shared buckets alone would have spent them, and a full session
-bucket stops refilling, so its fractional tokens can differ from theirs. By rate
-and bytes, the floors never admit fewer in total than the shared buckets alone
+bucket stops refilling, so its fractional tokens can differ from theirs. By send
+rate, the floors never admit fewer in total than the shared buckets alone
 (fuzzed over 9,000 single-stream sequences, with and without the floors), though
 under load several individual sends differ: some the shared buckets alone admit
 are refused `sendRate`, and others they refuse are admitted; a pinned sequence
-in the sender gate's unit tests is one exact example. The ledger is different. A
-floor send charges it like any other, so a sender can reach its unchanged 1,000
-live messages or 4 MiB sooner than the shared buckets alone would let it, and a
-later send is then refused `liveMessages` or `liveBytes`; a sender whose floor
-sends fill the ledger with long deadlines can admit fewer in total than the
-shared buckets alone, as a second pinned sequence shows. The maintainer
-re-confirmed enforcement on these premises on 2026-12-08 and 2026-12-09, "Keep
-enforcing (Recommended)". The validator refuses a stream figure whose rate or
-burst exceeds the session's (`stream-above-session`).
+in the sender gate's unit tests is one exact example. By bytes, a byte-bound
+sender can admit fewer, larger sends: a floor send leaves session bytes unspent,
+which a large send can then take ahead of several smaller ones, as a second
+pinned sequence shows. The ledger is different. A floor send charges it like any
+other, so a sender can reach its unchanged 1,000 live messages or 4 MiB sooner
+than the shared buckets alone would let it, and a later send is then refused
+`liveMessages` or `liveBytes`; a sender whose floor sends fill the ledger with
+long deadlines can admit fewer in total than the shared buckets alone, as a
+third pinned sequence shows. The maintainer re-confirmed enforcement on these
+premises on 2026-12-08 and 2026-12-09, "Keep enforcing (Recommended)". The
+validator refuses a stream figure whose rate or burst exceeds the session's
+(`stream-above-session`).
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the
