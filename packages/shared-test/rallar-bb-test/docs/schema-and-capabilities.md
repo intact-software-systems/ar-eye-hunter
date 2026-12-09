@@ -256,14 +256,16 @@ among several. The page resolves the role at send time and hands the
 product's typed send `{ peerId }` on a channel opened with purpose `command`, the
 purpose a product addresses one peer with; the recipe's own `ack` still wins. A role
 the page cannot resolve (no server id, or a roster where neither rule names one session) fails the command with
-`RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED` and opens no handle. `toPeer: 'server'` is a
-WS-only target, because the server is no RTC peer (C9): on `rtc` or
-`rtc-with-ws-fallback` the product's typed send refuses it before admission with
-a validation error of code `unsupported`, which carries no page prefix, so an
-ordinary send fails with `RALLAR_BLACK_BOX_ALM_INVALID_COMMAND_INPUT`, opens no handle and
+`RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED` and opens no handle. `toPeer: 'server'` is
+carried over WS only, because the server is no RTC peer (C9): on `ws`, and on
+`rtc-with-ws-fallback`, which sends it over WS at once under the checks `ws` applies, the
+product sends it to the server; on `rtc` the product's typed send refuses it before
+admission with a validation error of code `unsupported`, which carries no page prefix, so
+an ordinary send fails with `RALLAR_BLACK_BOX_ALM_INVALID_COMMAND_INPUT`, opens no handle and
 puts nothing on either carrier; a send that states `observe: 'call-refused'` returns that
 refusal as its value instead (below). The page resolves no role until that send and does
-not pre-check the carrier; `server-command` therefore runs on `ws` only.
+not pre-check the carrier; `server-command` runs on `ws` and `rtc-with-ws-fallback`, and
+`server-command-refused-at-call` on `rtc`.
 
 `observe: 'call-refused'` (the only value) witnesses a send the product refuses at the
 call, with the meaning `rtc.send`'s `observe: 'rejected'` has: only the product's

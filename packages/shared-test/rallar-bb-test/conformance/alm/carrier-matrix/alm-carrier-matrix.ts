@@ -503,7 +503,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'server-peer-unicast': {
         statement:
-            'A unicast to the server peer travels WS, the one carrier the server has: the fallback strategy routes it there, in a room, with no room or with a `world` scope, under the checks `ws` applies, and `rtc`, which never leaves RTC, refuses it at the call.',
+            'A unicast to the server peer travels WS, the one carrier the server has: the fallback strategy routes it there, in a room or out of one and whatever its scope (`world` or `principal` too), under the checks `ws` applies, and `rtc`, which never leaves RTC, refuses it at the call.',
         cells: {
             ws: {
                 kind: 'stated',

@@ -375,8 +375,8 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 ## Carriers
 
 Some carrier differences stay by design: `exclusive` over WS only; `world` refused on RTC; a send to
-the server peer refused on `rtc` (sent over WS at once under the fallback strategy, from a page in
-no room and with a `world` scope too); RTC unicast never relayed; over WS the server is the one gap
+the server peer refused on `rtc` (sent over WS at once under the fallback strategy, in a room or
+out of one, whatever its scope, under the checks `ws` applies); RTC unicast never relayed; over WS the server is the one gap
 requester; a room audience over 256 sessions refused on RTC (handed to WS under the fallback
 strategy); relays can read a payload on RTC, so a topic that needs subscriber-only bytes stays on
 `ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel; a

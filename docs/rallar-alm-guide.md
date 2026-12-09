@@ -280,8 +280,8 @@ A typed channel's `send` takes `rtc-with-ws-fallback` unless the send names anot
   [`resolve-al-delivery-fallback-trigger.ts`](../packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts);
   the congestion paragraphs of [WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages)).
   A `world` send, an exclusive claim or a send to the server peer goes to WS at once, with no RTC
-  leg. A send to the server peer goes so from a page in no room and with a `world` scope too, under
-  the checks `ws` applies (ruled 2026-12-09). The handle states a hand-over of an admitted message in `evidence.carrierFallback`.
+  leg. A send to the server peer goes so in its room or out of one, whatever its scope (`world` or
+  `principal` too), under the checks `ws` applies (ruled 2026-12-09). The handle states a hand-over of an admitted message in `evidence.carrierFallback`.
 
 Some differences between carriers are by design. The maintainer ruled on 2026-11-27 that they are
 confirmed as written, that a unit test or a documented limit may prove a cell the lane cannot

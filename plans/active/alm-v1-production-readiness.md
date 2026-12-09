@@ -2488,20 +2488,21 @@ These should be closed:
 - **T5.** Closed. `validateBrowserPeerServer` threw at the call (`$.peerId`, `unsupported`) under
   `rtc` and under `rtc-with-ws-fallback`; the strategy did not route the send to WS. Decision 16,
   ruled on 2026-11-27: under `rtc-with-ws-fallback` a server-peer send is routed over WS, and the
-  refusal stays under `rtc`. Built: once the connect names the server's peer id, the sender sends a
-  peer send to it under the strategy as the WS peer send does, with no RTC leg and no fallback
-  (`deliverRtcPeerMessage` in
-  `packages/shared-web/browser/messages/browser-rallar-message-sender.ts`), as an `exclusive` send
-  and a `world` broadcast already go to WS at routing. The matrix's `server-peer-unicast` cell under
+  refusal stays under `rtc`. Built: under the strategy a peer send fixes its payload, waits for the
+  connect to name the server's peer id, and then takes one route (`sendFallbackPeer` in
+  `packages/shared-web/browser/messages/browser-rallar-message-sender.ts`): to the server it is the
+  WS send `ws` makes, under exactly the checks `ws` applies, with no RTC leg and no fallback, as an
+  `exclusive` send and a `world` broadcast already go to WS at routing; to any other peer it takes
+  the RTC peer path and its checks. The matrix's `server-peer-unicast` cell under
   the strategy is `handed-to-ws` at `routing`, proven by the lane cell `server-command`, which
   reads the one WS attempt, and by `browser-rtc-peer-send.test.ts`; `server-command-refused-at-call`
   runs over `rtc` alone. The new lane cell is withheld from the hosted manifests (T5-1). A
   room-less send and a `world` send to the server were still refused at the call under the
   strategy, by the RTC peer path's room and scope checks; ruled 2026-12-09 (T5 roomless), both are
-  routed over WS under the checks `ws` applies. A fallback peer send with no room, or with a scope
-  beyond its room, waits for the connect: to the server it is a WS send, and to any other peer it
-  is refused as RTC refuses it (`sendOutsideRoomFallbackPeer`). The unit test pins both sends on
-  `ws` and on the strategy.
+  routed over WS under the checks `ws` applies, through the same one route; a send to any other
+  peer with no room or a scope beyond its room is refused as RTC refuses it. The unit test pins
+  both sends, and an in-room send to the server that carries a next hop, an overlay, a fan-out
+  limit or a `principal` scope, on `ws` and on the strategy with the same answer.
   - The rulings, copied from the controller session's record and not reworded:
   - **Ruling as shown, "T5-1 hosted" (2026-12-09), first asking.**
     - Question: "T5 (sending to a server peer over WS under the RTC-with-WS-fallback strategy) adds a new lane cell, `server-command` on `rtc-with-ws-fallback`. The hosted Hetzner manifest 18 already runs `server-command` over `ws`. If the new cell is left in, the hosted builder adds a second hosted cell to manifest 18. That changes a recorded hosted manifest and adds hosted run time. Every cell added since manifest 18 was recorded has been withheld instead. What should T5 do with the new cell?"
