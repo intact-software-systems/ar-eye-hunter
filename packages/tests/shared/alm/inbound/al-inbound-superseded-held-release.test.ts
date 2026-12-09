@@ -335,6 +335,100 @@ describe('a held message a newer message of its key replaced, on a track whose r
                 arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
                 delivered: ['first', 'third', 'replacing'],
                 lastContiguousSeq: 7
+            },
+            // A chain of deleted slots whose lowest is the sequence just above the gap-closing copy: the next-sequence
+            // rule carries the position onto that lowest one, which is neither the top deleted sequence the newest
+            // message's record names nor the prior its rewrite set.
+            {
+                name: 'two deleted slots, the lower just above the gap-closing copy',
+                observer: 'addressed',
+                arrivals: [['first', 1, 0], ['third', 3, 2, 'feed'], ['fifth', 5, 3, 'feed'], ['sixth', 6, 5, 'feed'], ['second', 2, 1]],
+                delivered: ['first', 'second', 'sixth'],
+                lastContiguousSeq: 6
+            },
+            {
+                name: 'two deleted slots, the lower just above the gap-closing copy, at the WS server',
+                observer: 'every-track',
+                arrivals: [['first', 1, 0], ['fourth', 4, 3, 'feed'], ['sixth', 6, 4, 'feed'], ['eighth', 8, 6, 'feed'], ['third', 3, 1]],
+                delivered: ['first', 'third', 'eighth'],
+                lastContiguousSeq: 8
+            },
+            {
+                name: 'the older deleted message arrived after the newer deleted one, a stored copy just below it',
+                observer: 'addressed',
+                arrivals: [
+                    ['first', 1, 0],
+                    ['tenth', 10, 7, 'feed'],
+                    ['seventh', 7, 6, 'feed'],
+                    ['eleventh', 11, 10, 'feed'],
+                    ['sixth', 6, 5],
+                    ['fifth', 5, 1]
+                ],
+                delivered: ['first', 'fifth', 'sixth', 'eleventh'],
+                lastContiguousSeq: 11
+            },
+            {
+                name: 'a message of no key waited on the upper deleted slot',
+                observer: 'addressed',
+                arrivals: [
+                    ['first', 1, 0],
+                    ['fourth', 4, 3, 'feed'],
+                    ['sixth', 6, 4, 'feed'],
+                    ['seventh', 7, 6],
+                    ['ninth', 9, 7, 'feed'],
+                    ['third', 3, 1]
+                ],
+                delivered: ['first', 'third', 'seventh', 'ninth'],
+                lastContiguousSeq: 9
+            },
+            // Each of two commits deleted a slot the earlier rewrite already waited past: three deleted sequences.
+            {
+                name: 'three deleted slots two commits left, an in-order copy reaching the lowest, at the WS server',
+                observer: 'every-track',
+                arrivals: [
+                    ['first', 1, 0],
+                    ['seventh', 7, 6, 'feed'],
+                    ['third', 3, 1, 'feed'],
+                    ['tenth', 10, 9, 'feed'],
+                    ['fifth', 5, 3, 'feed'],
+                    ['ninth', 9, 7, 'feed'],
+                    ['eleventh', 11, 10, 'feed'],
+                    ['sixth', 6, 5, 'feed']
+                ],
+                delivered: ['first', 'third', 'fifth', 'sixth', 'eleventh'],
+                lastContiguousSeq: 11
+            },
+            {
+                name: 'a message of no key rewritten past two deleted slots, held copies above it, at the WS server',
+                observer: 'every-track',
+                arrivals: [
+                    ['first', 1, 0, 'feed'],
+                    ['eighth', 8, 7],
+                    ['fourth', 4, 3, 'feed'],
+                    ['second', 2, 1, 'feed'],
+                    ['seventh', 7, 6],
+                    ['sixth', 6, 4, 'feed'],
+                    ['tenth', 10, 8, 'feed'],
+                    ['third', 3, 2, 'feed']
+                ],
+                delivered: ['first', 'second', 'third', 'seventh', 'eighth', 'tenth'],
+                lastContiguousSeq: 10
+            },
+            {
+                name: 'one commit deletes two slots of the key, an omission then reaching the lower',
+                observer: 'addressed',
+                arrivals: [
+                    ['first', 1, 0],
+                    ['third', 3, 2],
+                    ['tenth', 10, 9, 'feed'],
+                    ['eighth', 8, 6, 'feed'],
+                    ['sixth', 6, 5, 'feed'],
+                    ['second', 2, 1, 'feed'],
+                    ['ninth', 9, 8, 'feed'],
+                    ['fifth', 5, 3, 'feed']
+                ],
+                delivered: ['first', 'second', 'third', 'fifth', 'ninth', 'tenth'],
+                lastContiguousSeq: 10
             }
         ] satisfies readonly {
             name: string;
