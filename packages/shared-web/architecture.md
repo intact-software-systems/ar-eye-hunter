@@ -111,6 +111,13 @@ runtime directly, with no duplicate browser-root context layer.
   applies room defaults to typed RTC and WS sends and keeps the lower-level
   `messages.rtc`, `messages.ws`, and `messages.channel` APIs available for
   advanced use.
+- `sendRoomRealtimeWithWsTopUp(channels, input)` (exported by
+  `browser/rallar-realtime.ts`) composes one room realtime channel and one room
+  message channel: it sends a short-lived payload once over the realtime
+  channel, which reaches every ready room peer because it cannot target peers,
+  then one best-effort WS copy, scoped to the room, to each named recipient
+  whose RTC lane did not accept it. A channel's own fallback decides per message, so
+  live room traffic that must reach a peer without RTC uses this top-up.
 - Low-level `rallar.rtc.*`, `rallar.realtime.sendJson`, and
   `rallar.messages.*` remain stable advanced surfaces for diagnostics,
   black-box testing, targeted peer sends, and custom transports. Room RTC waits

@@ -15,6 +15,17 @@ without pulling in DOM, HTTP-server, Postgres, or app-specific runtime wiring.
   heartbeat TTL validation, and appointment eligibility. Active owner/admin
   sessions can appoint; active members are eligible only when no owner/admin
   session and no existing director appointment session are active.
+- `api/room-directors/` owns director succession: the stored record and
+  command decoding, the server rule `changeRoomDirectorSuccession`, loss and
+  recovery from presence, and `resolveRoomDirectorSuccessionCommand`, the pure
+  choice of the one command a room seat may send now under that same rule. The
+  policy an app configures before a room's first appointment, or none, is an
+  explicit input.
+- `api/room-guests/` owns guest-invitation contracts: the invitation and its
+  verifier, guest access, temporary rooms, and `resolveRoomGuestRedemption`,
+  the pure rule that retries a kept redemption only for the invitation it was
+  made with. Where an app keeps the record and what it stores beside it stay
+  app policy.
 - `al-contracts/` and `alm/` define AL message shapes, QoS/admission policies,
   runtime stores, inbound/outbound message processing, multicast targeting, and
   WebSocket/RTC policy helpers. Outbound prepared sends can report `sent`,
