@@ -50,11 +50,26 @@ export interface OpenedIndexedDb {
     readonly db: IDBDatabase;
     /** Empty when the opened database is the required schema; every reason it is not otherwise. */
     readonly schemaIssues: readonly string[];
-    /** The open ran `upgradeneeded`: an open that names no version does so only when the database did not exist. */
+    /** The open ran an upgrade from version 0: the database did not exist. */
     readonly created: boolean;
 }
 
-type OpenedIndexedDbHandle = Pick<OpenedIndexedDb, 'db' | 'created'>;
+export interface RebuiltIndexedDb {
+    readonly db: IDBDatabase;
+    /** Empty when the opened database is the required schema; every reason it is not otherwise. */
+    readonly schemaIssues: readonly string[];
+    /** The records this open's upgrade deleted; `undefined` when another open had already rebuilt the database. */
+    readonly deletedRecords: number | undefined;
+}
+
+/** Runs inside the open's upgrade transaction; its result is the open's once the upgrade has committed. */
+type IndexedDbUpgrade<Result> = (transaction: IDBTransaction, oldVersion: number) => Promise<Result> | Result;
+
+interface OpenedIndexedDbHandle<Result> {
+    readonly db: IDBDatabase;
+    /** `undefined` when the open ran no upgrade. */
+    readonly upgrade: Result | undefined;
+}
 
 /** Thrown when an existing database's store, key path, auto-increment, or index set is not the required schema. */
 class IndexedDbSchemaMismatchError extends Error {
@@ -173,31 +188,48 @@ export class IndexedDbConnection {
 
 /**
  * Opens the database and reports whether what it found is the required schema, without deciding
- * what a mismatch means. Existing databases are never upgraded or rewritten; the caller closes
- * the returned handle after using it or refusing its reported mismatch.
+ * what a mismatch means. An existing database is not upgraded or rewritten here; a caller that
+ * decides to empty it calls `rebuildIndexedDbWithValidatedStores`. The caller closes the returned
+ * handle after using it or refusing its reported mismatch.
  */
 export async function openIndexedDbWithValidatedStores<InitialRecord extends object>(
     dbName: string,
     definitions: readonly IndexedDbStoreDefinition<InitialRecord>[]
 ): Promise<OpenedIndexedDb> {
-    if (typeof indexedDB === 'undefined') {
-        throw new Error('IndexedDB is not supported in this environment');
-    }
-    const stores = definitions.map(toIndexedDbStoreSchema);
-    const issues = validateIndexedDbStoreNames(stores);
-    if (issues.length > 0) {
-        throw new Error(issues[0]);
-    }
-    const { db, created } = await openIndexedDb(dbName, stores);
-    db.onversionchange = () => db.close();
-    try {
-        const metadata = readIndexedDbDatabaseMetadata(db, stores);
-        return { db, schemaIssues: validateIndexedDbDatabaseSchema(metadata, stores), created };
-    }
-    catch (error) {
-        db.close();
-        throw error;
-    }
+    const stores = toRequiredIndexedDbStoreSchemas(definitions);
+    const opened = await openIndexedDb(dbName, undefined, (transaction, oldVersion) => {
+        createIndexedDbStores(transaction.db, stores);
+        return oldVersion === 0;
+    });
+    return {
+        db: opened.db,
+        schemaIssues: readIndexedDbSchemaIssues(opened.db, stores),
+        created: opened.upgrade ?? false
+    };
+}
+
+/**
+ * Empties a database found at `foundVersion` and creates the required stores, in one upgrade to the next version.
+ * IndexedDB orders that upgrade across every context of the origin, so an open that asks for a version another open
+ * already reached runs no upgrade and reports what it finds. A connection that stays open on `versionchange` blocks
+ * the upgrade: the open is then refused and abandoned, and the database is kept as it was.
+ */
+export async function rebuildIndexedDbWithValidatedStores<InitialRecord extends object>(
+    dbName: string,
+    foundVersion: number,
+    definitions: readonly IndexedDbStoreDefinition<InitialRecord>[]
+): Promise<RebuiltIndexedDb> {
+    const stores = toRequiredIndexedDbStoreSchemas(definitions);
+    const opened = await openIndexedDb(
+        dbName,
+        foundVersion + 1,
+        (transaction) => rebuildIndexedDbStores(transaction, stores)
+    );
+    return {
+        db: opened.db,
+        schemaIssues: readIndexedDbSchemaIssues(opened.db, stores),
+        deletedRecords: opened.upgrade
+    };
 }
 
 /** The same open for a caller whose contract is that a schema mismatch is a defect, not an outcome. */
@@ -211,6 +243,20 @@ export async function openIndexedDbWithStores<InitialRecord extends object>(
     }
     opened.db.close();
     throw new IndexedDbSchemaMismatchError(opened.schemaIssues[0]);
+}
+
+function toRequiredIndexedDbStoreSchemas<InitialRecord extends object>(
+    definitions: readonly IndexedDbStoreDefinition<InitialRecord>[]
+): readonly IndexedDbStoreSchema<InitialRecord>[] {
+    if (typeof indexedDB === 'undefined') {
+        throw new Error('IndexedDB is not supported in this environment');
+    }
+    const stores = definitions.map(toIndexedDbStoreSchema);
+    const issues = validateIndexedDbStoreNames(stores);
+    if (issues.length > 0) {
+        throw new Error(issues[0]);
+    }
+    return stores;
 }
 
 function toIndexedDbStoreSchema<InitialRecord extends object>(
@@ -237,6 +283,21 @@ function validateIndexedDbStoreNames(
     return stores.length === 0 || names.size !== stores.length
         ? ['IndexedDB schema requires distinct store names']
         : [];
+}
+
+/** Closes the handle when its schema cannot be read; the caller owns it otherwise. */
+function readIndexedDbSchemaIssues(
+    db: IDBDatabase,
+    stores: readonly IndexedDbStoreSchema<object>[]
+): readonly string[] {
+    db.onversionchange = () => db.close();
+    try {
+        return validateIndexedDbDatabaseSchema(readIndexedDbDatabaseMetadata(db, stores), stores);
+    }
+    catch (error) {
+        db.close();
+        throw error;
+    }
 }
 
 /** Captures native metadata and owns its transaction/getter failures; a name mismatch needs no transaction. */
@@ -323,28 +384,96 @@ function formatKeyPath(keyPath: string | readonly string[] | null): string {
     return typeof keyPath === 'string' ? keyPath : keyPath.join(',');
 }
 
-async function openIndexedDb<InitialRecord extends object>(
+/**
+ * An open that names a version can be blocked by a connection that stays open. It is then refused at once; the
+ * upgrade that would run once the blocker closes is aborted, so a refused open changes nothing.
+ */
+async function openIndexedDb<Result>(
     dbName: string,
-    stores: readonly IndexedDbStoreSchema<InitialRecord>[]
-): Promise<OpenedIndexedDbHandle> {
-    return await new Promise<OpenedIndexedDbHandle>((resolve, reject) => {
-        const request = indexedDB.open(dbName);
-        let schemaWriteError: Error | undefined;
-        let created = false;
-        request.onupgradeneeded = () => {
-            created = true;
+    version: number | undefined,
+    upgrade: IndexedDbUpgrade<Result>
+): Promise<OpenedIndexedDbHandle<Result>> {
+    let upgrading: Promise<Result> | undefined;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(dbName, version);
+        let upgradeError: Error | undefined;
+        let refused = false;
+        request.onblocked = () => {
+            refused = true;
+            reject(new Error(`IndexedDB upgrade of "${dbName}" is blocked by a connection that stays open`));
+        };
+        request.onupgradeneeded = (event) => {
+            if (refused) {
+                request.transaction!.abort();
+                return;
+            }
             try {
-                for (const store of stores) {
-                    createIndexedDbStore(request.result, store);
-                }
+                upgrading = Promise.resolve(upgrade(request.transaction!, event.oldVersion));
+                upgrading.catch((error: unknown) => {
+                    upgradeError = toError(error);
+                });
             }
             catch (error) {
-                schemaWriteError = toError(error);
+                upgradeError = toError(error);
                 request.transaction!.abort();
             }
         };
-        request.onsuccess = () => resolve({ db: request.result, created });
-        request.onerror = () => reject(schemaWriteError ?? request.error ?? new Error('IndexedDB open failed'));
+        request.onsuccess = () => refused ? request.result.close() : resolve(request.result);
+        request.onerror = () => reject(upgradeError ?? request.error ?? new Error('IndexedDB open failed'));
+    });
+    return { db, upgrade: upgrading === undefined ? undefined : await upgrading };
+}
+
+function createIndexedDbStores<InitialRecord extends object>(
+    db: IDBDatabase,
+    stores: readonly IndexedDbStoreSchema<InitialRecord>[]
+): void {
+    for (const store of stores) {
+        createIndexedDbStore(db, store);
+    }
+}
+
+/**
+ * Counts every record of every existing store, then deletes those stores and creates the required ones, all in the
+ * upgrade transaction: the deletion runs in the last count's callback, while the transaction is still active.
+ */
+function rebuildIndexedDbStores<InitialRecord extends object>(
+    transaction: IDBTransaction,
+    stores: readonly IndexedDbStoreSchema<InitialRecord>[]
+): Promise<number> {
+    const db = transaction.db;
+    const existing = [...db.objectStoreNames];
+    return new Promise<number>((resolve, reject) => {
+        let deletedRecords = 0;
+        let counting = existing.length;
+        const recreate = (): void => {
+            try {
+                for (const name of existing) {
+                    db.deleteObjectStore(name);
+                }
+                createIndexedDbStores(db, stores);
+                resolve(deletedRecords);
+            }
+            catch (error) {
+                reject(toError(error));
+                transaction.abort();
+            }
+        };
+        if (counting === 0) {
+            recreate();
+            return;
+        }
+        for (const name of existing) {
+            const count = transaction.objectStore(name).count();
+            count.onsuccess = () => {
+                deletedRecords += count.result;
+                counting -= 1;
+                if (counting === 0) {
+                    recreate();
+                }
+            };
+            count.onerror = () => reject(count.error ?? new Error(`IndexedDB count of "${name}" failed`));
+        }
     });
 }
 
