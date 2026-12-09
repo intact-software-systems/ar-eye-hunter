@@ -2,12 +2,8 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
 import {
-    normalizeALQosPolicy,
-    resolveALQosNormalizationInput,
     type ALAckAlgo,
     type ALCongestionCause,
-    type ALMessageHandlingPlan,
-    type ALQosInputProvider,
     type ALReceiptMode,
     type ALRepairAlgo,
     type ALStoreDurability,
@@ -52,9 +48,13 @@ import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/se
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
+import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
+import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
+import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
+import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
 import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundMessageDeadlineKind } from './lane/al-outbound-held-send-deadlines.ts';
@@ -245,6 +245,8 @@ export interface ALOutboundDispatchPlan<TPrepared> {
      * there; absent, nothing is charged.
      */
     readonly chargesOrderedTrackRate?: true;
+    /** The carrier an `rtc-with-ws-fallback` RTC leg hands over to after admission (D56), kept for a reload (P4). */
+    readonly fallbackCarrier?: 'ws';
     /**
      * The recipients whose sent positions this admission records on the message's track: a first admission reads
      * each one's prior sequence, stamps the copy's `ordering.priorSeqByRecipient` and moves each to the copy's
@@ -293,12 +295,6 @@ export interface ALCheckpointOutboundRuntimeStores<TPrepared> extends ALOutbound
     readonly checkpoint: ALCheckpointPort;
 }
 
-/** The congestion decision behind a drop: its cause and the message's priority. */
-export interface ALOutboundCongestionDrop {
-    readonly cause: ALCongestionCause;
-    readonly priority: number;
-}
-
 /**
  * One congestion decision: `drop` at the admission of this session's own send, `defer` at a submission its
  * channel or socket could not take, of any message the page holds there, relay forwards and controls included, and
@@ -325,16 +321,6 @@ export interface ALCongestionCounters {
     readonly rateLimited: number;
     readonly circuitOpen: number;
     readonly queuedBytesHighWater: number;
-}
-
-export interface WriteALOutboundCongestionDeferralInput {
-    readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
-    readonly carrier: ALDeliveryCarrier;
-    readonly message: ALMessage;
-    readonly atMs: number;
-    readonly selfPeerId: string;
-    /** The carrier's provider, so the deferral names the priority its planner read. */
-    readonly qosProvider: ALQosInputProvider;
 }
 
 /** The call path that asked for a commit, so its wait and its hold are charged to the work behind it. */
@@ -483,6 +469,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
     )
     | ALOutboundRelayForwardDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
+    | ALOutboundResumedSendDiagnostic
     | Readonly<{
         kind: 'effect-drain';
         lane: ALStoreDurability;
@@ -688,6 +675,8 @@ export namespace ALOutboundMessageRuntime {
          * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
          */
         readonly sharesDurableWork: boolean;
+        /** Set for a browser RTC runtime: its durable lane claims nothing until `watchResumedFallbacks` has run (P4). */
+        readonly holdsResumedFallbacks: boolean;
     }
 
     /** What a committed dequeue hands its after-admission beside the row. */
@@ -809,14 +798,23 @@ export class ALOutboundMessageRuntime<TPrepared> {
     private readonly volatile: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly checkpoint: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly messageEnds: ALOutboundPageMessageEnds;
+    private readonly resumedFallbacks: ALOutboundResumedFallbackWatch;
     private disposed = false;
     private readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
 
     constructor(dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>) {
         this.dependencies = dependencies;
         this.sendControls = new ALOutboundSendControls({ nowMs: () => dependencies.clock.nowMs() });
+        this.resumedFallbacks = new ALOutboundResumedFallbackWatch({
+            ownership: dependencies.durableWorkOwnership,
+            holdsLane: dependencies.holdsResumedFallbacks,
+            readResumedFallbacks: () => dependencies.admissionStore.readResumedFallbacks(),
+            nowMs: () => dependencies.clock.nowMs(),
+            diagnose: (event) => writeALOutboundRuntimeDiagnostic(dependencies.diagnostics, event)
+        });
         const lanes = createALOutboundStoreLanes({
             dependencies,
+            durableWorkOwnership: this.resumedFallbacks.laneOwnership,
             sendControls: this.sendControls,
             settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
@@ -868,6 +866,12 @@ export class ALOutboundMessageRuntime<TPrepared> {
 
     get sendSignal(): AbortSignal {
         return this.sendControls.signal;
+    }
+
+    /** Hands `watch` the resumed sends that hand over to WS (P4), as `ALOutboundResumedFallbackWatch` describes. */
+    async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        const runtime = { sendSignal: this.sendSignal, durable: this.durable, isDisposed: () => this.disposed };
+        await this.resumedFallbacks.watch(runtime, watch);
     }
 
     /**
@@ -950,13 +954,17 @@ export class ALOutboundMessageRuntime<TPrepared> {
     }
 
     /** One sender's logical group; each message is planned once, commits may split by lane or member, and results keep input order. */
-    async enqueueAllIfAbsent(msgs: readonly ALMessage[]): Promise<readonly ALOutboundEnqueueResult[]> {
+    async enqueueAllIfAbsent(
+        msgs: readonly ALMessage[],
+        fallbackCarrier: 'ws' | null
+    ): Promise<readonly ALOutboundEnqueueResult[]> {
         if (this.disposed) {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
         const planned = msgs.map((msg) => {
             const { lane, planner } = this.planAdmission(msg);
-            return { lane, dispatch: this.toEnqueueDispatch(msg, planner, false) };
+            const carried = toALOutboundFallbackCarrierPlanner(planner, fallbackCarrier);
+            return { lane, dispatch: this.toEnqueueDispatch(msg, carried, false) };
         });
         const lanes = [...new Set(planned.map(({ lane }) => lane))];
         // A batch waits for the lanes its messages are admitted to; an empty one names none and waits for them all.
@@ -1164,41 +1172,6 @@ function toPlannedOnce<TPrepared>(
         msg === planned && authority === undefined
             ? plan
             : planner(msg, authority);
-}
-
-/** The congestion decision behind a handling plan's `overloaded` or `congested` drop; `undefined` for every other plan. */
-export function toALOutboundCongestionDrop(
-    plan: Pick<ALMessageHandlingPlan, 'dropReasonCode' | 'congestion'>
-): ALOutboundCongestionDrop | undefined {
-    const { cause, priority } = plan.congestion;
-    const congestionDropped = plan.dropReasonCode === 'overloaded' || plan.dropReasonCode === 'congested';
-    return congestionDropped && cause !== undefined ? { cause, priority } : undefined;
-}
-
-/**
- * A message its carrier holds back at submission because its channel or socket cannot take it now: every held
- * message of the page, relay forwards and controls included, not only this session's own sends.
- */
-export function writeALOutboundCongestionDeferral(input: WriteALOutboundCongestionDeferralInput): void {
-    const { message } = input;
-    const policy = normalizeALQosPolicy(
-        message,
-        resolveALQosNormalizationInput(
-            message,
-            { direction: 'outbound', selfPeerId: input.selfPeerId },
-            input.qosProvider
-        )
-    );
-    writeALOutboundRuntimeDiagnostic(input.diagnostics, {
-        kind: 'congestion',
-        carrier: input.carrier,
-        cause: 'backpressured',
-        action: 'defer',
-        priority: policy.effective.congestion.opts.priority,
-        msgId: message.id.msgId,
-        atMs: input.atMs,
-        ...toALMessageTrace(message)
-    });
 }
 
 /** A throwing sink changes nothing the runtime or its carrier decided: the diagnostic follows the decision. */

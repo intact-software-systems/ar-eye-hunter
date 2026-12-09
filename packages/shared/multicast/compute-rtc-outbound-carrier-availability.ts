@@ -1,6 +1,11 @@
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-multicast-audience.ts';
-import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
+import {
+    planALMessageHandling,
+    resolveALQosNormalizationInput,
+    type ALMessageHandlingPlan,
+    type ALQosInputProvider
+} from '../al-contracts/al-policy.ts';
 import type { ALOutboundMessageRuntime } from '../alm/outbound/al-outbound-message-runtime.ts';
 import { isOverlayForGroupRef } from '../api/api-type-utils.ts';
 import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
@@ -117,6 +122,33 @@ export function isRtcCarrierGapHeld(input: IsRtcCarrierGapHeldInput): boolean {
         readALTargetGroupRef(message) !== undefined &&
         !handling.dropReason && handling.forwarding.persist &&
         (!recipientsKnown || handling.forwarding.nextHopPeerIds.length > 0);
+}
+
+export interface PlanRtcCarrierGapHandlingInput {
+    readonly admission: RtcRoomSnapshotAdmission;
+    readonly selfPeerId: string;
+    readonly connectedPeerIds: readonly string[];
+    readonly nowMs: number;
+    readonly qosProvider: ALQosInputProvider;
+}
+
+/** The handling plan of a send in a carrier gap: the room's authorized members stand in for its group and overlay. */
+export function planRtcCarrierGapHandling(
+    msg: ALMessage,
+    input: PlanRtcCarrierGapHandlingInput
+): ALMessageHandlingPlan {
+    const potential = input.admission.kind === 'authorized' ? input.admission.memberPeerIds : [];
+    const context = {
+        selfPeerId: input.selfPeerId,
+        connectedPeerIds: input.connectedPeerIds,
+        groupMemberPeerIds: potential,
+        overlayNeighborPeerIds: potential
+    };
+    return planALMessageHandling(
+        msg,
+        { ...context, nowMs: input.nowMs },
+        resolveALQosNormalizationInput(msg, { ...context, direction: 'outbound' }, input.qosProvider)
+    );
 }
 
 export function isRtcCarrierGapHandedOver(

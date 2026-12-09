@@ -3,6 +3,7 @@ import type { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/b
 import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
+import type { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
 import type { BrowserRtcLifecycleRuntime } from '@shared-web/browser/rtc/browser-rtc-lifecycle-runtime.ts';
@@ -30,6 +31,7 @@ export interface RegisterBrowserTransportLifecycleInput {
 export interface RegisterBrowserDeliveryLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll'>;
+    readonly resumedSends: Pick<BrowserRallarMessagesController, 'watchResumedSends'>;
 }
 
 export interface RegisterBrowserMediaLifecycleInput {
@@ -108,7 +110,8 @@ export function registerBrowserTransportLifecycle(
 /**
  * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
  * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. A disconnect and a lost server clock
- * leave the handles as they are.
+ * leave the handles as they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its
+ * page owns the session's durable work.
  */
 export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
     input.lifecycle.register({
@@ -119,6 +122,11 @@ export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryL
                 input.deliveries.releaseAll();
             }
         }
+    });
+    input.lifecycle.register({
+        id: 'resumed-fallback-sends',
+        order: 46,
+        attach: (context) => input.resumedSends.watchResumedSends(context)
     });
 }
 

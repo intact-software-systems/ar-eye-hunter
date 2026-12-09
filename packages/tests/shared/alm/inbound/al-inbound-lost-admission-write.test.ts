@@ -124,6 +124,29 @@ it('admits an admission that loses exactly two writes', async () => {
     expect(readDeliveredIds(fixture)).toEqual(['message-1']);
 });
 
+// An arrival's attempts run under the one authorization its call carries; only a replay, which outlives the call, asks
+// its authority again. The runtime reads the arrival's authorization once, before the lane's loop, and the authority it
+// is composed with is the one seam an attempt could ask again: this case records that seam.
+it('admits an arrival on its third attempt under the authorization its call carries, asking no authority again', async () => {
+    const replay = createReplayRuntime('one-authorization');
+    const { admissionStore } = replay.fixture.stores;
+    const commitBundle = admissionStore.commitBundle.bind(admissionStore);
+    const writes: string[] = [];
+    vi.spyOn(admissionStore, 'commitBundle').mockImplementation(async (bundle) => {
+        if (writes.length < 2) {
+            writes.push('lost');
+            return 'conflict';
+        }
+        writes.push('committed');
+        return await commitBundle(bundle);
+    });
+
+    expect((await replay.fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted' });
+
+    expect(writes).toEqual(['lost', 'lost', 'committed']);
+    expect(replay.authorityReads).toEqual([]);
+});
+
 // A store failure that is no conflict was swallowed as a lost write, or arrived wrapped by the retry primitive when the
 // third attempt threw it.
 it('answers a store failure that is no conflict as the lane answers it today, at the first attempt and at the third', async () => {

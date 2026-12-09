@@ -29,6 +29,69 @@ export interface ALDurableWorkOwnership {
     onForeignCommit(workType: string, listener: (rows: ALWorkCommittedRows) => void): () => void;
 }
 
+/** Settles `true` once `ownership` is owned, or `false` when `signal` aborts before it is. */
+export async function awaitALDurableWorkOwned(
+    ownership: ALDurableWorkOwnership,
+    signal: AbortSignal
+): Promise<boolean> {
+    if (ownership.isOwned() || signal.aborted) {
+        return ownership.isOwned();
+    }
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const onAbort = () => resolve(false);
+    signal.addEventListener('abort', onAbort, { once: true });
+    const subscription = ownership.owned.onChangeDo(() => {
+        if (ownership.isOwned()) {
+            resolve(true);
+        }
+    });
+    const owned = await promise;
+    subscription.unsubscribe();
+    signal.removeEventListener('abort', onAbort);
+    return owned;
+}
+
+/**
+ * A session ownership as one runtime's durable lane sees it: not owned until `release`, then as `ownership` stands. The
+ * runtime holds its lane's first claim this way until something it must run before any of its work has run. Commits
+ * and their announcements are `ownership`'s own.
+ */
+export class ALHeldDurableWorkOwnership implements ALDurableWorkOwnership {
+    readonly owned = new ObservableLatestValue<boolean>().set(false);
+    private readonly ownership: ALDurableWorkOwnership;
+    private held = true;
+
+    constructor(ownership: ALDurableWorkOwnership) {
+        this.ownership = ownership;
+        // `ownership` turns true at most once and never back, so the subscription lives as long as the lane.
+        ownership.owned.onChangeDo(() => this.follow());
+    }
+
+    isOwned(): boolean {
+        return this.owned.peek() === true;
+    }
+
+    /** Lets the lane own its work once `ownership` does; a second release changes nothing. */
+    release(): void {
+        this.held = false;
+        this.follow();
+    }
+
+    announceCommit(commit: ALDurableWorkCommit): void {
+        this.ownership.announceCommit(commit);
+    }
+
+    onForeignCommit(workType: string, listener: (rows: ALWorkCommittedRows) => void): () => void {
+        return this.ownership.onForeignCommit(workType, listener);
+    }
+
+    private follow(): void {
+        if (!this.held && !this.isOwned() && this.ownership.isOwned()) {
+            this.owned.accept(true);
+        }
+    }
+}
+
 /** One durable lane's place in its session's ownership: the work type its commits are announced under. */
 export interface ALDurableWorkLaneOwnership {
     readonly ownership: ALDurableWorkOwnership;
