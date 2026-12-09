@@ -27,7 +27,7 @@ export function toRallarMessage<T>(
     };
 }
 
-/** An edge-ordered message as its handler sees it: the application's payload out of the wrapper, and its place. */
+/** An edge-ordered message as its listener sees it: the application's payload out of the wrapper, and its place. */
 export function toEdgeOrderedRallarMessage<T>(
     handOver: EdgeOrderArrivals.HandOver,
     sendReply: RallarMessageReplySender

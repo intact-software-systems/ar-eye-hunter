@@ -806,7 +806,7 @@ describe('Rallar typed message channel', () => {
         ]);
     });
 
-    it('answers a received request through reply() and resolves the asker\'s awaitReply with a reply no onWs handler sees', async () => {
+    it('answers a received request through reply() and resolves the asker\'s awaitReply with a reply no onWs listener sees', async () => {
         const wsCallbacks = new Map<string, Parameters<typeof webSocketQueueBox.onAnyInboxMessageDo>[1]>();
         webSocketQueueBox.onAnyInboxMessageDo.mockImplementation((id, callback) => {
             wsCallbacks.set(id, callback);
@@ -890,7 +890,7 @@ describe('Rallar typed message channel', () => {
                 issues: [expect.objectContaining({ path: '$.strategy', code: 'unsupported' })]
             });
     });
-    it('a granted room channel\'s subscribe returns a token and registers the handler', async () => {
+    it('a granted room channel\'s subscribe returns a token and registers the listener', async () => {
         const wsCallbacks = captureWsInboxCallbacks();
         const subscribeUrls = stubTopicSubscriptionFetch();
         const facade = createFacade();
@@ -910,7 +910,7 @@ describe('Rallar typed message channel', () => {
         ]);
     });
 
-    it('unsubscribe detaches only that token\'s handler', async () => {
+    it('unsubscribe detaches only that token\'s listener', async () => {
         const wsCallbacks = captureWsInboxCallbacks();
         const subscribeUrls = stubTopicSubscriptionFetch();
         const facade = createFacade();
@@ -933,7 +933,7 @@ describe('Rallar typed message channel', () => {
         expect(subscribeUrls).toHaveLength(1);
     });
 
-    it('a granted subscribe handler receives the RTC copy too, and unsubscribe detaches it from both carriers', async () => {
+    it('a granted subscribe listener receives the RTC copy too, and unsubscribe detaches it from both carriers', async () => {
         const wsCallbacks = captureWsInboxCallbacks();
         const rtcCallbacks = captureRtcInboxCallbacks();
         stubTopicSubscriptionFetch();
@@ -954,7 +954,7 @@ describe('Rallar typed message channel', () => {
         expect(received).toEqual(['rtc']);
     });
 
-    it('a granted subscribe handler never receives an RTC unicast on its topic, nor another room\'s multicast', async () => {
+    it('a granted subscribe listener never receives an RTC unicast on its topic, nor another room\'s multicast', async () => {
         const rtcCallbacks = captureRtcInboxCallbacks();
         stubTopicSubscriptionFetch();
         const facade = createFacade();
@@ -987,7 +987,7 @@ describe('Rallar typed message channel', () => {
         expect(received).toEqual(['room-2:room-2-feed']);
     });
 
-    it('a granted subscribe handler never receives another room\'s WS delivery on its topic', async () => {
+    it('a granted subscribe listener never receives another room\'s WS delivery on its topic', async () => {
         const wsCallbacks = captureWsInboxCallbacks();
         stubTopicSubscriptionFetch();
         const facade = createFacade();
@@ -1005,7 +1005,7 @@ describe('Rallar typed message channel', () => {
         expect(received).toEqual(['room-2:room-2-feed']);
     });
 
-    it('a granted subscribe handler sees one delivery when the RTC and WS copies of one publication both arrive', async () => {
+    it('a granted subscribe listener sees one delivery when the RTC and WS copies of one publication both arrive', async () => {
         const wsCallbacks = captureWsInboxCallbacks();
         const rtcCallbacks = captureRtcInboxCallbacks();
         stubTopicSubscriptionFetch();

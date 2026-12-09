@@ -307,23 +307,23 @@ function createBrowserRealtimeChannelComposition(
     });
     const realtimeSend = new BrowserRealtimeSendRuntime({
         ...ownerInput,
-        onJson: (laneId, handler) => realtimeReceive.onJson(laneId, handler)
+        onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener)
     });
     const realtimeRoom = new BrowserRoomRealtimeRuntime({
         ...ownerInput,
         sendJson: async (sendInput) => await realtimeSend.sendJson(sendInput),
-        onJson: (laneId, handler) => realtimeReceive.onJson(laneId, handler)
+        onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener)
     });
     const realtimeTargeted = new BrowserTargetedRealtimeRuntime({
         ...ownerInput,
         sendJson: async (sendInput) => await realtimeSend.sendJson(sendInput),
-        onJson: (laneId, handler) => realtimeReceive.onJson(laneId, handler)
+        onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener)
     });
     const realtime: RallarRealtimeFacade = {
         sendJson: async (sendInput) => await realtimeSend.sendJson(sendInput),
         sendBinary: async (sendInput) => await realtimeSend.sendBinary(sendInput),
-        onJson: (laneId, handler) => realtimeReceive.onJson(laneId, handler),
-        onBinary: (laneId, handler) => realtimeReceive.onBinary(laneId, handler),
+        onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener),
+        onBinary: (laneId, listener) => realtimeReceive.onBinary(laneId, listener),
         json: (defaults = {}) => realtimeSend.createJsonLane(defaults),
         room: (defaults = {}) => realtimeRoom.create(defaults),
         health: (options = {}) => realtimeHealth.read(options)
