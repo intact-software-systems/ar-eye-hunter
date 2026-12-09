@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';
 import {
     validateALOutboundAdmittedMessage,
-    validateALOutboundPlannedMessage
+    validateALOutboundPlannedMessage,
+    validateALOutboundPlannedServedRecipients
 } from '@shared/alm/outbound/validate-al-outbound-dispatch.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
@@ -76,6 +77,25 @@ describe('planned outbound message authority', () => {
         const planned = { ...withTargets(FROZEN), payload: { typeId: 'chat', resource: '{"changed":true}' } };
 
         expect(validateALOutboundPlannedMessage(withTargets(UNFROZEN), planned)).toHaveLength(1);
+    });
+});
+
+describe('the recipients a plan states each copy serves', () => {
+    it('accepts a plan that states none, or one set for each copy it prepares', () => {
+        expect(validateALOutboundPlannedServedRecipients({ preparedMessages: ['b', 'c'] })).toEqual([]);
+        expect(validateALOutboundPlannedServedRecipients({
+            preparedMessages: ['b', 'c'],
+            servedRecipientPeerIds: [['b', 'd'], ['c']]
+        })).toEqual([]);
+    });
+
+    it('refuses a plan that states served recipients for a copy it does not prepare', () => {
+        expect(validateALOutboundPlannedServedRecipients({
+            preparedMessages: ['b'],
+            servedRecipientPeerIds: [['b'], ['c']]
+        })).toEqual([
+            { code: 'malformed', message: 'Outbound plan states served recipients for a copy it does not prepare' }
+        ]);
     });
 });
 

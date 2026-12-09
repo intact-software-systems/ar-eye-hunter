@@ -54,7 +54,8 @@ describe('Postgres AL outbound effect claims', () => {
                     expireAtTimestamp: nowMs + 60_000,
                     payload: { kind: 'ack-timeout', msgId: 'message' }
                 }],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             });
             const input = { maxCount: 1, observedEntries: undefined, heldTypes: new Set<string>() };
             const results = await Promise.allSettled([first.port.claim(input), second.port.claim(input)]);

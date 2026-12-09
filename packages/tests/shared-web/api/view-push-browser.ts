@@ -17,11 +17,11 @@ export class ViewPushBrowser implements SubscribeViewRecovery.Browser {
 
     readonly messages: SubscribeViewRecovery.Browser['messages'] = {
         ws: {
-            onMessage: (selector, handler) => {
+            onMessage: (selector, listener) => {
                 const match = normalizeRallarMessageSelector(selector);
                 return this.frames.subscribe((message) => {
                     if (matchesRallarMessageSelector(match, message.raw)) {
-                        return handler(message);
+                        return listener(message);
                     }
                 }).unsubscribe;
             }
@@ -55,9 +55,20 @@ export class ViewPushBrowser implements SubscribeViewRecovery.Browser {
 
     close(code: number): void {
         this.lifecycle.publishLatest({
-            kind: 'close', code, intentional: false, atEpochMs: 3,
-            status: { connectState: 'idle', readyState: 'closed', isOpen: false, reconnecting: false,
-                reconnectEnabled: false, reconnectAttempts: 0, maxReconnectAttempts: 10, reconnectExhausted: false }
+            kind: 'close',
+            code,
+            intentional: false,
+            atEpochMs: 3,
+            status: {
+                connectState: 'idle',
+                readyState: 'closed',
+                isOpen: false,
+                reconnecting: false,
+                reconnectEnabled: false,
+                reconnectAttempts: 0,
+                maxReconnectAttempts: 10,
+                reconnectExhausted: false
+            }
         });
     }
 

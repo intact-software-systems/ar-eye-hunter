@@ -316,6 +316,18 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
         expect(budget.readReport(Date.now()).usage.admissions).toBe(1);
     });
 
+    it('refuses for capacity an RTC send whose plan states the recipients its copy serves', async () => {
+        const budget = new ALVolatileSessionBudget({ ...AL_VOLATILE_SESSION_LIMITS, maxBytes: 1 });
+        const runtime = createBudgetedRuntime(budget, 'rtc', (msg) => ({
+            ...planByTypeId(msg),
+            servedRecipientPeerIds: [['peer-1']]
+        }));
+
+        const refused = await runtime.enqueueIfAbsent(createOutboundMessage('past-the-byte-bound'));
+
+        expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'bytes' });
+    });
+
     it('refuses the ordered send that opens a track past the track bound with the limit tracks', async () => {
         const budget = new ALVolatileSessionBudget({ ...AL_VOLATILE_SESSION_LIMITS, maxTracks: 1 });
         const runtime = createBudgetedRuntime(budget);

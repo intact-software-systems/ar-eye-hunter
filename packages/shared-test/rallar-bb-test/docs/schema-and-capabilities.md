@@ -629,7 +629,7 @@ generation asserted. They run in the full scope over every carrier. Over `ws` th
 intersection of grants and elections decides who receives, so a receipt expects only the elected
 sessions. Over `rtc` and `rtc-with-ws-fallback` a receipted granted send starts on RTC as a signed
 room multicast frozen to the live sessions whose principal holds `subscribe`: a frozen session
-without an election forwards, delivers nothing to `subscribe(handler)` and answers
+without an election forwards, delivers nothing to `subscribe(listener)` and answers
 `not-subscribed`, so the receipt records it outside the audience and expects the confirmed
 recipients plus the outside ones. Four of them form the `four-role` family: the receiver owns the room
 and grants, the sender and `sibling` are two sessions of user A, and `publisher-b` is user C, a
