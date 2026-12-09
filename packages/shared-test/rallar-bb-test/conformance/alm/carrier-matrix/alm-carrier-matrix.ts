@@ -794,11 +794,7 @@ export const ALM_CARRIER_MATRIX = {
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'delivered' },
-                proofs: [{
-                    kind: 'unproven',
-                    closedBy:
-                        'a gap cell over this carrier whose track stays on RTC; a frame its sender holds is handed to WS, whose relay gates it as its own gap, until one ordering track spans the hand-over (product work)'
-                }]
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'ordering-gap-repair' }]
             }
         }
     },
@@ -845,10 +841,7 @@ export const ALM_CARRIER_MATRIX = {
                         because:
                             'The handed-over copy, held on WS too, reads `submitted` to its deadline, then `expired`.'
                     },
-                    {
-                        kind: 'unproven',
-                        closedBy: 'one lifecycle across the hand-over to WS, then a held-gap cell over this carrier'
-                    }
+                    { kind: 'lane-cell', scenarioKey: 'repair-exhausted' }
                 ]
             }
         }
@@ -1036,9 +1029,12 @@ export const ALM_CARRIER_MATRIX = {
                 proofs: [
                     ...REVOKED_PUBLICATION_DROPPED_BY_A_HOP.proofs,
                     {
-                        kind: 'unproven',
-                        closedBy:
-                            'a receipted publication over this carrier: no hop answers the frame it drops, so the receipt runs out and the send is handed to WS, where the server refuses it `no-publish-grant`; nothing pins that chain'
+                        kind: 'unit-test',
+                        testFile: 'packages/tests/shared-web/messages/browser-granted-channel.test.ts',
+                        testName:
+                            'a receipted publication under rtc-with-ws-fallback whose sender has not read its revoke runs out on RTC, hands over to WS and ends on the server\'s no-publish-grant',
+                        because:
+                            'A receipt that runs out with every recipient unconfirmed, as it does when each hop drops the frame unanswered, hands the send to WS as `receipt-exhausted`; the page still reads its `publish`, so WS admits it, and the server\'s `no-publish-grant` refusal ends it `rejected` by the trusted server. The cell\'s outcome is the frame\'s, which a hop refuses; the receipted handle\'s own end, after the hand-over, is that `rejected`, its failure `relay-rejected` by the trusted server.'
                     }
                 ]
             }
@@ -1297,10 +1293,7 @@ export const ALM_CARRIER_MATRIX = {
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'delivered' },
-                proofs: [{
-                    kind: 'unproven',
-                    closedBy: 'one lifecycle across the hand-over to WS, then `fenced-catch-up` over this carrier'
-                }]
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'fenced-catch-up' }]
             }
         }
     },
