@@ -233,9 +233,10 @@ describe('ALM conformance hosted lane families', () => {
             'alm-ws-server-originated',
             // The room-less unicast's evidence is the local full lane's, as the world send's is.
             'alm-ws-room-less-unicast-receipt',
-            // The call refusal cells' evidence is the local full lane's.
+            // The call refusal cell's evidence is the local full lane's, and so is the fallback strategy's routed send
+            // to the server: manifest 18 keeps the server command over ws alone.
             'alm-rtc-server-command-refused-at-call',
-            'alm-rtc-with-ws-fallback-server-command-refused-at-call',
+            'alm-rtc-with-ws-fallback-server-command',
             // The topic-policy cells' evidence is the local full lane's.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-live-publication-on-outbox-topic`),
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-payload-over-declared-topic-limit`),

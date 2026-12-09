@@ -371,7 +371,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 ## Carriers
 
 Some carrier differences stay by design: `exclusive` over WS only; `world` refused on RTC; a send to
-the server peer refused on `rtc`; RTC unicast never relayed; over WS the server is the one gap
+the server peer refused on `rtc` (sent over WS at once under the fallback strategy); RTC unicast never relayed; over WS the server is the one gap
 requester; a room audience over 256 sessions refused on RTC (handed to WS under the fallback
 strategy); relays can read a payload on RTC, so a topic that needs subscriber-only bytes stays on
 `ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel; a
@@ -402,10 +402,6 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends.
   - Removed by: Nothing planned.
   - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); the sender's refusal in [`rtc-signed-publication-carrier.test.ts`](../packages/tests/shared/multicast/publication/rtc-signed-publication-carrier.test.ts) and the WS hand-over of that refusal in [`browser-room-send-signing.test.ts`](../packages/tests/shared-web/messages/browser-room-send-signing.test.ts) (shown for a key not yet registered); the receiver's in [`rtc-publication-proof-verifier.test.ts`](../packages/tests/shared/multicast/publication/rtc-publication-proof-verifier.test.ts); [API reference](rallar-api-reference.md#ws-and-rtc-messages); roadmap row D791; #1005. [S1, S2]
-- **Change ruled; not started.** A peer-addressed send to the server under `rtc-with-ws-fallback` is refused at the call (`$.peerId`, `unsupported`). Send it with `strategy: 'ws'` until it is routed.
-  - Applies to: `rtc-with-ws-fallback`.
-  - Removed by: Routing the send over WS under that strategy; the refusal stays under `rtc`.
-  - Source: `validateBrowserPeerServer` in [`create-browser-unicast-message.ts`](../packages/shared-web/browser/messages/create-browser-unicast-message.ts); `packages/tests/shared-web/messages/browser-rtc-peer-send.test.ts`. Ruled 2026-11-27: under that strategy the send is routed over WS. [T5, decision 16]
 - **Stated limit for 1.0.** A reply travels over WS whatever carrier the request used. A reply that arrives over RTC is dropped `reply-late` (cause `unobserved`). A request on a topic WS cannot carry resolves `unanswerable` at the call. A request that resumes after a reload has no handle and no reply slot.
   - Applies to: Every carrier; `awaitReply` and `message.reply`.
   - Removed by: Nothing planned for 1.0.

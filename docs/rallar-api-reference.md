@@ -2048,13 +2048,18 @@ only the session that sent the command uses it (D168).
 
 The strategy picks the carrier per audience (D157):
 
-| Audience                    | `ws` | `rtc`                                              | `rtc-with-ws-fallback`                                   | `ws-then-rtc`                                 |
-| --------------------------- | ---- | -------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------- |
-| room, principal, fixed list | WS   | RTC                                                | RTC, then WS on a fallback trigger                       | WS, then RTC on an admission fallback trigger |
-| world                       | WS   | admitted on RTC, refused `unsupported`, `rejected` | WS at once: no RTC leg and no `carrierFallback` evidence | WS at once, as on the left                    |
+| Audience                    | `ws` | `rtc`                                              | `rtc-with-ws-fallback`                                   | `ws-then-rtc`                                  |
+| --------------------------- | ---- | -------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| room, principal, fixed list | WS   | RTC                                                | RTC, then WS on a fallback trigger                       | WS, then RTC on an admission fallback trigger  |
+| world                       | WS   | admitted on RTC, refused `unsupported`, `rejected` | WS at once: no RTC leg and no `carrierFallback` evidence | WS at once, as on the left                     |
+| one peer (`peerId`)         | WS   | RTC                                                | RTC, then WS on a fallback trigger                       | refused at the call: `$.peerId`, `unsupported` |
+| the server's peer id        | WS   | refused at the call: `$.peerId`, `unsupported`     | WS at once: no RTC leg and no `carrierFallback` evidence | refused at the call, as for one peer           |
 
 "Carrier-unsupported" is the existing refusal `unsupported` on the carrier that
-cannot carry the audience: no new state or value. A `world` send on `rtc` is
+cannot carry the audience: no new state or value. The server is no RTC peer, and
+only the connect names its peer id (`webSocketQueueBox.serverPeerId`), so a send
+to it is told apart there: `rtc-with-ws-fallback` sends it over WS, the one
+carrier the server has, and `rtc` refuses it at the call. A `world` send on `rtc` is
 admitted on RTC, refused there, and its handle ends `rejected` with refusal
 `unsupported`. An RTC leg handed to WS keeps its audience (D80): once the RTC
 origin has frozen it, WS carries the frozen multicast verbatim; handed over

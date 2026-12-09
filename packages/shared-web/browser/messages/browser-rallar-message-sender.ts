@@ -271,9 +271,14 @@ export class BrowserRallarMessageSender {
     }
 
     private async deliverScopedMessage<T>(scopedMessage: ScopedMessageSend<T>): Promise<RallarMessageHandle> {
+        const context = await this.input.connect(scopedMessage.capture.options);
+        return this.startScopedDelivery(scopedMessage, context);
+    }
+
+    /** The WS leg of a scoped send, once its connect has named the server's peer id. */
+    private startScopedDelivery<T>(scopedMessage: ScopedMessageSend<T>, context: ApiMiddleware): RallarMessageHandle {
         const { scoped, capture, resolved, edgeOrderSend } = scopedMessage;
         const { send, channel } = scoped;
-        const context = await this.input.connect(capture.options);
         const rtcCapture = this.input.sessionDeliveries.readRtcCapture(context);
         const { serverPeerId } = context.middleware.webSocketQueueBox;
         throwIfMessageIssues([
@@ -319,9 +324,10 @@ export class BrowserRallarMessageSender {
 
     /**
      * Only the WS server arbitrates a claim, so an exclusive send, room- or peer-addressed, and a world send go over
-     * WS under every strategy but `rtc`, whose own carrier refuses them as unsupported. A granted channel's send, to
-     * the room, a peer, a list or a principal, starts on RTC under `rtc` and `rtc-with-ws-fallback`, receipted or
-     * not, and the carrier freezes and signs it; under `ws-then-rtc` it goes over WS.
+     * WS under every strategy but `rtc`, whose own carrier refuses them as unsupported. A send addressed to the server
+     * goes over WS under `rtc-with-ws-fallback` too, and `rtc` refuses it. A granted channel's send, to the room, a
+     * peer, a list or a principal, starts on RTC under `rtc` and `rtc-with-ws-fallback`, receipted or not, and the
+     * carrier freezes and signs it; under `ws-then-rtc` it goes over WS.
      */
     public async sendTyped<T>(
         input: BrowserRallarMessageSender.TypedInput<T>,
@@ -390,11 +396,18 @@ export class BrowserRallarMessageSender {
         );
     }
 
+    /**
+     * Only the connect names the server's peer id, so only here can a send to it be told apart: the fallback strategy
+     * sends it over WS, the one carrier the server has, and `rtc` refuses it.
+     */
     private async deliverRtcPeerMessage<T>(rtcPeerMessage: RtcPeerMessageSend<T>): Promise<RallarMessageHandle> {
         const { peer, capture, resolved, channel, edgeOrderSend } = rtcPeerMessage;
         const context = await this.input.connect(capture.options);
-        const rtcCapture = this.input.sessionDeliveries.readRtcCapture(context);
         const { serverPeerId } = context.middleware.webSocketQueueBox;
+        if (peer.strategy === 'rtc-with-ws-fallback' && peer.peerId === serverPeerId) {
+            return this.startScopedDelivery(toServerPeerScopedMessage(rtcPeerMessage), context);
+        }
+        const rtcCapture = this.input.sessionDeliveries.readRtcCapture(context);
         throwIfMessageIssues([
             ...validateBrowserPeerServer({ peerId: peer.peerId, strategy: peer.strategy, serverPeerId }),
             ...validateEdgeOrderPeer({ order: channel?.order, peerId: peer.peerId, serverPeerId })
@@ -719,6 +732,22 @@ function toSendActions(send: Pick<RallarMessageSendBase<never>, 'corrId'>): ALAc
 /** The parser sees only the immutable JSON already accepted by the configured validator. */
 function parseCapturedPayload(payload: CapturedMessagePayload): RallarMessagePayload {
     return JSON.parse(payload.serialized);
+}
+
+/**
+ * A peer send to the server as the WS leg sends it: the room unicast the RTC peer rules admitted, with no second
+ * carrier to fall back to.
+ */
+function toServerPeerScopedMessage<T>(rtcPeerMessage: RtcPeerMessageSend<T>): ScopedMessageSend<T> {
+    const { peer, resolved, channel } = rtcPeerMessage;
+    return {
+        scoped: { send: peer.send, carrier: 'ws', channel, actions: toSendActions(peer.send) },
+        capture: rtcPeerMessage.capture,
+        room: resolved.roomRef,
+        resolved,
+        captured: rtcPeerMessage.captured,
+        edgeOrderSend: rtcPeerMessage.edgeOrderSend
+    };
 }
 
 function throwIfMessageIssues(issues: readonly RallarValidationIssue[]): void {

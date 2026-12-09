@@ -1227,9 +1227,11 @@ historical id: it runs over every carrier: the sender sends a `command` to `toPe
 after the run. `unicast-fallback` (`rtc-with-ws-fallback`) drops the sender's own RTC frames of the unicast until the
 third `not-ready` attempt hands it to WS; the sender reads `attemptCarriers` containing `rtc` and `ws` and
 `carrierFallback` `{ from: 'rtc', to: 'ws', reason: 'not-ready' }`, and the receiver receives the copy and reads its
-`admission-outcome` `committed`/`admitted` on carrier `ws`. `server-command` (`ws` only) sends a `command` to `toPeer:
-'server'` and observes `acknowledged` on the server's own ACK, while the receiver proves for the whole window that
-nothing reaches it. `server-command-refused-at-call` (`rtc`, `rtc-with-ws-fallback`, the carriers the matrix names; full
+`admission-outcome` `committed`/`admitted` on carrier `ws`. `server-command` (`ws` and `rtc-with-ws-fallback`, the carriers the
+matrix names) sends a `command` to `toPeer: 'server'` and observes `acknowledged` on the server's own ACK, while the
+receiver proves for the whole window that nothing reaches it; over `rtc-with-ws-fallback`, where the browser routes the
+send to WS at once, the sender also reads its one attempt, over `ws`, and no `carrierFallback`, and that carrier's cell
+is withheld from the hosted manifests. `server-command-refused-at-call` (`rtc`, the carrier the matrix names; full
 scope only, and withheld from the hosted manifests) sends a `command` to `toPeer: 'server'` with `observe:
 'call-refused'`: the product's typed send refuses it at the call (C9), and the sender asserts the returned refusal holds
 one issue, at the cell's `path` with its `code` (`$.peerId`, `unsupported`). Its receiver runs no body: a send to the

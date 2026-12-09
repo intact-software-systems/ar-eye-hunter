@@ -18,6 +18,8 @@ import {
 
 type SendOptions = RallarTypedMessageSendOptions<EdgeOrderTestMove>;
 
+const SERVER_SORTS_NO_STREAM = 'An edge-ordered send addresses a browser session: the server sorts no stream.';
+
 interface AudiencePages {
     readonly alice: EdgeOrderPage;
     readonly bob: EdgeOrderPage;
@@ -148,16 +150,23 @@ describe('an edge-ordered room channel: narrowed audiences', () => {
 });
 
 describe('an edge-ordered room channel: audiences it still refuses', () => {
-    it('refuses a send addressed to the server once the connect names it, and keeps no open send for it', async () => {
-        const pages = createAudiencePages();
+    it.each<[string, SendOptions]>([
+        ['ws', { strategy: 'ws', peerId: 'server' }],
+        ['rtc-with-ws-fallback, which routes it to WS', { strategy: 'rtc-with-ws-fallback', peerId: 'server' }]
+    ])(
+        'refuses a send addressed to the server on %s once the connect names it, and keeps no open send for it',
+        async (_strategy, options) => {
+            const pages = createAudiencePages();
 
-        await expect(pages.send.sendWs({ n: 1 }, { peerId: 'server' })).rejects.toThrow(
-            expect.objectContaining({ issues: [expect.objectContaining({ path: '$.peerId', code: 'unsupported' })] })
-        );
+            await expect(pages.send.send({ n: 1 }, options)).rejects.toThrow(
+                expect.objectContaining({ issues: [{ path: '$.peerId', code: 'unsupported', message: SERVER_SORTS_NO_STREAM }] })
+            );
 
-        expect(pages.alice.sent.ws).toEqual([]);
-        expect(pages.alice.messages.readUsage().edgeOrder).toMatchObject({ openSends: 0 });
-    });
+            expect(pages.alice.sent.ws).toEqual([]);
+            expect(pages.alice.sent.rtc).toEqual([]);
+            expect(pages.alice.messages.readUsage().edgeOrder).toMatchObject({ openSends: 0 });
+        }
+    );
 
     it('refuses a world send, which names no room', async () => {
         const pages = createAudiencePages();

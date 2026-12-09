@@ -50,6 +50,8 @@ const COMMAND_CHANNEL = {
     order: undefined
 } as const;
 const DIRECTOR = 'director';
+/** The fixture's WS server names this peer id at its connect. */
+const SERVER = 'server';
 const INTENT = {
     typeId: 'room.director.intent.v1',
     topicId: 'room.director.intent',
@@ -68,7 +70,7 @@ const NO_ROUTE: ALDeliveryAdmissionVerdict = {
 };
 /** The deadline the RTC carrier double selects for an envelope it admits, counted from the envelope's own time. */
 const RTC_DEADLINE_AFTER_SEND_MS = 29_000;
-const SERVER_OVER_WS = 'The server is addressed over WS: a peer-addressed send to it takes the ws strategy.';
+const SERVER_OVER_WS = 'The server is addressed over WS: a peer-addressed send to it takes the ws or rtc-with-ws-fallback strategy.';
 const SERVER_NAMES_NO_PEER_ID = 'A peer-addressed send needs a server that names its peer id; this server names none.';
 const CONTEXT_NAMES_ANOTHER_ROOM = 'A room send routes in the room it names: contextId must equal the room id.';
 
@@ -197,24 +199,21 @@ describe('a typed send addressed to one peer over RTC (Q11, C7)', () => {
         expect(message.route.contextId).toBe('room');
     });
 
-    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
-        'refuses a send to the server on %s: the server is addressed over WS (C9)',
-        async (strategy) => {
-            const fixture = createBrowserMessageSenderFixture();
-            const admitted = captureCarrierAdmissions(fixture);
+    it('refuses a send to the server on rtc: the server is addressed over WS (C9)', async () => {
+        const fixture = createBrowserMessageSenderFixture();
+        const admitted = captureCarrierAdmissions(fixture);
 
-            await expect(
-                fixture.sender.sendTyped(
-                    { ...INTENT, roomId: 'room', peerId: 'server', strategy },
-                    COMMAND_CHANNEL
-                )
+        await expect(
+            fixture.sender.sendTyped(
+                { ...INTENT, roomId: 'room', peerId: SERVER, strategy: 'rtc' },
+                COMMAND_CHANNEL
             )
-                .rejects.toMatchObject({
-                    issues: [{ path: '$.peerId', code: 'unsupported', message: SERVER_OVER_WS }]
-                });
-            expect(admitted).toEqual([]);
-        }
-    );
+        )
+            .rejects.toMatchObject({
+                issues: [{ path: '$.peerId', code: 'unsupported', message: SERVER_OVER_WS }]
+            });
+        expect(admitted).toEqual([]);
+    });
 
     it('refuses a fallback send while the server names no peer id, since its second leg is WS (R-S3c-i-32, C9)', async () => {
         const fixture = createBrowserMessageSenderFixture();
@@ -327,6 +326,28 @@ describe('a typed send addressed to one peer over RTC (Q11, C7)', () => {
             )
                 .rejects.toMatchObject({ issues: [{ path: '$.scope', code: 'unsupported' }] });
             expect(admitted).toEqual([]);
+        }
+    );
+});
+
+describe('a typed send addressed to the server, which is no RTC peer (T5, C9)', () => {
+    it.each(['ws', 'rtc-with-ws-fallback'] as const)(
+        'sends it over WS alone on %s and ends on the server\'s own receipt',
+        async (strategy) => {
+            const fixture = createPeerFallbackFixture(ADMITTED);
+            const handle = await fixture.send(strategy, SERVER);
+
+            expect(readCarriers(fixture)).toEqual(['ws']);
+            expect(fixture.admissions[0]!.message.targets).toEqual({ mode: 'unicast', toPeerId: SERVER, groupRef: ROOM_REF });
+            expect(fixture.admissions[0]!.message.delivery).toMatchObject({ reliability: 'at-least-once', ack: 'receiver' });
+            expect(handle.lifecycle().evidence.attempts.map(({ carrier }) => carrier)).not.toContain('rtc');
+
+            fixture.settle(toReceipt(handle.msgId, 'ws', SERVER));
+
+            expect(handle.lifecycle().state).toBe('acknowledged');
+            expect(handle.lifecycle().evidence.carrierFallback).toBeUndefined();
+            expect(fixture.handedOver).toEqual([]);
+            expect(readCarriers(fixture)).toEqual(['ws']);
         }
     );
 });
@@ -488,7 +509,8 @@ interface PeerFallbackFixture {
     readonly admissions: readonly PeerAdmission[];
     readonly handedOver: readonly string[];
     settle(settlement: ALDeliverySettlement): void;
-    send(strategy: 'rtc' | 'rtc-with-ws-fallback'): Promise<RallarMessageHandle>;
+    /** A typed command to `peerId`, the director unless named; resolves once the send is admitted. */
+    send(strategy: 'ws' | 'rtc' | 'rtc-with-ws-fallback', peerId?: string): Promise<RallarMessageHandle>;
 }
 
 /** The production sender, dispatch, registry and fallback controller over the carrier doubles. */
@@ -543,11 +565,11 @@ function createPeerFallbackFixture(rtcVerdict: ALDeliveryAdmissionVerdict): Peer
         admissions,
         handedOver,
         settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
-        send: async (strategy) => {
+        send: async (strategy, peerId = DIRECTOR) => {
             const handle = await sender.sendTyped({
                 ...INTENT,
                 roomRef: ROOM_REF,
-                peerId: DIRECTOR,
+                peerId,
                 strategy
             }, COMMAND_CHANNEL);
             await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
@@ -637,7 +659,7 @@ function toExhausted(msgId: string): ALDeliverySettlement {
     };
 }
 
-function toReceipt(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettlement {
+function toReceipt(msgId: string, carrier: ALDeliveryCarrier, recipient = DIRECTOR): ALDeliverySettlement {
     return {
         kind: 'acknowledgement',
         msgId,
@@ -646,8 +668,8 @@ function toReceipt(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettlem
         mode: 'receiver',
         confirmedHopPeerIds: [],
         unconfirmedHopPeerIds: [],
-        expectedRecipientPeerIds: [DIRECTOR],
-        confirmedRecipientPeerIds: [DIRECTOR],
+        expectedRecipientPeerIds: [recipient],
+        confirmedRecipientPeerIds: [recipient],
         unconfirmedRecipientPeerIds: [],
         refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
