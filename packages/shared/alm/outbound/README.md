@@ -2284,7 +2284,7 @@ database. An existing database whose stores, key paths, indexes or recorded sche
 document's first open of it: the opener closes its handle and reopens at the next version,
 and that one upgrade transaction counts the records of every store, deletes the stores and
 creates the required ones (`rebuildIndexedDbWithValidatedStores` in
-[`open-indexed-db.ts`](../../persistence/open-indexed-db.ts)). A second open that asks for
+[`rebuild-indexed-db-with-validated-stores.ts`](../../persistence/rebuild-indexed-db-with-validated-stores.ts)). A second open that asks for
 the same version finds the rebuild done and reports `existing`. A document that opened the
 database before throws `ALStorageSchemaMismatchError` and keeps it, so two builds cannot
 empty it in turn. An identity read that failed and a store schema that cannot be read throw
