@@ -399,6 +399,26 @@ describe('the WS server sender gate: stream floors', () => {
 
         expect(refusals).toEqual([...Array<undefined>(44).fill(undefined), 'send-rate']);
     });
+
+    it('lets floor sends fill the ledger with long deadlines, so a sender admits fewer in total than the session bucket alone', () => {
+        // The session bucket alone admits 639 sends live 30 minutes, keeps 361 ledger slots, and admits all 1,200 1 s sends.
+        const state = createState();
+        const longAdmitted = Array.from({ length: 3_000 }, (_, index) =>
+            admit({
+                message: toSend({ typeId: `stream-${index % 17}.v1`, deadlineAtMs: T0 + index * 10 + THIRTY_MINUTES_MS }),
+                state,
+                nowEpochMs: T0 + index * 10
+            }).left === undefined).filter(Boolean).length;
+        const shortRefusals = Array.from({ length: 1_200 }, (_, index) =>
+            admit({
+                message: toSend({ typeId: 'short.v1', deadlineAtMs: T0 + 30_000 + index * SEND_REFILL_MS + 1_000 }),
+                state,
+                nowEpochMs: T0 + 30_000 + index * SEND_REFILL_MS
+            }).left?.limit);
+
+        expect(longAdmitted).toBe(1_000);
+        expect(shortRefusals).toEqual(Array<string>(1_200).fill('live-messages'));
+    });
 });
 
 describe('the WS server sender gate: ordering tracks', () => {
