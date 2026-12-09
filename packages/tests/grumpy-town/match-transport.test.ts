@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
+import type { RallarMessageHandle, RallarTypedWsSendOptions } from '@shared-web/browser/rallar-core.ts';
+import type { RallarRoomRealtimeSendResult } from '@shared-web/browser/rallar-realtime.ts';
 
 import { TOWN_MATCH_BUILD, TOWN_MATCH_PROTOCOL, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchTransport } from '../../../apps/grumpy-town/src/match/realtime/town-match-transport.ts';
-import type { RallarMessageHandle, RallarTypedWsSendOptions } from '@shared-web/browser/rallar-core.ts';
-import type { RallarRoomRealtimeSendResult } from '@shared-web/browser/rallar-realtime.ts';
+import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
 
 const frame: TownMatchFrame = {
     protocol: TOWN_MATCH_PROTOCOL,
@@ -42,7 +42,7 @@ function admittedWs(): RallarMessageHandle {
 function recordWs(
     attempts: WsAttempt[],
     send: (attempt: number) => RallarMessageHandle
-): TownMatchTransport.Dependencies['reliable'] {
+): TownMatchTransport.Dependencies['messages'] {
     return {
         onWs: () => () => {},
         async sendWs(wire, options) {
@@ -53,78 +53,83 @@ function recordWs(
 }
 
 describe('RTC-first game transport with scoped WS fallback', () => {
-    it('does not relay live frames over WS when RTC accepts every intended peer', async () => {
+    it('gives live frames to RTC and tops up the rest over WS as the same short-lived wire frame, reporting the carriers used', async () => {
         const attempts: WsAttempt[] = [];
+        const results: RallarRoomRealtimeSendResult[] = [sent, { ...sent, status: 'partial', desiredPeerIds: ['bob', 'carol'] }];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
-            realtime: { on: () => () => {}, send: async () => sent }
-        });
-        await transport.write(frame, ['bob']);
-        expect(transport.getLiveSend()).toBe('rtc');
-        expect(attempts).toEqual([]);
-        transport.stop();
-    });
-
-    it('falls back only for the missing peer and preserves frame identity, surfacing WS failure', async () => {
-        const attempts: WsAttempt[] = [];
-        const transport = new TownMatchTransport({
-            timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
-            realtime: { on: () => () => {}, send: async () => ({ ...sent, status: 'partial', desiredPeerIds: ['bob', 'carol'] }) }
-        });
-        await expect(transport.write(frame, ['bob', 'carol'])).rejects.toThrow('WS unavailable');
-        expect(attempts).toEqual([{
-            wire: JSON.stringify(frame),
-            options: {
-                recipientPeerIds: ['carol'],
-                ttlMs: 250,
-                reliability: 'best-effort',
-                ack: 'none'
-            }
-        }]);
-        expect(transport.getLiveSend()).toBe('mixed');
-        transport.stop();
-    });
-
-    it('uses WS when RTC throws and keeps checkpoint agreement on WS even when RTC is ready', async () => {
-        const attempts: WsAttempt[] = [];
-        const transport = new TownMatchTransport({
-            timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
+            messages: recordWs(attempts, admittedWs),
             realtime: {
                 on: () => () => {},
                 send: async () => {
-                    throw new Error('RTC closed');
+                    const result = results.shift();
+                    if (!result) {
+                        throw new Error('RTC closed');
+                    }
+                    return result;
                 }
             }
         });
-        await expect(transport.write(frame, ['bob'])).rejects.toThrow('WS unavailable');
-        expect(JSON.parse(attempts[0].wire)).toEqual(frame);
+        await transport.write(frame, ['bob']);
+        expect(transport.getLiveSend()).toBe('rtc');
+        await transport.write(frame, ['bob', 'carol']);
+        expect(transport.getLiveSend()).toBe('mixed');
+        await transport.write(frame, ['bob']);
         expect(transport.getLiveSend()).toBe('ws');
-        const checkpoint: TownMatchFrame = { ...frame, action: { kind: 'commit', digest: 'a'.repeat(64), proposalSequence: 4 } };
-        const readyTransport = new TownMatchTransport({
-            timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
-            realtime: { on: () => () => {}, send: async () => sent }
-        });
-        await expect(readyTransport.write(checkpoint, ['bob'])).rejects.toThrow('WS unavailable');
-        expect(attempts[1].options?.ttlMs).toBe(2000);
-        expect(JSON.parse(attempts[1].wire)).toEqual(checkpoint);
+        expect(attempts).toEqual([
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 250, reliability: 'best-effort', ack: 'none' } },
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 250, reliability: 'best-effort', ack: 'none' } }
+        ]);
         transport.stop();
-        readyTransport.stop();
     });
 
-    it.each(['throw', 'rejected', 'failed'] as const)('retries the same agreement immediately after a %s send', async failure => {
+    it.each(['throw', 'failed'] as const)('surfaces a live frame whose WS copy %s', async (failure) => {
+        const transport = new TownMatchTransport({
+            timers: { nowMs: () => 0 },
+            messages: recordWs([], () => {
+                if (failure === 'throw') {
+                    throw new Error('WS unavailable');
+                }
+                return createMessageDelivery('ws', { kind: 'failed', detail: 'offline' }).handle;
+            }),
+            realtime: { on: () => () => {}, send: async () => ({ ...sent, status: 'partial', desiredPeerIds: ['bob', 'carol'] }) }
+        });
+        await expect(transport.write(frame, ['bob', 'carol']))
+            .rejects.toThrow(failure === 'throw' ? 'WS unavailable' : 'Match traffic could not reach Rallar');
+        transport.stop();
+    });
+
+    it('keeps checkpoint agreement on WS even when RTC is ready', async () => {
+        const attempts: WsAttempt[] = [];
+        const checkpoint: TownMatchFrame = { ...frame, action: { kind: 'commit', digest: 'a'.repeat(64), proposalSequence: 4 } };
+        const transport = new TownMatchTransport({
+            timers: { nowMs: () => 0 },
+            messages: recordWs(attempts, unavailableWs),
+            realtime: { on: () => () => {}, send: async () => sent }
+        });
+        await expect(transport.write(checkpoint, ['bob'])).rejects.toThrow('WS unavailable');
+        expect(attempts[0].options?.ttlMs).toBe(2000);
+        expect(JSON.parse(attempts[0].wire)).toEqual(checkpoint);
+        transport.stop();
+    });
+
+    it.each(['throw', 'rejected', 'failed'] as const)('retries the same agreement immediately after a %s send', async (failure) => {
         const attempts: WsAttempt[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, attempt => {
-                if (attempt > 1) return admittedWs();
-                if (failure === 'throw') throw new Error('socket closed');
-                return createMessageDelivery('ws', failure === 'rejected'
-                    ? { kind: 'refused', reason: 'unauthorized', detail: 'access refused' }
-                    : { kind: 'failed', detail: 'offline' }).handle;
+            messages: recordWs(attempts, (attempt) => {
+                if (attempt > 1) {
+                    return admittedWs();
+                }
+                if (failure === 'throw') {
+                    throw new Error('socket closed');
+                }
+                return createMessageDelivery(
+                    'ws',
+                    failure === 'rejected'
+                        ? { kind: 'refused', reason: 'unauthorized', detail: 'access refused' }
+                        : { kind: 'failed', detail: 'offline' }
+                ).handle;
             }),
             realtime: { on: () => () => {}, send: async () => sent }
         });
@@ -132,37 +137,41 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         await expect(transport.write(ack, ['bob'])).rejects.toThrow();
         await transport.write({ ...ack, sequence: 6 }, ['bob']);
         await transport.write({ ...ack, sequence: 7 }, ['bob']);
-        expect(attempts.map(attempt => JSON.parse(attempt.wire).sequence)).toEqual([5, 6]);
+        expect(attempts.map((attempt) => JSON.parse(attempt.wire).sequence)).toEqual([5, 6]);
         transport.stop();
     });
 
-    it.each([100, 1000])('keeps the host pump running and releases only the refused send at %i ms', async retryMs => {
+    it.each([100, 1000])('keeps the host pump running and releases only the refused send at %i ms', async (retryMs) => {
         let now = 0;
         const pending = createMessageDelivery('ws', undefined);
         const attempts: WsAttempt[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => now },
-            reliable: recordWs(attempts, attempt => attempt === 1 ? pending.handle : admittedWs()),
+            messages: recordWs(attempts, (attempt) => attempt === 1 ? pending.handle : admittedWs()),
             realtime: { on: () => () => {}, send: async () => sent }
         });
         const pump = transport.write(ack, ['bob']);
         const outcome = await Promise.race([
             pump.then(() => 'pump advanced'),
-            new Promise(resolve => setTimeout(() => resolve('pump blocked'), 0))
+            new Promise((resolve) => setTimeout(() => resolve('pump blocked'), 0))
         ]);
         expect(outcome).toBe('pump advanced');
         await transport.write({ ...ack, sequence: 6 }, ['bob']);
         now = retryMs;
         await transport.write({ ...ack, sequence: 7 }, ['bob']);
         pending.registry.record({
-            kind: 'admission', carrier: 'ws', atMs: now, msgId: pending.handle.msgId,
-            traceId: pending.handle.traceId, trackedReceiptAlgo: 'none',
+            kind: 'admission',
+            carrier: 'ws',
+            atMs: now,
+            msgId: pending.handle.msgId,
+            traceId: pending.handle.traceId,
+            trackedReceiptAlgo: 'none',
             verdict: { kind: 'refused', reason: 'unauthorized', detail: 'disconnected' }
         });
         // Let the admission observation settle before the next host pump issues its retry.
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
         await transport.write({ ...ack, sequence: 8 }, ['bob']);
-        expect(attempts.map(attempt => JSON.parse(attempt.wire).sequence)).toEqual(retryMs === 100 ? [5, 8] : [5, 7]);
+        expect(attempts.map((attempt) => JSON.parse(attempt.wire).sequence)).toEqual(retryMs === 100 ? [5, 8] : [5, 7]);
         transport.stop();
     });
 
@@ -171,7 +180,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const attempts: WsAttempt[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => now },
-            reliable: recordWs(attempts, admittedWs),
+            messages: recordWs(attempts, admittedWs),
             realtime: { on: () => () => {}, send: async () => sent }
         });
         async function pump(sequence: number, recipients: readonly string[]) {
@@ -181,8 +190,10 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         await pump(5, ['bob']);
         now = 100;
         await pump(6, ['bob', 'carol']);
-        for (now = 200; now < 1000; now += 100) await pump(now, ['bob', 'carol']);
-        expect(attempts.map(attempt => attempt.options?.recipientPeerIds)).toEqual([['bob'], ['carol']]);
+        for (now = 200; now < 1000; now += 100) {
+            await pump(now, ['bob', 'carol']);
+        }
+        expect(attempts.map((attempt) => attempt.options?.recipientPeerIds)).toEqual([['bob'], ['carol']]);
         now = 1100;
         await pump(1000, ['bob', 'carol']);
         expect(attempts[2]?.options?.recipientPeerIds).toEqual(['bob', 'carol']);
@@ -197,7 +208,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const pending = Promise.withResolvers<RallarRoomRealtimeSendResult>();
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
+            messages: recordWs(attempts, unavailableWs),
             realtime: { on: () => () => {}, send: async () => await pending.promise }
         });
         const write = transport.write(frame, ['bob', 'carol']);
