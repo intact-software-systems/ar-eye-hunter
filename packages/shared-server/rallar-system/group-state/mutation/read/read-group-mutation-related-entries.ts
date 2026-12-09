@@ -1,12 +1,17 @@
-import { groupAuthorityAdmissionPrincipal } from './resolve-group-mutation-read-identities.ts';
 import { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
-import { groupSessionIntentPrincipal } from './group-mutation-read-scope.ts';
-import { readsGroupSessionReservations, readsTargetPublicationGrant } from './group-mutation-read-scope.ts';
+import {
+    groupSessionIntentPrincipal,
+    readsGroupCheckpoint,
+    readsGroupSessionReservations,
+    readsTargetPublicationGrant
+} from './group-mutation-read-scope.ts';
+import { groupAuthorityAdmissionPrincipal } from './resolve-group-mutation-read-identities.ts';
 
 export interface SequentialRelatedEntries {
     readonly sessionIntent: GroupMutationRead['sessionIntent'];
     readonly sessionReservations: GroupMutationRead['sessionReservations'];
+    readonly checkpoint: GroupMutationRead['checkpoint'];
     readonly actorMemberEntry: GroupMutationRead['actorMemberEntry'] | undefined;
     readonly targetMemberEntry: GroupMutationRead['targetMemberEntry'] | undefined;
     readonly targetAdmission: GroupMutationRead['targetAdmission'] | undefined;
@@ -26,73 +31,113 @@ interface ReadGroupMutationRelatedEntriesInput {
     readonly directorPrincipalId: string | undefined;
 }
 
-export async function readGroupMutationRelatedEntries({
-    repository,
-    command,
-    actorPrincipalId,
-    targetPrincipalId,
-    ownerPrincipalId,
-    directorPrincipalId
-}: ReadGroupMutationRelatedEntriesInput): Promise<SequentialRelatedEntries> {
-    const appointsDirector = command.operation === 'appointDirector';
-    const ownerMemberId = appointsDirector &&
-            ownerPrincipalId !== actorPrincipalId &&
-            ownerPrincipalId !== targetPrincipalId
-        ? (ownerPrincipalId ?? null)
-        : null;
-    const directorMemberId = appointsDirector &&
-            directorPrincipalId !== actorPrincipalId &&
-            directorPrincipalId !== targetPrincipalId &&
-            directorPrincipalId !== ownerPrincipalId
-        ? (directorPrincipalId ?? null)
-        : null;
-    const intentPrincipalId = groupSessionIntentPrincipal(command);
-    // A principal may occupy several roles. All roles must observe the same admission generation.
+interface AppointmentMemberIds {
+    readonly ownerMemberId: string | null;
+    readonly directorMemberId: string | null;
+}
+
+export async function readGroupMutationRelatedEntries(
+    input: ReadGroupMutationRelatedEntriesInput
+): Promise<SequentialRelatedEntries> {
+    const [participants, rows] = await Promise.all([
+        readRelatedParticipantEntries(input),
+        readRelatedGroupRows(input.repository, input.command)
+    ]);
+    return { ...participants, ...rows };
+}
+
+async function readRelatedParticipantEntries(
+    input: ReadGroupMutationRelatedEntriesInput
+): Promise<Omit<SequentialRelatedEntries, 'sessionIntent' | 'sessionReservations' | 'checkpoint'>> {
+    const { repository, command, actorPrincipalId, targetPrincipalId, ownerPrincipalId, directorPrincipalId } = input;
+    const { ownerMemberId, directorMemberId } = resolveAppointmentMemberIds(input);
+    const readAdmission = createSharedAdmissionReader(repository, command);
+    const [
+        actorMemberEntry,
+        targetMemberEntry,
+        targetAdmission,
+        authorityMemberEntry,
+        authorityAdmission,
+        directorMemberEntry,
+        directorAdmission,
+        targetPublicationGrant
+    ] = await Promise.all([
+        readOptionalMemberEntry(repository, command, actorPrincipalId),
+        readOptionalMemberEntry(repository, command, targetPrincipalId !== actorPrincipalId ? targetPrincipalId : null),
+        readAdmission(targetPrincipalId),
+        readOptionalMemberEntry(repository, command, ownerMemberId),
+        readAdmission(groupAuthorityAdmissionPrincipal(command, ownerPrincipalId)),
+        readOptionalMemberEntry(repository, command, directorMemberId),
+        readAdmission(command.operation === 'appointDirector' ? directorPrincipalId : null),
+        readOptionalPublicationGrantEntry(
+            repository,
+            command,
+            readsTargetPublicationGrant(command) ? targetPrincipalId : null
+        )
+    ]);
+    return {
+        actorMemberEntry,
+        targetMemberEntry,
+        targetAdmission,
+        authorityMemberEntry,
+        authorityAdmission,
+        directorMemberEntry,
+        directorAdmission,
+        targetPublicationGrant
+    };
+}
+
+/** An appointment also reads the owner and the current director when neither is already the actor or the target. */
+function resolveAppointmentMemberIds(
+    { command, actorPrincipalId, targetPrincipalId, ownerPrincipalId, directorPrincipalId }:
+        ReadGroupMutationRelatedEntriesInput
+): AppointmentMemberIds {
+    if (command.operation !== 'appointDirector') {
+        return { ownerMemberId: null, directorMemberId: null };
+    }
+    const ownerIsReadElsewhere = ownerPrincipalId === actorPrincipalId || ownerPrincipalId === targetPrincipalId;
+    const directorIsReadElsewhere = directorPrincipalId === actorPrincipalId ||
+        directorPrincipalId === targetPrincipalId || directorPrincipalId === ownerPrincipalId;
+    return {
+        ownerMemberId: ownerIsReadElsewhere ? null : (ownerPrincipalId ?? null),
+        directorMemberId: directorIsReadElsewhere ? null : (directorPrincipalId ?? null)
+    };
+}
+
+/** A principal may occupy several roles. All roles must observe the same admission generation. */
+function createSharedAdmissionReader(repository: GroupStateRepository, command: GroupMutationCommand) {
     const admissions = new Map<string, ReturnType<typeof repository.findPresenceAdmissionEntry>>();
-    function readAdmission(principalId: string | null | undefined) {
-        if (!principalId) return undefined;
+    return (principalId: string | null | undefined) => {
+        if (!principalId) {
+            return undefined;
+        }
         let entry = admissions.get(principalId);
         if (!entry) {
             entry = repository.findPresenceAdmissionEntry({ ...command.aggregateRef, principalId });
             admissions.set(principalId, entry);
         }
         return entry;
-    }
-    const values = await Promise.all([
-        readOptionalMemberEntry(repository, command, actorPrincipalId),
-        readOptionalMemberEntry(
-            repository,
-            command,
-            targetPrincipalId !== actorPrincipalId ? targetPrincipalId : null
-        ),
-        readAdmission(targetPrincipalId),
-        readOptionalMemberEntry(repository, command, ownerMemberId),
-        readAdmission(groupAuthorityAdmissionPrincipal(command, ownerPrincipalId)),
-        readOptionalMemberEntry(repository, command, directorMemberId),
-        readAdmission(appointsDirector ? directorPrincipalId : null),
-        readOptionalPublicationGrantEntry(
-            repository,
-            command,
-            readsTargetPublicationGrant(command) ? targetPrincipalId : null
-        ),
+    };
+}
+
+async function readRelatedGroupRows(
+    repository: GroupStateRepository,
+    command: GroupMutationCommand
+): Promise<Pick<SequentialRelatedEntries, 'sessionIntent' | 'sessionReservations' | 'checkpoint'>> {
+    const intentPrincipalId = groupSessionIntentPrincipal(command);
+    const [sessionReservations, sessionIntent, checkpoint] = await Promise.all([
         readsGroupSessionReservations(command.operation)
             ? repository.findSessionReservationsEntry(command.aggregateRef)
-            : Promise.resolve(undefined),
+            : undefined,
         intentPrincipalId !== null
             ? repository.findSessionIntentEntry(command.aggregateRef, intentPrincipalId)
-            : Promise.resolve(undefined)
+            : undefined,
+        readsGroupCheckpoint(command) ? repository.findGroupCheckpointEntry(command.aggregateRef) : undefined
     ]);
     return {
-        actorMemberEntry: values[0],
-        targetMemberEntry: values[1],
-        targetAdmission: values[2],
-        authorityMemberEntry: values[3],
-        authorityAdmission: values[4],
-        directorMemberEntry: values[5],
-        directorAdmission: values[6],
-        targetPublicationGrant: values[7],
-        sessionReservations: values[8] ?? null,
-        sessionIntent: values[9] ?? null
+        sessionReservations: sessionReservations ?? null,
+        sessionIntent: sessionIntent ?? null,
+        checkpoint: checkpoint ?? null
     };
 }
 

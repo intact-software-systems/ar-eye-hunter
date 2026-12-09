@@ -895,6 +895,90 @@
       }
     },
     {
+      "name": "fallbackDirectorSavesCheckpoint",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/requests/save-checkpoint-{runId}",
+        "headers": {
+          "Authorization": "{memberaAuthHeader}",
+          "x-client-id": "{memberaClientId}"
+        },
+        "body": {
+          "roomCheckpoint": {
+            "expectedDirectorEpoch": 2,
+            "expectedRevision": 0,
+            "value": {
+              "drawing": "bridge"
+            }
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "fallbackDirectorReadsSavedCheckpoint",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/checkpoint",
+        "headers": {
+          "Authorization": "{memberaAuthHeader}",
+          "x-client-id": "{memberaClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "checkpoint": {
+            "revision": 1,
+            "value": {
+              "drawing": "bridge"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "fallbackDirectorRetriesSavedCheckpoint",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/requests/save-checkpoint-{runId}",
+        "headers": {
+          "Authorization": "{memberaAuthHeader}",
+          "x-client-id": "{memberaClientId}"
+        },
+        "body": {
+          "roomCheckpoint": {
+            "expectedDirectorEpoch": 2,
+            "expectedRevision": 0,
+            "value": {
+              "drawing": "bridge"
+            }
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
       "name": "returnOriginalDirector",
       "type": "http",
       "connection": "api",
@@ -942,6 +1026,30 @@
               "rallarDirector": {
                 "epoch": 3
               }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "reappointedDirectorReadsSavedCheckpoint",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/checkpoint",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "checkpoint": {
+            "revision": 1,
+            "value": {
+              "drawing": "bridge"
             }
           }
         }
