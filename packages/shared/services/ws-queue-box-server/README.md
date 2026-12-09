@@ -400,17 +400,22 @@ paths' waits. A refusal spends nothing on either path. A stream's floor is held
 until it has refilled, and then its slot frees. A stream past the 16th holds no
 floor: it draws from the session buckets only and is counted `floorless`; it is
 not refused for that. The worst case a session can send is the session figures
-plus 16 floors: 52 sends a second (104 at burst) and 512 KiB a second. The
-session buckets hold fractional tokens, so a send the floor admits where the
-shared buckets alone would refuse it can shift them: at a bucket edge a
-different single send is then refused `sendRate`, while the pinned sequence
-admits the same total either way. A floor send charges the session ledger like
-any other, so a sender can reach its unchanged 1,000 live messages or 4 MiB
-sooner than the shared buckets alone would let it, and a later send is then
-refused `liveMessages` or `liveBytes`. The maintainer re-confirmed enforcement on
-these premises on 2026-12-08 and 2026-12-09, "Keep enforcing (Recommended)". The
-validator refuses a stream figure whose rate or
-burst exceeds the session's (`stream-above-session`).
+plus 16 floors: 52 sends a second (104 at burst) and 512 KiB a second. A floor
+admits sends the shared buckets alone would refuse, which is how a quiet stream
+keeps sending beside a busy one. A floor send also leaves the session buckets
+unspent where the shared buckets alone would have spent them, and a full session
+bucket stops refilling, so its fractional tokens can differ from theirs. The
+floors never admit fewer in total than the shared buckets alone (fuzzed over
+9,000 single-stream sequences, with and without the floors), but under load
+several individual sends the shared buckets alone admit can be refused
+`sendRate` while others they refuse are admitted; the pinned sequence in the
+sender gate's unit tests is one exact example. A floor send charges the session
+ledger like any other, so a sender can reach its unchanged 1,000 live messages
+or 4 MiB sooner than the shared buckets alone would let it, and a later send is
+then refused `liveMessages` or `liveBytes`. The maintainer re-confirmed
+enforcement on these premises on 2026-12-08 and 2026-12-09, "Keep enforcing
+(Recommended)". The validator refuses a stream figure whose rate or burst
+exceeds the session's (`stream-above-session`).
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the

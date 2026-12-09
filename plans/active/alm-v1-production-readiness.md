@@ -3735,15 +3735,18 @@ and added one row to the matrix.
     floor per stream in front of the ruled session buckets, which become shared; floors of 2 sends
     a second (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a stream past
     the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
-    slice. Q8 was asked again on 2026-12-08 and a third time on 2026-12-09, each time on a
-    corrected premise, and answered "Keep enforcing (Recommended)" both times. A floor admits a
-    send `main` refuses; the session buckets hold fractional tokens, so at a bucket edge a
-    different single send can then be refused `send-rate`, while the pinned sequence admits the
-    same total on both builds. A floor send also charges the unchanged ledger, so a sender can
-    reach 1,000 live messages or 4 MiB sooner and a later send is then refused `live-messages` or
-    `live-bytes`. Unblocked by: nothing; after item
-    37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity
-    gates (item 10) and `docs/rallar-alm-limits.md`.
+    slice. Q8 was asked again on 2026-12-08, and a third and a fourth time on 2026-12-09, each time
+    on a corrected premise, and answered "Keep enforcing (Recommended)" each time. A floor admits
+    sends `main` refuses, which is how a quiet stream keeps sending beside a busy one. A floor send
+    also leaves the session buckets unspent where `main` would have spent them, and a full session
+    bucket stops refilling, so its fractional tokens can differ from `main`'s. The floors never
+    admit fewer in total than `main` (fuzzed, 9,000 single-stream sequences on both builds), but
+    under load several individual sends `main` admits can be refused `send-rate` while others `main`
+    refuses are admitted; the pinned sequence in `send-admission.test.ts` is one exact example. A
+    floor send also charges the unchanged ledger, so a sender can reach 1,000 live messages or 4 MiB
+    sooner and a later send is then refused `live-messages` or `live-bytes`. Unblocked by: nothing;
+    after item 37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's
+    capacity gates (item 10) and `docs/rallar-alm-limits.md`.
     - **Slice A, the WS server's send buckets by stream. Built: #1126.** A
       `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
       a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
@@ -4268,6 +4271,25 @@ chosen.
   1. "Keep enforcing (Recommended)": "No code change. Commit the sequence as a test that pins this
      behaviour, and reword the PR, the plan and the Q8 record to the proven claim: the same total
      is admitted, but at a bucket edge a different single send can be refused."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back with this corrected premise
+     (including counting first and enforcing in a later slice)."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a fourth time, on the fuzzed premise.** Asked on 2026-12-09, because the third
+  asking's premise, that only which send gets refused differs, holds for the pinned sequence only
+  (review 3 of slice A, M1; a fuzz of 9,000 single-stream sequences on both builds). Asked as: "38A
+  Q8, a small correction to yesterday's premise. You kept "Keep enforcing" on this premise: "Both
+  admit 44 in total… Only which send gets refused differs." That is exact for the one pinned
+  sequence, but not in general. A reviewer fuzzed 9,000 random single-stream sequences on both
+  builds. The slice never admitted fewer in total than main, and never fell behind at any point.
+  Under dense load (about 40 sends a second), it admitted 2 to 7 more per run. But it also refused
+  up to 11 sends per run that main would have admitted. Those are different sends, not more refusals
+  overall. So the floors never cost a sender throughput, but more than one send can differ. Do you
+  keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. The README, plan, limits page, runbook and PR
+     state: the floors never admit fewer in total than main (fuzzed, 9,000 sequences), but under
+     load several individual sends main admits can be refused send-rate while others main refuses
+     are admitted. The pin stays as the exact-sequence example."
   2. "Reconsider Q8": "Hold the slice. I bring Q8's options back with this corrected premise
      (including counting first and enforcing in a later slice)."
 
