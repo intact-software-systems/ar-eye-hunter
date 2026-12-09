@@ -40,8 +40,9 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 
 - Date: the day it was decided
 - Status: In force | In force; amended by D<x>, D<y> | Superseded by D<x>
+- Other entries: amends D<x>; confirms D<y>; supersedes D<z> (only on an entry that does so)
 - Question: what was asked
-- Options: the options, where the source records them
+- Options: the options, where the source records them, or "not recorded"
 - Decision: the answer, with the maintainer's words quoted verbatim where the source quotes them
 - Reason, as the question or the chosen option gives it: the reason the source gives, or "Reason not recorded"
 - Code and tests: paths that carry the decision out
@@ -49,12 +50,19 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 ```
 
 - **Status.** `In force` is a decision no later decision changes. `amended by` names later
-  decisions that change a part of it; the rest stands. `Superseded by` names the decision that
-  replaced it whole. `confirmed by` names a later ruling that confirmed a decision taken on the
-  maintainer's behalf. An id that was never given a decision keeps a heading whose status says so,
-  and an entry that records a stated consequence rather than a ruling says so in its status.
-- **Decision.** Only the text in quotation marks is the maintainer's own words. The rest of the
-  line says what the answer means, from the source.
+  entries that change, narrow, extend or retire a part of it, or that order such a change (the
+  later entry says which); the rest stands. `Superseded by` names the decision that replaced it
+  whole. `confirmed by` names a later ruling that states the decision stands, as built or as
+  amended: a decision taken on the maintainer's behalf that the maintainer then confirmed, or a
+  ruling of the maintainer's own that a later question put again. An id that was never given a
+  decision keeps a heading whose status says so, and an entry that records a stated consequence
+  rather than a ruling says so in its status.
+- **Other entries.** The same relations seen from the later entry: which earlier entries it
+  amends, confirms or supersedes. An entry that lists more than twelve names them in its text
+  instead.
+- **Decision.** Only the text in quotation marks is the maintainer's own words, unless the entry
+  names another speaker for it (for example "#777 lists it as:"). The rest of the line says what
+  the answer means, from the source.
 - **Reason.** The label says whose reason it is. Most rulings were put as a question with options
   written by the session that asked, so the reason is the one the question or the chosen option
   gives ("Reason, as the question or the chosen option gives it"); a reason the plan states in its
@@ -64,7 +72,8 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
   the rest.
 - **Record.** An entry may end with "Record, verbatim from the source:" and a quote of the source
   lines, links rewritten to resolve from the entry's folder; `[…]` joins two passages cut from one
-  source.
+  source. A ruling asked in a session and not written down in the repository quotes its question
+  and every option instead, word for word as they were put.
 
 ## The rule
 
@@ -104,7 +113,14 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
   active ALM plans under `plans/active/` (the 1.0 readiness plan, the fallback-continuity,
   per-recipient fallback and adaptiveness plans, and the AppInbox direct-writes review), numbered
   in date order.
-- **D1017 onwards** were added after those ids were published, numbered in date order among
-  themselves: rulings of the same period that the first pass missed, and the item 35 rulings of
-  2026-12-09, whose questions were put outside the repository. Each quoted answer was checked, by
-  script, to occur word for word in its source.
+- **D1017 to D1067** were added after those ids were published, numbered in date order among
+  themselves: rulings of the same period that the first pass missed, and the eight item 35 rulings
+  of 2026-12-09 (D1060 to D1067). Those eight were asked in a session and not written down in the
+  repository, so each quotes its question and every option word for word, and its source is the
+  maintainer's answer in that session. D1066 and D1067 also list, by name, the rows of Slices 3 and
+  4 (PL and S4ii-R) that the maintainer confirmed or retired and that have no id of their own, each
+  with the entry that carries it and its text as its pull request lists it.
+- **D1068 onwards** were added after those, numbered in date order among themselves: the rulings of
+  the same period on the conformance lane, the publication workload family and the caps' tests.
+- From D795 on, each quoted answer was checked, by script, to occur word for word in the source
+  lines the entry cites, or for D1060 to D1067 to equal the answer the maintainer gave.

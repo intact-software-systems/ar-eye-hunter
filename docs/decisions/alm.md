@@ -11,38 +11,41 @@ file that holds it, and the list below links each id to that file.
 - D1 to D794 are the rows of the ALM decision ledger in
   [`playground/alm/alm-improvement-plan.md`](../../playground/alm/alm-improvement-plan.md), moved with their ids and text
   unchanged as of `2bce325bb6`.
-- D795 to D1016 are the maintainer's rulings of 2026-11-27 to 2026-12-09 that were
-  recorded only in the active ALM plans under `plans/active/`, numbered in date order.
-- D1017 onwards were added later, numbered in date order among themselves: rulings of the
-  same period that the first pass missed, and the item 35 rulings of 2026-12-09. An id never
-  moves, so these do not sit in date order with D795 to D1016.
+- D795 to D1016 are the maintainer's rulings of 2026-11-27 to 2026-12-09 that were recorded only
+  in the active ALM plans under `plans/active/`, numbered in date order.
+- D1017 to D1067 were added later, numbered in date order among themselves: rulings of the same
+  period that the first pass missed, and the eight item 35 rulings of 2026-12-09 (D1060 to D1067).
+- D1068 onwards were added after those, numbered in date order among themselves: the rulings of the
+  same period on the conformance lane, the publication workload family and the caps' tests.
+- An id never moves, so each later batch does not sit in date order with the one before it.
 
 | File                                         | Ids              |
 | -------------------------------------------- | ---------------- |
 | [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476       |
 | [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681     |
 | [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851     |
-| [`alm/d852-onwards.md`](alm/d852-onwards.md) | D852 to the last |
+| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961     |
+| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to the last |
 
 ## Other numberings in the code
 
 Some files cite short ids that belong to other lists, not to this record. Read such a citation with
 its file before following it here. Until the code is renamed, the table maps them.
 
-| Cited as                                    | Where                                                                                                                                | Record entry                                                                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| D1, the live resend judges by membership    | `packages/shared/services/ws-queue-box-server/live-resend/`, `packages/shared-server/rallar-system/websocket/` and their tests (R16) | [D821](alm/d682-d851.md#d821)                                                  |
-| D2, granted topics left out of the resend   | the same (R16)                                                                                                                       | [D822](alm/d682-d851.md#d822)                                                  |
-| D11, the resend's tick never ends a receipt | the same (R16)                                                                                                                       | [D824](alm/d682-d851.md#d824)                                                  |
-| D14, a sender-set schedule has a floor      | the same (R16)                                                                                                                       | [D825](alm/d682-d851.md#d825)                                                  |
-| D15, a recipient whose ACK was lost         | the same (R16)                                                                                                                       | [D826](alm/d682-d851.md#d826)                                                  |
-| D16 (a), a send with no room                | the same (R16)                                                                                                                       | [D827](alm/d682-d851.md#d827)                                                  |
-| D3 and D5 of the live resend                | the same (R16)                                                                                                                       | not a record entry: limits of the design in #977's description                 |
-| D1 to D11 of the WS caps enforcement        | `packages/tests/shared/services/ws-queue-box-server-capacity/` (#1029)                                                               | [D934](alm/d852-onwards.md#d934) to [D944](alm/d852-onwards.md#d944), in order |
-| D14 and D15 of the WS caps enforcement      | the same (#1029)                                                                                                                     | [D945](alm/d852-onwards.md#d945) and [D946](alm/d852-onwards.md#d946)          |
-| D12, D13 and D16 of the WS caps enforcement | the same (#1029)                                                                                                                     | not a record entry: test-design choices                                        |
-| D7 and D8                                   | two API-v1 black-box recipes' own notes                                                                                              | not a record entry                                                             |
-| D0 to D6                                    | the workstreams of `packages/shared-test/rallar-bb-test/docs/schema-compatibility-guide.md`                                          | not a record entry                                                             |
+| Cited as                                    | Where                                                                                                                                | Record entry                                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| D1, the live resend judges by membership    | `packages/shared/services/ws-queue-box-server/live-resend/`, `packages/shared-server/rallar-system/websocket/` and their tests (R16) | [D821](alm/d682-d851.md#d821)                                                                                 |
+| D2, granted topics left out of the resend   | the same (R16)                                                                                                                       | [D822](alm/d682-d851.md#d822)                                                                                 |
+| D11, the resend's tick never ends a receipt | the same (R16)                                                                                                                       | [D824](alm/d682-d851.md#d824)                                                                                 |
+| D14, a sender-set schedule has a floor      | the same (R16)                                                                                                                       | [D825](alm/d682-d851.md#d825)                                                                                 |
+| D15, a recipient whose ACK was lost         | the same (R16)                                                                                                                       | [D826](alm/d682-d851.md#d826)                                                                                 |
+| D16 (a), a send with no room                | the same (R16)                                                                                                                       | [D827](alm/d682-d851.md#d827)                                                                                 |
+| D3 and D5 of the live resend                | the same (R16)                                                                                                                       | not a record entry: limits of the design in #977's description                                                |
+| D1 to D11 of the WS caps enforcement        | `packages/tests/shared/services/ws-queue-box-server-capacity/` (#1029)                                                               | [D934](alm/d852-d961.md#d934) to [D944](alm/d852-d961.md#d944), in order                                      |
+| D14 and D15 of the WS caps enforcement      | the same (#1029)                                                                                                                     | [D945](alm/d852-d961.md#d945) and [D946](alm/d852-d961.md#d946)                                               |
+| D12, D13 and D16 of the WS caps enforcement | the same (#1029)                                                                                                                     | [D1092](alm/d962-onwards.md#d1092), [D1093](alm/d962-onwards.md#d1093) and [D1094](alm/d962-onwards.md#d1094) |
+| D7 and D8                                   | two API-v1 black-box recipes' own notes                                                                                              | not a record entry                                                                                            |
+| D0 to D6                                    | the workstreams of `packages/shared-test/rallar-bb-test/docs/schema-compatibility-guide.md`                                          | not a record entry                                                                                            |
 
 The live resend's ids are mapped from the rulings the code's own comments name (for example "D1: a
 resend judges its sender by membership"); the caps' ids from section 8 of the readiness plan.
@@ -103,62 +106,62 @@ sentence, or the question); its status.
 - [D49](alm/d1-d476.md#d49): The WS server keeps its ordering gate on broadcasts it only relays. Status: In force; amended by D53.
 - [D50](alm/d1-d476.md#d50): An admitted `resync-required` NACK settles the origin's handle as rejected by the relay with the NACK as … Status: In force.
 - [D51](alm/d1-d476.md#d51): S2c-ii's acceptance is the local full lanes on normal pages plus the both-normal hosted smoke. Status: In force.
-- [D52](alm/d1-d476.md#d52): S3. Status: In force.
-- [D53](alm/d1-d476.md#d53): S3. Status: In force.
-- [D54](alm/d1-d476.md#d54): S3. Status: In force.
-- [D55](alm/d1-d476.md#d55): S3. Status: In force.
-- [D56](alm/d1-d476.md#d56): S3. Status: In force.
-- [D57](alm/d1-d476.md#d57): S3. Status: In force.
-- [D58](alm/d1-d476.md#d58): S3. Status: In force; amended by D104.
+- [D52](alm/d1-d476.md#d52): S3: a typed channel definition declares `purpose: 'command' | 'notification'` (required; every in-repo caller … Status: In force.
+- [D53](alm/d1-d476.md#d53): S3: `receiver` on a WS unicast addressed to a session is supported — the logical audience is that one … Status: In force.
+- [D54](alm/d1-d476.md#d54): S3: each outbound carrier runtime holds a memory and an IndexedDB store pair and routes each admission by its … Status: In force.
+- [D55](alm/d1-d476.md#d55): S3: the zero-IndexedDB volatile pin is zero `al-admission` operations and zero non-probe `al-work` operations … Status: In force.
+- [D56](alm/d1-d476.md#d56): S3: delivery-level fallback for `rtc-with-ws-fallback` triggers on the declared retryable outcomes — an RTC … Status: In force.
+- [D57](alm/d1-d476.md#d57): S3: Relic commands move to a `command` channel addressed to the server through a new `server` target kind … Status: In force.
+- [D58](alm/d1-d476.md#d58): S3: server-originated outbox publishes freeze the room's current sessions at publish, carry the server peer … Status: In force; amended by D104.
 - [D59](alm/d1-d476.md#d59): S3 owns the volatile store's per-session count and byte bound, a typed `refused/capacity` admission verdict … Status: In force.
-- [D60](alm/d1-d476.md#d60): S3. Status: In force.
+- [D60](alm/d1-d476.md#d60): S3: all AR Eye Hunter match intents (pickup, match start, combat) move from the realtime targeted lane to one … Status: In force.
 - [D61](alm/d1-d476.md#d61): S3c owns S2's undelivered Relic row — per-session confirmation visible in server diagnostics — as part of the … Status: In force.
-- [D62](alm/d1-d476.md#d62): S3a. Status: In force.
-- [D63](alm/d1-d476.md#d63): S3b. Status: In force.
-- [D64](alm/d1-d476.md#d64): S3b. Status: In force; amended by D879.
-- [D65](alm/d1-d476.md#d65): S3b. Status: In force.
-- [D66](alm/d1-d476.md#d66): S3b. Status: In force.
-- [D67](alm/d1-d476.md#d67): S3b. Status: In force.
-- [D68](alm/d1-d476.md#d68): S3b. Status: In force.
-- [D69](alm/d1-d476.md#d69): S3b. Status: In force.
+- [D62](alm/d1-d476.md#d62): S3a: the combined Hetzner ALM recipes (manifests 18, 22) order every scenario with two in-recipe `barrier`s … Status: In force.
+- [D63](alm/d1-d476.md#d63): S3b: the receipt budget's end is a terminal `receipt-exhausted` settlement carrying … Status: In force.
+- [D64](alm/d1-d476.md#d64): S3b: post-admission fallback serves the page's own live handles only — a durable (`local-outbox`) RTC message … Status: In force; amended by D879.
+- [D65](alm/d1-d476.md#d65): S3b: post-admission fallback is RTC → WS only (`ws-then-rtc` keeps admission-time fallback alone) … Status: In force.
+- [D66](alm/d1-d476.md#d66): S3b: the hand-over is settlement-free — no `cancelled` is stated, the RTC pending-ACK row ends in the … Status: In force.
+- [D67](alm/d1-d476.md#d67): S3b: D56's "As applied" note continues -- delivered by PR #604: the trigger set and the hand-over as decided … Status: In force.
+- [D68](alm/d1-d476.md#d68): S3b: D56's "As applied" note also names R-S3b-17 (the receipt budget's end is terminal: 13 pre-D63 pins … Status: In force.
+- [D69](alm/d1-d476.md#d69): S3b: D56's "As applied" note also names R-S3b-20 (durable-opt-in's positive wait carries the durable path's … Status: In force.
 - [D70](alm/d1-d476.md#d70): S3c ships as two PRs — S3c-i "addressed sends and server receipts" (D53, D57, D58, D61. Status: In force.
-- [D71](alm/d1-d476.md#d71): S3c-i. Status: In force.
-- [D72](alm/d1-d476.md#d72): S3c-i. Status: In force.
-- [D73](alm/d1-d476.md#d73): S3c-i. Status: In force.
-- [D74](alm/d1-d476.md#d74): S3c-ii. Status: In force.
-- [D75](alm/d1-d476.md#d75): S3c-ii. Status: In force.
-- [D76](alm/d1-d476.md#d76): S3c-i. Status: In force.
-- [D77](alm/d1-d476.md#d77): S3c-i. Status: In force.
-- [D78](alm/d1-d476.md#d78): S3c-ii. Status: In force.
+- [D71](alm/d1-d476.md#d71): S3c-i: an authorized room-topic WS unicast is delivered by the router per topic fanout (the server is a … Status: In force.
+- [D72](alm/d1-d476.md#d72): S3c-i: Relic commands move to the `command` channel addressed to the server — the WS handler catches rule … Status: In force.
+- [D73](alm/d1-d476.md#d73): S3c-i: the server settlement sink is a bounded in-memory per-process recorder beside the formation metrics … Status: In force.
+- [D74](alm/d1-d476.md#d74): S3c-ii: the volatile bound, first the retention — the volatile pair keeps rows for the message deadline plus … Status: In force.
+- [D75](alm/d1-d476.md#d75): S3c-ii: pickup, the two combat intents and `requestSync` move to the `command` channel unicast to the … Status: In force.
+- [D76](alm/d1-d476.md#d76): S3c-i: the server target is a `unicast` to the server peer id the client learns from a field on `/api/config` … Status: In force.
+- [D77](alm/d1-d476.md#d77): S3c-i: Relic snapshots gain `groupRef`, the server peer id as sender and `receiver` at-least-once receipts … Status: In force.
+- [D78](alm/d1-d476.md#d78): S3c-ii: a new refusal reason `capacity` and drop code `refused/capacity` end a send over the bound as … Status: In force.
 - [D79](alm/d1-d476.md#d79): D57 continued (S3c-i). Status: In force.
 - [D80](alm/d1-d476.md#d80): D66 continued (S3c-i). Status: In force.
 - [D81](alm/d1-d476.md#d81): D71 continued (S3c-i). Status: In force.
-- [D82](alm/d1-d476.md#d82): S3c-i. Status: In force; amended by D788.
+- [D82](alm/d1-d476.md#d82): S3c-i: the router refuses a room unicast whose `route.contextId` names another room than its … Status: In force; amended by D788.
 - [D83](alm/d1-d476.md#d83): The persistence and performance QoS plan (alm-qos-product-plan.md) is part of ALM. Status: In force.
 - [D84](alm/d1-d476.md#d84): One durability axis, ordered by strength. Status: In force; amended by D129.
 - [D85](alm/d1-d476.md#d85): Recovery never re-issues an identity or position the outside world has seen and never retracts a delivery. Status: In force; amended by D118, D125, D131.
-- [D86](alm/d1-d476.md#d86): Settings. Status: In force; amended by D90, D121, D122, D133.
+- [D86](alm/d1-d476.md#d86): Settings: per channel `durability` and `onStorageUnavailable` (`refuse`, the default, ends typed … Status: In force; amended by D90, D121, D122, D133.
 - [D87](alm/d1-d476.md#d87): Budgets per tier. Status: In force; amended by D1032.
 - [D88](alm/d1-d476.md#d88): Release 4, performance and lifetime, follows release 3. Status: In force; amended by D115, D119.
 - [D89](alm/d1-d476.md#d89): I2b proceeds only if, after P1, a `local-outbox` send's p95 to first dispatch in the lane's slow regime … Status: In force; amended by D111, D115.
 - [D90](alm/d1-d476.md#d90): P1's levers, ranked by the storage spike (QoS plan 7.5). Status: In force; amended by D108.
-- [D91](alm/d1-d476.md#d91): S3c-ii. Status: In force.
-- [D92](alm/d1-d476.md#d92): S3c-ii. Status: In force.
+- [D91](alm/d1-d476.md#d91): S3c-ii: a send over the volatile bound ends `rejected` through the admission `refused` verdict with … Status: In force.
+- [D92](alm/d1-d476.md#d92): S3c-ii: the volatile budget is one ledger per session, created beside the three volatile pairs. Status: In force.
 - [D93](alm/d1-d476.md#d93): S3c-ii, delivering D75. Status: In force.
-- [D94](alm/d1-d476.md#d94): S3c-ii. Status: In force.
-- [D95](alm/d1-d476.md#d95): #566. Status: In force.
-- [D96](alm/d1-d476.md#d96): #566. Status: In force.
-- [D97](alm/d1-d476.md#d97): #566. Status: In force.
+- [D94](alm/d1-d476.md#d94): S3c-ii: the conformance lane names a peer by role (`toPeer`: `server` or `receiver`) and lowers the volatile … Status: In force.
+- [D95](alm/d1-d476.md#d95): #566: a commit asks the inbound rotation for one head read (`ALInboundRotationPage.requestHeadRead`) in place … Status: In force.
+- [D96](alm/d1-d476.md#d96): #566: an RTC room-authority gap (no snapshot, room not `flowing`, no exact accepted overlay) picks the … Status: In force.
+- [D97](alm/d1-d476.md#d97): #566: RTC signaling correlates an Offer and its Answer by a required `offerId`; an Answer is applied only … Status: In force.
 - [D98](alm/d1-d476.md#d98): #566, the reload case of #594. Status: In force.
-- [D99](alm/d1-d476.md#d99): #566. Status: In force.
-- [D100](alm/d1-d476.md#d100): #566. Status: In force; amended by D158.
-- [D101](alm/d1-d476.md#d101): #566. Status: In force.
-- [D102](alm/d1-d476.md#d102): #566. Status: In force.
-- [D103](alm/d1-d476.md#d103): #566. Status: In force.
+- [D99](alm/d1-d476.md#d99): #566: the carrier follows the topic's declared fanout alone, never the QoS (D71): `outbox` writes a … Status: In force.
+- [D100](alm/d1-d476.md#d100): #566: WS ingress binds a message's scope to the connection's authenticated scope, the socket URL's … Status: In force; amended by D158.
+- [D101](alm/d1-d476.md#d101): #566: for a room or unicast message the wire `targets.groupRef` is the scope authority; the captured policy … Status: In force.
+- [D102](alm/d1-d476.md#d102): #566: the Rallar Game authority maps every router status that sent or queued a publication to its own `sent` … Status: In force.
+- [D103](alm/d1-d476.md#d103): #566: a raw `WS_OUTBOX` row, one no ALM admission wrote, is dequeued only with producer provenance naming its … Status: In force.
 - [D104](alm/d1-d476.md#d104): #566, widening D58. Status: In force.
-- [D105](alm/d1-d476.md#d105): #566. Status: In force.
-- [D106](alm/d1-d476.md#d106): #566. Status: In force.
-- [D107](alm/d1-d476.md#d107): #566. Status: In force.
+- [D105](alm/d1-d476.md#d105): #566: a canonical initial AL control commits via the optimistic sender-version fence without the per-sender … Status: In force.
+- [D106](alm/d1-d476.md#d106): #566: an ACK with no receipt aggregate on its API process is relayed once, kind `relayed-ack`, over the … Status: In force.
+- [D107](alm/d1-d476.md#d107): #566: a server control (ACK, NACK, repair) whose claiming process has no socket for its target goes to the … Status: In force.
 - [D108](alm/d1-d476.md#d108): P1 ships as two serial PRs. Status: In force.
 - [D109](alm/d1-d476.md#d109): P1's target (D87). Status: In force; amended by D117.
 - [D110](alm/d1-d476.md#d110): P1's Temporal fix is codec-local. Status: In force.
@@ -171,8 +174,8 @@ sentence, or the question); its status.
 - [D117](alm/d1-d476.md#d117): P1b's target, restating D109. Status: In force.
 - [D118](alm/d1-d476.md#d118): Realtime data puts three QoS demands on the tiers, and I2b and A1 are judged against them. Status: In force; amended by D131.
 - [D119](alm/d1-d476.md#d119): I2a ships as two serial PRs. Status: In force.
-- [D120](alm/d1-d476.md#d120): I2a's scope. Status: In force.
-- [D121](alm/d1-d476.md#d121): The public `onStorageReset` diagnostics port widens into one `storage. Status: In force.
+- [D120](alm/d1-d476.md#d120): I2a's scope: one IndexedDB database per scope, `rallar-al-runtime:${applicationId}:${workspaceId}`, from the … Status: In force.
+- [D121](alm/d1-d476.md#d121): The public `onStorageReset` diagnostics port widens into one `storage: (event: ALStorageEvent) => void` port … Status: In force.
 - [D122](alm/d1-d476.md#d122): `storage-unavailable` is a new admission verdict kind, read as state `failed` with a new failure arm carrying … Status: In force.
 - [D123](alm/d1-d476.md#d123): The browser's per-session durable owner is a Web Lock, a second lock name on the shared BrowserLocks port … Status: In force.
 - [D124](alm/d1-d476.md#d124): `durable-takeover` (two pages of one session in one browser context. Status: In force.
@@ -185,7 +188,7 @@ sentence, or the question); its status.
 - [D131](alm/d1-d476.md#d131): On `local-checkpoint` only a send with a client `seq` is refused, typed `unsupported`. Status: In force.
 - [D132](alm/d1-d476.md#d132): Only the per-session durable owner writes and restores the checkpoint. Status: In force.
 - [D133](alm/d1-d476.md#d133): Checkpoint settings. Status: In force.
-- [D134](alm/d1-d476.md#d134): Relic Hunters' command channel moves to `local-checkpoint`, keeping `onStorageUnavailable. Status: In force.
+- [D134](alm/d1-d476.md#d134): Relic Hunters' command channel moves to `local-checkpoint`, keeping `onStorageUnavailable: 'refuse'`. Status: In force.
 - [D135](alm/d1-d476.md#d135): The page-lifecycle flush is three listeners (`visibilitychange` to hidden, `pagehide`, `freeze`) registered … Status: In force.
 - [D136](alm/d1-d476.md#d136): The sender retries its own hop. Status: In force.
 - [D137](alm/d1-d476.md#d137): One schedule module proves shared-key arbitration over memory, IndexedDB and pglite for both stores (A reads … Status: In force.
@@ -193,12 +196,12 @@ sentence, or the question); its status.
 - [D139](alm/d1-d476.md#d139): Inclusive sequence ranges replace individual missing-sequence lists in the ordering observation, the NACK and … Status: In force.
 - [D140](alm/d1-d476.md#d140): Retransmission is paged. Status: In force.
 - [D141](alm/d1-d476.md#d141): Exhausted repair terminates typed. Status: In force.
-- [D142](alm/d1-d476.md#d142): A typed channel may declare `recovery. Status: In force.
+- [D142](alm/d1-d476.md#d142): A typed channel may declare `recovery: { onResyncRequired(cursor) }`. Status: In force.
 - [D143](alm/d1-d476.md#d143): Every room send carries `targets.rosterVersion` from the sender's cached room snapshot beside … Status: In force.
 - [D144](alm/d1-d476.md#d144): The fence is `rosterVersion` alone, beside the snapshot floor D26 keeps. Status: In force.
 - [D145](alm/d1-d476.md#d145): A receiver behind the stamped roster answers `not-yet-in-sync` and the existing bounded catch-up (one refresh … Status: In force.
 - [D146](alm/d1-d476.md#d146): WS is fenced at the server only. Status: In force.
-- [D147](alm/d1-d476.md#d147): The envelope version bumps once to `v. Status: In force.
+- [D147](alm/d1-d476.md#d147): The envelope version bumps once to `v: 3` through one constant `AL_MESSAGE_ENVELOPE_VERSION` read by the … Status: In force.
 - [D148](alm/d1-d476.md#d148): The lane gains a three-agent `membership-fence` family (`fenced-delivery`, `fenced-rejection` … Status: In force.
 - [D149](alm/d1-d476.md#d149): AR Eye Hunter's match-start notification is R2's consumer proof, fenced by construction through the director … Status: In force.
 - [D150](alm/d1-d476.md#d150): A server publication that names `ordering.orderingKey` (and an `epoch`) without a `seq` is sequenced by the … Status: In force.
@@ -206,7 +209,7 @@ sentence, or the question); its status.
 - [D152](alm/d1-d476.md#d152): The Relic client reads the stream through a typed room channel (`notification`) whose … Status: In force.
 - [D153](alm/d1-d476.md#d153): Server-side range repair of a server track is proven at the WS server fixture (minted 1, 2, 3. Status: In force.
 - [D154](alm/d1-d476.md#d154): The consumer proof is the Relic Bun pins of the event publication and the manual full-stack Playwright case … Status: In force.
-- [D155](alm/d1-d476.md#d155): Carried. Status: In force.
+- [D155](alm/d1-d476.md#d155): Carried: a late joiner buffers a round's remaining transitions until the next epoch (no track-start hint) … Status: In force.
 - [D156](alm/d1-d476.md#d156): One meaning per audience. Status: In force.
 - [D157](alm/d1-d476.md#d157): Carrier matrix and routed decision. Status: In force.
 - [D158](alm/d1-d476.md#d158): WS ingress binds a client's `world` audience to the connection's authenticated scope (`recipientScope`, and … Status: In force.
@@ -214,14 +217,14 @@ sentence, or the question); its status.
 - [D160](alm/d1-d476.md#d160): Public surface. Status: In force.
 - [D161](alm/d1-d476.md#d161): The `audiences` lane family (`principal-delivery`, `fixed-list-delivery`, `world-routing`, `all-refused`) per … Status: In force.
 - [D162](alm/d1-d476.md#d162): Relic's AI planning suggestions ride a principal broadcast in the room over WS. Status: In force.
-- [D163](alm/d1-d476.md#d163): Carried. Status: In force.
-- [D164](alm/d1-d476.md#d164): A room send with `ack. Status: In force.
+- [D163](alm/d1-d476.md#d163): Carried: server-originated per-player private events (no server principal publish helper, no … Status: In force.
+- [D164](alm/d1-d476.md#d164): A room send with `ack: 'group-leader'` addresses the room's appointed director session present at admission … Status: In force.
 - [D165](alm/d1-d476.md#d165): `no-leader` is a new `ALDeliveryRefusalReason` arm and `ALNackReason`. Status: In force.
 - [D166](alm/d1-d476.md#d166): A fourth receipt algorithm `leader` declared by all three carriers. Status: In force.
-- [D167](alm/d1-d476.md#d167): The AR Eye director relay sends intents and sync requests on the room channel with `ack. Status: In force.
+- [D167](alm/d1-d476.md#d167): The AR Eye director relay sends intents and sync requests on the room channel with `ack: 'group-leader'` … Status: In force.
 - [D168](alm/d1-d476.md#d168): The Relic server publishes `relic.hunter.v1` on `room.relic.hunter` to the acting hunter's principal audience … Status: In force.
 - [D169](alm/d1-d476.md#d169): The `leader-ack` lane family (`leader-confirms`, `no-leader-refused`, `leader-outside-list`) over `ws` … Status: In force.
-- [D170](alm/d1-d476.md#d170): Carried. Status: In force.
+- [D170](alm/d1-d476.md#d170): Carried: exclusive ownership (`claimed`/`held-by-other`/`expired`) is A2b and the A2 row splits; no leader … Status: In force.
 - [D171](alm/d1-d476.md#d171): An `exclusive` send the WS room authorizer admits claims the room-scoped resource key (`GroupRef` scope + … Status: In force.
 - [D172](alm/d1-d476.md#d172): The claim's lease is the message's lifetime (`constraints.expiresAtMs`. Status: In force.
 - [D173](alm/d1-d476.md#d173): The claim is an admission-store key family (`${namespace}:claim:<scope>/<route>`) read beside dedup, carried … Status: In force.
@@ -229,134 +232,134 @@ sentence, or the question); its status.
 - [D175](alm/d1-d476.md#d175): `claimed` is the admission (receipt `admitted` and delivery). Status: In force.
 - [D176](alm/d1-d476.md#d176): AR Eye pickup intents send `exclusive` on `pickupId` through the relay (`sendIntent` takes the claim). Status: In force.
 - [D177](alm/d1-d476.md#d177): The `claim` lane family on the three-agent roles (`claim-first-wins` over `ws` and `rtc-with-ws-fallback` … Status: In force.
-- [D178](alm/d1-d476.md#d178): Docs. Status: In force.
-- [D179](alm/d1-d476.md#d179): V1a. Status: In force.
-- [D180](alm/d1-d476.md#d180): V1a. Status: In force.
-- [D181](alm/d1-d476.md#d181): V1a. Status: In force.
-- [D182](alm/d1-d476.md#d182): V1a. Status: In force.
-- [D183](alm/d1-d476.md#d183): V1a. Status: In force.
-- [D184](alm/d1-d476.md#d184): V1b-i. Status: In force.
-- [D185](alm/d1-d476.md#d185): V1b-i. Status: In force.
-- [D186](alm/d1-d476.md#d186): V1b-i. Status: In force.
-- [D187](alm/d1-d476.md#d187): V1b-i. Status: In force.
-- [D188](alm/d1-d476.md#d188): V1b-i. Status: In force.
-- [D189](alm/d1-d476.md#d189): V1b-ii. Status: In force.
-- [D190](alm/d1-d476.md#d190): V1b-ii. Status: In force.
-- [D191](alm/d1-d476.md#d191): V1b-ii. Status: In force.
-- [D192](alm/d1-d476.md#d192): V1b-ii. Status: In force.
-- [D193](alm/d1-d476.md#d193): V1b-ii. Status: In force.
-- [D194](alm/d1-d476.md#d194): V1c step 2b. Status: In force.
-- [D195](alm/d1-d476.md#d195): V1c step 2b. Status: In force.
-- [D196](alm/d1-d476.md#d196): V1c step 2b. Status: In force.
-- [D197](alm/d1-d476.md#d197): V1c step 2b. Status: In force.
-- [D198](alm/d1-d476.md#d198): V1c step 2b. Status: In force.
-- [D199](alm/d1-d476.md#d199): V1c step 2a. Status: In force.
-- [D200](alm/d1-d476.md#d200): V1c step 2a. Status: In force.
-- [D201](alm/d1-d476.md#d201): V1c step 2b. Status: In force.
-- [D202](alm/d1-d476.md#d202): V1c step 2a. Status: In force.
-- [D203](alm/d1-d476.md#d203): V1c. Status: In force.
-- [D204](alm/d1-d476.md#d204): V1c. Status: In force.
-- [D205](alm/d1-d476.md#d205): V1c step 2b. Status: In force.
-- [D206](alm/d1-d476.md#d206): V1c step 2b. Status: In force.
-- [D207](alm/d1-d476.md#d207): V1c step 2b. Status: In force.
-- [D208](alm/d1-d476.md#d208): V1c step 2b. Status: In force.
-- [D209](alm/d1-d476.md#d209): V1c step 2c. Status: In force.
-- [D210](alm/d1-d476.md#d210): V1c step 2c. Status: In force.
-- [D211](alm/d1-d476.md#d211): V1c step 2c. Status: In force.
-- [D212](alm/d1-d476.md#d212): V1c step 2c. Status: In force.
-- [D213](alm/d1-d476.md#d213): V1c step 2c. Status: In force.
-- [D214](alm/d1-d476.md#d214): V1c step 2c. Status: In force.
-- [D215](alm/d1-d476.md#d215): V1c step 2c. Status: In force.
-- [D216](alm/d1-d476.md#d216): V1c step 2c. Status: In force.
-- [D217](alm/d1-d476.md#d217): V1c step 2c. Status: In force.
-- [D218](alm/d1-d476.md#d218): V1c step 2c. Status: In force.
-- [D219](alm/d1-d476.md#d219): V1c step 2d. Status: In force.
-- [D220](alm/d1-d476.md#d220): V1c step 2d. Status: In force.
-- [D221](alm/d1-d476.md#d221): V1c step 2d. Status: In force.
-- [D222](alm/d1-d476.md#d222): V1c step 2d. Status: In force.
+- [D178](alm/d1-d476.md#d178): Docs: the API reference `ownership` section, the inbound and outbound READMEs, the product description's … Status: In force.
+- [D179](alm/d1-d476.md#d179): V1a: the per-session volatile ledger gains an age bound (an outbound admission may not be retained beyond … Status: In force.
+- [D180](alm/d1-d476.md#d180): V1a: `ALVolatileSessionUsage` gains `oldestAgeMs` and `tracks`; `readUsage()` answers usage, limits and … Status: In force.
+- [D181](alm/d1-d476.md#d181): V1a: the memory pairs' ordering-snapshot and supersedence TTLs follow the age budget (not the one-hour … Status: In force.
+- [D182](alm/d1-d476.md#d182): V1a: unit pins per bound and usage field; a simulated-hour test on a fake clock asserting every per-session … Status: In force.
+- [D183](alm/d1-d476.md#d183): V1a: the V1 row splits into V1a (budgets, metric, retention), V1b (fairness and backpressure as policy … Status: In force.
+- [D184](alm/d1-d476.md#d184): V1b-i: the session's own outbound origination is planned with a live `backpressured` flag beside … Status: In force.
+- [D185](alm/d1-d476.md#d185): V1b-i: the congestion policy applies to `overloaded` or `backpressured` and names its cause: an `overloaded` … Status: In force.
+- [D186](alm/d1-d476.md#d186): V1b-i: the outbound runtime emits a `congestion` diagnostic per decision (`carrier`, `cause`, `action` … Status: In force.
+- [D187](alm/d1-d476.md#d187): V1b-i: unit pins (planner per cause and priority; the overlay with a fake channel at the watermark on every … Status: In force.
+- [D188](alm/d1-d476.md#d188): V1b-i: the API reference gains a congestion section; the outbound README and the product description's … Status: In force.
+- [D189](alm/d1-d476.md#d189): V1b-ii: the volatile session ledger keeps `own` and `inbound` pools under the same limits; an own send is … Status: In force.
+- [D190](alm/d1-d476.md#d190): V1b-ii: an inbound batch that delivers a buffered release promotes the same track's next contiguous release … Status: In force.
+- [D191](alm/d1-d476.md#d191): V1b-ii: departed-sender state is bounded by count: receiver ordering snapshots at most 256 per session store … Status: In force.
+- [D192](alm/d1-d476.md#d192): V1b-ii: the metric (`own`/`inbound` pools, `promoted`), unit pins, facade proofs and three `fairness` cells … Status: In force.
+- [D193](alm/d1-d476.md#d193): V1b-ii: the API reference, the two READMEs, the product description and the black-box docs state the share … Status: In force.
+- [D194](alm/d1-d476.md#d194): V1c step 2b: the AppInbox dequeue treats a handler-finalized success as a typed value and skips the … Status: In force.
+- [D195](alm/d1-d476.md#d195): V1c step 2b: the registration runnable wakes the engine (`engine.wake()`) after a batch that claimed at least … Status: In force.
+- [D196](alm/d1-d476.md#d196): V1c step 2b: AppInbox breaker and pass semantics follow the ALM lanes: typed retryable conflicts are not … Status: In force.
+- [D197](alm/d1-d476.md#d197): V1c step 2b: the AppInbox TIMEOUT lane recovers a stale reservation after a 60 s lease held in the AppInbox … Status: In force.
+- [D198](alm/d1-d476.md#d198): V1c step 2b: in single-process profiles the same-process completion notification is the primary completion … Status: In force.
+- [D199](alm/d1-d476.md#d199): V1c step 2a: the control server computes one distributed-run rollup per affecting control message with the … Status: In force.
+- [D200](alm/d1-d476.md#d200): V1c step 2a: the agent page does O(1) work per runtime event (an event cursor, the report projection only … Status: In force.
+- [D201](alm/d1-d476.md#d201): V1c step 2b: the canonical digest becomes a synchronous SHA-256 with every caller renamed and no alias (bytes … Status: In force.
+- [D202](alm/d1-d476.md#d202): V1c step 2a: a logical recipient of a `group-leader` or `receiver` send acknowledges itself immediately with … Status: In force.
+- [D203](alm/d1-d476.md#d203): V1c: the cohorts run locally first through the all-local lifecycle; `Run GitHub Free Distributed Recipe` … Status: In force.
+- [D204](alm/d1-d476.md#d204): V1c: measurement discipline: a local all-local 15-agent run on the maintainer's machine before and after each … Status: In force.
+- [D205](alm/d1-d476.md#d205): V1c step 2b: the RTC tree is rooted at the appointed director when it is a member (the tree service's … Status: In force.
+- [D206](alm/d1-d476.md#d206): V1c step 2b: a relay runs the forward and control effects its batch's claims wrote in one bounded follow-up … Status: In force.
+- [D207](alm/d1-d476.md#d207): V1c step 2b: `AlmScaleRecipeInput.almDiagnostics` is required; the canonical 15/30/50 manifests run with the … Status: In force.
+- [D208](alm/d1-d476.md#d208): V1c step 2b: the multicast manager emits one diagnostic per hand-off refused by the limiter or the breaker … Status: In force.
+- [D209](alm/d1-d476.md#d209): V1c step 2c: control hand-offs (ACKs, NACKs, receipts) no longer spend the per-session 20/s RTC rate limiter … Status: In force.
+- [D210](alm/d1-d476.md#d210): V1c step 2c: a frozen-audience send is routed along the accepted tree toward its recipients (adjacency kept … Status: In force.
+- [D211](alm/d1-d476.md#d211): V1c step 2c: composite recipe result events carry counts and no child results; the root envelope stays nested. Status: In force.
+- [D212](alm/d1-d476.md#d212): V1c step 2c: the control agent keeps one in-flight execution per command id and joins it on redispatch. Status: In force.
+- [D213](alm/d1-d476.md#d213): V1c step 2c: the scale recipes wait for a stable accepted layout before `setup-complete`; the post-acceptance … Status: In force.
+- [D214](alm/d1-d476.md#d214): V1c step 2c: a command result does not echo its command (no `match`, `source`, `commandId` … Status: In force.
+- [D215](alm/d1-d476.md#d215): V1c step 2c: the rejection-log contract from step 1 stands (a committed typed rejection is logged with its … Status: In force.
+- [D216](alm/d1-d476.md#d216): V1c step 2c: the director prunes its own legs; a non-recipient peer whose pruning empties its children keeps … Status: In force.
+- [D217](alm/d1-d476.md#d217): V1c step 2c: RTC heartbeats never enter the AL admission; decode and admission rejections go to the inbound … Status: In force.
+- [D218](alm/d1-d476.md#d218): V1c step 2c: the scale recipes' group requests get a cohort-proportional allowance (5 s + 250 ms × … Status: In force.
+- [D219](alm/d1-d476.md#d219): V1c step 2d: the server's WS inbound runtime carries the volatile memory lane; a best-effort signal (RTC … Status: In force.
+- [D220](alm/d1-d476.md#d220): V1c step 2d: an additions-only tree delta never triggers a full rebuild; the validator still guards. Status: In force.
+- [D221](alm/d1-d476.md#d221): V1c step 2d: the planner rebuilds for a leader only when the leader changes; the scale recipes appoint the … Status: In force.
+- [D222](alm/d1-d476.md#d222): V1c step 2d: the harness's `director.status` refresh reads one room through the cached group read, not the … Status: In force.
 - [D223](alm/d1-d476.md#d223): V1c step 2d candidate, not taken first. Status: In force.
-- [D224](alm/d1-d476.md#d224): V1c step 2d. Status: In force.
-- [D225](alm/d1-d476.md#d225): V1c step 2d. Status: In force.
+- [D224](alm/d1-d476.md#d224): V1c step 2d: the ALM outbound runtime's dequeue breaker does not open on typed retry outcomes under a … Status: In force.
+- [D225](alm/d1-d476.md#d225): V1c step 2d: the scale players join through the room connect; no separate membership writes before connecting. Status: In force.
 - [D226](alm/d1-d476.md#d226): V1c step 2d, refuted hosted. Status: In force.
 - [D227](alm/d1-d476.md#d227): V1c step 2d finding. Status: In force.
 - [D228](alm/d1-d476.md#d228): V1c step 2d candidate, not taken. Status: In force.
-- [D229](alm/d1-d476.md#d229): V1c step 2d. Status: In force.
-- [D230](alm/d1-d476.md#d230): V1c step 2d. Status: In force.
-- [D231](alm/d1-d476.md#d231): V1c step 2d. Status: In force.
-- [D232](alm/d1-d476.md#d232): V1c step 2d. Status: In force.
-- [D233](alm/d1-d476.md#d233): V1c step 2e. Status: In force.
-- [D234](alm/d1-d476.md#d234): V1c step 2e. Status: In force.
-- [D235](alm/d1-d476.md#d235): V1c step 2e. Status: In force.
-- [D236](alm/d1-d476.md#d236): V1c step 2e. Status: In force.
-- [D237](alm/d1-d476.md#d237): V1c step 2e. Status: In force.
-- [D238](alm/d1-d476.md#d238): V1c step 2e. Status: In force.
+- [D229](alm/d1-d476.md#d229): V1c step 2d: the scale connect allowance and barrier grow by 650 ms per participant; the status read gets the … Status: In force.
+- [D230](alm/d1-d476.md#d230): V1c step 2d: an RTT refinement evolves a director-rooted tree and rebuilds only for a ≥25 % and ≥10 ms faster … Status: In force.
+- [D231](alm/d1-d476.md#d231): V1c step 2d: compact streamed artifact bundles, one artifact file per request, small files exported first. Status: In force.
+- [D232](alm/d1-d476.md#d232): V1c step 2d: the control server persists on a bounded cadence with revision change detection, scans … Status: In force.
+- [D233](alm/d1-d476.md#d233): V1c step 2e: no start-up client-session heartbeat; the WS connect stamps the session. Status: In force.
+- [D234](alm/d1-d476.md#d234): V1c step 2e: group mutations reuse the route's authorization proof inside the lane and re-check only session … Status: In force.
+- [D235](alm/d1-d476.md#d235): V1c step 2e: the presence summary follow-on is timed and coalesced per group per tick. Status: In force.
+- [D236](alm/d1-d476.md#d236): V1c step 2e: client-session heartbeats carry the server-issued generation and read the session before the … Status: In force.
+- [D237](alm/d1-d476.md#d237): V1c step 2e: one PBKDF2 derivation per registration and a vCPU − 1 cap on concurrent derivations; iterations … Status: In force.
+- [D238](alm/d1-d476.md#d238): V1c step 2e: an RTT submission reads only its two endpoints' edges; one submission per session per refinement … Status: In force.
 - [D239](alm/d1-d476.md#d239): V1c step 2e, not taken. Status: In force.
 - [D240](alm/d1-d476.md#d240): V1c step 2e, not taken. Status: In force.
 - [D241](alm/d1-d476.md#d241): V1c step 2e, not taken. Status: In force.
-- [D242](alm/d1-d476.md#d242): V1c step 2e. Status: In force.
-- [D243](alm/d1-d476.md#d243): V1c step 2e. Status: In force.
-- [D244](alm/d1-d476.md#d244): V1c step 2e. Status: In force.
-- [D245](alm/d1-d476.md#d245): V1c step 2e. Status: In force.
-- [D246](alm/d1-d476.md#d246): V1c step 2e. Status: In force.
-- [D247](alm/d1-d476.md#d247): V1c step 2e. Status: In force.
-- [D248](alm/d1-d476.md#d248): V1c step 2e. Status: In force.
-- [D249](alm/d1-d476.md#d249): V1c step 2e. Status: In force.
-- [D250](alm/d1-d476.md#d250): V1c step 2f. Status: In force.
-- [D251](alm/d1-d476.md#d251): V1c step 2f. Status: In force.
-- [D252](alm/d1-d476.md#d252): V1c step 2f. Status: In force.
-- [D253](alm/d1-d476.md#d253): V1c step 2f. Status: In force.
-- [D254](alm/d1-d476.md#d254): V1c step 2f. Status: In force.
+- [D242](alm/d1-d476.md#d242): V1c step 2e: SQL executors count statements and executor wait; phase timing lines carry the deltas. Status: In force.
+- [D243](alm/d1-d476.md#d243): V1c step 2e: one per-pass lane presence probe; reservations only for non-empty lanes; one-statement NEW claim. Status: In force.
+- [D244](alm/d1-d476.md#d244): V1c step 2e: a client-session heartbeat renewal syncs to the principal's own sessions only. Status: In force.
+- [D245](alm/d1-d476.md#d245): V1c step 2e: coalesced presence deltas: merged slice on the first delta; an already-reached revision applies … Status: In force.
+- [D246](alm/d1-d476.md#d246): V1c step 2e: the bounded concurrency admission is a reusable `packages/shared/resilience` primitive; auth … Status: In force.
+- [D247](alm/d1-d476.md#d247): V1c step 2e: readiness loops read the director status from the state-synced store; REST refresh only without … Status: In force.
+- [D248](alm/d1-d476.md#d248): V1c step 2e: the run artifact carries the API and control-server journals for the run window; hosted phase … Status: In force.
+- [D249](alm/d1-d476.md#d249): V1c step 2e: completed runs leave the control server's live snapshot and are served from their own files. Status: In force.
+- [D250](alm/d1-d476.md#d250): V1c step 2f: a superseded promotion re-reads and promotes the newest planned layout in the same attempt … Status: In force.
+- [D251](alm/d1-d476.md#d251): V1c step 2f: the result waiter does not re-poll on a timer while its subscription is live; a 5 s safety tick. Status: In force.
+- [D252](alm/d1-d476.md#d252): V1c step 2f: route authorization reads session and causal revision in one statement; no persist the lane … Status: In force.
+- [D253](alm/d1-d476.md#d253): V1c step 2f: the connect-time room refresh skips REST reads when the state-sync snapshot has arrived. Status: In force.
+- [D254](alm/d1-d476.md#d254): V1c step 2f: first heartbeat renewal at lease expiry minus a margin; skipped when a connect or presence item … Status: In force.
 - [D255](alm/d1-d476.md#d255): V1c step 2f, deferred. Status: In force.
-- [D256](alm/d1-d476.md#d256): V1c step 2f. Status: In force.
-- [D257](alm/d1-d476.md#d257): V1c step 2f. Status: In force.
-- [D258](alm/d1-d476.md#d258): V1c step 2f. Status: In force.
-- [D259](alm/d1-d476.md#d259): V1c step 2f. Status: In force.
+- [D256](alm/d1-d476.md#d256): V1c step 2f: no claim window on the outbox slot; the trailing-flush primitive replaces the control server's … Status: In force.
+- [D257](alm/d1-d476.md#d257): V1c step 2f: typed rejections reach the dequeue batch and the heartbeat route as values, not errors or 500s. Status: In force.
+- [D258](alm/d1-d476.md#d258): V1c step 2f: configuration-owned lane budget policy and the PGlite four-arm gate; the verdict closes D239. Status: In force.
+- [D259](alm/d1-d476.md#d259): V1c step 2f: per-call executor counter scope, outbox pass timing, journal export to the teardown tail. Status: In force.
 - [D260](alm/d1-d476.md#d260): V1c step 2f, deferred. Status: In force.
-- [D261](alm/d1-d476.md#d261): V1c step 2f. Status: In force.
-- [D262](alm/d1-d476.md#d262): V1c step 2f. Status: In force.
-- [D263](alm/d1-d476.md#d263): V1c step 2f. Status: In force.
-- [D264](alm/d1-d476.md#d264): V1c step 2f. Status: In force.
-- [D265](alm/d1-d476.md#d265): V1c step 2f. Status: In force.
-- [D266](alm/d1-d476.md#d266): V1c step 2g. Status: In force.
-- [D267](alm/d1-d476.md#d267): V1c step 2g. Status: In force.
-- [D268](alm/d1-d476.md#d268): V1c step 2g. Status: In force.
-- [D269](alm/d1-d476.md#d269): V1c step 2g. Status: In force.
-- [D270](alm/d1-d476.md#d270): V1c step 2g. Status: In force.
-- [D271](alm/d1-d476.md#d271): V1c step 2g. Status: In force.
-- [D272](alm/d1-d476.md#d272): V1c step 2g. Status: In force.
-- [D273](alm/d1-d476.md#d273): V1c step 2g. Status: In force.
-- [D274](alm/d1-d476.md#d274): V1c step 2g. Status: In force.
-- [D275](alm/d1-d476.md#d275): V1c step 2g. Status: In force.
-- [D276](alm/d1-d476.md#d276): V1c step 2g. Status: In force.
-- [D277](alm/d1-d476.md#d277): V1c step 2g. Status: In force.
+- [D261](alm/d1-d476.md#d261): V1c step 2f: one NEW claim per distinct context per pass; per-context order kept (no cross-context … Status: In force.
+- [D262](alm/d1-d476.md#d262): V1c step 2f: four-arm gate falsifies the adaptive RETRY gain; the default becomes fixed-retry-two. Status: In force.
+- [D263](alm/d1-d476.md#d263): V1c step 2f: completions with no local waiter are relayed over Postgres pub/sub; remote waiters wake in … Status: In force.
+- [D264](alm/d1-d476.md#d264): V1c step 2f: required enqueue context; system commands per group; a disconnect in its connect's context. Status: In force.
+- [D265](alm/d1-d476.md#d265): V1c step 2f: one NEW head per round excluding served contexts; one shared eligibility predicate; distinct-on … Status: In force.
+- [D266](alm/d1-d476.md#d266): V1c step 2g: HTTP timing covers preflights and the journal samples event-loop lag; the 32 s chain's repair … Status: In force.
+- [D267](alm/d1-d476.md#d267): V1c step 2g: an auth intent is enqueued once and waits on its reserved row. Status: In force.
+- [D268](alm/d1-d476.md#d268): V1c step 2g: group mutation routes pass the bearer-verified session to authorization; no second read. Status: In force.
+- [D269](alm/d1-d476.md#d269): V1c step 2g: the WS ticket is consumed in the connect item; socket registered after commit, then delivery. Status: In force.
+- [D270](alm/d1-d476.md#d270): V1c step 2g: a handler attempt has a deadline below its lease; a wedged handler cannot hold the lane. Status: In force.
+- [D271](alm/d1-d476.md#d271): V1c step 2g: a retry-exhausted entry publishes its completion once, from the dequeuer. Status: In force.
+- [D272](alm/d1-d476.md#d272): V1c step 2g: the client inbox service's test-only awaiting entry points are deleted. Status: In force.
+- [D273](alm/d1-d476.md#d273): V1c step 2g: disconnect and expiry clean only the principal's groups; no O(N²) teardown. Status: In force.
+- [D274](alm/d1-d476.md#d274): V1c step 2g: the auto replan debounce has a maximum wait from the first pending revision. Status: In force.
+- [D275](alm/d1-d476.md#d275): V1c step 2g: the recipes' layout quiet wait counts from the accepted layout's update time. Status: In force.
+- [D276](alm/d1-d476.md#d276): V1c step 2g: the hosted prepare job pre-registers the cohort; one derivation per agent at sign-in. Status: In force.
+- [D277](alm/d1-d476.md#d277): V1c step 2g: join write conflicts and aborted heartbeat bodies are typed outcomes, not errors or 500s. Status: In force.
 - [D278](alm/d1-d476.md#d278): V1c step 2g, deferred to 2h. Status: In force.
-- [D279](alm/d1-d476.md#d279): V1c ruling. Status: In force.
-- [D280](alm/d1-d476.md#d280): V1c ruling. Status: In force.
-- [D281](alm/d1-d476.md#d281): V1c ruling. Status: In force.
-- [D282](alm/d1-d476.md#d282): V1c step 2g. Status: In force.
-- [D283](alm/d1-d476.md#d283): V1c step 2g. Status: In force.
-- [D284](alm/d1-d476.md#d284): V1c ruling. Status: In force.
-- [D285](alm/d1-d476.md#d285): V1c ruling. Status: In force.
-- [D286](alm/d1-d476.md#d286): V1c ruling. Status: In force.
-- [D287](alm/d1-d476.md#d287): V1c step 2g. Status: In force.
-- [D288](alm/d1-d476.md#d288): V1c step 2g. Status: In force.
-- [D289](alm/d1-d476.md#d289): V1c step 2g. Status: In force.
-- [D290](alm/d1-d476.md#d290): V1c step 2g. Status: In force.
+- [D279](alm/d1-d476.md#d279): V1c ruling: hosted acceptance runs without server timing; a workflow input opts diagnostic runs in. Status: In force.
+- [D280](alm/d1-d476.md#d280): V1c ruling: the cohort-proportional setup allowances (D218, D221, D229) are the binding setup figures. Status: In force.
+- [D281](alm/d1-d476.md#d281): V1c ruling: one V1c-wide state-write comparison, final head against main before V1c step 1, 5 %. Status: In force.
+- [D282](alm/d1-d476.md#d282): V1c step 2g: WS session cleanup is authorized from the verified connection facts; no auth re-read. Status: In force.
+- [D283](alm/d1-d476.md#d283): V1c step 2g: indexed reversed-key suffix reads replace the namespace index; five btrees per write. Status: In force.
+- [D284](alm/d1-d476.md#d284): V1c ruling: presence rows carry the WS connection generation; cleanup closes only its own. Status: In force.
+- [D285](alm/d1-d476.md#d285): V1c ruling: presence rows and summaries from before D284 are wiped by hand at the deploy. Status: In force.
+- [D286](alm/d1-d476.md#d286): V1c ruling: the hosted API thread is ≈ 89 % busy, 70 % in PGlite; the hosted lane runs on Postgres. Status: In force.
+- [D287](alm/d1-d476.md#d287): V1c step 2g: a WS outbox row reads admission once per stage, decodes once, passes its entry through. Status: In force.
+- [D288](alm/d1-d476.md#d288): V1c step 2g: replan once the expected members are present; otherwise wait up to 4.5 s. Status: In force.
+- [D289](alm/d1-d476.md#d289): V1c step 2g: group-row-only reads, row-shaped batch reads, revision-probed snapshot reuse. Status: In force.
+- [D290](alm/d1-d476.md#d290): V1c step 2g: one work-presence probe per pass; topology work carries a ref, not a snapshot. Status: In force.
 - [D291](alm/d1-d476.md#d291): V1c step 2g, deferred. Status: In force.
-- [D292](alm/d1-d476.md#d292): V1c step 2g. Status: In force.
-- [D293](alm/d1-d476.md#d293): V1c step 2g. Status: In force.
-- [D294](alm/d1-d476.md#d294): V1c step 2g. Status: In force.
-- [D295](alm/d1-d476.md#d295): V1c step 2g. Status: In force.
-- [D296](alm/d1-d476.md#d296): V1c step 2g. Status: In force.
-- [D297](alm/d1-d476.md#d297): V1c step 2g. Status: In force.
-- [D298](alm/d1-d476.md#d298): V1c step 2h. Status: In force.
-- [D299](alm/d1-d476.md#d299): V1c step 2g. Status: In force.
-- [D300](alm/d1-d476.md#d300): V1c step 2g. Status: In force.
-- [D301](alm/d1-d476.md#d301): V1c step 2g. Status: In force.
-- [D302](alm/d1-d476.md#d302): V1c step 2g. Status: In force.
-- [D303](alm/d1-d476.md#d303): V1c step 2g. Status: In force.
-- [D304](alm/d1-d476.md#d304): V1c step 2g. Status: In force.
-- [D305](alm/d1-d476.md#d305): V1c step 2g. Status: In force.
+- [D292](alm/d1-d476.md#d292): V1c step 2g: a layout that arrives before the own session is kept and adopted once it is present. Status: In force.
+- [D293](alm/d1-d476.md#d293): V1c step 2g: a Postgres completion notice wakes the AppInbox result waiter. Status: In force.
+- [D294](alm/d1-d476.md#d294): V1c step 2g: RTC signalling and queue-box keys use separate notification channels. Status: In force.
+- [D295](alm/d1-d476.md#d295): V1c step 2g: the presence summary read is one consistent snapshot. Status: In force.
+- [D296](alm/d1-d476.md#d296): V1c step 2g: one AppInbox NEW round computes up to K distinct-context heads concurrently (K = 4). Status: In force.
+- [D297](alm/d1-d476.md#d297): V1c step 2g: dequeued WS outbox rows commit through the existing dispatch-admission group commit. Status: In force.
+- [D298](alm/d1-d476.md#d298): V1c step 2h: the unread queue resilience rate adjuster is removed or wired deliberately. Status: In force.
+- [D299](alm/d1-d476.md#d299): V1c step 2g: RTC signals to local recipients are sent at once; only remote ones go via the notice. Status: In force.
+- [D300](alm/d1-d476.md#d300): V1c step 2g: queued group-state rows per recipient coalesce; recipient-less client rows drop. Status: In force.
+- [D301](alm/d1-d476.md#d301): V1c step 2g: one AppInbox round admits at most one membership mutation per group. Status: In force.
+- [D302](alm/d1-d476.md#d302): V1c step 2g: the dequeue-pass timing measures pass wall time; handler time by span union. Status: In force.
+- [D303](alm/d1-d476.md#d303): V1c step 2g: a typed join conflict is logged once as a one-line summary. Status: In force.
+- [D304](alm/d1-d476.md#d304): V1c step 2g: a lost presence summary write retries as a typed conflict after a short flat delay. Status: In force.
+- [D305](alm/d1-d476.md#d305): V1c step 2g: a layout that beats the own join response is held and adopted, not cleared. Status: In force.
 - [D306](alm/d1-d476.md#d306): V1c formation tail 2. Status: In force.
 - [D307](alm/d1-d476.md#d307): V1c formation tail 2. Status: In force.
 - [D308](alm/d1-d476.md#d308): V1c formation tail 2. Status: In force.
@@ -466,11 +469,11 @@ sentence, or the question); its status.
 - [D412](alm/d1-d476.md#d412): V1c closure (ruling R1). Status: In force.
 - [D413](alm/d1-d476.md#d413): V1c closure (ruling R2). Status: In force.
 - [D414](alm/d1-d476.md#d414): V1c closure (ruling R3). Status: In force.
-- [D415](alm/d1-d476.md#d415): V1c closure. Status: In force.
-- [D416](alm/d1-d476.md#d416): V1c closure. Status: In force.
-- [D417](alm/d1-d476.md#d417): V1c closure. Status: In force.
-- [D418](alm/d1-d476.md#d418): V1c closure. Status: In force.
-- [D419](alm/d1-d476.md#d419): V1c closure. Status: In force.
+- [D415](alm/d1-d476.md#d415): V1c closure: a pass claims at most two due RETRY rows beside the NEW share, pinned on Postgres; the key fails … Status: In force.
+- [D416](alm/d1-d476.md#d416): V1c closure: the rate adjuster, its feed and the four `topology.queueResilience.*Rate` keys are deleted … Status: In force.
+- [D417](alm/d1-d476.md#d417): V1c closure: result capture has its own limits sized from the 2,000,000-byte control frame; retention keeps … Status: In force.
+- [D418](alm/d1-d476.md#d418): V1c closure: the headless worker disconnects each page in order before closing its context, bounded at 10 s … Status: In force.
+- [D419](alm/d1-d476.md#d419): V1c closure: D281 runs locally on the pinned perf-bench container, `5c04ed8ee` against the head, A-B-B-A, 4 × … Status: In force.
 - [D420](alm/d1-d476.md#d420): V1c closure disposition. Status: In force.
 - [D421](alm/d1-d476.md#d421): V1c closure disposition. Status: In force.
 - [D422](alm/d1-d476.md#d422): V1c closure disposition. Status: In force.
@@ -486,46 +489,46 @@ sentence, or the question); its status.
 - [D432](alm/d1-d476.md#d432): V1c closure disposition. Status: In force.
 - [D433](alm/d1-d476.md#d433): V1c closure disposition. Status: In force.
 - [D434](alm/d1-d476.md#d434): V1c closure (standing ruling). Status: In force.
-- [D435](alm/d1-d476.md#d435): V1c closure. Status: In force.
+- [D435](alm/d1-d476.md#d435): V1c closure: V1c is delivered (#694); the V1c and formation-tail plans are deleted; V1d is next. Status: In force.
 - [D436](alm/d1-d476.md#d436): No decision: the ledger has no row with this id. Status: In force.
 - [D437](alm/d1-d476.md#d437): No decision: the ledger has no row with this id. Status: In force.
-- [D438](alm/d1-d476.md#d438): I1a. Status: In force.
-- [D439](alm/d1-d476.md#d439): I1a. Status: In force.
-- [D440](alm/d1-d476.md#d440): I1a. Status: In force.
-- [D441](alm/d1-d476.md#d441): I1a. Status: In force.
-- [D442](alm/d1-d476.md#d442): I1a. Status: In force.
-- [D443](alm/d1-d476.md#d443): I1a. Status: In force.
-- [D444](alm/d1-d476.md#d444): I1a. Status: In force.
-- [D445](alm/d1-d476.md#d445): I1a. Status: In force.
+- [D438](alm/d1-d476.md#d438): I1a: `corrId` is the request's `msgId` unless a re-ask passes one; derived by `toALCorrId`, on the wire only … Status: In force.
+- [D439](alm/d1-d476.md#d439): I1a: the handle gains `corrId`, `replyToMsgId` and `awaitReply({ timeoutMs, signal })`: replied, timeout … Status: In force.
+- [D440](alm/d1-d476.md#d440): I1a: one reply slot per registry observation: one reply, the first timeout closes it, the registry's … Status: In force.
+- [D441](alm/d1-d476.md#d441): I1a: replies reach only a WS inbox matcher; wrong responders and late replies drop with payload-free … Status: In force.
+- [D442](alm/d1-d476.md#d442): I1a: `RallarMessage.reply()` is a WS unicast to the requester's session with the reply fields and the … Status: In force.
+- [D443](alm/d1-d476.md#d443): I1a: `newALReplyMessage` is the server's one reply builder; the server AI WebSocket topic replies to the … Status: In force.
+- [D444](alm/d1-d476.md#d444): I1a: Relic planning asks the server AI and awaits its reply; the reply stays proposal data and the local path … Status: In force.
+- [D445](alm/d1-d476.md#d445): I1a: the conformance `reply` family with `messages.awaitReply` and `messages.reply`, withheld from manifests … Status: In force.
 - [D446](alm/d1-d476.md#d446): I1 lands as I1a (reply correlation, closes F16) and I1b (trace and payload-free harness diagnostics, closes … Status: In force.
-- [D447](alm/d1-d476.md#d447): I1b-i. Status: In force.
-- [D448](alm/d1-d476.md#d448): I1b-i. Status: In force.
-- [D449](alm/d1-d476.md#d449): I1b-i. Status: In force.
-- [D450](alm/d1-d476.md#d450): I1b-i. Status: In force.
-- [D451](alm/d1-d476.md#d451): I1b-i. Status: In force.
-- [D452](alm/d1-d476.md#d452): I1b-i. Status: In force.
-- [D453](alm/d1-d476.md#d453): I1b-i proof. Status: In force.
-- [D454](alm/d1-d476.md#d454): I1b-ii. Status: In force.
-- [D455](alm/d1-d476.md#d455): I1b-ii-a. Status: In force.
-- [D456](alm/d1-d476.md#d456): I1b-ii-a. Status: In force.
-- [D457](alm/d1-d476.md#d457): I1b-ii-a. Status: In force.
-- [D458](alm/d1-d476.md#d458): I1b-ii-a. Status: In force.
-- [D459](alm/d1-d476.md#d459): I1b-ii-a. Status: In force.
-- [D460](alm/d1-d476.md#d460): I1b-ii-b. Status: In force.
-- [D461](alm/d1-d476.md#d461): I1b-ii-b. Status: In force.
-- [D462](alm/d1-d476.md#d462): I1b-ii-b. Status: In force.
-- [D463](alm/d1-d476.md#d463): I1b-ii-b. Status: In force.
-- [D464](alm/d1-d476.md#d464): I1b-ii-b. Status: In force.
-- [D465](alm/d1-d476.md#d465): R1, the home. Status: In force.
+- [D447](alm/d1-d476.md#d447): I1b-i: one trace identity: `id.traceId` is required, `[A-Za-z0-9_-]{1,128}`, owned by … Status: In force.
+- [D448](alm/d1-d476.md#d448): I1b-i: browser: a `traceId?` send input, a trace per send, `traceId` on the handle and on `RallarMessage` … Status: In force.
+- [D449](alm/d1-d476.md#d449): I1b-i: HTTP: `x-request-id` is the carrier; the timing middleware validates it, mints when absent or invalid … Status: In force.
+- [D450](alm/d1-d476.md#d450): I1b-i: AppInbox: every enqueue names its request's trace; the factory stamps the command envelope; the stored … Status: In force.
+- [D451](alm/d1-d476.md#d451): I1b-i: every server-minted envelope carries its command's trace. Status: In force.
+- [D452](alm/d1-d476.md#d452): I1b-i: the request body `traceId` is removed and the audit stamp is the envelope trace. Status: In force.
+- [D453](alm/d1-d476.md#d453): I1b-i proof: unit pins per carrier and per publication family, Bun pins for the header and the routes, the … Status: In force.
+- [D454](alm/d1-d476.md#d454): I1b-ii: the trace on the runtime diagnostics, the timing lines and the harness identity, including the … Status: In force.
+- [D455](alm/d1-d476.md#d455): I1b-ii-a: the formation cycle submits one `GroupSystemCommandSubmission { command, atEpochMs, traceId }` … Status: In force.
+- [D456](alm/d1-d476.md#d456): I1b-ii-a: `RallarTimingEvent.traceId` names the request or message a timing line describes; the HTTP line's … Status: In force.
+- [D457](alm/d1-d476.md#d457): I1b-ii-a: the receipt observations, the delivery settlement and the admin receipt entry carry the trace … Status: In force.
+- [D458](alm/d1-d476.md#d458): I1b-ii-a: one `toALMessageTrace(message)` appends `{ traceId, corrId }` last on every message-scoped runtime … Status: In force.
+- [D459](alm/d1-d476.md#d459): I1b-ii-a: the black-box runner compares the echoed `x-request-id`, and the harness raw control acknowledges … Status: In force.
+- [D460](alm/d1-d476.md#d460): I1b-ii-b: the harness identity: the send, reply and awaitReply values and the typed-channel event carry … Status: In force.
+- [D461](alm/d1-d476.md#d461): I1b-ii-b: the payload-free diagnostics class: the console bridge's fixed pattern token and source, the … Status: In force.
+- [D462](alm/d1-d476.md#d462): I1b-ii-b: the assessors join sender and receiver by `msgId` and require trace equality; the … Status: In force.
+- [D463](alm/d1-d476.md#d463): I1b-ii-b: group-state deltas are receiver-receipted under the WS service peer id (R14, R15), so the admin … Status: In force.
+- [D464](alm/d1-d476.md#d464): I1b-ii-b: the server-originated cell: scenario `server-originated`, its message selector and its assessor … Status: In force.
+- [D465](alm/d1-d476.md#d465): R1, the home: Pacing is a stage inside the ALM outbound lifecycle, before per-envelope admission … Status: In force.
 - [D466](alm/d1-d476.md#d466): R2, the channel. Status: In force.
-- [D467](alm/d1-d476.md#d467): The live send. Status: In force.
+- [D467](alm/d1-d476.md#d467): The live send: A live send names `resourceId`: it is the application stream key, and a live send without one … Status: In force.
 - [D468](alm/d1-d476.md#d468): The `staged` state. Status: In force.
 - [D469](alm/d1-d476.md#d469): Opportunities, retention, selection. Status: In force.
 - [D470](alm/d1-d476.md#d470): R5, scheduling and clock. Status: In force.
 - [D471](alm/d1-d476.md#d471): The browser wiring. Status: In force.
-- [D472](alm/d1-d476.md#d472): The harness. Status: In force.
+- [D472](alm/d1-d476.md#d472): The harness: `messages.send` gains `purpose` (`command`, `notification`, `live`; absent keeps the `toPeer` … Status: In force.
 - [D473](alm/d1-d476.md#d473): R3 and R4, proof and split. Status: In force.
-- [D474](alm/d1-d476.md#d474): Validation. Status: In force.
+- [D474](alm/d1-d476.md#d474): Validation: Focused: `packages/tests/shared/alm/outbound/publication/**` … Status: In force.
 - [D475](alm/d1-d476.md#d475): R7, shared primitives. Status: In force.
 - [D476](alm/d1-d476.md#d476): R8, the shared key stays. Status: In force.
 - [D477](alm/d477-d681.md#d477): R9, the stage ledger. Status: In force.
@@ -564,19 +567,19 @@ sentence, or the question); its status.
 - [D510](alm/d477-d681.md#d510): The revoke cell proves a disconnected revoke. Status: In force.
 - [D511](alm/d477-d681.md#d511): Main's later paths keep the lifetime rule. Status: In force.
 - [D512](alm/d477-d681.md#d512): S3-R1, the original publisher. Status: In force.
-- [D513](alm/d477-d681.md#d513): S3-R2, the key's owner and lifetime. Status: In force.
+- [D513](alm/d477-d681.md#d513): S3-R2, the key's owner and lifetime. Status: In force; confirmed by D1066.
 - [D514](alm/d477-d681.md#d514): S3-R3, the signed bytes. Status: In force.
 - [D515](alm/d477-d681.md#d515): S3-R4, the receiver's authority. Status: In force.
 - [D516](alm/d477-d681.md#d516): S3-R5, relay and application permission. Status: In force.
-- [D517](alm/d477-d681.md#d517): S3-R6, a granted topic at a peer. Status: In force; amended by D951.
-- [D518](alm/d477-d681.md#d518): S3-R7, the RTC audience and its receipt. Status: In force.
-- [D519](alm/d477-d681.md#d519): S3-R8, fallback and repair under role churn. Status: In force.
+- [D517](alm/d477-d681.md#d517): S3-R6, a granted topic at a peer. Status: In force; amended by D951; confirmed by D1066.
+- [D518](alm/d477-d681.md#d518): S3-R7, the RTC audience and its receipt. Status: In force; amended by D1067; confirmed by D1066.
+- [D519](alm/d477-d681.md#d519): S3-R8, fallback and repair under role churn. Status: In force; confirmed by D1066.
 - [D520](alm/d477-d681.md#d520): S3-R9, confidentiality. Status: In force.
-- [D521](alm/d477-d681.md#d521): S3-R10, the proof. Status: In force.
+- [D521](alm/d477-d681.md#d521): S3-R10, the proof. Status: In force; confirmed by D1066.
 - [D522](alm/d477-d681.md#d522): S3-R11, where it lives. Status: In force.
-- [D523](alm/d477-d681.md#d523): S3-R12, the landing. Status: In force.
+- [D523](alm/d477-d681.md#d523): S3-R12, the landing. Status: In force; confirmed by D1066.
 - [D524](alm/d477-d681.md#d524): S4-R1, who fixes a recipient's start position. Status: In force; confirmed by D1066.
-- [D525](alm/d477-d681.md#d525): S4-R2, the evidence on the envelope. Status: In force; confirmed by D1066.
+- [D525](alm/d477-d681.md#d525): S4-R2, the evidence on the envelope. Status: In force; amended by D1067; confirmed by D1066.
 - [D526](alm/d477-d681.md#d526): S4-R3, live from entry. Status: In force; confirmed by D1066.
 - [D527](alm/d477-d681.md#d527): S4-R4, open, advance and merge. Status: In force; amended by D710; confirmed by D1066.
 - [D528](alm/d477-d681.md#d528): S4-R5, which admissions observe a track. Status: In force; confirmed by D1066.
@@ -584,11 +587,11 @@ sentence, or the question); its status.
 - [D530](alm/d477-d681.md#d530): S4-R7, repair never below the entry. Status: In force; confirmed by D1066.
 - [D531](alm/d477-d681.md#d531): S4-R8, the generation and a reconnect. Status: In force; amended by D793; confirmed by D1066.
 - [D532](alm/d477-d681.md#d532): S4-R9, a session the server did not send. Status: In force; confirmed by D1066.
-- [D533](alm/d477-d681.md#d533): S4-R10, one mechanism. Status: In force; confirmed by D1066.
+- [D533](alm/d477-d681.md#d533): S4-R10, one mechanism. Status: In force; amended by D1067; confirmed by D1066.
 - [D534](alm/d477-d681.md#d534): S4-R11, the relay gap-NACK carry. Status: In force; confirmed by D1066.
 - [D535](alm/d477-d681.md#d535): S4-R12, the proof. Status: In force; confirmed by D1066.
 - [D536](alm/d477-d681.md#d536): S4-R13, where it lives. Status: In force; confirmed by D1066.
-- [D537](alm/d477-d681.md#d537): S4-R14, the landing. Status: In force; confirmed by D1066.
+- [D537](alm/d477-d681.md#d537): S4-R14, the landing. Status: In force; amended by D1067; confirmed by D1066.
 - [D538](alm/d477-d681.md#d538): S5-R1, which rows are indexed. Status: In force.
 - [D539](alm/d477-d681.md#d539): S5-R2, client-state principal events are covered. Status: In force.
 - [D540](alm/d477-d681.md#d540): S5-R3, where the index row lives. Status: In force.
@@ -610,7 +613,7 @@ sentence, or the question); its status.
 - [D556](alm/d477-d681.md#d556): S6-R6, strategies. Status: In force.
 - [D557](alm/d477-d681.md#d557): S6-R7, where the freeze decision lives. Status: In force; confirmed by D1066.
 - [D558](alm/d477-d681.md#d558): S6-R8, the proof. Status: In force.
-- [D559](alm/d477-d681.md#d559): S6-R9, riders. Status: In force.
+- [D559](alm/d477-d681.md#d559): S6-R9, riders: All four: a `track-index-end` outbound diagnostic `{ msgId, trackKey, seq, outcome }` plus the … Status: In force.
 - [D560](alm/d477-d681.md#d560): S6-R10, the gates. Status: In force; confirmed by D1066.
 - [D561](alm/d477-d681.md#d561): S6-R11, the landing. Status: In force.
 - [D562](alm/d477-d681.md#d562): S6-R12, the documents. Status: In force; confirmed by D1066.
@@ -622,7 +625,7 @@ sentence, or the question); its status.
 - [D568](alm/d477-d681.md#d568): S7-R1, who is judged at dequeue, and from what. Status: In force; amended by D721.
 - [D569](alm/d477-d681.md#d569): S7-R2, send-time drops. Status: In force.
 - [D570](alm/d477-d681.md#d570): S7-R3, three lost fences. Status: In force.
-- [D571](alm/d477-d681.md#d571): S7-R4, 6b. Status: In force; confirmed by D1066.
+- [D571](alm/d477-d681.md#d571): S7-R4, 6b: A Postgres integration file beside `ws-outbound-dispatch-statements.test.ts` … Status: In force; confirmed by D1066.
 - [D572](alm/d477-d681.md#d572): S7-R5, the proof. Status: In force.
 - [D573](alm/d477-d681.md#d573): S7-R6, `buffered-track-drains` over ws. Status: In force.
 - [D574](alm/d477-d681.md#d574): S7-R7, the admin-audience append. Status: In force; confirmed by D1066.
@@ -903,219 +906,247 @@ sentence, or the question); its status.
 - [D849](alm/d682-d851.md#d849): May the terminal receipt of a room-less unicast on an outbox topic settle the server's pending receipt row … Status: In force.
 - [D850](alm/d682-d851.md#d850): Presence slice 3 (R3): what is the bound on detecting a lost server? Status: In force.
 - [D851](alm/d682-d851.md#d851): Presence slice 3 (R3), Q-B; the question text is not recorded in the plan, see #987. Status: In force.
-- [D852](alm/d852-onwards.md#d852): What does a server-lost close do after a clean close of the same connection? Status: In force.
-- [D853](alm/d852-onwards.md#d853): Does a room presence row ended by a lost server's close record why it ended? Status: In force.
-- [D854](alm/d852-onwards.md#d854): Presence slice 4 (R3): does a process also fence itself on a local deadline? Status: In force.
-- [D855](alm/d852-onwards.md#d855): How is a receiver's `delivered` confirmation for a message it completed without a delivery corrected (R20)? Status: In force.
-- [D856](alm/d852-onwards.md#d856): Is a live message id admitted again when it names another dedup key? Status: In force.
-- [D857](alm/d852-onwards.md#d857): R22 question 1: is a principal key notice built for a room-less principal broadcast of 8,000 bytes or more? Status: In force.
-- [D858](alm/d852-onwards.md#d858): How does a large server or handler publication with no stored row cross processes? Status: In force.
-- [D859](alm/d852-onwards.md#d859): How is the cost of a large server reply fanned out to every process handled? Status: In force.
-- [D860](alm/d852-onwards.md#d860): What does local first do when the socket written is not the session's current connection? Status: In force.
-- [D861](alm/d852-onwards.md#d861): May the live-id refusal change the inbound store's rows and write the `WS_OUTBOX` receipt row for a refused … Status: In force.
-- [D862](alm/d852-onwards.md#d862): How does the live-id refusal work? Status: In force.
-- [D863](alm/d852-onwards.md#d863): Membership churn (P1): what does the workload gate and what does it only report? Status: In force.
-- [D864](alm/d852-onwards.md#d864): How are the ALM 1.0 documents laid out, and what does the limits page hold (A5, C1, C3)? Status: In force.
-- [D865](alm/d852-onwards.md#d865): Is edge order a 1.0 mode? Status: In force.
-- [D866](alm/d852-onwards.md#d866): Are the `world` broadcast and the exclusive claim 1.0 modes? Status: In force.
-- [D867](alm/d852-onwards.md#d867): Question 10 of the AppInbox review: are a notice from another server instance and a socket opening incoming? Status: In force.
-- [D868](alm/d852-onwards.md#d868): Question 4 of the AppInbox review: may the in-call retry loops stay? Status: In force.
-- [D869](alm/d852-onwards.md#d869): Where is the ledger of the second write path's departures from the doctrine kept? Status: In force.
-- [D870](alm/d852-onwards.md#d870): Question 5 of the AppInbox review: does the row lock on claimed queue rows stay? Status: In force.
-- [D871](alm/d852-onwards.md#d871): Question 6 of the AppInbox review: may an intermediate work row come before the terminal outbox row, or is … Status: In force.
-- [D872](alm/d852-onwards.md#d872): Question 7 of the AppInbox review: how often is an arrival's authorization checked across its in-call retries? Status: In force.
-- [D873](alm/d852-onwards.md#d873): Question 8 of the AppInbox review: may final outbox and work rows be insert-if-absent? Status: In force.
-- [D874](alm/d852-onwards.md#d874): Question 9 of the AppInbox review: may results be kept in memory? Status: In force.
-- [D875](alm/d852-onwards.md#d875): What happens to the parked control's two gaps (R1b): a differing control dropped under one key, and no … Status: In force.
-- [D876](alm/d852-onwards.md#d876): T1 question 1: how does the server state the audience its dequeue recorded? Status: In force; amended by D978.
-- [D877](alm/d852-onwards.md#d877): T1 question 2: is the ordering report durable? Status: In force.
-- [D878](alm/d852-onwards.md#d878): T1 question 3: what does an RTC frame sent while a WS-leg send's ordering report is pending do? Status: In force.
-- [D879](alm/d852-onwards.md#d879): T1 question 4: how is a resumed send's outcome after a reload exposed (D64)? Status: In force.
-- [D880](alm/d852-onwards.md#d880): T1 question 5: how does B6 (a frozen non-subscriber handed over to WS stays expected) close? Status: In force.
-- [D881](alm/d852-onwards.md#d881): T1 question 6: what is the documented end of a held hand-over (B4)? Status: In force.
-- [D882](alm/d852-onwards.md#d882): T1 question 7: how does 1.0 treat a recipient on another instance that this instance drops? Status: In force.
-- [D883](alm/d852-onwards.md#d883): AppInbox direct-writes review (`plans/active/app-inbox-direct-writes-review.md`), question 1: what becomes of … Status: In force.
-- [D884](alm/d852-onwards.md#d884): How does the 128-character rule meet the browser-built `supersedenceKey`? Status: In force.
-- [D885](alm/d852-onwards.md#d885): Does the ruling to keep dropping an oversized frame silently stand at the size main enforces? Status: In force.
-- [D886](alm/d852-onwards.md#d886): May a sender supersede another sender's live stream by naming its key? Status: In force.
-- [D887](alm/d852-onwards.md#d887): The granted-topic point (P1): what is gated, granted topics being preview? Status: In force.
-- [D888](alm/d852-onwards.md#d888): Subscription churn (P1): what is a churner owed, and delivery while unsubscribed? Status: In force.
-- [D889](alm/d852-onwards.md#d889): What does a configured QoS value mean to adaptive ALM? Status: In force.
-- [D890](alm/d852-onwards.md#d890): What does ALM protect last under severe conditions? Status: In force.
-- [D891](alm/d852-onwards.md#d891): May adaptive ALM weaken a promise a send asked for? Status: In force.
-- [D892](alm/d852-onwards.md#d892): Where does adaptiveness sit relative to ALM 1.0? Status: In force.
-- [D893](alm/d852-onwards.md#d893): R1 ruling 6: how do lane cells that burst on one ordering key run once the refusal is on? Status: In force.
-- [D894](alm/d852-onwards.md#d894): How are the latest-wins and replacement rows re-keyed by sender in the approved stores? Status: In force.
-- [D895](alm/d852-onwards.md#d895): Own-streams supersedence, question 2: where does the sender enter the latest-wins key? Status: In force.
-- [D896](alm/d852-onwards.md#d896): Own-streams supersedence, question 3: which sender id scopes the latest-wins row? Status: In force.
-- [D897](alm/d852-onwards.md#d897): Own-streams supersedence, question 4: is the replacement row keyed by sender too? Status: In force.
-- [D898](alm/d852-onwards.md#d898): Own-streams supersedence, question 5: are the outbound latest and replacement rows scoped the same way? Status: In force.
-- [D899](alm/d852-onwards.md#d899): Does a copy under its own dedup key become a duplicate after that key's window while the owner row lives? Status: In force.
-- [D900](alm/d852-onwards.md#d900): How does the live-id rule hold on the in-memory (volatile) lane, where an unreceipted owner row is reclaimed … Status: Superseded by D902.
-- [D901](alm/d852-onwards.md#d901): What does the receipt record write for a copy that is a duplicate only by its live id? Status: In force.
-- [D902](alm/d852-onwards.md#d902): What does the volatile lane keep for the live-id rule, given the memory the kept owner rows cost? Status: In force.
-- [D903](alm/d852-onwards.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force.
-- [D904](alm/d852-onwards.md#d904): Queue claims and lease recovery: what is fixed? Status: In force.
-- [D905](alm/d852-onwards.md#d905): When does an outbound commit take the sender's version fence? Status: In force.
-- [D906](alm/d852-onwards.md#d906): How are the granted-topic preview's leftovers placed? Status: In force.
-- [D907](alm/d852-onwards.md#d907): R11: is a lost only or last frame of an `ack: 'none'` stream recovered? Status: In force.
-- [D908](alm/d852-onwards.md#d908): R14: what happens to an exhausted presence-summary row? Status: In force.
-- [D909](alm/d852-onwards.md#d909): C5: whose clock times a queue retry? Status: In force.
-- [D910](alm/d852-onwards.md#d910): A8: does ALM 1.0 wait for the session store in `auth.ts`? Status: In force.
-- [D911](alm/d852-onwards.md#d911): G8: does the control decoder keep accepting a gap NACK that names no range? Status: In force.
-- [D912](alm/d852-onwards.md#d912): Does the WS server keep the order of a room's messages on the wire? Status: In force.
-- [D913](alm/d852-onwards.md#d913): Does a page's live publication lane span rooms? Status: In force.
-- [D914](alm/d852-onwards.md#d914): Is the 60 s presence expiry sweep configurable? Status: In force.
-- [D915](alm/d852-onwards.md#d915): R9: can one frame follow a message's end or cancel? Status: In force.
-- [D916](alm/d852-onwards.md#d916): G6: how does the lane say what a sender wrote? Status: In force.
-- [D917](alm/d852-onwards.md#d917): A3, group 1 of 10: are the calls made while building in D645 and D646 (make-before-break routing) the … Status: In force.
-- [D918](alm/d852-onwards.md#d918): A3, group 2 of 10: are the calls made while building in D647 (lane determinism) the maintainer's rulings? Status: In force.
-- [D919](alm/d852-onwards.md#d919): A3, group 3 of 10: are the calls made while building in D650, D651, D652 and D695 (measurement and the local … Status: In force.
-- [D920](alm/d852-onwards.md#d920): A3, group 4 of 10: are the calls made while building in D653, D654, D658 and D659 (the topology plan record … Status: In force.
-- [D921](alm/d852-onwards.md#d921): A3, group 5 of 10: are the calls made while building in D668 and D666 (the fault-proof harness) the … Status: In force.
-- [D922](alm/d852-onwards.md#d922): A3, group 6 of 10: are the calls made while building in D692 (recovery under loss) the maintainer's rulings? Status: In force.
-- [D923](alm/d852-onwards.md#d923): A3, group 7 of 10: are the calls made while building in D696, D698, D699 and D701 (the held-send path) the … Status: In force.
-- [D924](alm/d852-onwards.md#d924): A3, group 8 of 10: are the calls made while building in D704, D705, D707, D708, D722, D727, D728, D729 and … Status: In force.
-- [D925](alm/d852-onwards.md#d925): A3, group 9 of 10: are the calls made while building in D601 to D606 and the controller parts of D582, D586 … Status: In force.
-- [D926](alm/d852-onwards.md#d926): A3, group 10 of 10: does D403's `setPublisher` stay? Status: In force.
-- [D927](alm/d852-onwards.md#d927): T1 ruling 9: how does a track whose sequences reach WS out of order close? Status: In force.
-- [D928](alm/d852-onwards.md#d928): T1 ruling 10: do both carriers' volatile pairs of one session share one memory backend? Status: In force.
-- [D929](alm/d852-onwards.md#d929): How is a busy lane's late boundary treated (P12)? Status: In force.
-- [D930](alm/d852-onwards.md#d930): How is a publication workload point offered above its cadence parameterised (P1, P12)? Status: In force.
-- [D931](alm/d852-onwards.md#d931): Where does the lateness regime start (P12)? Status: In force.
-- [D932](alm/d852-onwards.md#d932): What does a point at or above the cadence gate (P12)? Status: In force.
-- [D933](alm/d852-onwards.md#d933): Is the registry entry for the in-memory live-id marker (`toALInboundLiveIdMarkerKey`, class … Status: In force.
-- [D934](alm/d852-onwards.md#d934): Caps enforcement, decision D1 of #1029: what does a frame the connection gate refuses get? Status: In force.
-- [D935](alm/d852-onwards.md#d935): Caps enforcement, decision D2 of #1029: what `ALMessageRejection` code does a capacity refusal carry? Status: In force.
-- [D936](alm/d852-onwards.md#d936): Caps enforcement, decision D3 of #1029: what NACK reason does a refusal no retry can cure get? Status: In force.
-- [D937](alm/d852-onwards.md#d937): Caps enforcement, decision D4 of #1029: what shape is the NACK budget? Status: In force.
-- [D938](alm/d852-onwards.md#d938): Caps enforcement, decision D5 of #1029: what does a refusal past the NACK budget get? Status: In force.
-- [D939](alm/d852-onwards.md#d939): Caps enforcement, decision D6 of #1029: is there a retry-after on the wire? Status: In force.
-- [D940](alm/d852-onwards.md#d940): Caps enforcement, decision D7 of #1029: where do the figures become configuration? Status: In force.
-- [D941](alm/d852-onwards.md#d941): Caps enforcement, decision D8 of #1029: is there a count-only switch? Status: In force.
-- [D942](alm/d852-onwards.md#d942): Caps enforcement, decision D9 of #1029: what are the admin read's names? Status: In force.
-- [D943](alm/d852-onwards.md#d943): Caps enforcement, decision D10 of #1029: are tabs from before #1008 exempt from the id rule? Status: In force.
-- [D944](alm/d852-onwards.md#d944): Caps enforcement, decision D11 of #1029: does the service's public `acceptIncomingMessage` refuse too? Status: In force.
-- [D945](alm/d852-onwards.md#d945): Caps enforcement, decision D14 of #1029: what happens to a refusal whose connection is no longer open when … Status: In force.
-- [D946](alm/d852-onwards.md#d946): Caps enforcement, decision D15 of #1029: which NACK budget does the direct path use when no frame started the … Status: In force.
-- [D947](alm/d852-onwards.md#d947): How does the origin admit a control while its durable batch runs (R1b, P4)? Status: In force.
-- [D948](alm/d852-onwards.md#d948): Where does the turn queue live? Status: In force.
-- [D949](alm/d852-onwards.md#d949): Where does a client read the topic policy? Status: In force.
-- [D950](alm/d852-onwards.md#d950): What is advertised in the topic policy? Status: In force.
-- [D951](alm/d852-onwards.md#d951): What decides at a page that a topic is granted? Status: In force.
-- [D952](alm/d852-onwards.md#d952): Is a live publication on an `outbox` topic delivered over RTC? Status: In force.
-- [D953](alm/d852-onwards.md#d953): Where does a topic-policy refusal surface? Status: In force.
-- [D954](alm/d852-onwards.md#d954): What happens to a send on a topic the WS server does not carry? Status: In force.
-- [D955](alm/d852-onwards.md#d955): How does the topic policy stay current? Status: In force.
-- [D956](alm/d852-onwards.md#d956): What does `removeTopic` of a granted topic do? Status: In force.
-- [D957](alm/d852-onwards.md#d957): How do the advertised policy and Q5 (#1005) combine at an RTC receiver? Status: In force.
-- [D958](alm/d852-onwards.md#d958): Is a declared topic's `maxPayloadBytes` advertised and bound before a send leaves the page, on every carrier? Status: In force.
-- [D959](alm/d852-onwards.md#d959): What does CRDT do when the bound refuses an oversized update? Status: In force.
-- [D960](alm/d852-onwards.md#d960): R10 decision 1: how is one charge per repair request found across routes? Status: In force.
-- [D961](alm/d852-onwards.md#d961): R10 decision 3: does the repair hint's id drop the hop too? Status: In force.
-- [D962](alm/d852-onwards.md#d962): R10 decision 4: what does a receipt end as when one recipient refuses and the others confirm? Status: In force.
-- [D963](alm/d852-onwards.md#d963): R10 decision 5: what is built of rule 2 before the receipt row is ruled? Status: Superseded by D971.
-- [D964](alm/d852-onwards.md#d964): R10 decision 6: when does a receipt that owes only refused peers end? Status: Superseded by D971.
-- [D965](alm/d852-onwards.md#d965): R10 decision 7: is a peer's `resync-required` narrowed too? Status: In force.
-- [D966](alm/d852-onwards.md#d966): R10 decision 8: what does a terminal NACK from a peer the receipt does not count do? Status: In force.
-- [D967](alm/d852-onwards.md#d967): R10 decision 9: does the public contract change now? Status: Superseded by D971.
-- [D968](alm/d852-onwards.md#d968): R10 decision 10: how are the receipt rules proved per carrier? Status: In force.
-- [D969](alm/d852-onwards.md#d969): R10 decision 11: does the built part of R10 add, move or widen a write outside AppInbox? Status: In force.
-- [D970](alm/d852-onwards.md#d970): R10 decision 2: how many frames may one receiver's repair budget draw per message (question C)? Status: In force.
-- [D971](alm/d852-onwards.md#d971): R10 question A: is a refused class kept in the outbound `pending-ack` row? Status: In force.
-- [D972](alm/d852-onwards.md#d972): R10 question A's build: what is the public failure shape of a hop refusal? Status: In force.
-- [D973](alm/d852-onwards.md#d973): Does the cross-tab settlement channel's envelope move to version 2 when its settlements change? Status: In force.
-- [D974](alm/d852-onwards.md#d974): Is the browser store's schema id bumped when a stored row's shape changes? Status: In force.
-- [D975](alm/d852-onwards.md#d975): R10 question B: is a refusal counted in the receipt record? Status: In force.
-- [D976](alm/d852-onwards.md#d976): T1 ruling 11: does a WS-leg send whose sequence skips past the track's head state the origin's word? Status: In force.
-- [D977](alm/d852-onwards.md#d977): T1 ruling 12: where is the ordering report sent from in a cluster? Status: In force.
-- [D978](alm/d852-onwards.md#d978): T1 ruling 13: which sends ask for the ordering report? Status: In force.
-- [D979](alm/d852-onwards.md#d979): T1 ruling 14: do the server's receipt and ordering-report controls share one builder? Status: In force.
-- [D980](alm/d852-onwards.md#d980): T1 ruling 15: does the ordering report's commit keep its sender fence? Status: In force.
-- [D981](alm/d852-onwards.md#d981): T1 ruling 16: is the registry entry for `toALOutboundSentPositionTrackPrefix` (class transport-direct, store … Status: In force.
-- [D982](alm/d852-onwards.md#d982): How are #1035's upgrade-skew points 2, 3 and 4 ruled for 1.0? Status: In force.
-- [D983](alm/d852-onwards.md#d983): What carries AR Eye's director pose feed (P13)? Status: In force.
-- [D984](alm/d852-onwards.md#d984): Should the heartbeat get a bucket of its own (limits scoped by stream)? Status: In force.
-- [D985](alm/d852-onwards.md#d985): Item 37, point 3: what replaces the per-pose event? Status: In force.
-- [D986](alm/d852-onwards.md#d986): Item 37, point 1: what cadence does the director's pose frame use? Status: In force.
-- [D987](alm/d852-onwards.md#d987): Item 37, point 2: what does a pose frame carry? Status: In force.
-- [D988](alm/d852-onwards.md#d988): Item 37, point 4: where is the director's live pose channel declared? Status: In force.
-- [D989](alm/d852-onwards.md#d989): Item 37, point 5: what does a receiver do with a pose in a frame older than one it holds? Status: In force.
-- [D990](alm/d852-onwards.md#d990): How does the caller of a CRDT mutation method learn of the refusal? Status: In force.
-- [D991](alm/d852-onwards.md#d991): What becomes of a refused update applied before the page knew the limit? Status: In force.
-- [D992](alm/d852-onwards.md#d992): Which refusals does CRDT state this way? Status: In force.
-- [D993](alm/d852-onwards.md#d993): Is the list of failed updates the application's to clear? Status: In force.
-- [D994](alm/d852-onwards.md#d994): Is an oversized CRDT update refused before the edit is applied? Status: In force.
-- [D995](alm/d852-onwards.md#d995): Is the router's own payload limit advertised and bound? Status: In force.
-- [D996](alm/d852-onwards.md#d996): Is a send that names no room on a topic declared `scope: 'room'` refused at the origin? Status: In force.
-- [D997](alm/d852-onwards.md#d997): What does `Left` carry when nothing was applied, and what of an edit made before any topic policy was read … Status: In force.
-- [D998](alm/d852-onwards.md#d998): With two tabs of one session open, how are the socket and the durable owner kept on one page? Status: In force.
-- [D999](alm/d852-onwards.md#d999): What does a page do with a topic policy that states no router limit? Status: In force.
-- [D1000](alm/d852-onwards.md#d1000): What does "names no room" mean at the page and in the router? Status: In force.
-- [D1001](alm/d852-onwards.md#d1001): How is a roomless send on a room-scoped topic proved? Status: In force.
-- [D1002](alm/d852-onwards.md#d1002): Item 38, question 1: what is a stream (the key of limits scoped by stream)? Status: In force.
-- [D1003](alm/d852-onwards.md#d1003): Item 38, question 2: how does a session's total stay bounded? Status: In force.
-- [D1004](alm/d852-onwards.md#d1004): Item 38, question 3: what are the default floor figures? Status: In force.
-- [D1005](alm/d852-onwards.md#d1005): Item 38, question 4: what happens to a stream past the bound? Status: In force.
-- [D1006](alm/d852-onwards.md#d1006): Item 38, question 5: does the RTC carrier get the same shape? Status: In force.
-- [D1007](alm/d852-onwards.md#d1007): Item 17, question 1: may the approved store `alm-inbound-admission` rewrite `deliveredLocally` in … Status: In force.
-- [D1008](alm/d852-onwards.md#d1008): Item 17, question 2: what is a later copy answered once the owner row reads `false`? Status: In force.
-- [D1009](alm/d852-onwards.md#d1009): Item 17, question 3: what happens in the window before the release? Status: In force.
-- [D1010](alm/d852-onwards.md#d1010): Item 17, question 4: what expiry does the owner row get on the rewrite? Status: In force.
-- [D1011](alm/d852-onwards.md#d1011): Item 17, question 5: is an unordered message, or an ordered one admitted in order, answered at dispatch? Status: In force.
-- [D1012](alm/d852-onwards.md#d1012): A copy recorded during the release's completion made that completion lose; what changes? Status: In force.
-- [D1013](alm/d852-onwards.md#d1013): Should ALM gain a per-recipient carrier fallback for `live` channels? Status: In force.
-- [D1014](alm/d852-onwards.md#d1014): How is per-recipient fallback spelled? Status: In force.
-- [D1015](alm/d852-onwards.md#d1015): Which per-peer acceptance does the RTC leg surface? Status: In force.
-- [D1016](alm/d852-onwards.md#d1016): Item 38, question 8: are the stream floors enforced with the slice, without a counting-only slice first? Status: In force.
-- [D1017](alm/d852-onwards.md#d1017): R20: does the fix leave forwarding unchanged? Status: In force.
-- [D1018](alm/d852-onwards.md#d1018): R20: is a held copy whose relay has since been removed delivered? Status: In force.
-- [D1019](alm/d852-onwards.md#d1019): R20: what of three cases where a receiver still answers `delivered` for a message it completed without a … Status: In force; amended by D855.
-- [D1020](alm/d852-onwards.md#d1020): R20: what of a retry answered from a dedup row that outlives the deadline? Status: In force.
-- [D1021](alm/d852-onwards.md#d1021): Caps design (S7): what is a sender, for the per-sender rate limit? Status: In force.
-- [D1022](alm/d852-onwards.md#d1022): Caps design (S7): where does the limiter's state live? Status: In force.
-- [D1023](alm/d852-onwards.md#d1023): Caps design (S7): what are the default figures, and when are they enforced? Status: In force; amended by D984, D1003.
-- [D1024](alm/d852-onwards.md#d1024): Caps design (S7): what does a refused sender get? Status: In force.
-- [D1025](alm/d852-onwards.md#d1025): Caps design (S7): is a capacity refusal retryable? Status: In force.
-- [D1026](alm/d852-onwards.md#d1026): Caps design (S7): are the limits and their figures contract or configuration? Status: In force.
-- [D1027](alm/d852-onwards.md#d1027): Caps design (S7): what of a deadline far in the future? Status: In force.
-- [D1028](alm/d852-onwards.md#d1028): Caps design (S7): is a room-level cap or a connection flood in scope? Status: In force.
-- [D1029](alm/d852-onwards.md#d1029): Caps design (S7): does the browser pace its own WS sends in this work? Status: In force.
-- [D1030](alm/d852-onwards.md#d1030): Caps design (S7): what happens to a frame over 256 KiB? Status: In force; confirmed by D885.
-- [D1031](alm/d852-onwards.md#d1031): Caps design (S7): what is the bound on a sender-chosen id or key? Status: In force.
-- [D1032](alm/d852-onwards.md#d1032): The durable send's `al-admission` pin rose from 10 to 11 in #869, against D87's rule that the figure may only … Status: In force.
-- [D1033](alm/d852-onwards.md#d1033): Does the confirmation-row exception cover all three paths: an ACK, a recipient's outside-audience NACK of a … Status: In force.
-- [D1034](alm/d852-onwards.md#d1034): Does the parked-message exception cover both `retainPending` paths: a frame the WS server cannot judge yet … Status: In force.
-- [D1035](alm/d852-onwards.md#d1035): The torn read's remaining case (R15), a PostgreSQL commit torn by the expiry sweep: how is it closed, and … Status: In force.
-- [D1036](alm/d852-onwards.md#d1036): #1003: when the sender's socket is not on this instance, is the `identity-conflict` NACK written as an outbox … Status: In force.
-- [D1037](alm/d852-onwards.md#d1037): The two confirmation writes entered by a notice from another instance or by a socket opening are incoming … Status: In force.
-- [D1038](alm/d852-onwards.md#d1038): Item 22 (P1), ruling 1 of 8: how does a relay that leaves a room stop costing its subscribers frames? Status: In force.
-- [D1039](alm/d852-onwards.md#d1039): Item 22 (P1), ruling 2 of 8: when does a draining relay's `rooms.leave` resolve? Status: In force.
-- [D1040](alm/d852-onwards.md#d1040): Item 22 (P1), ruling 3 of 8: how long does a leaving relay keep relaying? Status: In force.
-- [D1041](alm/d852-onwards.md#d1041): Item 22 (P1), ruling 4 of 8: where is the drain marked? Status: In force.
-- [D1042](alm/d852-onwards.md#d1042): Item 22 (P1), ruling 5 of 8: what of a relay that unloads or crashes instead of leaving? Status: In force.
-- [D1043](alm/d852-onwards.md#d1043): Item 22 (P1), ruling 6 of 8: does a drain pass a commanded room's hold? Status: In force.
-- [D1044](alm/d852-onwards.md#d1044): Exit criterion 2 says R1 is read closed in the measurement cell of #927, but decision 18 builds no lever, so … Status: In force.
-- [D1045](alm/d852-onwards.md#d1045): #1007 changes a value an approved transport-admission store writes: the WS server's cluster hand-off stamps … Status: In force.
-- [D1046](alm/d852-onwards.md#d1046): Item 22 (P1), ruling 7 of 8: does a room switch wait for the drain? Status: In force.
-- [D1047](alm/d852-onwards.md#d1047): Item 22 (P1), ruling 8 of 8: which sessions may drain? Status: In force.
-- [D1048](alm/d852-onwards.md#d1048): Fallback continuity slice 1 (#1006): an earlier WS send that arrives after D713's bounded hold is dropped as … Status: In force.
-- [D1049](alm/d852-onwards.md#d1049): Item 26 (c): a send with no receipt row can be re-claimed after a reload that lands between its dispatch … Status: In force.
-- [D1050](alm/d852-onwards.md#d1050): How does a lane state the deadline of a send it released held? Status: In force.
-- [D1051](alm/d852-onwards.md#d1051): Should the WS server's lane also state a held send's deadline? Status: In force.
-- [D1052](alm/d852-onwards.md#d1052): Item 39, ruling 12: what happens to the API reference's promise that a tab with no socket still sends durable … Status: In force.
-- [D1053](alm/d852-onwards.md#d1053): Item 39, ruling 13: how does an application learn that its tab was replaced? Status: In force.
-- [D1054](alm/d852-onwards.md#d1054): Item 39, ruling 15: what do the open handles on a replaced tab report? Status: In force.
-- [D1055](alm/d852-onwards.md#d1055): Item 39, ruling 17: the build needed internal state (a `replaced` flag in internal WS health and a lifecycle … Status: In force.
-- [D1056](alm/d852-onwards.md#d1056): Item 39, ruling 18: an application that calls `rallar.disconnect()` inside its listener for the replaced … Status: In force.
-- [D1057](alm/d852-onwards.md#d1057): Item 39, ruling 19: the limits page's receipt-row entry under "Upgrade skew" was changed beyond the point … Status: In force.
-- [D1058](alm/d852-onwards.md#d1058): May B6 receipts end on the ACK path, writing the ended head and its `AL_RECEIPT_ENDED` row, which the … Status: In force.
-- [D1059](alm/d852-onwards.md#d1059): Item 26 (j), R12: a send with `qos.expiry` `ttlHops: 0` has expired before it starts; its handle now reads … Status: In force.
-- [D1060](alm/d852-onwards.md#d1060): Item 35, question 1: are the publication-QoS addendum's contracts adopted, and on what scope, default and … Status: In force.
-- [D1061](alm/d852-onwards.md#d1061): Item 35, question 2: the addendum asks for a truthful security and revocation contract before adoption; where … Status: In force.
-- [D1062](alm/d852-onwards.md#d1062): Item 35, question 3: what of a page that cannot use the session's key store (PL27)? Status: In force.
-- [D1063](alm/d852-onwards.md#d1063): Item 35, question 4: how many ordered tracks may one browser session open (D632, with D641)? Status: In force.
-- [D1064](alm/d852-onwards.md#d1064): Item 35, question 5: how is the addendum's requirement-to-evidence matrix (its section 8, 17 rows) marked … Status: In force.
-- [D1065](alm/d852-onwards.md#d1065): Item 35, question 6: what of the four leftovers Slice 9 parked (D612, D613, D622, D624)? Status: In force.
-- [D1066](alm/d852-onwards.md#d1066): Item 35, question 7: are the 76 rows built on `main` as they read, or as later rulings amended them … Status: In force.
-- [D1067](alm/d852-onwards.md#d1067): Item 35, question 8: do the 14 rows replaced by a later ruling or by `main` leave A3's list with no question? Status: In force.
+- [D852](alm/d852-d961.md#d852): What does a server-lost close do after a clean close of the same connection? Status: In force.
+- [D853](alm/d852-d961.md#d853): Does a room presence row ended by a lost server's close record why it ended? Status: In force.
+- [D854](alm/d852-d961.md#d854): Presence slice 4 (R3): does a process also fence itself on a local deadline? Status: In force.
+- [D855](alm/d852-d961.md#d855): How is a receiver's `delivered` confirmation for a message it completed without a delivery corrected (R20)? Status: In force.
+- [D856](alm/d852-d961.md#d856): Is a live message id admitted again when it names another dedup key? Status: In force.
+- [D857](alm/d852-d961.md#d857): R22 question 1: is a principal key notice built for a room-less principal broadcast of 8,000 bytes or more? Status: In force.
+- [D858](alm/d852-d961.md#d858): How does a large server or handler publication with no stored row cross processes? Status: In force.
+- [D859](alm/d852-d961.md#d859): How is the cost of a large server reply fanned out to every process handled? Status: In force.
+- [D860](alm/d852-d961.md#d860): What does local first do when the socket written is not the session's current connection? Status: In force.
+- [D861](alm/d852-d961.md#d861): May the live-id refusal change the inbound store's rows and write the `WS_OUTBOX` receipt row for a refused … Status: In force.
+- [D862](alm/d852-d961.md#d862): How does the live-id refusal work? Status: In force.
+- [D863](alm/d852-d961.md#d863): Membership churn (P1): what does the workload gate and what does it only report? Status: In force.
+- [D864](alm/d852-d961.md#d864): How are the ALM 1.0 documents laid out, and what does the limits page hold (A5, C1, C3)? Status: In force.
+- [D865](alm/d852-d961.md#d865): Is edge order a 1.0 mode? Status: In force.
+- [D866](alm/d852-d961.md#d866): Are the `world` broadcast and the exclusive claim 1.0 modes? Status: In force.
+- [D867](alm/d852-d961.md#d867): Question 10 of the AppInbox review: are a notice from another server instance and a socket opening incoming? Status: In force.
+- [D868](alm/d852-d961.md#d868): Question 4 of the AppInbox review: may the in-call retry loops stay? Status: In force.
+- [D869](alm/d852-d961.md#d869): Where is the ledger of the second write path's departures from the doctrine kept? Status: In force.
+- [D870](alm/d852-d961.md#d870): Question 5 of the AppInbox review: does the row lock on claimed queue rows stay? Status: In force.
+- [D871](alm/d852-d961.md#d871): Question 6 of the AppInbox review: may an intermediate work row come before the terminal outbox row, or is … Status: In force.
+- [D872](alm/d852-d961.md#d872): Question 7 of the AppInbox review: how often is an arrival's authorization checked across its in-call retries? Status: In force.
+- [D873](alm/d852-d961.md#d873): Question 8 of the AppInbox review: may final outbox and work rows be insert-if-absent? Status: In force.
+- [D874](alm/d852-d961.md#d874): Question 9 of the AppInbox review: may results be kept in memory? Status: In force.
+- [D875](alm/d852-d961.md#d875): What happens to the parked control's two gaps (R1b): a differing control dropped under one key, and no … Status: In force.
+- [D876](alm/d852-d961.md#d876): T1 question 1: how does the server state the audience its dequeue recorded? Status: In force; amended by D978.
+- [D877](alm/d852-d961.md#d877): T1 question 2: is the ordering report durable? Status: In force.
+- [D878](alm/d852-d961.md#d878): T1 question 3: what does an RTC frame sent while a WS-leg send's ordering report is pending do? Status: In force.
+- [D879](alm/d852-d961.md#d879): T1 question 4: how is a resumed send's outcome after a reload exposed (D64)? Status: In force.
+- [D880](alm/d852-d961.md#d880): T1 question 5: how does B6 (a frozen non-subscriber handed over to WS stays expected) close? Status: In force.
+- [D881](alm/d852-d961.md#d881): T1 question 6: what is the documented end of a held hand-over (B4)? Status: In force.
+- [D882](alm/d852-d961.md#d882): T1 question 7: how does 1.0 treat a recipient on another instance that this instance drops? Status: In force.
+- [D883](alm/d852-d961.md#d883): AppInbox direct-writes review (`plans/active/app-inbox-direct-writes-review.md`), question 1: what becomes of … Status: In force.
+- [D884](alm/d852-d961.md#d884): How does the 128-character rule meet the browser-built `supersedenceKey`? Status: In force.
+- [D885](alm/d852-d961.md#d885): Does the ruling to keep dropping an oversized frame silently stand at the size main enforces? Status: In force.
+- [D886](alm/d852-d961.md#d886): May a sender supersede another sender's live stream by naming its key? Status: In force.
+- [D887](alm/d852-d961.md#d887): The granted-topic point (P1): what is gated, granted topics being preview? Status: In force.
+- [D888](alm/d852-d961.md#d888): Subscription churn (P1): what is a churner owed, and delivery while unsubscribed? Status: In force.
+- [D889](alm/d852-d961.md#d889): What does a configured QoS value mean to adaptive ALM? Status: In force.
+- [D890](alm/d852-d961.md#d890): What does ALM protect last under severe conditions? Status: In force.
+- [D891](alm/d852-d961.md#d891): May adaptive ALM weaken a promise a send asked for? Status: In force.
+- [D892](alm/d852-d961.md#d892): Where does adaptiveness sit relative to ALM 1.0? Status: In force.
+- [D893](alm/d852-d961.md#d893): R1 ruling 6: how do lane cells that burst on one ordering key run once the refusal is on? Status: In force.
+- [D894](alm/d852-d961.md#d894): How are the latest-wins and replacement rows re-keyed by sender in the approved stores? Status: In force.
+- [D895](alm/d852-d961.md#d895): Own-streams supersedence, question 2: where does the sender enter the latest-wins key? Status: In force.
+- [D896](alm/d852-d961.md#d896): Own-streams supersedence, question 3: which sender id scopes the latest-wins row? Status: In force.
+- [D897](alm/d852-d961.md#d897): Own-streams supersedence, question 4: is the replacement row keyed by sender too? Status: In force.
+- [D898](alm/d852-d961.md#d898): Own-streams supersedence, question 5: are the outbound latest and replacement rows scoped the same way? Status: In force.
+- [D899](alm/d852-d961.md#d899): Does a copy under its own dedup key become a duplicate after that key's window while the owner row lives? Status: In force.
+- [D900](alm/d852-d961.md#d900): How does the live-id rule hold on the in-memory (volatile) lane, where an unreceipted owner row is reclaimed … Status: Superseded by D902.
+- [D901](alm/d852-d961.md#d901): What does the receipt record write for a copy that is a duplicate only by its live id? Status: In force.
+- [D902](alm/d852-d961.md#d902): What does the volatile lane keep for the live-id rule, given the memory the kept owner rows cost? Status: In force.
+- [D903](alm/d852-d961.md#d903): Is held-send charging (a retry charged at each 2 s deadline for a not-ready recipient) fixed before 1.0? Status: In force.
+- [D904](alm/d852-d961.md#d904): Queue claims and lease recovery: what is fixed? Status: In force.
+- [D905](alm/d852-d961.md#d905): When does an outbound commit take the sender's version fence? Status: In force.
+- [D906](alm/d852-d961.md#d906): How are the granted-topic preview's leftovers placed? Status: In force.
+- [D907](alm/d852-d961.md#d907): R11: is a lost only or last frame of an `ack: 'none'` stream recovered? Status: In force.
+- [D908](alm/d852-d961.md#d908): R14: what happens to an exhausted presence-summary row? Status: In force.
+- [D909](alm/d852-d961.md#d909): C5: whose clock times a queue retry? Status: In force.
+- [D910](alm/d852-d961.md#d910): A8: does ALM 1.0 wait for the session store in `auth.ts`? Status: In force.
+- [D911](alm/d852-d961.md#d911): G8: does the control decoder keep accepting a gap NACK that names no range? Status: In force.
+- [D912](alm/d852-d961.md#d912): Does the WS server keep the order of a room's messages on the wire? Status: In force.
+- [D913](alm/d852-d961.md#d913): Does a page's live publication lane span rooms? Status: In force.
+- [D914](alm/d852-d961.md#d914): Is the 60 s presence expiry sweep configurable? Status: In force.
+- [D915](alm/d852-d961.md#d915): R9: can one frame follow a message's end or cancel? Status: In force.
+- [D916](alm/d852-d961.md#d916): G6: how does the lane say what a sender wrote? Status: In force.
+- [D917](alm/d852-d961.md#d917): A3, group 1 of 10: are the calls made while building in D645 and D646 (make-before-break routing) the … Status: In force.
+- [D918](alm/d852-d961.md#d918): A3, group 2 of 10: are the calls made while building in D647 (lane determinism) the maintainer's rulings? Status: In force.
+- [D919](alm/d852-d961.md#d919): A3, group 3 of 10: are the calls made while building in D650, D651, D652 and D695 (measurement and the local … Status: In force.
+- [D920](alm/d852-d961.md#d920): A3, group 4 of 10: are the calls made while building in D653, D654, D658 and D659 (the topology plan record … Status: In force.
+- [D921](alm/d852-d961.md#d921): A3, group 5 of 10: are the calls made while building in D668 and D666 (the fault-proof harness) the … Status: In force.
+- [D922](alm/d852-d961.md#d922): A3, group 6 of 10: are the calls made while building in D692 (recovery under loss) the maintainer's rulings? Status: In force.
+- [D923](alm/d852-d961.md#d923): A3, group 7 of 10: are the calls made while building in D696, D698, D699 and D701 (the held-send path) the … Status: In force.
+- [D924](alm/d852-d961.md#d924): A3, group 8 of 10: are the calls made while building in D704, D705, D707, D708, D722, D727, D728, D729 and … Status: In force.
+- [D925](alm/d852-d961.md#d925): A3, group 9 of 10: are the calls made while building in D601 to D606 and the controller parts of D582, D586 … Status: In force.
+- [D926](alm/d852-d961.md#d926): A3, group 10 of 10: does D403's `setPublisher` stay? Status: In force.
+- [D927](alm/d852-d961.md#d927): T1 ruling 9: how does a track whose sequences reach WS out of order close? Status: In force.
+- [D928](alm/d852-d961.md#d928): T1 ruling 10: do both carriers' volatile pairs of one session share one memory backend? Status: In force.
+- [D929](alm/d852-d961.md#d929): How is a busy lane's late boundary treated (P12)? Status: In force.
+- [D930](alm/d852-d961.md#d930): How is a publication workload point offered above its cadence parameterised (P1, P12)? Status: In force.
+- [D931](alm/d852-d961.md#d931): Where does the lateness regime start (P12)? Status: In force.
+- [D932](alm/d852-d961.md#d932): What does a point at or above the cadence gate (P12)? Status: In force.
+- [D933](alm/d852-d961.md#d933): Is the registry entry for the in-memory live-id marker (`toALInboundLiveIdMarkerKey`, class … Status: In force.
+- [D934](alm/d852-d961.md#d934): Caps enforcement, decision D1 of #1029: what does a frame the connection gate refuses get? Status: In force.
+- [D935](alm/d852-d961.md#d935): Caps enforcement, decision D2 of #1029: what `ALMessageRejection` code does a capacity refusal carry? Status: In force.
+- [D936](alm/d852-d961.md#d936): Caps enforcement, decision D3 of #1029: what NACK reason does a refusal no retry can cure get? Status: In force.
+- [D937](alm/d852-d961.md#d937): Caps enforcement, decision D4 of #1029: what shape is the NACK budget? Status: In force.
+- [D938](alm/d852-d961.md#d938): Caps enforcement, decision D5 of #1029: what does a refusal past the NACK budget get? Status: In force.
+- [D939](alm/d852-d961.md#d939): Caps enforcement, decision D6 of #1029: is there a retry-after on the wire? Status: In force.
+- [D940](alm/d852-d961.md#d940): Caps enforcement, decision D7 of #1029: where do the figures become configuration? Status: In force.
+- [D941](alm/d852-d961.md#d941): Caps enforcement, decision D8 of #1029: is there a count-only switch? Status: In force.
+- [D942](alm/d852-d961.md#d942): Caps enforcement, decision D9 of #1029: what are the admin read's names? Status: In force.
+- [D943](alm/d852-d961.md#d943): Caps enforcement, decision D10 of #1029: are tabs from before #1008 exempt from the id rule? Status: In force.
+- [D944](alm/d852-d961.md#d944): Caps enforcement, decision D11 of #1029: does the service's public `acceptIncomingMessage` refuse too? Status: In force.
+- [D945](alm/d852-d961.md#d945): Caps enforcement, decision D14 of #1029: what happens to a refusal whose connection is no longer open when … Status: In force.
+- [D946](alm/d852-d961.md#d946): Caps enforcement, decision D15 of #1029: which NACK budget does the direct path use when no frame started the … Status: In force.
+- [D947](alm/d852-d961.md#d947): How does the origin admit a control while its durable batch runs (R1b, P4)? Status: In force.
+- [D948](alm/d852-d961.md#d948): Where does the turn queue live? Status: In force.
+- [D949](alm/d852-d961.md#d949): Where does a client read the topic policy? Status: In force.
+- [D950](alm/d852-d961.md#d950): What is advertised in the topic policy? Status: In force.
+- [D951](alm/d852-d961.md#d951): What decides at a page that a topic is granted? Status: In force.
+- [D952](alm/d852-d961.md#d952): Is a live publication on an `outbox` topic delivered over RTC? Status: In force.
+- [D953](alm/d852-d961.md#d953): Where does a topic-policy refusal surface? Status: In force.
+- [D954](alm/d852-d961.md#d954): What happens to a send on a topic the WS server does not carry? Status: In force.
+- [D955](alm/d852-d961.md#d955): How does the topic policy stay current? Status: In force.
+- [D956](alm/d852-d961.md#d956): What does `removeTopic` of a granted topic do? Status: In force.
+- [D957](alm/d852-d961.md#d957): How do the advertised policy and Q5 (#1005) combine at an RTC receiver? Status: In force.
+- [D958](alm/d852-d961.md#d958): Is a declared topic's `maxPayloadBytes` advertised and bound before a send leaves the page, on every carrier? Status: In force.
+- [D959](alm/d852-d961.md#d959): What does CRDT do when the bound refuses an oversized update? Status: In force.
+- [D960](alm/d852-d961.md#d960): R10 decision 1: how is one charge per repair request found across routes? Status: In force.
+- [D961](alm/d852-d961.md#d961): R10 decision 3: does the repair hint's id drop the hop too? Status: In force.
+- [D962](alm/d962-onwards.md#d962): R10 decision 4: what does a receipt end as when one recipient refuses and the others confirm? Status: In force.
+- [D963](alm/d962-onwards.md#d963): R10 decision 5: what is built of rule 2 before the receipt row is ruled? Status: Superseded by D971.
+- [D964](alm/d962-onwards.md#d964): R10 decision 6: when does a receipt that owes only refused peers end? Status: Superseded by D971.
+- [D965](alm/d962-onwards.md#d965): R10 decision 7: is a peer's `resync-required` narrowed too? Status: In force.
+- [D966](alm/d962-onwards.md#d966): R10 decision 8: what does a terminal NACK from a peer the receipt does not count do? Status: In force.
+- [D967](alm/d962-onwards.md#d967): R10 decision 9: does the public contract change now? Status: Superseded by D971.
+- [D968](alm/d962-onwards.md#d968): R10 decision 10: how are the receipt rules proved per carrier? Status: In force.
+- [D969](alm/d962-onwards.md#d969): R10 decision 11: does the built part of R10 add, move or widen a write outside AppInbox? Status: In force.
+- [D970](alm/d962-onwards.md#d970): R10 decision 2: how many frames may one receiver's repair budget draw per message (question C)? Status: In force.
+- [D971](alm/d962-onwards.md#d971): R10 question A: is a refused class kept in the outbound `pending-ack` row? Status: In force.
+- [D972](alm/d962-onwards.md#d972): R10 question A's build: what is the public failure shape of a hop refusal? Status: In force.
+- [D973](alm/d962-onwards.md#d973): Does the cross-tab settlement channel's envelope move to version 2 when its settlements change? Status: In force.
+- [D974](alm/d962-onwards.md#d974): Is the browser store's schema id bumped when a stored row's shape changes? Status: In force.
+- [D975](alm/d962-onwards.md#d975): R10 question B: is a refusal counted in the receipt record? Status: In force.
+- [D976](alm/d962-onwards.md#d976): T1 ruling 11: does a WS-leg send whose sequence skips past the track's head state the origin's word? Status: In force.
+- [D977](alm/d962-onwards.md#d977): T1 ruling 12: where is the ordering report sent from in a cluster? Status: In force.
+- [D978](alm/d962-onwards.md#d978): T1 ruling 13: which sends ask for the ordering report? Status: In force.
+- [D979](alm/d962-onwards.md#d979): T1 ruling 14: do the server's receipt and ordering-report controls share one builder? Status: In force.
+- [D980](alm/d962-onwards.md#d980): T1 ruling 15: does the ordering report's commit keep its sender fence? Status: In force.
+- [D981](alm/d962-onwards.md#d981): T1 ruling 16: is the registry entry for `toALOutboundSentPositionTrackPrefix` (class transport-direct, store … Status: In force.
+- [D982](alm/d962-onwards.md#d982): How are #1035's upgrade-skew points 2, 3 and 4 ruled for 1.0? Status: In force.
+- [D983](alm/d962-onwards.md#d983): What carries AR Eye's director pose feed (P13)? Status: In force.
+- [D984](alm/d962-onwards.md#d984): Should the heartbeat get a bucket of its own (limits scoped by stream)? Status: In force.
+- [D985](alm/d962-onwards.md#d985): Item 37, point 3: what replaces the per-pose event? Status: In force.
+- [D986](alm/d962-onwards.md#d986): Item 37, point 1: what cadence does the director's pose frame use? Status: In force.
+- [D987](alm/d962-onwards.md#d987): Item 37, point 2: what does a pose frame carry? Status: In force.
+- [D988](alm/d962-onwards.md#d988): Item 37, point 4: where is the director's live pose channel declared? Status: In force.
+- [D989](alm/d962-onwards.md#d989): Item 37, point 5: what does a receiver do with a pose in a frame older than one it holds? Status: In force.
+- [D990](alm/d962-onwards.md#d990): How does the caller of a CRDT mutation method learn of the refusal? Status: In force.
+- [D991](alm/d962-onwards.md#d991): What becomes of a refused update applied before the page knew the limit? Status: In force.
+- [D992](alm/d962-onwards.md#d992): Which refusals does CRDT state this way? Status: In force.
+- [D993](alm/d962-onwards.md#d993): Is the list of failed updates the application's to clear? Status: In force.
+- [D994](alm/d962-onwards.md#d994): Is an oversized CRDT update refused before the edit is applied? Status: In force.
+- [D995](alm/d962-onwards.md#d995): Is the router's own payload limit advertised and bound? Status: In force.
+- [D996](alm/d962-onwards.md#d996): Is a send that names no room on a topic declared `scope: 'room'` refused at the origin? Status: In force.
+- [D997](alm/d962-onwards.md#d997): What does `Left` carry when nothing was applied, and what of an edit made before any topic policy was read … Status: In force.
+- [D998](alm/d962-onwards.md#d998): With two tabs of one session open, how are the socket and the durable owner kept on one page? Status: In force.
+- [D999](alm/d962-onwards.md#d999): What does a page do with a topic policy that states no router limit? Status: In force.
+- [D1000](alm/d962-onwards.md#d1000): What does "names no room" mean at the page and in the router? Status: In force.
+- [D1001](alm/d962-onwards.md#d1001): How is a roomless send on a room-scoped topic proved? Status: In force.
+- [D1002](alm/d962-onwards.md#d1002): Item 38, question 1: what is a stream (the key of limits scoped by stream)? Status: In force.
+- [D1003](alm/d962-onwards.md#d1003): Item 38, question 2: how does a session's total stay bounded? Status: In force.
+- [D1004](alm/d962-onwards.md#d1004): Item 38, question 3: what are the default floor figures? Status: In force.
+- [D1005](alm/d962-onwards.md#d1005): Item 38, question 4: what happens to a stream past the bound? Status: In force.
+- [D1006](alm/d962-onwards.md#d1006): Item 38, question 5: does the RTC carrier get the same shape? Status: In force.
+- [D1007](alm/d962-onwards.md#d1007): Item 17, question 1: may the approved store `alm-inbound-admission` rewrite `deliveredLocally` in … Status: In force.
+- [D1008](alm/d962-onwards.md#d1008): Item 17, question 2: what is a later copy answered once the owner row reads `false`? Status: In force.
+- [D1009](alm/d962-onwards.md#d1009): Item 17, question 3: what happens in the window before the release? Status: In force.
+- [D1010](alm/d962-onwards.md#d1010): Item 17, question 4: what expiry does the owner row get on the rewrite? Status: In force.
+- [D1011](alm/d962-onwards.md#d1011): Item 17, question 5: is an unordered message, or an ordered one admitted in order, answered at dispatch? Status: In force.
+- [D1012](alm/d962-onwards.md#d1012): A copy recorded during the release's completion made that completion lose; what changes? Status: In force.
+- [D1013](alm/d962-onwards.md#d1013): Should ALM gain a per-recipient carrier fallback for `live` channels? Status: In force.
+- [D1014](alm/d962-onwards.md#d1014): How is per-recipient fallback spelled? Status: In force.
+- [D1015](alm/d962-onwards.md#d1015): Which per-peer acceptance does the RTC leg surface? Status: In force.
+- [D1016](alm/d962-onwards.md#d1016): Item 38, question 8: are the stream floors enforced with the slice, without a counting-only slice first? Status: In force.
+- [D1017](alm/d962-onwards.md#d1017): R20: does the fix leave forwarding unchanged? Status: In force.
+- [D1018](alm/d962-onwards.md#d1018): R20: is a held copy whose relay has since been removed delivered? Status: In force.
+- [D1019](alm/d962-onwards.md#d1019): R20: what of three cases where a receiver still answers `delivered` for a message it completed without a … Status: In force; amended by D855.
+- [D1020](alm/d962-onwards.md#d1020): R20: what of a retry answered from a dedup row that outlives the deadline? Status: In force.
+- [D1021](alm/d962-onwards.md#d1021): Caps design (S7): what is a sender, for the per-sender rate limit? Status: In force.
+- [D1022](alm/d962-onwards.md#d1022): Caps design (S7): where does the limiter's state live? Status: In force.
+- [D1023](alm/d962-onwards.md#d1023): Caps design (S7): what are the default figures, and when are they enforced? Status: In force; amended by D984, D1003.
+- [D1024](alm/d962-onwards.md#d1024): Caps design (S7): what does a refused sender get? Status: In force.
+- [D1025](alm/d962-onwards.md#d1025): Caps design (S7): is a capacity refusal retryable? Status: In force.
+- [D1026](alm/d962-onwards.md#d1026): Caps design (S7): are the limits and their figures contract or configuration? Status: In force.
+- [D1027](alm/d962-onwards.md#d1027): Caps design (S7): what of a deadline far in the future? Status: In force.
+- [D1028](alm/d962-onwards.md#d1028): Caps design (S7): is a room-level cap or a connection flood in scope? Status: In force.
+- [D1029](alm/d962-onwards.md#d1029): Caps design (S7): does the browser pace its own WS sends in this work? Status: In force.
+- [D1030](alm/d962-onwards.md#d1030): Caps design (S7): what happens to a frame over 256 KiB? Status: In force; confirmed by D885.
+- [D1031](alm/d962-onwards.md#d1031): Caps design (S7): what is the bound on a sender-chosen id or key? Status: In force.
+- [D1032](alm/d962-onwards.md#d1032): The durable send's `al-admission` pin rose from 10 to 11 in #869, against D87's rule that the figure may only … Status: In force.
+- [D1033](alm/d962-onwards.md#d1033): Does the confirmation-row exception cover all three paths: an ACK, a recipient's outside-audience NACK of a … Status: In force.
+- [D1034](alm/d962-onwards.md#d1034): Does the parked-message exception cover both `retainPending` paths: a frame the WS server cannot judge yet … Status: In force.
+- [D1035](alm/d962-onwards.md#d1035): The torn read's remaining case (R15), a PostgreSQL commit torn by the expiry sweep: how is it closed, and … Status: In force.
+- [D1036](alm/d962-onwards.md#d1036): #1003: when the sender's socket is not on this instance, is the `identity-conflict` NACK written as an outbox … Status: In force.
+- [D1037](alm/d962-onwards.md#d1037): The two confirmation writes entered by a notice from another instance or by a socket opening are incoming … Status: In force.
+- [D1038](alm/d962-onwards.md#d1038): Item 22 (P1), ruling 1 of 8: how does a relay that leaves a room stop costing its subscribers frames? Status: In force.
+- [D1039](alm/d962-onwards.md#d1039): Item 22 (P1), ruling 2 of 8: when does a draining relay's `rooms.leave` resolve? Status: In force.
+- [D1040](alm/d962-onwards.md#d1040): Item 22 (P1), ruling 3 of 8: how long does a leaving relay keep relaying? Status: In force.
+- [D1041](alm/d962-onwards.md#d1041): Item 22 (P1), ruling 4 of 8: where is the drain marked? Status: In force.
+- [D1042](alm/d962-onwards.md#d1042): Item 22 (P1), ruling 5 of 8: what of a relay that unloads or crashes instead of leaving? Status: In force.
+- [D1043](alm/d962-onwards.md#d1043): Item 22 (P1), ruling 6 of 8: does a drain pass a commanded room's hold? Status: In force.
+- [D1044](alm/d962-onwards.md#d1044): Exit criterion 2 says R1 is read closed in the measurement cell of #927, but decision 18 builds no lever, so … Status: In force.
+- [D1045](alm/d962-onwards.md#d1045): #1007 changes a value an approved transport-admission store writes: the WS server's cluster hand-off stamps … Status: In force.
+- [D1046](alm/d962-onwards.md#d1046): Item 22 (P1), ruling 7 of 8: does a room switch wait for the drain? Status: In force.
+- [D1047](alm/d962-onwards.md#d1047): Item 22 (P1), ruling 8 of 8: which sessions may drain? Status: In force.
+- [D1048](alm/d962-onwards.md#d1048): Fallback continuity slice 1 (#1006): an earlier WS send that arrives after D713's bounded hold is dropped as … Status: In force.
+- [D1049](alm/d962-onwards.md#d1049): Item 26 (c): a send with no receipt row can be re-claimed after a reload that lands between its dispatch … Status: In force.
+- [D1050](alm/d962-onwards.md#d1050): How does a lane state the deadline of a send it released held? Status: In force.
+- [D1051](alm/d962-onwards.md#d1051): Should the WS server's lane also state a held send's deadline? Status: In force.
+- [D1052](alm/d962-onwards.md#d1052): Item 39, ruling 12: what happens to the API reference's promise that a tab with no socket still sends durable … Status: In force.
+- [D1053](alm/d962-onwards.md#d1053): Item 39, ruling 13: how does an application learn that its tab was replaced? Status: In force.
+- [D1054](alm/d962-onwards.md#d1054): Item 39, ruling 15: what do the open handles on a replaced tab report? Status: In force.
+- [D1055](alm/d962-onwards.md#d1055): Item 39, ruling 17: the build needed internal state (a `replaced` flag in internal WS health and a lifecycle … Status: In force.
+- [D1056](alm/d962-onwards.md#d1056): Item 39, ruling 18: an application that calls `rallar.disconnect()` inside its listener for the replaced … Status: In force.
+- [D1057](alm/d962-onwards.md#d1057): Item 39, ruling 19: the limits page's receipt-row entry under "Upgrade skew" was changed beyond the point … Status: In force.
+- [D1058](alm/d962-onwards.md#d1058): May B6 receipts end on the ACK path, writing the ended head and its `AL_RECEIPT_ENDED` row, which the … Status: In force.
+- [D1059](alm/d962-onwards.md#d1059): Item 26 (j), R12: a send with `qos.expiry` `ttlHops: 0` has expired before it starts; its handle now reads … Status: In force.
+- [D1060](alm/d962-onwards.md#d1060): Item 35, question 1: are the publication-QoS addendum's contracts adopted, and on what scope, default and … Status: In force.
+- [D1061](alm/d962-onwards.md#d1061): Item 35, question 2: the addendum asks for a truthful security and revocation contract before adoption; where … Status: In force.
+- [D1062](alm/d962-onwards.md#d1062): Item 35, question 3: what of a page that cannot use the session's key store (PL27)? Status: In force.
+- [D1063](alm/d962-onwards.md#d1063): Item 35, question 4: how many ordered tracks may one browser session open (D632, with D641)? Status: In force.
+- [D1064](alm/d962-onwards.md#d1064): Item 35, question 5: how is the addendum's requirement-to-evidence matrix (its section 8, 17 rows) marked … Status: In force.
+- [D1065](alm/d962-onwards.md#d1065): Item 35, question 6: what of the four leftovers Slice 9 parked (D612, D613, D622, D624)? Status: In force.
+- [D1066](alm/d962-onwards.md#d1066): Item 35, question 7: are the 76 rows built on `main` as they read, or as later rulings amended them … Status: In force.
+- [D1067](alm/d962-onwards.md#d1067): Item 35, question 8: do the 14 rows replaced by a later ruling or by `main` leave A3's list with no question? Status: In force.
+- [D1068](alm/d962-onwards.md#d1068): Membership churn (P1): how does a churning member leave and come back? Status: In force.
+- [D1069](alm/d962-onwards.md#d1069): Membership churn (P1): who churns, and at what rate? Status: In force.
+- [D1070](alm/d962-onwards.md#d1070): Membership churn (P1): are receipts part of the workload? Status: In force.
+- [D1071](alm/d962-onwards.md#d1071): Membership churn (P1): which local points run, and is there churn with seeded loss? Status: In force.
+- [D1072](alm/d962-onwards.md#d1072): Membership churn (P1): a stable subscriber lost 2 of 60 live frames when its relay left (one run). What … Status: In force.
+- [D1073](alm/d962-onwards.md#d1073): Membership churn (P1): the same relay gap failed a run of the band. What happens to the gate? Status: In force.
+- [D1074](alm/d962-onwards.md#d1074): Membership churn (P1): a slow rejoin left a cycle no frame after its ready point. What changes? Status: In force.
+- [D1075](alm/d962-onwards.md#d1075): The granted-topic point (P1): which topic does it publish on? Status: In force.
+- [D1076](alm/d962-onwards.md#d1076): The granted-topic point (P1): who is in the room? Status: In force.
+- [D1077](alm/d962-onwards.md#d1077): The granted-topic point (P1): which local points run? Status: In force.
+- [D1078](alm/d962-onwards.md#d1078): Subscription churn (P1): how is it parameterised? Status: In force.
+- [D1079](alm/d962-onwards.md#d1079): Subscription churn (P1): what is the local point over `rtc`? Status: In force.
+- [D1080](alm/d962-onwards.md#d1080): Subscription churn (P1): is there a `ws` run? Status: In force.
+- [D1081](alm/d962-onwards.md#d1081): R1 ruling 7: `ordering-resync`, the one lane cell that cannot raise the ordered-track figure at its first … Status: In force.
+- [D1082](alm/d962-onwards.md#d1082): Publication workload family (#1031): which lateness points run (P1)? Status: In force.
+- [D1083](alm/d962-onwards.md#d1083): Publication workload family (#1031): how are the games' frames measured (P1)? Status: In force.
+- [D1084](alm/d962-onwards.md#d1084): Publication workload family (#1031): which sizes do the points send, and how (P1)? Status: In force.
+- [D1085](alm/d962-onwards.md#d1085): Publication workload family (#1031): the motion point failed its delivery gate over `rtc` in three runs of … Status: In force.
+- [D1086](alm/d962-onwards.md#d1086): Publication workload family (#1031): where are a hosted manifest's principals resolved (P1, G4)? Status: In force.
+- [D1087](alm/d962-onwards.md#d1087): Publication workload family (#1031): which point does the hosted manifest run (P1)? Status: In force.
+- [D1088](alm/d962-onwards.md#d1088): Publication workload family (#1031): what does the materialiser do with a manifest that still names a … Status: In force.
+- [D1089](alm/d962-onwards.md#d1089): Publication workload family (#1031): how does the lane's resolver treat a principal that is itself a … Status: In force.
+- [D1090](alm/d962-onwards.md#d1090): Publication workload family (#1031): the hosted manifests' test refuses any manifest string that holds … Status: In force.
+- [D1091](alm/d962-onwards.md#d1091): Publication workload family (#1031): is the hosted runner's step that reads each agent's principal built now … Status: In force.
+- [D1092](alm/d962-onwards.md#d1092): Caps enforcement, decision D12 of #1029: how does the black-box recipe pin a real refusal? Status: In force.
+- [D1093](alm/d962-onwards.md#d1093): Caps enforcement, decision D13 of #1029: what changes for the room-send cell? Status: In force.
+- [D1094](alm/d962-onwards.md#d1094): Caps enforcement, decision D16 of #1029: what of the tests whose traffic passed a figure the caps now refuse? Status: In force.
+- [D1095](alm/d962-onwards.md#d1095): Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`? Status: In force.
