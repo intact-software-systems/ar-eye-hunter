@@ -43,9 +43,11 @@ import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@sh
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
+    afterEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import {
@@ -64,6 +66,7 @@ import {
     INBOUND_TEST_SENDER_PEER_ID,
     planInboundTestMessage
 } from '../inbound-runtime-test-fixture.ts';
+import { readInboundTestMessageOwner } from '../read-inbound-test-message-owner.ts';
 
 const SOURCES: Readonly<Record<ALDeliveryCarrier, ALInboundMessageRuntime.Source>> = {
     rtc: { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID },
@@ -680,9 +683,66 @@ describe('a retried copy of a buffered message its track completed without a del
         expect(await store.commitBundle(await computeArrival(store, held, arrival))).toBe('committed');
         expect(await store.commitBundle(await computeArrival(store, predecessor, arrival))).toBe('committed');
         const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
-        expect(await orderedDelivery.complete(predecessor)).toMatchObject({ kind: 'completed' });
-        expect(await orderedDelivery.complete(held)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'undelivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(held, 'undelivered')).toMatchObject({ kind: 'completed' });
     }
+
+    // R20 case 3, after the completion: the copy plans as one still subscribed, so only the owner row tells it that the
+    // first admission's message never reached the application.
+    it('answers a retry over RTC from a recipient still subscribed with the ACK that confirms nobody', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage('completed-still-subscribed', 2);
+        await completeHeldWithoutDelivery(admissionStore, held);
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), { peer: FROZEN_LEAF_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
+
+    // Ruled 2026-12-08 (question 2): a unicast's addressee is answered as a frozen recipient is.
+    it('answers a unicast addressee\'s retry with the ACK that confirms nobody', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createInboundTestMessage({ msgId: 'completed-unicast', seq: 2, acknowledged: true });
+        const predecessor = createInboundTestMessage({ msgId: 'completed-unicast-predecessor', seq: 1, acknowledged: true });
+        const arrival = { peer: LEAF_PEER, carrier: 'rtc' } as const;
+        for (const msg of [held, predecessor]) {
+            expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, arrival))).toBe('committed');
+        }
+        const orderedDelivery = createInboundTestOrderedDelivery(admissionStore);
+        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(held, 'undelivered')).toMatchObject({ kind: 'completed' });
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), arrival);
+
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
+
+    // R20 case 2: the other carrier plans the copy afresh, and a WS copy from a recipient still subscribed is planned
+    // a duplicate and answered from the owner row the RTC copy's release left.
+    it('answers a WS copy with the ACK that confirms nobody once a release completed its RTC copy undelivered', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage('released-undelivered-then-ws', 2);
+        const predecessor = createFrozenReceiverMessage('released-undelivered-then-ws-predecessor', 1);
+        const arrival = { peer: FROZEN_LEAF_PEER, carrier: 'rtc' } as const;
+        for (const msg of [held, predecessor]) {
+            expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, arrival))).toBe('committed');
+        }
+        expect(
+            await createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: FROZEN_LEAF_PEER.planner })
+                .complete(predecessor, 'delivered')
+        ).toMatchObject({ kind: 'completed' });
+        const trackKey = toALOrderingTrackKey(held)!;
+        const slot = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });
+        const fenced = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: FENCED_SENDER_PEER.planner });
+        expect(await fenced.release({ trackKey, seq: 2, effectId: slot!.snapshot.delivery!.effectId })).toMatchObject({
+            kind: 'undelivered',
+            completion: { kind: 'completed' }
+        });
+
+        const copy = await computeArrival(admissionStore, held, { peer: FROZEN_LEAF_PEER, carrier: 'ws' });
+
+        expect(toRepeatedAcks(copy).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
 
     it('answers nothing to a retry over RTC from a sender its room has fenced since', async () => {
         const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
@@ -734,6 +794,76 @@ describe('a retried copy of a buffered message its track completed without a del
         const retried = await computeArrival(admissionStore, toRetriedHopCopy(msg), { peer: RELAY_PEER, carrier: 'rtc' });
 
         expect(toRepeatedAcks(retried)).toEqual([]);
+    });
+});
+
+/** R20 case 1: a newer message of the same supersedence key replaced a held message, which is never delivered. */
+describe('a retried copy of a held message a newer message of its supersedence key replaced', () => {
+    const LATEST_WINS_ARRIVAL = { peer: FROZEN_LEAF_PEER, carrier: 'rtc' } as const;
+
+    function createLatestWinsMessage(msgId: string, seq: number): ALMessage {
+        const message = createFrozenReceiverMessage(msgId, seq);
+        return { ...message, qos: { ...message.qos, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'feed-latest' } } } };
+    }
+
+    it('marks the replaced message\'s owner row as delivering nothing in the newer message\'s admission commit', async () => {
+        const namespace = 'inbound-replaced-owner';
+        const { backend, stores: { admissionStore } } = createInboundTestBackendStores({
+            namespace,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        const replaced = createLatestWinsMessage('replaced', 2);
+        expect(await admissionStore.commitBundle(await computeArrival(admissionStore, replaced, LATEST_WINS_ARRIVAL))).toBe('committed');
+
+        const replacing = await computeArrival(admissionStore, createLatestWinsMessage('replacing', 3), LATEST_WINS_ARRIVAL);
+
+        expect(replacing.mutations).toContainEqual(expect.objectContaining({
+            kind: 'mark-msg-owner-undelivered',
+            msgId: 'replaced',
+            senderId: INBOUND_TEST_SENDER_PEER_ID
+        }));
+        expect(await admissionStore.commitBundle(replacing)).toBe('committed');
+        expect(await readInboundTestMessageOwner({ backend, namespace, msgId: 'replaced', senderId: INBOUND_TEST_SENDER_PEER_ID }))
+            .toMatchObject({ deliveredLocally: false });
+    });
+
+    it('answers a retry from a recipient still subscribed with the ACK that confirms nobody once the gap closed', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const replaced = createLatestWinsMessage('replaced-retried', 2);
+        const arrivals = [
+            replaced,
+            createLatestWinsMessage('replaced-retried-newer', 3),
+            createFrozenReceiverMessage('replaced-retried-predecessor', 1)
+        ];
+        for (const msg of arrivals) {
+            expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, LATEST_WINS_ARRIVAL))).toBe('committed');
+        }
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(replaced), LATEST_WINS_ARRIVAL);
+
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
+});
+
+/** R20 case 4: the copy's commit carries the message's deadline, and the store refuses a commit past it. */
+describe('a retried copy after its message\'s deadline', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('commits expired and sends nothing', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const msg = createFrozenReceiverMessage('retried-after-deadline');
+        const arrival = { peer: FROZEN_LEAF_PEER, carrier: 'rtc' } as const;
+        expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, arrival))).toBe('committed');
+        vi.setSystemTime(msg.constraints!.expiresAtMs!);
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(msg), arrival);
+
+        expect(retried.admissionExpiresAtMs).toBe(msg.constraints!.expiresAtMs);
+        expect(await admissionStore.commitBundle(retried)).toBe('expired');
     });
 });
 

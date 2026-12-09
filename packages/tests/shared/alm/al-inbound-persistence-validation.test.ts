@@ -272,7 +272,7 @@ describe('inbound admission persisted values', () => {
     });
 
     it.each<[string, boolean | string | undefined, boolean | 'corrupt']>([
-        ['written before the field existed, as delivered', undefined, true],
+        ['that states no local delivery', undefined, 'corrupt'],
         ['that delivered nothing', false, false],
         ['whose local delivery is no boolean', 'no', 'corrupt']
     ])('reads a message owner %s', async (_name, deliveredLocally, expected) => {

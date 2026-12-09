@@ -6,7 +6,9 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore, ALInboundPlanner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
+import { toRtcPublicationHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import {
     createInboundTestBackendStores,
@@ -18,6 +20,7 @@ import {
     INBOUND_TEST_SOURCE,
     planInboundTestMessage,
     readInboundTestAdmission,
+    readInboundTestDecisionSurface,
     readInboundTestWorkRows,
     runInboundWorkDueNow
 } from '../inbound-runtime-test-fixture.ts';
@@ -529,6 +532,29 @@ it('lets a store failure that is no conflict out of the release, from the first 
 
     await expect(delivery.release(release)).rejects.toBe(failure);
     expect(await readReleaseFacts(stores)).toEqual(before);
+});
+
+/** Message 2's room now grants this peer forwarding only, so its release hands the application nothing. */
+const FORWARD_ONLY_PLANNER: ALInboundPlanner = (msg, source, observations) =>
+    toRtcPublicationHandlingPlan(
+        planInboundTestMessage(msg, source, observations),
+        Either.ofRight({ delivery: 'forward-only' }),
+        INBOUND_TEST_SENDER_PEER_ID
+    );
+
+// R20 case 3, after the completion: the owner row is what a later copy of message 2 is answered from, so it states
+// whether the release handed the message to the application.
+it.each([
+    { release: 'hands the application nothing', planner: FORWARD_ONLY_PLANNER, answer: 'undelivered', deliveredLocally: false },
+    { release: 'delivers', planner: planInboundTestMessage, answer: 'dispatch-local', deliveredLocally: true }
+])('a release that $release leaves the owner row delivering $deliveredLocally', async ({ planner, answer, deliveredLocally }) => {
+    const { admissionStore, release } = await createReleasableStore('completed');
+
+    expect(await createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: planner }).release(release))
+        .toMatchObject({ kind: answer });
+
+    expect((await readInboundTestDecisionSurface(admissionStore, createAcknowledgedMessage(2))).observations.messageOwner)
+        .toMatchObject({ msgId: 'message-2', deliveredLocally });
 });
 
 /** Each ACK of `msgId` the store holds a `send-control` row for: its carrier, recipient and status. */
