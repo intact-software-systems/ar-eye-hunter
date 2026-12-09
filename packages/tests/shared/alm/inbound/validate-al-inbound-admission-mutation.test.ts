@@ -242,23 +242,54 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
             .toEqual(['Inbound admission candidate has a buffered slot whose completion reaches below its own sequence']);
     });
 
-    // R20 case 1: an admission marks the owner row of a held message of its sender only beside the deletion of a slot
-    // on the track it observed.
-    it('admits the owner mark of a replaced held message only beside the deletion of its slot on the observed track', () => {
-        const mark = (senderId: string): ALInboundAdmissionMutation => ({
+    // R20 case 1: an admission marks the owner row of a held message of its sender only beside the deletion of that
+    // message's slot on the track it observed.
+    it('admits the owner mark of a replaced held message only beside the deletion of that message\'s slot', () => {
+        const held = newALMulticastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: SENDER_ID,
+            route: { topicId: 'chat', contextId: 'room', resourceId: 'replaced' },
+            groupRef: ROOM,
+            typeId: 'chat.v1',
+            resource: {},
+            options: { orderingKey: 'chat', seq: 4 }
+        });
+        const replaced = { ...held, id: { ...held.id, msgId: 'replaced' } };
+        const plan = planALMessageHandling(replaced, { nowMs: replaced.id.ts, selfPeerId: 'self', fromPeerId: SENDER_ID });
+        const mark = (msgId: string, senderId: string): ALInboundAdmissionMutation => ({
             kind: 'mark-msg-owner-undelivered',
-            msgId: 'replaced',
+            msgId,
             senderId,
             expireAtTimestamp: 1_000,
             liveIdMarkerExpireAtTimestamp: null
         });
+        const toReplacingBundle = (mutations: readonly ALInboundAdmissionMutation[]): ALInboundCommitBundle => {
+            const bundle = toMovingBundle(mutations);
+            const slot = {
+                trackKey,
+                seq: 4,
+                msg: replaced,
+                plan,
+                carrier: 'rtc' as const,
+                copyCarriers: [{ carrier: 'rtc' as const, ackToPeerId: SENDER_ID }],
+                completesThrough: 4,
+                ownerRetainUntilMs: 1_000
+            };
+            return { ...bundle, observations: { ...bundle.observations, ordering: { ...bundle.observations.ordering!, buffered: [slot] } } };
+        };
         const deleted: ALInboundAdmissionMutation = { kind: 'delete-buffered', trackKey, seq: 4 };
+        const deletedElsewhere: ALInboundAdmissionMutation = { kind: 'delete-buffered', trackKey, seq: 5 };
         const outside = ['Inbound admission candidate writes outside its original observations'];
 
-        expect(validateALInboundAdmissionMutation(mark(SENDER_ID), toMovingBundle([deleted, mark(SENDER_ID)])))
+        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([deleted, mark('replaced', SENDER_ID)])))
             .toEqual([]);
-        expect(validateALInboundAdmissionMutation(mark(SENDER_ID), toMovingBundle([mark(SENDER_ID)]))).toEqual(outside);
-        expect(validateALInboundAdmissionMutation(mark('another-sender'), toMovingBundle([deleted, mark('another-sender')])))
+        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([mark('replaced', SENDER_ID)])))
+            .toEqual(outside);
+        expect(validateALInboundAdmissionMutation(mark('another-message', SENDER_ID), toReplacingBundle([deleted, mark('another-message', SENDER_ID)])))
+            .toEqual(outside);
+        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([deletedElsewhere, mark('replaced', SENDER_ID)])))
+            .toEqual(outside);
+        expect(validateALInboundAdmissionMutation(mark('replaced', 'another-sender'), toReplacingBundle([deleted, mark('replaced', 'another-sender')])))
             .toEqual(outside);
     });
 });

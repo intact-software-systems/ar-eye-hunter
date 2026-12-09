@@ -86,10 +86,7 @@ function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle
         // An admission marks the owner row of the held message its newer message of the key replaces, whose slot on
         // the observed track it deletes.
         case 'mark-msg-owner-undelivered':
-            return mutation.senderId === observed.senderId &&
-                bundle.mutations.some((candidate) =>
-                    candidate.kind === 'delete-buffered' && candidate.trackKey === observed.ordering?.trackKey
-                );
+            return mutation.senderId === observed.senderId && isObservedSlotDeleted(mutation.msgId, bundle);
         case 'set-dedup':
             return mutation.dedupKey === observed.dedup?.key;
         case 'set-claim':
@@ -112,6 +109,17 @@ function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle
                 (observed.buffered?.trackKey === position.trackKey && observed.buffered.seq === position.seq);
         }
     }
+}
+
+/** Whether the bundle deletes the slot the observed track held for `msgId`. */
+function isObservedSlotDeleted(msgId: string, bundle: ALInboundCommitBundle): boolean {
+    const track = bundle.observations.ordering;
+    return track !== undefined && track.buffered.some((slot) =>
+        slot.msg.id.msgId === msgId &&
+        bundle.mutations.some((candidate) =>
+            candidate.kind === 'delete-buffered' && candidate.trackKey === track.trackKey && candidate.seq === slot.seq
+        )
+    );
 }
 
 /** The progress an admission retains as it stands, or moves past the copies it witnessed. */
