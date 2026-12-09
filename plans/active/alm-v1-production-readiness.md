@@ -1285,7 +1285,8 @@ Notes on the rows that need them:
   release. Item 17's slice A (#1132, merged) writes the field in the three commits that end a held
   message without a delivery, so the API reference's Limits paragraph no longer names a case that
   confirms `delivered`. Item 17's slice C (#1138) fixes the track stall a held message replaced by
-  a newer message of its key left once the gap closed.
+  a newer message of its key left once the gap closed, on a track whose record skips sequences for
+  the receiver too; an older message whose next copy has not arrived is kept and delivered.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -3429,11 +3430,15 @@ and added one row to the matrix.
     message itself; otherwise both are delivered in order. The commit that deletes the held slot
     rewrites each slot of the track that waited on it, the newer message's own included, to wait on
     what the deleted slot waited on, as an omission waits on its prior, and the gap-closing
-    admission writes no release row for a deleted sequence a stored slot steps over. The rewrite of
-    another message's slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in
-    store entry (Recommended)"; the question and its options are recorded word for word in the
-    store's registry entry. The gap-closing commit writes one release row fewer; no new row kind,
-    write call or transaction.
+    admission writes no release row for a deleted sequence a stored slot steps over. #1138's
+    second review found the stall, silent, on a track whose record skips sequences for the
+    receiver, where the deleted slot's own prior is below the sequence just under it: the copy
+    that closes the gap now releases a rewritten slot through the prior the rewrite set, and the
+    track lets go of the deleted sequence the release steps over. The rewrite of another message's
+    slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in store entry
+    (Recommended)"; the question and its options are recorded word for word in the store's
+    registry entry. The gap-closing commit writes one release row fewer; no new row kind, write
+    call or transaction.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox

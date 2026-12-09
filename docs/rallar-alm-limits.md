@@ -62,7 +62,7 @@ Every entry states `main` as of #1011, except an entry whose source names a late
   - Applies to: `ws`; a server track whose sequence the WS server mints.
   - Removed by: Nothing planned. First-in-first-out per track before the mint (D155's follow-up) would remove it.
   - Source: [API reference, "Ordering, repair and resynchronization"](rallar-api-reference.md#ordering-repair-and-resynchronization): "Sequences follow commit order"; the outbound and inbound READMEs state the same. Ruled 2026-12-03: "Leave R13 as the stated limit." [R13]
-- **Stated limit for 1.0.** A receiver buffers at most 256 sequences ahead of the expected one, 256 messages or 1 MiB a track. A copy past any of these is refused `resync-required` and its sender is NACKed; the application's recovery handler resynchronizes.
+- **Stated limit for 1.0.** A receiver buffers at most 256 sequences ahead of the expected one, 256 messages or 1 MiB a track. A copy past any of these is refused `resync-required` and its sender is NACKed; the application's recovery handler resynchronizes. A held message that a later message of its `supersedenceKey` replaced still counts toward the 256 messages until the gap below it closes, so for a latest-wins feed behind a gap the cap is 256 sequences, replaced or not.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Nothing planned.
   - Source: `AL_MESSAGE_RESOURCE_LIMITS` (`repairWindow`, `bufferedMessages`, `bufferedBytes`) in [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization).
@@ -217,10 +217,14 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Nothing planned.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); [inbound README](../packages/shared/alm/inbound/README.md) on the owner row; #965; #1125; #1132. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the window before the release: "Hold and record"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)"; 2026-12-08, on the answer once the row reads `false`: "not-subscribed, both (Recommended)". [R20]
-- **Open: changed by #1138.** On an ordered track, a later message of a `supersedenceKey` that arrives while an older message of the key is held for a gap deletes the older message's slot, and the track then stalls: once the gap closes, the release of the deleted sequence finds no slot and ends `NON_RETRYABLE`, the track's progress stays below it, and every later message of the track, the newer message among them, is never delivered and is sent `resync-required`. It happens whenever the two messages are not adjacent on the track and the copy between them arrives after the newer one, or the older message was already admitted in order or released (its delivery then also ends `NON_RETRYABLE`). #1138 replaces only a held slot whose waiting copy is already here and rewrites that copy to wait past it, so the newer message is delivered in order; when the copy between them has not arrived, the older message is kept and both are delivered.
+- **Open: changed by #1138.** On an ordered track, a later message of a `supersedenceKey` that arrives while an older message of the key is held for a gap deletes the older message's slot, and the track then stalls. Once the gap closes, the release of the deleted sequence finds no slot and ends `NON_RETRYABLE`, the track's progress stays below it, and the newer message and every later message of the track are never delivered and are sent `resync-required`. It also happens when the older message was already admitted in order or released, whose own delivery then ends `NON_RETRYABLE`. On a track whose record skips sequences for this receiver (an audience that changes between sends, a member that joined mid-track), so that the older message's prior is below the sequence just under it, the track stops with no failed row and no `resync-required`, and the application is told nothing. #1138 removes the stall in each of these: the newer message is delivered in order.
   - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
   - Removed by: #1138 (open).
   - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1132; #1138. Ruled 2026-12-09, on the rewrite of the waiting slot of another message: "Approve, in store entry (Recommended)". [R20]
+- **Open: added by #1138.** A later message of a `supersedenceKey` replaces an older held message of the key only when the receiver already holds the copy that waits on the older one, or the later message is that copy. Otherwise the older message is kept and delivered in its turn, the later one after it. Which older messages of a key reach the application therefore depends on the order their copies arrive; the newest always does, last among them.
+  - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
+  - Removed by: Nothing planned. Dropping the older message in that case too would be a new write in the gap-closing commit, asked separately.
+  - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1138. [R20]
 - **Stated limit for 1.0.** A receiver confirms `delivered` for an unordered message, and for an ordered one admitted in order, when it admits it, before the application has it. If the plan at dispatch then drops it, the application never gets it and the confirmation stands.
   - Applies to: Every carrier; receipted sends that are unordered or arrive in order.
   - Removed by: Nothing planned. Correcting it would be a new write in the completion of an unordered message, asked separately.
@@ -715,8 +719,9 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1057: a browser lane states `expired` and the `held-send-expired` outbound diagnostic at the
   deadline of a send it held; it adds two entries under [Delivery and repeats](#delivery-and-repeats),
   the lapse residual and the reload limit of plan item 26 (c).
-- #1138: a held message of a `supersedenceKey` that a later message of the key replaces no longer stalls its track
-  ([Delivery and repeats](#delivery-and-repeats), [R20]).
+- #1138: a held message of a `supersedenceKey` that a later message of the key replaces no longer stalls its track, on
+  a track whose record skips sequences for the receiver too; an older message whose next copy has not arrived is kept
+  and delivered ([Delivery and repeats](#delivery-and-repeats), [R20]).
 - #1029, stacked on #1018: the WS server enforces its capacity limits, so the capacity Blocker's entry states the
   enforcement, and three limits of the enforcement are added ([Capacity](#capacity), [Upgrade skew](#upgrade-skew),
   [S7]).
