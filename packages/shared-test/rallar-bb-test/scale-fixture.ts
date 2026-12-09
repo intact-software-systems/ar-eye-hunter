@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import type { DistributedRunArtifactFiles } from './distributed-artifact-analysis.ts';
 import type { RallarBlackBoxDistributedRunManifest } from './distributed-run.ts';
 
@@ -165,10 +167,9 @@ function toJsonLines(count: number, toRow: (index: number) => ScaleArtifactRow):
 }
 
 function computeScaleArtifactBytes(files: DistributedRunArtifactFiles): RecipeConsoleScaleFixtureBytes {
-    const encoder = new TextEncoder();
     const byFile = Object.fromEntries(
         Object.entries(files).flatMap(([fileName, text]) =>
-            text === undefined ? [] : [[fileName, encoder.encode(text).byteLength]]
+            text === undefined ? [] : [[fileName, computeUtf8ByteLength(text)]]
         )
     );
     const total = Object.values(byFile).reduce((sum, bytes) => sum + bytes, 0);

@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { validateControlExecutionArtifactBundle } from '../control/control-execution-validation.ts';
 import {
     ANALYZE_ARTIFACT_MAX_FILE_BYTES,
@@ -89,12 +91,11 @@ function validateDecodedFileEntries(
         throw new Error('too-many-control-files');
     }
     let totalBytes = 0;
-    const encoder = new TextEncoder();
     for (const [name, text] of entries) {
         if (!name) {
             throw new Error('invalid-control-file');
         }
-        const size = encoder.encode(text).byteLength;
+        const size = computeUtf8ByteLength(text);
         if (size > ANALYZE_ARTIFACT_MAX_FILE_BYTES) {
             throw new Error('control-file-too-large');
         }

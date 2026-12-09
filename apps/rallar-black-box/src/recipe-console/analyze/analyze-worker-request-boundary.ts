@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { RECIPE_CONSOLE_URL_STRING_MAX_BYTES } from '../routing/url-key-policy.ts';
 import { isAnalyzeControlIdentityDigest } from './analyze-control-identity-digest.ts';
 import {
@@ -231,7 +233,7 @@ function isIgnoredFileList(value: unknown): boolean {
 
 function boundedString(value: unknown, maxBytes: number): value is string {
     return typeof value === 'string' && value.length <= maxBytes &&
-        new TextEncoder().encode(value).byteLength <= maxBytes;
+        computeUtf8ByteLength(value) <= maxBytes;
 }
 
 function optionalBoundedString(value: unknown): value is string | undefined {

@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { RALLAR_BLACK_BOX_DISTRIBUTED_RUN_STATES } from './distributed-run.ts';
 import {
     RALLAR_BLACK_BOX_FLEET_REPORT_SCHEMA_VERSION,
@@ -264,7 +266,7 @@ export function validateControlFleetReportBundle(
                 });
                 continue;
             }
-            const fileBytes = new TextEncoder().encode(fileText).byteLength;
+            const fileBytes = computeUtf8ByteLength(fileText);
             totalBytes += fileBytes;
             if (fileBytes > RALLAR_BLACK_BOX_FLEET_REPORT_FILE_MAX_BYTES) {
                 collector.add({

@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { buildDiagnosticBridgeReturnHref } from '../../app/diagnostic-bridge-return-href.ts';
 import {
     DIAGNOSTIC_BRIDGE_PROVIDERS,
@@ -147,7 +149,7 @@ function appendIfQueryFits(
 ): void {
     const candidate = new URLSearchParams(params);
     candidate.set(field, value);
-    if (utf8Bytes(candidate.toString()) <= ADVANCED_DIAGNOSTIC_QUERY_MAX_BYTES) {
+    if (computeUtf8ByteLength(candidate.toString()) <= ADVANCED_DIAGNOSTIC_QUERY_MAX_BYTES) {
         params.set(field, value);
     }
 }
@@ -160,7 +162,7 @@ function boundedContextValue(value: unknown): string | undefined {
     if (
         !normalized ||
         /[\u0000-\u001f\u007f-\u009f]/u.test(normalized) ||
-        utf8Bytes(normalized) > ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES
+        computeUtf8ByteLength(normalized) > ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES
     ) {
         return undefined;
     }
@@ -194,8 +196,4 @@ function allowedValue<const Value extends string>(
     return (allowed as readonly string[]).includes(normalized)
         ? normalized as Value
         : undefined;
-}
-
-function utf8Bytes(value: string): number {
-    return new TextEncoder().encode(value).byteLength;
 }

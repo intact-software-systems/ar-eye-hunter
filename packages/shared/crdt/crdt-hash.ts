@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import type {
     RallarCrdtJsonValue,
     RallarCrdtSnapshotEnvelope,
@@ -75,7 +76,7 @@ export function hashRallarCrdtSnapshotEnvelope(
 }
 
 export function byteLengthOfRallarCrdtJson(value: unknown): number {
-    return new TextEncoder().encode(canonicalRallarCrdtJson(value)).byteLength;
+    return computeUtf8ByteLength(canonicalRallarCrdtJson(value));
 }
 
 function serializeCanonicalJson(value: RallarCrdtJsonValue): string {

@@ -3,13 +3,13 @@ import {
     ControlRetentionPlanLimitError,
     type ControlRetentionPlanLimit
 } from '@shared-test/rallar-bb-test/control-retention.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 
 type ValidationBudget = {
     collectionItems: number;
     nodes: number;
     utf8Bytes: number;
     seen: Set<object>;
-    encoder: TextEncoder;
 };
 
 export function assertControlRetentionResponseBudget(value: unknown): void {
@@ -17,8 +17,7 @@ export function assertControlRetentionResponseBudget(value: unknown): void {
         collectionItems: 0,
         nodes: 0,
         utf8Bytes: 0,
-        seen: new Set(),
-        encoder: new TextEncoder()
+        seen: new Set()
     });
 }
 
@@ -127,7 +126,7 @@ function assertString(value: string): void {
 }
 
 function append(value: string, budget: ValidationBudget): void {
-    budget.utf8Bytes += budget.encoder.encode(value).byteLength;
+    budget.utf8Bytes += computeUtf8ByteLength(value);
     assertMaximum(budget.utf8Bytes, 'canonicalUtf8Bytes');
 }
 

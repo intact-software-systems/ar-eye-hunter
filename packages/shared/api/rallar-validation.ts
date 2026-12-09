@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { AppTopics } from './api-config.ts';
 import type { GroupRef } from './group-types.ts';
 
@@ -275,7 +276,7 @@ export function validateRallarJsonPayload(
         };
     }
 
-    const byteLength = new TextEncoder().encode(serialized).length;
+    const byteLength = computeUtf8ByteLength(serialized);
     if (byteLength > maxBytes) {
         return {
             ...failRallarValidation([

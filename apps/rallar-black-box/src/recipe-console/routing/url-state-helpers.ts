@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import {
     RECIPE_CONSOLE_NON_SHAREABLE_URL_KEYS,
     RECIPE_CONSOLE_SENSITIVE_URL_KEYS,
@@ -240,6 +242,5 @@ export function safeEpoch(value: unknown): number | undefined {
 
 export function isRecipeConsoleUrlString(value: string): boolean {
     return value.length <= RECIPE_CONSOLE_URL_STRING_MAX_BYTES &&
-        new TextEncoder().encode(value).byteLength <=
-            RECIPE_CONSOLE_URL_STRING_MAX_BYTES;
+        computeUtf8ByteLength(value) <= RECIPE_CONSOLE_URL_STRING_MAX_BYTES;
 }
