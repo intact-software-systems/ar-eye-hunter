@@ -2233,7 +2233,9 @@ A creation, reset or eviction one store of a connect found is a fact of that con
 ([`ALStorageConnectOpenings`](../storage/al-storage-connect-openings.ts), one per connect):
 each store of the connect reports it once, though another store's open found it, and a
 later connect reads the database as it is. The document keeps per database only whether a
-`versionchange` closed it, which tells another context's reset from an eviction.
+`versionchange` closed it, which tells another context's reset from an eviction, and whether
+an open that served no connect, such as a cleanup, reclaimed it: the next connect's stores
+report that reclaim.
 A pair the factory opens itself, and whose store has an `ALStorageHealth`, carries an
 [`ALStorageRecoveryReporter`](../storage/al-storage-recovery-reporter.ts) on its stores; the lane's
 first `work-batch` diagnostic hands it the batch's claims, and it states the store's one
@@ -2289,8 +2291,10 @@ the same version finds the rebuild done and reports `existing`. A document that 
 database before throws `ALStorageSchemaMismatchError` and keeps it, so two builds cannot
 empty it in turn. An identity read that failed and a store schema that cannot be read throw
 `ALStorageUnavailableError` with the original Error cause and keep the database; so does an
-upgrade a connection blocks by staying open on `versionchange` (`open-failed`, its upgrade
-aborted when the blocker closes). Metadata inspection is an explicit read before pure schema
+upgrade a connection not yet closed on `versionchange` blocks (`open-failed`, its upgrade
+aborted when the blocker closes), an upgrade that throws or rejects (`open-failed`, aborted),
+and a reclaim another build's open made first to the same version (`open-failed`, which the
+store's readiness retries and that open reclaims). Metadata inspection is an explicit read before pure schema
 validation. Every acquired handle closes on inspection, identity, callback or
 opening-initialization failure.
 

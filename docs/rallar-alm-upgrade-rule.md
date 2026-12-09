@@ -151,15 +151,28 @@ When a page opens the database (`openIndexedDbAdmissionStorage`):
   it: its connection closed on `versionchange`, and its next open finds a schema it cannot read. It
   must reload. Only a first open reclaims, so two builds open side by side cannot empty the database
   in turn on every reopen.
+- That guarantee holds per document only. Every newly loaded document of either build reclaims
+  again at its first open, a reload that is served the old build included, so two builds that keep
+  loading pages empty the database in turn at each load.
+- A page's cleanup sweep opens the database of every scope in that browser, so the first sweep
+  empties every scope's database of another schema, not only the page's own. The document keeps
+  that reclaim for the next connect that opens the database, whose stores report it (below).
 - A schema that cannot be read keeps the database: nothing is deleted on a storage failure. An
   identity row whose read failed, and a store schema that cannot be read, fail with
-  `ALStorageUnavailableError` carrying the original error as its cause. A connection that stays
-  open on `versionchange` blocks the upgrade; the open is then refused at once as `open-failed`,
-  the abandoned upgrade is aborted when the blocker closes, and the next open tries again.
+  `ALStorageUnavailableError` carrying the original error as its cause. A connection that has not
+  closed when `versionchange` reaches it blocks the upgrade: one that stays open, and possibly one
+  that is closing but still finishing a transaction, which a browser may also report as blocked.
+  The open is then refused at once as `open-failed`, the abandoned upgrade is aborted when the
+  blocker closes, and the next open tries again. A failure inside the upgrade, of a count or of a
+  store's creation, aborts it: `open-failed`, and the database as it was.
+- An open whose reclaim finds that another build's open reclaimed the database first, to the same
+  version, is `open-failed` as well. This document has not opened the database yet, so the store's
+  readiness tries again at its next call, and that open reclaims it.
 - Tests:
   [`browser-al-schema-reclaim.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-schema-reclaim.test.ts)
-  ("reclaims a database another build wrote at its first open, states the count, and admits a
-  durable send at once"),
+  ("reclaims a database another build wrote by $reclaimedBy, states the count, reports the reset to
+  the connect, and admits a durable send at once": by the connect, by a sweep of its scope before
+  it, and by a sweep from another scope before it),
   [`browser-al-runtime-schema-preservation.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-runtime-schema-preservation.test.ts)
   and
   [`browser-al-storage-reset.test.ts`](../packages/tests/shared-web/al-runtime/browser-al-storage-reset.test.ts).
@@ -172,8 +185,10 @@ What the page sees:
 - The reclaiming open reports `reset` on the `storage` diagnostics port, with the event
   `{ dbName, schemaId, reason: 'schema-mismatch', foundSchemaId, deletedRecords }`. `foundSchemaId`
   is the schema id the database held, `null` when none decoded; `deletedRecords` counts the old
-  identity row as well. Each store of the connect reports the recovery outcome `storage-reset` with
-  the reason `schema-mismatch`, and the owners that keep memory of the store's rows forget it.
+  identity row as well. A sweep's reset names the database instead of a store. Each store of the
+  connect that ran the reclaim, or of the next connect to open the database after a sweep ran it,
+  reports the recovery outcome `storage-reset` with the reason `schema-mismatch`, and the owners
+  that keep memory of the store's rows forget it.
 - Durable sends are admitted as durable at once, and the inbound runtime starts.
 - Before this, the refusal rejected each store's readiness for good. Run on `main` before the
   reclaim was built, the first test above recorded: the durable send's promise rejected with

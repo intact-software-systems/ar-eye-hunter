@@ -1717,8 +1717,9 @@ deleted, for every session of that scope. A document that opened the database be
 refuses another schema with `ALStorageSchemaMismatchError` and keeps it: a tab of the
 other build must reload. An identity or store schema that cannot be read is a storage
 failure (`ALStorageUnavailableError` with its original Error cause) and keeps the
-database; so does an upgrade that a connection staying open on `versionchange` blocks
-(`open-failed`). Acquired handles close on failure. See the
+database; so does an upgrade that a connection not yet closed on `versionchange` blocks,
+an upgrade that fails, and a reclaim that another build's open made first (`open-failed`,
+which the store's readiness tries again). Acquired handles close on failure. See the
 [upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store).
 
 - `reset`: the database was emptied and recreated (`ALStorageResetEvent`), with
@@ -1735,7 +1736,9 @@ database; so does an upgrade that a connection staying open on `versionchange` b
   `storage-created` or `storage-reset`). The session's inbound store is shared
   by the WS and RTC lanes and reports once per lane, as `<store id>/ws` and
   `<store id>/rtc`. A creation or reset of the database is reported by each
-  store of the connect that found it; a later connect reads the database as it is;
+  store of the connect that found it; a later connect reads the database as it is,
+  except after a cleanup's reclaim, which each store of the next connect to open
+  the database reports;
 - `health`: a store's `ALStorageHealthState` on each change of status
   (`ALStorageHealthStatus`) only, `failing` at the first storage failure and
   `healthy` at the first commit after it, with the failure as `lastFailure`; a

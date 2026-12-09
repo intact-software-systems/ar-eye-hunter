@@ -1417,7 +1417,8 @@ are the sync points of a paired `agent.reload`.
   - `storage-reset` with `reason`: the database was created again after
     another context's `versionchange` closed this document's connection
     (`other-context`), or this document's first open reclaimed a database of
-    another schema (`schema-mismatch`); a reset wins over the creation it caused
+    another schema (`schema-mismatch`), this connect's open or a cleanup's before
+    the connect; a reset wins over the creation it caused
   - `restored` with `claimed` and `expired`: the database existed; `claimed` is
     what the lane's first batch claimed, `expired` the expired rows of the
     lane's own work type its reservations deleted up to that batch

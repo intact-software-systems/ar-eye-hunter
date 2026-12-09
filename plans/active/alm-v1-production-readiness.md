@@ -2039,7 +2039,9 @@ Notes on the rows that need them:
   `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
   is a storage failure and keeps it (ruled 2026-12-09: "Empty it, state the count (Recommended)",
   "Same rule both ways (Recommended)"). Left: slice C2-b, the real-browser check of a tab holding
-  the old schema while a second tab reclaims it, which `fake-indexeddb` cannot stand in for.
+  the old schema while a second tab reclaims it, which `fake-indexeddb` cannot stand in for, and
+  whether a browser reports `blocked` for a connection that is closing with a transaction in
+  flight.
 - **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
   (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
   `wsLiveResend`, and, since #1012, the caps' counts `almCapacity.counts`), receipt-record
