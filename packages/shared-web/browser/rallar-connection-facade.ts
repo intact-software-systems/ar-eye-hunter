@@ -29,6 +29,7 @@ import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rall
 import type { CommandsOrchestrator, CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import type { GroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
+import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { RtcDataChannelLaneConfig, WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -154,7 +155,7 @@ export interface RallarConnectionOperations {
     compareDeadline(
         deadlineEpochMs: number,
         authority?: RallarDeadlineAuthority
-    ): 'before' | 'overlaps' | 'at-or-after' | 'unavailable';
+    ): RemoteClockDeadlineComparison;
     /** Resolves a running schedule with calibrated time or a paused program from its stored checkpoint. */
     schedulePosition(schedule: RoomSchedule, authority?: RallarDeadlineAuthority): RoomSchedule.Position;
     rtcCapture(): RtcSignalingDiagnostics.CaptureReceipt | undefined;

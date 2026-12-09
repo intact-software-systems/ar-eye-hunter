@@ -20,6 +20,12 @@ export interface RemoteClockWindow {
     readonly latestEpochMs: number;
 }
 
+/**
+ * Where an inclusive deadline falls against a remote clock window: `before` and `at-or-after` hold for every instant
+ * in the window, `overlaps` holds for some, and `unavailable` means there is no calibrated window.
+ */
+export type RemoteClockDeadlineComparison = 'before' | 'overlaps' | 'at-or-after' | 'unavailable';
+
 export interface ComputeRemoteClockWindowInput {
     readonly observation: RemoteClockObservation;
     readonly policy: RemoteClockPolicy;
