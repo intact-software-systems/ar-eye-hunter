@@ -7,7 +7,10 @@ import {
     vi
 } from 'vitest';
 
-import { deleteExpiredBrowserALRuntimeEntries } from '@shared-web/browser/al-runtime/browser-al-runtime-cleanup.ts';
+import {
+    deleteExpiredBrowserALRuntimeEntries,
+    type BrowserALRuntimeCleanupResult
+} from '@shared-web/browser/al-runtime/browser-al-runtime-cleanup.ts';
 import {
     BROWSER_AL_RUNTIME_STORE_NAME,
     toBrowserALRuntimeDbName
@@ -145,7 +148,7 @@ interface DatabaseSnapshot {
     readonly unrelated: readonly object[];
 }
 
-async function sweep(scope: StateScope, events: ALStorageEvent[]): Promise<{ value: unknown; error: Error | undefined; }> {
+async function sweep(scope: StateScope, events: ALStorageEvent[]): Promise<{ value: BrowserALRuntimeCleanupResult | undefined; error: Error | undefined; }> {
     return await deleteExpiredBrowserALRuntimeEntries({ currentScope: scope, storage: (event) => events.push(event), nowMs: 100 })
         .then((value) => ({ value, error: undefined }), (error: Error) => ({ value: undefined, error }));
 }

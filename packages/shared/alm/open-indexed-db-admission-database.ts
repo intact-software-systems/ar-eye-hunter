@@ -2,12 +2,14 @@ import { LatestRepository } from '../cache/LatestRepository.ts';
 import { readIndexedDbRequest } from '../persistence/indexed-db-request.ts';
 import {
     openIndexedDbWithValidatedStores,
-    rebuildIndexedDbWithValidatedStores,
     type IndexedDbStoreDefinition,
-    type OpenedIndexedDb,
-    type RebuiltIndexedDb
+    type OpenedIndexedDb
 } from '../persistence/open-indexed-db.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../persistence/PersistenceProvider.ts';
+import {
+    rebuildIndexedDbWithValidatedStores,
+    type RebuiltIndexedDb
+} from '../persistence/rebuild-indexed-db-with-validated-stores.ts';
 import { toIndexedDbQueueStoreDefinition } from '../queuebox/indexed-db-queue-box-store.ts';
 import { toError } from '../resilience/to-error.ts';
 import { decodeALAdmissionStoredValue } from './al-admission-backend.ts';

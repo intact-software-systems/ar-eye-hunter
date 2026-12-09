@@ -136,7 +136,7 @@ describe('browser ALM observed storage lifecycle', () => {
     });
 });
 
-async function readSchemaId(db: IDBDatabase): Promise<unknown> {
-    const row: { value: unknown; } | undefined = await readIndexedDbRequest(db.transaction(STORE_NAME).objectStore(STORE_NAME).get(AL_ADMISSION_SCHEMA_KEY));
+async function readSchemaId(db: IDBDatabase): Promise<string | undefined> {
+    const row: { value: string; } | undefined = await readIndexedDbRequest(db.transaction(STORE_NAME).objectStore(STORE_NAME).get(AL_ADMISSION_SCHEMA_KEY));
     return row?.value;
 }
