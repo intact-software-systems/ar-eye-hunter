@@ -70,6 +70,8 @@ import {
 } from '../control/al-outbound-control-admission.ts';
 import { ALOutboundReceiptAdmission } from '../control/al-outbound-receipt-admission.ts';
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
+import type { ALOutboundResumedFallbackWatch } from '../fallback-carrier/al-outbound-resumed-fallback-watch.ts';
+import type { ALOutboundResumedFallbacks } from '../fallback-carrier/read-al-outbound-resumed-fallbacks.ts';
 import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.ts';
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
 import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
@@ -108,6 +110,8 @@ export namespace ALOutboundStoreLane {
         readonly dequeueTypes: ReadonlySet<string>;
         /** The session ownership the durable lane's work runs under; undefined for the volatile lane, which owns its memory pair. */
         readonly durableWorkOwnership: ALDurableWorkOwnership | undefined;
+        /** Holds the checkpoint lane's work for its resumed sends' watch; undefined for every other lane, or nothing holds. */
+        readonly workHold: ALOutboundResumedFallbackWatch.CheckpointHold | undefined;
         /** The memory pair's sweep; undefined for a lane over a durable pair. */
         readonly evictExpired: (() => void) | undefined;
         /** What saves and restores the checkpoint lane's memory pair; undefined for every other lane. */
@@ -146,6 +150,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly removeStorageResetListener: (() => void) | undefined;
     private readonly removeForeignCommitListener: (() => void) | undefined;
     private readonly takeOverSubscription: Unsubscribe | undefined;
+    private readonly workHoldSubscription: Unsubscribe | undefined;
     private readonly messageEnd: ALOutboundLaneMessageEnd<TPrepared>;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
     private disposed = false;
@@ -185,6 +190,7 @@ export class ALOutboundStoreLane<TPrepared> {
         this.takeOverSubscription = input.checkpoint?.onTakenOverDo(
             () => this.work.committed(AL_WORK_UNDESCRIBED_COMMIT)
         );
+        this.workHoldSubscription = input.workHold?.onReleaseDo(() => this.work.committed(AL_WORK_UNDESCRIBED_COMMIT));
         this.effects = new ALOutboundMessageEffects({
             runtime,
             admissionStore: stores.admissionStore,
@@ -218,6 +224,7 @@ export class ALOutboundStoreLane<TPrepared> {
         this.removeStorageResetListener?.();
         this.removeForeignCommitListener?.();
         this.takeOverSubscription?.unsubscribe();
+        this.workHoldSubscription?.unsubscribe();
         this.input.canonicalHandoff?.clear();
         const outcomes = await Promise.allSettled([workDisposed, this.readiness.dispose()]);
         outcomes.push(...await Promise.allSettled([this.input.checkpoint?.dispose()]));
@@ -229,6 +236,15 @@ export class ALOutboundStoreLane<TPrepared> {
 
     flushCheckpoint(): void {
         this.input.checkpoint?.flush();
+    }
+
+    /**
+     * The resumed sends of this lane's pair that hand over to WS (P4). The checkpoint lane's pair holds them once its
+     * restore ran, which a runtime that took the session's work over runs at the takeover, after the lane opened.
+     */
+    async readResumedFallbacks(): Promise<ALOutboundResumedFallbacks> {
+        await this.input.checkpoint?.restore();
+        return await this.input.stores.admissionStore.readResumedFallbacks();
     }
 
     /** The checkpoint's restore runs before the lane's first work batch, which then claims what it loaded. */
@@ -770,7 +786,8 @@ export class ALOutboundStoreLane<TPrepared> {
                 this.runDequeueClaimGroup(claims, batchStartedAtMs, deferObservation),
             diagnostics: (event) => this.recordWorkDiagnostics(event),
             storageHealth: stores.storageHealth,
-            durableOwnership: toALDurableWorkLaneOwnership(this.input.durableWorkOwnership, workType)
+            durableOwnership: toALDurableWorkLaneOwnership(this.input.durableWorkOwnership, workType),
+            hold: this.input.workHold
         });
     }
 

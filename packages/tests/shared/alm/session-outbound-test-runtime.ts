@@ -1,9 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 
+import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { createCheckpointALOutboundRuntimeStores, createDefaultIndexedDbALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { toALOutboundSentMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import {
     ALOutboundMessageRuntime,
     type ALCheckpointOutboundRuntimeStores,
@@ -21,13 +23,18 @@ import {
     createCountingIndexedDbOperationObserver,
     type CountingIndexedDbOperationObserver
 } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import '../../setup-browser-indexeddb.ts';
 import { GLOBAL_CHECKPOINT_TIMERS, TEST_CHECKPOINT_SETTINGS } from './checkpoint/al-checkpoint-test-support.ts';
 import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
-import { createOutboundRuntimeWithWorkTask, createVolatileOutboundTestStores } from './outbound-runtime-test-fixture.ts';
+import {
+    createOutboundRuntimeWithWorkTask,
+    createVolatileOutboundTestStores,
+    holdOutboundClaims
+} from './outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
 /** One browser session's IndexedDB outbound store, which every runtime of the session opens, as tabs do. */
@@ -124,6 +131,70 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
         readDiagnostics: () => [...diagnostics]
     };
+}
+
+/**
+ * The page before a reload owns the session's work, admits `messages` to its checkpoint lane before its work runs them,
+ * completes one checkpoint and is disposed. Each message's resource id starts with `checkpoint`.
+ */
+export async function checkpointOutboundTestSendsBeforeReload(
+    session: OutboundTestSession,
+    messages: readonly ALMessage[],
+    fallbackCarrier: 'ws' | null
+): Promise<void> {
+    const page = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(true));
+    await page.runtime.ready();
+    const held = holdOutboundClaims(page.checkpointStores);
+    const results = await page.runtime.enqueueAllIfAbsent(messages, fallbackCarrier);
+    expect(results.map((result) => result.verdict.kind)).toEqual(messages.map(() => 'admitted'));
+    const writes = session.checkpointObserver.getCounts().byKind.write ?? 0;
+    page.runtime.flushCheckpoint();
+    await vi.waitFor(() => expect(session.checkpointObserver.getCounts().byKind.write).toBe(writes + 1));
+    await page.runtime.dispose();
+    await held.release(page.runtime);
+}
+
+/**
+ * Rewrites one sent row of the session's IndexedDB as a build before P4 stored it: its policy names no fallback carrier.
+ * `admissionNamespace` names the pair: the durable store's, or the checkpoint store's saved rows.
+ */
+export async function writeOutboundTestSentRowWithoutFallbackCarrier(
+    session: OutboundTestSession,
+    admissionNamespace: string,
+    msgId: string
+): Promise<void> {
+    const key = toALOutboundSentMessageKey(admissionNamespace, msgId);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(session.dbName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    try {
+        const transaction = db.transaction('entries', 'readwrite');
+        const entries = transaction.objectStore('entries');
+        const read = entries.get(key);
+        read.onsuccess = () => {
+            const { fallbackCarrier: _dropped, ...policy } = read.result.value.policy;
+            entries.put({ ...read.result, value: { ...read.result.value, policy } });
+        };
+        await waitForIndexedDbTransaction(transaction);
+    }
+    finally {
+        db.close();
+    }
+}
+
+/** A send that asks for no receipt, as a lane send and a best-effort send do by default. */
+export function createReceiptlessOutboundTestMessage(resourceId: string): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'self',
+        route: { topicId: 'chat', resourceId, contextId: 'conversation-1' },
+        toPeerId: 'peer-1',
+        typeId: 'chat.private-text.v1',
+        resource: { text: resourceId },
+        options: { ttlMs: 30_000, ack: 'none' }
+    });
 }
 
 /** What one session runtime is built from: its engine, its stores and the lists its carrier and diagnostics fill. */

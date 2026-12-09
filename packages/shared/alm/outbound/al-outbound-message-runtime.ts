@@ -808,13 +808,12 @@ export class ALOutboundMessageRuntime<TPrepared> {
         this.resumedFallbacks = new ALOutboundResumedFallbackWatch({
             ownership: dependencies.durableWorkOwnership,
             holdsLane: dependencies.holdsResumedFallbacks,
-            readResumedFallbacks: () => dependencies.admissionStore.readResumedFallbacks(),
             nowMs: () => dependencies.clock.nowMs(),
             diagnose: (event) => writeALOutboundRuntimeDiagnostic(dependencies.diagnostics, event)
         });
         const lanes = createALOutboundStoreLanes({
             dependencies,
-            durableWorkOwnership: this.resumedFallbacks.laneOwnership,
+            resumedFallbacks: this.resumedFallbacks,
             sendControls: this.sendControls,
             settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
@@ -870,7 +869,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
 
     /** Hands `watch` the resumed sends that hand over to WS (P4), as `ALOutboundResumedFallbackWatch` describes. */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
-        const runtime = { sendSignal: this.sendSignal, durable: this.durable, isDisposed: () => this.disposed };
+        const lanes = this.checkpoint === undefined ? [this.durable] : [this.durable, this.checkpoint];
+        const runtime = { sendSignal: this.sendSignal, lanes, isDisposed: () => this.disposed };
         await this.resumedFallbacks.watch(runtime, watch);
     }
 
