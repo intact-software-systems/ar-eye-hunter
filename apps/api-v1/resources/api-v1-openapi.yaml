@@ -7100,7 +7100,7 @@ components:
         the gates saw held, in this process's memory since it started. A refused frame or message is stored, delivered
         and receipted nowhere, spends no token, holds nothing in flight and charges no ledger, so a client that offers it
         again is judged afresh and counted again.
-      required: [limits, refused, refusalNacks, peaks, floorless, overTrackRate, longestKeys, held]
+      required: [limits, refused, refusalNacks, peaks, floorless, longestKeys, held]
       properties:
         limits:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLimits'
@@ -7136,12 +7136,6 @@ components:
           description: >-
             Data messages admitted from the sender's shared send buckets because their stream found no floor: the
             sender's other streams held all `limits.sender.streams` floors.
-        overTrackRate:
-          type: integer
-          minimum: 0
-          description: >-
-            Data messages admitted though their ordering track's bucket, `limits.sender.trackSendRate`, held no token:
-            counted, not refused. A copy of a message id the sender's ledger still holds is not counted again.
         longestKeys:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLongestKeys'
         held:
@@ -7277,6 +7271,7 @@ components:
         - bytesInFlight
         - sendRate
         - sendBytes
+        - trackRate
         - liveMessages
         - liveBytes
         - tracks
@@ -7307,6 +7302,13 @@ components:
           type: integer
           minimum: 0
           description: Data messages past both the stream's floor and the sender's shared byte bucket.
+        trackRate:
+          type: integer
+          minimum: 0
+          description: >-
+            Ordered data messages past their track's bucket, `limits.sender.trackSendRate`: one bucket per sender, room
+            and ordering key, as the browser's own check keys it. A copy of a message id the sender's ledger still holds
+            spends nothing again.
         liveMessages:
           type: integer
           minimum: 0

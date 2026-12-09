@@ -336,6 +336,7 @@
                 "bytesInFlight": "integer",
                 "sendRate": "integer",
                 "sendBytes": "integer",
+                "trackRate": "integer",
                 "liveMessages": "integer",
                 "liveBytes": "integer",
                 "tracks": "integer",
@@ -366,7 +367,6 @@
                 }
               },
               "floorless": "integer",
-              "overTrackRate": "integer",
               "longestKeys": {
                 "messageId": "integer",
                 "orderingKey": "integer",

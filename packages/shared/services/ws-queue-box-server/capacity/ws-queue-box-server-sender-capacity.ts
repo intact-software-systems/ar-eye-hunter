@@ -104,9 +104,6 @@ export class WsQueueBoxServerSenderCapacity {
         if (admission.path === 'floorless') {
             this.#counts.recordFloorlessSend();
         }
-        if (admission.trackRate === 'over') {
-            this.#counts.recordOverTrackRate();
-        }
         const { usage } = state.ledger.readReport(nowEpochMs);
         this.#counts.recordSendAdmission({
             liveMessages: usage.admissions,

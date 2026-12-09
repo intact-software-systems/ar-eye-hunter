@@ -271,9 +271,12 @@ process started; nothing resets them:
 
 - `limits`: the figures the gates judge by.
 - `refused`: one count per refusal answered, under `frameRate`, `frameBytes`, `framesInFlight`,
-  `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
+  `bytesInFlight`, `sendRate`, `sendBytes`, `trackRate`, `liveMessages`, `liveBytes`, `tracks`,
   `deadlineHorizon` or `idLength`. A send is refused `sendRate` or `sendBytes` only when neither its
-  stream's floor nor the session's shared buckets hold it.
+  stream's floor nor the session's shared buckets hold it. `trackRate` counts hop-ordered sends past
+  their track's rate (`sender.trackSendRate`, the browser's 2 a second, burst 2), keyed by sender,
+  room and ordering key as the browser keys a track; a browser refuses such a send itself, so a
+  count above 0 names a client that skipped that check, or a raised figure that is not the server's.
 - `floorless`: admitted sends of a stream past the session's 16th, which hold no floor and draw
   from the shared buckets alone.
 - `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:

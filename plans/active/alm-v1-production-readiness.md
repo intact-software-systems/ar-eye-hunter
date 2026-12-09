@@ -1458,7 +1458,7 @@ Notes on the rows that need them:
 
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
-  and printed then (5.9).
+  and printed then (5.9). Printed in #TBD, in the WS server README ("The memory pair's bound").
 
   A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
   builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
@@ -2636,7 +2636,7 @@ Product and receipt behaviour:
 | A buffered copy acknowledged at admission (`backlog`, roadmap D716)                           | read; the server-mode receipt not checked | Queued: item 11                                                     |
 | Snapshot assembly is "not one atomic snapshot" (product description)                          | read                                      | Dropped: one read transaction per decision surface                  |
 | "Legacy exports and classes remain" (product description)                                     | read                                      | Dropped: removed by #521                                            |
-| The WS server's memory pair has no budget (product description)                               | read                                      | Queued: item 10                                                     |
+| The WS server's memory pair has no budget (product description)                               | read                                      | Bound printed: item 10, #TBD                                        |
 
 RTC routing and overlap:
 
@@ -3324,6 +3324,15 @@ and added one row to the matrix.
     (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
     52 sends and 512 KiB a second. A floor send charges the sender's ledger like any other, so
     its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #1126.
+    The per-track rate (S7) is built in #TBD: counted first, and over `ws` no lane cell at the
+    browser's figure sent a track past it (34 cells, count 0); then refused as `track-rate`, counted
+    under `refused.trackRate`, its bucket keyed as the browser keys a track (sender, room and
+    ordering key), so an honest client sending one key in two rooms is not refused. The lane's API
+    runs it at 1,000 a second, burst 1,000, for the 17 cells that raise the browser's own check
+    (section 8, "Put by S7's count, ruled on 2026-12-09"). The memory pair's bound is printed in the
+    WS server README ("The memory pair's bound"): per sender session on one instance, 5,784
+    messages and 50 MiB of envelopes, and 30,400 exempt signals and 152 MiB a connection; nothing
+    bounds the sessions an instance holds.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3466,7 +3475,7 @@ and added one row to the matrix.
     states the ceiling measured on `main` as merged, about 2 a second at +5 ms; the lane cell
     `ordered-track-rate` proves it on `ws`, `rtc` and `rtc-with-ws-fallback`. R1 closes when #1002
     merges. A client that skips the browser's check is bounded by a per-track rate in the caps
-    (item 10, ruling 4).
+    (item 10, ruling 4), built in #TBD.
 22. **A relay that leaves (P1), design first. Done: #1011.** Ruled on 2026-11-29: "Record it, queue a fix
     design (Recommended)", then "Keep the gate; red is the witness (Recommended)". Over `rtc`, a
     room member that relays live frames and leaves closes its lanes at once, and the members below
@@ -4477,6 +4486,25 @@ slice B (#1125) builds question 3 and states question 5's limit.
   committed, with a `released` marker written on the slot in the release's commit, a decoder change
   and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
   (slice B, #1125).
+
+### Put by S7's count, ruled on 2026-12-09
+
+Asked by the controlling session on 2026-12-09, after the WS server counted each ordered send past its
+track's rate (item 10, step 1) and a trial refusal ran the ALM lane over `ws` at full scope.
+
+- **S7-T2, the lane's raised cells.** The question, word for word: "S7 (item 10), the server's
+  per-track rate. The WS server now counts every ordered send that goes over 2 a second (burst 2)
+  on its track, and that part is built. In the 34 lane cells that run an ordinary browser over ws,
+  the count stayed at 0. But 17 lane cells deliberately raise the browser's own limit to 1,000 a
+  second, under your ruling 6 of 2026-12-02, to stress ordering, loss and jitter. When the server
+  refused over-rate sends at 2 a second, it refused 232 of those cells' sends, and 4 of the 6
+  two-agent ones failed. That would turn the required ws full-scope lane red. How should the lane
+  meet the server's refusal?" Options: "Raise it on the lane's API (Recommended)", "Pace the stress
+  cells to 2/s" and "Count only for 1.0". Answer: "Raise it on the lane's API (Recommended)". Built
+  in #TBD: both `test:rallar:full-stack:*:alm` scripts start the API with
+  `RALLAR_WS_CAPACITY_LIMITS_JSON` raising `sender.trackSendRate` to 1,000 a second, burst 1,000,
+  every other figure the default, pinned by `packages/tests/repo/alm-observation-workflow.test.ts`;
+  the production default stays 2 a second, burst 2.
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 

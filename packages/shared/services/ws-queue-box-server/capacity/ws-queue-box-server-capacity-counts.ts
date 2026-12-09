@@ -21,11 +21,6 @@ export interface WsQueueBoxServerCapacityCountsDto {
     readonly peaks: WsQueueBoxServerCapacityPeaks;
     /** Data messages admitted from the session's buckets because every stream floor was held by another stream. */
     readonly floorless: number;
-    /**
-     * Data messages admitted over their ordering track's rate, `limits.sender.trackSendRate`: counted, not refused. A
-     * copy of an id the sender's ledger holds is never counted again.
-     */
-    readonly overTrackRate: number;
     readonly longestKeys: WsQueueBoxServerCapacityLongestKeys;
     /** The gate states held now: one per open connection, one per sender seen and not yet evicted as idle. */
     readonly held: Readonly<{ connections: number; senders: number; }>;
@@ -39,6 +34,8 @@ export interface WsQueueBoxServerCapacityRefusalCounts {
     readonly bytesInFlight: number;
     readonly sendRate: number;
     readonly sendBytes: number;
+    /** An ordered data send its track's bucket does not hold; a copy of an id the sender's ledger holds is never one. */
+    readonly trackRate: number;
     readonly liveMessages: number;
     readonly liveBytes: number;
     readonly tracks: number;
@@ -113,6 +110,7 @@ const REFUSAL_COUNT_BY_LIMIT: Readonly<
     'bytes-in-flight': 'bytesInFlight',
     'send-rate': 'sendRate',
     'send-bytes': 'sendBytes',
+    'track-rate': 'trackRate',
     'live-messages': 'liveMessages',
     'live-bytes': 'liveBytes',
     tracks: 'tracks',
@@ -146,6 +144,7 @@ export class WsQueueBoxServerCapacityCounts {
         bytesInFlight: 0,
         sendRate: 0,
         sendBytes: 0,
+        trackRate: 0,
         liveMessages: 0,
         liveBytes: 0,
         tracks: 0,
@@ -179,7 +178,6 @@ export class WsQueueBoxServerCapacityCounts {
         replacesMessageId: 0
     };
     #floorless = 0;
-    #overTrackRate = 0;
     #heldConnections = 0;
     #heldSenders = 0;
 
@@ -222,11 +220,6 @@ export class WsQueueBoxServerCapacityCounts {
     /** A data message the gate admitted from the session's buckets because its stream found no floor. */
     recordFloorlessSend(): void {
         this.#floorless += 1;
-    }
-
-    /** A data message the gate admitted though its track's bucket did not hold its token. */
-    recordOverTrackRate(): void {
-        this.#overTrackRate += 1;
     }
 
     /** An exempt signal the gate admitted; it holds nothing, so only its deadline is a peak. */
@@ -272,7 +265,6 @@ export class WsQueueBoxServerCapacityCounts {
                 farthestDeadlineAheadMs: { data: peaks.dataDeadlineAheadMs, signal: peaks.signalDeadlineAheadMs }
             },
             floorless: this.#floorless,
-            overTrackRate: this.#overTrackRate,
             longestKeys: { ...this.#longestKeys },
             held: { connections: this.#heldConnections, senders: this.#heldSenders }
         };

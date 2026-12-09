@@ -28,7 +28,10 @@ export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSen
     readonly streamSendRate: KeyedRateLimiter;
     readonly streamSendBytes: KeyedRateLimiter;
     readonly tracks: WsQueueBoxServerSenderTracks;
-    /** A track's bucket is held from its spend until it refills, at most `tracks` at once, so within its track's hold. */
+    /**
+     * One bucket per rate track (sender, room and ordering key, as the browser's own check), held from its spend until
+     * it refills, at most `tracks` at once.
+     */
     readonly trackSendRate: KeyedRateLimiter;
     /** The existing session ledger, the sender's own: it counts each message id once, until its charged deadline. */
     readonly ledger: ALVolatileSessionBudget;
@@ -63,8 +66,7 @@ export function createWsQueueBoxServerSenderCapacityState(
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
  * decides, then the spend of the two send buckets of the admission's path, the hold of the track and the spend of its
- * rate. A refused message spends nothing, so a sender whose client offers it again recovers. A send over its track's
- * rate is admitted and spends no track token: the rate is counted, not enforced.
+ * rate. A refused message spends nothing, so a sender whose client offers it again recovers.
  *
  * The ledger keys a copy by its message id alone, since it is the proven sender's own: the admission answers any
  * copy of a live id and sender as a duplicate whatever dedup key, deadline or size it names, and stores nothing for
@@ -103,9 +105,9 @@ export function admitWsQueueBoxServerSend(
     }
     if (admission.trackKey !== undefined) {
         state.tracks.hold(admission.trackKey, nowEpochMs);
-        if (admission.trackRate === 'spend') {
-            state.trackSendRate.allowAt(admission.trackKey, nowEpochMs, 1);
-        }
+    }
+    if (admission.trackRateKey !== undefined) {
+        state.trackSendRate.allowAt(admission.trackRateKey, nowEpochMs, 1);
     }
     return decision;
 }

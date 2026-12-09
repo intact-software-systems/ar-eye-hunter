@@ -79,7 +79,12 @@ export const WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS: WsQueueBoxServerCapaci
     })
 });
 
-export type WsQueueBoxServerCapacityRateLimit = 'frame-rate' | 'frame-bytes' | 'send-rate' | 'send-bytes';
+export type WsQueueBoxServerCapacityRateLimit =
+    | 'frame-rate'
+    | 'frame-bytes'
+    | 'send-rate'
+    | 'send-bytes'
+    | 'track-rate';
 
 export type WsQueueBoxServerCapacityCountLimit =
     | 'frames-in-flight'

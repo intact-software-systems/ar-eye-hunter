@@ -61,6 +61,14 @@ const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
         toMessages: () => [[toOrderedMessage('first', 'track-a')], toOrderedMessage('refused', 'track-b')]
     },
     {
+        limit: 'track-rate, at the shipped 2 a second, burst 2',
+        sender: {},
+        toMessages: () => [
+            [toOrderedMessage('first', 'track', 1), toOrderedMessage('second', 'track', 2)],
+            toOrderedMessage('refused', 'track', 3)
+        ]
+    },
+    {
         limit: 'deadline-horizon',
         sender: {},
         toMessages: (fixture) => [[], {
@@ -462,8 +470,8 @@ function toLargeMessage(msgId: string): ALMessage {
     return { ...message, payload: { ...message.payload, resource: LARGE_RESOURCE } };
 }
 
-function toOrderedMessage(msgId: string, orderingKey: string): ALMessage {
-    return { ...toMessage(msgId), ordering: { orderingKey, seq: 1 } };
+function toOrderedMessage(msgId: string, orderingKey: string, seq = 1): ALMessage {
+    return { ...toMessage(msgId), ordering: { orderingKey, seq } };
 }
 
 function toSemanticKeyMessage(msgId: string, semanticKey: string, message: ALMessage = toMessage(msgId)): ALMessage {

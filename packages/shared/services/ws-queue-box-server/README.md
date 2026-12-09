@@ -359,8 +359,8 @@ Where each gate sits, and the state it keeps:
   `retainIncomingMessage` on the retain path, for a message whose application
   authorization is still pending, since that writes a pending row too. One state per proven peer id (`fromPeerId`, or the retained source's
   `peerId`), kept across that peer's connections on this server: the send-rate
-  and send-bytes buckets, the stream floors in front of them, the session ledger
-  and the tracks. It judges the
+  and send-bytes buckets, the stream floors in front of them, the session ledger,
+  the tracks and their rate buckets. It judges the
   message under the policy the admission plans it under (the receipt
   aggregation's `resolveClientPolicy`), exempts a relay-only RTC signal
   (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
@@ -422,6 +422,34 @@ premises on 2026-12-08 and 2026-12-09, "Keep enforcing (Recommended)". The
 validator refuses a stream figure whose rate or burst exceeds the session's
 (`stream-above-session`).
 
+**The track rate.** A browser session refuses a hop-ordered send past its
+track's rate, 2 sends a second with a burst of 2 (R1, `AL_ORDERED_TRACK_RATE_LIMITS`
+in the outbound's
+[`al-ordered-track-rate.ts`](../../alm/outbound/admission/sequencing/al-ordered-track-rate.ts)).
+A client that skips that check could still send one track faster over WS, so
+the sender gate holds the same figures, `sender.trackSendRate`, and refuses an
+ordered data send past them as `track-rate`, after the send buckets and the
+tracks have passed it (S7, item 10; ruled 2026-11-29, "A caps limit, in caps
+work"). It counted first and refused nothing: no lane cell at the browser's
+figure sent a track past it over `ws`. The server keys a rate bucket as the
+browser keys a track, with `toALOrderedTrackRateTrackId`: the sender, the room
+the message names (none for a world broadcast) and the ordering key, not the
+epoch. So an honest client that sends one key 2 a second in each of two rooms is
+never refused, though the tracks gate (keyed by ordering key, sender and epoch,
+`toALOrderingTrackKey`) counts those sends as one track. A copy of a message id
+the ledger still holds spends nothing, as the browser charges a message once,
+and a refused id spends nothing, so its next copy is judged afresh. A bucket is
+held from its spend until it has refilled, at most `sender.tracks` (256) a
+sender; a send on a new rate track while all 256 are held is refused
+`track-rate` for one refill window (1 s at the default) rather than evicting
+one. The ALM conformance lane's API raises the figure to 1,000 a second (burst
+1,000), the harness's raised browser figure, through
+`RALLAR_WS_CAPACITY_LIMITS_JSON` in both `test:rallar:full-stack:*:alm` scripts:
+17 cells raise the browser's check to stress ordering, loss and jitter (ruling 6
+of 2026-12-02), and the maintainer ruled on 2026-12-09 "Raise it on the lane's
+API (Recommended)" (S7-T2). The `ordered-track-rate` cell keeps proving the
+browser's own check.
+
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the
 admission reads, not the service's outbound clock); the sender gate receives the
@@ -460,10 +488,11 @@ They hold:
 
 - the configured `limits`, so the read explains itself.
 - `refused`: one per refusal answered, under `frameRate`, `frameBytes`,
-  `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`,
-  `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`. `sendRate` and
-  `sendBytes` count a send that neither its stream's floor nor the session's
-  buckets hold.
+  `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `trackRate`,
+  `liveMessages`, `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`.
+  `sendRate` and `sendBytes` count a send that neither its stream's floor nor
+  the session's buckets hold; `trackRate`, an ordered send past its track's
+  rate.
 - `floorless`: admitted sends of a stream that found no floor slot free, which
   drew from the session buckets alone.
 - `refusalNacks`: what became of each refusal's one NACK, so the three sum to
@@ -487,6 +516,45 @@ They hold:
 - `held`: the connection and sender states held now.
 
 The gates and the refusal NACK write nothing to any database.
+
+### The memory pair's bound
+
+API-v1's memory pair is its WS server's inbound volatile stores, created with no
+budget (`createServerWsQBoxALVolatileInboundRuntimeStores` is given none in
+`create-api-v1-runtime.ts`). The caps bound it. Per sender session, on one
+instance, it holds at most:
+
+- **Data messages, on a single instance only.** With memory pub/sub every
+  volatile message stays in the pair; with PostgreSQL pub/sub only an
+  instance-local RTC signal does (`keepsVolatileMessageInMemory`). A message's
+  rows live until its deadline plus the 30 s receipt grace
+  (`AL_RECEIPT_DEADLINE_GRACE_MS`; a named deadline is the value the gate
+  charges), and the sweep reclaims them at most once a minute
+  (`AL_VOLATILE_STORE_EVICTION_INTERVAL_MS`): a 90 s tail. A message admitted
+  more than 90 s ago and still held was live 90 s ago, so the ledger bounds
+  those: 1,000 messages and 4 MiB of envelopes. The send buckets bound those
+  admitted within the 90 s: the session's bursts and rates (40, then 20 a
+  second; 512 KiB, then 256 KiB a second) plus 16 stream floors (4, then 2 a
+  second; 32 KiB, then 16 KiB a second each): 104 + 52 × 90 = 4,784 messages
+  and 1 MiB + 512 KiB × 90 = 46 MiB. In all, **5,784 messages and 50 MiB of
+  envelopes**. The track rate lowers this for ordered sends only; unordered
+  sends reach it.
+- **Exempt RTC signals, on every instance.** The sender gate charges them
+  nothing; only the connection gate bounds them. A signal's deadline is at most
+  60 s ahead (`signalHorizonMs`), so with the grace and the sweep its rows go
+  within 150 s: 400 + 200 × 150 = **30,400 frames and 2 MiB + 1 MiB × 150 =
+  152 MiB a connection**, each signal at most 6,976 bytes
+  (`is-instance-local-rtc-signal.ts`). A session has one current connection
+  (`JsonWebSocketServer.registerConnection` closes the one it replaces), but a
+  reconnect starts a new connection gate, and nothing bounds how often a
+  session reconnects.
+- **Ordering tracks.** At most `tracks` (256) of the sender's tracks, each kept
+  an hour after its last message.
+
+The figures count messages and their envelope bytes, not the rows each keeps
+beside it (the inbound README's retention lists them). **Nothing bounds the
+number of sender sessions on an instance**, so the memory pair has no instance
+bound: it is the figures above times the sessions connected.
 
 ### The sizes a frame meets
 

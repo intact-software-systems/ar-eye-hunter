@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
-import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    ALOrderedTrackRate,
+    toALOrderedTrackRateTrackId
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import {
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
@@ -22,11 +26,14 @@ interface TrackSend {
     readonly orderingKey: string;
     readonly atMs: number;
     readonly typeId?: string;
+    /** `room` unless given. */
+    readonly room?: string;
+    readonly seq?: number;
     /** 30 s after the send unless given. */
     readonly deadlineAtMs?: number;
 }
 
-describe('the WS server sender gate counting the ordered track rate', () => {
+describe('the WS server sender gate enforcing the ordered track rate', () => {
     it('defaults the track rate to the browser\'s own figure: 2 a second, burst 2', () => {
         expect(DEFAULTS.sender.trackSendRate).toEqual({
             perSecond: AL_ORDERED_TRACK_RATE_LIMITS.sendsPerSecond,
@@ -34,21 +41,53 @@ describe('the WS server sender gate counting the ordered track rate', () => {
         });
     });
 
-    it('counts a track sent 3 a second from the third send of each second, and admits every send', () => {
+    it('refuses the third send of each second of a track sent 3 a second, and charges the refusal nothing', () => {
         const { gate, counts } = createGate();
-        const overBySend = Array.from({ length: 15 }, (_, index) => {
+        const refusals = Array.from({ length: 15 }, (_, index) => {
             const second = Math.floor(index / 3);
             const atMs = T0 + second * 1_000 + (index % 3);
-            const before = counts.getCounts().overTrackRate;
-            expect(admit(gate, { msgId: `m-${index}`, orderingKey: 'track', atMs }).right?.kind).toBe('data');
-            return counts.getCounts().overTrackRate - before;
+            return admit(gate, { msgId: `m-${index}`, orderingKey: 'track', atMs }).left;
         });
 
-        expect(overBySend).toEqual([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
-        expect(counts.getCounts().refused).toMatchObject({ sendRate: 0, sendBytes: 0, tracks: 0 });
+        const refused = { code: 'capacity', limit: 'track-rate', message: expect.stringContaining('track-rate') };
+        expect(refusals).toEqual([
+            ...[undefined, undefined, refused],
+            ...[undefined, undefined, refused],
+            ...[undefined, undefined, refused],
+            ...[undefined, undefined, refused],
+            ...[undefined, undefined, refused]
+        ]);
+        expect(refusals[2]?.message).toBe('The track-rate limit does not hold a cost of 1 now; it does in 498 ms.');
+        expect(counts.getCounts().refused).toMatchObject({ trackRate: 5, sendRate: 0, sendBytes: 0, tracks: 0 });
+        expect(counts.getCounts().peaks.liveMessages).toBe(10);
     });
 
-    it('counts no send of two tracks sent 2 a second each, one sender on one stream', () => {
+    it('admits a refused track send once its track has refilled one send', () => {
+        const { gate } = createGate();
+        admit(gate, { msgId: 'first', orderingKey: 'track', atMs: T0 });
+        admit(gate, { msgId: 'second', orderingKey: 'track', atMs: T0 });
+
+        expect(admit(gate, { msgId: 'third', orderingKey: 'track', atMs: T0 + 499 }).left?.limit).toBe('track-rate');
+        expect(admit(gate, { msgId: 'third', orderingKey: 'track', atMs: T0 + 500 }).right?.kind).toBe('data');
+    });
+
+    it('refuses no send of a sender that has no ordering key, however fast', () => {
+        const { gate, counts } = createGate();
+        for (let index = 0; index < 20; index += 1) {
+            const message = { ...toOrderedSend({ msgId: `u-${index}`, orderingKey: 'unused', atMs: T0 }), ordering: undefined };
+            gate.admitSend({
+                message,
+                connectionPeerId: 'peer',
+                effective: normalizeALQosPolicy(message).effective,
+                nowEpochMs: T0,
+                durableEffectTtlMs: THIRTY_MINUTES_MS
+            });
+        }
+
+        expect(counts.getCounts().refused.trackRate).toBe(0);
+    });
+
+    it('refuses no send of two tracks sent 2 a second each, one sender on one stream', () => {
         const { gate, counts } = createGate();
         for (let index = 0; index < 20; index += 1) {
             const atMs = T0 + index * 500;
@@ -56,23 +95,61 @@ describe('the WS server sender gate counting the ordered track rate', () => {
             admit(gate, { msgId: `b-${index}`, orderingKey: 'track-b', atMs });
         }
 
-        expect(counts.getCounts().overTrackRate).toBe(0);
+        expect(counts.getCounts().refused.trackRate).toBe(0);
         expect(counts.getCounts().peaks.liveMessages).toBe(40);
     });
 
-    it('charges a copy of an admitted id once, as the browser charges by message, and counts the next new send', () => {
+    it('refuses no send of an honest client sending one ordering key 2 a second in each of two rooms', () => {
+        const { gate, counts } = createGate();
+        const browser = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+        const sends = Array.from({ length: 20 }, (_, index) => ({
+            msgId: `${index % 2 === 0 ? 'a' : 'b'}-${index}`,
+            orderingKey: 'cursor',
+            room: index % 2 === 0 ? 'room-a' : 'room-b',
+            // The browser numbers one key's sends on one track whatever room they name.
+            seq: index + 1,
+            atMs: T0 + Math.floor(index / 2) * 500
+        }));
+
+        for (const send of sends) {
+            const message = toOrderedSend(send);
+            const trackKey = toALOrderedTrackRateTrackId(message) ?? '';
+            // The browser's own check admits each send first: this client is honest.
+            expect(browser.charge({ msgId: send.msgId, trackKey, nowMs: send.atMs }).left).toBeUndefined();
+            expect(admit(gate, send).left).toBeUndefined();
+        }
+
+        expect(counts.getCounts().refused.trackRate).toBe(0);
+    });
+
+    it('refuses a rate track past the sender\'s tracks until a held bucket has refilled and freed its slot', () => {
+        const limits: WsQueueBoxServerCapacityLimits = { ...DEFAULTS, sender: { ...DEFAULTS.sender, tracks: 1 } };
+        const { gate } = createGate(limits);
+
+        admit(gate, { msgId: 'a-1', orderingKey: 'cursor', room: 'room-a', seq: 1, atMs: T0 });
+        const refused = admit(gate, { msgId: 'b-1', orderingKey: 'cursor', room: 'room-b', seq: 2, atMs: T0 });
+
+        expect(refused.left).toEqual({
+            code: 'capacity',
+            limit: 'track-rate',
+            message: 'The track-rate limit does not hold a cost of 1 now; it does in 1000 ms.'
+        });
+        expect(admit(gate, { msgId: 'b-1', orderingKey: 'cursor', room: 'room-b', seq: 2, atMs: T0 + 1_000 }).left)
+            .toBeUndefined();
+    });
+
+    it('charges a copy of an admitted id once, as the browser charges by message, and judges a refused id again', () => {
         const { gate, counts } = createGate();
 
         admit(gate, { msgId: 'first', orderingKey: 'track', atMs: T0 });
         admit(gate, { msgId: 'first', orderingKey: 'track', atMs: T0 + 1 });
         admit(gate, { msgId: 'second', orderingKey: 'track', atMs: T0 + 2 });
-        admit(gate, { msgId: 'first', orderingKey: 'track', atMs: T0 + 3 });
-        expect(counts.getCounts().overTrackRate).toBe(0);
+        expect(admit(gate, { msgId: 'first', orderingKey: 'track', atMs: T0 + 3 }).right?.kind).toBe('data');
+        expect(counts.getCounts().refused.trackRate).toBe(0);
 
-        admit(gate, { msgId: 'third', orderingKey: 'track', atMs: T0 + 4 });
-        expect(counts.getCounts().overTrackRate).toBe(1);
-        admit(gate, { msgId: 'third', orderingKey: 'track', atMs: T0 + 5 });
-        expect(counts.getCounts().overTrackRate).toBe(1);
+        expect(admit(gate, { msgId: 'third', orderingKey: 'track', atMs: T0 + 4 }).left?.limit).toBe('track-rate');
+        expect(admit(gate, { msgId: 'third', orderingKey: 'track', atMs: T0 + 5 }).left?.limit).toBe('track-rate');
+        expect(counts.getCounts().refused.trackRate).toBe(2);
     });
 
     it('charges nothing to the track for a send the session\'s bucket refuses', () => {
@@ -87,7 +164,7 @@ describe('the WS server sender gate counting the ordered track rate', () => {
         admit(gate, { msgId: 'after-1', orderingKey: 'track', atMs: T0 + 100, typeId: 'busy.v1' });
         admit(gate, { msgId: 'after-2', orderingKey: 'track', atMs: T0 + 100, typeId: 'busy.v1' });
 
-        expect(counts.getCounts().overTrackRate).toBe(0);
+        expect(counts.getCounts().refused.trackRate).toBe(0);
         expect(counts.getCounts().refused.sendRate).toBe(1);
     });
 
@@ -106,7 +183,7 @@ describe('the WS server sender gate counting the ordered track rate', () => {
 
         expect(counts.getCounts().refused.liveMessages).toBe(1);
         expect(counts.getCounts().peaks.liveMessages).toBe(1);
-        expect(counts.getCounts().overTrackRate).toBe(0);
+        expect(counts.getCounts().refused.trackRate).toBe(0);
     });
 
     it('meets a retried copy of an admitted message at the gate again: the socket ingress judges every copy', async () => {
@@ -123,7 +200,7 @@ describe('the WS server sender gate counting the ordered track rate', () => {
         await dispatchFrame(fixture, ordered);
 
         expect(fixture.counts.getCounts().refused.sendRate).toBe(1);
-        expect(fixture.counts.getCounts().overTrackRate).toBe(0);
+        expect(fixture.counts.getCounts().refused.trackRate).toBe(0);
         await fixture.dispose();
     });
 });
@@ -163,12 +240,12 @@ function toOrderedSend(send: TrackSend): ALMessage {
         scope: 'room',
         typeId: send.typeId ?? 'chat.message.v1',
         resource: { text: 'hello' },
-        options: { groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
+        options: { groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: send.room ?? 'room' } }
     });
     return {
         ...message,
         id: { ...message.id, msgId: send.msgId },
-        ordering: { orderingKey: send.orderingKey, seq: 1 },
+        ordering: { orderingKey: send.orderingKey, seq: send.seq ?? 1 },
         constraints: { expiresAtMs: send.deadlineAtMs ?? send.atMs + 30_000 }
     };
 }
