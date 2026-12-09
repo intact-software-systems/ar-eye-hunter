@@ -25,6 +25,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALInboundOrderedDelivery } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
 import type { ALInboundBufferedCopyCarrier } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 import {
     computeALInboundBufferedReleasePlanningObservations,
@@ -297,10 +298,14 @@ async function computeBufferedRelease(
 }
 
 /** Completes each message's ordered delivery in turn, as the lane does once it handed each to the application or dropped it. */
-async function completeOrderedDeliveries(store: ALInboundAdmissionStore, messages: readonly ALMessage[]): Promise<void> {
+async function completeOrderedDeliveries(
+    store: ALInboundAdmissionStore,
+    messages: readonly ALMessage[],
+    outcome: ALInboundOrderedDelivery.Outcome
+): Promise<void> {
     const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
     for (const msg of messages) {
-        expect(await orderedDelivery.complete(msg)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(msg, outcome)).toMatchObject({ kind: 'completed' });
     }
 }
 
@@ -631,7 +636,7 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         }
         expect(await admissionStore.commitBundle(await computeBufferedRelease(admissionStore, msg, FROZEN_LEAF_PEER)))
             .toBe('committed');
-        await completeOrderedDeliveries(admissionStore, [predecessor, msg]);
+        await completeOrderedDeliveries(admissionStore, [predecessor, msg], 'delivered');
 
         const retried = await computeArrival(admissionStore, toRetriedHopCopy(msg), { peer: FROZEN_LEAF_PEER, carrier });
 
@@ -656,7 +661,7 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         const release = await computeBufferedRelease(admissionStore, msg, FROZEN_LEAF_PEER);
         expect(release.mutations.map((mutation) => mutation.kind)).toContain('set-msg-owner');
         expect(await admissionStore.commitBundle(release)).toBe('committed');
-        await completeOrderedDeliveries(admissionStore, [predecessor, msg]);
+        await completeOrderedDeliveries(admissionStore, [predecessor, msg], 'delivered');
 
         const copy = await computeArrival(admissionStore, msg, { peer: FROZEN_LEAF_PEER, carrier: 'ws' });
         expect(toRepeatedAcks(copy).map((ack) => ack.status)).toEqual(['delivered']);
@@ -774,7 +779,7 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
         ]);
         expect(await admissionStore.commitBundle(release)).toBe('committed');
         const orderedDelivery = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: peer.planner });
-        expect(await orderedDelivery.complete(predecessor)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
         const pendingParentPeerIds = [...reshapeParentPeerIds];
         const inWindowCopies: ALInboundCommitBundle[] = [];
         const readBufferedRelease = admissionStore.readBufferedRelease.bind(admissionStore);
@@ -789,7 +794,7 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
             return read;
         });
 
-        expect(await orderedDelivery.complete(held)).toEqual({
+        expect(await orderedDelivery.complete(held, 'delivered')).toEqual({
             kind: 'completed',
             position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
         });
@@ -845,7 +850,7 @@ describe('a retried copy of a buffered message its track completed without a del
         const arrival = { peer: FROZEN_LEAF_PEER, carrier: 'rtc' } as const;
         expect(await store.commitBundle(await computeArrival(store, held, arrival))).toBe('committed');
         expect(await store.commitBundle(await computeArrival(store, predecessor, arrival))).toBe('committed');
-        await completeOrderedDeliveries(store, [predecessor, held]);
+        await completeOrderedDeliveries(store, [predecessor, held], 'undelivered');
     }
 
     // R20 case 3, after the completion: the copy plans as one still subscribed, so only the owner row tells it that the
