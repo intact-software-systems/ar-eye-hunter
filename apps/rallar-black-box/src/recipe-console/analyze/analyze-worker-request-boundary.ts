@@ -26,6 +26,12 @@ const ANALYZE_WORKER_MAX_CONTROL_ENVELOPE_BYTES = 64 * 1_024 * 1_024;
 /** The stage a refused request names, so the page can say which step it rejected. */
 export type AnalyzeWorkerRequestRefusal = Readonly<{ stage: AnalyzeWorkerErrorProjection['stage']; }>;
 
+/** The generation and request id a failure reply echoes, where the request carried them. */
+export interface AnalyzeWorkerRequestIdentity {
+    readonly operationGeneration?: number;
+    readonly requestId?: number;
+}
+
 /** A value a worker message carries: JSON, or the transferred bytes of a file or control envelope. */
 type AnalyzeWorkerMessageValue =
     | null
@@ -75,7 +81,7 @@ export function toAnalyzeWorkerRequestStage(type: string): AnalyzeWorkerErrorPro
 
 export function toAnalyzeWorkerRequestIdentity(
     request: Exclude<AnalyzeWorkerRequest, { type: 'dispose'; }>
-): Readonly<{ operationGeneration?: number; requestId?: number; }> {
+): AnalyzeWorkerRequestIdentity {
     return {
         ...('operationGeneration' in request
             ? { operationGeneration: request.operationGeneration }

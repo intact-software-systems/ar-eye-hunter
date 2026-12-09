@@ -21,7 +21,8 @@ import { decodeAnalyzeWorkerArtifactOffer } from './analyze-worker-offer-decoder
 import {
     decodeAnalyzeWorkerRequest,
     toAnalyzeWorkerRequestIdentity,
-    toAnalyzeWorkerRequestStage
+    toAnalyzeWorkerRequestStage,
+    type AnalyzeWorkerRequestIdentity
 } from './analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRpcRuntime } from './analyze-worker-rpc-runtime.ts';
 import {
@@ -65,7 +66,7 @@ export function createAnalyzeWorkerRuntime(
 
     const fail = (
         error: AnalyzeWorkerErrorProjection,
-        request?: Readonly<{ operationGeneration?: number; requestId?: number; }>
+        request?: AnalyzeWorkerRequestIdentity
     ): void =>
         post({
             message: {
