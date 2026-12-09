@@ -573,7 +573,8 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
 
     // A newer message of a supersedence key replaced the held copy 3 and rewrote the copy that waited on it to wait past
     // it: the hold enters at the lowest copy, treats the deleted copy as it treats an expired one, and the next copy
-    // follows in order.
+    // follows in order. These hold without the rewrite too, since the hold ends the wait itself; they pin that a rewritten
+    // `omitted` slot does not upset the hold.
     it.each([
         { name: 'the newer message itself', keys: [undefined, 'feed', 'feed'], delivered: [2, 4] },
         { name: 'a copy of no key between them', keys: [undefined, 'feed', undefined, 'feed'], delivered: [2, 4, 5] }

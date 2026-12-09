@@ -7,6 +7,7 @@ import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-res
 import {
     createInboundTestMessage,
     createInboundTestRuntime,
+    INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SOURCE,
     type InboundTestRuntime
 } from '../../../shared/alm/inbound-runtime-test-fixture.ts';
@@ -72,7 +73,39 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(4);
         expect(resyncs).toEqual([]);
     });
+
+    // The record skips sequences for this receiver: the stored track lets go of the deleted sequence it steps over.
+    it('releases the newer message through the prior its rewrite set, on a track whose record skips sequences', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:recorded`),
+            effectWorkerId: `al-inbound:${RUN_ID}:recorded`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toRecordedCopy('first', 1, 0));
+        await admit(fixture, toRecordedCopy('replaced', 5, 3, SUPERSEDENCE_KEY));
+        await admit(fixture, toRecordedCopy('replacing', 7, 5, SUPERSEDENCE_KEY));
+        await admit(fixture, toRecordedCopy('third', 3, 1));
+
+        expect(await fixture.stores.admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now())).toMatchObject({
+            lastContiguousSeq: 7,
+            bufferedSeqs: []
+        });
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toEqual(['first', 'third', 'replacing']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(7);
+        expect(resyncs).toEqual([]);
+    });
 });
+
+/** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
+function toRecordedCopy(msgId: string, seq: number, priorSeq: number, supersedenceKey?: string): ALMessage {
+    const message = createInboundTestMessage({ msgId, seq, supersedenceKey });
+    return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
+}
 
 function toLatestWins(msgId: string, seq: number): ALMessage {
     return createInboundTestMessage({ msgId, seq, supersedenceKey: SUPERSEDENCE_KEY });

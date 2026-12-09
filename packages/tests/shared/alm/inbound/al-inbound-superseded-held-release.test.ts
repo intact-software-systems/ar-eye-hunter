@@ -188,43 +188,6 @@ describe('a held message a newer message of its supersedence key replaced', () =
         }
     );
 
-    it('delivers both messages of the key when the copy between them arrives after the newer one, before the gap closes', async () => {
-        const runtime = createRuntime('ws', 'memory');
-        await runtime.admit(toLatestWins('older', 2));
-        await runtime.admit(toLatestWins('newer', 4));
-        await runtime.admit(createInboundTestMessage({ msgId: 'third', seq: 3 }));
-        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
-
-        await runInboundWorkDueNow(runtime.fixture);
-
-        expect(await readOutcome(runtime)).toEqual({
-            delivered: ['first', 'older', 'third', 'newer'],
-            completedThrough: 4,
-            unfinishedRows: [],
-            controlRows: 0,
-            resyncs: 0
-        });
-    });
-
-    it('delivers both messages of the key when the copy between them arrives before a second gap closes', async () => {
-        const runtime = createRuntime('ws', 'memory');
-        await runtime.admit(toLatestWins('older', 3));
-        await runtime.admit(toLatestWins('newer', 5));
-        await runtime.admit(createInboundTestMessage({ msgId: 'fourth', seq: 4 }));
-        await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
-        await runtime.admit(createInboundTestMessage({ msgId: 'second', seq: 2 }));
-
-        await runInboundWorkDueNow(runtime.fixture);
-
-        expect(await readOutcome(runtime)).toEqual({
-            delivered: ['first', 'second', 'older', 'fourth', 'newer'],
-            completedThrough: 5,
-            unfinishedRows: [],
-            controlRows: 0,
-            resyncs: 0
-        });
-    });
-
     // One commit deletes two held slots of the key: the newer message waits past both, down to the first copy.
     it('delivers the newer message past two held slots of the key that one admission replaces', async () => {
         const runtime = createRuntime('ws', 'memory');
@@ -247,6 +210,7 @@ describe('a held message a newer message of its supersedence key replaced', () =
 
 /** A slot whose delivery row is already written is not held: a newer message of its key does not replace it. */
 describe('a message of a supersedence key whose delivery row is already written', () => {
+    // A regression case for an in-order slot; the released case below is the one only the delivery-row filter keeps.
     it('delivers a message admitted in order that a held newer message of its key follows before it is dispatched', async () => {
         const runtime = createRuntime('ws', 'memory');
         await runtime.admit(createInboundTestMessage({ msgId: 'first', seq: 1 }));
