@@ -172,7 +172,7 @@ export class BlackBoxRallarTypedChannels {
      * The listener a granted election hands its channel: the connect's own subscription records every WS copy, and a
      * granted RTC copy reaches only an election, so this records those as a channel's `onRtc` would.
      */
-    toElectionHandler(config: BlackBoxRallarConnectionConfig): RallarTypedPayloadListener<RallarMessagePayload> {
+    toElectionListener(config: BlackBoxRallarConnectionConfig): RallarTypedPayloadListener<RallarMessagePayload> {
         const peerId = this.#input.connection.session()?.sessionId;
         return (_payload, message) => {
             if (message.transport === 'rtc') {
@@ -218,7 +218,7 @@ export class BlackBoxRallarTypedChannels {
 
     /**
      * A combined recipe keeps its authored topic selector on WS; RTC subscribes once per type it must hear, and not at
-     * all on a granted topic, whose RTC copies only an election hears (`toElectionHandler`).
+     * all on a granted topic, whose RTC copies only an election hears (`toElectionListener`).
      */
     #subscribeSelector(config: BlackBoxRallarConnectionConfig, connectSelector: BlackBoxRallarMessageSelector): void {
         const selector = toRallarMessageSelector(connectSelector);

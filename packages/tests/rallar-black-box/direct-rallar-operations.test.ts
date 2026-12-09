@@ -92,7 +92,7 @@ describe('direct Rallar operations', () => {
                     authSession: session
                 },
                 selector: { topicId: 'room.test', typeId: 'test' },
-                handler: () => {},
+                listener: () => {},
                 readFacade: async () => facade
             }
         );
@@ -126,7 +126,7 @@ describe('direct Rallar operations', () => {
                 authSession: session
             },
             selector: { topicId: 'room.test', typeId: 'test' },
-            handler: () => {},
+            listener: () => {},
             signal: controller.signal,
             readFacade: async () => facade
         });
@@ -642,7 +642,7 @@ describe('direct Rallar operations', () => {
             {
                 context: context,
                 selector: { typeId: 'room.manual.message', topicId: 'room.manual.message' },
-                handler: (message) => {
+                listener: (message) => {
                     received.push(message);
                 },
                 readFacade: async () => facade
@@ -774,7 +774,7 @@ describe('direct Rallar operations', () => {
                 authSession: session
             },
             selector,
-            handler: () => {},
+            listener: () => {},
             readFacade: async () => facade
         });
 
