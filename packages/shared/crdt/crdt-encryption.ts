@@ -8,6 +8,7 @@ import {
 } from './crdt-codec.ts';
 import {
     canonicalRallarCrdtJson,
+    decodeRallarCrdtJsonValue,
     hashRallarCrdtJson,
     hashRallarCrdtSnapshotEnvelope,
     hashRallarCrdtUpdateEnvelope
@@ -15,10 +16,12 @@ import {
 import type {
     RallarCrdtEncryptedJsonEnvelope,
     RallarCrdtEncryptedPlaintextType,
+    RallarCrdtJsonValue,
     RallarCrdtOperationBatch,
     RallarCrdtSnapshotEnvelope,
     RallarCrdtSnapshotMetadata,
-    RallarCrdtUpdateEnvelope
+    RallarCrdtUpdateEnvelope,
+    RallarCrdtValidationIssue
 } from './crdt-types.ts';
 
 export interface RallarCrdtEncryptionKeyMaterial {
@@ -56,10 +59,10 @@ export interface RallarCrdtEncryptionKeyDescriptor {
 interface CrdtEncryptionAad {
     readonly context: 'rallar.crdt.update.payload.v1' | 'rallar.crdt.snapshot.body.v1';
     readonly plaintextHash: string;
-    readonly envelope: object;
+    readonly envelope: RallarCrdtJsonValue;
 }
 
-interface SnapshotPlaintextBody<TValue> {
+interface SnapshotPlaintextBody<TValue extends RallarCrdtJsonValue> {
     readonly value: TValue;
     readonly metadata: RallarCrdtSnapshotMetadata;
 }
@@ -222,15 +225,15 @@ export async function decryptRallarCrdtUpdateEnvelope<
     };
 }
 
-export async function encryptRallarCrdtSnapshotEnvelope<TValue>(
+export async function encryptRallarCrdtSnapshotEnvelope<TValue extends RallarCrdtJsonValue>(
     snapshot: RallarCrdtSnapshotEnvelope<TValue>,
     keyring: RallarCrdtEncryptionKeyring
 ): Promise<RallarCrdtSnapshotEnvelope<RallarCrdtEncryptedJsonEnvelope>> {
     if (isRallarCrdtEncryptedJsonEnvelope(snapshot.value)) {
-        return snapshot as RallarCrdtSnapshotEnvelope<RallarCrdtEncryptedJsonEnvelope>;
+        return { ...snapshot, value: snapshot.value };
     }
 
-    const body: SnapshotPlaintextBody<TValue> = {
+    const body = {
         value: snapshot.value,
         metadata: snapshot.metadata
     };
@@ -251,7 +254,7 @@ export async function encryptRallarCrdtSnapshotEnvelope<TValue>(
     };
 }
 
-export async function decryptRallarCrdtSnapshotEnvelope<TValue>(
+export async function decryptRallarCrdtSnapshotEnvelope<TValue extends RallarCrdtJsonValue>(
     snapshot: RallarCrdtSnapshotEnvelope,
     keyring: RallarCrdtEncryptionKeyring
 ): Promise<RallarCrdtSnapshotEnvelope<TValue>> {
@@ -280,7 +283,7 @@ export async function decryptRallarCrdtSnapshotEnvelope<TValue>(
 }
 
 async function encryptJson(
-    plaintext: object,
+    plaintext: RallarCrdtJsonValue,
     input: Readonly<{
         keyring: RallarCrdtEncryptionKeyring;
         plaintextType: RallarCrdtEncryptedPlaintextType;
@@ -289,12 +292,12 @@ async function encryptJson(
 ): Promise<RallarCrdtEncryptedJsonEnvelope> {
     const key = resolveActiveKey(input.keyring);
     const plaintextHash = hashRallarCrdtJson(plaintext);
-    const aad = stripUndefined({
+    const aad = {
         ...input.aad,
         keyId: key.keyId,
         plaintextHash,
         plaintextType: input.plaintextType
-    });
+    };
     const nonce = randomBytes(input.keyring, 12);
     const cryptoKey = await importAesGcmKey(key);
     const ciphertext = await subtle().encrypt(
@@ -334,12 +337,12 @@ async function decryptJson<TPlaintext>(
     }>
 ): Promise<TPlaintext> {
     const key = resolveKey(input.keyring, encrypted.keyId);
-    const aad = stripUndefined({
+    const aad = {
         ...input.aad,
         keyId: encrypted.keyId,
         plaintextHash: encrypted.plaintextHash,
         plaintextType: encrypted.plaintextType
-    });
+    };
     if (hashRallarCrdtJson(aad) !== encrypted.aadHash) {
         throw new Error('CRDT encrypted payload AAD hash mismatch.');
     }
@@ -355,11 +358,11 @@ async function decryptJson<TPlaintext>(
         await importAesGcmKey(key),
         toArrayBuffer(toCrdtEncryptionBytes(decodeBase64Url(encrypted.ciphertext)))
     );
-    const parsed = JSON.parse(decodeUtf8(new Uint8Array(plaintext)));
+    const parsed = toDecryptedCrdtJson(decodeRallarCrdtJsonValue(JSON.parse(decodeUtf8(new Uint8Array(plaintext)))));
     if (hashRallarCrdtJson(parsed) !== encrypted.plaintextHash) {
         throw new Error('CRDT encrypted payload plaintext hash mismatch.');
     }
-    return parsed;
+    return parsed as TPlaintext;
 }
 
 function createUpdatePayloadAad(
@@ -494,25 +497,22 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
     return copy.buffer;
 }
 
-function stripUndefined<TValue>(value: TValue): TValue {
-    if (Array.isArray(value)) {
-        return value.map(stripUndefined) as TValue;
-    }
-    if (value && typeof value === 'object') {
-        return Object.fromEntries(
-            Object.entries(value)
-                .filter(([, entryValue]) => entryValue !== undefined)
-                .map(([key, entryValue]) => [key, stripUndefined(entryValue)])
-        ) as TValue;
-    }
-    return value;
-}
-
 function toCrdtEncryptionBytes(decoded: Either<readonly RallarValidationIssue[], Uint8Array>): Uint8Array {
     return decoded.fold(
         () => {
             throw new Error('Invalid base64url character in CRDT encryption value.');
         },
         (bytes) => bytes
+    );
+}
+
+function toDecryptedCrdtJson(
+    decoded: Either<readonly RallarCrdtValidationIssue[], RallarCrdtJsonValue>
+): RallarCrdtJsonValue {
+    return decoded.fold(
+        (issues) => {
+            throw new Error(`CRDT encrypted payload plaintext is not CRDT JSON: ${issues[0]?.message}`);
+        },
+        (value) => value
     );
 }

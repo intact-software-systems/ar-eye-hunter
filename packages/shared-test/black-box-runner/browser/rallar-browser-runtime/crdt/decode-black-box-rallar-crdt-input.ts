@@ -1,8 +1,8 @@
 import {
     decodeRallarCrdtDocumentTypePolicy,
+    decodeRallarCrdtJsonValue,
     isRallarCrdtOperation,
     isRallarCrdtOperationBatch,
-    validateRallarCrdtJsonValue,
     type RallarCrdtEncryptionKeyMaterial,
     type RallarCrdtEncryptionKeyring,
     type RallarCrdtJsonValue,
@@ -96,15 +96,16 @@ function numberList(value: unknown): readonly number[] | undefined {
     });
 }
 
-function isCrdtJsonValue(value: unknown): value is RallarCrdtJsonValue {
-    return validateRallarCrdtJsonValue(value).length === 0;
-}
-
 function optionalJsonValue(value: unknown): RallarCrdtJsonValue | undefined {
-    if (value === undefined || isCrdtJsonValue(value)) {
-        return value;
+    if (value === undefined) {
+        return undefined;
     }
-    throw new TypeError('CRDT option must be a JSON value.');
+    return decodeRallarCrdtJsonValue(value).fold(
+        () => {
+            throw new TypeError('CRDT option must be a JSON value.');
+        },
+        (decoded) => decoded
+    );
 }
 
 export interface BlackBoxRallarCrdtTransportSelection {

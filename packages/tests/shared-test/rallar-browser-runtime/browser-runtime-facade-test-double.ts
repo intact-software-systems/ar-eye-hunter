@@ -57,7 +57,7 @@ import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/pub
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
-import type { RallarCrdtOperationBatch } from '@shared/crdt/mod.ts';
+import type { RallarCrdtJsonValue, RallarCrdtOperationBatch } from '@shared/crdt/mod.ts';
 import {
     createCountingIndexedDbOperationObserver,
     type CountingIndexedDbOperationObserver
@@ -756,7 +756,7 @@ function createTopicSubscriptionTestDouble(answer: RallarTopicSubscriptionStatus
     };
 }
 
-async function openCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+async function openCrdtDocument<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
     name: string,
     options?: RallarCrdtOpenOptions<TValue, TPayload>
 ): Promise<RallarCrdtDocument<TValue, TPayload>> {

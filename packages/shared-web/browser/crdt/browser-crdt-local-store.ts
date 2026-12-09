@@ -6,6 +6,7 @@ import {
     type RallarCrdtDependencyBlockedUpdate,
     type RallarCrdtDocumentRef,
     type RallarCrdtFailedPendingUpdate,
+    type RallarCrdtJsonValue,
     type RallarCrdtOperationBatch,
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtUpdateEnvelope
@@ -51,7 +52,7 @@ export type RallarCrdtLocalCorruptArtifact = Readonly<{
 }>;
 
 export type RallarCrdtLocalDocumentState<
-    TValue = unknown,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 > = Readonly<{
     documentKey: string;
@@ -65,10 +66,13 @@ export type RallarCrdtLocalDocumentState<
 }>;
 
 export type RallarCrdtLocalStore = Readonly<{
-    loadDocument<TValue = unknown, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+    loadDocument<
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+        TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+    >(
         ref: RallarCrdtDocumentRef
     ): Promise<RallarCrdtLocalDocumentState<TValue, TPayload>>;
-    writeSnapshot<TValue>(
+    writeSnapshot<TValue extends RallarCrdtJsonValue>(
         snapshot: RallarCrdtSnapshotEnvelope<TValue>
     ): Promise<void>;
     appendPendingUpdate<TPayload extends RallarCrdtOperationBatch>(
@@ -156,7 +160,10 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
         this.stores = stores;
     }
 
-    public async loadDocument<TValue = unknown, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+    public async loadDocument<
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+        TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+    >(
         ref: RallarCrdtDocumentRef
     ): Promise<RallarCrdtLocalDocumentState<TValue, TPayload>> {
         const documentKey = toRallarCrdtDocumentKey(ref);
@@ -216,7 +223,7 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
         };
     }
 
-    public async writeSnapshot<TValue>(
+    public async writeSnapshot<TValue extends RallarCrdtJsonValue>(
         snapshot: RallarCrdtSnapshotEnvelope<TValue>
     ): Promise<void> {
         await this.stores.snapshots.set(
@@ -411,7 +418,7 @@ function toDocumentArtifactKey(
     }`;
 }
 
-function validateSnapshotArtifact<TValue>(
+function validateSnapshotArtifact<TValue extends RallarCrdtJsonValue>(
     snapshot: RallarCrdtSnapshotEnvelope | undefined,
     store: RallarCrdtLocalStoreName,
     key: string,

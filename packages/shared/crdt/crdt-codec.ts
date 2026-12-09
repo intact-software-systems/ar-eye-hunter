@@ -1,8 +1,9 @@
+import type { Either } from '../resilience/Either.ts';
 import {
     byteLengthOfRallarCrdtJson,
+    decodeRallarCrdtJsonValue,
     hashRallarCrdtSnapshotEnvelope,
-    hashRallarCrdtUpdateEnvelope,
-    validateRallarCrdtJsonValue
+    hashRallarCrdtUpdateEnvelope
 } from './crdt-hash.ts';
 import {
     RALLAR_CRDT_OPERATION_VERSION,
@@ -10,6 +11,7 @@ import {
     type RallarCrdtCounterAddOperation,
     type RallarCrdtDocumentRef,
     type RallarCrdtEncryptedJsonEnvelope,
+    type RallarCrdtJsonValue,
     type RallarCrdtMapDeleteOperation,
     type RallarCrdtMapSetOperation,
     type RallarCrdtNumberMaxOperation,
@@ -420,23 +422,13 @@ export function validateRallarCrdtUpdateEnvelope(
     );
 
     if (options.maxPayloadBytes !== undefined && issues.length === 0) {
-        try {
-            const payloadBytes = byteLengthOfRallarCrdtJson(value.payload);
-            if (payloadBytes > options.maxPayloadBytes) {
-                issues.push({
-                    path: `${path}.payload`,
-                    code: 'payload-too-large',
-                    message: `CRDT update payload exceeds ${options.maxPayloadBytes} bytes.`
-                });
-            }
-        }
-        catch (error) {
-            issues.push({
-                path: `${path}.payload`,
-                code: 'payload-not-json',
-                message: error instanceof Error ? error.message : String(error)
-            });
-        }
+        issues.push(
+            ...validatePayloadBytes(
+                decodeRallarCrdtJsonValue(value.payload),
+                `${path}.payload`,
+                options.maxPayloadBytes
+            )
+        );
     }
 
     if (typeof value.hash === 'string' && issues.length === 0) {
@@ -460,6 +452,28 @@ export function validateRallarCrdtUpdateEnvelope(
     }
 
     return failRallarCrdtValidation(issues);
+}
+
+function validatePayloadBytes(
+    decodedPayload: Either<readonly RallarCrdtValidationIssue[], RallarCrdtJsonValue>,
+    path: string,
+    maxPayloadBytes: number
+): readonly RallarCrdtValidationIssue[] {
+    return decodedPayload.fold(
+        (payloadIssues) => [{
+            path,
+            code: 'payload-not-json',
+            message: `Value is not CRDT JSON-compatible: ${payloadIssues[0]?.message}`
+        }],
+        (payload) =>
+            byteLengthOfRallarCrdtJson(payload) > maxPayloadBytes
+                ? [{
+                    path,
+                    code: 'payload-too-large',
+                    message: `CRDT update payload exceeds ${maxPayloadBytes} bytes.`
+                }]
+                : []
+    );
 }
 
 export function validateRallarCrdtSnapshotEnvelope(
@@ -517,7 +531,7 @@ export function validateRallarCrdtSnapshotEnvelope(
             options
         ).issues
     );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+    issues.push(...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? []));
     if (isRecord(value.value) && value.value.kind === 'encrypted-json') {
         validateEncryptedJsonEnvelope(
             value.value,
@@ -850,7 +864,7 @@ function validateOrSetAddOperation(
         'CRDT elementId',
         issues
     );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+    issues.push(...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? []));
 }
 
 function validateOrSetRemoveOperation(
@@ -890,7 +904,7 @@ function validateRegisterSetOperation(
             message: 'CRDT register policy must be lww or multi.'
         });
     }
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+    issues.push(...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? []));
 }
 
 function validateMapSetOperation(
@@ -909,7 +923,7 @@ function validateMapSetOperation(
         'CRDT map key',
         issues
     );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+    issues.push(...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? []));
 }
 
 function validateMapDeleteOperation(
@@ -960,7 +974,7 @@ function validateSequenceInsertOperation(
         'CRDT positionId',
         issues
     );
-    issues.push(...validateRallarCrdtJsonValue(value.value, `${path}.value`));
+    issues.push(...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? []));
 }
 
 function validateSequenceDeleteOperation(

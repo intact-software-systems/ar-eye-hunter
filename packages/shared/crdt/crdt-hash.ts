@@ -1,3 +1,4 @@
+import { Either } from '../resilience/Either.ts';
 import type {
     RallarCrdtJsonValue,
     RallarCrdtSnapshotEnvelope,
@@ -5,27 +6,21 @@ import type {
     RallarCrdtValidationIssue
 } from './crdt-types.ts';
 
-export function canonicalRallarCrdtJson(value: unknown): string {
-    const issues = validateRallarCrdtJsonValue(value);
-    if (issues.length > 0) {
-        throw new Error(
-            `Value is not CRDT JSON-compatible: ${issues[0]?.message}`
-        );
-    }
+type RallarCrdtJsonDecoding = Either<readonly RallarCrdtValidationIssue[], RallarCrdtJsonValue>;
 
-    return serializeCanonicalJson(value as RallarCrdtJsonValue);
-}
-
-export function validateRallarCrdtJsonValue(
+/** The one boundary into CRDT JSON: every issue of an untrusted value, or the value as CRDT JSON. */
+export function decodeRallarCrdtJsonValue(
     value: unknown,
     path = '$'
-): RallarCrdtValidationIssue[] {
-    const issues: RallarCrdtValidationIssue[] = [];
-    collectJsonIssues(value, path, issues, new Set<object>());
-    return issues;
+): RallarCrdtJsonDecoding {
+    return decodeJsonNode(value, path, new Set<object>());
 }
 
-export function hashRallarCrdtJson(value: unknown): string {
+export function canonicalRallarCrdtJson(value: RallarCrdtJsonValue): string {
+    return serializeCanonicalJson(value);
+}
+
+export function hashRallarCrdtJson(value: RallarCrdtJsonValue): string {
     return hashRallarCrdtCanonicalJson(canonicalRallarCrdtJson(value));
 }
 
@@ -55,7 +50,7 @@ export async function hashRallarCrdtCanonicalJsonSha256(
 }
 
 export async function hashRallarCrdtJsonSha256(
-    value: unknown
+    value: RallarCrdtJsonValue
 ): Promise<string> {
     return await hashRallarCrdtCanonicalJsonSha256(
         canonicalRallarCrdtJson(value)
@@ -69,17 +64,19 @@ export function hashRallarCrdtUpdateEnvelope(
 }
 
 export function hashRallarCrdtSnapshotEnvelope(
-    envelope: RallarCrdtSnapshotEnvelope
+    envelope: RallarCrdtSnapshotEnvelope<RallarCrdtJsonValue>
 ): string {
     return hashRallarCrdtJson(toHashableSnapshotEnvelope(envelope));
 }
 
-export function byteLengthOfRallarCrdtJson(value: unknown): number {
+export function byteLengthOfRallarCrdtJson(value: RallarCrdtJsonValue): number {
     return new TextEncoder().encode(canonicalRallarCrdtJson(value)).byteLength;
 }
 
+/** An object property that is undefined is absent, as an optional property of a CRDT contract is. */
 function serializeCanonicalJson(value: RallarCrdtJsonValue): string {
     if (value === null || typeof value !== 'object') {
+        assertFiniteJsonNumber(value);
         return JSON.stringify(value);
     }
 
@@ -100,86 +97,71 @@ function serializeCanonicalJson(value: RallarCrdtJsonValue): string {
     }}`;
 }
 
-function collectJsonIssues(
+/** The type admits NaN and Infinity; serializing one as null would give two documents one hash. */
+function assertFiniteJsonNumber(value: string | number | boolean | null): void {
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+        throw new Error('CRDT JSON values must not contain non-finite numbers.');
+    }
+}
+
+function decodeJsonNode(
     value: unknown,
     path: string,
-    issues: RallarCrdtValidationIssue[],
-    seenObjects: Set<object>
-): void {
-    if (
-        value === null ||
-        typeof value === 'string' ||
-        typeof value === 'boolean'
-    ) {
-        return;
+    ancestors: Set<object>
+): RallarCrdtJsonDecoding {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+        return Either.ofRight(value);
     }
-
     if (typeof value === 'number') {
-        if (!Number.isFinite(value)) {
-            issues.push({
-                path,
-                code: 'non-finite-number',
-                message: 'CRDT JSON values must not contain non-finite numbers.'
-            });
-        }
-        return;
+        return Number.isFinite(value)
+            ? Either.ofRight(value)
+            : rejectJsonNode(path, 'non-finite-number', 'CRDT JSON values must not contain non-finite numbers.');
     }
-
     if (typeof value !== 'object') {
-        issues.push({
+        return rejectJsonNode(path, 'unsupported-json-value', `CRDT JSON values must not contain ${typeof value}.`);
+    }
+    if (ancestors.has(value)) {
+        return rejectJsonNode(path, 'cyclic-json-value', 'CRDT JSON values must not contain cycles.');
+    }
+    if (!Array.isArray(value) && !hasPlainObjectPrototype(value)) {
+        return rejectJsonNode(
             path,
-            code: 'unsupported-json-value',
-            message: `CRDT JSON values must not contain ${typeof value}.`
-        });
-        return;
+            'unsupported-json-object',
+            'CRDT JSON values must use plain objects, arrays, and primitives.'
+        );
     }
 
-    if (seenObjects.has(value)) {
-        issues.push({
-            path,
-            code: 'cyclic-json-value',
-            message: 'CRDT JSON values must not contain cycles.'
-        });
-        return;
-    }
-    seenObjects.add(value);
+    ancestors.add(value);
+    const children = Array.isArray(value)
+        ? value.map((entry, index) => decodeJsonNode(entry, `${path}[${index}]`, ancestors))
+        : Object.entries(value).map(([key, entry]) =>
+            entry === undefined
+                ? rejectJsonNode(
+                    `${path}.${key}`,
+                    'undefined-json-value',
+                    'CRDT JSON object properties must not be undefined.'
+                )
+                : decodeJsonNode(entry, `${path}.${key}`, ancestors)
+        );
+    ancestors.delete(value);
 
-    if (Array.isArray(value)) {
-        value.forEach((entry, index) => collectJsonIssues(entry, `${path}[${index}]`, issues, seenObjects));
-        seenObjects.delete(value);
-        return;
-    }
+    const issues = children.flatMap((child) => child.left ?? []);
+    return issues.length === 0 ? Either.ofRight(value as RallarCrdtJsonValue) : Either.ofLeft(issues);
+}
 
+function hasPlainObjectPrototype(value: object): boolean {
     const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-        issues.push({
-            path,
-            code: 'unsupported-json-object',
-            message: 'CRDT JSON values must use plain objects, arrays, and primitives.'
-        });
-        seenObjects.delete(value);
-        return;
-    }
+    return prototype === Object.prototype || prototype === null;
+}
 
-    for (const [key, entry] of Object.entries(value)) {
-        if (entry === undefined) {
-            issues.push({
-                path: `${path}.${key}`,
-                code: 'undefined-json-value',
-                message: 'CRDT JSON object properties must not be undefined.'
-            });
-            continue;
-        }
-        collectJsonIssues(entry, `${path}.${key}`, issues, seenObjects);
-    }
-
-    seenObjects.delete(value);
+function rejectJsonNode(path: string, code: string, message: string): RallarCrdtJsonDecoding {
+    return Either.ofLeft([{ path, code, message }]);
 }
 
 function toHashableUpdateEnvelope(
     envelope: RallarCrdtUpdateEnvelope
-): Record<string, unknown> {
-    return omitUndefinedProperties({
+): Omit<RallarCrdtUpdateEnvelope, 'hash'> {
+    return {
         protocolVersion: envelope.protocolVersion,
         document: envelope.document,
         updateId: envelope.updateId,
@@ -193,13 +175,13 @@ function toHashableUpdateEnvelope(
         createdAtEpochMs: envelope.createdAtEpochMs,
         causalFrontier: envelope.causalFrontier,
         payload: envelope.payload
-    });
+    };
 }
 
 function toHashableSnapshotEnvelope(
-    envelope: RallarCrdtSnapshotEnvelope
-): Record<string, unknown> {
-    return omitUndefinedProperties({
+    envelope: RallarCrdtSnapshotEnvelope<RallarCrdtJsonValue>
+): Omit<RallarCrdtSnapshotEnvelope<RallarCrdtJsonValue>, 'hash'> {
+    return {
         protocolVersion: envelope.protocolVersion,
         document: envelope.document,
         snapshotId: envelope.snapshotId,
@@ -210,13 +192,5 @@ function toHashableSnapshotEnvelope(
         updateClock: envelope.updateClock,
         value: envelope.value,
         metadata: envelope.metadata
-    });
-}
-
-function omitUndefinedProperties(
-    value: Record<string, unknown>
-): Record<string, unknown> {
-    return Object.fromEntries(
-        Object.entries(value).filter(([, entry]) => entry !== undefined)
-    );
+    };
 }

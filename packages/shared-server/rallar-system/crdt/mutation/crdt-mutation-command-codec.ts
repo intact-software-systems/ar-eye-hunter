@@ -1,7 +1,12 @@
 import { hashRallarCrdtJson, toRallarCrdtDocumentKey, type RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
 import { requireEpoch, requireExactKeys, requireOneOf, requireString } from '@shared/api/exact-object-decoding.ts';
-import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
+import {
+    decodeJsonWireValue,
+    encodeJsonWireValue,
+    type JsonWireObject,
+    type JsonWireValue
+} from '../../protocol/json-wire-identity.ts';
 import type {
     CrdtLifecycleFieldAction,
     CrdtMutationCommand,
@@ -20,12 +25,18 @@ export async function createCrdtMutationCommand(
     input: CreateCrdtMutationCommandInput
 ): Promise<CrdtMutationCommand> {
     const canonicalInput = input.operation === 'compact' ? toCanonicalCompactCommandInput(input) : input;
-    const stable = {
-        ...canonicalInput,
-        deliveryId: canonicalInput.deliveryId ?? canonicalInput.commandId,
-        documentKey: toRallarCrdtDocumentKey(canonicalInput.document),
-        version: 1 as const
-    };
+    const stable = requireCrdtJsonWireObject(
+        encodeJsonWireValue(
+            {
+                ...canonicalInput,
+                deliveryId: canonicalInput.deliveryId ?? canonicalInput.commandId,
+                documentKey: toRallarCrdtDocumentKey(canonicalInput.document),
+                version: 1
+            },
+            'CRDT mutation command'
+        ),
+        'CRDT mutation command'
+    );
     return decodeCrdtMutationCommand({
         ...stable,
         commandHash: hashRallarCrdtJson(stable)

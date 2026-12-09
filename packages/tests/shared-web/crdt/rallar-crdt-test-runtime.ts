@@ -26,6 +26,7 @@ import {
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtEncryptionKeyring,
+    type RallarCrdtJsonValue,
     type RallarCrdtOperationBatch,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
@@ -73,7 +74,7 @@ interface FakeCrdtTransportListener {
 }
 
 export interface CrdtTestDocument {
-    readonly [key: string]: string | number | boolean | null | object | undefined;
+    readonly [key: string]: RallarCrdtJsonValue;
 }
 
 const roomRef = {

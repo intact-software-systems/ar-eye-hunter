@@ -20,13 +20,14 @@ import {
     type RallarCrdtDocument,
     type RallarCrdtDocumentRef,
     type RallarCrdtDocumentTypePolicy,
+    type RallarCrdtJsonValue,
     type RallarCrdtOperationBatch,
     type RallarCrdtTransportStrategy,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
 
 export namespace BrowserCrdtDurableCatchUp {
-    export type Options<TValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
+    export type Options<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
         ref: RallarCrdtDocumentRef;
         documentKey: string;
         engine: RallarCrdtDocument<TValue, TPayload>;
@@ -45,7 +46,7 @@ export namespace BrowserCrdtDurableCatchUp {
 }
 
 /** Owns durable WS/HTTP catch-up and append acknowledgements. */
-export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperationBatch> {
+export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> {
     private readonly options: BrowserCrdtDurableCatchUp.Options<TValue, TPayload>;
 
     public constructor(
