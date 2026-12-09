@@ -2934,7 +2934,8 @@ Question 1 of 8 and its options, word for word as put to the maintainer on 2026-
 > - Scope is decision 4: 1.0 covers the modes with consumers and evidence; granted topics, subscriptions, signed relay receipts, ordered subscription entry and hop/subtree receipts ship as preview. Paced `live` is in 1.0, and AR Eye uses it.
 > - Default: a channel is `members` unless it declares `access: 'granted'`. No app declares one, and there's no default grant.
 > - Cutover is decision 5: no wire freeze, the written upgrade rule, no migration.
->   One thing is unsaid: what "preview" promises. Nothing in the code marks a capability as preview.
+>
+> One thing is unsaid: what "preview" promises. Nothing in the code marks a capability as preview.
 >
 > Options:
 >
@@ -3069,7 +3070,8 @@ Question 6 of 8 and its options, word for word as put to the maintainer on 2026-
 > - **D613:** the black-box runner keeps three raw proof-socket classes.
 > - **D622:** two WS URL builders exist beside `toApiWsUrl`: the live preflight's and the hosted smoke's. Each has a stated reason.
 > - **D624:** `al-runtime-state-stores.ts` holds no store, only snapshot interfaces, yet keeps that name across 44 importers.
->   None of these touches a 1.0 mode, but your standing rule is no duplicated code.
+>
+> None of these touches a 1.0 mode, but your standing rule is no duplicated code.
 >
 > Options:
 >
@@ -3137,7 +3139,8 @@ The 24 rows with no id of their own, each with the entry that carries it and its
   `ws` the server's intersection keeps expected = confirmed."
 - PL25, carried by [D517](d477-d681.md#d517). #777 lists it as: "`rtc.send observe: 'rejected'`; the
   publish-refused cell on the lane entry."
-- PL28, carried by [D513](d477-d681.md#d513). #777 lists it as: "a key-only presence change bumps
+- PL28, carried by [D513](d477-d681.md#d513) and [D523](d477-d681.md#d523) (D523 names it, with PL27,
+  as the session key #777 carries). #777 lists it as: "a key-only presence change bumps
   `presenceRevision` and fans out the delta but replans no topology."
 - S4ii-R1, carried by [D531](d477-d681.md#d531). #789 lists it as: "As designed: a browser reopen
   participant with its own register of entered rooms re-asserts presence on every open after the
@@ -3171,7 +3174,8 @@ Question 7 of 8 and its options, word for word as put to the maintainer on 2026-
 > - the builder calls of Slices 5 to 7 (15)
 > - Slice 9's D607 to D641 (21)
 > - #868's D717 and D719 (2)
->   Each row is listed with its file:line in [a session file, not kept in the repository], under "Question 7". Confirming changes no code. It records them as your rulings in the decision record, which closes A3's list. Eleven are "spent" process rows (how merged work landed) and were not re-checked line by line.
+>
+> Each row is listed with its file:line in [a session file, not kept in the repository], under "Question 7". Confirming changes no code. It records them as your rulings in the decision record, which closes A3's list. Eleven are "spent" process rows (how merged work landed) and were not re-checked line by line.
 >
 > Options:
 >
@@ -3227,7 +3231,8 @@ Question 8 of 8 and its options, word for word as put to the maintainer on 2026-
 > - D757, signing only receipted RTC sends: replaced by #1005, which signs every send.
 > - D639, the lane is non-blocking: replaced, since `ws` full scope has been required since #1109.
 > - D610 and D611 (`auth.ts`, `readLane`): your ruling of 2026-12-02.
->   All 14, each with what replaced it: PL17, S4ii-R5, S4ii-R7, S4ii-R8, D608, D609, D610, D611, D621, D630, D634, D638, D639, D757. They're in the same file, under "Question 8". Retiring them means each is marked superseded in the decision record, with what replaced it, and none is asked again.
+>
+> All 14, each with what replaced it: PL17, S4ii-R5, S4ii-R7, S4ii-R8, D608, D609, D610, D611, D621, D630, D634, D638, D639, D757. They're in the same file, under "Question 8". Retiring them means each is marked superseded in the decision record, with what replaced it, and none is asked again.
 >
 > Options:
 >
