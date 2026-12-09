@@ -134,7 +134,7 @@ function appendAllowed<const Value extends string>(
 function appendBounded(
     params: URLSearchParams,
     field: string,
-    value: unknown
+    value: string | undefined
 ): void {
     const normalized = boundedContextValue(value);
     if (normalized !== undefined) {
@@ -154,8 +154,8 @@ function appendIfQueryFits(
     }
 }
 
-function boundedContextValue(value: unknown): string | undefined {
-    if (typeof value !== 'string') {
+function boundedContextValue(value: string | undefined): string | undefined {
+    if (value === undefined) {
         return undefined;
     }
     const normalized = value.trim();
@@ -186,10 +186,10 @@ function singleAllowedParam<const Value extends string>(
 }
 
 function allowedValue<const Value extends string>(
-    value: unknown,
+    value: string | undefined,
     allowed: readonly Value[]
 ): Value | undefined {
-    if (typeof value !== 'string') {
+    if (value === undefined) {
         return undefined;
     }
     const normalized = value.trim();

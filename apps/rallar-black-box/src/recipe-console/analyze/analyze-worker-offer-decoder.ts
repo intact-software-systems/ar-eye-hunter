@@ -1,3 +1,4 @@
+import type { ControlDistributedRunArtifactBundle } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 
 import { validateControlExecutionArtifactBundle } from '../control/control-execution-validation.ts';
@@ -68,10 +69,9 @@ function decodeControlEnvelope(
     if (bytes.byteLength > ANALYZE_CONTROL_ENVELOPE_MAX_BYTES) {
         throw new Error('control-envelope-too-large');
     }
-    const value: unknown = JSON.parse(
+    const value = decodeControlExecutionArtifactBundle(JSON.parse(
         new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    );
-    validateControlExecutionArtifactBundle(value);
+    ));
     const entries = Object.entries(value.files);
     const totalBytes = validateDecodedFileEntries(entries);
     return {
@@ -82,6 +82,11 @@ function decodeControlEnvelope(
         artifactSchemaVersion: value.artifactSchemaVersion,
         declaredDistributedRunId: value.distributedRunId
     };
+}
+
+function decodeControlExecutionArtifactBundle(value: unknown): ControlDistributedRunArtifactBundle {
+    validateControlExecutionArtifactBundle(value);
+    return value;
 }
 
 function validateDecodedFileEntries(

@@ -45,7 +45,9 @@ export interface RecipeConsoleScaleFixtureNeedles {
 }
 
 type ScalePosition = 'first' | 'middle' | 'last';
-type ScaleArtifactRow = Readonly<Record<string, unknown>>;
+// A field JSON.stringify writes; an undefined field is left out of the line.
+type ScaleArtifactField = object | string | number | boolean | null | undefined;
+type ScaleArtifactRow = Readonly<Record<string, ScaleArtifactField>>;
 
 interface ScaleCounts {
     readonly events: number;

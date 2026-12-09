@@ -87,9 +87,9 @@ function appendAllowed(
 function appendBounded(
     params: URLSearchParams,
     field: string,
-    value: unknown
+    value: string | undefined
 ): void {
-    if (typeof value !== 'string' || !safeValue(value)) {
+    if (value === undefined || !safeValue(value)) {
         return;
     }
     appendIfQueryFits(params, field, value);

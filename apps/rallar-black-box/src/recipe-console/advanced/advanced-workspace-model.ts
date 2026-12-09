@@ -255,8 +255,8 @@ function contextSourceLabel(
     return 'Bootstrap group context';
 }
 
-function safeContextValue(value: unknown): string | undefined {
-    if (typeof value !== 'string') {
+function safeContextValue(value: string | undefined): string | undefined {
+    if (value === undefined) {
         return undefined;
     }
     const normalized = value.trim();

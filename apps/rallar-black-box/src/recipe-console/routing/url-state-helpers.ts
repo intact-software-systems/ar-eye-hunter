@@ -224,9 +224,9 @@ export function readFleetLayers(
 export function setOptionalString(
     params: URLSearchParams,
     field: typeof OPTIONAL_STRING_FIELDS[number] | 'legacySurface',
-    value: unknown
+    value: string | undefined
 ): void {
-    if (typeof value === 'string') {
+    if (value !== undefined) {
         const normalized = value.trim();
         if (normalized && isRecipeConsoleUrlString(normalized)) {
             params.set(field, normalized);
@@ -234,8 +234,8 @@ export function setOptionalString(
     }
 }
 
-export function safeEpoch(value: unknown): number | undefined {
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+export function safeEpoch(value: number | undefined): number | undefined {
+    return value !== undefined && Number.isSafeInteger(value) && value >= 0
         ? value
         : undefined;
 }
