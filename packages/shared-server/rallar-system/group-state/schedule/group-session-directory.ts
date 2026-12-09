@@ -43,6 +43,7 @@ export class GroupSessionDirectory {
             includeGroup: true,
             includeGroupSnapshot: true,
             includeSessionReservations: true,
+            includeGroupCheckpoint: false,
             includeScheduledLobby: true,
             sessionIntentPrincipalId: principalId,
             includePresenceSummary: true,
