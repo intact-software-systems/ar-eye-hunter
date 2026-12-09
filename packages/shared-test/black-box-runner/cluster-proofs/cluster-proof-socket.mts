@@ -2,8 +2,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { validateSerializedALMessageSize } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { Either } from '@shared/resilience/Either.ts';
-import { toError } from '@shared/resilience/to-error.ts';
+import { Either, Try } from '@shared/resilience/Either.ts';
 import { API_CREATE_WS_PATH, toApiWsUrl, type ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 import assert from 'node:assert/strict';
 import type { ApiV1RtcTopologyProofApi, ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
@@ -138,29 +137,16 @@ export abstract class ClusterProofSocket {
     }
 
     #record(event: MessageEvent): void {
-        try {
-            if (typeof event.data !== 'string') {
-                throw new TypeError(`Proof socket ${this.policy.label} received a frame that is not text.`);
-            }
-            const sizeIssue = validateSerializedALMessageSize(event.data)[0];
-            if (sizeIssue) {
-                throw new TypeError(sizeIssue.message);
-            }
-            const frame = decodeALMessageValue(JSON.parse(event.data)).fold(
-                (issue) => {
-                    throw new TypeError(issue.message);
+        decodeProofFrame(event.data, this.policy.label)
+            .flatMap<Error, ALMessage>(Either.ofLeft, (frame) => this.setFrame(frame).mapRight(() => frame))
+            .fold(
+                (failure) => {
+                    this.#failure ??= failure;
                 },
-                (decoded) => decoded
+                (frame) => {
+                    this.#frames.push(frame);
+                }
             );
-            const set = this.setFrame(frame);
-            if (set.left) {
-                throw set.left;
-            }
-            this.#frames.push(frame);
-        }
-        catch (error) {
-            this.#failure ??= toError(error);
-        }
     }
 
     async #waitForEvent(timeoutMs: number): Promise<void> {
@@ -180,6 +166,21 @@ export abstract class ClusterProofSocket {
             wake();
         }
     }
+}
+
+/** A text frame within the AL message size limit that decodes as an AL message. */
+function decodeProofFrame(data: unknown, label: string): Either<Error, ALMessage> {
+    if (typeof data !== 'string') {
+        return Either.ofLeft(new TypeError(`Proof socket ${label} received a frame that is not text.`));
+    }
+    const sizeIssue = validateSerializedALMessageSize(data)[0];
+    if (sizeIssue) {
+        return Either.ofLeft(new TypeError(sizeIssue.message));
+    }
+    return Try.compute(() => JSON.parse(data)).flatMap<Error, ALMessage>(
+        Either.ofLeft,
+        (value) => decodeALMessageValue(value).mapLeft((issue) => new TypeError(issue.message))
+    );
 }
 
 /** The proof socket for a proof that only reads and sends frames. */

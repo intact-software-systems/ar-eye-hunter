@@ -1,4 +1,5 @@
 import type { AnalyzeWorkerResponse } from './analyze-worker-contract.ts';
+import { decodeAnalyzeWorkerRequest } from './analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRuntime } from './analyze-worker-runtime.ts';
 
 type AnalyzeWorkerScope =
@@ -21,5 +22,5 @@ const runtime = createAnalyzeWorkerRuntime({
 });
 
 scope.onmessage = (event) => {
-    void runtime.receiveRequest(event.data);
+    void runtime.receiveRequest(decodeAnalyzeWorkerRequest(event.data));
 };

@@ -63,8 +63,9 @@ it('rejects the topology wait on a text frame that is not an AL message', async 
     const { proof, native } = await openTopologyProof();
     native.receive(JSON.stringify({ route: { topicId: 'overlay.topology' } }));
 
-    await expect(proof.waitForTopology(expectation)).rejects.toThrow();
-    await expect(proof.waitForTopology(expectation)).rejects.not.toThrow(/timed out|did not receive/);
+    await expect(proof.waitForTopology(expectation)).rejects.toThrow(
+        new TypeError('Persisted AL section is missing mandatory fields')
+    );
 });
 
 it('counts an AL frame on another topic in the diagnostics and keeps waiting for a topology', async () => {

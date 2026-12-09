@@ -2,6 +2,7 @@ import {
     computeDistributedArtifactEvidenceCollections,
     searchDistributedArtifactEvidenceWindow
 } from '@shared-test/rallar-bb-test/mod.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { finalizeAnalyzeArtifactModel, prepareAnalyzeArtifactModel } from './analyze-artifact-model.ts';
 import {
     projectAnalyzeArtifactModel,
@@ -19,10 +20,10 @@ import {
 } from './analyze-worker-contract.ts';
 import { decodeAnalyzeWorkerArtifactOffer } from './analyze-worker-offer-decoder.ts';
 import {
-    decodeAnalyzeWorkerRequest,
     toAnalyzeWorkerRequestIdentity,
     toAnalyzeWorkerRequestStage,
-    type AnalyzeWorkerRequestIdentity
+    type AnalyzeWorkerRequestIdentity,
+    type AnalyzeWorkerRequestRefusal
 } from './analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRpcRuntime } from './analyze-worker-rpc-runtime.ts';
 import {
@@ -39,8 +40,8 @@ export type AnalyzeWorkerRuntimeHost = Readonly<{
 }>;
 
 export type AnalyzeWorkerRuntime = Readonly<{
-    /** Takes a worker message's data as it arrives and decodes it once. */
-    receiveRequest(data: MessageEvent['data']): Promise<void>;
+    /** Takes a worker message as the worker's message boundary decoded it. */
+    receiveRequest(request: Either<AnalyzeWorkerRequestRefusal, AnalyzeWorkerRequest>): Promise<void>;
     dispose(): void;
 }>;
 
@@ -96,8 +97,8 @@ export function createAnalyzeWorkerRuntime(
         disposed = true;
     };
 
-    async function receiveRequest(data: MessageEvent['data']): Promise<void> {
-        await decodeAnalyzeWorkerRequest(data).fold(
+    async function receiveRequest(request: Either<AnalyzeWorkerRequestRefusal, AnalyzeWorkerRequest>): Promise<void> {
+        await request.fold(
             async (refusal) => fail({ code: 'invalid-request', stage: refusal.stage, recoverable: true }),
             receiveDecodedRequest
         );

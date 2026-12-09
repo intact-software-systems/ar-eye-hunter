@@ -24,7 +24,9 @@ const ANALYZE_WORKER_MAX_FILE_NAME_BYTES = 1_024;
 const ANALYZE_WORKER_MAX_CONTROL_ENVELOPE_BYTES = 64 * 1_024 * 1_024;
 
 /** The stage a refused request names, so the page can say which step it rejected. */
-export type AnalyzeWorkerRequestRefusal = Readonly<{ stage: AnalyzeWorkerErrorProjection['stage']; }>;
+export interface AnalyzeWorkerRequestRefusal {
+    readonly stage: AnalyzeWorkerErrorProjection['stage'];
+}
 
 /** The generation and request id a failure reply echoes, where the request carried them. */
 export interface AnalyzeWorkerRequestIdentity {
