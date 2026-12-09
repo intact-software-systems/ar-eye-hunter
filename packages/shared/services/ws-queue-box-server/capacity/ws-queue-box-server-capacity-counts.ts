@@ -21,6 +21,11 @@ export interface WsQueueBoxServerCapacityCountsDto {
     readonly peaks: WsQueueBoxServerCapacityPeaks;
     /** Data messages admitted from the session's buckets because every stream floor was held by another stream. */
     readonly floorless: number;
+    /**
+     * Data messages admitted over their ordering track's rate, `limits.sender.trackSendRate`: counted, not refused. A
+     * copy of an id the sender's ledger holds is never counted again.
+     */
+    readonly overTrackRate: number;
     readonly longestKeys: WsQueueBoxServerCapacityLongestKeys;
     /** The gate states held now: one per open connection, one per sender seen and not yet evicted as idle. */
     readonly held: Readonly<{ connections: number; senders: number; }>;
@@ -127,8 +132,8 @@ const LONGEST_KEY_BY_FIELD: Readonly<
 
 /**
  * What the WS server's capacity gates counted in this process's memory since it started: the refusals they answered,
- * what became of each refusal's NACK, the peaks they held, the floorless sends, the longest sender-chosen keys and the
- * states they hold now.
+ * what became of each refusal's NACK, the peaks they held, the floorless sends, the sends over their track's rate, the
+ * longest sender-chosen keys and the states they hold now.
  * It carries the figures the gates judge by, so its read is self-explanatory, and refuses to construct over figures
  * that fail validation, so no server starts on them. Nothing is written anywhere.
  */
@@ -174,6 +179,7 @@ export class WsQueueBoxServerCapacityCounts {
         replacesMessageId: 0
     };
     #floorless = 0;
+    #overTrackRate = 0;
     #heldConnections = 0;
     #heldSenders = 0;
 
@@ -216,6 +222,11 @@ export class WsQueueBoxServerCapacityCounts {
     /** A data message the gate admitted from the session's buckets because its stream found no floor. */
     recordFloorlessSend(): void {
         this.#floorless += 1;
+    }
+
+    /** A data message the gate admitted though its track's bucket did not hold its token. */
+    recordOverTrackRate(): void {
+        this.#overTrackRate += 1;
     }
 
     /** An exempt signal the gate admitted; it holds nothing, so only its deadline is a peak. */
@@ -261,6 +272,7 @@ export class WsQueueBoxServerCapacityCounts {
                 farthestDeadlineAheadMs: { data: peaks.dataDeadlineAheadMs, signal: peaks.signalDeadlineAheadMs }
             },
             floorless: this.#floorless,
+            overTrackRate: this.#overTrackRate,
             longestKeys: { ...this.#longestKeys },
             held: { connections: this.#heldConnections, senders: this.#heldSenders }
         };

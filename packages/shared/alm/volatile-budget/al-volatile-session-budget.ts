@@ -162,6 +162,12 @@ export class ALVolatileSessionBudget {
         return Either.ofRight(this.raise(input, held, raise));
     }
 
+    /** Whether the ledger holds the id now: charged, or recorded, and not yet past its deadline. */
+    isHeldAt(msgId: string, nowMs: number): boolean {
+        this.releaseDue(nowMs);
+        return this.entriesByMsgId.has(msgId);
+    }
+
     /** A received message is never refused and never opens a counted track (D74, D179). */
     record(input: ALVolatileSessionBudget.Admission): ALVolatileSessionUsage {
         return this.hold({

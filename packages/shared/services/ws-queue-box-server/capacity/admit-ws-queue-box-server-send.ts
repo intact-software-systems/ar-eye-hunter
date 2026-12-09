@@ -19,8 +19,8 @@ import {
 import { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-tracks.ts';
 
 /**
- * One sender session's gate state: its two shared send buckets, its streams' floors, its ledger of live messages and
- * its tracks.
+ * One sender session's gate state: its two shared send buckets, its streams' floors, its ledger of live messages, its
+ * tracks and their rates.
  */
 export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSendCapacityReading {
     readonly sendRate: RateLimiter;
@@ -28,6 +28,8 @@ export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSen
     readonly streamSendRate: KeyedRateLimiter;
     readonly streamSendBytes: KeyedRateLimiter;
     readonly tracks: WsQueueBoxServerSenderTracks;
+    /** A track's bucket is held from its spend until it refills, at most `tracks` at once, so within its track's hold. */
+    readonly trackSendRate: KeyedRateLimiter;
     /** The existing session ledger, the sender's own: it counts each message id once, until its charged deadline. */
     readonly ledger: ALVolatileSessionBudget;
 }
@@ -45,22 +47,24 @@ export function createWsQueueBoxServerSenderCapacityState(
     return {
         sendRate: createWsQueueBoxServerRateLimiter(limits.sendRate, createdAtMs),
         sendBytes: createWsQueueBoxServerRateLimiter(limits.sendBytes, createdAtMs),
-        streamSendRate: createStreamFloors(limits.streamSendRate, limits.streams),
-        streamSendBytes: createStreamFloors(limits.streamSendBytes, limits.streams),
+        streamSendRate: createKeyedRateLimiter(limits.streamSendRate, limits.streams),
+        streamSendBytes: createKeyedRateLimiter(limits.streamSendBytes, limits.streams),
         ledger: new ALVolatileSessionBudget({
             maxAdmissions: limits.liveMessages,
             maxBytes: limits.liveBytes,
             maxAgeMs: limits.dataHorizonMs,
             maxTracks: limits.tracks
         }),
-        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs)
+        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs),
+        trackSendRate: createKeyedRateLimiter(limits.trackSendRate, limits.tracks)
     };
 }
 
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
- * decides, then the spend of the two send buckets of the admission's path and the hold of the track. A refused message spends nothing, so a
- * sender whose client offers it again recovers.
+ * decides, then the spend of the two send buckets of the admission's path, the hold of the track and the spend of its
+ * rate. A refused message spends nothing, so a sender whose client offers it again recovers. A send over its track's
+ * rate is admitted and spends no track token: the rate is counted, not enforced.
  *
  * The ledger keys a copy by its message id alone, since it is the proven sender's own: the admission answers any
  * copy of a live id and sender as a duplicate whatever dedup key, deadline or size it names, and stores nothing for
@@ -99,15 +103,18 @@ export function admitWsQueueBoxServerSend(
     }
     if (admission.trackKey !== undefined) {
         state.tracks.hold(admission.trackKey, nowEpochMs);
+        if (admission.trackRate === 'spend') {
+            state.trackSendRate.allowAt(admission.trackKey, nowEpochMs, 1);
+        }
     }
     return decision;
 }
 
-function createStreamFloors(rate: WsQueueBoxServerCapacityRate, streams: number): KeyedRateLimiter {
+function createKeyedRateLimiter(rate: WsQueueBoxServerCapacityRate, maxKeys: number): KeyedRateLimiter {
     return new KeyedRateLimiter({
         refillWindowMs: toWsQueueBoxServerRefillWindowMs(rate),
         burst: rate.burst,
-        maxKeys: streams
+        maxKeys
     });
 }
 

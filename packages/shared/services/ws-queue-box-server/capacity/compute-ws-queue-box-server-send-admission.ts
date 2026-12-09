@@ -7,6 +7,7 @@ import {
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { toALSendStreamKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
+import type { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
 import type { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
@@ -27,6 +28,8 @@ export interface WsQueueBoxServerSendCapacityReading {
     readonly streamSendRate: Pick<KeyedRateLimiter, 'computeWaitMsAt' | 'hasSlotAt'>;
     readonly streamSendBytes: Pick<KeyedRateLimiter, 'computeWaitMsAt' | 'hasSlotAt'>;
     readonly tracks: Pick<WsQueueBoxServerSenderTracks, 'isHeldAt' | 'getCountAt'>;
+    readonly trackSendRate: Pick<KeyedRateLimiter, 'computeWaitMsAt' | 'hasSlotAt'>;
+    readonly ledger: Pick<ALVolatileSessionBudget, 'isHeldAt'>;
 }
 
 export interface WsQueueBoxServerSendAdmissionInput {
@@ -48,6 +51,13 @@ export interface WsQueueBoxServerSendAdmissionInput {
  */
 export type WsQueueBoxServerSendPath = 'stream' | 'session' | 'floorless';
 
+/**
+ * What a data send owes its track's rate: `none` when it names no track, or is a copy of an id the ledger holds, which
+ * its first copy paid, as the browser's own check charges a message once; `spend`, one token its track's bucket holds
+ * now; `over`, one the bucket does not hold now, counted and not refused.
+ */
+export type WsQueueBoxServerTrackRateCharge = 'none' | 'spend' | 'over';
+
 /** What the gate's owner charges: nothing for a control or an exempt signal; for a data message, its cost. */
 export type WsQueueBoxServerSendAdmission =
     | { readonly kind: 'control'; }
@@ -60,13 +70,14 @@ export type WsQueueBoxServerSendAdmission =
         readonly trackKey: string | undefined;
         readonly streamKey: string;
         readonly path: WsQueueBoxServerSendPath;
+        readonly trackRate: WsQueueBoxServerTrackRateCharge;
     };
 
 /**
  * The sender gate's decision on a decoded message, by what it costs and never by its label: a control passes; a
  * signal the injected predicate accepts and that names no `ordering` section is judged by the id rule and its own
  * horizon; every other message is data, judged by the id rule, its horizon, the send buckets of its path and the
- * tracks. The ledger, which decides and charges in one call, is the owner's last check.
+ * tracks, and read against its track's rate. The ledger, which decides and charges in one call, is the owner's last check.
  */
 export function computeWsQueueBoxServerSendAdmission(
     input: WsQueueBoxServerSendAdmissionInput
@@ -104,9 +115,11 @@ function computeDataAdmission(
         (refusal) => Either.ofLeft(refusal),
         (path) => {
             const trackRefusal = computeTrackRefusal(input, trackKey);
-            return trackRefusal === undefined
-                ? Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey, streamKey, path })
-                : Either.ofLeft(trackRefusal);
+            if (trackRefusal !== undefined) {
+                return Either.ofLeft(trackRefusal);
+            }
+            const trackRate = computeTrackRateCharge(input, trackKey);
+            return Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey, streamKey, path, trackRate });
         }
     );
 }
@@ -158,4 +171,17 @@ function computeTrackRefusal(
             message: `The sender holds ${heldTracks} ordering tracks, its limit, and the message opens another.`
         }
         : undefined;
+}
+
+function computeTrackRateCharge(
+    input: WsQueueBoxServerSendAdmissionInput,
+    trackKey: string | undefined
+): WsQueueBoxServerTrackRateCharge {
+    const { reading, nowEpochMs } = input;
+    if (trackKey === undefined || reading.ledger.isHeldAt(input.message.id.msgId, nowEpochMs)) {
+        return 'none';
+    }
+    const holdsToken = reading.trackSendRate.hasSlotAt(trackKey, nowEpochMs) &&
+        reading.trackSendRate.computeWaitMsAt(trackKey, nowEpochMs, 1) === 0;
+    return holdsToken ? 'spend' : 'over';
 }
