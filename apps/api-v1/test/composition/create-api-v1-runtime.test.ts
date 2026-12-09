@@ -338,7 +338,11 @@ function messages(native: TestWebSocket, topic: string): ALMessage[] {
 test('real runtime judges by the configured capacity figures and reports them in its admin read', async () => {
     const wsCapacityLimits: WsQueueBoxServerCapacityLimits = {
         ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-        sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+        sender: {
+            ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+            sendRate: { perSecond: 1, burst: 1 },
+            streamSendRate: { perSecond: 1, burst: 1 }
+        }
     };
     const fixture = await createFixture(wsCapacityLimits);
     try {
@@ -350,7 +354,9 @@ test('real runtime judges by the configured capacity figures and reports them in
                 payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
             });
 
-        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, toFrame('admitted'));
+        // The stream's floor admits the first, the session's shared bucket the second.
+        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, toFrame('on-floor'));
+        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, toFrame('on-session'));
         await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, toFrame('refused'));
 
         const counts = fixture.runtime.almCapacityCounts.getCounts();
