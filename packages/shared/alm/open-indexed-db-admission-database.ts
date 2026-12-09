@@ -87,10 +87,11 @@ export class ALStorageSchemaMismatchError extends Error {
 }
 
 /**
- * What this document saw of each admission database: that it opened it, and whether a `versionchange` closed it since.
- * It tells another context's reset from an eviction; what a connect found stays with that connect.
+ * What this document saw of each admission database: that it opened it, whether a `versionchange` closed it since,
+ * and whether an open that served no connect reclaimed it and no connect has opened it since. It tells another
+ * context's reset from an eviction; what a connect found stays with that connect.
  */
-type DocumentAdmissionDatabase = 'opened' | 'versionchange';
+type DocumentAdmissionDatabase = 'opened' | 'versionchange' | 'reclaimed';
 
 /** What an open found of a database's schema: every reason it is not the required one, and the schema id it holds. */
 interface FoundAdmissionSchema {
@@ -208,21 +209,49 @@ function toALStorageOpening(created: boolean, seen: DocumentAdmissionDatabase | 
     return seen === 'versionchange' ? { kind: 'reset', reason: 'other-context' } : { kind: 'evicted' };
 }
 
-/** Decided after the open: another store of the connect may have created or reset the database meanwhile. */
+/**
+ * Decided after the open: another store of the connect may have created or reset the database meanwhile, and another
+ * open of this document, such as a cleanup, may have reclaimed it.
+ */
 function initAdmissionStorageOpening(
     input: OpenIndexedDbAdmissionDatabaseInput,
     db: IDBDatabase,
     found: ALStorageOpening
 ): OpenedIndexedDbAdmissionStorage {
-    DOCUMENT_ADMISSION_DATABASES.set(input.dbName, 'opened');
+    const before = DOCUMENT_ADMISSION_DATABASES.read(input.dbName);
+    const connect = input.connectOpening;
+    DOCUMENT_ADMISSION_DATABASES.set(input.dbName, toDocumentAdmissionDatabase(found, before, connect !== undefined));
     db.addEventListener('versionchange', () => {
         DOCUMENT_ADMISSION_DATABASES.set(input.dbName, 'versionchange');
     });
-    const connect = input.connectOpening;
     const opening = connect === undefined
         ? found
-        : connect.openings.recordStoreOpening(input.dbName, connect.storeNamespace, found);
+        : connect.openings.recordStoreOpening(
+            input.dbName,
+            connect.storeNamespace,
+            toConnectStoreOpening(found, before)
+        );
     return { db, opening };
+}
+
+/** A reclaim that no connect observed is kept for the next connect, whose stores lost what it deleted. */
+function toDocumentAdmissionDatabase(
+    found: ALStorageOpening,
+    before: DocumentAdmissionDatabase | undefined,
+    servesConnect: boolean
+): DocumentAdmissionDatabase {
+    if (servesConnect) {
+        return 'opened';
+    }
+    const reclaimed = found.kind === 'reset' && found.reason === 'schema-mismatch';
+    return reclaimed || before === 'reclaimed' ? 'reclaimed' : 'opened';
+}
+
+function toConnectStoreOpening(
+    found: ALStorageOpening,
+    before: DocumentAdmissionDatabase | undefined
+): ALStorageOpening {
+    return found.kind === 'existing' && before === 'reclaimed' ? { kind: 'reset', reason: 'schema-mismatch' } : found;
 }
 
 /**
