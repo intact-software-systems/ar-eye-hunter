@@ -6,10 +6,13 @@ import { decodeEcdsaP256PublicJwk, ECDSA_P256_KEY_ID_BYTES, type SigningKeyPair 
  * signs, its public JWK and a key id; `undefined` for anything else.
  */
 export function decodeSigningKeyPair(value: unknown): SigningKeyPair | undefined {
-    const keyPair = value as Partial<SigningKeyPair> | null | undefined;
-    const publicJwk = decodeEcdsaP256PublicJwk(keyPair?.publicJwk).right;
+    if (typeof value !== 'object' || value === null) {
+        return undefined;
+    }
+    const keyPair = value as Partial<SigningKeyPair>;
+    const publicJwk = decodeEcdsaP256PublicJwk(keyPair.publicJwk).right;
     if (
-        !isEcdsaP256SigningKey(keyPair?.privateKey) ||
+        !isEcdsaP256SigningKey(keyPair.privateKey) ||
         typeof keyPair.keyId !== 'string' ||
         !isBase64UrlOfByteLength(keyPair.keyId, ECDSA_P256_KEY_ID_BYTES) ||
         publicJwk === undefined

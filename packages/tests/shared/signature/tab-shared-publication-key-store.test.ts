@@ -18,6 +18,23 @@ const SESSION = 'session-1';
 const FAILED_READ = { read: { kind: 'storage-failed', detail: 'open rejected' } } as const;
 const FAILED_WRITE = { write: { kind: 'storage-failed', detail: 'quota exceeded' } } as const;
 
+/** Refuses a post once closed, as the browser's `BroadcastChannel` does. */
+class ClosingBroadcastChannel extends FakeBroadcastChannel {
+    #closed = false;
+
+    override postMessage(message: object): void {
+        if (this.#closed) {
+            throw new DOMException('BroadcastChannel is closed.', 'InvalidStateError');
+        }
+        super.postMessage(message);
+    }
+
+    override close(): void {
+        this.#closed = true;
+        super.close();
+    }
+}
+
 describe('the session key pair the pages of one session share', () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -242,23 +259,6 @@ describe('the session key pair the pages of one session share', () => {
         expect(next.kind).toBe('available');
     });
 });
-
-/** Refuses a post once closed, as the browser's `BroadcastChannel` does. */
-class ClosingBroadcastChannel extends FakeBroadcastChannel {
-    #closed = false;
-
-    override postMessage(message: object): void {
-        if (this.#closed) {
-            throw new DOMException('BroadcastChannel is closed.', 'InvalidStateError');
-        }
-        super.postMessage(message);
-    }
-
-    override close(): void {
-        this.#closed = true;
-        super.close();
-    }
-}
 
 /** The pages of one browser profile: each its own store, all on the browser's BroadcastChannels. */
 class BrowserPages {

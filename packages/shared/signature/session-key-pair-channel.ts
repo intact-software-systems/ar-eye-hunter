@@ -55,7 +55,7 @@ export class SessionKeyPairChannel {
         this.#input = input;
         this.#port = input.openPort(`rallar-publication-key:${input.sessionId}`);
         if (this.#port !== undefined) {
-            this.#port.onmessage = (event) => this.#receive(event.data);
+            this.#port.onmessage = (event) => this.#receive(decodeSessionKeyPairMessage(event.data, this.sessionId));
         }
     }
 
@@ -101,8 +101,7 @@ export class SessionKeyPairChannel {
         }
     }
 
-    #receive(data: unknown): void {
-        const message = decodeSessionKeyPairMessage(data, this.sessionId);
+    #receive(message: SessionKeyPairChannel.Body | undefined): void {
         if (message !== undefined && message.kind !== 'pair' && this.#settled !== undefined) {
             this.#post({ kind: 'pair', keyPair: this.#settled });
         }
@@ -154,8 +153,11 @@ function resolveFirstClaim(claims: readonly SigningKeyPair[]): SigningKeyPair {
 }
 
 function decodeSessionKeyPairMessage(value: unknown, sessionId: string): SessionKeyPairChannel.Body | undefined {
-    const message = value as Partial<{ version: unknown; sessionId: unknown; kind: unknown; keyPair: unknown; }> | null;
-    if (message?.version !== SESSION_KEY_PAIR_CHANNEL_VERSION || message.sessionId !== sessionId) {
+    if (typeof value !== 'object' || value === null) {
+        return undefined;
+    }
+    const message = value as Partial<Readonly<{ version: number; sessionId: string; kind: string; keyPair: object; }>>;
+    if (message.version !== SESSION_KEY_PAIR_CHANNEL_VERSION || message.sessionId !== sessionId) {
         return undefined;
     }
     if (message.kind === 'request') {
