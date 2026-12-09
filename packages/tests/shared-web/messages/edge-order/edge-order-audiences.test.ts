@@ -168,6 +168,58 @@ describe('an edge-ordered room channel: narrowed audiences', () => {
     });
 });
 
+/** A room channel that names no room: a send takes the page's current room. */
+const UNROOMED_MOVES = { ...EDGE_ORDER_TEST_MOVES, roomRef: undefined };
+const ROOM_A = { ...EDGE_ORDER_TEST_ROOM, groupId: 'room-a' };
+const ROOM_B = { ...EDGE_ORDER_TEST_ROOM, groupId: 'room-b' };
+
+/** Alice's channel that names no room, with her next connect held until the test releases it. */
+function createHeldConnectSend(alice: EdgeOrderPage): { send: RallarTypedMessageChannel<EdgeOrderTestMove>; release(): void; } {
+    let release = (): void => {};
+    alice.heldConnects.push(
+        new Promise<void>((resolve) => {
+            release = resolve;
+        })
+    );
+    return { send: alice.messages.room<EdgeOrderTestMove>(UNROOMED_MOVES), release: () => release() };
+}
+
+describe('an edge-ordered room channel: a default send to one peer keeps the room of its call', () => {
+    it('sends to the room current at the call, on that room\'s stream, when the current room changes during the connect', async () => {
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        alice.currentRoom.ref = ROOM_A;
+        const held = createHeldConnectSend(alice);
+
+        const first = held.send.send({ n: 1 }, { peerId: 'bob-session' });
+        alice.currentRoom.ref = ROOM_B;
+        held.release();
+        await first;
+        alice.currentRoom.ref = ROOM_A;
+        await held.send.send({ n: 2 }, { peerId: 'bob-session' });
+
+        const [one, two] = alice.sent.rtc;
+        expect([readALTargetGroupRef(one), readALTargetGroupRef(two)]).toEqual([ROOM_A, ROOM_A]);
+        expect(readStamp(two).stream).toBe(readStamp(one).stream);
+        expect([readStamp(one).position, readStamp(two).position]).toEqual([1, 2]);
+    });
+
+    it('refuses a send called in no room even when the connect finds one, and sends nothing unstamped', async () => {
+        const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
+        const held = createHeldConnectSend(alice);
+
+        const first = held.send.send({ n: 1 }, { peerId: 'bob-session' });
+        alice.currentRoom.ref = ROOM_B;
+        held.release();
+
+        await expect(first).rejects.toThrow(
+            expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ code: 'missing-room' })]) })
+        );
+        expect(alice.sent.rtc).toEqual([]);
+        expect(alice.sent.ws).toEqual([]);
+        expect(alice.messages.readUsage().edgeOrder).toMatchObject({ openSends: 0 });
+    });
+});
+
 describe('an edge-ordered room channel: audiences it still refuses', () => {
     it.each<[string, SendOptions]>([
         ['ws', { strategy: 'ws', peerId: 'server' }],

@@ -80,6 +80,8 @@ export interface EdgeOrderPage {
     detach(): void;
     /** Each call to connect waits for the next resolver a test queued here; with none queued it resolves at once. */
     readonly heldConnects: Array<Promise<void>>;
+    /** The page's current room, none until a test sets one; a test may change it while a connect is held. */
+    readonly currentRoom: { ref: GroupRef | undefined; };
 }
 
 export interface EdgeOrderPageInput {
@@ -127,6 +129,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
     const settlementEpoch = feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const heldConnects: Array<Promise<void>> = [];
+    const currentRoom: EdgeOrderPage['currentRoom'] = { ref: undefined };
     const controller = new BrowserRallarMessagesController({
         creation: {
             createUnicast: newALUnicastMessage,
@@ -167,7 +170,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         requireMiddleware: () => context,
         requireSession: () => context.session,
         resolveDefaultRoom: () => undefined,
-        resolveCurrentRoomRef: () => undefined,
+        resolveCurrentRoomRef: () => currentRoom.ref,
         toRoomId: (room) => typeof room === 'string' ? room : room?.groupId,
         resolveRoomRef: (room) => typeof room === 'string' ? { ...EDGE_ORDER_TEST_ROOM, groupId: room } : room,
         resolveRoomSendFence: (_room, explicit) => ({ minSnapshotVersion: explicit, rosterVersion: undefined }),
@@ -180,6 +183,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         sent,
         diagnostics,
         heldConnects,
+        currentRoom,
         deliver: async (carrier, message) => {
             if (carrier === 'rtc') {
                 await rtcCallbacks.get(message.payload.typeId)?.onMessage(
