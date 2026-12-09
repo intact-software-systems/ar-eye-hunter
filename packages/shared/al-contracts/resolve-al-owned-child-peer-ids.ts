@@ -209,32 +209,6 @@ export function resolveALChildPeerIdsTowardRecipients(
     return childPeerIds.filter((childPeerId) => hasRecipientInSubtree(childPeerId, adjacency, recipients));
 }
 
-/**
- * The recipients a copy to `childPeerId` reaches: those its subtree, rooted away from this peer over the adjacency the
- * caller passes, holds. Without an adjacency, or with a recipient the adjacency does not place, every recipient: the
- * layout cannot prove that the subtree holds none of them.
- */
-export function resolveALRecipientPeerIdsBelowChild(
-    childPeerId: string,
-    adjacency: ALOverlayAdjacency | undefined,
-    recipientPeerIds: readonly string[]
-): readonly string[] {
-    if (
-        adjacency === undefined ||
-        recipientPeerIds.some((peerId) =>
-            peerId !== adjacency.selfPeerId && !Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
-        )
-    ) {
-        return recipientPeerIds;
-    }
-    const subtree = new Set<string>();
-    findALSubtreePeer(childPeerId, adjacency, (peerId) => {
-        subtree.add(peerId);
-        return false;
-    });
-    return recipientPeerIds.filter((peerId) => subtree.has(peerId));
-}
-
 function hasRecipientInSubtree(
     childPeerId: string,
     adjacency: ALOverlayAdjacency,
@@ -247,7 +221,7 @@ function hasRecipientInSubtree(
  * Walks the subtree rooted at `childPeerId` away from this peer until `isFound` answers true. The walk never re-enters
  * this peer or a visited peer, so it visits each session of the layout at most once.
  */
-function findALSubtreePeer(
+export function findALSubtreePeer(
     childPeerId: string,
     adjacency: ALOverlayAdjacency,
     isFound: (peerId: string) => boolean

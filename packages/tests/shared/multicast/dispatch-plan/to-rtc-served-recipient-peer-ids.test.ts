@@ -20,6 +20,15 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
         })).toEqual([['b', 'd'], ['c']]);
     });
 
+    it('reads none for a first hop whose subtree holds no recipient', () => {
+        expect(toRtcServedRecipientPeerIds({
+            msg: createFrozenMulticast(['d']),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b', 'c'],
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+        })).toEqual([['d'], []]);
+    });
+
     it('reads a recipient below either first hop while the replaced layout is in force: a relay routes over both', () => {
         expect(toRtcServedRecipientPeerIds({
             msg: createFrozenMulticast(['b', 'c', 'd']),

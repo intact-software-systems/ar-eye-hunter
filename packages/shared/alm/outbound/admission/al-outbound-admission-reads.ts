@@ -5,7 +5,6 @@ import type {
     ALOrderingReportPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
-import { decodePersistedALMessageRow } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
 import type { ALSupersedenceInput } from '../../../al-contracts/al-runtime.ts';
 import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '../../../al-contracts/al-runtime.ts';
@@ -53,7 +52,7 @@ import {
     readALOutboundReferenceExpiredInStore
 } from '../al-outbound-canonical-storage.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
-import { decodeALOutboundWorkEntry, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
+import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import { decodeALOutboundFirstHopWait } from '../first-hop/decode-al-outbound-first-hop-wait.ts';
@@ -108,7 +107,7 @@ import {
 } from './al-outbound-ordering-track-keys.ts';
 import { resolveALOutboundScopeAuthority } from './al-outbound-scope-authority.ts';
 import { computeALOrderingPriorSeqRecord } from './compute-al-ordering-prior-seq-record.ts';
-import { computeALOutboundDispatchPlan, requireALOutboundPlannedMessage } from './compute-al-outbound-dispatch-plan.ts';
+import { computeALOutboundDispatchPlan, requireALOutboundPlan } from './compute-al-outbound-dispatch-plan.ts';
 import {
     decodeALOutboundTrackPositionRow,
     type ALOutboundTrackPositionRow
@@ -122,6 +121,11 @@ import {
     computeALOutboundSequenceMint,
     toALOutboundReportedOrderingHead
 } from './sequencing/compute-al-outbound-sequence-mint.ts';
+import {
+    readALOutboundSentPositionRecord,
+    toALOutboundSentPositionRecording,
+    type ALOutboundSentPositionRecording
+} from './sequencing/read-al-outbound-sent-position-record.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
@@ -134,11 +138,6 @@ import {
     type ALOutboundCarrierPriorWalk,
     type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
-import {
-    toALOutboundPriorsPastSuperseded,
-    type ALOutboundSupersededRow,
-    type ALOutboundSupersededSend
-} from './sequencing/to-al-outbound-priors-past-superseded.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
@@ -225,25 +224,6 @@ interface ALOutboundAdmissionFenceReadInput<TPrepared> {
     readonly nowMs: number;
 }
 
-/** Whether a read records its plan's recipients' positions, and whether it also stamps the record on its copy. */
-interface ALOutboundSentPositionRecording {
-    /** The row holds no positions yet. */
-    readonly unrecorded: boolean;
-    /** A first admission that is no dequeue: its copy carries the record. */
-    readonly stampsCopy: boolean;
-}
-
-/** A row records until it holds positions; only a first admission that is no dequeue stamps its copy too. */
-function toALOutboundSentPositionRecording<TPrepared>(
-    input: ALOutboundOutgoingReadInput<TPrepared>,
-    stored: ALStoredOutboundMessage | undefined
-): ALOutboundSentPositionRecording {
-    return {
-        unrecorded: stored === undefined || stored.sentPositions === null,
-        stampsCopy: stored === undefined && input.intent !== 'dequeue'
-    };
-}
-
 /** Assembles outbound decisions in a caller-owned read session; the write owner re-reads its fences. */
 export class ALOutboundAdmissionReads<TPrepared> {
     private readOperationCount = 0;
@@ -314,8 +294,16 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
         const supersedence = await this.readSupersedenceFence({ session, outgoing: input, plan: minted.plan, nowMs });
         const recording = toALOutboundSentPositionRecording(input, stored);
-        const recorded = await this.readSentPositionRecord(session, minted.plan, {
-            ...recording,
+        const recorded = await readALOutboundSentPositionRecord({
+            namespace: this.namespace,
+            decodePrepared: this.decodePrepared,
+            readStoredMessage: (msgId) => this.readStoredMessage(session, msgId),
+            readQueueItem: (key) => this.readQueueItem(session, key),
+            readSentPositions: (trackKey, recipientPeerIds) =>
+                this.readSentPositions(session, trackKey, recipientPeerIds)
+        }, {
+            plan: minted.plan,
+            recording,
             supersededMsgIds: supersedence.supersedenceAcceptance?.replacementWrites.map((write) => write.msgId) ?? []
         });
         const plan = await this.readOriginOrdering(session, recorded.plan, { recording, head: minted.orderingHead });
@@ -390,7 +378,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             )
             : undefined;
         if (msg && plan) {
-            requireALOutboundPlannedMessage(msg, plan.msg);
+            requireALOutboundPlan(msg, plan);
         }
         const [control, nacks, firstHopWait] = await Promise.all([
             this.readControlTracking(session, msgId, senderId),
@@ -813,83 +801,6 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
-     * An admission whose plan names the recipients it records reads their positions on its track, after the sequence
-     * is known; the commit keeps them on the sent row and moves each recipient to the copy's sequence under the sender
-     * version this session read. Only a row that holds no positions yet records -- a first attempt, the replay of the
-     * request a lost commit retained, or a WS row's first dequeue -- so a re-admission keeps what its row holds. A
-     * first admission stamps its copy with the record (`computeALOrderingPriorSeqRecord`), naming for a recipient last
-     * recorded at a sequence this admission supersedes before any carrier was handed a copy for it that sequence's own
-     * stamped prior (`toALOutboundPriorsPastSuperseded`); a dequeue's copy is the row as admitted, and its carrier
-     * derives each copy's entry from the kept positions.
-     */
-    private async readSentPositionRecord(
-        session: ALAdmissionReadSession,
-        plan: ALOutboundDispatchPlan<TPrepared>,
-        recording: ALOutboundSentPositionRecording & { readonly supersededMsgIds: readonly string[]; }
-    ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'sentPositions' | 'endedSends'>> {
-        const trackKey = toALOrderingTrackKey(plan.msg);
-        const seq = plan.msg.ordering?.seq;
-        if (
-            plan.recordsSentPositions === undefined || !recording.unrecorded || trackKey === undefined ||
-            seq === undefined
-        ) {
-            return { plan, sentPositions: undefined, endedSends: [] };
-        }
-        const sentPositions = {
-            trackKey,
-            seq,
-            priorSeqByRecipient: await this.readSentPositions(session, trackKey, plan.recordsSentPositions)
-        };
-        if (!recording.stampsCopy) {
-            return { plan, sentPositions, endedSends: [] };
-        }
-        const past = toALOutboundPriorsPastSuperseded({
-            trackKey,
-            priorSeqByRecipient: sentPositions.priorSeqByRecipient,
-            rows: await Promise.all(recording.supersededMsgIds.map((msgId) => this.readSupersededRow(session, msgId)))
-        });
-        const stamped = { ...sentPositions, priorSeqByRecipient: past.priorSeqByRecipient };
-        const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(stamped) };
-        return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: past.endedSends };
-    }
-
-    /**
-     * A row a latest-wins admission supersedes, with its canonical row and every send its dispatches wrote, each with
-     * the recipients it stored it serves.
-     */
-    private async readSupersededRow(session: ALAdmissionReadSession, msgId: string): Promise<ALOutboundSupersededRow> {
-        const stored = await this.readStoredMessage(session, msgId);
-        const canonical = stored && await this.readQueueItem(session, stored.reference.key);
-        if (stored === undefined || canonical === undefined) {
-            return { stored, canonical, sends: [] };
-        }
-        const message = decodePersistedALMessageRow(canonical);
-        const sends = await Promise.all(
-            stored.sendEffectIds.map((effectId) => this.readSupersededSend(session, effectId, message))
-        );
-        return { stored, canonical, sends };
-    }
-
-    private async readSupersededSend(
-        session: ALAdmissionReadSession,
-        effectId: string,
-        message: ALMessage
-    ): Promise<ALOutboundSupersededSend> {
-        const observed = await this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId));
-        if (observed === undefined) {
-            return { effectId, observed };
-        }
-        const { payload } = decodeALOutboundWorkEntry(observed, this.namespace, {
-            decodePrepared: this.decodePrepared,
-            message
-        });
-        if (payload.kind !== 'send-prepared') {
-            throw new ALAdmissionCorruptionError(JSON.stringify(observed.key), new TypeError('A send row is no send'));
-        }
-        return { effectId, observed, servedRecipientPeerIds: payload.servedRecipientPeerIds };
-    }
-
-    /**
      * A WS leg beside the recording carrier states the origin's word to the server at its first admission of the
      * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the
      * track, a handed-over envelope carries them in its record, and both read which carrier each sequence of the track
@@ -974,9 +885,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
-     * Whether a newer message superseded a lower send of this pair whose sent row has not ended, by the predicate the
-     * send guards apply before a carrier runs (`readALOutboundSendGuards`), read on its canonical copy: such a send the
-     * pair never writes again. A send under no supersedence key reads nothing more; an expired one reads no copy.
+     * Whether a newer message superseded a lower unended send of this pair, by the send guards' predicate
+     * (`readALOutboundSendGuards`) on its canonical copy: the pair never writes such a send again.
      */
     private async isCarrierSendSuperseded(
         session: ALAdmissionReadSession,

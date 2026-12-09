@@ -2,8 +2,9 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessagePlanningContext } from '../../al-contracts/al-policy.ts';
 import {
-    resolveALRecipientPeerIdsBelowChild,
-    toALOverlayAdjacency
+    findALSubtreePeer,
+    toALOverlayAdjacency,
+    type ALOverlayAdjacency
 } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 
 export interface ToRtcServedRecipientPeerIdsInput {
@@ -41,4 +42,30 @@ export function toRtcServedRecipientPeerIds(
         );
         return recipientPeerIds.filter((peerId) => served.has(peerId));
     });
+}
+
+/**
+ * The recipients a copy to `childPeerId` reaches: those its subtree, rooted away from this peer over the adjacency the
+ * caller passes, holds. Without an adjacency, or with a recipient the adjacency does not place, every recipient: the
+ * layout cannot prove that the subtree holds none of them.
+ */
+function resolveALRecipientPeerIdsBelowChild(
+    childPeerId: string,
+    adjacency: ALOverlayAdjacency | undefined,
+    recipientPeerIds: readonly string[]
+): readonly string[] {
+    if (
+        adjacency === undefined ||
+        recipientPeerIds.some((peerId) =>
+            peerId !== adjacency.selfPeerId && !Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
+        )
+    ) {
+        return recipientPeerIds;
+    }
+    const subtree = new Set<string>();
+    findALSubtreePeer(childPeerId, adjacency, (peerId) => {
+        subtree.add(peerId);
+        return false;
+    });
+    return recipientPeerIds.filter((peerId) => subtree.has(peerId));
 }

@@ -4,7 +4,6 @@ import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@sha
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import {
     resolveALOwnedChildPeerIds,
-    resolveALRecipientPeerIdsBelowChild,
     resolveALUpstreamPeerId,
     toALOverlayAdjacency
 } from '@shared/al-contracts/resolve-al-owned-child-peer-ids.ts';
@@ -258,23 +257,6 @@ describe('the upstream peer toward an origin', () => {
         { name: 'an origin the layout does not place answers none', self: 'c', origin: 'x', ready: ['r'], layout: PATH, upstream: undefined }
     ])('$name', ({ self, origin, ready, layout, upstream }) => {
         expect(resolveALUpstreamPeerId(toALOverlayAdjacency(self, layout), origin, ready)).toBe(upstream);
-    });
-});
-
-describe('the recipients a copy to one child reaches', () => {
-    it('reads the child and the recipients its subtree holds, away from this peer', () => {
-        expect(resolveALRecipientPeerIdsBelowChild('a', toALOverlayAdjacency('r', TREE), ['a', 'a1', 'b1', 'c']))
-            .toEqual(['a', 'a1']);
-    });
-
-    it('reads none when the subtree holds no recipient', () => {
-        expect(resolveALRecipientPeerIdsBelowChild('b', toALOverlayAdjacency('r', TREE), ['a1', 'c1'])).toEqual([]);
-    });
-
-    it('reads every recipient without an adjacency, or with a recipient the adjacency does not place', () => {
-        expect(resolveALRecipientPeerIdsBelowChild('a', undefined, ['a1', 'c1'])).toEqual(['a1', 'c1']);
-        expect(resolveALRecipientPeerIdsBelowChild('a', toALOverlayAdjacency('r', TREE), ['a1', 'x']))
-            .toEqual(['a1', 'x']);
     });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import type { ALOutboundDurableEffect } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { decodeALOutboundEffectPayload } from '@shared/alm/outbound/al-outbound-effect-validation.ts';
 import { toALOutboundPreparedFingerprint } from '@shared/alm/outbound/to-al-outbound-prepared-fingerprint.ts';
 
@@ -45,7 +46,10 @@ describe('the recipients a stored send row serves', () => {
     });
 });
 
-function decodeSendRow(served: Readonly<Record<string, unknown>>): unknown {
+/** A stored send row keeping the given served recipients, or none when the field is left out. */
+function decodeSendRow(
+    served: { readonly servedRecipientPeerIds?: readonly string[] | null; }
+): ALOutboundDurableEffect<typeof PREPARED> {
     return decodeALOutboundEffectPayload(
         {
             kind: 'send-prepared',
@@ -57,6 +61,6 @@ function decodeSendRow(served: Readonly<Record<string, unknown>>): unknown {
             ...served
         },
         EFFECT_ID,
-        { message: MESSAGE, decodePrepared: (value) => value }
+        { message: MESSAGE, decodePrepared: () => PREPARED }
     );
 }

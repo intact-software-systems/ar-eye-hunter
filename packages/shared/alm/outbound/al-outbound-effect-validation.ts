@@ -15,7 +15,7 @@ import {
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
     decodeALAdmissionSeqRanges,
-    decodeALAdmissionUniqueStrings
+    decodeALAdmissionString
 } from '../al-admission-value-validation.ts';
 import { toALMessageWithoutTransport } from '../delivery/to-al-message-without-transport.ts';
 import type {
@@ -256,8 +256,17 @@ function decodeALOutboundSendEffect<TPrepared>(
         sentPositions,
         servedRecipientPeerIds: payload.servedRecipientPeerIds === null
             ? null
-            : decodeALAdmissionUniqueStrings(payload.servedRecipientPeerIds, 'served recipients')
+            : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds)
     };
+}
+
+/** The recipients a send serves: at most the collection bound, each once. */
+function decodeALOutboundServedRecipientPeerIds(value: unknown): readonly string[] {
+    const peerIds = decodeALAdmissionArray(value, decodeALAdmissionString);
+    if (new Set(peerIds).size !== peerIds.length) {
+        throw new TypeError('Stored served recipients contain duplicates');
+    }
+    return peerIds;
 }
 
 function requireALOutboundNotYetInSyncRetryEffectIdentity(

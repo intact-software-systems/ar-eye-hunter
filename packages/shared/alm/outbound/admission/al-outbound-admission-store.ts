@@ -377,10 +377,8 @@ export type ALOutboundDurableEffect<TPrepared> =
          */
         sentPositions: Readonly<Record<string, number>> | null;
         /**
-         * The recipients this copy serves: its first hop and every recipient that hop relays to as the dispatch planned
-         * it; `null` when the plan stated none, so the copy serves every recipient the message's row records. A
-         * latest-wins admission that supersedes the message reads it to decide, per recipient, whether a carrier was
-         * handed a copy for it (`toALOutboundPriorsPastSuperseded`).
+         * The recipients this copy serves as its dispatch planned it (`null`: every recipient the row records), which
+         * a superseding latest-wins admission decides per recipient by (`toALOutboundPriorsPastSuperseded`).
          */
         servedRecipientPeerIds: readonly string[] | null;
     }>
@@ -461,10 +459,7 @@ export interface ALOutboundCommitBundle<TPrepared> {
     readonly durableEffects: readonly ALOutboundDurableEffectWrite<TPrepared>[];
     /** The timer rows this commit ends, each completed unless a batch already leased it; empty when it ends none. */
     readonly endedTimeoutEffectIds: readonly string[];
-    /**
-     * The superseded sends this commit ends, as its read found them: it conflicts while a carrier holds one or once one
-     * moved, and completes each; empty when it ends none.
-     */
+    /** The superseded sends this commit ends, as read: it conflicts while a carrier holds one or once one moved. */
     readonly endedSends: readonly ALOutboundEndedSend[];
 }
 
@@ -1145,10 +1140,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         }
     }
 
-    /**
-     * One bundle's message version, pending-admission row, observed effect rows, ended superseded sends, guarded shared
-     * rows and message identity.
-     */
+    /** One bundle's message version, pending row, observed effect and ended send rows, guarded rows and identity. */
     private async readBundleFenceError(
         tx: ALAdmissionWorkWriteContext,
         candidate: ALOutboundCommitCandidate<TPrepared>

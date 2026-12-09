@@ -191,15 +191,6 @@ export function decodeALAdmissionArray<V>(value: unknown, decode: (entry: unknow
     return result;
 }
 
-/** A stored list of distinct identifiers, at most the collection limit of them. */
-export function decodeALAdmissionUniqueStrings(value: unknown, label: string): readonly string[] {
-    const strings = decodeALAdmissionArray(value, decodeALAdmissionString);
-    if (new Set(strings).size !== strings.length) {
-        throw new TypeError(`Stored ${label} contain duplicates`);
-    }
-    return strings;
-}
-
 function requireExpectedControlMessage<T extends ALControlPayload>(payload: T, expectedMsgId: string): T {
     const msgId = 'ackedMsgId' in payload ? payload.ackedMsgId : payload.msgId;
     if (msgId !== expectedMsgId) {

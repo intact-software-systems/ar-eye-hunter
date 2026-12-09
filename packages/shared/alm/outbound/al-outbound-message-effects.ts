@@ -27,7 +27,7 @@ import type {
 import type { ALOutboundPendingAdmission } from './al-outbound-pending-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
 import { writeALOutboundRelayForwardDiagnostic } from './lane/write-al-outbound-relay-forward-diagnostic.ts';
-import { toALOutboundSupersededAttemptSettlement } from './to-al-outbound-superseded-attempt-settlement.ts';
+import { toALOutboundSupersededAttemptSettlement } from './supersedence/to-al-outbound-superseded-attempt-settlement.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundMessageEffects {
