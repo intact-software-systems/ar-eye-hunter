@@ -389,7 +389,8 @@ function completeReceiptAfterNextRead(stores: OutboundTestStores, message: Retur
             ...toALOutboundReadCommitFences({ originPeerId: message.id.senderId, msgId }, read),
             mutations: [{ kind: 'delete-pending-ack', originPeerId: message.id.senderId, msgId }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
         return read;
     });

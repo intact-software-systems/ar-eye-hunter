@@ -19,6 +19,11 @@ export interface OverlayMulticasterContext {
 export interface OverlayMulticastDispatchPlan {
     readonly handlingPlan: ALMessageHandlingPlan;
     readonly transportMessages: readonly ALMessage[];
+    /**
+     * The recipients each transport message serves, one entry per message (`toRtcServedRecipientPeerIds`); absent when
+     * the plan has no frozen audience to serve, or a direct dispatch planned no overlay.
+     */
+    readonly servedRecipientPeerIds?: readonly (readonly string[])[];
 }
 
 export interface OverlayMulticastForwarding {

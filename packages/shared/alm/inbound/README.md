@@ -1684,7 +1684,7 @@ them does not by itself prove native RTC connection readiness.
 A message whose `actions.replyToMsgId` is set is a reply. The inbound runtime admits and deduplicates it like any
 message: a copy that meets the first admission's dedup row is never delivered, so a cross-carrier duplicate or a retransmission of one reply reaches a consumer once. Matching a reply to its request is not inbound-runtime work.
 In the browser, [`BrowserMessageReplyInbox`](../../../shared-web/browser/messages/reply/browser-message-reply-inbox.ts)
-is a handler of the WS any-message inbox (`message-replies`, order 15), and the messaging subscriptions skip replies,
+is a subscriber of the WS any-message inbox (`message-replies`, order 15), and the messaging subscriptions skip replies,
 so a reply never reaches an `onMessage` subscriber of its type. The inbox hands the reply to the delivery registry,
 whose entry for the request owns one
 [`BrowserMessageReplySlot`](../../../shared-web/browser/messages/reply/browser-message-reply-slot.ts). The slot's

@@ -6,7 +6,7 @@ import {
 } from 'vitest';
 
 import { BrowserCallSignalRuntime } from '@shared-web/browser/calls/browser-call-signal-runtime.ts';
-import type { RallarMessage, RallarMessageHandler, RallarWsSendInput } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarMessage, RallarMessageListener, RallarWsSendInput } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type {
     RallarCallHandle,
@@ -25,7 +25,7 @@ interface CallSignalTestInput {
         input?: RallarTargetSelector
     ) => readonly string[];
     readonly onSubscribe?: (
-        handler: RallarMessageHandler<unknown>
+        listener: RallarMessageListener<unknown>
     ) => void;
 }
 
@@ -55,11 +55,11 @@ describe('BrowserCallSignalRuntime', () => {
         { occurredAtEpochMs: NaN }
     ])('rejects malformed known signal fields %j', async (fields) => {
         for (const subscription of ['signal', 'invite'] as const) {
-            let inbound: RallarMessageHandler<unknown> | undefined;
+            let inbound: RallarMessageListener<unknown> | undefined;
             const events: RallarCallSignalEvent[] = [];
             const runtime = createDefaultCallSignalRuntime({
-                onSubscribe: (handler) => {
-                    inbound = handler;
+                onSubscribe: (listener) => {
+                    inbound = listener;
                 }
             }, unsupportedCallOperation);
             const listener = (event: RallarCallSignalEvent): void => {
@@ -78,11 +78,11 @@ describe('BrowserCallSignalRuntime', () => {
     });
 
     it.each([{ toPeerIds: [] }, { toPeerIds: ['session-1'] }])('accepts valid optional absence for recipients %j', async ({ toPeerIds }) => {
-        let inbound: RallarMessageHandler<unknown> | undefined;
+        let inbound: RallarMessageListener<unknown> | undefined;
         const events: RallarCallSignalEvent[] = [];
         const runtime = createDefaultCallSignalRuntime({
-            onSubscribe: (handler) => {
-                inbound = handler;
+            onSubscribe: (listener) => {
+                inbound = listener;
             }
         }, unsupportedCallOperation);
         runtime.onSignal((event) => {
@@ -95,11 +95,11 @@ describe('BrowserCallSignalRuntime', () => {
     });
 
     it.each(['session-1', 'unaddressed'])('ignores a self or unaddressed signal from %s', async (fromPeerId) => {
-        let inbound: RallarMessageHandler<unknown> | undefined;
+        let inbound: RallarMessageListener<unknown> | undefined;
         const events: RallarCallSignalEvent[] = [];
         const runtime = createDefaultCallSignalRuntime({
-            onSubscribe: (handler) => {
-                inbound = handler;
+            onSubscribe: (listener) => {
+                inbound = listener;
             }
         }, unsupportedCallOperation);
         runtime.onInvite((event) => {
@@ -137,11 +137,11 @@ describe('BrowserCallSignalRuntime', () => {
     });
 
     it('preserves valid optional signal data and false media flags', async () => {
-        let inbound: RallarMessageHandler<unknown> | undefined;
+        let inbound: RallarMessageListener<unknown> | undefined;
         const events: RallarCallSignalEvent[] = [];
         const runtime = createDefaultCallSignalRuntime({
-            onSubscribe: (handler) => {
-                inbound = handler;
+            onSubscribe: (listener) => {
+                inbound = listener;
             }
         }, unsupportedCallOperation);
         runtime.onSignal((event) => {
@@ -154,12 +154,12 @@ describe('BrowserCallSignalRuntime', () => {
     });
 
     it('starts an accepted call from the signal target without inheriting room membership', async () => {
-        let inbound: RallarMessageHandler<unknown> | undefined;
+        let inbound: RallarMessageListener<unknown> | undefined;
         const startInputs: RallarTargetSelector[] = [];
         const invites: RallarIncomingCallInvite[] = [];
         const runtime = createDefaultCallSignalRuntime({
-            onSubscribe: (handler) => {
-                inbound = handler;
+            onSubscribe: (listener) => {
+                inbound = listener;
             }
         }, async (input) => {
             startInputs.push(input);
@@ -207,8 +207,8 @@ function createMessages(input: CallSignalTestInput): RallarMessagesOperations {
                 input.onSend?.(send);
                 return createMessageDelivery('ws', undefined).handle;
             },
-            onMessage: (_selector, handler) => {
-                input.onSubscribe?.(handler as RallarMessageHandler<unknown>);
+            onMessage: (_selector, listener) => {
+                input.onSubscribe?.(listener as RallarMessageListener<unknown>);
                 return () => {};
             }
         },

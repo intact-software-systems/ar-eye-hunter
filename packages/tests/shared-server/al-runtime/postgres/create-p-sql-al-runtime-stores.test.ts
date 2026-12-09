@@ -139,7 +139,8 @@ async function seedCapturedPolicyRead(
             preparedMessages: [],
             admittedAudience: ['session-a']
         }),
-        creationExpiry
+        creationExpiry,
+        sendEffectIds: []
     };
     await workQueue.enqueue(toALOutboundIdentityEntry(reference, entry, creationExpiry));
     await storage.repository.upsert(
