@@ -226,9 +226,9 @@ function decodeALOutboundPendingAdmission<TPrepared>(
 }
 
 /** The recipients each copy of a pending admission serves, as its plan stated them: one set per copy, or none. */
-function decodeALOutboundPendingServedRecipientPeerIds(
+function decodeALOutboundPendingServedRecipientPeerIds<TPrepared>(
     value: unknown,
-    preparedMessages: readonly unknown[]
+    preparedMessages: readonly TPrepared[]
 ): readonly (readonly string[])[] | null {
     const servedRecipientPeerIds = value === null
         ? null
