@@ -74,6 +74,8 @@ export interface ALOutboundCapturedPolicy {
     readonly retryTracking: NonNullable<ALOutboundDispatchPlan<never>['retryTracking']> | null;
     readonly repairTracking: NonNullable<ALOutboundDispatchPlan<never>['repairTracking']> | null;
     readonly supersedenceTracking: NonNullable<ALOutboundDispatchPlan<never>['supersedenceTracking']> | null;
+    /** The carrier the send hands over to after admission; `null` for every send but an RTC leg with a WS fallback. */
+    readonly fallbackCarrier: 'ws' | null;
     /** Kept only for an admission whose outbound owns its track's sequence, so a retained replay owns it too. */
     readonly mintsSequence?: true;
     /** Kept only for an admission that records its recipients' sent positions, so a retained replay records too. */
@@ -101,6 +103,7 @@ export function captureALOutboundPolicy<TPrepared>(plan: ALOutboundDispatchPlan<
         retryTracking: plan.retryTracking ?? null,
         repairTracking: plan.repairTracking ?? null,
         supersedenceTracking: plan.supersedenceTracking ?? null,
+        fallbackCarrier: plan.fallbackCarrier ?? null,
         ...(plan.mintsSequence ? { mintsSequence: true } : {}),
         ...(plan.recordsSentPositions === undefined ? {} : { recordsSentPositions: plan.recordsSentPositions }),
         ...(plan.admittedAudience === undefined ? {} : { admittedAudience: plan.admittedAudience }),
@@ -166,6 +169,7 @@ export function applyALOutboundCapturedPolicy<TPrepared>(
         retryTracking: policy.retryTracking ?? undefined,
         repairTracking: policy.repairTracking ?? undefined,
         supersedenceTracking: policy.supersedenceTracking ?? undefined,
+        fallbackCarrier: policy.fallbackCarrier ?? undefined,
         admittedAudience: policy.admittedAudience,
         admittedConnectionGenerationIds: policy.admittedConnectionGenerationIds,
         recipientScope: policy.recipientScope,
@@ -216,7 +220,8 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         'ackTracking',
         'retryTracking',
         'repairTracking',
-        'supersedenceTracking'
+        'supersedenceTracking',
+        'fallbackCarrier'
     ], [
         'mintsSequence',
         'recordsSentPositions',
@@ -266,6 +271,9 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
     }
     if (typeof policy.persist !== 'boolean') {
         throw new TypeError('Captured outbound persistence policy is invalid');
+    }
+    if (policy.fallbackCarrier !== 'ws' && policy.fallbackCarrier !== null) {
+        throw new TypeError('Captured fallback carrier is invalid');
     }
     if (policy.ackTracking !== null) {
         decodeALOutboundCapturedAcknowledgement(policy.ackTracking);

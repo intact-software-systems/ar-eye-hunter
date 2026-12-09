@@ -30,7 +30,8 @@ const STORED: ALStoredOutboundMessage = {
         ackTracking: null,
         retryTracking: null,
         repairTracking: null,
-        supersedenceTracking: null
+        supersedenceTracking: null,
+        fallbackCarrier: null
     },
     creationExpiry: 'creation-expiry',
     sendEffectIds: [],

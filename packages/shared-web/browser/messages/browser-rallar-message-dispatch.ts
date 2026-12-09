@@ -50,6 +50,7 @@ import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-re
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
+    RallarMessageHandle,
     RallarStorageUnavailablePolicy,
     RallarTypedMessageChannelDefinition
 } from './rallar-message-contracts.ts';
@@ -147,6 +148,38 @@ export class BrowserRallarMessageDispatch {
             return;
         }
         void this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
+    }
+
+    /**
+     * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), once this page owns the session's
+     * durable work, in the connect's epoch: each hands over as a live leg does, its WS re-admission built from the
+     * stored envelope. The carrier's durable lane claims none of its work before these watches exist. No caller holds a
+     * resumed send's handle, so its end is stated as a `resumed-send-outcome` diagnostic (ruling 4). A stored row the
+     * read refuses is skipped alone and stated as `resumed-send-refused`; a read that fails is reported and watches
+     * nothing. Never rejects.
+     */
+    async watchResumedLegs(context: ApiMiddleware): Promise<void> {
+        await context.middleware.rtcRxStreamer.watchResumedFallbacks((resumed) => this.watchResumed(context, resumed))
+            .catch((caught) => {
+                console.error('AL resumed RTC sends could not be read; none hands over to WS', toError(caught));
+            });
+    }
+
+    private watchResumed(context: ApiMiddleware, resumed: readonly ALMessage[]): void {
+        const lifetime = this.input.sessionDeliveries.capture(context);
+        if (lifetime === undefined) {
+            return;
+        }
+        // A send this page already observes keeps its own entry and watch, and its caller holds its handle.
+        for (const message of resumed.filter(({ id }) => !this.input.deliveries.observes(id.msgId))) {
+            const wsLeg = toResumedWsLeg(context, message);
+            const handle = this.input.deliveries.watchResumed({
+                message,
+                context,
+                readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
+            }, () => context.serverTime.readWindow().right?.latestEpochMs);
+            void writeResumedSendOutcome(context, message, handle);
+        }
     }
 
     /**
@@ -481,6 +514,45 @@ export class BrowserRallarMessageDispatch {
             ? { kind: 'refused', reason: 'no-publish-grant', detail: 'The room grants this principal no publish.' }
             : undefined;
     }
+}
+
+/**
+ * The WS leg that takes over a resumed RTC leg: the stored envelope, already admitted and judged once, so it carries
+ * no payload issue of its own. The envelope records no channel access: the WS server judges a granted topic's
+ * publication by the room's grants, as the dispatch's own topic check does, whichever access a send declared. Nor
+ * does it record the channel's storage-unavailable policy, so the leg refuses: a durable send the reload resumed from
+ * storage is never downgraded to a volatile copy, which would end its durability without the caller that chose it.
+ */
+function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRallarMessageDispatch.Delivery {
+    return {
+        requestedConfiguration: undefined,
+        rtcCapture: Object.freeze({ status: 'unavailable', reason: 'absent' }),
+        context,
+        carrier: 'ws',
+        message,
+        canFallback: false,
+        admittedCopy: true,
+        payloadIssues: [],
+        access: 'members',
+        onStorageUnavailable: 'refuse',
+        publication: undefined
+    };
+}
+
+/** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
+async function writeResumedSendOutcome(
+    context: ApiMiddleware,
+    message: ALMessage,
+    handle: RallarMessageHandle
+): Promise<void> {
+    const { lifecycle } = await handle.wait();
+    writeALOutboundRuntimeDiagnostic(context.middleware.outboundDiagnostics, {
+        kind: 'resumed-send-outcome',
+        msgId: message.id.msgId,
+        state: lifecycle.state,
+        atMs: context.serverTime.readWorkEpochMs(),
+        ...toALMessageTrace(message)
+    });
 }
 
 /** An oversized payload's refusal names the limit it is over: its topic's declared one, else the WS server's own. */

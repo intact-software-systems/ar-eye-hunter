@@ -58,6 +58,11 @@ import {
     writeALOutboundEndedSends,
     writeALOutboundWorkCompletions
 } from '../control/write-al-outbound-work-completions.ts';
+import {
+    readALOutboundResumedFallbacks,
+    type ALOutboundResumedFallbacks
+} from '../fallback-carrier/read-al-outbound-resumed-fallbacks.ts';
+import { readALOutboundWorkingMessages } from '../fallback-carrier/read-al-outbound-working-messages.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import type { ALOutboundEndedReason } from '../lane/al-outbound-send-controls.ts';
 import type {
@@ -543,6 +548,12 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     readonly readSentMessage: (msgId: string) => Promise<ALOutboundSentMessageSnapshot | undefined>;
 
+    /**
+     * The envelopes of the sends that hand over to WS after admission and are still to settle (P4), in one session, and
+     * each row the read refused alone.
+     */
+    readonly readResumedFallbacks: () => Promise<ALOutboundResumedFallbacks>;
+
     /** The sent row -- its owner, captured policy and recorded positions -- in its own session. */
     readonly readStoredMessage: (msgId: string) => Promise<ALStoredOutboundMessage | undefined>;
 
@@ -808,6 +819,13 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
 
     async readSentMessage(msgId: string): Promise<ALOutboundSentMessageSnapshot | undefined> {
         return await this.backend.readWithin((session) => this.reads.readSentMessage(session, msgId));
+    }
+
+    async readResumedFallbacks(): Promise<ALOutboundResumedFallbacks> {
+        const working = await readALOutboundWorkingMessages(this.backend.workQueue, this.namespace);
+        return await this.backend.readWithin((session) =>
+            readALOutboundResumedFallbacks({ reads: this.reads, session, working })
+        );
     }
 
     async readStoredMessage(msgId: string): Promise<ALStoredOutboundMessage | undefined> {

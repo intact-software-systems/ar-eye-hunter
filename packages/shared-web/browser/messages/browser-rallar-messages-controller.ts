@@ -73,6 +73,7 @@ export namespace BrowserRallarMessagesController {
 }
 
 export class BrowserRallarMessagesController {
+    private readonly dispatch: BrowserRallarMessageDispatch;
     private readonly sender: BrowserRallarMessageSender;
     public readonly subscriptions: BrowserRallarMessageSubscriptions;
     public readonly operations: RallarMessagesOperations;
@@ -87,7 +88,13 @@ export class BrowserRallarMessagesController {
             maxStreams: EDGE_ORDER_MAX_SEND_STREAMS,
             acknowledgedSettleMs: EDGE_ORDER_ACKNOWLEDGED_SETTLE_MS
         });
-        const sender = createMessageSender(input, inputValidator, edgeOrderStreams);
+        this.dispatch = new BrowserRallarMessageDispatch({
+            deliveries: input.deliveries,
+            sessionDeliveries: input.sessionDeliveries,
+            publicationStages: input.publicationStages,
+            readPublicationPermissions: input.readPublicationPermissions
+        });
+        const sender = createMessageSender(input, { dispatch: this.dispatch, inputValidator, edgeOrderStreams });
         this.sender = sender;
         const sendReply: RallarMessageReplySender = async (request, payload, options) =>
             await sender.sendReply(request, payload, options);
@@ -125,6 +132,14 @@ export class BrowserRallarMessagesController {
             }
         );
         this.crdtTransport = createRallarCrdtMessageTransport(this.operations);
+    }
+
+    /**
+     * Watches the RTC sends with a WS fallback that a reload resumed (P4), once this page owns the session's durable
+     * work in `context`'s connect.
+     */
+    watchResumedSends(context: ApiMiddleware): void {
+        void this.dispatch.watchResumedLegs(context);
     }
 
     private createOperations(
@@ -169,23 +184,24 @@ export class BrowserRallarMessagesController {
     }
 }
 
+/** What the controller builds once and shares with its sender. */
+interface MessageSenderParts {
+    readonly dispatch: BrowserRallarMessageDispatch;
+    readonly inputValidator: BrowserMessageInputValidator;
+    readonly edgeOrderStreams: EdgeOrderSendStreams;
+}
+
 function createMessageSender(
     input: BrowserRallarMessagesController.Input,
-    inputValidator: BrowserMessageInputValidator,
-    edgeOrderStreams: EdgeOrderSendStreams
+    parts: MessageSenderParts
 ): BrowserRallarMessageSender {
     return new BrowserRallarMessageSender({
         creation: input.creation,
         deliveries: input.deliveries,
-        dispatch: new BrowserRallarMessageDispatch({
-            deliveries: input.deliveries,
-            sessionDeliveries: input.sessionDeliveries,
-            publicationStages: input.publicationStages,
-            readPublicationPermissions: input.readPublicationPermissions
-        }),
+        dispatch: parts.dispatch,
         sessionDeliveries: input.sessionDeliveries,
-        inputValidator,
-        edgeOrderStreams,
+        inputValidator: parts.inputValidator,
+        edgeOrderStreams: parts.edgeOrderStreams,
         connect: input.connect,
         requireSession: input.requireSession,
         resolveDefaultRoom: input.resolveDefaultRoom,

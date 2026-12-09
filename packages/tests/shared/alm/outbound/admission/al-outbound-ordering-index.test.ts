@@ -52,7 +52,15 @@ async function writeStoredRow(fixture: IndexFixture, msgId: string, sentPosition
             orderingTrackKey: TRACK_KEY,
             orderingSeq: 1,
             sentPositions,
-            policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null, admittedAudience: ['b'] },
+            policy: {
+                persist: true,
+                ackTracking: null,
+                retryTracking: null,
+                repairTracking: null,
+                supersedenceTracking: null,
+                fallbackCarrier: null,
+                admittedAudience: ['b']
+            },
             creationExpiry: 'creation-expiry',
             sendEffectIds: []
         }, LIVE_UNTIL_MS)

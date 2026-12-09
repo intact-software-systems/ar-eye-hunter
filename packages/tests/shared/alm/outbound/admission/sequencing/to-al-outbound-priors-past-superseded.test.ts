@@ -135,7 +135,14 @@ function superseded(
         orderingTrackKey: trackKey,
         orderingSeq: seq,
         sentPositions: copy.ordering!.priorSeqByRecipient!,
-        policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null },
+        policy: {
+            persist: true,
+            ackTracking: null,
+            retryTracking: null,
+            repairTracking: null,
+            supersedenceTracking: null,
+            fallbackCarrier: null
+        },
         creationExpiry: 'creation-expiry',
         sendEffectIds: sends.map((row) => row.effectId),
         ended: false
