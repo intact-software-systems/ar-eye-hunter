@@ -18,7 +18,7 @@ import {
 import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import { readIndexedDbRequest } from '@shared/persistence/indexed-db-request.ts';
 
-import { openAdmissionDatabaseInAnotherDocument } from './open-admission-database-in-another-document.ts';
+import { importAdmissionOpenerOfAnotherDocument, openAdmissionDatabaseInAnotherDocument } from './open-admission-database-in-another-document.ts';
 
 const STORE_NAME = 'entries';
 
@@ -108,6 +108,56 @@ describe('browser ALM observed storage lifecycle', () => {
         const db = await readIndexedDbRequest(indexedDB.open(input.dbName));
         expect(await readSchemaId(db)).toBe('older-schema');
         db.close();
+    });
+
+    it('closes a handle this document keeps open when another build reclaims, reports no reset to it, and refuses at its reopen', async () => {
+        const events: ALStorageResetEvent[] = [];
+        const input = createDefaultAdmissionStorageInput(`al-live-handle-reclaim-${crypto.randomUUID()}`, events);
+        const live = await openIndexedDbAdmissionStorage(input);
+        const otherBuildEvents: ALStorageResetEvent[] = [];
+
+        (await openAdmissionDatabaseInAnotherDocument({ ...input, schemaId: 'newer-schema', onStorageReset: (event) => otherBuildEvents.push(event) }))
+            .close();
+        const reopened = await openIndexedDbAdmissionStorage(input).catch((error: Error) => error);
+
+        expect(() => live.db.transaction(STORE_NAME)).toThrow();
+        expect(otherBuildEvents).toEqual([{
+            dbName: input.dbName,
+            schemaId: 'newer-schema',
+            reason: 'schema-mismatch',
+            foundSchemaId: AL_ADMISSION_SCHEMA_ID,
+            deletedRecords: 1
+        }]);
+        expect(reopened).toBeInstanceOf(ALStorageSchemaMismatchError);
+        expect(events).toEqual([]);
+        const db = await readIndexedDbRequest(indexedDB.open(input.dbName));
+        expect(await readSchemaId(db)).toBe('newer-schema');
+        db.close();
+    });
+
+    it('fails the open when another build reclaims first to the same version, and reclaims at the retry of its first open', async () => {
+        const events: ALStorageResetEvent[] = [];
+        const input = createDefaultAdmissionStorageInput(`al-lost-reclaim-race-${crypto.randomUUID()}`, events);
+        (await openAdmissionDatabaseInAnotherDocument({ ...input, schemaId: 'older-schema' })).close();
+        const newerBuild = await importAdmissionOpenerOfAnotherDocument();
+
+        const newerOpening = newerBuild.openIndexedDbAdmissionStorage({ ...input, schemaId: 'newer-schema', onStorageReset: () => {} });
+        const lost = await openIndexedDbAdmissionStorage(input).catch((error: Error) => error);
+        const newer = await newerOpening;
+        const retried = await openIndexedDbAdmissionStorage(input);
+
+        expect(newer.opening).toEqual({ kind: 'reset', reason: 'schema-mismatch' });
+        expect(lost instanceof ALStorageUnavailableError && lost.unavailable.cause).toBe('open-failed');
+        expect(retried.opening).toEqual({ kind: 'reset', reason: 'schema-mismatch' });
+        expect(events).toEqual([{
+            dbName: input.dbName,
+            schemaId: AL_ADMISSION_SCHEMA_ID,
+            reason: 'schema-mismatch',
+            foundSchemaId: 'newer-schema',
+            deletedRecords: 1
+        }]);
+        expect(await readSchemaId(retried.db)).toBe(AL_ADMISSION_SCHEMA_ID);
+        retried.db.close();
     });
 
     it('keeps the database while a connection that stays open blocks the reclaim, and reclaims at the next open', async () => {

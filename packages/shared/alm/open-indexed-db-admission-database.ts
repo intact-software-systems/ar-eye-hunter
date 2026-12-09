@@ -77,7 +77,7 @@ export interface OpenIndexedDbAdmissionDatabaseInput {
 
 /**
  * A database of another schema that this open may not reclaim: this document opened it before, so another context
- * replaced it since, or another context's reclaim to the same version left a schema other than this one.
+ * replaced it since.
  */
 export class ALStorageSchemaMismatchError extends Error {
     constructor(dbName: string, reason: string) {
@@ -173,7 +173,9 @@ export async function openIndexedDbAdmissionStorage(
 
 /**
  * Another open, of this document or another, may have reclaimed the database to the same version first: this one
- * then runs no upgrade and reports what it finds, which is `existing` when that open was of this schema.
+ * then runs no upgrade and reports what it finds, which is `existing` when that open was of this schema. An open of
+ * another build that got there first is `open-failed`: this document has still not opened the database, so its
+ * readiness tries again and that open reclaims it.
  */
 async function reclaimAdmissionStorage(
     input: OpenIndexedDbAdmissionDatabaseInput,
@@ -184,7 +186,7 @@ async function reclaimAdmissionStorage(
     const found = await readFoundAdmissionSchemaOrClose(rebuilt.db, rebuilt.schemaIssues, input);
     if (found.issues.length > 0) {
         rebuilt.db.close();
-        throw new ALStorageSchemaMismatchError(input.dbName, found.issues.join('; '));
+        throw toOpenFailedError(input.dbName, new ALStorageSchemaMismatchError(input.dbName, found.issues.join('; ')));
     }
     if (rebuilt.deletedRecords === undefined) {
         return initAdmissionStorageOpening(input, rebuilt.db, { kind: 'existing' });
