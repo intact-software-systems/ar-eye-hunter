@@ -14,6 +14,7 @@ import {
     createInboundTestMessage,
     createInboundTestRuntime,
     createInboundTestStores,
+    INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     readInboundTestWorkRows,
@@ -287,4 +288,66 @@ describe('a message of a supersedence key whose delivery row is already written'
             resyncs: 0
         });
     });
+});
+
+/** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
+function toRecordedCopy(msgId: string, seq: number, priorSeq: number, supersedenceKey?: string): ALMessage {
+    const message = createInboundTestMessage({ msgId, seq, supersedenceKey });
+    return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
+}
+
+type RecordedArrival = readonly [msgId: string, seq: number, priorSeq: number, supersedenceKey?: string];
+
+/**
+ * A track whose record skips sequences for this receiver: the replaced message waited on a prior below the sequence
+ * just under it, so the copy that closes the gap reaches the deleted sequence only through the newer message's slot,
+ * which was rewritten to wait on that prior.
+ */
+describe('a held message a newer message of its key replaced, on a track whose record skips sequences for this receiver', () => {
+    it.each(
+        [
+            {
+                name: 'the newer message waited on the replaced one',
+                arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['replacing', 7, 5, 'feed'], ['third', 3, 1]],
+                delivered: ['first', 'third', 'replacing'],
+                lastContiguousSeq: 7
+            },
+            {
+                name: 'a message of no key waited on the replaced one',
+                arrivals: [['first', 1, 0], ['replaced', 5, 3, 'feed'], ['sixth', 6, 5], ['replacing', 8, 6, 'feed'], ['third', 3, 1]],
+                delivered: ['first', 'third', 'sixth', 'replacing'],
+                lastContiguousSeq: 8
+            },
+            {
+                name: 'the replaced message waited on the gap-closing copy',
+                arrivals: [['first', 1, 0], ['replaced', 4, 2, 'feed'], ['replacing', 6, 4, 'feed'], ['second', 2, 1]],
+                delivered: ['first', 'second', 'replacing'],
+                lastContiguousSeq: 6
+            }
+        ] satisfies readonly { name: string; arrivals: readonly RecordedArrival[]; delivered: string[]; lastContiguousSeq: number; }[]
+    )(
+        'moves the track past the deleted sequence when the gap closes: $name',
+        async ({ arrivals, delivered, lastContiguousSeq }) => {
+            const runtime = createRuntime('ws', 'memory');
+            for (const [msgId, seq, priorSeq, supersedenceKey] of arrivals) {
+                await runtime.admit(toRecordedCopy(msgId, seq, priorSeq, supersedenceKey));
+            }
+
+            expect((await runtime.fixture.stores.admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now()))?.lastContiguousSeq)
+                .toBe(lastContiguousSeq);
+
+            await runInboundWorkDueNow(runtime.fixture);
+            expect(await readOutcome(runtime)).toEqual({
+                delivered,
+                completedThrough: lastContiguousSeq,
+                unfinishedRows: [],
+                controlRows: 0,
+                resyncs: 0
+            });
+
+            await runtime.admit(toRecordedCopy('next', lastContiguousSeq + 2, lastContiguousSeq));
+            await runInboundWorkDueNow(runtime.fixture);
+            expect((await readOutcome(runtime)).delivered).toEqual([...delivered, 'next']);
+        }
+    );
 });
