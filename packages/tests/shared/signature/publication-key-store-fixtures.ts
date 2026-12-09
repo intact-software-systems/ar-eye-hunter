@@ -8,18 +8,25 @@ import type {
 import type { SessionKeyPairChannel } from '@shared/signature/session-key-pair-channel.ts';
 import { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-publication-key-store.ts';
 
+import { createInMemoryALBrowserLocks } from '../alm/storage/in-memory-al-browser-locks.ts';
+
 export interface InMemoryDurablePublicationKeyStoreFailures {
     readonly read?: PublicationKeyStoreFailure;
     readonly write?: PublicationKeyStoreFailure;
 }
 
-/** A browser's stored session key pairs in memory, keeping the first pair written per session, as IndexedDB does. */
+/**
+ * A browser's stored session key pairs in memory, keeping the first pair written per session, as IndexedDB does. A
+ * write takes `writeDelayMs` on the clock, so a race test can hold it across another page's turn.
+ */
 export class InMemoryDurablePublicationKeyStore implements DurablePublicationKeyStore {
     readonly pairs = new Map<string, SigningKeyPair>();
     readonly #failures: InMemoryDurablePublicationKeyStoreFailures;
+    readonly #writeDelayMs: number;
 
-    constructor(failures: InMemoryDurablePublicationKeyStoreFailures = {}) {
+    constructor(failures: InMemoryDurablePublicationKeyStoreFailures = {}, writeDelayMs = 0) {
         this.#failures = failures;
+        this.#writeDelayMs = writeDelayMs;
     }
 
     async read(sessionId: string): Promise<Either<PublicationKeyStoreFailure, SigningKeyPair | null>> {
@@ -32,6 +39,9 @@ export class InMemoryDurablePublicationKeyStore implements DurablePublicationKey
         if (this.#failures.write !== undefined) {
             return Either.ofLeft(this.#failures.write);
         }
+        if (this.#writeDelayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, this.#writeDelayMs));
+        }
         if (!this.pairs.has(sessionId)) {
             this.pairs.set(sessionId, keyPair);
         }
@@ -39,8 +49,9 @@ export class InMemoryDurablePublicationKeyStore implements DurablePublicationKey
     }
 }
 
-/** A browser's Web Locks in memory: the shared holds of the test's pages, by name. */
+/** A browser's Web Locks in memory: exclusive locks that queue, and the shared holds of the test's pages, by name. */
 export class InMemoryPublicationKeyLocks implements TabSharedPublicationKeyStore.Locks {
+    readonly exclusive = createInMemoryALBrowserLocks().locks;
     readonly #holds = new Map<string, number>();
 
     async readHeld(name: string): Promise<boolean> {
@@ -70,6 +81,7 @@ export interface PagePublicationKeyStoreInput {
     /** The browser's Web Locks, shared by the test's pages; absent, the page has none. */
     readonly locks?: TabSharedPublicationKeyStore.Locks;
     readonly timers?: Timers;
+    readonly waitMs?: number;
 }
 
 /** One page's session key store, as the browser composes it, over the storage and channels the test's pages share. */
@@ -79,6 +91,113 @@ export function createPagePublicationKeyStore(input: PagePublicationKeyStoreInpu
         openPort: input.openPort ?? (() => undefined),
         locks: input.locks,
         timers: input.timers ?? createDefaultTimers(),
-        waitMs: TEST_PAGE_WAIT_MS
+        waitMs: input.waitMs ?? TEST_PAGE_WAIT_MS
     });
+}
+
+export interface BrowserPagesInput {
+    /** Delivers each post this long after it is sent, on the clock; absent, on the next microtask. */
+    readonly latencyMs?: number;
+    /** False for a browser without Web Locks. */
+    readonly locks?: boolean;
+    readonly waitMs?: number;
+}
+
+/**
+ * The pages of one browser profile: each its own store, all on the browser's channels and Web Locks. A channel refuses
+ * a post once closed, as the browser's `BroadcastChannel` does, and a page that closes closes its channels and ends its
+ * shared holds.
+ */
+export class BrowserPages {
+    readonly locks: InMemoryPublicationKeyLocks | undefined;
+    readonly #input: BrowserPagesInput;
+    readonly #ports = new Set<BrowserPagePort>();
+    readonly #closes: (() => void)[][] = [];
+
+    constructor(input: BrowserPagesInput = {}) {
+        this.#input = input;
+        this.locks = input.locks === false ? undefined : new InMemoryPublicationKeyLocks();
+    }
+
+    openPage(durable: DurablePublicationKeyStore): TabSharedPublicationKeyStore {
+        const closes: (() => void)[] = [];
+        this.#closes.push(closes);
+        return createPagePublicationKeyStore({
+            durable,
+            openPort: (name) => {
+                const port = new BrowserPagePort(name, this.#ports, this.#input.latencyMs);
+                closes.push(() => port.close());
+                return port;
+            },
+            locks: this.locks === undefined ? undefined : this.#readPageLocks(this.locks, closes),
+            waitMs: this.#input.waitMs
+        });
+    }
+
+    closePage(index: number): void {
+        for (const close of this.#closes[index] ?? []) {
+            close();
+        }
+    }
+
+    /** The name of every channel open now, once per name. */
+    readOpenChannelNames(): readonly string[] {
+        return [...new Set([...this.#ports].map((port) => port.name))];
+    }
+
+    #readPageLocks(locks: InMemoryPublicationKeyLocks, closes: (() => void)[]): TabSharedPublicationKeyStore.Locks {
+        return {
+            exclusive: locks.exclusive,
+            readHeld: async (name) => await locks.readHeld(name),
+            startSharedHold: (name) => {
+                const release = locks.startSharedHold(name);
+                closes.push(release);
+                return release;
+            }
+        };
+    }
+}
+
+class BrowserPagePort implements SessionKeyPairChannel.Port {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    readonly name: string;
+    readonly #ports: Set<BrowserPagePort>;
+    readonly #latencyMs: number | undefined;
+
+    constructor(name: string, ports: Set<BrowserPagePort>, latencyMs: number | undefined) {
+        this.name = name;
+        this.#ports = ports;
+        this.#latencyMs = latencyMs;
+        ports.add(this);
+    }
+
+    postMessage(message: SessionKeyPairChannel.Message): void {
+        if (!this.#ports.has(this)) {
+            throw new DOMException('BroadcastChannel is closed.', 'InvalidStateError');
+        }
+        for (const port of this.#ports) {
+            if (port !== this && port.name === this.name) {
+                this.#deliver(() => port.#receive(message));
+            }
+        }
+    }
+
+    close(): void {
+        this.#ports.delete(this);
+    }
+
+    #deliver(deliver: () => void): void {
+        if (this.#latencyMs === undefined) {
+            queueMicrotask(deliver);
+        }
+        else {
+            setTimeout(deliver, this.#latencyMs);
+        }
+    }
+
+    #receive(message: SessionKeyPairChannel.Message): void {
+        if (this.#ports.has(this)) {
+            this.onmessage?.({ data: structuredClone(message) } as MessageEvent);
+        }
+    }
 }

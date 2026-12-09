@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
+import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -59,16 +60,30 @@ describe('the publication key of the session a page is signed into', () => {
         );
         expect([...durable.pairs.keys()]).toStrictEqual([mocks.ctx.session.sessionId]);
     });
+
+    it('stops sharing the session\'s pair when the page logs out of it', async () => {
+        const store = createPagePublicationKeyStore();
+        const stop = vi.spyOn(store, 'stop');
+        const page = await createSessionController(new InMemoryDurablePublicationKeyStore(), store);
+        await page.readPublicationKey();
+
+        await page.auth.logout();
+
+        expect(stop).toHaveBeenCalledWith(mocks.ctx.session.sessionId);
+    });
 });
 
 /** A page's session controller over its own runtime foundation and key store, on the browser's one storage. */
-async function createSessionController(durable: InMemoryDurablePublicationKeyStore): Promise<RallarSessionController> {
+async function createSessionController(
+    durable: InMemoryDurablePublicationKeyStore,
+    publicationKeyStore: PublicationKeyStore = createPagePublicationKeyStore({ durable })
+): Promise<RallarSessionController> {
     const { createBrowserRuntimeFoundation } = await import('@shared-web/browser/composition/browser-runtime-composition.ts');
     const { browserDeliveryComposition } = await import('@shared-web/browser/composition/browser-delivery-composition.ts');
     const { BrowserSessionDeliveries } = await import('@shared-web/browser/messages/browser-session-deliveries.ts');
     const { createRallarSessionController } = await import('@shared-web/browser/session/rallar-session-controller.ts');
     const { createDefaultBrowserSessionQosInputs } = await import('@shared-web/browser/composition/browser-session-composition.ts');
-    const foundation = createBrowserRuntimeFoundation({ subtle: globalThis.crypto.subtle, publicationKeyStore: createPagePublicationKeyStore({ durable }) });
+    const foundation = createBrowserRuntimeFoundation({ subtle: globalThis.crypto.subtle, publicationKeyStore });
     return createRallarSessionController({
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: new BrowserSessionDeliveries(

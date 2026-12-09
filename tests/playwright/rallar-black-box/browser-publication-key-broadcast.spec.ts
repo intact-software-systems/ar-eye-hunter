@@ -41,36 +41,37 @@ test('hands another page of the origin a non-extractable session key pair over B
     expect(verified).toBe('verified');
 });
 
-test('settles two pages of one session whose IndexedDB fails on one key pair through the default key store', async ({ context }) => {
-    const pages = [await context.newPage(), await context.newPage()];
+test('settles three pages of one session whose IndexedDB fails and that read at once on one key pair', async ({ context }) => {
+    const pages = [await context.newPage(), await context.newPage(), await context.newPage()];
     await Promise.all(pages.map((page) => page.goto('/')));
     const sessionId = `failing-storage-${crypto.randomUUID()}`;
-    for (const page of pages) {
+    await Promise.all(pages.map(async (page) =>
         await page.evaluate(async (url) => {
             const fixture: Fixture = await import(url);
             fixture.failIndexedDbOpens();
-        }, FIXTURE_URL);
-    }
+        }, FIXTURE_URL)
+    ));
 
-    const keyIds: (string | undefined)[] = [];
-    for (const page of pages) {
-        keyIds.push(
-            await page.evaluate(async ([url, id]) => {
-                const fixture: Fixture = await import(url);
-                return await fixture.readSessionKeyPairThroughDefaultStore(id);
-            }, [FIXTURE_URL, sessionId] as const)
-        );
-    }
-    const signature = await pages[1].evaluate(async (url) => {
-        const fixture: Fixture = await import(url);
-        return await fixture.signProbeWithSettledKeyPair();
-    }, FIXTURE_URL);
+    const keyIds = await Promise.all(pages.map(async (page) =>
+        await page.evaluate(async ([url, id]) => {
+            const fixture: Fixture = await import(url);
+            return await fixture.readSessionKeyPairThroughDefaultStore(id);
+        }, [FIXTURE_URL, sessionId] as const)
+    ));
+    const signatures = await Promise.all(pages.map(async (page) =>
+        await page.evaluate(async (url) => {
+            const fixture: Fixture = await import(url);
+            return await fixture.signProbeWithSettledKeyPair();
+        }, FIXTURE_URL)
+    ));
     const verified = await pages[0].evaluate(async ([url, signed]) => {
         const fixture: Fixture = await import(url);
-        return await fixture.verifyWithAnnouncedPublicKey(signed);
-    }, [FIXTURE_URL, signature ?? ''] as const);
+        return await Promise.all(
+            signed.map(async (signature) => await fixture.verifyWithAnnouncedPublicKey(signature))
+        );
+    }, [FIXTURE_URL, signatures.map((signature) => signature ?? '')] as const);
 
     expect(keyIds[0]).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(keyIds[1]).toBe(keyIds[0]);
-    expect(verified).toBe('verified');
+    expect(keyIds).toStrictEqual([keyIds[0], keyIds[0], keyIds[0]]);
+    expect(verified).toStrictEqual(['verified', 'verified', 'verified']);
 });

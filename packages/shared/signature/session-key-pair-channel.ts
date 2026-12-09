@@ -24,7 +24,7 @@ export namespace SessionKeyPairChannel {
         close(): void;
     }
 
-    /** Undefined where the runtime has no `BroadcastChannel`: the page then reaches no other page. */
+    /** Undefined, or a throw, where the runtime has no usable `BroadcastChannel`: the page then reaches no other page. */
     export type OpenPort = (name: string) => Port | undefined;
 
     export interface Input {
@@ -48,25 +48,25 @@ export class SessionKeyPairChannel {
     readonly #claims: SigningKeyPair[] = [];
     readonly #wakes = new Set<() => void>();
     #settled: SigningKeyPair | undefined;
+    /** Set once the page left the session, or once its port refused a post. */
     #closed = false;
 
     constructor(input: SessionKeyPairChannel.Input) {
         this.sessionId = input.sessionId;
         this.#input = input;
-        this.#port = input.openPort(`rallar-publication-key:${input.sessionId}`);
+        this.#port = openSessionPort(input);
         if (this.#port !== undefined) {
             this.#port.onmessage = (event) => this.#receive(decodeSessionKeyPairMessage(event.data, this.sessionId));
         }
     }
 
-    readSettled(): SigningKeyPair | undefined {
+    getSettled(): SigningKeyPair | undefined {
         return this.#settled;
     }
 
     /** The session's pair as another live page answers it within the wait; undefined when none does. */
     async ask(): Promise<SigningKeyPair | undefined> {
-        if (this.#settled === undefined && this.#reachesOtherPages()) {
-            this.#post({ kind: 'request' });
+        if (this.#settled === undefined && this.#post({ kind: 'request' })) {
             await this.#waitForSettled();
         }
         return this.#settled;
@@ -74,11 +74,10 @@ export class SessionKeyPairChannel {
 
     /** Offers a pair no storage kept, and answers the session's pair once every page offering one at once had its say. */
     async claim(keyPair: SigningKeyPair): Promise<SigningKeyPair> {
-        if (this.#settled !== undefined || !this.#reachesOtherPages()) {
+        if (this.#settled !== undefined || !this.#post({ kind: 'claim', keyPair })) {
             return this.settle(keyPair);
         }
         this.#claims.push(keyPair);
-        this.#post({ kind: 'claim', keyPair });
         await this.#waitForSettled();
         return this.settle(resolveFirstClaim(this.#claims));
     }
@@ -96,9 +95,7 @@ export class SessionKeyPairChannel {
     close(): void {
         this.#closed = true;
         this.#port?.close();
-        for (const wake of this.#wakes) {
-            wake();
-        }
+        this.#wakeWaiters();
     }
 
     #receive(message: SessionKeyPairChannel.Body | undefined): void {
@@ -115,20 +112,32 @@ export class SessionKeyPairChannel {
 
     #adopt(keyPair: SigningKeyPair): void {
         this.#settled = keyPair;
+        this.#wakeWaiters();
+    }
+
+    #wakeWaiters(): void {
         for (const wake of this.#wakes) {
             wake();
         }
     }
 
-    #post(body: SessionKeyPairChannel.Body): void {
-        if (this.#reachesOtherPages()) {
-            this.#port?.postMessage({ version: SESSION_KEY_PAIR_CHANNEL_VERSION, sessionId: this.sessionId, ...body });
+    /**
+     * Whether the other pages can hear the body: false without a port, once the page left the session, and from a post
+     * the port refuses on, such as a `DataCloneError` for a key the browser cannot clone.
+     */
+    #post(body: SessionKeyPairChannel.Body): boolean {
+        if (this.#port === undefined || this.#closed) {
+            return false;
         }
-    }
-
-    /** False without a `BroadcastChannel`, and once the page left the session. */
-    #reachesOtherPages(): boolean {
-        return this.#port !== undefined && !this.#closed;
+        try {
+            this.#port.postMessage({ version: SESSION_KEY_PAIR_CHANNEL_VERSION, sessionId: this.sessionId, ...body });
+            return true;
+        }
+        catch (error) {
+            console.warn(`Publication key channel refused a post; the page reaches no other page: ${String(error)}`);
+            this.close();
+            return false;
+        }
     }
 
     /** Until the page settles or the wait ends, whichever comes first. */
@@ -144,6 +153,16 @@ export class SessionKeyPairChannel {
             this.#wakes.add(wake);
             cancel = scheduleAtDeadline(timers, timers.nowMs() + waitMs, wake);
         });
+    }
+}
+
+function openSessionPort(input: SessionKeyPairChannel.Input): SessionKeyPairChannel.Port | undefined {
+    try {
+        return input.openPort(`rallar-publication-key:${input.sessionId}`);
+    }
+    catch (error) {
+        console.warn(`Publication key channel could not open; the page reaches no other page: ${String(error)}`);
+        return undefined;
     }
 }
 

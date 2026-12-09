@@ -1,3 +1,4 @@
+import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 import {
     readIndexedDbRequest,
     readIndexedDbTransaction,
@@ -50,17 +51,25 @@ function openPublicationKeyChannelPort(name: string): SessionKeyPairChannel.Port
     return typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(name);
 }
 
-/** The page's `navigator.locks`, guarded as ALM reads it; a hold ends when its page closes. */
+/**
+ * The page's `navigator.locks`: its exclusive locks as ALM reads them, its shared holds and its query. A hold ends when
+ * its page closes; a hold the runtime refuses marks nothing, as in a runtime without Web Locks.
+ */
 function readPublicationKeyLocks(): TabSharedPublicationKeyStore.Locks | undefined {
+    const exclusive = readALBrowserLocks();
     const locks = globalThis.navigator?.locks;
-    if (typeof locks?.request !== 'function') {
+    if (exclusive === undefined || typeof locks?.query !== 'function') {
         return undefined;
     }
     return {
-        readHeld: async (name) => ((await locks.query()).held ?? []).some((held) => held.name === name),
+        exclusive,
+        readHeld: async (name) => {
+            const { held = [], pending = [] } = await locks.query();
+            return [...held, ...pending].some((lock) => lock.name === name);
+        },
         startSharedHold: (name) => {
             const hold = Promise.withResolvers<void>();
-            void locks.request(name, { mode: 'shared' }, async () => await hold.promise);
+            locks.request(name, { mode: 'shared' }, async () => await hold.promise).catch(() => {});
             return () => hold.resolve();
         }
     };

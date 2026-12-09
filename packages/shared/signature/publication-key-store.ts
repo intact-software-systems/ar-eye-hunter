@@ -7,6 +7,8 @@ export interface PublicationKeyStore {
     read(sessionId: string): Promise<SigningKeyPair | null>;
     /** Offers this page's new pair and answers the session's: the pair offered first, which may be another page's. */
     write(sessionId: string, keyPair: SigningKeyPair): Promise<SigningKeyPair>;
+    /** The page left the session: it no longer shares the session's pair with the session's other pages. */
+    stop(sessionId: string): void;
 }
 
 export type PublicationKeyStoreFailure = Readonly<{

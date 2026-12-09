@@ -3,6 +3,7 @@ import '../../setup-browser-indexeddb.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultPublicationKeyStore, createIndexedDbPublicationKeyStore } from '@shared-web/browser/composition/create-default-publication-key-store.ts';
+import { SessionPublicationCrypto } from '@shared-web/browser/session/session-publication-crypto.ts';
 import { waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { openIndexedDbWithStores } from '@shared/persistence/open-indexed-db.ts';
 import {
@@ -46,6 +47,57 @@ describe('the browser\'s default session key store', () => {
             `rallar:publication-key-unstored:${sessionId}`,
             'shared'
         ]);
+    });
+
+    it.each<[string, () => void]>([
+        ['the runtime refuses to open a BroadcastChannel', () => {
+            vi.stubGlobal(
+                'BroadcastChannel',
+                class {
+                    constructor() {
+                        throw new DOMException('refused', 'SecurityError');
+                    }
+                }
+            );
+        }],
+        ['the runtime rejects a Web Locks query and request', () => {
+            vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+            vi.spyOn(navigator.locks, 'query').mockRejectedValue(new DOMException('refused', 'SecurityError'));
+            vi.spyOn(navigator.locks, 'request').mockRejectedValue(new DOMException('refused', 'SecurityError'));
+        }]
+    ])('reads the stored pair of a page whose IndexedDB works where %s', async (label, refuse) => {
+        refuse();
+        captureWarnings();
+        const sessionId = `refused-${crypto.randomUUID()}`;
+        const keyPair = await createKeyPair();
+        await createIndexedDbPublicationKeyStore().write(sessionId, keyPair);
+        const pageCrypto = new SessionPublicationCrypto({ subtle, store: createDefaultPublicationKeyStore() });
+
+        const read = await pageCrypto.read(sessionId);
+
+        expect(read.kind === 'available' && read.keyPair.keyId).toBe(keyPair.keyId);
+    });
+
+    it('signs a page whose IndexedDB fails and whose channel cannot clone a post with a pair of its own', async () => {
+        vi.stubGlobal('indexedDB', {
+            open: () => {
+                throw new DOMException('IndexedDB open refused.', 'UnknownError');
+            }
+        });
+        vi.stubGlobal(
+            'BroadcastChannel',
+            class extends FakeBroadcastChannel {
+                override postMessage(): void {
+                    throw new DOMException('cannot clone', 'DataCloneError');
+                }
+            }
+        );
+        captureWarnings();
+        const pageCrypto = new SessionPublicationCrypto({ subtle, store: createDefaultPublicationKeyStore() });
+
+        const read = await pageCrypto.read(`uncloneable-${globalThis.crypto.randomUUID()}`);
+
+        expect(read.kind).toBe('available');
     });
 
     it('signs each page of a runtime without IndexedDB with a pair of its own, reaching no other page', async () => {
