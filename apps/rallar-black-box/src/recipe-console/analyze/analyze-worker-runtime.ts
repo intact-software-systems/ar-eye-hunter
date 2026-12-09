@@ -21,7 +21,7 @@ import { decodeAnalyzeWorkerArtifactOffer } from './analyze-worker-offer-decoder
 import {
     analyzeWorkerRequestIdentity,
     analyzeWorkerRequestStage,
-    invalidAnalyzeWorkerRequestStage,
+    decodeAnalyzeWorkerRequestStage,
     isAnalyzeWorkerRequest
 } from './analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRpcRuntime } from './analyze-worker-rpc-runtime.ts';
@@ -99,7 +99,7 @@ export function createAnalyzeWorkerRuntime(
         if (!isAnalyzeWorkerRequest(request)) {
             fail({
                 code: 'invalid-request',
-                stage: invalidAnalyzeWorkerRequestStage(request),
+                stage: decodeAnalyzeWorkerRequestStage(request),
                 recoverable: true
             });
             return;

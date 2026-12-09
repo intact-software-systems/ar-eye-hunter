@@ -1,6 +1,8 @@
+import type { DistributedArtifactEvidenceWindowQuery } from '@shared-test/rallar-bb-test/mod.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 
 import { RECIPE_CONSOLE_URL_STRING_MAX_BYTES } from '../routing/url-key-policy.ts';
+import type { AnalyzeArtifactIgnoredFile } from './analyze-artifact-model.ts';
 import { isAnalyzeControlIdentityDigest } from './analyze-control-identity-digest.ts';
 import {
     ANALYZE_ARTIFACT_MAX_FILE_BYTES,
@@ -19,6 +21,20 @@ export const ANALYZE_WORKER_MAX_LABEL_BYTES = 1_024;
 export const ANALYZE_WORKER_MAX_REQUEST_TEXT_BYTES = RECIPE_CONSOLE_URL_STRING_MAX_BYTES;
 const ANALYZE_WORKER_MAX_FILE_NAME_BYTES = 1_024;
 const ANALYZE_WORKER_MAX_CONTROL_ENVELOPE_BYTES = 64 * 1_024 * 1_024;
+
+/** A value a worker message carries: JSON, or the transferred bytes of a file or control envelope. */
+type AnalyzeWorkerMessageValue =
+    | null
+    | boolean
+    | number
+    | string
+    | ArrayBuffer
+    | readonly AnalyzeWorkerMessageValue[]
+    | AnalyzeWorkerMessageRecord;
+
+interface AnalyzeWorkerMessageRecord {
+    readonly [key: string]: AnalyzeWorkerMessageValue | undefined;
+}
 
 export function isAnalyzeWorkerArtifactOffer(
     value: unknown
@@ -102,7 +118,7 @@ export function isAnalyzeWorkerRequest(value: unknown): value is AnalyzeWorkerRe
             'requestId',
             'query',
             'windowSize'
-        ]) && generation(value.queryGeneration) && evidenceQuery(value.query) &&
+        ]) && generation(value.queryGeneration) && isEvidenceWindowQuery(value.query) &&
             positiveSafeInteger(value.windowSize);
     }
     if (value.type === 'window') {
@@ -116,7 +132,7 @@ export function isAnalyzeWorkerRequest(value: unknown): value is AnalyzeWorkerRe
             'cursor',
             'windowSize'
         ]) && generation(value.queryGeneration) &&
-            generation(value.windowGeneration) && evidenceQuery(value.query) &&
+            generation(value.windowGeneration) && isEvidenceWindowQuery(value.query) &&
             boundedString(value.cursor, ANALYZE_WORKER_MAX_REQUEST_TEXT_BYTES) &&
             positiveSafeInteger(value.windowSize);
     }
@@ -176,7 +192,7 @@ export function analyzeWorkerRequestIdentity(
     };
 }
 
-export function invalidAnalyzeWorkerRequestStage(
+export function decodeAnalyzeWorkerRequestStage(
     value: unknown
 ): AnalyzeWorkerErrorProjection['stage'] {
     if (!isRecord(value)) {
@@ -200,7 +216,7 @@ export function invalidAnalyzeWorkerRequestStage(
     return 'offer';
 }
 
-function evidenceQuery(value: unknown): boolean {
+function isEvidenceWindowQuery(value: unknown): value is DistributedArtifactEvidenceWindowQuery {
     if (!isRecord(value)) {
         return false;
     }
@@ -220,7 +236,7 @@ function evidenceQuery(value: unknown): boolean {
         numberFields.every((key) => optionalFiniteNumber(value[key]));
 }
 
-function isIgnoredFileList(value: unknown): boolean {
+function isIgnoredFileList(value: unknown): value is readonly AnalyzeArtifactIgnoredFile[] {
     return Array.isArray(value) &&
         value.length <= ANALYZE_ARTIFACT_MAX_FILE_COUNT &&
         value.every((file) =>
@@ -240,11 +256,12 @@ function optionalBoundedString(value: unknown): value is string | undefined {
     return value === undefined || boundedString(value, ANALYZE_WORKER_MAX_REQUEST_TEXT_BYTES);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** A record rather than an array, a scalar or null; its members are left for the caller to judge. */
+function isRecord(value: unknown): value is AnalyzeWorkerMessageRecord {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+function onlyKeys(value: AnalyzeWorkerMessageRecord, allowed: readonly string[]): boolean {
     const keys = new Set(allowed);
     return Object.keys(value).every((key) => keys.has(key));
 }
