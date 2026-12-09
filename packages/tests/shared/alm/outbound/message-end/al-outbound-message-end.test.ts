@@ -7,7 +7,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot
-} from '@shared/alm/al-runtime-state-stores.ts';
+} from '@shared/alm/al-runtime-state-snapshots.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
     ALOutboundPlanner,

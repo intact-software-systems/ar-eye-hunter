@@ -10,7 +10,7 @@ import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot,
     ALOutboundSentMessageSnapshot
-} from '../../al-runtime-state-stores.ts';
+} from '../../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import {
     toALSupersedenceLatestKey,

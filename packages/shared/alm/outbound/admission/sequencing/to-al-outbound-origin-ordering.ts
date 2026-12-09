@@ -2,7 +2,7 @@ import type { ALMessage, ALOrdering } from '../../../../al-contracts/al-contract
 import { resolveALFrozenMulticastAudience } from '../../../../al-contracts/al-frozen-multicast-audience.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../../al-contracts/al-message-resource-limits.ts';
 import { resolveALOrderingPriorSeq } from '../../../../al-contracts/al-runtime.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../../al-runtime-state-snapshots.ts';
 import type { ALOutboundOrderingHead } from '../al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 

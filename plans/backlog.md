@@ -87,10 +87,6 @@ and it has no status list.
   browser storage with `ALStorageSchemaMismatchError` and keeps the rows (D663),
   so nothing reclaims a store an older build left; a reclaim is unbuilt (roadmap
   F9, PC10).
-- `packages/shared/alm/al-runtime-state-stores.ts` holds only snapshot
-  interfaces and keeps its name (S9-i, D624): 26 importers and a `mod.ts` line
-  would change for a name alone. Rename it for what it holds, with its
-  importers, in a slice that touches them.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web

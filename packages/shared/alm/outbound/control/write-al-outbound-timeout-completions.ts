@@ -1,6 +1,6 @@
 import { EntityStatus } from '../../../queuebox/ResourceEntry.ts';
 import type { ALAdmissionWorkWriteContext } from '../../al-admission-work-backend.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import {

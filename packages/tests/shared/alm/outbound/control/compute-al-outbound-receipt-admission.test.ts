@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { computeALOutboundReceiptAdmission } from '@shared/alm/outbound/control/compute-al-outbound-receipt-admission.ts';
 
 const ROW: ALOutboundPendingAckSnapshot = {

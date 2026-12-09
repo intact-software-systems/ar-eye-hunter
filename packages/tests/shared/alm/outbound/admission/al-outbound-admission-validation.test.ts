@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import {
     decodeALOutboundPendingAck,
     decodeALOutboundRepairAttempt

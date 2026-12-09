@@ -12,7 +12,7 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-reso
 import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot
-} from '@shared/alm/al-runtime-state-stores.ts';
+} from '@shared/alm/al-runtime-state-snapshots.ts';
 import type {
     ALOutboundAdmissionStore,
     ALOutboundCommitBundle,
