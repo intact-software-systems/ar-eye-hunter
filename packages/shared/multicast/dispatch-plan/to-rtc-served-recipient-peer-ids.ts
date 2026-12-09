@@ -2,8 +2,9 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessagePlanningContext } from '../../al-contracts/al-policy.ts';
 import {
-    findALSubtreePeer,
+    isEveryALRecipientPlaced,
     toALOverlayAdjacency,
+    toALSubtreePeerIds,
     type ALOverlayAdjacency
 } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 
@@ -54,18 +55,9 @@ function resolveALRecipientPeerIdsBelowChild(
     adjacency: ALOverlayAdjacency | undefined,
     recipientPeerIds: readonly string[]
 ): readonly string[] {
-    if (
-        adjacency === undefined ||
-        recipientPeerIds.some((peerId) =>
-            peerId !== adjacency.selfPeerId && !Object.hasOwn(adjacency.nextHopsBySessionId, peerId)
-        )
-    ) {
+    if (adjacency === undefined || !isEveryALRecipientPlaced(adjacency, recipientPeerIds)) {
         return recipientPeerIds;
     }
-    const subtree = new Set<string>();
-    findALSubtreePeer(childPeerId, adjacency, (peerId) => {
-        subtree.add(peerId);
-        return false;
-    });
+    const subtree = toALSubtreePeerIds(childPeerId, adjacency);
     return recipientPeerIds.filter((peerId) => subtree.has(peerId));
 }
