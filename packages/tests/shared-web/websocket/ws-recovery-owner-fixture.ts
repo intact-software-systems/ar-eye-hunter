@@ -12,7 +12,7 @@ import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
+import { createPassThroughALStorageEventSink, type ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type WsQueueBoxClientService from '@shared/services/ws-queue-box-client-service.ts';
@@ -29,6 +29,8 @@ export interface OpenRecoveryOwnerInput {
     readonly principalId: string;
     readonly faults: ScriptedTransportFaultPort;
     readonly beforeOpenDelayMs: number;
+    /** The session's storage port; absent, its events pass through. */
+    readonly storage?: ALStorageEventSink;
 }
 
 export interface RecoveryOwner {
@@ -44,9 +46,10 @@ export async function openRecoveryOwner({
     sessionId,
     principalId,
     faults,
-    beforeOpenDelayMs
+    beforeOpenDelayMs,
+    storage
 }: OpenRecoveryOwnerInput): Promise<RecoveryOwner> {
-    configureBrowserALRuntimeStores(sessionId, { scope: defaultStateScope(), diagnosticsPorts: toRallarDiagnosticsPorts(undefined) });
+    configureBrowserALRuntimeStores(sessionId, { scope: defaultStateScope(), diagnosticsPorts: toRallarDiagnosticsPorts({ storage }) });
     const engine = new InboxOutboxEngine();
     const drain = captureOutboundWorkRunnable(engine);
     const settlements: ALDeliverySettlement[] = [];
