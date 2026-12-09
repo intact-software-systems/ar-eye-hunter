@@ -75,6 +75,7 @@ async function runRoomSendReference(options: RoomSendCellOptions): Promise<AlmRo
     const ran = await runRoomSendCell(
         {
             shape: options.shape,
+            receiptEnd: options.receiptEnd,
             databaseUrl: options.databaseUrl,
             runId: crypto.randomUUID(),
             observationTailMs: ROOM_SEND_REFERENCE_OBSERVATION_TAIL_MS

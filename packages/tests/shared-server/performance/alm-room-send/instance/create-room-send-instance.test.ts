@@ -18,7 +18,8 @@ const INPUT: RoomSendInstanceInput = {
     runId: '0f0e0d0c-0b0a-4908-8706-050403020100',
     scope: { applicationId: 'room-send-cell', workspaceId: 'default' },
     authorizeRoomMessage: () => false,
-    recordHandOff: () => undefined
+    recordHandOff: () => undefined,
+    receiptEnd: 'direct'
 };
 
 const CONFIG: RoomSendInstanceConfig = {

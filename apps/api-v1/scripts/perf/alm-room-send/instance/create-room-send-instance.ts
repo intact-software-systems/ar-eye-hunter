@@ -14,6 +14,7 @@ import {
     type ApiV1DatabaseLifecycle,
     type ApiV1DatabaseNotificationPort
 } from '../../../../src/db/api-v1-database-lifecycle.ts';
+import type { RoomSendReceiptEnd } from '../receipt-end/room-send-receipt-end.ts';
 import { ROOM_SEND_API_V1_DEFAULTS } from '../room-send-api-v1-defaults.ts';
 import { ROOM_SEND_CELL_CONSTANTS } from '../room-send-cell-constants.ts';
 import type { RoomSendClock } from '../room-send-clock.ts';
@@ -36,6 +37,8 @@ export interface RoomSendInstanceInput {
     readonly authorizeRoomMessage: RallarServerWsRoomAuthorizer;
     /** Invoked once each time the instance hands a message to its application. */
     readonly recordHandOff: (message: ALMessage, instanceIndex: number) => void;
+    /** VARIANT ONLY: how a receipt record's head ends: today's direct write, or one AppInbox command. */
+    readonly receiptEnd: RoomSendReceiptEnd;
 }
 
 /** What an instance takes from the API's configuration. */
@@ -199,7 +202,8 @@ function createDelayedRoomSendWsServer(
         authorizeRoomMessage: input.authorizeRoomMessage,
         recordHandOff: (message) => input.recordHandOff(message, instanceIndex),
         queueResilience: config.queueResilience,
-        nowEpochMs
+        nowEpochMs,
+        receiptEnd: input.receiptEnd
     });
 }
 

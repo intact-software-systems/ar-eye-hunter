@@ -84,7 +84,8 @@ describe('decodeRoomSendCellOptions', () => {
             '--ordering=unordered',
             '--publishers=1',
             '--purpose=command',
-            '--sessions=2'
+            '--sessions=2',
+            '--receipt-end=app-inbox'
         ])).toEqual({
             shape: {
                 ordering: 'unordered',
@@ -98,6 +99,7 @@ describe('decodeRoomSendCellOptions', () => {
                 silentRecipients: 1,
                 applicationPoolMaxConnections: 10
             },
+            receiptEnd: 'app-inbox',
             databaseUrl: DATABASE_URL,
             artifactDestination: { kind: 'file', path: 'tmp/perf/alm-room-send/one-track.json' },
             givenOptions: {
@@ -111,7 +113,8 @@ describe('decodeRoomSendCellOptions', () => {
                 ordering: 'unordered',
                 publishers: '1',
                 purpose: 'command',
-                sessions: '2'
+                sessions: '2',
+                'receipt-end': 'app-inbox'
             }
         });
     });
@@ -173,6 +176,18 @@ describe('decodeRoomSendCellOptions', () => {
         }
     });
 
+    // VARIANT ONLY: the receipt end a run measures, today's direct write when the command line names none.
+    it('decodes each receipt end it knows, direct when left out, and refuses any other', () => {
+        const databaseUrl = `--database-url=${DATABASE_URL}`;
+
+        expect(readOptions([databaseUrl, '--ordering=unordered'])?.receiptEnd).toBe('direct');
+        expect(readOptions([databaseUrl, '--ordering=unordered', '--receipt-end=app-inbox'])?.receiptEnd)
+            .toBe('app-inbox');
+        expect(readIssues([databaseUrl, '--ordering=unordered', '--receipt-end=inbox'])).toEqual([
+            { code: 'invalid-receipt-end', message: '--receipt-end must be direct or app-inbox' }
+        ]);
+    });
+
     it('returns every issue of an invocation at once', () => {
         expect(readIssues([
             'stray',
@@ -193,7 +208,7 @@ describe('decodeRoomSendCellOptions', () => {
                 code: 'unknown-option',
                 message: 'argument 3 names no option of this command: it takes --ordering, --purpose, --sessions, ' +
                     '--publishers, --sends-per-second, --duration-s, --delay-ms, --sender-recovery, ' +
-                    '--silent-recipients, --application-pool, --database-url and --out'
+                    '--silent-recipients, --application-pool, --receipt-end, --database-url and --out'
             },
             { code: 'repeated-option', message: '--delay-ms is given more than once' },
             { code: 'malformed-argument', message: 'argument 6 is not one --name=value token' },

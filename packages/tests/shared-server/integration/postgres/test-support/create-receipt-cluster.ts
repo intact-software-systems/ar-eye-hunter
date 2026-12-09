@@ -39,6 +39,11 @@ import {
 } from '../../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
 import { deletePostgresRunRows, NO_POSTGRES_RUN_ROWS, readPostgresRunRowCounts } from './delete-postgres-run-rows.ts';
 import { awaitHoldArrival } from './race-past-held-commit.ts';
+import {
+    createReceiptEndCompletionBus,
+    createReceiptEndTestAppInbox,
+    type ReceiptEndCompletionBus
+} from './receipt-end-app-inbox-fixture.ts';
 import { recordPostgresStatements, type PostgresStatementLog } from './record-postgres-statements.ts';
 
 export const POLL = { timeout: 20_000 } as const;
@@ -61,6 +66,8 @@ export interface ReceiptCluster {
     /** The record's work queue, read through the reader's client. */
     readonly readerWorkQueue: QueueBoxResourceEntryRepository;
     readonly recordNamespace: string;
+    /** VARIANT ONLY: joins the instances' AppInbox completions, as NOTIFY joins the API's. */
+    readonly completionBus: ReceiptEndCompletionBus;
 }
 
 interface StartInstanceInput {
@@ -112,7 +119,8 @@ export async function createReceiptCluster(): Promise<ReceiptCluster> {
         observations: [],
         reader: new ALReceiptRecord({ backend, namespace, nowMs: Date.now }),
         readerWorkQueue: backend.workQueue,
-        recordNamespace: namespace
+        recordNamespace: namespace,
+        completionBus: createReceiptEndCompletionBus()
     };
 }
 
@@ -151,11 +159,26 @@ export async function startInstance(cluster: ReceiptCluster, input: StartInstanc
     const recordClient = input.toRecordSql === undefined ? client : await openClient(cluster.clients);
     const recordSql = input.toRecordSql === undefined ? sql : input.toRecordSql(recordClient);
     const repository = new PSqlRuntimeStateRepository(sql);
-    const receiptRecordStores = createPSqlALReceiptRecordStores({
+    // VARIANT ONLY: the instance's AppInbox, through which its record ends a head, on a client and an engine of its
+    // own: a hold or a statement log on the instance's handles sees none of its statements, and a case that drives
+    // the instance's engine by hand still has its ends answered. It keeps running when a case loses the instance;
+    // any instance's handler ends any head alike.
+    const appInboxEngine = new InboxOutboxEngine();
+    const appInbox = createReceiptEndTestAppInbox({
+        sql: await openClient(cluster.clients),
+        engine: appInboxEngine,
+        serviceId: `${input.name}-${cluster.runId}`,
+        endingNowMs: Date.now,
+        bus: cluster.completionBus
+    });
+    await appInbox.subscriptionReady;
+    appInboxEngine.start();
+    onTestFinished(async () => await appInboxEngine.stop());
+    const receiptRecordStores = appInbox.withEndPort(createPSqlALReceiptRecordStores({
         repository: new PSqlRuntimeStateRepository(recordSql),
         namespace: cluster.storeId,
         nowMs: Date.now
-    });
+    }));
     expect(receiptRecordStores.namespace).toBe(cluster.recordNamespace);
     const outboundStores = createDefaultPSqlALOutboundRuntimeStores({
         repository,

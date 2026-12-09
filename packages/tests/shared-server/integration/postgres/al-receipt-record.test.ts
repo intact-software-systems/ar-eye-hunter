@@ -10,6 +10,7 @@ import {
 } from '@shared/alm/receipt-record/al-receipt-record-rows.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import { AL_RECEIPT_RECORD_WINDOW_MS } from '@shared/alm/receipt-record/validate-al-receipt-record-opening.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createWorkerHold, type WorkerHold } from '../../../shared/alm/create-worker-hold.ts';
 import {
@@ -29,6 +30,7 @@ import {
 } from './test-support/delete-postgres-run-rows.ts';
 import { holdPostgresCommit } from './test-support/hold-postgres-commit.ts';
 import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
+import { createReceiptEndTestAppInbox } from './test-support/receipt-end-app-inbox-fixture.ts';
 import {
     recordPostgresStatements,
     toRecordedPostgresStatementShape,
@@ -49,6 +51,8 @@ interface PostgresReceiptRecordScope extends ALReceiptRecordContractScope {
 interface OpenedPostgresScope {
     readonly runId: string;
     readonly clients: readonly PostgresSql[];
+    /** VARIANT ONLY: the engine of the scope's AppInbox, through which every instance's record ends a head. */
+    readonly engine: InboxOutboxEngine;
 }
 
 describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL receipt record', () => {
@@ -178,15 +182,29 @@ async function createPostgresScope(opened: OpenedPostgresScope[]): Promise<Postg
     const runId = crypto.randomUUID();
     const namespace = `receipt-record:${runId}`;
     const clients: PostgresSql[] = [];
-    opened.push({ runId, clients });
+    const engine = new InboxOutboxEngine();
+    opened.push({ runId, clients, engine });
     for (let index = 0; index < 3; index += 1) {
         clients.push(await createRuntimeStatePostgresSql(requirePostgresDatabaseUrl(), 10));
     }
+    const clocks: Array<{ nowMs: number; }> = [];
+    // VARIANT ONLY: one AppInbox for the scope. Its handler ends a head on the latest instance clock, so a case that
+    // moves one instance past a deadline and ends there ends on that instance's instant.
+    const appInbox = createReceiptEndTestAppInbox({
+        sql: clients[0]!,
+        engine,
+        serviceId: `receipt-record-${runId}`,
+        endingNowMs: () => Math.max(...clocks.map((clock) => clock.nowMs)),
+        bus: undefined
+    });
     const toInstance = (sql: PSqlSql): ALReceiptRecordContractInstance => {
         const clock = { nowMs: Date.now() };
+        clocks.push(clock);
         const backend = new PSqlAdmissionWorkBackend({ sql, namespace, nowMs: () => clock.nowMs });
-        return { record: new ALReceiptRecord({ backend, namespace, nowMs: () => clock.nowMs }), backend, clock };
+        const stores = appInbox.withEndPort({ backend, namespace });
+        return { record: new ALReceiptRecord({ ...stores, nowMs: () => clock.nowMs }), backend, clock };
     };
+    engine.start();
     const hold = createWorkerHold();
     const log: PostgresStatementLog = { statements: [], transactions: 0 };
     return {
@@ -204,6 +222,7 @@ async function createPostgresScope(opened: OpenedPostgresScope[]): Promise<Postg
  */
 async function closePostgresScopes(scopes: readonly OpenedPostgresScope[]): Promise<void> {
     try {
+        await Promise.all(scopes.map(async ({ engine }) => await engine.stop()));
         const written = scopes.flatMap(({ runId, clients }) => clients[0] === undefined ? [] : [{ runId, client: clients[0] }]);
         const deletes = await Promise.allSettled(
             written.map(async ({ runId, client }) => await deletePostgresRunRows(client, runId))

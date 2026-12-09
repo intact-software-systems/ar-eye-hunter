@@ -6,6 +6,7 @@ import type { ALAdmissionWorkBackend, ALAdmissionWorkWriteContext } from '../al-
 import { ALAdmissionBackendConflictError } from '../ALAdmissionBackendConflictError.ts';
 import { computeALReceiptRetentionExpiryMs } from '../delivery/compute-al-receipt-retention-expiry-ms.ts';
 
+import type { ALReceiptRecordEndPort } from './al-receipt-record-end-port.ts';
 import {
     toALReceiptRecordConfirmationKey,
     toALReceiptRecordConfirmationPrefix,
@@ -40,6 +41,8 @@ export namespace ALReceiptRecord {
         readonly backend: ALAdmissionWorkBackend;
         readonly namespace: string;
         readonly nowMs: () => number;
+        /** VARIANT ONLY (`claude/alm-receipt-end-variant`): set, `end` ends a due head through it. */
+        readonly end?: ALReceiptRecordEndPort;
     }
     export interface View {
         readonly head: ALReceiptRecordHead;
@@ -83,6 +86,13 @@ interface ConfirmationWrite {
 
 type ConfirmationWriteResult = ConfirmationWrite | ALReceiptRecord.InvalidConfirmation | ALReceiptRecord.Conflict;
 
+/** What one read of a head and its confirmations decides of its end, before anything is written. */
+type EndDecision =
+    | ALReceiptRecord.HeadAbsent
+    | ALReceiptRecord.NotDue
+    | ALReceiptRecord.Conflict
+    | Readonly<{ kind: 'due'; ending: ALReceiptRecordEndedHead; }>;
+
 /** The work a head's write causes, when that work comes due, and when the head and its work expire. */
 interface HeadSchedule {
     readonly work: ALReceiptRecordWorkKind;
@@ -97,11 +107,13 @@ export class ALReceiptRecord {
     private readonly backend: ALAdmissionWorkBackend;
     private readonly namespace: string;
     private readonly nowMs: () => number;
+    private readonly endPort: ALReceiptRecordEndPort | undefined;
 
     constructor(dependencies: ALReceiptRecord.Dependencies) {
         this.backend = dependencies.backend;
         this.namespace = dependencies.namespace;
         this.nowMs = dependencies.nowMs;
+        this.endPort = dependencies.end;
     }
 
     async open(
@@ -165,27 +177,64 @@ export class ALReceiptRecord {
     ): Promise<
         Either<ALReceiptRecord.HeadAbsent | ALReceiptRecord.NotDue | ALReceiptRecord.Conflict, ALReceiptRecordEndedHead>
     > {
+        return this.endPort === undefined ? await this.endDirectly(ref) : await this.endThrough(this.endPort, ref);
+    }
+
+    /** Today's end: the read, the decision and the fenced write of the ended head in one backend write. */
+    private async endDirectly(
+        ref: ALReceiptRecordRef
+    ): Promise<
+        Either<ALReceiptRecord.HeadAbsent | ALReceiptRecord.NotDue | ALReceiptRecord.Conflict, ALReceiptRecordEndedHead>
+    > {
         const nowMs = this.nowMs();
         const ended = await this.writeUnlessConflict(async (transaction) => {
-            const [head, confirmations] = await Promise.all([
-                this.readHead(transaction, ref),
-                this.listConfirmations(transaction, ref)
-            ]);
-            if (head === undefined) {
-                return HEAD_ABSENT;
-            }
-            if (head.phase !== 'open') {
+            const decision = await this.readEndDecision(transaction, ref, nowMs);
+            if (decision.kind === 'conflict') {
                 throw new ALAdmissionBackendConflictError('AL receipt record has already ended');
             }
-            const tally = computeALReceiptRecordTally(head, confirmations);
-            const ending = computeALReceiptRecordEnding({ head, tally, nowMs });
-            if (ending.right === undefined) {
-                return { kind: 'not-due', view: { head, tally } } as const;
+            if (decision.kind !== 'due') {
+                return decision;
             }
-            await this.writeHead(transaction, ending.right, nowMs);
-            return ending.right;
+            await this.writeHead(transaction, decision.ending, nowMs);
+            return decision.ending;
         });
         return 'kind' in ended ? Either.ofLeft(ended) : Either.ofRight(ended);
+    }
+
+    /** VARIANT ONLY: the decision from this record's own read, and only a due head's end through the port. */
+    private async endThrough(
+        port: ALReceiptRecordEndPort,
+        ref: ALReceiptRecordRef
+    ): Promise<
+        Either<ALReceiptRecord.HeadAbsent | ALReceiptRecord.NotDue | ALReceiptRecord.Conflict, ALReceiptRecordEndedHead>
+    > {
+        const decision = await this.readEndDecision(this.backend, ref, this.nowMs());
+        if (decision.kind !== 'due') {
+            return Either.ofLeft(decision);
+        }
+        return await port.end({ ref, deadlineAtMs: decision.ending.opening.deadlineAtMs });
+    }
+
+    private async readEndDecision(
+        context: ALAdmissionReadContext,
+        ref: ALReceiptRecordRef,
+        nowMs: number
+    ): Promise<EndDecision> {
+        const [head, confirmations] = await Promise.all([
+            this.readHead(context, ref),
+            this.listConfirmations(context, ref)
+        ]);
+        if (head === undefined) {
+            return HEAD_ABSENT;
+        }
+        if (head.phase !== 'open') {
+            return CONFLICT;
+        }
+        const tally = computeALReceiptRecordTally(head, confirmations);
+        const ending = computeALReceiptRecordEnding({ head, tally, nowMs });
+        return ending.right === undefined
+            ? { kind: 'not-due', view: { head, tally } }
+            : { kind: 'due', ending: ending.right };
     }
 
     async read(ref: ALReceiptRecordRef): Promise<Either<ALReceiptRecord.HeadAbsent, ALReceiptRecord.View>> {

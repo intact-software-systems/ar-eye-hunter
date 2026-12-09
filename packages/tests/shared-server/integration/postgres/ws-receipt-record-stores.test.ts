@@ -4,6 +4,7 @@ import { createServerWsQBoxALReceiptRecordStores } from '@shared-server/al-runti
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { ALReceiptRecordOpening } from '@shared/alm/receipt-record/al-receipt-record-rows.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import {
     createRuntimeStatePostgresSql,
@@ -15,6 +16,7 @@ import {
     NO_POSTGRES_RUN_ROWS,
     readPostgresRunRowCounts
 } from './test-support/delete-postgres-run-rows.ts';
+import { createReceiptEndTestAppInbox } from './test-support/receipt-end-app-inbox-fixture.ts';
 
 interface StoreNamespaceRow {
     readonly store_namespace: string;
@@ -39,7 +41,14 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL WS 
         const runId = crypto.randomUUID();
         const sql = await createRuntimeStatePostgresSql(requirePostgresDatabaseUrl(), 2);
         opened.push({ runId, sql });
-        const stores = createServerWsQBoxALReceiptRecordStores(`run-${runId}`, new PSqlRuntimeStateRepository(sql));
+        // VARIANT ONLY: the stores with the end port set; this case opens a head and ends none.
+        const stores = createReceiptEndTestAppInbox({
+            sql,
+            engine: new InboxOutboxEngine(),
+            serviceId: `run-${runId}`,
+            endingNowMs: Date.now,
+            bus: undefined
+        }).withEndPort(createServerWsQBoxALReceiptRecordStores(`run-${runId}`, new PSqlRuntimeStateRepository(sql)));
         const record = new ALReceiptRecord({ ...stores, nowMs: Date.now });
 
         expect((await record.open(toOpening())).right?.head.phase).toBe('open');

@@ -1,5 +1,6 @@
 import { Either } from '@shared/resilience/Either.ts';
 
+import { ROOM_SEND_RECEIPT_ENDS, type RoomSendReceiptEnd } from './receipt-end/room-send-receipt-end.ts';
 import { ROOM_SEND_API_V1_DEFAULTS } from './room-send-api-v1-defaults.ts';
 import { ROOM_SEND_CELL_CONSTANTS } from './room-send-cell-constants.ts';
 import { ROOM_SEND_ORDERINGS, type RoomSendOrdering } from './room-send-ordering.ts';
@@ -22,6 +23,8 @@ export type RoomSendArtifactDestination =
 /** What one invocation of the cell asks for. */
 export interface RoomSendCellOptions {
     readonly shape: RoomSendShape;
+    /** VARIANT ONLY: `--receipt-end`, `direct` when left out. */
+    readonly receiptEnd: RoomSendReceiptEnd;
     /** A credential: it goes to the database lifecycle and nowhere else, and is never printed or recorded. */
     readonly databaseUrl: string;
     readonly artifactDestination: RoomSendArtifactDestination;
@@ -43,6 +46,7 @@ export interface RoomSendCellOptionIssue {
         | 'missing-option'
         | 'empty-option'
         | 'invalid-database-url'
+        | 'invalid-receipt-end'
         | RoomSendShapeIssue['code'];
     readonly message: string;
 }
@@ -109,11 +113,12 @@ const OPTION_NAMES = [
     'sender-recovery',
     'silent-recipients',
     'application-pool',
+    'receipt-end',
     'database-url',
     'out'
 ];
 const OPTION_LIST = '--ordering, --purpose, --sessions, --publishers, --sends-per-second, --duration-s, --delay-ms, ' +
-    '--sender-recovery, --silent-recipients, --application-pool, --database-url and --out';
+    '--sender-recovery, --silent-recipients, --application-pool, --receipt-end, --database-url and --out';
 const ONE_TOKEN_OPTION = /^--([^=]+)=(.*)$/s;
 const DATABASE_URL_PROTOCOLS = ['postgres:', 'postgresql:'];
 /**
@@ -136,13 +141,20 @@ export function decodeRoomSendCellOptions(
     const decoded = decodeShape(read.values);
     const databaseUrl = read.values.get('database-url');
     const out = read.values.get('out');
+    const receiptEnd = decodeReceiptEnd(read.values.get('receipt-end'));
 
-    const issues = [...read.issues, ...decoded.issues, ...validateTextOptions(read.values)];
+    const issues = [
+        ...read.issues,
+        ...decoded.issues,
+        ...receiptEnd.issues,
+        ...validateTextOptions(read.values)
+    ];
     if (issues.length > 0 || decoded.shape === undefined || databaseUrl === undefined) {
         return Either.ofLeft(issues);
     }
     return Either.ofRight({
         shape: decoded.shape,
+        receiptEnd: receiptEnd.value,
         databaseUrl,
         artifactDestination: out === undefined ? { kind: 'named-by-run' } : { kind: 'file', path: out },
         givenOptions: Object.fromEntries([...read.values].filter(([name]) => name !== 'database-url'))
@@ -277,6 +289,19 @@ function decodeSenderRecovery(text: string | undefined): SenderRecoveryDecoded {
         ? {
             value: referenceValue,
             issues: [{ code: 'invalid-sender-recovery', message: '--sender-recovery must be none or client-stand-in' }]
+        }
+        : { value, issues: [] };
+}
+
+/** VARIANT ONLY: the receipt end the run measures. */
+function decodeReceiptEnd(
+    text: string | undefined
+): { readonly value: RoomSendReceiptEnd; readonly issues: readonly RoomSendCellOptionIssue[]; } {
+    const value = text === undefined ? 'direct' : ROOM_SEND_RECEIPT_ENDS.find((receiptEnd) => receiptEnd === text);
+    return value === undefined
+        ? {
+            value: 'direct',
+            issues: [{ code: 'invalid-receipt-end', message: '--receipt-end must be direct or app-inbox' }]
         }
         : { value, issues: [] };
 }

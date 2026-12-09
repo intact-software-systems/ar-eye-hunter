@@ -26,6 +26,7 @@ import { createDefaultRoomSendInstance, type RoomSendInstance } from './instance
 import { createRoomSendRoomAuthorizer } from './instance/create-room-send-room-authorizer.ts';
 import { ROOM_SEND_SERVER_PEER_ID } from './instance/create-room-send-ws-server.ts';
 import { offerRoomSendsWhenDue } from './offer-room-sends-when-due.ts';
+import type { RoomSendReceiptEnd } from './receipt-end/room-send-receipt-end.ts';
 import type { RoomSendDatabaseFigures } from './report/compute-room-send-database-figures.ts';
 import { ROOM_SEND_CELL_CONSTANTS } from './room-send-cell-constants.ts';
 import type {
@@ -49,6 +50,8 @@ import {
 
 export interface RunRoomSendCellInput {
     readonly shape: RoomSendShape;
+    /** VARIANT ONLY: how a receipt record's head ends: today's direct write, or one AppInbox command. */
+    readonly receiptEnd: RoomSendReceiptEnd;
     /**
      * A credential: it goes to each instance's database lifecycle and nowhere else. It names a migrated database, or
      * through its `schema` parameter a schema of one, that nothing else works while the run lasts: an instance's
@@ -324,7 +327,8 @@ async function createRoomSendInstances(
                         scope: ROOM_SEND_SCOPE,
                         authorizeRoomMessage,
                         recordHandOff: (message, handingInstanceIndex) =>
-                            run.log.recordHandOff(message.id.msgId, handingInstanceIndex)
+                            run.log.recordHandOff(message.id.msgId, handingInstanceIndex),
+                        receiptEnd: input.receiptEnd
                     },
                     input.databaseUrl,
                     run.clock

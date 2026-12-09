@@ -54,6 +54,12 @@ export namespace PSqlAdmissionWorkBackend {
         readonly nowMs: () => number;
         readonly releaseTiming?: PSqlQueueReleaseTiming.Port;
     }
+
+    /** VARIANT ONLY (`claude/alm-receipt-end-variant`): a write's result and the commit it computed, not begun. */
+    export interface ComputedWrite<T> {
+        readonly result: T;
+        readonly commit: PSqlAdmissionCommit;
+    }
 }
 
 export class PSqlAdmissionWorkBackend implements ALAdmissionWorkBackend {
@@ -117,12 +123,7 @@ export class PSqlAdmissionWorkBackend implements ALAdmissionWorkBackend {
         fn: (tx: ALAdmissionWorkWriteContext) => Promise<T>,
         executionExpiresAtMs: number | null = null
     ): Promise<T> {
-        const collector = new PSqlAdmissionWorkWriteBuffer({
-            collector: this.toCollectorDependencies(),
-            readWork: (key) => this.workReads.read(key)
-        });
-        const result = await fn(collector);
-        const computed = collector.computeCommit();
+        const { result, commit: computed } = await this.computeWrite(fn);
         requireLivePersistenceWrite(executionExpiresAtMs, this.nowMs());
         if (!hasPSqlAdmissionWrites(computed)) {
             return result;
@@ -146,6 +147,21 @@ export class PSqlAdmissionWorkBackend implements ALAdmissionWorkBackend {
         return result;
     }
 
+    /**
+     * VARIANT ONLY (`claude/alm-receipt-end-variant`): the first half of `write`, which runs the callback over the
+     * write buffer and computes the commit, and begins nothing.
+     */
+    async computeWrite<T>(
+        fn: (tx: ALAdmissionWorkWriteContext) => Promise<T>
+    ): Promise<PSqlAdmissionWorkBackend.ComputedWrite<T>> {
+        const collector = new PSqlAdmissionWorkWriteBuffer({
+            collector: this.toCollectorDependencies(),
+            readWork: (key) => this.workReads.read(key)
+        });
+        const result = await fn(collector);
+        return { result, commit: collector.computeCommit() };
+    }
+
     private toCollectorDependencies(): PSqlAdmissionMutationCollector.Dependencies {
         return {
             repository: this.repository,
@@ -157,7 +173,7 @@ export class PSqlAdmissionWorkBackend implements ALAdmissionWorkBackend {
 }
 
 /** A commit's state statements and the work rows it holds, inserts and replaces, all computed before it begins. */
-interface PSqlAdmissionCommit {
+export interface PSqlAdmissionCommit {
     readonly state: readonly PSqlAdmissionStateWrite[];
     readonly holds: readonly ResourceInboxObservation[];
     readonly inserts: readonly ResourceInboxEntryInsertValues[];
@@ -241,7 +257,7 @@ class PSqlAdmissionWorkWriteBuffer extends PSqlAdmissionMutationCollector implem
     }
 }
 
-function hasPSqlAdmissionWrites(computed: PSqlAdmissionCommit): boolean {
+export function hasPSqlAdmissionWrites(computed: PSqlAdmissionCommit): boolean {
     return computed.state.length > 0 || computed.inserts.length > 0 || computed.replacements.length > 0;
 }
 
@@ -250,9 +266,10 @@ function hasPSqlAdmissionWrites(computed: PSqlAdmissionCommit): boolean {
  * holding every claimed row the commit does not rewrite, one inserting every new work row and one replacing each
  * rewritten row; a row that moved since its observation rolls the commit back as a conflict. A held row stays locked
  * until COMMIT, so timed-out reservation recovery, which skips locked rows, cannot take that claim between its check
- * and COMMIT ("Row locks" in `packages/shared-server/docs/persistence-and-replay.md`).
+ * and COMMIT ("Row locks" in `packages/shared-server/docs/persistence-and-replay.md`). Exported, and so bound to any
+ * caller's transaction, on the variant branch alone (`claude/alm-receipt-end-variant`).
  */
-async function writePSqlAdmissionCommit(
+export async function writePSqlAdmissionCommit(
     sql: PSqlSql,
     computed: PSqlAdmissionCommit,
     now: () => Date

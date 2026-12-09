@@ -66,6 +66,7 @@ import { createPostgresQueuePubSubBridge } from '../../../../src/db/create-postg
 import { createApiV1QueueResilience } from '../../../../src/middleware-resilience.ts';
 import { readAuthorisedWsConnectionEligibility } from '../../../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { filterEligibleLiveWsSessionIds } from '../../../../src/services/filter-eligible-live-ws-session-ids.ts';
+import { toRoomSendReceiptEndStores, type RoomSendReceiptEnd } from '../receipt-end/room-send-receipt-end.ts';
 
 /** What one instance's WS server is wired from. Both database values are the delayed ones, never the lifecycle's own. */
 export interface RoomSendWsServerInput {
@@ -83,6 +84,8 @@ export interface RoomSendWsServerInput {
     /** The circuit breaker of the server's queue reads: the API's `topology.queueResilience`. */
     readonly queueResilience: ApiV1CircuitBreakerConfiguration;
     readonly nowEpochMs: () => number;
+    /** VARIANT ONLY: how a receipt record's head ends: today's direct write, or one AppInbox command. */
+    readonly receiptEnd: RoomSendReceiptEnd;
 }
 
 /** One instance's WS server, wired as the API wires its own and not yet started. */
@@ -171,7 +174,9 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
     const queueEngine = new InboxOutboxEngine();
     const grantedTopics = new WsGrantedTopicSet();
     const targetResolver = createWsServerTargetResolver(socketServer, { grantedTopics });
-    const stores = createRoomSendStores(input.sql, input.runId);
+    const createdStores = createRoomSendStores(input.sql, input.runId);
+    const receiptEnd = toRoomSendReceiptEndStores(createdStores.receiptRecord, { ...input, queueEngine });
+    const stores: RoomSendStores = { ...createdStores, receiptRecord: receiptEnd.stores };
     const channels = toRoomSendNoticeChannels(input.runId);
     const metrics = createGroupFormationMetricsRecorder();
     const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
@@ -198,7 +203,7 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
     installRoomSendRouter({ server: input, service, queueEngine, grantedTopics, channels });
 
     const liveNotices = createPostgresLiveWsNoticeTransport(input.notification, input.nowEpochMs);
-    const subscriptionsReady = installRoomSendSubscribers({
+    const subscriptionsJoined = installRoomSendSubscribers({
         server: input,
         service,
         socketServer,
@@ -209,6 +214,7 @@ export function createRoomSendWsServer(input: RoomSendWsServerInput): RoomSendWs
         liveNotices,
         queueBoxPublisher
     });
+    const subscriptionsReady = Promise.all([subscriptionsJoined, receiptEnd.subscriptionReady]).then(() => undefined);
     return {
         service,
         socketServer,
