@@ -58,8 +58,9 @@ describe('Games Release Gate lanes', () => {
         expect(gamesRun).toContain('npm run test:bun:games');
     });
 
-    it('runs the seven game-room browser lanes', () => {
+    it('runs the supported game-room browser lanes', () => {
         expect(gamesReleaseGate.jobs['e2e-game-rooms']?.strategy?.matrix?.lane).toEqual([
+            'dropworks',
             'ar-eye',
             'relic',
             'relic-continuity',

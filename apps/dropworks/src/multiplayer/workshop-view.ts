@@ -1,0 +1,243 @@
+import type { DropworksBoard } from '../board/dropworks-board.ts';
+import type { WorldMotion } from '../challenges/challenge-world.ts';
+import { toBoardStroke } from '../drawing/ink.ts';
+import type { DrawingInk } from '../drawing/ink.ts';
+import type { WorkshopConnection } from './workshop-connection.ts';
+import type { WorkshopRole } from './workshop-role.ts';
+import type { WorkshopRound } from './workshop-round.ts';
+
+export namespace WorkshopView {
+    export interface Dependencies {
+        readonly board: DropworksBoard;
+        /** The room serves only this computer's loopback address. */
+        readonly localOnly: boolean;
+    }
+}
+
+const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
+    drawing: 'Drawing',
+    running: 'Under way',
+    finished: 'Drop finished'
+};
+
+/** What the board shows of a shared workshop: the room's round, the seat's problems and the other players' strokes. */
+export class WorkshopView implements WorkshopConnection.Events {
+    private readonly board: DropworksBoard;
+    private readonly localOnly: boolean;
+    private isHost = false;
+    private shownMode: WorkshopRound.Mode | undefined = undefined;
+    private shownEpoch: number | undefined = undefined;
+    private inkSignature: string | undefined = undefined;
+    private drawingProblem: string | undefined = undefined;
+    /** True until the round is shown again after a pause, a version mismatch or the first connection. */
+    private waiting = true;
+
+    constructor(dependencies: WorkshopView.Dependencies) {
+        this.board = dependencies.board;
+        this.localOnly = dependencies.localOnly;
+    }
+
+    isWaiting(): boolean {
+        return this.waiting;
+    }
+
+    /** A new stroke starts without the problem the last one showed. */
+    clearProblem(): void {
+        this.drawingProblem = undefined;
+    }
+
+    /** Shows the board while the seat waits for the room's first round. */
+    showEntered(): void {
+        const page = this.board.page;
+        this.board.player.clear();
+        page.roomStatus.textContent = 'Waiting for the shared board…';
+        this.showHostControls();
+        this.board.refresh(false);
+    }
+
+    showRound(round: WorkshopConnection.Round, changed: boolean): void {
+        const { state } = round;
+        const recovered = this.waiting;
+        this.waiting = false;
+        this.showRoom(round);
+        if (!changed && !recovered) {
+            return;
+        }
+        this.followRound(state);
+        this.dropConfirmedStrokes(state);
+        const changedInk = this.showInk(state);
+        const world = this.board.player.world;
+        if (state.mode === 'running' && this.isHost && (world === undefined || (recovered && world.result !== ''))) {
+            this.board.startDrop();
+        }
+        this.shownMode = state.mode;
+        this.shownEpoch = state.epoch;
+        this.showPhase(round);
+        this.board.refresh(changedInk);
+    }
+
+    /** A confirmed stroke leaves the overlay; the round is shown again once it holds the stroke. */
+    confirmStroke(strokeId: string, round: WorkshopConnection.Round | undefined): void {
+        const input = this.board.input;
+        if (!input.pending.delete(strokeId)) {
+            return;
+        }
+        input.paint();
+        if (!this.waiting && round !== undefined) {
+            this.showRound(round, true);
+        }
+    }
+
+    showAppointment(isHost: boolean): void {
+        const { board } = this;
+        this.isHost = isHost;
+        board.player.clear();
+        board.input.reset();
+        board.showMotion(null);
+        this.shownEpoch = undefined;
+        this.shownMode = undefined;
+        board.page.roomStatus.textContent = isHost
+            ? 'Restoring the shared board as host…'
+            : 'Connecting to the workshop host…';
+        board.page.challenge.disabled = true;
+        board.page.surprise.disabled = true;
+        board.refresh(false);
+    }
+
+    showProblem(message: string, strokeId: string | undefined): boolean {
+        const { board } = this;
+        this.drawingProblem = strokeId === undefined ? message : 'Shape not confirmed. ' + message;
+        const dropped = strokeId !== undefined && board.input.getReservation()?.strokeId === strokeId;
+        if (dropped) {
+            board.input.clearPointer();
+            board.input.paint();
+        }
+        board.page.status.textContent = this.drawingProblem;
+        board.refresh(false);
+        return dropped;
+    }
+
+    showIncompatible(): void {
+        this.waiting = true;
+        this.board.page.roomStatus.textContent = 'Reload to join this workshop version.';
+        this.board.refresh(false);
+    }
+
+    showPreview(sender: string, stroke: DrawingInk | null): void {
+        this.board.input.showPeer(sender, stroke === null ? undefined : toBoardStroke(stroke));
+    }
+
+    showMotion(motion: WorldMotion): void {
+        this.board.showMotion(motion);
+    }
+
+    showWaitingForHost(): void {
+        const { board } = this;
+        this.waiting = true;
+        board.page.challenge.disabled = true;
+        board.page.surprise.disabled = true;
+        if (board.input.pending.size > 0) {
+            this.drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
+            board.page.status.textContent = this.drawingProblem;
+            board.input.pending.clear();
+        }
+        board.input.reset();
+        board.page.roomStatus.textContent = 'Waiting for the host to reconnect…';
+        board.refresh(false);
+    }
+
+    /** The drawing round's status: a problem, the shapes awaiting confirmation, or an undo awaiting the host. */
+    showDrawingStatus(undoing: boolean): void {
+        this.board.page.status.textContent = this.resolveDrawingStatus(undoing);
+    }
+
+    private showHostControls(): void {
+        const page = this.board.page;
+        page.challenge.disabled = !this.isHost;
+        page.surprise.disabled = !this.isHost;
+        page.surprise.title = this.isHost ? '' : 'The host chooses the next challenge.';
+    }
+
+    private showRoom(round: WorkshopConnection.Round): void {
+        const { state } = round;
+        this.showHostControls();
+        let note = state.players.length + '/4 players · ' + state.ready.length + ' ready' +
+            (this.isHost ? ' · You host' : '') + (this.localOnly ? ' · This computer only' : '');
+        if (this.isHost && round.hasIncompatiblePeers) {
+            note += ' · Ask the player with an older version to reload.';
+        }
+        this.board.page.roomStatus.textContent = note;
+    }
+
+    /** A new attempt, or a return to drawing, shows the round's board from its start. */
+    private followRound(state: WorkshopRole.State): void {
+        if (this.shownEpoch === state.epoch && this.shownMode === state.mode) {
+            return;
+        }
+        const board = this.board;
+        board.input.reset();
+        board.showMotion(null);
+        if (state.mode === 'drawing' || this.shownEpoch !== state.epoch) {
+            board.player.clear();
+            board.selectChallenge(state.board);
+            this.inkSignature = undefined;
+        }
+    }
+
+    private dropConfirmedStrokes(state: WorkshopRole.State): void {
+        const input = this.board.input;
+        if (input.pending.size === 0) {
+            return;
+        }
+        for (const stroke of state.strokes) {
+            input.pending.delete(stroke.strokeId);
+        }
+        input.paint();
+    }
+
+    /** Shows the round's confirmed ink; answers whether it changed. */
+    private showInk(state: WorkshopRole.State): boolean {
+        const signature = JSON.stringify(state.strokes);
+        const changed = signature !== this.inkSignature;
+        if (changed) {
+            this.board.replaceStrokes(state.strokes.map((stroke) => toBoardStroke(stroke)));
+        }
+        this.inkSignature = signature;
+        return changed;
+    }
+
+    private showPhase(round: WorkshopConnection.Round): void {
+        const { state } = round;
+        const page = this.board.page;
+        page.phase.textContent = PHASE_TEXT[state.mode];
+        page.outcome.hidden = state.mode !== 'finished';
+        if (state.mode === 'finished') {
+            page.outcome.textContent = this.board.getChallenge().results[state.result];
+            if (this.isHost) {
+                this.board.showMotion(round.finishedMotion);
+            }
+        }
+        page.status.textContent = state.mode === 'drawing'
+            ? this.resolveDrawingStatus(round.undoing)
+            : state.mode === 'running'
+            ? 'The host is running the shared drop.'
+            : 'The host can reopen the board to try again.';
+    }
+
+    private resolveDrawingStatus(undoing: boolean): string {
+        const pending = this.board.input.pending.size;
+        if (this.drawingProblem !== undefined) {
+            return this.drawingProblem;
+        }
+        if (pending > 1) {
+            return 'Confirming ' + pending + ' shapes…';
+        }
+        if (pending === 1) {
+            return 'Confirming your shape…';
+        }
+        if (undoing) {
+            return 'Confirming undo…';
+        }
+        return 'Draw anywhere. The shapes drop when everyone is ready.';
+    }
+}

@@ -12,8 +12,8 @@ const MIB = 1024 * KIB;
 const T0 = 1_791_883_286_000;
 
 describe('the WS server capacity limits', () => {
-    // Ruling 3, the NACK ruling's 10 a second (its burst of 10 is D4, to be confirmed) and the id ruling of 2026-11-28,
-    // copied from the rulings, not from the constant.
+    // Ruling 3, the NACK ruling's 10 a second (its burst of 10 is D4, to be confirmed), the id ruling of 2026-11-28 and
+    // the stream figures ruled on 2026-12-08 (item 38, Q3), copied from the rulings, not from the constant.
     it('defaults to the ruled figures, which validate without an issue', () => {
         expect(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS).toEqual({
             connection: {
@@ -29,6 +29,9 @@ describe('the WS server capacity limits', () => {
                 signalHorizonMs: 60_000,
                 sendRate: { perSecond: 20, burst: 40 },
                 sendBytes: { perSecond: 256 * KIB, burst: 512 * KIB },
+                streamSendRate: { perSecond: 2, burst: 4 },
+                streamSendBytes: { perSecond: 16 * KIB, burst: 32 * KIB },
+                streams: 16,
                 liveMessages: 1_000,
                 liveBytes: 4 * MIB,
                 tracks: 256
@@ -104,6 +107,42 @@ describe('the WS server capacity limits', () => {
             { code: 'refill-not-whole-milliseconds', figure: 'connection.refusalNackRate' },
             { code: 'burst-below-rate', figure: 'sender.sendRate' },
             { code: 'refill-not-whole-milliseconds', figure: 'sender.sendRate' }
+        ]);
+    });
+
+    it('refuses a stream figure above the session figure of its kind, and a count of streams that is no positive integer', () => {
+        const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
+        const limits: WsQueueBoxServerCapacityLimits = {
+            ...defaults,
+            sender: {
+                ...defaults.sender,
+                streamSendRate: { perSecond: 25, burst: 50 },
+                streamSendBytes: { perSecond: 256 * KIB, burst: MIB },
+                streams: 0
+            }
+        };
+
+        expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
+            { code: 'stream-above-session', figure: 'sender.streamSendRate' },
+            { code: 'stream-above-session', figure: 'sender.streamSendBytes' },
+            { code: 'not-a-positive-integer', figure: 'sender.streams' }
+        ]);
+    });
+
+    it('judges a stream rate by the rate rule, and accepts a stream byte burst below one envelope', () => {
+        const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
+        const limits: WsQueueBoxServerCapacityLimits = {
+            ...defaults,
+            sender: {
+                ...defaults.sender,
+                streamSendRate: { perSecond: 3, burst: 2 },
+                streamSendBytes: { perSecond: 1 * KIB, burst: 2 * KIB }
+            }
+        };
+
+        expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
+            { code: 'burst-below-rate', figure: 'sender.streamSendRate' },
+            { code: 'refill-not-whole-milliseconds', figure: 'sender.streamSendRate' }
         ]);
     });
 

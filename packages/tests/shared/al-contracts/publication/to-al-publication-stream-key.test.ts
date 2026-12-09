@@ -9,7 +9,8 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import {
     toALPublicationLaneKey,
-    toALPublicationStreamKey
+    toALPublicationStreamKey,
+    toALSendStreamKey
 } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
@@ -336,5 +337,33 @@ describe('toALPublicationLaneKey (D467)', () => {
     it('is shared by every stream of the channel', () => {
         expect(toALPublicationLaneKey(roomMulticast({ resourceId: 'entity-2' })))
             .toBe(toALPublicationLaneKey(roomMulticast({ groupRef: OTHER_ROOM })));
+    });
+});
+
+describe('toALSendStreamKey', () => {
+    it('is the 64-bit digest of the JSON of the topic and the message type, pinned to one key', () => {
+        expect(toALSendStreamKey(roomMulticast())).toBe(fnv1a64(JSON.stringify(['live', 'pose.v1'])));
+    });
+
+    it('is one key for every sender, room and resource of a channel', () => {
+        expect(toALSendStreamKey(roomMulticast({ resourceId: 'entity-2', senderId: 'other' })))
+            .toBe(toALSendStreamKey(roomMulticast({ groupRef: OTHER_ROOM })));
+    });
+
+    it('differs for two message types on one topic, and never collides on a delimiter look-alike', () => {
+        const typed = (topicId: string, typeId: string): ALMessage => {
+            const message = roomMulticast();
+            return { ...message, route: { ...message.route, topicId }, payload: { ...message.payload, typeId } };
+        };
+
+        expect(toALSendStreamKey(typed('match', 'match.heartbeat.v1'))).not.toBe(toALSendStreamKey(typed('match', 'match.live.v1')));
+        expect(toALSendStreamKey(typed('a/b', 'c'))).not.toBe(toALSendStreamKey(typed('a', 'b/c')));
+    });
+
+    it('is at most 13 characters however long the message type', () => {
+        const message = roomMulticast();
+
+        expect(toALSendStreamKey({ ...message, payload: { ...message.payload, typeId: 't'.repeat(10_000) } }).length)
+            .toBeLessThanOrEqual(13);
     });
 });

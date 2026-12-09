@@ -564,7 +564,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
     {
         filePath: 'packages/shared-web/browser/rallar-realtime.ts',
         expected: {
-            values: ['DEFAULT_REALTIME_DATA_CHANNEL_LANE'],
+            values: ['DEFAULT_REALTIME_DATA_CHANNEL_LANE', 'sendRoomRealtimeWithWsTopUp'],
             types: [
                 'RallarRealtimeBinarySendInput',
                 'RallarRealtimeFacade',
@@ -582,6 +582,9 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarRoomRealtimeJsonSendOptions',
                 'RallarRoomRealtimeSendResult',
                 'RallarRoomRealtimeSendStatus',
+                'RallarRoomRealtimeTopUpChannels',
+                'RallarRoomRealtimeTopUpInput',
+                'RallarRoomRealtimeTopUpResult',
                 'RallarRoomRealtimeTransportOptions',
                 'RallarRoomTransportState',
                 'RallarRoomTransportStatus',
