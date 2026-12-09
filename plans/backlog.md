@@ -95,6 +95,17 @@ and it has no status list.
   (`open-guest-match.ts`) and three api-v1 tests import the file. This is work
   outside the ALM 1.0 plan (ruled 2026-12-02, "Not an ALM 1.0 item
   (Recommended)"): no ALM mode depends on it.
+- Three non-test sites still count UTF-8 bytes inline beside
+  `computeUtf8ByteLength` (S9-i, D612): `byteLengthOfRallarCrdtJson` in
+  `packages/shared/crdt/crdt-hash.ts`, the payload check in
+  `packages/shared/api/rallar-validation.ts`, and the per-file count in
+  `packages/shared-test/rallar-bb-test/fleet-report-validation.ts`. Each file's
+  interface takes `unknown`, so touching it re-reports its `boundary.unknown`
+  findings in the changed-style gate. Three follow-up pull requests turn each
+  interface into a decoder that returns `Either`, update every caller, and
+  convert its count (ruled 2026-12-09, "Split out"). The CRDT and fleet ones
+  start now; the rallar-validation one starts after the open ALM pull requests
+  merge.
 - Two copies stay beside the shared builders (S9-i, D622, D623):
   `black-box-runner/preflight/live-preflight.ts` keeps its own `mutationPath`,
   and `rallar-bb-test/browser/browser-http-requests.ts` builds a ws-ticket
