@@ -3735,18 +3735,21 @@ and added one row to the matrix.
     floor per stream in front of the ruled session buckets, which become shared; floors of 2 sends
     a second (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a stream past
     the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
-    slice. Q8 was asked again on 2026-12-08, and a third and a fourth time on 2026-12-09, each time
-    on a corrected premise, and answered "Keep enforcing (Recommended)" each time. A floor admits
-    sends `main` refuses, which is how a quiet stream keeps sending beside a busy one. A floor send
-    also leaves the session buckets unspent where `main` would have spent them, and a full session
-    bucket stops refilling, so its fractional tokens can differ from `main`'s. The floors never
-    admit fewer in total than `main` (fuzzed, 9,000 single-stream sequences on both builds), but
-    under load several individual sends `main` admits can be refused `send-rate` while others `main`
-    refuses are admitted; the pinned sequence in `send-admission.test.ts` is one exact example. A
-    floor send also charges the unchanged ledger, so a sender can reach 1,000 live messages or 4 MiB
-    sooner and a later send is then refused `live-messages` or `live-bytes`. Unblocked by: nothing;
-    after item 37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's
-    capacity gates (item 10) and `docs/rallar-alm-limits.md`.
+    slice. Q8 was asked again on 2026-12-08, and a third, a fourth and a fifth time on 2026-12-09,
+    each time on a corrected premise, and answered "Keep enforcing (Recommended)" each time. A floor
+    admits sends `main` refuses, which is how a quiet stream keeps sending beside a busy one. A
+    floor send also leaves the session buckets unspent where `main` would have spent them, and a
+    full session bucket stops refilling, so its fractional tokens can differ from `main`'s. By rate
+    and bytes, the floors never admit fewer in total than `main` (fuzzed, 9,000 single-stream
+    sequences on both builds), though under load several individual sends differ: some `main` admits
+    are refused `send-rate`, and others `main` refuses are admitted; a pinned sequence in
+    `send-admission.test.ts` is one exact example. The ledger is different. A floor send charges it
+    like any other, so a sender can reach 1,000 live messages or 4 MiB sooner and a later send is
+    then refused `live-messages` or `live-bytes`; a sender whose floor sends fill the ledger with
+    long deadlines can admit fewer in total than on `main`, as a second pinned sequence in
+    `send-admission.test.ts` shows (1,000 against 1,839). Unblocked by: nothing; after item 37 by
+    order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates
+    (item 10) and `docs/rallar-alm-limits.md`.
     - **Slice A, the WS server's send buckets by stream. Built: #1126.** A
       `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
       a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
@@ -4292,6 +4295,24 @@ chosen.
      are admitted. The pin stays as the exact-sequence example."
   2. "Reconsider Q8": "Hold the slice. I bring Q8's options back with this corrected premise
      (including counting first and enforcing in a later slice)."
+
+  Answer: "Keep enforcing (Recommended)".
+- **Question 8, a fifth time, on the full premise.** Asked on 2026-12-09, because the fourth
+  asking's premise, that the floors never cost a sender throughput, holds for the rate buckets only
+  (review 4 of slice A, I1; pinned in `send-admission.test.ts`). Asked as: "38A Q8: I must correct
+  one sentence I gave you in the last question, "the floors never cost a sender throughput." That
+  holds for the rate buckets only. The full, proven picture has two parts. (1) Rate and bytes:
+  across 9,000 fuzzed sequences, the floors never admit fewer in total; under load, several
+  individual sends differ. (2) The 1,000-live-message ledger, which you saw in the second asking: a
+  floor can fill it with long-deadline sends that main would have refused. Short sends are then
+  refused `live-messages` until those expire. A reviewer built such a sequence: 17 streams,
+  30-minute deadlines, then 1-second sends. Main admitted 1,839 and the slice 1,000, 46% fewer. Do
+  you keep the ruling?" Options:
+  1. "Keep enforcing (Recommended)": "No code change. Every place states both parts: rate buckets
+     never admit fewer in total (fuzzed); a sender whose floor sends fill the live-message ledger
+     with long deadlines can admit fewer, as the reviewer's sequence shows (pinned as a test)."
+  2. "Reconsider Q8": "Hold the slice. I bring Q8's options back on this full premise, including
+     floor sends not counting toward the ledger, or counting first and enforcing later."
 
   Answer: "Keep enforcing (Recommended)".
 

@@ -300,12 +300,13 @@ What to watch:
   buckets; the session's other streams still send on their floors. A rising `floorless` means a
   session sends more than 16 streams at once, and its streams past the 16th compete for the shared
   buckets alone. Since the floors, the shared buckets can refuse sends they would have admitted
-  without them while admitting others they would have refused; the floors never admit fewer in total
-  (fuzzed, 9,000 single-stream sequences). Such refusals at a bucket edge, of sends the shared
-  buckets alone would have admitted, are not by themselves a regression.
+  without them while admitting others they would have refused; by rate and bytes the floors never
+  admit fewer in total (fuzzed, 9,000 single-stream sequences). Such refusals at a bucket edge, of
+  sends the shared buckets alone would have admitted, are not by themselves a regression.
 - `refused.liveMessages` or `refused.liveBytes` after a deploy of the stream floors: a floor send
   charges the session ledger too, so a sender with long deadlines reaches 1,000 live messages or
-  4 MiB sooner than before. Compare `peaks.liveMessages` with the limit; the AR Eye director
+  4 MiB sooner than before, and a sender whose floor sends fill the ledger with long deadlines can
+  admit fewer in total than before. Compare `peaks.liveMessages` with the limit; the AR Eye director
   peaked at 156 in the measured runs.
 - `refused.sendRate`: first-hop copies and repair re-offers each spend a send token, so a retry
   storm can refuse first offers.
