@@ -13060,7 +13060,7 @@ maintainer's goal); cost if wrong: one more grant request per path cell.
 ### D630
 
 - Date: 2026-11-13 (first on main)
-- Status: In force; amended by D881
+- Status: In force
 - Question, options and reason: in the decision text where the row states them; otherwise not
   recorded.
 - Code and tests:
