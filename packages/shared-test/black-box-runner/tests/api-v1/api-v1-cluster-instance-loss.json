@@ -420,27 +420,14 @@
       }
     },
     {
-      "name": "theRosterListsAliceAndBobBeforeTheCrash",
-      "type": "http.poll-until",
-      "connection": "primary",
-      "request": {
-        "method": "GET",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
-        "headers": {
-          "Authorization": "{aliceAuthHeader}",
-          "x-client-id": "{aliceClientId}"
-        },
-        "poll": {
-          "maxAttempts": 40,
-          "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
-        }
-      },
-      "expect": {
-        "status": 200,
-        "comparison": "compatible-complete",
-        "body": {
+      "type": "include",
+      "include": {
+        "path": "../../fragments/api-v1-roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
           "activeSessions": [
             {
               "sessionId": "{aliceSessionId}"
@@ -449,7 +436,8 @@
               "sessionId": "{bobSessionId}"
             }
           ]
-        }
+        },
+        "nameSuffix": "ListsAliceAndBobBeforeTheCrash"
       }
     },
     {
@@ -821,27 +809,14 @@
       }
     },
     {
-      "name": "theRosterListsAllThreeBeforeBroadcastTwo",
-      "type": "http.poll-until",
-      "connection": "primary",
-      "request": {
-        "method": "GET",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
-        "headers": {
-          "Authorization": "{aliceAuthHeader}",
-          "x-client-id": "{aliceClientId}"
-        },
-        "poll": {
-          "maxAttempts": 40,
-          "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
-        }
-      },
-      "expect": {
-        "status": 200,
-        "comparison": "compatible-complete",
-        "body": {
+      "type": "include",
+      "include": {
+        "path": "../../fragments/api-v1-roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
           "activeSessions": [
             {
               "sessionId": "{aliceSessionId}"
@@ -853,7 +828,8 @@
               "sessionId": "{carolSessionId}"
             }
           ]
-        }
+        },
+        "nameSuffix": "ListsAllThreeBeforeBroadcastTwo"
       }
     },
     {
