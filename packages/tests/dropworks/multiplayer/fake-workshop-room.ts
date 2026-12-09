@@ -3,6 +3,7 @@ import type { RoomDirectorOperations } from '@shared-web/browser/director/room-d
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
+import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 import {
     decodeRoomDirectorSuccessionCommand,
     readRoomDirectorSuccession
@@ -10,7 +11,6 @@ import {
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
-import type { WorkshopDrawing } from '../../../../apps/dropworks/src/multiplayer/workshop-drawing.ts';
 import {
     decodeWorkshopPacket,
     WORKSHOP_PROTOCOL
@@ -51,6 +51,8 @@ export class FakeWorkshopRoom {
     private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
     private savesHeld: Promise<void> | undefined;
+    /** The checkpoint row: the server keeps it beside the room, never in the room snapshot. */
+    private checkpoint: RoomCheckpoint | null = null;
 
     /** The first session owns the room; principal and session ids are the same. */
     constructor(sessionIds: readonly string[]) {
@@ -63,6 +65,11 @@ export class FakeWorkshopRoom {
 
     snapshot(): GroupSnapshot {
         return this.room;
+    }
+
+    /** The room's latest save, as the checkpoint read answers it. */
+    readSavedCheckpoint(): RoomCheckpoint | null {
+        return this.checkpoint;
     }
 
     /** A seat's connection over this room, with no draft kept and a heartbeat the test runs by hand. */
@@ -94,10 +101,11 @@ export class FakeWorkshopRoom {
     private createRooms(sessionId: string): WorkshopConnection.Rooms {
         const seat = { principalId: sessionId, sessionId };
         return {
-            update: async (save) => {
+            saveCheckpoint: async ({ save }) => {
                 await this.savesHeld;
-                return this.saveCheckpoint(seat, save);
+                return this.writeCheckpoint(seat, save);
             },
+            readCheckpoint: async () => this.checkpoint,
             readDirector: async () => this.readView(),
             watchDirector: (_room, listener) => this.watchDirector(listener),
             changeDirector: async (_room, command) => this.changeDirector(seat, command),
@@ -128,11 +136,11 @@ export class FakeWorkshopRoom {
     }
 
     /** The server's director fence and optimistic revision check, then the save. */
-    private saveCheckpoint(
+    private writeCheckpoint(
         seat: { principalId: string; sessionId: string; },
-        save: WorkshopDrawing.CheckpointSave
-    ): GroupSnapshot {
-        const { expectedDirectorEpoch, expectedRevision, value } = save.roomCheckpoint;
+        save: RoomCheckpoint.Save
+    ): RoomCheckpoint {
+        const { expectedDirectorEpoch, expectedRevision, value } = save;
         const appointment = readRallarGroupDirectorAppointment(this.room.group.metadata);
         if (
             appointment?.epoch !== expectedDirectorEpoch || appointment.sessionId !== seat.sessionId ||
@@ -140,11 +148,11 @@ export class FakeWorkshopRoom {
         ) {
             throw createDirectorChangedError();
         }
-        if (expectedRevision !== (this.room.group.checkpoint?.revision ?? 0)) {
+        if (expectedRevision !== (this.checkpoint?.revision ?? 0)) {
             throw new Error('The checkpoint revision moved on.');
         }
-        this.room = { ...this.room, group: { ...this.room.group, checkpoint: { revision: expectedRevision + 1, value } } };
-        return this.room;
+        this.checkpoint = { revision: expectedRevision + 1, value };
+        return this.checkpoint;
     }
 
     private watchDirector(listener: (observation: RoomDirectorOperations.Observation) => void): () => void {

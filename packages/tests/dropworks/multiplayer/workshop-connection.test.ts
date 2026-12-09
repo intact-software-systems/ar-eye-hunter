@@ -76,7 +76,7 @@ async function openWorkshop(
 }
 
 function readSavedDrawing(room: FakeWorkshopRoom): DrawingState | undefined {
-    return decodeDrawingCheckpoint(room.snapshot().group.checkpoint?.value).right;
+    return decodeDrawingCheckpoint(room.readSavedCheckpoint()?.value).right;
 }
 
 function findLastHello(room: FakeWorkshopRoom, from: string): WorkshopPacket.Hello {

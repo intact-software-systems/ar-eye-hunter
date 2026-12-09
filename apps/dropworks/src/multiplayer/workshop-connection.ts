@@ -305,12 +305,15 @@ export class WorkshopConnection {
         const join = this.counter.next();
         await session.refresh({ signal });
         await this.succession.refresh(signal);
+        const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });
+        // No await between taking the role and attaching it, so an appointment cannot land in between.
         const role = this.role;
         if (role === undefined) {
             return;
         }
-        const drawing = new WorkshopDrawing({ rooms: rallar.rooms, session, director: role.director, signal });
-        const restored = drawing.setCheckpoint(session.snapshot()?.group.checkpoint);
+        const roomRef = session.roomRef;
+        const drawing = new WorkshopDrawing({ rooms: rallar.rooms, roomRef, director: role.director, signal });
+        const restored = drawing.setCheckpoint(saved);
         if (restored.left !== undefined) {
             this.showRejection(restored.left);
             return;

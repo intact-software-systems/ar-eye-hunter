@@ -1,4 +1,5 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import type { RoomCheckpointOperations } from '@shared-web/browser/director/room-checkpoint-operations.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -31,31 +32,12 @@ export namespace WorkshopDrawing {
         readonly epoch: number;
     }
 
-    /** The part of a room snapshot that carries the saved drawing. */
-    export interface Room {
-        readonly group: { readonly checkpoint?: RoomCheckpoint; };
-    }
-
-    export interface CheckpointSave {
-        readonly roomRef: GroupRef;
-        readonly signal: AbortSignal;
-        readonly roomCheckpoint: RoomCheckpoint.Save;
-    }
-
-    export interface Rooms {
-        update(save: CheckpointSave): Promise<Room>;
-    }
-
-    export interface Session {
-        readonly roomRef: GroupRef;
-        /** Answers the refreshed session. */
-        refresh(options: { readonly signal: AbortSignal; }): Promise<Session>;
-        snapshot(): Room | undefined;
-    }
+    /** The room's checkpoint row: the drawing is saved and read there, never in the room snapshot. */
+    export interface Rooms extends Pick<RoomCheckpointOperations, 'saveCheckpoint' | 'readCheckpoint'> {}
 
     export interface Dependencies {
         readonly rooms: Rooms;
-        readonly session: Session;
+        readonly roomRef: GroupRef;
         readonly director: Director;
         readonly signal: AbortSignal;
     }
@@ -84,8 +66,8 @@ export class WorkshopDrawing {
     }
 
     /** Adopts a stored checkpoint newer than the one held; an older or absent one leaves the drawing unchanged. */
-    setCheckpoint(saved: RoomCheckpoint | undefined): Either<DrawingCheckpointRejection, DrawingState> {
-        if (saved === undefined || saved.revision <= this.revision) {
+    setCheckpoint(saved: RoomCheckpoint | null): Either<DrawingCheckpointRejection, DrawingState> {
+        if (saved === null || saved.revision <= this.revision) {
             return Either.ofRight(this.drawing);
         }
         return decodeDrawingCheckpoint(saved.value).mapRight((drawing) => {
@@ -97,8 +79,8 @@ export class WorkshopDrawing {
 
     /** Reads the room again; a stored checkpoint this build cannot restore is answered and the drawing kept. */
     async refresh(): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
-        await this.dependencies.session.refresh({ signal: this.dependencies.signal });
-        return this.setCheckpoint(this.dependencies.session.snapshot()?.group.checkpoint);
+        const { rooms, roomRef, signal } = this.dependencies;
+        return this.setCheckpoint(await rooms.readCheckpoint(roomRef, { signal }));
     }
 
     /** Starts a round on a fresh drawing; the host advances its round only on a right. */
@@ -129,18 +111,16 @@ export class WorkshopDrawing {
 
     /** The stored checkpoint after the save, as the reply or a recovering read gives it back. */
     private async writeCheckpoint(next: DrawingState): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        const { rooms, session, signal } = this.dependencies;
+        const { rooms, roomRef, signal } = this.dependencies;
         const expectedRevision = this.revision;
-        let snapshot: WorkshopDrawing.Room;
+        let saved: RoomCheckpoint;
         try {
-            snapshot = await rooms.update({
-                roomRef: session.roomRef,
+            saved = await rooms.saveCheckpoint({
+                room: roomRef,
                 signal,
-                roomCheckpoint: {
-                    expectedDirectorEpoch: this.director.epoch,
-                    expectedRevision,
-                    value: toDrawingCheckpoint(next)
-                }
+                // A save is never retried: a lost reply is recovered by reading the checkpoint back.
+                requestId: crypto.randomUUID(),
+                save: { expectedDirectorEpoch: this.director.epoch, expectedRevision, value: toDrawingCheckpoint(next) }
             });
         }
         catch (error) {
@@ -149,7 +129,7 @@ export class WorkshopDrawing {
             }
             return await this.recoverLostReply(next, expectedRevision, toError(error));
         }
-        return this.setCheckpoint(snapshot.group.checkpoint);
+        return this.setCheckpoint(saved);
     }
 
     /** Recovers a save that committed before its reply was lost; a save that did not commit fails as it did. */
