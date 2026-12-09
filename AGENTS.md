@@ -104,9 +104,12 @@ limit.
   `docs/architecture.md`. `docs/README.md` indexes them. Historical plans are
   not product truth.
 - Why the code is as it is lives in the decision record, `docs/decisions/`,
-  one file per area (`docs/decisions/alm.md` for ALM). To answer a "why", find
-  the id the code cites (`D515`), read its entry (`### D515`) and its status,
-  and cite the entry. Record a new architecture, contract or design ruling
+  one index per area (`docs/decisions/alm.md` for ALM, its entries in
+  `docs/decisions/alm/`). To answer a "why", find the id the code cites
+  (`D515`), find its entry with `grep -rn '^### D515$' docs/decisions/`, read
+  it and its status, and cite the entry. A short id `D1` to `D16` in the live
+  resend, the WS caps, two recipes or the schema guide belongs to another list;
+  the ALM index maps it. Record a new architecture, contract or design ruling
   there as a new id; `docs/decisions/README.md` states the format and the rule.
 - TypeScript type design optimizes for human comprehension: one canonical name
   per type, and never introduce local or exported aliases that merely rename or
