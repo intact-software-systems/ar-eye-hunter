@@ -1,14 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createPSqlALReceiptRecordStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
 import { toRoomSendStoreNamespace } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/instance/create-room-send-ws-server.ts';
 import type { RoomSendReceiptEnd } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/receipt-end/room-send-receipt-end.ts';
 import type { RoomSendDatabaseFigures } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/report/compute-room-send-database-figures.ts';
 import { computeRoomSendReport } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/report/compute-room-send-report.ts';
+import { ROOM_SEND_CELL_CONSTANTS } from '../../../../../apps/api-v1/scripts/perf/alm-room-send/room-send-cell-constants.ts';
 import type {
     RoomSendCellControl,
     RoomSendCellObservations
@@ -198,6 +202,30 @@ describe('ALM room-send cell on PostgreSQL', () => {
             await expectEveryReceiptEndedCompleteInTheSharedRecord(run, record);
             expect(database.rowCensus.find(({ table, kind }) => table === 'resource_inbox' && kind === 'APP_INBOX app:alm:receipt-end COMPLETED')?.rows)
                 .toBe(SENDS);
+        },
+        RUN_BUDGET_MS
+    );
+
+    // VARIANT ONLY: the control arm runs both queue readers on each instance's engine and ends every head directly.
+    postgresIt(
+        'runs the AppInbox and APP_OUTBOX readers on every instance and no end command under the control arm',
+        async () => {
+            const includeTask = vi.spyOn(InboxOutboxEngine.prototype, 'includeTask');
+            onTestFinished(() => includeTask.mockRestore());
+
+            const { observations: run, record, database } = await runSmallCell({
+                ordering: 'ordering-key',
+                delayMs: 0,
+                senderRecovery: 'none',
+                silentRecipients: 0
+            }, 'direct-with-app-inbox-readers');
+
+            const taskIds = includeTask.mock.calls.map(([taskId]) => taskId);
+            expect(taskIds.filter((taskId) => taskId === InboxQueueReader.INBOX_ENQUEUE_TYPE)).toHaveLength(ROOM_SEND_CELL_CONSTANTS.instanceCount);
+            expect(taskIds.filter((taskId) => taskId === OutboxQueueReader.OUTBOX_ENQUEUE_TYPE)).toHaveLength(ROOM_SEND_CELL_CONSTANTS.instanceCount);
+            expectEverySendWrittenAndReceipted(run);
+            await expectEveryReceiptEndedCompleteInTheSharedRecord(run, record);
+            expect(database.rowCensus.filter(({ kind }) => kind.includes('app:alm:receipt-end'))).toEqual([]);
         },
         RUN_BUDGET_MS
     );

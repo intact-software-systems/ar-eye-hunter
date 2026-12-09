@@ -18,10 +18,19 @@ import {
 import { createApiV1MiddlewareResilience } from '../../../../src/middleware-resilience.ts';
 import { toApiAppInboxServiceOptions } from '../../../../src/services/timing-service.ts';
 
-/** `direct` is today's end, in one backend write; `app-inbox` ends a due head through one AppInbox command. */
-export type RoomSendReceiptEnd = 'direct' | 'app-inbox';
+/**
+ * `direct` is today's end, in one backend write, with no AppInbox reader on the instance.
+ * `direct-with-app-inbox-readers` is the same end beside the AppInbox and APP_OUTBOX readers an API instance runs
+ * under either end: the runtime is built on the instance's engine and its port is not set, so it is the control
+ * that `app-inbox` differs from by its end alone. `app-inbox` ends a due head through one AppInbox command.
+ */
+export type RoomSendReceiptEnd = 'direct' | 'direct-with-app-inbox-readers' | 'app-inbox';
 
-export const ROOM_SEND_RECEIPT_ENDS: readonly RoomSendReceiptEnd[] = ['direct', 'app-inbox'];
+export const ROOM_SEND_RECEIPT_ENDS: readonly RoomSendReceiptEnd[] = [
+    'direct',
+    'direct-with-app-inbox-readers',
+    'app-inbox'
+];
 
 export interface RoomSendReceiptEndInput {
     readonly receiptEnd: RoomSendReceiptEnd;
@@ -45,7 +54,8 @@ export interface RoomSendReceiptEndStores {
 /**
  * Under `app-inbox`, the stores with the end port set over an AppInbox wired with the API's defaults
  * (`defaults-config.json`): its retry and conflict schedule, its lane, its wait and its retention, and a completion channel of
- * the run's own on the instance's notification port. Under `direct`, the stores as they are.
+ * the run's own on the instance's notification port. Under `direct-with-app-inbox-readers`, the same AppInbox with
+ * the stores as they are; under `direct`, the stores as they are and no AppInbox.
  */
 export function toRoomSendReceiptEndStores(
     stores: ALReceiptRecordStores,
@@ -77,5 +87,8 @@ export function toRoomSendReceiptEndStores(
             publisherId: input.publisherId
         }
     });
-    return { stores: runtime.withEndPort(stores), subscriptionReady: runtime.subscriptionReady };
+    return {
+        stores: input.receiptEnd === 'app-inbox' ? runtime.withEndPort(stores) : stores,
+        subscriptionReady: runtime.subscriptionReady
+    };
 }

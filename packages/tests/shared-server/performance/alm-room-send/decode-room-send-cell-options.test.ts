@@ -183,8 +183,12 @@ describe('decodeRoomSendCellOptions', () => {
         expect(readOptions([databaseUrl, '--ordering=unordered'])?.receiptEnd).toBe('direct');
         expect(readOptions([databaseUrl, '--ordering=unordered', '--receipt-end=app-inbox'])?.receiptEnd)
             .toBe('app-inbox');
+        expect(
+            readOptions([databaseUrl, '--ordering=unordered', '--receipt-end=direct-with-app-inbox-readers'])
+                ?.receiptEnd
+        ).toBe('direct-with-app-inbox-readers');
         expect(readIssues([databaseUrl, '--ordering=unordered', '--receipt-end=inbox'])).toEqual([
-            { code: 'invalid-receipt-end', message: '--receipt-end must be direct or app-inbox' }
+            { code: 'invalid-receipt-end', message: '--receipt-end must be direct, direct-with-app-inbox-readers or app-inbox' }
         ]);
     });
 

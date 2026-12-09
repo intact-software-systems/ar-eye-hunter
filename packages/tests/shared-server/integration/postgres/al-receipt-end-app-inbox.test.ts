@@ -131,7 +131,10 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
     }, 60_000);
 
     // The cost of one end of a complete head each way, as the C6 test pins one ACK's: the record's statements, and
-    // through AppInbox the statements of the command's writer, waiter, reader and handler beside them.
+    // through AppInbox the statements of the command's writer, waiter, reader and handler beside them. Per ended head,
+    // in one idle single-process pass: direct 5 statements, 1 transaction, 7 round trips with BEGIN and COMMIT;
+    // through AppInbox 15 statements (the record's 2 and the AppInbox's 13), 3 transactions, 21 round trips. The cell
+    // adds one NOTIFY per head beside them, the completion notice, which this test's AppInbox does not send.
     it('ends a complete head directly and through AppInbox in the statements each way costs', async () => {
         const scope = await createEndScope();
         const [direct, throughAppInbox] = [toOpening(['r1']), toOpening(['r1'])];
@@ -144,8 +147,6 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
         const directShapes = await recordOneEnd(scope, () => scope.direct.end(direct));
         const appInboxShapes = await recordOneEnd(scope, () => scope.throughAppInbox.end(throughAppInbox));
 
-        // The figure the measurement reads; the AppInbox reader's own probes make its autocommit reads vary by pass.
-        console.log(JSON.stringify({ directShapes, appInboxShapes }));
         // Today: the head and the confirmations, then the ended work slot, read in autocommit; then one transaction,
         // the fenced head and the ended work row.
         expect(directShapes).toEqual({
@@ -158,18 +159,37 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
             ],
             appInbox: []
         });
-        // Through AppInbox the record reads its decision alone; the AppInbox writes its entry, claims it, and the
-        // handler's last transaction writes the same head and work row beside the entry's completion and result.
+        // Through AppInbox the record reads its decision alone. The AppInbox writes its entry and claims it; the
+        // handler reads the head, the confirmations and the ended work slot again, and its transaction writes the same
+        // head and work row beside the entry's completion and result; the waiter reads the result. The reader's
+        // work probe runs once on each engine pass the end wakes, three in every pass observed, and the third lands
+        // before or inside the handler's transaction, so the probes are pinned by count and the rest in order.
         expect(appInboxShapes.record).toEqual([
             { verb: 'select', transaction: null },
             { verb: 'select', transaction: null }
         ]);
-        const lastTransaction = Math.max(...appInboxShapes.appInbox.map(({ transaction }) => transaction ?? 0));
-        expect(appInboxShapes.appInbox.filter(({ transaction }) => transaction === lastTransaction).map(({ verb }) => verb))
-            .toEqual(['update', 'insert', 'update', 'insert']);
-        expect(appInboxShapes.appInbox.slice(0, 1)).toEqual([{ verb: 'insert', transaction: 1 }]);
+        expect(appInboxShapes.appInbox.filter((shape) => shape.verb !== READER_WORK_PROBE)).toEqual([
+            { verb: 'insert', transaction: 1 },
+            { verb: 'with', transaction: 2 },
+            { verb: 'select', transaction: null },
+            { verb: 'select', transaction: null },
+            { verb: 'select', transaction: null },
+            { verb: 'update', transaction: 3 },
+            { verb: 'insert', transaction: 3 },
+            { verb: 'update', transaction: 3 },
+            { verb: 'insert', transaction: 3 },
+            { verb: 'select', transaction: null }
+        ]);
+        expect(appInboxShapes.appInbox.filter((shape) => shape.verb === READER_WORK_PROBE)).toEqual([
+            { verb: READER_WORK_PROBE, transaction: null },
+            { verb: READER_WORK_PROBE, transaction: null },
+            { verb: READER_WORK_PROBE, transaction: null }
+        ]);
     }, 60_000);
 });
+
+/** The verb the AppInbox's statements record for the reader's work probe, an autocommit select of its lanes. */
+const READER_WORK_PROBE = 'select (reader work probe)';
 
 /** Clears both logs, runs one end that must end its head, and lets the AppInbox reader's settling statements land. */
 async function recordOneEnd(
@@ -183,7 +203,11 @@ async function recordOneEnd(
     expect((await end()).right?.phase).toBe('complete');
     return {
         record: scope.recordLog.statements.map(toRecordedPostgresStatementShape),
-        appInbox: scope.appInboxLog.statements.map(toRecordedPostgresStatementShape)
+        appInbox: scope.appInboxLog.statements.map((statement) =>
+            statement.text.includes('as read_ordinal')
+                ? { verb: READER_WORK_PROBE, transaction: statement.transaction }
+                : toRecordedPostgresStatementShape(statement)
+        )
     };
 }
 

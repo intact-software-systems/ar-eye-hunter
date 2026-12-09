@@ -301,7 +301,10 @@ function decodeReceiptEnd(
     return value === undefined
         ? {
             value: 'direct',
-            issues: [{ code: 'invalid-receipt-end', message: '--receipt-end must be direct or app-inbox' }]
+            issues: [{
+                code: 'invalid-receipt-end',
+                message: '--receipt-end must be direct, direct-with-app-inbox-readers or app-inbox'
+            }]
         }
         : { value, issues: [] };
 }

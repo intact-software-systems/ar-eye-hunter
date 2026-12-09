@@ -35,7 +35,8 @@ export const ROOM_SEND_CELL_LIMITS: readonly string[] = [
     'The room authorizer admits a fixed audience and reads nothing. The API\'s reads the room\'s snapshot for each of ' +
     'the three decisions a send takes, and once more for each replay and each second dispatch: at least three ' +
     'round trips a send that no run pays.',
-    'No AppInbox reader, heartbeat, presence or connect traffic runs beside the sends: the pools and the loop have ' +
+    'No AppInbox reader (VARIANT ONLY: unless --receipt-end is direct-with-app-inbox-readers or app-inbox), ' +
+    'heartbeat, presence or connect traffic runs beside the sends: the pools and the loop have ' +
     'only the sends to serve. Of the diagnostics sinks only the delivery one is installed, the group formation ' +
     'metrics recorder the API installs there, counting in memory.',
     'A recipient has no client runtime. Its socket takes every frame the server writes: a repeated copy, which a ' +
