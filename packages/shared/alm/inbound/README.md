@@ -262,18 +262,28 @@ message's commit; a later message of the key decides again over every stored slo
 The same commit rewrites each slot that waited on a deleted one, the newer message's own included, to wait on what the
 deleted slot waited on, as an omission waits on its prior: its observation becomes `omitted` with that `priorSeq`
 ([`toALInboundObservationPastDeleted`](./admission/al-inbound-delivery-progress.ts), which walks down a chain of deleted
-slots), so its delivery completes once that predecessor has and moves the progress past the deleted sequence. The copy
-that closes the gap releases the rewritten slot through that prior
-([`toBufferedPriorSeqs`](./al-inbound-planner-snapshot.ts) reads a held `omitted` slot's prior in place of its
-record's), and the track lets go of the deleted sequence the release steps over
-([`computeALOrderingObservation`](../compute-al-ordering-observation.ts)): when the deleted sequence is the one just
-above the contiguous position, it is released with the rest instead. Both hold when the track's record skips sequences
-for this receiver, so the deleted slot's own prior is below the sequence just under it. The gap-closing admission
-writes no `release-buffered` row for a deleted sequence a stored slot steps over (`isALInboundDeliveryPassing`); a slot
-that vanished otherwise, an expired one, keeps its confirmation-only row, which still ends `NonRetryableException` while
-the progress has not passed it. A bounded hold that ends on such a track treats a deleted slot as it treats an expired
-one and enters at the lowest slot still stored. Until the gap below it closes, a deleted sequence still counts toward
-the track's `bufferedMessages` cap.
+slots), so its delivery completes once that predecessor has and moves the progress past the deleted sequence. The
+admission's release and the bounded hold read where each buffered copy is released from one owner
+([`toALInboundBufferedPriorSeqs`](./admission/al-inbound-delivery-progress.ts)): at the prior its record names for
+this receiver, and at the prior its slot's observation waits on. A rewritten slot is released at either. Its record
+names the deleted sequence, which a stored copy below may still carry the position onto by the next-sequence rule: at
+the WS server, two WS-leg copies name one carrier prior when a send is handed over to WS after a later one went there.
+Its rewrite names what the deleted slot waited on, which the copy that closes the gap reaches, or the bounded hold
+enters at. The track lets go of a deleted sequence a release steps over
+([`computeALOrderingObservation`](../compute-al-ordering-observation.ts)); one the position reaches in turn is
+released with the rest instead. All of this holds when the track's record skips sequences for this receiver, so the
+deleted slot's own prior is below the sequence just under it, and whether a copy or the bounded hold ends the gap. The
+gap-closing admission writes no `release-buffered` row for a deleted sequence a stored slot steps over
+(`isALInboundDeliveryPassing`); a slot that vanished otherwise, an expired one, keeps its confirmation-only row, which
+still ends `NonRetryableException` while the progress has not passed it. A bounded hold treats a deleted slot as it
+treats an expired one, enters at the lowest slot still stored, and releases a rewritten slot above it at the prior the
+rewrite set. Until the gap below it closes, a deleted sequence still counts toward the track's `bufferedMessages` cap.
+
+The let-go reads no slot. On a consistent record the only buffered sequence a release steps over is one a newer message
+of its key deleted. A record that contradicts itself, two copies of one track naming one prior for this receiver, can
+put a stored held slot there too: its sequence leaves the snapshot, the slot stays held until it expires, still
+counting toward the track's caps, and its message is never delivered. Before item 17 slice C the same input wrote a
+snapshot the next read refused, and every later admission on the track threw `ALAdmissionCorruptionError`.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
@@ -287,7 +297,8 @@ deleted sequence's release and the newer message's both ended `NON_RETRYABLE`, t
 sequence, and the receiver sent the newer message `resync-required`. A slot already released or admitted in order was
 deleted too, and its own release or completion found no slot and ended `NON_RETRYABLE`; and a copy that arrived between
 the two after the newer one waited on the deleted sequence. On a track whose record skips sequences for this receiver
-the track stopped without a failed row or a resync, every later copy held behind the newer message
+the track stopped without a failed row or a resync, every later copy held behind the newer message, whether a copy or
+the bounded hold ended the gap
 ([`al-inbound-superseded-held-release.test.ts`](../../../tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts)).
 
 The control and ACK row family — `pending`, `acks`, and the owner index — is
