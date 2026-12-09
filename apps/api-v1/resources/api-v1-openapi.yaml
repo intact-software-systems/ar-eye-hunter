@@ -7307,8 +7307,8 @@ components:
           minimum: 0
           description: >-
             Ordered data messages past their track's bucket, `limits.sender.trackSendRate`: one bucket per sender, room
-            and ordering key, as the browser's own check keys it. A copy of a message id the sender's ledger still holds
-            spends nothing again.
+            and ordering key, as the browser's own check keys it. A copy of a message id already charged to the same
+            track spends nothing again until the deadline it was charged with.
         liveMessages:
           type: integer
           minimum: 0

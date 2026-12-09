@@ -26,7 +26,10 @@ export interface WsQueueBoxServerConnectionCapacityLimits {
  * What one sender session may make the server hold, judged on a decoded message. Bytes are envelope UTF-8 bytes. A
  * send spends its stream's floor (`streamSendRate` and `streamSendBytes`) when the floor holds it, else the session's
  * shared `sendRate` and `sendBytes`; at most `streams` streams hold a floor at once. A send on an ordering track also
- * meets its track's rate, `trackSendRate`, the figure of the browser's own check (`AL_ORDERED_TRACK_RATE_LIMITS`).
+ * meets its track's rate, `trackSendRate`. Its default is the rate of the browser's own check
+ * (`AL_ORDERED_TRACK_RATE_LIMITS`) with a larger burst: the browser charges a send at its offer and the server judges
+ * it at its arrival, so the burst past the browser's absorbs `(burst - browser burst) / rate` of delay that bunches one
+ * track's frames, 1 s at the defaults.
  */
 export interface WsQueueBoxServerSenderCapacityLimits {
     readonly idCharacters: number;
@@ -72,7 +75,7 @@ export const WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS: WsQueueBoxServerCapaci
         streamSendRate: Object.freeze({ perSecond: 2, burst: 4 }),
         streamSendBytes: Object.freeze({ perSecond: 16 * KIB, burst: 32 * KIB }),
         streams: 16,
-        trackSendRate: Object.freeze({ perSecond: 2, burst: 2 }),
+        trackSendRate: Object.freeze({ perSecond: 2, burst: 4 }),
         liveMessages: 1_000,
         liveBytes: 4 * MIB,
         tracks: 256

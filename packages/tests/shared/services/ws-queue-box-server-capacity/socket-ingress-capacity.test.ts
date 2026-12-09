@@ -61,11 +61,11 @@ const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
         toMessages: () => [[toOrderedMessage('first', 'track-a')], toOrderedMessage('refused', 'track-b')]
     },
     {
-        limit: 'track-rate, at the shipped 2 a second, burst 2',
+        limit: 'track-rate, at the shipped 2 a second, burst 4',
         sender: {},
         toMessages: () => [
-            [toOrderedMessage('first', 'track', 1), toOrderedMessage('second', 'track', 2)],
-            toOrderedMessage('refused', 'track', 3)
+            [1, 2, 3, 4].map((seq) => toOrderedMessage(`admitted-${seq}`, 'track', seq)),
+            toOrderedMessage('refused', 'track', 5)
         ]
     },
     {

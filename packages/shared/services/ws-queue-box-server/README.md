@@ -427,21 +427,45 @@ track's rate, 2 sends a second with a burst of 2 (R1, `AL_ORDERED_TRACK_RATE_LIM
 in the outbound's
 [`al-ordered-track-rate.ts`](../../alm/outbound/admission/sequencing/al-ordered-track-rate.ts)).
 A client that skips that check could still send one track faster over WS, so
-the sender gate holds the same figures, `sender.trackSendRate`, and refuses an
-ordered data send past them as `track-rate`, after the send buckets and the
+the sender gate holds a rate per track, `sender.trackSendRate`, and refuses an
+ordered data send past it as `track-rate`, after the send buckets and the
 tracks have passed it (S7, item 10; ruled 2026-11-29, "A caps limit, in caps
 work"). It counted first and refused nothing: no lane cell at the browser's
-figure sent a track past it over `ws`. The server keys a rate bucket as the
-browser keys a track, with `toALOrderedTrackRateTrackId`: the sender, the room
-the message names (none for a world broadcast) and the ordering key, not the
-epoch. So an honest client that sends one key 2 a second in each of two rooms is
-never refused, though the tracks gate (keyed by ordering key, sender and epoch,
-`toALOrderingTrackKey`) counts those sends as one track. A copy of a message id
-the ledger still holds spends nothing, as the browser charges a message once,
-and a refused id spends nothing, so its next copy is judged afresh. A bucket is
-held from its spend until it has refilled, at most `sender.tracks` (256) a
-sender; a send on a new rate track while all 256 are held is refused
-`track-rate` for one refill window (1 s at the default) rather than evicting
+figure sent a track past it over `ws`.
+
+Its default is the browser's rate with a larger burst, 2 a second with a burst
+of 4 (ruled 2026-12-09, "Server headroom (Recommended)"). The browser charges a
+send at its offer, before any queue, track wait or fallback, while the server
+judges it at its arrival, so delay that differs between one track's sends bunches
+their frames. The browser offers at most 2 + 2t sends of a track in any t
+seconds; the frames that arrive within t seconds were offered within t + d
+seconds, where d is how much more the earliest of them was delayed than the
+latest; and the server admits 4 + 2t in any t seconds. So it admits every send
+of an honest track whose frames bunch by at most 1 s, `(4 - 2) / 2` seconds at
+the defaults. Past that, a queue held for more than 1 s and flushed at once, for
+example, the sends past the server's burst are refused `track-rate` with the
+`overloaded` NACK: an unreceipted one is repaired by the gap NACK its next
+sequence draws, and a receipted one is offered again at its first-hop deadline.
+A modified client still stores at most 4 + 2t sends of one track over WS in any
+t seconds: no more than 2 a second beyond that burst.
+
+The server keys a rate bucket as the browser keys a track, with
+`toALOrderedTrackRateTrackId`: the sender, the room the message names (none for
+a world broadcast) and the ordering key, not the epoch. So an honest client that
+sends one key 2 a second in each of two rooms is not refused, though the tracks
+gate (keyed by ordering key, sender and epoch, `toALOrderingTrackKey`) counts
+those sends as one track. A copy of a message id already charged to the same
+rate track spends nothing until the deadline it was charged with, as the browser
+charges a message once; a copy that names another rate track is charged to it,
+so a client cannot pay for an id on a spare track, where the store refuses that
+copy behind the gate, and then store it on a track past that track's rate. A
+refused id spends nothing, so its next copy is judged afresh. A bucket is held
+from its spend until it has refilled, at most `sender.tracks` (256) a sender;
+since buckets are keyed by room and the tracks gate's tracks are not, one key in
+more than 256 rooms inside one refill window is refused `track-rate` though the
+browser admits it. A send on a new rate track while all 256 are held is refused
+`track-rate` until one of them has refilled, which is within one refill window
+(2 s at the default; the refusal states that whole window), rather than evicting
 one. The ALM conformance lane's API raises the figure to 1,000 a second (burst
 1,000), the harness's raised browser figure, through
 `RALLAR_WS_CAPACITY_LIMITS_JSON` in both `test:rallar:full-stack:*:alm` scripts:

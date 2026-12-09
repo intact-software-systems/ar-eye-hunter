@@ -34,7 +34,7 @@ export interface WsQueueBoxServerCapacityRefusalCounts {
     readonly bytesInFlight: number;
     readonly sendRate: number;
     readonly sendBytes: number;
-    /** An ordered data send its track's bucket does not hold; a copy of an id the sender's ledger holds is never one. */
+    /** An ordered data send its track's bucket does not hold; a copy of an id charged to the same track is never one. */
     readonly trackRate: number;
     readonly liveMessages: number;
     readonly liveBytes: number;
@@ -130,8 +130,8 @@ const LONGEST_KEY_BY_FIELD: Readonly<
 
 /**
  * What the WS server's capacity gates counted in this process's memory since it started: the refusals they answered,
- * what became of each refusal's NACK, the peaks they held, the floorless sends, the sends over their track's rate, the
- * longest sender-chosen keys and the states they hold now.
+ * what became of each refusal's NACK, the peaks they held, the floorless sends, the longest sender-chosen keys and the
+ * states they hold now.
  * It carries the figures the gates judge by, so its read is self-explanatory, and refuses to construct over figures
  * that fail validation, so no server starts on them. Nothing is written anywhere.
  */

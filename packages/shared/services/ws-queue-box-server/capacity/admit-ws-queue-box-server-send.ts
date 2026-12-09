@@ -1,5 +1,6 @@
 import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
 import { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
+import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import {
@@ -33,6 +34,13 @@ export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSen
      * it refills, at most `tracks` at once.
      */
     readonly trackSendRate: KeyedRateLimiter;
+    /**
+     * Each charged id's rate track, until the deadline the ledger charged it with, so an entry expires no later than
+     * the ledger releases its id; a later charge sweeps the expired ones, at most twice in 5 s, and an idle sender's
+     * state, which the ledger empties first, is dropped with it. A copy that raises the ledger's deadline keeps the
+     * first one here: past it, a later copy is charged again, as a new message would be.
+     */
+    readonly chargedTrackRateKeys: LatestRepository<string, string>;
     /** The existing session ledger, the sender's own: it counts each message id once, until its charged deadline. */
     readonly ledger: ALVolatileSessionBudget;
 }
@@ -59,7 +67,8 @@ export function createWsQueueBoxServerSenderCapacityState(
             maxTracks: limits.tracks
         }),
         tracks: new WsQueueBoxServerSenderTracks(trackHoldMs),
-        trackSendRate: createKeyedRateLimiter(limits.trackSendRate, limits.tracks)
+        trackSendRate: createKeyedRateLimiter(limits.trackSendRate, limits.tracks),
+        chargedTrackRateKeys: new LatestRepository<string, string>()
     };
 }
 
@@ -108,6 +117,12 @@ export function admitWsQueueBoxServerSend(
     }
     if (admission.trackRateKey !== undefined) {
         state.trackSendRate.allowAt(admission.trackRateKey, nowEpochMs, 1);
+        state.chargedTrackRateKeys.acceptAt({
+            key: input.message.id.msgId,
+            value: admission.trackRateKey,
+            nowEpochMs,
+            expireAtEpochMs: admission.deadlineAtMs
+        });
     }
     return decision;
 }
