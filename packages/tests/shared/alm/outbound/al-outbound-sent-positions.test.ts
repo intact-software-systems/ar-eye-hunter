@@ -42,6 +42,13 @@ const LATEST_WINS_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg, author
     supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'feed-slot' }
 });
 
+/** The latest-wins origin of a star: its copies to the first hops `b` and `c` each serve that hop alone. */
+const STAR_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) => ({
+    ...LATEST_WINS_PLANNER(msg, authority),
+    preparedMessages: [{ peer: 'b' }, { peer: 'c' }],
+    servedRecipientPeerIds: [['b'], ['c']]
+});
+
 type SignAdmittedMessage = NonNullable<ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['signAdmittedMessage']>;
 
 interface RecordingRuntime {
@@ -214,6 +221,36 @@ describe('a latest-wins replacement of a frame whose send waits for its carrier'
         const commit = countCommitWork(stores, sendKey);
         expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
         expect(commit).toEqual({ reads: 1, writes: 1 });
+    });
+});
+
+describe('a latest-wins replacement of a frame whose lost commit a replay admitted', () => {
+    it('names the member whose copy of the replayed frame waits past it, as a first admission does', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            planOutgoingMessage: STAR_PLANNER,
+            sendPreparedMessage: async (prepared, _phase, lifecycle) =>
+                lifecycle.canonicalMessage.id.msgId === 'seq-2' && prepared.peer === 'b'
+                    ? { status: 'not-ready', submissionAttempted: false, retryAfterMs: 60_000 }
+                    : { status: 'sent', submissionAttempted: true }
+        });
+        await runtime.enqueueIfAbsent(createFeedFrame('seq-1', 1, ['b', 'c']));
+        await runOutboundWorkTask(runtime);
+        await waitForOutboundWorkDrained(stores);
+        loseOutboundCommitAttempts(stores.admissionStore);
+        expect((await runtime.enqueueIfAbsent(createFeedFrame('seq-2', 2, ['b', 'c']))).verdict.kind).toBe('pending');
+        vi.restoreAllMocks();
+        await runOutboundWorkTask(runtime);
+        const sends = (await stores.admissionStore.readStoredMessage('seq-2'))!.sendEffectIds;
+        await vi.waitFor(async () => {
+            const statuses = await Promise.all(sends.map(async (effectId) => (await readSend(stores, effectId)).status));
+            expect([...statuses].sort()).toEqual([EntityStatus.COMPLETED, EntityStatus.RETRY].sort());
+        });
+
+        const replacement = await runtime.enqueueIfAbsent(createFeedFrame('seq-3', 3, ['b', 'c']));
+
+        expect(replacement.message.ordering?.priorSeqByRecipient).toEqual({ b: 1 });
     });
 });
 
