@@ -4,6 +4,8 @@ import {
     it
 } from 'vitest';
 
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+
 import { resolveChallenge } from '../../../../apps/dropworks/src/challenges/challenge-catalog.ts';
 import {
     computeSurpriseBoard,
@@ -23,7 +25,7 @@ describe('Dropworks postcard layouts', () => {
     it('a new postcard always changes the objective and fits the supported layout vocabulary', () => {
         for (const previous of ['drawbridge', 'postcard1-orchard-0', 'postcard1-beacon-11', 'postcard1-belfry-5']) {
             for (let seed = 0; seed < 72; seed++) {
-                const key = computeSurpriseBoard(previous, seed, '');
+                const key = computeSurpriseBoard(previous, createSeededRandom(seed), '');
                 expect(key).toMatch(/^postcard1-(orchard|belfry|beacon)-([0-9]|1[01])$/u);
                 expect(resolveChallenge(key)?.kind).toBe('postcard');
                 expect(resolvePostcardLayout(key)?.scene).not.toBe(resolvePostcardLayout(previous)?.scene);
@@ -39,13 +41,23 @@ describe('Dropworks postcard layouts', () => {
         ];
         for (const { key, solved, missed } of outcomes) {
             expect(Object.keys(resolveChallenge(key)?.results ?? {}).sort()).toEqual([missed, solved].sort());
-            for (let entropy = 0; entropy < 24; entropy++) {
-                const afterWin = resolveLayout(computeSurpriseBoard(key, entropy, solved));
-                const afterMiss = resolveLayout(computeSurpriseBoard(key, entropy, missed));
+            for (let seed = 0; seed < 24; seed++) {
+                const afterWin = resolveLayout(computeSurpriseBoard(key, createSeededRandom(seed), solved));
+                const afterMiss = resolveLayout(computeSurpriseBoard(key, createSeededRandom(seed), missed));
                 expect(afterWin.scene).toBe(afterMiss.scene);
                 expect(afterWin.lift).toBeGreaterThan(afterMiss.lift);
             }
         }
+    });
+
+    it('deals every scene and variant across the whole [0, 1) range of a random draw', () => {
+        const lowest = () => 0;
+        const highest = () => 1 - Number.EPSILON;
+        expect(computeSurpriseBoard('drawbridge', lowest, '')).toBe('postcard1-orchard-0');
+        expect(computeSurpriseBoard('drawbridge', highest, '')).toBe('postcard1-beacon-11');
+        expect(computeSurpriseBoard('postcard1-orchard-0', lowest, 'picked')).toBe('postcard1-belfry-6');
+        expect(computeSurpriseBoard('postcard1-orchard-0', highest, 'picked')).toBe('postcard1-beacon-11');
+        expect(computeSurpriseBoard('postcard1-orchard-0', highest, 'missed')).toBe('postcard1-beacon-5');
     });
 
     it('rejects board keys outside the versioned postcard vocabulary', () => {

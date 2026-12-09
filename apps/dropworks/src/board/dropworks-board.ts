@@ -209,8 +209,7 @@ export class DropworksBoard {
     }
 
     private chooseSurprise(): void {
-        const entropy = crypto.getRandomValues(new Uint32Array(1))[0];
-        const key = computeSurpriseBoard(this.page.challenge.value, entropy, this.play.getResult(this));
+        const key = computeSurpriseBoard(this.page.challenge.value, Math.random, this.play.getResult(this));
         this.drafts.delete(key);
         this.play.chooseBoard(this, key);
     }

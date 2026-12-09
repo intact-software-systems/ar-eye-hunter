@@ -44,24 +44,29 @@ export function resolvePostcardLayout(key: string): PostcardLayout | undefined {
     return POSTCARD_LAYOUT_BY_KEY.get(key);
 }
 
-export function computeSurpriseBoard(current: string, entropy: number, result: string): string {
+/** Deals the next postcard from `random`, which returns numbers in [0, 1) as `Math.random` does. */
+export function computeSurpriseBoard(current: string, random: () => number, result: string): string {
     const previous = resolvePostcardLayout(current)?.scene;
     const choices = POSTCARD_SCENES.filter((scene) => scene !== previous);
-    const draw = Math.floor(entropy / choices.length);
+    const scene = choices[computeDrawIndex(random, choices.length)];
     const outcome = previous === undefined ? undefined : POSTCARD_RESULTS[previous];
-    return toPostcardKey(choices[entropy % choices.length], computeSurpriseVariant(outcome, result, draw));
+    return toPostcardKey(scene, computeSurpriseVariant(outcome, result, random));
 }
 
-function computeSurpriseVariant(outcome: PostcardOutcome | undefined, result: string, draw: number): number {
+function computeSurpriseVariant(outcome: PostcardOutcome | undefined, result: string, random: () => number): number {
     // After a solved postcard, offer the longer catch, wider bell gap or higher light.
     // After a miss, deal from the gentler layouts of the new scene.
     if (outcome !== undefined && result === outcome.solved) {
-        return FIRST_HARDER_VARIANT + draw % HARDER_VARIANTS;
+        return FIRST_HARDER_VARIANT + computeDrawIndex(random, HARDER_VARIANTS);
     }
     if (outcome !== undefined && result === outcome.missed) {
-        return draw % GENTLE_VARIANTS;
+        return computeDrawIndex(random, GENTLE_VARIANTS);
     }
-    return draw % POSTCARD_VARIANTS;
+    return computeDrawIndex(random, POSTCARD_VARIANTS);
+}
+
+function computeDrawIndex(random: () => number, count: number): number {
+    return Math.floor(random() * count);
 }
 
 function toPostcardKey(scene: PostcardScene, variant: number): string {
