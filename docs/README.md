@@ -76,6 +76,8 @@ Agents load it through the `rallar-code-writing` skill. Humans review with:
 - [Repo Code-Style Exception Registry](./repo-code-style-exceptions.md)
 - [Production Legacy Exception Registry](./production-legacy-exceptions.md)
 - [Test Structure Coupling Exceptions](./test-structure-coupling-exceptions.md)
+- [Decision Records](./decisions/README.md): the architecture, contract and design decisions that code cites by id,
+  one file per area, ALM first
 - [AppInbox Direct-Write Registry](./app-inbox-direct-write-registry.md): the direct database write surfaces the check
   computes; an entry is a record that the write exists, not an approval
 
