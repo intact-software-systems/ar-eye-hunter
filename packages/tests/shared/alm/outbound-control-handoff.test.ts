@@ -212,7 +212,7 @@ it('settles every control handoff before rejecting a batch and wakes its late re
     const rejected = runtime.enqueueAllIfAbsent([
         createControlMessage('failed-control'),
         createControlMessage('late-control')
-    ]).then(
+    ], null).then(
         () => ({ error: undefined, retainedAtSettlement: retained }),
         (error: unknown) => ({ error: toError(error), retainedAtSettlement: retained })
     );

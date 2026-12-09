@@ -197,6 +197,7 @@ describe('account view invalidation authority', () => {
             retryTracking: null,
             repairTracking: null,
             supersedenceTracking: null,
+            fallbackCarrier: null,
             admittedAudience: [...natives.keys()],
             recipientScope: scope,
             principalTargetId: 'alice'

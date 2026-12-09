@@ -110,6 +110,32 @@ describe('the lane of a re-plan under its captured policy', () => {
     });
 });
 
+describe('the fallback carrier of a re-plan under its captured policy', () => {
+    it.each([
+        { stated: 'ws' as const, captured: 'ws' },
+        { stated: undefined, captured: null }
+    ])('captures a plan that states $stated as $captured', ({ stated, captured: expected }) => {
+        const plan = { ...replan({}), ...(stated === undefined ? {} : { fallbackCarrier: stated }) };
+
+        expect(captureALOutboundPolicy(plan).fallbackCarrier).toBe(expected);
+    });
+
+    it('hands a resumed send over to the carrier its admission recorded, though the re-plan states none', () => {
+        const applied = applyALOutboundCapturedPolicy(replan({}), { ...captured(null), fallbackCarrier: 'ws' });
+
+        expect(applied.fallbackCarrier).toBe('ws');
+    });
+
+    it('states no fallback carrier for a send admitted without one', () => {
+        const applied = applyALOutboundCapturedPolicy(
+            { ...replan({}), fallbackCarrier: 'ws' },
+            captured(null)
+        );
+
+        expect(applied.fallbackCarrier).toBeUndefined();
+    });
+});
+
 function tracking(
     mode: ALOutboundAckTrackingPlan['mode'],
     expectedPeerIds: readonly string[],
@@ -132,7 +158,8 @@ function captured(ackTracking: ALOutboundAckTrackingPlan | null): ALOutboundCapt
         ackTracking,
         retryTracking: null,
         repairTracking: null,
-        supersedenceTracking: null
+        supersedenceTracking: null,
+        fallbackCarrier: null
     };
 }
 

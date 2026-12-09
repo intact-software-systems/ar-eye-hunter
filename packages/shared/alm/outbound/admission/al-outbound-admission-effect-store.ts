@@ -241,7 +241,7 @@ export class ALOutboundAdmissionEffectStore<TPrepared> {
 }
 
 /** An unreadable row cannot name the message it owes: that is corruption, never a retryable failure. */
-function readALOutboundWorkMessageReference(entry: ResourceEntry): ALOutboundMessageReference | undefined {
+export function readALOutboundWorkMessageReference(entry: ResourceEntry): ALOutboundMessageReference | undefined {
     try {
         const stored = decodeALAdmissionRecord(JSON.parse(entry.resource), ['namespace', 'effectId', 'payload']);
         const payload = decodeALAdmissionRecord(stored.payload, ['kind'], [
