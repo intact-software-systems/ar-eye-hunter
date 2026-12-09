@@ -34,6 +34,7 @@ import {
 import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { isRallarValidationError } from '@shared/api/rallar-validation.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -70,6 +71,12 @@ const NO_ROUTE: ALDeliveryAdmissionVerdict = {
 };
 /** The deadline the RTC carrier double selects for an envelope it admits, counted from the envelope's own time. */
 const RTC_DEADLINE_AFTER_SEND_MS = 29_000;
+const IN_ROOM: PeerSendPage = { ambientRoom: ROOM_REF };
+const NO_ROOM: PeerSendPage = { ambientRoom: undefined };
+/** A send that names no room reaches the sender's world, so it names a topic outside `room.`. */
+const WORLD_TOPIC_ID = 'app.director.intent';
+const NO_ROOM_AUDIENCE: PeerSendAudience = { topicId: WORLD_TOPIC_ID };
+const WORLD_AUDIENCE: PeerSendAudience = { roomRef: ROOM_REF, scope: 'world', topicId: WORLD_TOPIC_ID };
 const SERVER_OVER_WS = 'The server is addressed over WS: a peer-addressed send to it takes the ws or rtc-with-ws-fallback strategy.';
 const SERVER_NAMES_NO_PEER_ID = 'A peer-addressed send needs a server that names its peer id; this server names none.';
 const CONTEXT_NAMES_ANOTHER_ROOM = 'A room send routes in the room it names: contextId must equal the room id.';
@@ -350,6 +357,43 @@ describe('a typed send addressed to the server, which is no RTC peer (T5, C9)', 
             expect(readCarriers(fixture)).toEqual(['ws']);
         }
     );
+
+    // T5, ruled 2026-12-09: the fallback strategy skips the RTC peer path's room and scope checks for the server.
+    it.each(
+        [
+            ['ws', 'a page in no room', NO_ROOM, NO_ROOM_AUDIENCE],
+            ['rtc-with-ws-fallback', 'a page in no room', NO_ROOM, NO_ROOM_AUDIENCE],
+            ['ws', 'a world send', IN_ROOM, WORLD_AUDIENCE],
+            ['rtc-with-ws-fallback', 'a world send', IN_ROOM, WORLD_AUDIENCE]
+        ] as const
+    )(
+        'sends it over WS on %s from %s, with no room on the unicast, and ends on the server\'s own receipt',
+        async (strategy, _case, page, audience) => {
+            const fixture = createPeerFallbackFixture(ADMITTED, page);
+            const handle = await fixture.send(strategy, SERVER, audience);
+
+            expect(readCarriers(fixture)).toEqual(['ws']);
+            expect(fixture.admissions[0]!.message.targets).toEqual({ mode: 'unicast', toPeerId: SERVER });
+
+            fixture.settle(toReceipt(handle.msgId, 'ws', SERVER));
+
+            expect(handle.lifecycle().state).toBe('acknowledged');
+            expect(handle.lifecycle().evidence.carrierFallback).toBeUndefined();
+            expect(readCarriers(fixture)).toEqual(['ws']);
+        }
+    );
+
+    it('still refuses a send to another peer from a page in no room, as RTC refuses it, with no leg on either carrier', async () => {
+        const fixture = createPeerFallbackFixture(ADMITTED, NO_ROOM);
+
+        await expect(fixture.send('rtc-with-ws-fallback', DIRECTOR, {}))
+            .rejects.toMatchObject({
+                issues: expect.arrayContaining([
+                    { path: '$.roomId', code: 'missing-room', message: 'Cannot send RTC message: no current room.' }
+                ])
+            });
+        expect(readCarriers(fixture)).toEqual([]);
+    });
 });
 
 describe('what the handle of a peer send over RTC reads (Q11, D56)', () => {
@@ -509,12 +553,33 @@ interface PeerFallbackFixture {
     readonly admissions: readonly PeerAdmission[];
     readonly handedOver: readonly string[];
     settle(settlement: ALDeliverySettlement): void;
-    /** A typed command to `peerId`, the director unless named; resolves once the send is admitted. */
-    send(strategy: 'ws' | 'rtc' | 'rtc-with-ws-fallback', peerId?: string): Promise<RallarMessageHandle>;
+    /**
+     * A typed command to `peerId`, the director unless named, in `audience`, its room unless named; resolves once the
+     * send is admitted.
+     */
+    send(
+        strategy: 'ws' | 'rtc' | 'rtc-with-ws-fallback',
+        peerId?: string,
+        audience?: PeerSendAudience
+    ): Promise<RallarMessageHandle>;
 }
 
-/** The production sender, dispatch, registry and fallback controller over the carrier doubles. */
-function createPeerFallbackFixture(rtcVerdict: ALDeliveryAdmissionVerdict): PeerFallbackFixture {
+interface PeerSendAudience {
+    readonly roomRef?: GroupRef;
+    readonly scope?: 'world';
+    readonly topicId?: string;
+}
+
+/** The room the page has as its default and current room, if any. */
+interface PeerSendPage {
+    readonly ambientRoom: GroupRef | undefined;
+}
+
+/** The production sender, dispatch, registry and fallback controller over the carrier doubles, on `page`. */
+function createPeerFallbackFixture(
+    rtcVerdict: ALDeliveryAdmissionVerdict,
+    { ambientRoom }: PeerSendPage = IN_ROOM
+): PeerFallbackFixture {
     const { context, admissions, handedOver } = createCarrierDoubles(rtcVerdict);
     const deliveries = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
@@ -555,20 +620,20 @@ function createPeerFallbackFixture(rtcVerdict: ALDeliveryAdmissionVerdict): Peer
         inputValidator: new BrowserMessageInputValidator({ readMaxPayloadBytes: () => 64 * 1024 }),
         connect: async () => context,
         requireSession: () => context.session,
-        resolveDefaultRoom: () => ROOM_REF,
-        resolveCurrentRoomRef: () => ROOM_REF,
+        resolveDefaultRoom: () => ambientRoom,
+        resolveCurrentRoomRef: () => ambientRoom,
         toRoomId: (room) => typeof room === 'string' ? room : room?.groupId,
-        resolveRoomRef: () => ROOM_REF,
+        resolveRoomRef: (room) => room === undefined ? undefined : ROOM_REF,
         resolveRoomSendFence: (_room, explicit) => ({ minSnapshotVersion: explicit, rosterVersion: undefined })
     });
     return {
         admissions,
         handedOver,
         settle: (settlement) => epoch.settlements[settlement.carrier](settlement),
-        send: async (strategy, peerId = DIRECTOR) => {
+        send: async (strategy, peerId = DIRECTOR, audience = { roomRef: ROOM_REF }) => {
             const handle = await sender.sendTyped({
                 ...INTENT,
-                roomRef: ROOM_REF,
+                ...audience,
                 peerId,
                 strategy
             }, COMMAND_CHANNEL);

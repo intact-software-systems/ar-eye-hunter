@@ -70,6 +70,7 @@ import { toBrowserPublicationDelivery } from './publication/to-browser-publicati
 import { toBrowserPublicationRequest } from './publication/to-browser-publication-request.ts';
 import { toBrowserReplySendInput } from './reply/to-browser-reply-send-input.ts';
 import {
+    isBrowserRtcPeerRoomScoped,
     validateBrowserRtcPeerSend,
     type BrowserRtcPeerSend
 } from './validate-browser-rtc-peer-send.ts';
@@ -369,6 +370,36 @@ export class BrowserRallarMessageSender {
         peer: BrowserRtcPeerSend<T>,
         channel: BrowserTypedChannelPolicy | undefined
     ): Promise<RallarMessageHandle> {
+        if (peer.strategy === 'rtc-with-ws-fallback' && !this.isRtcPeerSendInRoom(peer)) {
+            return await this.sendOutsideRoomFallbackPeer(peer, channel);
+        }
+        return await this.sendRtcPeerOnRtc(peer, channel);
+    }
+
+    private isRtcPeerSendInRoom<T>(peer: BrowserRtcPeerSend<T>): boolean {
+        return isBrowserRtcPeerRoomScoped(peer.send) &&
+            this.input.resolveRoomRef(this.resolveRtcRoom(peer.send)) !== undefined;
+    }
+
+    /**
+     * A fallback peer send that names no room, or a scope beyond it, has no RTC leg; addressed to the server it is a
+     * WS send, under the checks `ws` applies (ruled 2026-12-09). Only the connect names the server, so the choice
+     * waits for it, and a send to any other peer is refused as RTC refuses it.
+     */
+    private async sendOutsideRoomFallbackPeer<T>(
+        peer: BrowserRtcPeerSend<T>,
+        channel: BrowserTypedChannelPolicy | undefined
+    ): Promise<RallarMessageHandle> {
+        const context = await this.input.connect(toBrowserRtcCaptureIntent(peer.send).options);
+        return context.middleware.webSocketQueueBox.serverPeerId === peer.peerId
+            ? await this.sendWs(peer.send, channel)
+            : await this.sendRtcPeerOnRtc(peer, channel);
+    }
+
+    private async sendRtcPeerOnRtc<T>(
+        peer: BrowserRtcPeerSend<T>,
+        channel: BrowserTypedChannelPolicy | undefined
+    ): Promise<RallarMessageHandle> {
         const capture = toBrowserRtcCaptureIntent(peer.send);
         const target = this.resolveRtcMessageTarget(peer.send);
         const resolved: ResolvedWsMessageInput<T> = {
@@ -561,13 +592,14 @@ export class BrowserRallarMessageSender {
         return handle;
     }
 
+    private resolveRtcRoom<T>(input: RallarRtcSendInput<T>): string | GroupRef | undefined {
+        return input.roomRef ?? input.roomId ?? this.input.resolveDefaultRoom() ?? this.input.resolveCurrentRoomRef();
+    }
+
     private resolveRtcMessageTarget<T>(
         input: RallarRtcSendInput<T>
     ): ResolvedRtcMessageTarget {
-        const room = input.roomRef ??
-            input.roomId ??
-            this.input.resolveDefaultRoom() ??
-            this.input.resolveCurrentRoomRef();
+        const room = this.resolveRtcRoom(input);
         const roomId = this.input.toRoomId(room);
 
         const roomRef = this.input.resolveRoomRef(room);

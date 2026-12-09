@@ -39,11 +39,16 @@ export function validateBrowserRtcPeerSend<T>(
     ];
 }
 
+/** RTC carries a peer send in its room only: a send that names no scope is a room send. */
+export function isBrowserRtcPeerRoomScoped<T>(send: BrowserRtcPeerSend<T>['send']): boolean {
+    return send.scope === undefined || send.scope === 'room';
+}
+
 function validateRtcPeerCarriage<T>(
     send: BrowserRtcPeerSend<T>['send']
 ): readonly RallarValidationIssue[] {
     const issues: RallarValidationIssue[] = [];
-    if (send.scope !== undefined && send.scope !== 'room') {
+    if (!isBrowserRtcPeerRoomScoped(send)) {
         issues.push({
             path: '$.scope',
             code: 'unsupported',
