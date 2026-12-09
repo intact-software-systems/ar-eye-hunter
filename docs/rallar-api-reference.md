@@ -2746,12 +2746,13 @@ predecessor whose dequeue keeps answering deferred or pending keeps its index
 row, so if it never returns the rows after it on its track wait for its
 deadline, as they do when the write that clears an ended predecessor's index
 row fails; a recipient that completes a buffered message without delivering it
-can still confirm it `delivered` in its answer to a later copy of it: when a
-later message of its `supersedenceKey` replaced it while it was held, when that
-later copy arrives over the other carrier, and when a retried copy arrives
-after the copy that closed the gap was admitted and before a release that then
-delivers nothing (a retried copy that arrives after the message's deadline is
-answered nothing: its admission finds it expired before it writes); a copy a
+can still confirm it `delivered` to a retried copy that arrives after the copy
+that closed the gap was admitted and before the release that then delivers
+nothing: no completion has run yet. Once the completion has run, a later copy on
+either carrier, of such a message or of a held one a later message of its
+`supersedenceKey` replaced, is answered `subtree-complete-not-subscribed` by a
+frozen recipient or the unicast addressee, and a retried copy that arrives after
+the message's deadline is answered nothing; a copy a
 relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
 was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's

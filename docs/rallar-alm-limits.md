@@ -213,10 +213,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends under database load.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 15](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #968. Ruled: "Keep 2 s, state the limit".
-- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in three cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes.
+- **Open: changed by #1125.** A receiver can confirm `delivered` for a message it then completes without handing it to the application, to a retried copy that arrives after the gap-closing copy was admitted and before the release that delivers nothing: no completion has run yet. Once a message completes without a delivery, or a later message of its `supersedenceKey` replaces it while held, its owner row states `deliveredLocally: false` in the same commit, and a later copy on either carrier is answered `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes. #1125 answers a copy in the window before the release nothing and records it on the held slot, so the release confirms it only if it delivers.
   - Applies to: Every carrier; hop-ordered tracks.
-  - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
+  - Removed by: #1125 (open), for the window before the release.
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)". [R20]
 - **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane. On the in-memory lane the hour cap holds for an unreceipted message's live-id marker only; a receipted message's owner row there lives to its deadline plus 30 s, however far that is. Give every new message a new id.
   - Applies to: Every carrier and durability.
   - Removed by: Nothing planned.
@@ -690,6 +690,8 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1057: a browser lane states `expired` and the `held-send-expired` outbound diagnostic at the
   deadline of a send it held; it adds two entries under [Delivery and repeats](#delivery-and-repeats),
   the lapse residual and the reload limit of plan item 26 (c).
+- #1125: a retried copy that arrives before the release of a held message is answered nothing and recorded on the
+  held slot, so the release confirms it only if it delivers ([Delivery and repeats](#delivery-and-repeats), [R20]).
 - #1029, stacked on #1018: the WS server enforces its capacity limits, so the capacity Blocker's entry states the
   enforcement, and three limits of the enforcement are added ([Capacity](#capacity), [Upgrade skew](#upgrade-skew),
   [S7]).

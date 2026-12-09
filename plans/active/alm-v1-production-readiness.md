@@ -1255,8 +1255,10 @@ Notes on the rows that need them:
   path; fix it through AppInbox; keep it as a stated limit. Ruled: "Fix it on the second path":
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
-  store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
-  reference's Limits paragraph still names the four.
+  store's direct write by one field. Its own slice, designed first, is queued (section 7). Item 17's
+  slice A writes the field in the three commits that end a held message without a delivery; the
+  API reference's Limits paragraph now names only the window before the release, which slice B
+  (#1125) holds.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -3356,7 +3358,14 @@ and added one row to the matrix.
     the message without a delivery, written as part of the second write path (item 13). It widens
     the inbound store's direct write by one field, so its pull request says so in the rule's
     words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
-    API reference's Limits paragraph, which names the four cases today.
+    API reference's Limits paragraph, which names the four cases today. Slice A, the owner-row write,
+    built on its own branch after the rulings of 2026-12-08 ("Approve, in store entry
+    (Recommended)", recorded word for word in the store's registry entry): a held message that ends
+    without a delivery, replaced by a newer message of its key, completed undelivered, or released
+    to nothing, has its owner row read `deliveredLocally: false` in the commit that ends it, and a
+    later copy is answered `subtree-complete-not-subscribed` by a frozen recipient or the unicast
+    addressee. The field is required; a row without it fails to decode. Slice B (#1125) holds the
+    window before the release.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
