@@ -1118,9 +1118,9 @@ Notes on the rows that need them:
   the dispatch's admission check and its fallback disposition) were probed with an earlier
   `qos.expiry`: none lets an admission or a hand-over through after the store's deadline, since a
   carrier refuses such a send `expired`, which is no fallback verdict, and the controller watches a
-  stamped copy. They are unchanged. Bundles, brotli: the facade 362,231 bytes on `main` to 362,323
-  (353.831 KiB; 46 bytes more minified), over its 353.8 KiB budget, which rises to 353.9; the
-  headless agent 468,412 to 468,339 (457.362 KiB), inside its 457.5 KiB budget.
+  stamped copy. They are unchanged. Bundles, brotli, merged with `main` at #1102: the facade
+  362,642 bytes on `main` to 362,390 (353.896 KiB), inside its 354.2 KiB budget; the headless agent
+  468,654 to 468,811 (457.823 KiB), over its 457.7 KiB budget, which rises to 457.9.
 - **R13.** Closed as a stated limit by ruling. Item 26 (k)'s test was red on `main` on 2026-12-03:
   two transitions of one server track published concurrently, with the first commit losing the
   server's sender version, were sequenced in the order they committed, and so are delivered in it,
@@ -3580,7 +3580,8 @@ and added one row to the matrix.
       red first with a `qos.expiry` earlier than `constraints.expiresAtMs`, one case for each of the
       resolver's three sources, and a `fresh-until` send without `maxStalenessMs` that read the
       constraint until its first admission and now reads the policy's default staleness from the
-      first read. The facade budget rises from 353.8 to 353.9 KiB (measured 353.831). A send with
+      first read. The headless agent's budget rises from 457.7 to 457.9 KiB (measured 457.823,
+      merged with `main` at #1102); the facade stays inside 354.2 (353.896). A send with
       `ttlHops: 0` now reads `expired` from its first read. Asked on 2026-12-09, header "26j
       ttlHops 0": "Item 26 (j), R12: the delivery handle now takes its deadline from the message's
       resolved expiry, the same rule the stores use. That changes one edge case. A send with
