@@ -94,6 +94,32 @@ describe('the dispatch plan of a dequeued row whose authority re-checked its aud
     });
 });
 
+describe('the dispatch plan of a planner that states served recipients', () => {
+    it('refuses a plan that states them for a copy it does not prepare', () => {
+        const message = roomMessage();
+
+        expect(() =>
+            computeALOutboundDispatchPlan(
+                {
+                    msg: message,
+                    intent: 'enqueue',
+                    stampsAppliedSupersedence: false,
+                    observedCanonicalEntry: undefined,
+                    planner: (msg) => ({
+                        msg,
+                        lane: 'volatile',
+                        dropReasonCode: undefined,
+                        preparedMessages: [{ peer: 'bob' }],
+                        servedRecipientPeerIds: [['bob'], ['carol']]
+                    })
+                },
+                undefined,
+                undefined
+            )
+        ).toThrow('Outbound plan states served recipients for a copy it does not prepare');
+    });
+});
+
 function roomMessage(): ALMessage {
     return newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
