@@ -7,6 +7,7 @@ import type {
     RallarWaitForOpenStatus
 } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { RallarOnChangeOptions, RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RtcDataChannelLaneConfig } from '@shared/services/web-rtc-connection-service.ts';
 import type {
@@ -237,7 +238,7 @@ export type RallarWsLifecycleListener = (
 export interface RallarRealtimeFacade {
     sendJson<T>(input: RallarRealtimeJsonSendInput<T>): Promise<readonly RallarRealtimeSendResult[]>;
     sendBinary(input: RallarRealtimeBinarySendInput): Promise<readonly RallarRealtimeSendResult[]>;
-    onJson<T = unknown>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
+    onJson<T = ApiJsonValue>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     onBinary(laneId: string, listener: RallarRealtimeListener<ArrayBuffer>): RallarUnsubscribe;
     json<T>(defaults?: RallarRealtimeSendOptions): RallarRealtimeJsonLane<T>;
     room<T>(defaults?: RallarRoomRealtimeJsonDefaults): RallarRoomRealtimeJsonChannel<T>;
