@@ -94,11 +94,6 @@ interface CoordinateAxis {
 
 type DecodedRunReports = Pick<ControlFleetRunReportCollectionRefusal, 'acceptedReports' | 'sourceCount'>;
 
-/** The decoder accepts a location without precision, which RallarBlackBoxGeoLocation declares required. */
-type DecodedFleetLocation =
-    & Omit<RallarBlackBoxGeoLocation, 'precision'>
-    & Partial<Pick<RallarBlackBoxGeoLocation, 'precision'>>;
-
 const FLEET_REPORT_BUNDLE_FILE_NAMES = [
     'fleet-report.json',
     'summary.md',
@@ -417,22 +412,30 @@ function decodeLabelAgentId(
     return agentId;
 }
 
-function decodeLocation(value: unknown, site: FleetDecodeSite): DecodedFleetLocation | undefined {
+function decodeLocation(value: unknown, site: FleetDecodeSite): RallarBlackBoxGeoLocation | undefined {
     const record = decodeFleetRecord(value, site, 'Fleet agent location must be an object.');
     if (record === undefined) {
         return undefined;
     }
-    const issueCountBefore = site.collector.count();
-    decodeCoordinate(record.latitude, LATITUDE, fieldSite(site, 'latitude'));
-    decodeCoordinate(record.longitude, LONGITUDE, fieldSite(site, 'longitude'));
-    decodeOptionalString(record.label, fieldSite(site, 'label'));
-    const precision = record.precision;
-    if (precision !== undefined && precision !== 'exact' && precision !== 'approximate') {
-        addIssue(fieldSite(site, 'precision'), 'invalid-value', 'Location precision must be exact or approximate.');
-    }
-    return site.collector.count() === issueCountBefore
-        ? record as DecodedFleetLocation
+    const latitude = decodeCoordinate(record.latitude, LATITUDE, fieldSite(site, 'latitude'));
+    const longitude = decodeCoordinate(record.longitude, LONGITUDE, fieldSite(site, 'longitude'));
+    const label = decodeOptionalString(record.label, fieldSite(site, 'label'));
+    const precision = decodeLocationPrecision(record.precision, fieldSite(site, 'precision'));
+    const labelAccepted = record.label === undefined || label !== undefined;
+    return latitude !== undefined && longitude !== undefined && labelAccepted && precision !== undefined
+        ? { latitude, longitude, ...(label === undefined ? {} : { label }), precision }
         : undefined;
+}
+
+function decodeLocationPrecision(
+    value: unknown,
+    site: FleetDecodeSite
+): RallarBlackBoxGeoLocation['precision'] | undefined {
+    if (value === 'exact' || value === 'approximate') {
+        return value;
+    }
+    addIssue(site, 'invalid-value', 'Location precision must be exact or approximate.');
+    return undefined;
 }
 
 function decodeCoordinate(value: unknown, axis: CoordinateAxis, site: FleetDecodeSite): number | undefined {

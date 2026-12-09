@@ -212,6 +212,22 @@ describe('fleet report runtime decoding', () => {
         });
     });
 
+    it('refuses an agent location without a precision', () => {
+        const result = decodeControlFleetRunReportCollection([
+            withAgentLocation(validReport(), { latitude: 59.91, longitude: 10.75 })
+        ]);
+
+        expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedReports).toEqual([]);
+        expect(result.left?.issues).toEqual([{
+            source: 'report',
+            code: 'invalid-value',
+            path: '$.reports[distributedRunId="distributed-1"].agents[0].label.location.precision',
+            message: 'Location precision must be exact or approximate.',
+            distributedRunId: 'distributed-1'
+        }]);
+    });
+
     it('decodes a schema-v1 report, keeps extension fields, and repairs a legacy missing label agentId', () => {
         const { agentId: _omittedLabelAgentId, ...legacyLabel } = validAgent().label;
         const report = {
