@@ -225,7 +225,9 @@ publication and at each resend.
 
 The WS server's capacity limits are ruled: per connection, 200 frames a second (burst 400),
 1 MiB a second of frames (burst 2 MiB), 400 frames and 4 MiB in flight; per sender session,
-20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), 1,000 live messages, 4 MiB live,
+20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), shared by its streams behind a floor
+per stream (topic and message type) of 2 sends a second (burst 4) and 16 KiB a second (burst 32 KiB)
+for at most 16 streams, 1,000 live messages, 4 MiB live,
 256 tracks, 128-character ids, and deadlines at most 30 minutes 30 s ahead for data and 60 s for a
 signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
 [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts),
@@ -270,14 +272,18 @@ process started; nothing resets them:
 - `limits`: the figures the gates judge by.
 - `refused`: one count per refusal answered, under `frameRate`, `frameBytes`, `framesInFlight`,
   `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
-  `deadlineHorizon` or `idLength`.
+  `deadlineHorizon` or `idLength`. A send is refused `sendRate` or `sendBytes` only when neither its
+  stream's floor nor the session's shared buckets hold it.
+- `floorless`: admitted sends of a stream past the session's 16th, which hold no floor and draw
+  from the shared buckets alone.
 - `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:
   written to the sender's socket. `withheld`: held back by the connection's NACK budget.
   `unaddressed`: not sendable (a control or an undecodable frame, a frame claiming another sender,
   a closed connection, no open socket of the sender on this instance, or a NACK the control limits
   refuse to build); none of these spends a token of the budget.
 - `peaks`: the most held for one connection or sender (frames and bytes in flight, live messages
-  and bytes, tracks), each bucket's `deepestDraws`, and `farthestDeadlineAheadMs` for data and for
+  and bytes, tracks, `streams` with a floor), each bucket's `deepestDraws` (the sender's are its
+  shared buckets), and `farthestDeadlineAheadMs` for data and for
   an exempt signal.
 - `longestKeys`: the longest message id, ordering key, semantic key, supersedence key and replaced
   message id seen, in characters.
@@ -290,6 +296,20 @@ What to watch:
   ACKs are dropped, which reads as unconfirmed recipients, live resends and `timed-out` receipts.
   Compare with `peaks.deepestDraws.frameRate`; raise `connection.frameRate` (and
   `framesInFlight` with its burst) if the traffic is legitimate.
+- `refused.sendRate` with `peaks.streams` low: one busy stream has spent its floor and the shared
+  buckets; the session's other streams still send on their floors. A rising `floorless` means a
+  session sends more than 16 streams at once, and its streams past the 16th compete for the shared
+  buckets alone. Since the floors, the shared buckets can refuse sends they would have admitted
+  without them while admitting others they would have refused; by send rate the floors never admit
+  fewer in total (fuzzed, 9,000 single-stream sequences). Such refusals at a bucket edge, of sends
+  the shared buckets alone would have admitted, are not by themselves a regression.
+- `refused.sendBytes` after a deploy of the stream floors: a byte-bound sender can admit fewer,
+  larger sends.
+- `refused.liveMessages` or `refused.liveBytes` after a deploy of the stream floors: a floor send
+  charges the session ledger too, so a sender with long deadlines reaches 1,000 live messages or
+  4 MiB sooner than before, and a sender whose floor sends fill the ledger with long deadlines can
+  admit fewer in total than before. Compare `peaks.liveMessages` with the limit; the AR Eye director
+  peaked at 156 in the measured runs.
 - `refused.sendRate`: first-hop copies and repair re-offers each spend a send token, so a retry
   storm can refuse first offers.
 - `refused.idLength`: after a deploy, open tabs loaded before #1008 are refused on every
