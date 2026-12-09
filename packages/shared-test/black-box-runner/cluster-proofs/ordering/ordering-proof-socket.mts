@@ -16,7 +16,7 @@ export class OrderingProofSocket extends ClusterProofSocket {
             closeReason: 'ordering-proof-complete',
             timeoutMs: CLUSTER_PROOF_TIMEOUT_MS,
             now: () => Date.now()
-        }).opened();
+        }).start();
     }
 
     /** The receiver's delivered ACK for one message, addressed back to its sender. */

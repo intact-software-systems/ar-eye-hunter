@@ -1,6 +1,8 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { decodeViewInvalidationMessage, decodeViewResync } from '@shared/api/views/view-invalidation.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
 import {
     CLUSTER_PROOF_TIMEOUT_MS,
@@ -16,16 +18,23 @@ export class ViewPushProofSocket extends ClusterProofSocket {
             closeReason: 'view-push-proof-complete',
             timeoutMs: CLUSTER_PROOF_TIMEOUT_MS,
             now: () => Date.now()
-        }).opened();
+        }).start();
     }
 
-    protected override acceptFrame(frame: ALMessage): void {
-        if (frame.route.topicId === AppTopics.viewInvalidated) {
-            decodeViewInvalidationMessage(frame);
+    /** The view decoders throw on a malformed frame; the refusal fails the socket. */
+    protected override setFrame(frame: ALMessage): Either<Error, true> {
+        try {
+            if (frame.route.topicId === AppTopics.viewInvalidated) {
+                decodeViewInvalidationMessage(frame);
+            }
+            else if (frame.route.topicId === AppTopics.viewResync) {
+                assert.deepEqual(frame.payload.typeId, AppTopics.viewResync);
+                decodeViewResync(JSON.parse(frame.payload.resource));
+            }
+            return Either.ofRight(true);
         }
-        else if (frame.route.topicId === AppTopics.viewResync) {
-            assert.deepEqual(frame.payload.typeId, AppTopics.viewResync);
-            decodeViewResync(JSON.parse(frame.payload.resource));
+        catch (error) {
+            return Either.ofLeft(toError(error));
         }
     }
 }

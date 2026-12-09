@@ -6,7 +6,11 @@ import {
     vi
 } from 'vitest';
 
-import { ClusterProofSocket, writeClusterProofSocketTarget } from '@shared-test/black-box-runner/cluster-proofs/cluster-proof-socket.mts';
+import {
+    ClusterProofSocket,
+    PlainClusterProofSocket,
+    writeClusterProofSocketTarget
+} from '@shared-test/black-box-runner/cluster-proofs/cluster-proof-socket.mts';
 import type { ProofSession } from '@shared-test/black-box-runner/topology-replay/api-v1-rtc-topology-proof-api.mts';
 
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -130,7 +134,7 @@ describe('ClusterProofSocket', () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         let failure: Error | undefined;
         const existing = TestWebSocket.instances.length;
-        void writeClusterProofSocketTarget({ api, session, scope }).then((target) => ClusterProofSocket.connect(target, policy)).catch((error: Error) => {
+        void writeClusterProofSocketTarget({ api, session, scope }).then((target) => PlainClusterProofSocket.open(target, policy)).catch((error: Error) => {
             failure = error;
         });
         await vi.advanceTimersByTimeAsync(0);
@@ -148,10 +152,10 @@ describe('ClusterProofSocket', () => {
 
 async function openProofSocket(
     socketPolicy: ClusterProofSocket.Policy = policy
-): Promise<{ socket: ClusterProofSocket; native: TestWebSocket; }> {
+): Promise<{ socket: PlainClusterProofSocket; native: TestWebSocket; }> {
     vi.stubGlobal('WebSocket', TestWebSocket);
     const existing = TestWebSocket.instances.length;
-    const opening = ClusterProofSocket.connect(await writeClusterProofSocketTarget({ api, session, scope }), socketPolicy);
+    const opening = PlainClusterProofSocket.open(await writeClusterProofSocketTarget({ api, session, scope }), socketPolicy);
     await vi.waitFor(() => expect(TestWebSocket.instances).toHaveLength(existing + 1));
     const native = TestWebSocket.instances.at(-1)!;
     native.open();

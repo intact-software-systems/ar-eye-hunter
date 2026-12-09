@@ -4,7 +4,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { DEFAULT_RTT_REPORTING_DEGREE_LIMIT } from '@shared/rtc/rtt-reporting-policy.ts';
 
-import { CLUSTER_PROOF_TIMEOUT_MS, ClusterProofSocket } from '../../cluster-proofs/cluster-proof-socket.mts';
+import { CLUSTER_PROOF_TIMEOUT_MS, PlainClusterProofSocket } from '../../cluster-proofs/cluster-proof-socket.mts';
 import type { TopologyChurnApi, TopologyChurnSession } from '../topology-churn-api.mts';
 import {
     computeTopologyChurnRttMatrix,
@@ -39,7 +39,7 @@ export namespace TopologyChurnRttReporter {
 /** Sends a room's RTT reports as its members' browsers do, each over the member's own socket; a socket never reconnects. */
 export class TopologyChurnRttReporter {
     readonly #input: TopologyChurnRttReporter.Input;
-    readonly #socketsBySessionId = new Map<string, ClusterProofSocket>();
+    readonly #socketsBySessionId = new Map<string, PlainClusterProofSocket>();
     /** A pair's report with a lower version than its stored one is stale, so every report sent outranks the ones before. */
     #nextVersion = 1;
 
@@ -57,7 +57,7 @@ export class TopologyChurnRttReporter {
             if (endpoint === undefined) {
                 throw new Error(`No WebSocket endpoint is known for the API process ${session.member.apiBaseUrl}.`);
             }
-            const socket = await ClusterProofSocket.connect({
+            const socket = await PlainClusterProofSocket.open({
                 ...endpoint,
                 sessionId: session.sessionId,
                 ticket: await this.#input.api.writeWebSocketTicket(session),
@@ -107,7 +107,7 @@ export class TopologyChurnRttReporter {
         this.#socketsBySessionId.clear();
     }
 
-    #getSocket(sessionId: string): ClusterProofSocket {
+    #getSocket(sessionId: string): PlainClusterProofSocket {
         const socket = this.#socketsBySessionId.get(sessionId);
         if (socket === undefined) {
             throw new Error(`The session ${sessionId} reports RTT but has no socket.`);

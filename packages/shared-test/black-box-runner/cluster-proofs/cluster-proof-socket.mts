@@ -2,6 +2,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { validateSerializedALMessageSize } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { API_CREATE_WS_PATH, toApiWsUrl, type ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 import assert from 'node:assert/strict';
@@ -31,8 +32,8 @@ export namespace ClusterProofSocket {
  * The runner's one authenticated proof socket: it records every decoded AL frame as it arrives and never reconnects,
  * so a close or a refused frame fails every later wait.
  */
-export class ClusterProofSocket {
-    readonly socket: WebSocket;
+export abstract class ClusterProofSocket {
+    protected readonly socket: WebSocket;
     protected readonly policy: ClusterProofSocket.Policy;
     readonly #frames: ALMessage[] = [];
     readonly #closeCodes: number[] = [];
@@ -57,10 +58,6 @@ export class ClusterProofSocket {
         });
     }
 
-    static async connect(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy): Promise<ClusterProofSocket> {
-        return await new ClusterProofSocket(target, policy).opened();
-    }
-
     get frames(): readonly ALMessage[] {
         return this.#frames;
     }
@@ -69,8 +66,12 @@ export class ClusterProofSocket {
         return this.#closeCodes;
     }
 
+    get readyState(): number {
+        return this.socket.readyState;
+    }
+
     /** A socket that does not open within the policy's timeout is closed before the open fails. */
-    protected async opened(): Promise<this> {
+    protected async start(): Promise<this> {
         try {
             await this.waitFor(
                 () => this.socket.readyState === WebSocket.OPEN ? this.socket : undefined,
@@ -115,12 +116,14 @@ export class ClusterProofSocket {
         this.socket.send(JSON.stringify(frame));
     }
 
-    close(): void {
-        this.socket.close(1000, this.policy.closeReason);
+    close(reason = this.policy.closeReason): void {
+        this.socket.close(1000, reason);
     }
 
-    /** A frame the proof refuses throws, which fails the socket; the next wait rethrows it. */
-    protected acceptFrame(_frame: ALMessage): void {}
+    /** Takes one decoded frame into the proof's state; a refused frame fails the socket, and the next wait rethrows it. */
+    protected setFrame(_frame: ALMessage): Either<Error, true> {
+        return Either.ofRight(true);
+    }
 
     #assertUsable(): void {
         if (this.#failure) {
@@ -143,12 +146,16 @@ export class ClusterProofSocket {
             if (sizeIssue) {
                 throw new TypeError(sizeIssue.message);
             }
-            const decoded = decodeALMessageValue(JSON.parse(event.data));
-            if (decoded.left) {
-                throw new TypeError(decoded.left.message);
+            const frame = decodeALMessageValue(JSON.parse(event.data)).fold(
+                (issue) => {
+                    throw new TypeError(issue.message);
+                },
+                (decoded) => decoded
+            );
+            const set = this.setFrame(frame);
+            if (set.left) {
+                throw set.left;
             }
-            const frame = decoded.right!;
-            this.acceptFrame(frame);
             this.#frames.push(frame);
         }
         catch (error) {
@@ -172,6 +179,13 @@ export class ClusterProofSocket {
         for (const wake of [...this.#waiters]) {
             wake();
         }
+    }
+}
+
+/** The proof socket for a proof that only reads and sends frames. */
+export class PlainClusterProofSocket extends ClusterProofSocket {
+    static async open(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy): Promise<PlainClusterProofSocket> {
+        return await new PlainClusterProofSocket(target, policy).start();
     }
 }
 

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { requestJson, requireRecord, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import { CLUSTER_PROOF_TIMEOUT_MS, ClusterProofSocket, waitForProofCondition } from '../cluster-proof-socket.mts';
+import { CLUSTER_PROOF_TIMEOUT_MS, PlainClusterProofSocket, waitForProofCondition } from '../cluster-proof-socket.mts';
 
 export async function proveEventGuestTransfers(
     owner: ProofSession,
@@ -54,7 +54,7 @@ export async function proveEventGuestTransfers(
     const previous = { 'x-client-id': original.clientId, authorization: 'Bearer ' + original.accessToken };
     const ticket = await requestJson(first, path('/api/auth/ws-ticket'), { method: 'POST', headers: previous });
     assert.ok(typeof ticket.ticket === 'string' && typeof original.sessionId === 'string');
-    const socket = await ClusterProofSocket.connect({
+    const socket = await PlainClusterProofSocket.open({
         wsBaseUrl: first.replace(/^http/, 'ws'),
         createWsPath: API_CREATE_WS_PATH,
         sessionId: original.sessionId,

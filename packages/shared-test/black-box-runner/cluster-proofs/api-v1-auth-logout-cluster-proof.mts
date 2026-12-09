@@ -20,7 +20,7 @@ import { withManagedPostgresRunDatabase } from '../managed-api/api-v1-managed-po
 import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-v1-managed-process-lifecycle.mts';
 import { withManagedApiServerPlans, type ManagedApiServerPlan } from '../managed-api/with-managed-api-server-plans.mts';
 import { ApiV1RtcTopologyProofApi, type ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import { ClusterProofSocket, writeClusterProofSocketTarget } from './cluster-proof-socket.mts';
+import { PlainClusterProofSocket, writeClusterProofSocketTarget } from './cluster-proof-socket.mts';
 
 interface LogoutClusterScenario {
     readonly plans: readonly ManagedApiServerPlan[];
@@ -154,8 +154,8 @@ async function writeLogoutEvidence(
 async function openLogoutProofSocket(
     api: ApiV1RtcTopologyProofApi,
     session: ProofSession
-): Promise<ClusterProofSocket> {
-    return await ClusterProofSocket.connect(
+): Promise<PlainClusterProofSocket> {
+    return await PlainClusterProofSocket.open(
         await writeClusterProofSocketTarget({
             api,
             session,

@@ -4,6 +4,8 @@ import { parseAuthoritativeOverlayTopologySnapshot } from '@shared/api/authorita
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { compareOverlayTopologyCausalTuple } from '@shared/api/overlay-topology.ts';
 import type { CompletedStateSnapshot } from '@shared/api/state-snapshot-page.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { StateSnapshotAssembly } from '@shared/services/state-snapshot-assembly.ts';
 import { API_CREATE_WS_PATH } from '@shared/websocket/to-api-ws-url.ts';
 import { ClusterProofSocket } from '../cluster-proofs/cluster-proof-socket.mts';
@@ -75,7 +77,7 @@ export class ApiV1RtcTopologyProofSocket extends ClusterProofSocket {
     }
 
     static async open(input: ApiV1RtcTopologyProofSocket.OpenInput): Promise<ApiV1RtcTopologyProofSocket> {
-        return await new ApiV1RtcTopologyProofSocket(input).opened();
+        return await new ApiV1RtcTopologyProofSocket(input).start();
     }
 
     async waitForTopology(expectation: ProofTopologyExpectation): Promise<ProofTopologyObservation> {
@@ -90,9 +92,9 @@ export class ApiV1RtcTopologyProofSocket extends ClusterProofSocket {
         adoptProofTopologyObservations(this.#observations, this.policy.label);
     }
 
-    override close(): void {
+    override close(reason?: string): void {
         this.#assembly.dispose();
-        super.close();
+        super.close(reason);
     }
 
     readDiagnostics(): ApiV1RtcTopologyProofSocket.Diagnostics {
@@ -112,17 +114,26 @@ export class ApiV1RtcTopologyProofSocket extends ClusterProofSocket {
         };
     }
 
-    protected override acceptFrame(frame: ALMessage): void {
+    protected override setFrame(frame: ALMessage): Either<Error, true> {
         if (frame.route.topicId !== 'overlay.topology' || frame.payload.typeId !== 'overlay.topology') {
-            return;
+            return Either.ofRight(true);
         }
         const accepted = this.#assembly.accept({ message: frame, scope: this.#groupRef, nowMs: this.policy.now() });
-        if (accepted.left) {
-            throw new TypeError(accepted.left.message);
-        }
-        if (accepted.right!.kind === 'complete') {
-            this.#observations.push(decodeTopologyObservation(accepted.right!.snapshot, this.#groupRef));
-        }
+        return accepted.fold(
+            (issue) => Either.ofLeft(new TypeError(issue.message)),
+            (assembled) => {
+                if (assembled.kind !== 'complete') {
+                    return Either.ofRight(true);
+                }
+                try {
+                    this.#observations.push(decodeTopologyObservation(assembled.snapshot, this.#groupRef));
+                    return Either.ofRight(true);
+                }
+                catch (error) {
+                    return Either.ofLeft(toError(error));
+                }
+            }
+        );
     }
 }
 
