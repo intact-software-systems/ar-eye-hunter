@@ -2,9 +2,12 @@ import { AuthenticatedResource } from '@shared-web/browser/api/authenticated-res
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 
 interface View {
     readonly name: string;
@@ -33,7 +36,7 @@ afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
 });
 
-function browser(): ResourceBrowser {
+function browser(timers: Timers = createDefaultTimers()): ResourceBrowser {
     let session: AuthSession | undefined = alice;
     const auth = new SynchronousNotifications<RallarAuthState>((error) => {
         throw error;
@@ -49,7 +52,7 @@ function browser(): ResourceBrowser {
         {
             auth: { session: () => session, onChange: (listener) => auth.subscribe(listener).unsubscribe },
             activity: { isActive: () => true, onChange: () => () => {} },
-            timers: createDefaultTimers(),
+            timers,
             createId: () => crypto.randomUUID()
         },
         {
@@ -261,5 +264,45 @@ describe('authenticated resource error lifetime', () => {
         await vi.waitFor(() => expect(test.owner.getState().error).toBe('Read failed'));
         test.invalidate();
         await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
+    });
+});
+
+describe('authenticated resource read recovery', () => {
+    it('reads again after a timed-out read until the view arrives', async () => {
+        const timers = createManualTimers(0);
+        const test = browser(timers);
+        test.api.read.mockRejectedValueOnce(new CommandTimedOutError(5000));
+        test.api.read.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        const started = test.owner.start();
+        await timers.advance(0);
+        await started;
+        expect(test.owner.getState()).toMatchObject({ view: null, error: 'Command timed out after 5000 ms' });
+        await timers.advance(1000);
+        await vi.waitFor(() => expect(test.api.read).toHaveBeenCalledTimes(2));
+        expect(test.owner.getState()).toMatchObject({ view: null, error: 'Failed to fetch' });
+        await timers.advance(2000);
+        await vi.waitFor(() => expect(test.owner.getState()).toMatchObject({ view: { name: 'alice' }, error: null }));
+        expect(test.api.read).toHaveBeenCalledTimes(3);
+        expect(timers.pendingCount()).toBe(0);
+    });
+
+    it('does not read again after a refusal, and stop ends a scheduled read', async () => {
+        const timers = createManualTimers(0);
+        const refused = browser(timers);
+        refused.api.read.mockRejectedValueOnce(new ApiHttpError('GET', '/view', 404, 'Not found'));
+        const started = refused.owner.start();
+        await timers.advance(0);
+        await started;
+        await timers.advance(60_000);
+        expect(refused.api.read).toHaveBeenCalledTimes(1);
+        const stopped = browser(timers);
+        stopped.api.read.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        const restarted = stopped.owner.start();
+        await timers.advance(0);
+        await restarted;
+        stopped.owner.stop();
+        await timers.advance(60_000);
+        expect(stopped.api.read).toHaveBeenCalledTimes(1);
+        expect(timers.pendingCount()).toBe(0);
     });
 });
