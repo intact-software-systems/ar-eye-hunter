@@ -12,6 +12,7 @@ import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformanc
 import vitestConfig from '../../../vitest.config.ts';
 
 interface WorkflowStep {
+    readonly name?: string;
     readonly run?: string;
     readonly uses?: string;
     readonly with?: Readonly<Record<string, string>>;
@@ -36,6 +37,8 @@ interface WorkflowService {
 }
 
 interface WorkflowJob {
+    readonly name?: string;
+    readonly 'timeout-minutes'?: number;
     readonly 'continue-on-error'?: boolean;
     readonly env?: Readonly<Record<string, string>>;
     readonly services?: Readonly<Record<string, WorkflowService>>;
@@ -188,6 +191,50 @@ describe('Release Gate lanes', () => {
         expect(lane.services?.postgres?.image).toBe('postgres:16');
         expect(commands.slice(-2)).toEqual(['test:postgres:presence-expiry', 'test:postgres:presence-expiry']);
         expect(commands).toContain('test:postgres:integration');
+    });
+
+    it('splits the Postgres work into an integration lane and a proofs lane, each on its own Postgres', () => {
+        const lanes = { integration: releaseGate.jobs['postgres-integration'], proofs: releaseGate.jobs['postgres-proofs'] };
+        const toLaneWork = (job: WorkflowJob | undefined): readonly (string | undefined)[] =>
+            (job?.steps ?? []).slice(2).map((step) => step.name);
+
+        expect([lanes.integration?.name, lanes.proofs?.name]).toEqual(['Postgres integration', 'Postgres proofs']);
+        expect(toLaneWork(lanes.integration)).toEqual([
+            'Run Postgres migrations',
+            'Run Postgres shared-server integration tests',
+            'Verify native tournament fanout through two PostgreSQL listeners',
+            'Run native API PostgreSQL query planning test',
+            'Run Postgres presence-expiry integration tests'
+        ]);
+        expect(toLaneWork(lanes.proofs)).toEqual([
+            'Run Postgres migrations',
+            'Record exact topology replay checkout',
+            'Run deterministic topology replay proof',
+            'Upload topology replay artifacts',
+            'Run private view push and subscriber recovery proof',
+            'Upload view push recovery artifacts',
+            'Run ordering cluster proof',
+            'Upload ordering proof artifacts',
+            'Verify room deadline race and PostgreSQL restart recovery',
+            'Verify seat claim timing and expiry worker recovery on one host',
+            'Upload seat deadline proof artifacts',
+            'Verify concurrent lobby commitments and overdue seat recovery',
+            'Verify independent event court grants and recovery across PostgreSQL nodes',
+            'Verify a first-time guest can reserve a released seat across two API nodes',
+            'Run group delta cluster proof',
+            'Upload group delta proof artifacts',
+            'Run auth logout cluster proof',
+            'Upload auth logout proof artifacts',
+            'Run Postgres full-stack smoke tests'
+        ]);
+        for (const lane of [lanes.integration, lanes.proofs]) {
+            expect(lane?.steps.slice(0, 2).map((step) => step.uses)).toEqual([
+                'actions/checkout@v7',
+                './.github/actions/release-gate-setup'
+            ]);
+            expect(lane?.services?.postgres?.image).toBe('postgres:16');
+            expect(lane?.['timeout-minutes']).toBe(25);
+        }
     });
 
     it('executes both live browser suites against fresh Postgres and checks every listed case after the run', () => {
