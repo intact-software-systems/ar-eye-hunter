@@ -274,7 +274,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         read: ALOutboundRepairReadDto<TPrepared>,
         pending: ALOutboundPendingAckSnapshot
     ): Promise<boolean> {
-        if (pending.attempts !== 0 || pending.firstAttempt === undefined || read.plan === undefined) {
+        if (pending.attempts !== 0 || pending.firstAttempt === null || read.plan === undefined) {
             return false;
         }
         return await readALOutboundSendAttemptHeld(this.admissionStore, {
