@@ -470,7 +470,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
 
     async reserveOverdueRetryEntries(
         typeIds: Set<string>,
-        overdueBeforeEpochMs: number,
+        staleDueThresholdMs: number,
         reservationInput: ResourceInboxFairnessReservationInput
     ): Promise<Map<Key, ResourceInboxFairnessSelection>> {
         const { maxToReserve, maxAttempts, excludedContextIds, allowedTopicIds } =
@@ -482,8 +482,8 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
             return new Map();
         }
 
-        const overdueBefore = Temporal.Instant.fromEpochMilliseconds(overdueBeforeEpochMs);
         const now = this.now();
+        const overdueBefore = now.subtract({ milliseconds: staleDueThresholdMs });
         const candidates = [...this.data.entries()]
             .filter(([, entry]) =>
                 !isExpiredResourceEntry(entry, now) &&

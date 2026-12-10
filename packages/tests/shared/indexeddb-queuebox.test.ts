@@ -811,7 +811,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([typeId]),
-                Number(now.epochMilliseconds) - 30_000,
+                30_000,
                 1
             )
         );
@@ -820,6 +820,32 @@ describe('IndexedDbQueueBox', () => {
         expect(selected.selectedDueTs.toString()).toBe(older.dequeueAudit.nextTs?.toString());
         expect(selected.entry.dequeueAudit.nextTs).toBeUndefined();
         expect((await queue.getItem(older.key))?.dequeueAudit.nextTs).toBeUndefined();
+    });
+
+    it('claims an IndexedDB retry as overdue only its threshold after its due time on the queue\'s own clock', async () => {
+        const typeId = 'chat.private-text.v1';
+        const thresholdMs = 30_000;
+        const storeNow = Temporal.Instant.fromEpochMilliseconds(Date.now() + 3_600_000);
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-queue-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver(),
+            now: () => storeNow
+        });
+        for (const [resourceId, dueAgoMs] of [['short-of-threshold', thresholdMs - 1], ['at-threshold', thresholdMs]] as const) {
+            await queue.enqueue(createEntry(typeId, resourceId, {
+                status: EntityStatus.RETRY,
+                attempts: 1,
+                nextTs: storeNow.subtract({ milliseconds: dueAgoMs })
+            }));
+        }
+
+        const selected = await queue.reserveOverdueRetryEntries(
+            new Set([typeId]),
+            thresholdMs,
+            { maxToReserve: 2, maxAttempts: 20, maxToScan: 2 }
+        );
+
+        expect([...selected.values()].map(({ entry }) => entry.key.resourceId)).toEqual(['at-threshold']);
     });
 
     it('claims no IndexedDB fairness row of an excluded context, and the next overdue row instead', async () => {
@@ -834,7 +860,7 @@ describe('IndexedDbQueueBox', () => {
 
         const selected = await queue.reserveOverdueRetryEntries(
             new Set([typeId]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 2, maxAttempts: 20, maxToScan: 4, excludedContextIds: new Set(['ctx-held']) }
         );
 
@@ -854,7 +880,7 @@ describe('IndexedDbQueueBox', () => {
 
         const selected = await queue.reserveOverdueRetryEntries(
             new Set([typeId]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 1, maxAttempts: 20, maxToScan: 1, excludedContextIds: new Set(['ctx-held']) }
         );
 
@@ -902,7 +928,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([typeId]),
-                Number(now.epochMilliseconds) - 30_000,
+                30_000,
                 1
             )
         );
@@ -927,7 +953,7 @@ describe('IndexedDbQueueBox', () => {
 
         await expect(queue.reserveOverdueRetryEntries(
             new Set(['type-a']),
-            Date.now(),
+            0,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 0 }
         )).rejects.toThrow(/at least the number of requested types/u);
         expect(cursorOpened).toBe(false);
@@ -942,7 +968,7 @@ describe('IndexedDbQueueBox', () => {
 
         await expect(queue.reserveOverdueRetryEntries(
             new Set(['type-a', 'type-b', 'type-c']),
-            Date.now(),
+            0,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 2 }
         )).rejects.toThrow(/at least the number of requested types/u);
     });
@@ -962,7 +988,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 types,
-                Number(now.epochMilliseconds),
+                0,
                 1
             )
         );
@@ -1002,7 +1028,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set(['type-a', 'type-b', 'type-c']),
-                Number(now.epochMilliseconds),
+                0,
                 { maxToReserve: 1, maxAttempts: 2, maxToScan: 3 }
             )
         );
@@ -1048,12 +1074,12 @@ describe('IndexedDbQueueBox', () => {
 
         const bounded = await queue.reserveOverdueRetryEntries(
             new Set([requestedType]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 2 }
         );
         const extended = await queue.reserveOverdueRetryEntries(
             new Set([requestedType]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 3 }
         );
 
@@ -1079,7 +1105,7 @@ describe('IndexedDbQueueBox', () => {
 
         await queue.reserveOverdueRetryEntries(
             new Set(typeIds),
-            Number(now.epochMilliseconds),
+            0,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 7 }
         );
 
@@ -1110,7 +1136,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([newer.typeId, older.typeId]),
-                Number(now.epochMilliseconds) - 30_000,
+                30_000,
                 { maxToReserve: 1, maxAttempts: 2, maxToScan: 8 }
             )
         );
@@ -1143,7 +1169,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set(entries.map((entry) => entry.typeId)),
-                Number(now.epochMilliseconds),
+                0,
                 { maxToReserve: 1, maxAttempts: 2, maxToScan: entries.length }
             )
         );
