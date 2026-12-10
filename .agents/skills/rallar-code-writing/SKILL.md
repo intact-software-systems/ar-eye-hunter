@@ -203,6 +203,18 @@ Variants that share one control-flow family use one trace plus an explicit
 variant inventory. A plan, file inventory, source-text assertion, or passing
 checker does not substitute for following production symbols.
 
+## Decision Record
+
+A decision id in code or tests, such as `D515`, names an entry in
+`docs/decisions/` (for ALM, the index `docs/decisions/alm.md` and the entries
+in `docs/decisions/alm/`; find one with `grep -rn '^### D515$' docs/decisions/`).
+Read the entry and its status before changing code that cites it, and cite the
+entry when explaining why the code is as it is. A short id `D1` to `D16` may
+belong to another list; the ALM index's "Other numberings in the code" maps it. A new architecture, contract or
+design ruling becomes a new entry with the next id; an earlier entry is never
+renumbered or rewritten, only its status updated. `docs/decisions/README.md`
+states the format and the rule.
+
 ## Authoritative Database Mutations
 
 - Follow the complete doctrine in `references/convergent-service-writing.md`.
