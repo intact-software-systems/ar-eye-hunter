@@ -26,9 +26,10 @@ type CatchUpSend = 'floored' | 'roster-move';
  * A send floored one snapshot past its sender's waits `not-yet-in-sync` until the roster moves, then is delivered.
  * The sender's second send is the cue: `recipient-b` leaves once it arrives, so the move follows the refusal. Over
  * `ws` the server retains the send, answers an advisory NACK and delivers the send itself once the move meets its
- * floor; over `rtc` the receiver refuses and states its refusal, and the sender's retry after the move is admitted.
- * Over `ws` the kept send's receipt starts when the server admits it, so its handle ends `acknowledged`.
- * Either way the receiver gets the floored send once.
+ * floor; over the RTC carriers the receiver refuses and states its refusal, and the sender's retry after the move is
+ * admitted. Over `rtc-with-ws-fallback` the cell reads the delivery, whichever carrier made it.
+ * Over `ws` the kept send's receipt starts when the server admits it, so its handle ends `acknowledged`. Either way
+ * the receiver gets the floored send once.
  */
 export const fencedCatchUp: AlmConformanceScenarioDefinition = {
     scenarioId: 'fenced-catch-up',
@@ -107,7 +108,7 @@ function toRosterMoverCommands(recipient: AlmConformanceStepInput): readonly Ral
     ];
 }
 
-/** Over `rtc` the receiver states its own refusal before the delivery; over `ws` the server retains the send. */
+/** Over the RTC carriers the receiver states its refusal before the delivery; over `ws` the server keeps the send. */
 function toFencedCatchUpReceiverCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const refusal = toAdmissionOutcomeWait(receiver, {
         name: 'not-yet-in-sync-outcome',
@@ -115,7 +116,7 @@ function toFencedCatchUpReceiverCommands(receiver: AlmConformanceStepInput): rea
         timeoutMs: toVerdictTimeoutMs(receiver.input.deadlineMs)
     });
     return [
-        ...(receiver.input.carrier === 'rtc' ? [refusal] : []),
+        ...(receiver.input.carrier === 'ws' ? [] : [refusal]),
         toPayloadWait({
             step: receiver,
             name: 'received-floored',

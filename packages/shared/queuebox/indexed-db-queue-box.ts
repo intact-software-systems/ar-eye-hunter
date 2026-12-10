@@ -581,7 +581,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
 
     async reserveOverdueRetryEntries(
         typeIds: Set<string>,
-        overdueBeforeEpochMs: number,
+        staleDueThresholdMs: number,
         reservationInput: ResourceInboxFairnessReservationInput
     ): Promise<Map<Key, ResourceInboxFairnessSelection>> {
         const operation = this.#connection.beginOperation();
@@ -608,7 +608,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 storeName: this.#storeName,
                 indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
                 typeIds: requestedTypes,
-                overdueBeforeEpochMs,
+                overdueBeforeEpochMs: Number(now.subtract({ milliseconds: staleDueThresholdMs }).epochMilliseconds),
                 maxToScan,
                 allowedTopicIds: options.allowedTopicIds,
                 excludedContextIds: options.excludedContextIds

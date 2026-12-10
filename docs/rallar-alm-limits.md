@@ -153,10 +153,6 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; two tabs of one session in one browser.
   - Removed by: Nothing planned.
   - Source: `replacedUntilApplicationConnects` in [`session-connection-lifecycle.ts`](../packages/shared-web/browser/session/session-connection-lifecycle.ts); `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts` ("refuses a connect an operation starts after its socket was replaced, until the application connects again"); `tests/playwright/rallar-black-box/full-stack-two-page-session.spec.ts`; #1070. Ruled 2026-12-05: "Accept, state it on limits page". [plan item 39, ruling 17]
-- **Change ruled; not started.** A queue retry's due time is written from the API process's clock and compared with PostgreSQL's `now()`, so each retry comes early or late by the drift between the two clocks; the retry still runs. Keep every API host's clock in sync with the PostgreSQL host.
-  - Applies to: Every deployment on PostgreSQL; every queue, AppInbox included.
-  - Removed by: Plan item 30: the due time computed from the database's clock.
-  - Source: `releaseEntries` in [`p-sql-queue-box.ts`](../packages/shared-server/queuebox/postgres/p-sql-queue-box.ts); `toEligibleRowPredicate` in [`p-sql-resource-inbox-reservation-repository.ts`](../packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts); [runbook](rallar-alm-operations-runbook.md#deploys). Ruled 2026-12-02: "Queue the fix (Recommended)". [C5]
 - **Stated limit for 1.0.** The resend schedule lives in the publishing process's memory. If that process stops or crashes, nothing is sent again; the receipt reads `timed-out` at its deadline, naming who did not confirm. A recipient lost with a crashed server stays expected and is sent each receipted message of its room again up to the retry count, until its presence ends.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
@@ -414,22 +410,18 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: Every carrier; `awaitReply` and `message.reply`.
   - Removed by: Nothing planned for 1.0.
   - Source: [API reference, "Replies"](rallar-api-reference.md#replies); #930. [T3, A9]
-- **Blocker for 1.0; fix not started.** The hand-over of `rtc-with-ws-fallback`, the browser's default strategy, does not keep one lifecycle: a durable RTC message resumed after a reload hands over to WS once the reloaded page owns the session's durable work, which runs none of its work before the page watches it, but it has no handle, so its end is read only from the `resumed-send-outcome` outbound diagnostic, and a resumed send whose stored row another build wrote is skipped and stated as `resumed-send-refused` ([Upgrade skew](#upgrade-skew)); a handed-over message leaves its ordering and supersedence track on the first carrier; a handed-over send that WS then holds reads `submitted` to its 30 s deadline and `expired` after it; a session that never subscribes after a hand-over stays expected and unconfirmed on WS. #1114 (open) changes the last: the WS dequeue records such a session outside the receipt when the room holds it connected, as RTC's `not-subscribed` answer does, so the handle reads `acknowledged` (B6); one the room does not hold connected still stays expected on both carriers.
+- **Blocker for 1.0; fix ruled, not started.** The hand-over of `rtc-with-ws-fallback`, the browser's default strategy, keeps one lifecycle but, as read from the code and not yet reproduced, in two cases; slices 5b and 5c each start with a red test. A recipient the WS dequeue drops from a send handed over from RTC was already recorded as sent by the send's RTC admission, so it would read a gap on the next RTC send of the track and hold until its bounded hold ends (7 to 10.5 s) or resync. A `local-checkpoint` send with a WS fallback that a reload resumed is not listed, since the resumed listing reads the durable pair only, so it would never hand over to WS. Built: one track across the hand-over (#1006), the WS server's ordering report (#1030), a frozen session that never subscribes after a hand-over recorded outside at the WS dequeue when the room holds it connected, so the handle reads `acknowledged` (#1114), and a durable RTC send resumed after a reload hands over to WS once the reloaded page owns the session's durable work, which runs none of its work before the page watches it (#1122); a resumed send has no handle, so its end is read only from the `resumed-send-outcome` outbound diagnostic, and a resumed send whose stored row another build wrote is skipped and stated as `resumed-send-refused` ([Upgrade skew](#upgrade-skew)). A handed-over send that WS then holds reads `submitted` while WS is not ready and `expired` at its deadline, as the same send over `ws` alone does; a frozen session the room does not hold connected stays expected on both carriers, which is R3's presence question.
   - Applies to: `rtc-with-ws-fallback`.
-  - Removed by: One lifecycle across the hand-over; starts with a design, since part needs a receipt field (a protocol change). The design is in #1006 (open).
-  - Source: Carrier matrix proofs marked `unproven` for the fallback strategy; `packages/tests/shared-test/alm-carrier-matrix.test.ts`; for B6, #1114's `WsQueueBoxServerDequeueAuthority.readUnroutedFrozenRecipients` and its `hand-over-frozen-unsubscribed` lane cell. [T1, T4]
+  - Removed by: T1 slices 5b and 5c (`plans/active/alm-fallback-continuity.md`, rulings 17 and 18 of 2026-12-09: "Reproduce, fix first (Recommended)" and "Reproduce, build first (Recommended)").
+  - Source: the plan's open item under "Slice 2 as built" and its "Not closed here" note under "Slice 4 as built"; the outbound README's "The RTC send behind a pending report"; for B6, `WsQueueBoxServerDequeueAuthority.readUnroutedFrozenRecipients` and the `hand-over-frozen-unsubscribed` lane cell; the held hand-over in `packages/tests/shared-web/messages/handed-over-send-held-on-ws.test.ts`. [T1]
 - **Stated; not ruled.** A receiptless durable send that the replaced owner's batch was still sending when another tab of the session took over the durable work is listed as resumed by the new owner, and then sent by the old batch, which settles it only on its own page. Nothing on the new owner's page ends it: its `resumed-send-outcome` reads `expired` at the send's deadline, although the frame went out over RTC; and if a WS send of its ordering track is admitted first inside that deadline, it is handed over and goes out again over WS, which the receiver's dedup row absorbs. The listing cannot tell a batch still running elsewhere from one that died, whose send the new owner then runs and settles itself: a released ownership proves nothing about a batch still running. It needs two tabs of one session, a takeover with a batch in flight, and a receiptless send with a WS fallback; a batch hands on nothing after 5 s, half its 10 s lease, so only a send that batch had already handed on is exposed. A send that asks for a receipt is not exposed: its open receipt lists it, and the new owner's lane settles it.
   - Applies to: `rtc-with-ws-fallback`; receiptless durable sends; two tabs of one session.
   - Removed by: Nothing planned; ending it needs the new owner to learn of a send another page completed, which the session channel does not carry.
   - Source: `readALOutboundWorkingMessages` in [`read-al-outbound-working-messages.ts`](../packages/shared/alm/outbound/fallback-carrier/read-al-outbound-working-messages.ts) and `readALOutboundResumedFallbacks` in [`read-al-outbound-resumed-fallbacks.ts`](../packages/shared/alm/outbound/fallback-carrier/read-al-outbound-resumed-fallbacks.ts); `ALWorkEngineMembership` in [`al-work-engine-membership.ts`](../packages/shared/alm/work/al-work-engine-membership.ts); `packages/tests/shared/alm/outbound/al-outbound-resumed-fallbacks.test.ts` ("reads a receiptless send a replaced owner's running batch then sends, which nothing on this page settles"); #1070. [T1]
-- **Blocker for 1.0; fix not started.** Under `rtc-with-ws-fallback` a recipient the WS server left out of a WS-leg send reads a gap the RTC origin cannot serve, and its track stalls until resync or expiry, in three cases: the server's dequeue dropped the session after the route captured the audience, the send asked no logical receipt, or `admitted` arrived after `complete`. A genuine late joiner can ask a range the RTC origin cannot serve and waits out its 7 to 10.5 s hold.
+- **Stated limit for 1.0.** Under `rtc-with-ws-fallback` a recipient the WS server left out of a WS-leg send reads an omission once the server's ordering report of that send lands at the RTC origin, and a genuine late joiner enters at once. It still reads a gap the RTC origin cannot serve, and holds until its bounded hold ends (7 to 10.5 s) or resync, when the report does not reach the origin in time: an RTC send of the track waits up to 1 s for a pending report and then counts the pending sequence for every recipient, which happens only while the origin's WS socket is down; a report lost to a socket that closed before it landed keeps its sequence pending until its message expires, at one 1 s wait per lost sequence; a room whose audience, its origin left out, exceeds 256 sessions gets no report, so each WS-leg sequence that an own RTC send follows costs that send the 1 s wait once; and in a cluster, a recipient that an instance other than the dequeuing one drops between ingress and its send is named in no report. A congested RTC leg also waits up to 1 s behind a pending report before RTC refuses it `congested`.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
-  - Removed by: Part of the one-lifecycle work above.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [R5, T1]
-- **Blocker for 1.0; fix not started.** Under `rtc-with-ws-fallback` a server copy can read as an omission while the RTC frame for an earlier sequence is in flight, since the server's record does not count the RTC origin's sends; that frame then arrives stale.
-  - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
-  - Removed by: Part of the one-lifecycle work above.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
+  - Removed by: Nothing planned for 1.0. The cross-instance case needs one report per instance; ruled 2026-11-29, "Stated limit for 1.0 (Recommended)".
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); the outbound README's "Sent positions" and "The RTC send behind a pending report"; section 5 of `plans/active/alm-fallback-continuity.md`, limits 1, 2, 3, 6 and 7; #1030. [R5, T1]
 - **Stated limit for 1.0.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
   - Removed by: Nothing planned for 1.0.
@@ -602,10 +594,6 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Browser sessions, every carrier; granted topics and subscriptions.
   - Removed by: Nothing planned. A pushed revoke would remove it.
   - Source: `BrowserTopicSubscriptions` and its renewal every `SESSION_HEARTBEAT_INTERVAL_MS` in [`browser-topic-subscriptions.ts`](../packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts). Ruled 2026-12-02: "Harden now, state two (Recommended)"; the re-grant case, where delivery resumed only at the next renewal, was fixed in #1045.
-- **Preview.** A receipted granted publication under `rtc-with-ws-fallback` whose sender has not read its revoke is a proof marked `unproven` in the carrier matrix: it is handed to WS when its receipt runs out, and the server refuses it there.
-  - Applies to: `rtc-with-ws-fallback`; granted publications.
-  - Removed by: The one-lifecycle work of [Carriers](#carriers).
-  - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md); `packages/tests/shared-test/alm-carrier-matrix.test.ts`. [T4]
 - **Preview.** Signed receipts through relays: no consumer and no hosted evidence. Through an RTC relay, a recipient outside the audience may be recorded as `not-subscribed` when it answered `before-entry`: a relay that receives its hop-end first forwards that, which the origin reads as `not-subscribed`, and refuses its later NACK as the same statement. Neither reason ends a receipt. Forged statements at a relay are under [Receipts](#receipts).
   - Applies to: `rtc`, `rtc-with-ws-fallback`.
   - Removed by: Promotion.
@@ -688,6 +676,16 @@ who looks for it finds where it went.
   first (Recommended)", "Yes, still fix for 1.0 (Recommended)", "End the replaced tab's connect
   (Recommended)" and, for the handles, "End them as unobservable at once (Recommended)". [R10,
   question A; plan item 39]
+- **Closed by #1121.** A queue retry's due time was written from the API process's clock and
+  compared with PostgreSQL's `now()`, so each retry came early or late by the drift between the two
+  clocks. A release and a remote requeue now write it in SQL from the database's `now()` plus the
+  backoff, the clock every claim compares it with, the overdue-retry fairness claim included
+  (`queuebox-retry-database-clock.test.ts`). An outbound message whose sent admission expired at
+  its deadline, on the instance's clock or the database's, now reads as expired and sends nothing,
+  not as a corrupt record, in the captured-policy read, the dequeue's admission facts and the
+  cluster bridge's notice (`al-outbound-swept-canonical-facts.test.ts`,
+  `ws-dequeue-authority.test.ts`, `queue-box-pub-sub-bridge.test.ts`). Ruled 2026-12-02: "Queue the fix
+  (Recommended)". [C5, plan item 30]
 
 ## Changed by open pull requests
 
@@ -695,10 +693,6 @@ Each line names the open pull request and the entries on this page it changes. N
 `main`.
 
 - #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
-- #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
-  three Blockers); a design, nothing built.
-- #1114: a frozen recipient that never subscribes after a hand-over is recorded outside the receipt at the WS
-  dequeue when the room holds it connected (B6, the hand-over Blocker under [Carriers](#carriers)).
 - #1018: a second copy of a live message id under another dedup key is answered as a duplicate of the live id on
   every carrier, and three limits of that rule are added ([Delivery and repeats](#delivery-and-repeats), [S7]).
 - #1019: latest-wins and replacement supersedence keyed by the proven sender
@@ -713,6 +707,6 @@ Each line names the open pull request and the entries on this page it changes. N
   [S7]).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
-which the `durable-takeover` owner waits on after its cancel, and #998 (lane recipes wait on
-`rallar.browser.group_state.applied`). Open and changing no entry here: #1022 (a draft: an
-outbound fact the expiry sweep deleted on the database's clock reads as expired, not corrupt).
+which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on
+`rallar.browser.group_state.applied`), and #1022 (an outbound fact the expiry sweep deleted on the
+database's clock reads as expired, not corrupt).

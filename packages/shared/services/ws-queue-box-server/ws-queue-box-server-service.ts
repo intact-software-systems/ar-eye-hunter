@@ -116,6 +116,7 @@ import {
 import { WsQueueBoxServerControlDelivery } from './ws-queue-box-server-control-delivery.ts';
 import { WsQueueBoxServerDeliveryReporting } from './ws-queue-box-server-delivery-reporting.ts';
 import {
+    assertWsQueueBoxServerCapturedPolicyAuthorizesRow,
     WsQueueBoxServerDequeueAuthority,
     type WsOutboxProducerProvenanceReader
 } from './ws-queue-box-server-dequeue-authority.ts';
@@ -551,6 +552,9 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 await this.trackOrder.readTrackOrderAuthority(message, batch),
             readDequeueAuthority: async (message, entry) => {
                 const read = await this.dequeueAuthority.readDequeueAuthority(message, entry);
+                if (read === 'expired') {
+                    return read;
+                }
                 await this.trackOrder.writeOutsideAudience(message, read.dropped, 'durable');
                 return read.authority;
             },
@@ -599,7 +603,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 committedPolicy: admission.committedPolicy,
                 judgedDrops
             }, this);
-            this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
+            this.sendOrderingReport(message, admission.committedPolicy.admittedAudience, judgedDrops);
             await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
         }
     }
@@ -969,12 +973,15 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.targetResolution.requiresFrozenAudience(message);
     }
 
-    /** The policy the row's own commit handed over, when there is one, is checked instead of read back. */
+    /**
+     * The policy the row's own commit handed over, when there is one, is checked instead of read back; undefined once
+     * the admission expired with its message.
+     */
     async readCapturedPolicy(
         message: ALMessage,
         entry: ResourceEntry,
         committedPolicy: ALOutboundCapturedPolicy | undefined
-    ): Promise<ALOutboundCapturedPolicy> {
+    ): Promise<ALOutboundCapturedPolicy | undefined> {
         return await this.dequeueAuthority.readCapturedPolicy(message, entry, committedPolicy);
     }
 
@@ -989,12 +996,12 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     private async deferUnpublishedRowToAwaitedRecipients(
         message: ALMessage,
         entry: ResourceEntry,
-        committedPolicy: ALOutboundCapturedPolicy | undefined
+        policy: ALOutboundCapturedPolicy
     ): Promise<void> {
         if (this.clusterPublication.hasPublisher() || !this.socket.expectedConnections.hasExpectations()) {
             return;
         }
-        const policy = await this.dequeueAuthority.readCapturedPolicy(message, entry, committedPolicy);
+        assertWsQueueBoxServerCapturedPolicyAuthorizesRow(message, entry, policy);
         const sentPositions = await this.trackOrder.readSentPositions(message);
         const awaited = this.heldSends.holdForAudience(this.socket.expectedConnections, policy.admittedAudience ?? [], {
             expiresAtEpochMs: entry.audit.expiryTs.epochMilliseconds,
