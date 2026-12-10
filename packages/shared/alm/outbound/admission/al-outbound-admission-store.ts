@@ -225,8 +225,10 @@ export type ALOutboundOutgoingDecision<TPrepared> =
  * canonical identity exists.
  */
 export interface ALOutboundDequeueAdmissionFacts {
-    readonly sentAdmission: boolean;
-    readonly canonicalIdentity: boolean;
+    /** `expired`: a row that names a canonical identity lost its admission with its message at the deadline. */
+    readonly sentAdmission: 'retained' | 'expired' | 'absent';
+    /** Whether the row names a canonical identity: a canonical message row, or a row whose identity fact is held. */
+    readonly namesCanonicalIdentity: boolean;
 }
 
 /** A single send's decision, and the observation its commit fences when that commit writes. */
@@ -535,11 +537,11 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         entry: ResourceEntry
     ) => Promise<ALOutboundDequeueAdmissionFacts>;
 
-    /** Missing or mismatched admission fails closed. */
+    /** Missing or mismatched admission fails closed; undefined: the admission expired with its message's deadline. */
     readonly readCapturedPolicy: (
         message: ALMessage,
         entry: ResourceEntry
-    ) => Promise<ALOutboundCapturedPolicy>;
+    ) => Promise<ALOutboundCapturedPolicy | undefined>;
 
     readonly readSentMessage: (msgId: string) => Promise<ALOutboundSentMessageSnapshot | undefined>;
 
@@ -797,7 +799,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         );
     }
 
-    async readCapturedPolicy(message: ALMessage, entry: ResourceEntry): Promise<ALOutboundCapturedPolicy> {
+    async readCapturedPolicy(message: ALMessage, entry: ResourceEntry): Promise<ALOutboundCapturedPolicy | undefined> {
         const invocation = this.capturedPolicyTiming?.start();
         let succeeded = false;
         try {
