@@ -30,6 +30,10 @@ Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also pa
 | `publishing-plan-progress`                                       | Publishing a branch, draft pull request, milestone, or final remote evidence. Plan execution belongs to `adaptive-plan-execution`.    |
 | `validation`                                                     | Writing the session command catalog when a command failed, was skipped, or changed a decision, or when asked.                         |
 
+Why the code is as it is lives in the decision record, `docs/decisions/` (`AGENTS.md`, "Start
+Here"). A decision id the code cites, such as `D515`, is found with
+`grep -rn '^### D515$' docs/decisions/`; `docs/decisions/alm.md` indexes the ALM entries.
+
 ## Branch development: draft → ready → wait
 
 Keep implementation and review-fix batches in a **draft PR**. Marking ready is the handoff that
