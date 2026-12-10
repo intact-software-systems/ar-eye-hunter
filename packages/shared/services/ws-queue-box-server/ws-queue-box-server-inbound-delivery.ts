@@ -2,12 +2,12 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '../../al-contracts/al-message-persistence-validation.ts';
 import {
     planALMessageHandling,
-    resolveALMessageExpireAtMs,
     resolveALQosNormalizationInput,
     type ALMessageHandlingPlan,
     type ALMessagePlanningObservations,
     type ALQosInputProvider
 } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundSourcePeerId } from '../../alm/inbound/al-inbound-source-validation.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';

@@ -1,0 +1,3855 @@
+# ALM decisions, D962 to later
+
+Part of the ALM decision record. The index, with every id's title and status, is [`docs/decisions/alm.md`](../alm.md); the format and the rule are in [the README](../README.md).
+
+### D962
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 decision 4: what does a receipt end as when one recipient refuses and the others
+  confirm?
+- Options: in the record below.
+- Decision: "`failed`, hop-refused (Recommended)". `receipt-exhausted`, `hop-refused`, the handle
+  `failed`.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 4, lines 6300 to 6313 and 6339 to 6346; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 4. **What a receipt ends as when one recipient refuses and the others confirm.** A refusal is
+>    its recipient's own word, and a later confirmation or outside-audience answer outranks it. Options: (a)
+>    `receipt-exhausted`, `hop-refused`, the handle `failed`; (b) `acknowledged`, the refuser set
+>    aside as an outside-audience recipient is. Taken: (a). Cost if wrong: a sender that wanted "all
+>    who could take it took it" reads `failed` and must read the confirmed list. Over RTC the origin
+>    sends a recipient that refused no retry and routes none through it, so a recipient reachable only
+>    through it is not retried and the receipt ends by its budget; a copy another hop forwards can
+>    still reach the one that refused.
+
+### D963
+
+- Date: 2026-12-03
+- Status: Superseded by D971
+- Question: R10 decision 5: what is built of rule 2 before the receipt row is ruled?
+- Options: in the record below.
+- Decision: "Rule 2 from the NACK history (Recommended)". The rule from the stored NACK history.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 5, lines 6300 to 6313 and 6347 to 6350; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 5. **What is built before the receipt row is ruled (question A below).** Options: (a) the rule from
+>    the stored NACK history; (b) nothing of rule 2; (c) the NACK ends nothing and its sender is
+>    retried to the budget's end. Taken: (a). Cost if wrong: the code of (a) is replaced when the row
+>    is ruled.
+
+### D964
+
+- Date: 2026-12-03
+- Status: Superseded by D971
+- Question: R10 decision 6: when does a receipt that owes only refused peers end?
+- Options: in the record below.
+- Decision: "At the refusal, else next timeout (Recommended)". At the refusal's commit when it is the
+  last answer, else at the next ACK timeout.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 6, lines 6300 to 6313 and 6351 to 6354; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 6. **When a receipt that owes only refused peers ends.** Options: (a) at the refusal's commit when
+>    it is the last answer, else at the next ACK timeout; (b) the NACK history read at every ACK's
+>    admission, one more row read per ACK on every carrier. Taken: (a). Cost if wrong: up to one ACK
+>    timeout between the last confirmation and `failed`.
+
+### D965
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 decision 7: is a peer's `resync-required` narrowed too?
+- Options: in the record below.
+- Decision: "No, it stays whole (Recommended)". No, the relay rejection stays whole (D640).
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 7, lines 6300 to 6313 and 6355 to 6357; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 7. **Whether a peer's `resync-required` is narrowed too.** Options: (a) no, the relay rejection
+>    stays whole (D640); (b) yes. Taken: (a). Cost if wrong: one receiver past its repair window
+>    still ends everyone's receipt, as `relay-rejected`.
+
+### D966
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 decision 8: what does a terminal NACK from a peer the receipt does not count do?
+- Options: in the record below.
+- Decision: "It ends nothing (Recommended)". It ends nothing while the receipt owes anyone.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 8, lines 6300 to 6313 and 6358 to 6361; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 8. **A terminal NACK from a peer the receipt does not count.** Options: (a) it ends nothing while
+>    the receipt owes anyone; (b) it ends the whole receipt, as before. Taken: (a). Cost if wrong: a
+>    next hop that is no recipient refuses for good and the recipients behind it are retried to the
+>    budget's end.
+
+### D967
+
+- Date: 2026-12-03
+- Status: Superseded by D971
+- Question: R10 decision 9: does the public contract change now?
+- Options: in the record below.
+- Decision: "No public type change now (Recommended)". No public type changes now.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 9, lines 6300 to 6313 and 6362 to 6364; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 9. **The public contract.** Options: (a) no public type changes now; (b) refused lists now, read
+>    from the history. Taken: (a). Cost if wrong: an application cannot list refused recipients until
+>    question A is ruled.
+
+### D968
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 decision 10: how are the receipt rules proved per carrier?
+- Options: in the record below.
+- Decision: "Unit and carrier tests (Recommended)". Unit and carrier-level tests cited by the carrier
+  matrix.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 10, lines 6300 to 6313 and 6365 to 6367; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> 10. **The proofs per carrier.** Options: (a) unit and carrier-level tests cited by the carrier
+>     matrix; (b) new browser lane scenarios. Taken: (a). Cost if wrong: no browser-level cell shows a
+>     refusal among several recipients or a two-route receiver's budget.
+
+### D969
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 decision 11: does the built part of R10 add, move or widen a write outside AppInbox?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-outbound-admission`.
+- Decision: "Yes: nothing added or widened (Recommended)". The reading is confirmed: nothing is added,
+  moved or widened.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 11, lines 6300 to 6313 and 6368 to 6377; #1027.
+
+### D970
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 decision 2: how many frames may one receiver's repair budget draw per message
+  (question C)?
+- Options: in the record below.
+- Decision: "Serve each route (Recommended)". One charge per numbered request and a frame per route:
+  at most `maxRepairs` per route.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", decision 2, lines 6300 to 6313 and 6394 to 6409; #1027.
+
+Record, verbatim from the source:
+
+> Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+> and the controller session relayed the answers, word for word: decision 1, "From the count and
+> number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+> decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+> (Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+> refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+> decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+> (Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+> added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+> (a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+> rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+> on the transport admission path … two values differ … What AppInbox would cost instead: not
+> measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+> question A is built; question A's ruling, below, replaces them.
+>
+> […]
+>
+> - **Question C, how many frames a receiver's repair budget allows.** The question, word for word:
+>   "R10 (#1027), question C: how many retransmitted frames may one receiver's repair budget draw per
+>   message? This writes outside AppInbox: each retransmitted frame writes one send row in the
+>   sender's store on the transport admission path (registry entry alm-outbound-admission, approved
+>   with #986), which departs from the rule that every incoming database mutation goes through
+>   AppInbox. Before #1027 every served frame was charged, so one receiver drew at most 4 frames per
+>   message (maxRepairs 4). What AppInbox would cost instead for these rows: not measured. Two routes
+>   to one sender exist only over RTC, where the store is the page's own IndexedDB." Options: "Serve
+>   each route (Recommended)": as built; one charge per numbered request, a frame per route: at most
+>   4 per route, so 8 frames and send rows on two routes where the cap was 4; an unnumbered request
+>   counts against the same budget, so 4 more are possible, on the WS server too; the only option
+>   under which one receiver can cause more writes per message than before; no code change. "First
+>   route only": at most 4 frames in all, the old cap; a lost frame waits for the receiver's renewal;
+>   code and tests change; another gate. "Charge every frame, default 8": at most 8 in all whatever
+>   the routes; the public default of maxRepairs changes; code and tests change; another gate.
+>   Answer: "Serve each route (Recommended)". So decision 2 stands as built.
+
+### D971
+
+- Date: 2026-12-03
+- Status: In force
+- Other entries: supersedes D963, D964, D967.
+- Question: R10 question A: is a refused class kept in the outbound `pending-ack` row?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry
+  `alm-outbound-admission/pending-ack-refused-list`.
+- Decision: "Widen the row (Recommended)"; "Keep the exception (Recommended)"; "Yes, covered
+  (Recommended)". One field on that row lists the refused peers with their reasons; it is added to by
+  the incoming NACK alone and carried or shrunk by the commits that already wrote the row.
+- Reason, as the question or the chosen option gives it: Keeping the refusal in the receipt row
+  removes three of the history reading's four limits: the receipt ends at the last confirmation's
+  commit, a refusal cannot fall out of a bounded history, and the public receipt can list every
+  refused recipient.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10", question A, lines 6414 to 6459; #1035.
+
+Record, verbatim from the source:
+
+> - **Question A, a refused class in the outbound receipt row.** This writes outside AppInbox. It
+>   departs from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
+>   `pending-ack` row of the outbound admission store (`alm-outbound-admission`, approved), widened
+>   by one field that lists the refused peers with their reasons. Path: an incoming NACK control
+>   addressed to the WS server, `acceptServerControl` ->
+>   `outboundRuntime.acceptControlMessage(message, 'peer')` -> `ALOutboundControlAdmission.admit`, in
+>   the store's own transaction. What AppInbox would cost instead: not measured. The question, word
+>   for word: "Rule 2 of decision 10 is built from the stored NACK history, with four stated limits.
+>   Keeping the refusal in the receipt row removes three of them: the receipt ends at the last
+>   confirmation's commit, a refusal cannot fall out of a bounded history, and the public receipt can
+>   list every refused recipient. It widens the `pending-ack` row of the WS server's outbound store
+>   by one field, written on an incoming NACK outside AppInbox. Which do you choose?" Options: "Widen
+>   the row (Recommended)": the field, the public refused lists on the acknowledgement fact and the
+>   receipt evidence, and `hop-refused` naming every refusal, with the registry entry's row list
+>   restated; "Keep the history reading": nothing stored changes and the four limits stand for 1.0;
+>   "Move the receipt row's writes behind AppInbox": a redesign of the server's control path, cost
+>   not measured. Answer: "Widen the row (Recommended)". That is the maintainer's approval, in the
+>   rule's words, of one field on that row, written on that path, and of nothing else: the public
+>   refused lists on the acknowledgement fact and the receipt evidence, `hop-refused` naming every
+>   refusal, and the registry entry's row list restated. Any other stored change the build needs (a
+>   new row, another path, another store) is asked before it is written. Built in #1035, which needed
+>   no other stored change. Three points of that build were put to the maintainer on 2026-12-03, each
+>   alone, and the controller session relayed the answers. The form of the registry record, shown as
+>   built (the exception `alm-outbound-admission/pending-ack-refused-list` with question A, its one
+>   write, its paths and R1, R2 and R3 in full): options "Keep the exception (Recommended)" and "Row
+>   list only"; answer "Keep the exception (Recommended)". After that, the final review corrected two
+>   sentences of the exception, R1 (the refused list is written only into that row, and the NACK is
+>   appended to the control history as every admitted NACK is) and the excluded paths (the server's
+>   receipt settling the row is named); #1035's description quotes both before and after. The public
+>   failure shape: options "Replace with `refusals` (Recommended)" and "Keep both"; answer "Replace
+>   with `refusals` (Recommended)": `{ cause: 'hop-refused', hopPeerId, nackReason }` becomes `{
+>   cause: 'hop-refused', refusals: [{ peerId, reason }] }`. The scope of the approval, a question
+>   from the final review, put in the rule's words: "#1035 (R10 question A), a scope question from its
+>   final review. This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for
+>   every incoming database mutation\". Your approval of question A named one write: an incoming NACK
+>   adds a refused peer to the `refusedPeers` field of the `pending-ack` row in the WS server's
+>   alm-outbound-admission store. As built, other commits through the same control admission also
+>   rewrite that field on the same row: an ACK or an outside-audience NACK from a refused peer takes
+>   its entry out, and the server-receipt settlement rewrites the row. Those commits already wrote
+>   that row before this change; they now also carry or shrink the list, and never add to it. What
+>   AppInbox would cost instead: not measured. Is removing or carrying an entry on those paths covered
+>   by your approval?" Options: "Yes, covered (Recommended)" and "No: only the NACK may write it";
+>   answer "Yes, covered (Recommended)". So the field is added to by the incoming NACK alone, and
+>   carried or shrunk by the commits that already wrote that row. Not asked, as it follows a standing
+>   rule: a `pending-ack` row of another build is a corrupt record (no legacy, no migration). What
+>   that costs across a deploy and between two tabs of one session is in the limits page, "Upgrade
+
+### D972
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 question A's build: what is the public failure shape of a hop refusal?
+- Options: in the record below.
+- Decision: "Replace with `refusals` (Recommended)". `{ cause: 'hop-refused', hopPeerId, nackReason }`
+  becomes `{ cause: 'hop-refused', refusals: [{ peerId, reason }] }`.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", question A's build, lines 6441 to 6446; #1035.
+
+Record, verbatim from the source:
+
+> appended to the control history as every admitted NACK is) and the excluded paths (the server's
+> receipt settling the row is named); #1035's description quotes both before and after. The public
+> failure shape: options "Replace with `refusals` (Recommended)" and "Keep both"; answer "Replace
+> with `refusals` (Recommended)": `{ cause: 'hop-refused', hopPeerId, nackReason }` becomes `{
+> cause: 'hop-refused', refusals: [{ peerId, reason }] }`. The scope of the approval, a question
+> from the final review, put in the rule's words: "#1035 (R10 question A), a scope question from its
+
+### D973
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Does the cross-tab settlement channel's envelope move to version 2 when its settlements
+  change?
+- Options: in the record below.
+- Decision: "Bump to version 2 (Recommended)". The envelope is version 2, and a tab ignores a message
+  of any other version.
+- Reason, as the question or the chosen option gives it: Old and new tabs ignore each other's relayed
+  settlements instead of misreading them; no migration code.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", question A's build, the cross-tab channel, lines 6460
+  to 6475; #1035.
+
+Record, verbatim from the source:
+
+> skew". Two more points of the build were put to the maintainer on 2026-12-03, each alone, and
+> the controller session relayed the answers. The cross-tab channel, the question word for word:
+> "#1035, first of two: the cross-tab channel. Tabs of one browser session relay message
+> settlements to each other over a BroadcastChannel whose envelope says `version: 1`. #1035
+> changes what those settlements carry. If a tab on the old build and a tab on the new build are
+> open together, a new tab throws a TypeError on an old tab's acknowledgement, and an old tab
+> reads a new refusal without its peer id. Should #1035 bump the envelope to `version: 2`, so tabs
+> on different builds ignore each other's channel messages?" Options: "Bump to version 2
+> (Recommended)": A small change in #1035. Old and new tabs ignore each other's relayed
+> settlements instead of misreading them; a send whose owner tab is on the other build ends by its
+> own timeout rather than by a relayed result. No migration code. The session's recommendation and
+> mine; it fits your earlier answer that there is no production data or legacy to keep; "Leave it;
+> state the limit": No code change. The limits page says old and new tabs must not be open
+> together during a deploy, and what goes wrong if they are (the TypeError, the missing peer id).
+> Answer: "Bump to version 2 (Recommended)". Built in #1035: the envelope is version 2, and a tab
+> ignores a message of any other version. The browser store's schema id, the question word for
+
+### D974
+
+- Date: 2026-12-03
+- Status: In force
+- Other entries: amends D798.
+- Question: Is the browser store's schema id bumped when a stored row's shape changes?
+- Options: in the record below.
+- Decision: "No bump; amend the rule (Recommended)". No bump; the upgrade rule gains one sentence: a
+  field-level change of a row is refused per row, not per database, and the id is bumped for an index
+  or store change.
+- Reason, as the question or the chosen option gives it: A bump would leave every browser with the
+  older database without a usable durable ALM store until it is cleared by hand, since the reclaim
+  (C2) was not built.
+- Code and tests: `docs/rallar-alm-upgrade-rule.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", question A's build, the schema id, lines 6475 to
+  6496; #1035.
+
+Record, verbatim from the source:
+
+> ignores a message of any other version. The browser store's schema id, the question word for
+> word: "#1035, second of two: the browser store's schema id. Your written rule
+> (docs/rallar-alm-upgrade-rule.md) says the id "is bumped on any change of a stored row's shape
+> or an index". #1035 changes a stored row's shape (the `pending-ack` row gains `refusedPeers`)
+> and does not bump the id, which is `rallar-alm-2026-10-roster-fence`. With a bump, a new build
+> refuses the whole older database and leaves it in place; the code that would then clear it (C2,
+> a 1.0 Blocker) is not built, so a browser holding the older database has no usable durable ALM
+> store in that application and workspace until it is cleared by hand. Without a bump the database
+> opens, and each receipt row written by the other build reads as a corrupt record for its one
+> message. Merged slices since October changed row shapes without a bump (#1005 removed a stored
+> field). Which do you want?" Options: "No bump; amend the rule (Recommended)": As built. The
+> upgrade rule gains one sentence: a field-level change of a row is refused per row, not per
+> database, and the id is bumped for an index or store change. The limits page states the per-row
+> effect. The session's recommendation and mine; "Bump it, as the rule says": The id is bumped in
+> #1035. Nothing is read in a shape its reader does not know, but every browser with the older
+> database, including development and test browsers, must clear it by hand until C2 is built. You
+> said earlier there is no production data to keep, so the cost falls on existing browsers only;
+> "Build the reclaim first": Hold #1035 until C2 (clearing an unreadable browser store) is built
+> as its own slice, then bump. #1035 waits. Answer: "No bump; amend the rule (Recommended)". The
+> upgrade rule and the comment on `AL_ADMISSION_SCHEMA_ID` are amended in #1035. The headless
+> budget was set to 448 KiB at the merge with `main` `ea5e6e0e2`, the figure `main` `f410a9c56`
+> then carried itself, so at its merge #1035 moves neither budget line (P9's note). Decided under the maintainer's overnight instruction of
+
+### D975
+
+- Date: 2026-12-03
+- Status: In force
+- Question: R10 question B: is a refusal counted in the receipt record?
+- Options: as asked, in [the AppInbox direct-write registry, "Declined
+  writes"](../../app-inbox-direct-write-registry.md#declined-writes), entry `alm-receipt-record`.
+- Decision: "Stated limit for 1.0 (Recommended)". Nothing is built; on `ws` the origin reads
+  `timed-out` at the deadline, and the limits page states it.
+- Reason not recorded.
+- Code and tests: `docs/rallar-alm-limits.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10", question B, lines 6504 to 6522.
+
+### D976
+
+- Date: 2026-12-03
+- Status: In force
+- Question: T1 ruling 11: does a WS-leg send whose sequence skips past the track's head state the
+  origin's word?
+- Options: in the record below.
+- Decision: "Skipping send: no word (Recommended)". A fresh WS-leg send more than one above the shared
+  head states neither record nor carrier prior, so the server keeps its own gap rule there; a
+  hand-over mints nothing.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 11, lines 516 to 539; #1006.
+
+Record, verbatim from the source:
+
+> 11. 2026-12-03, a question from slice 1's sixth fix round, first decided under the maintainer's overnight instruction
+>     of 2026-12-02 and confirmed by the maintainer on 2026-12-03. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
+>     the origin's word, plain `ws` sends included. A send whose sequence the application set past the track's head (1,
+>     then 300) reaches the server with a carrier prior, which reads 2 to 299 as sent over RTC and passes 300 as an
+>     omission; the receiver, which the server's copy gives no record, reads a gap past the repair window and invokes its
+>     recovery owner. On `main` the server refuses the jump `resync-required`, and the ws row of the matrix
+>     (`resync-recovery-owner`) and the cell `ordering-resync` require that. How should slice 1 treat a send that skips
+>     sequences?"
+>     - Options:
+>       - "A skipping send states no word (Recommended)": a fresh WS-leg send whose sequence lies more than one above the
+>         head both carriers share states neither record nor carrier prior, so the server keeps its own gap rule there,
+>         as on `main`. Cost if wrong: on a track RTC also carried, an application-set jump over WS makes the server ask
+>         for the RTC-carried sequences between its position and the jump, which stall the track to the bounded hold or
+>         resync, as on `main`.
+>       - "Only the fallback strategy's WS leg states the word": the strategy travels from the dispatch through the WS
+>         client to the admission plan; a plain `ws` send behaves as on `main` whatever its sequence. Cost: plumbing
+>         through four browser files against 0.6 KiB of facade headroom, and a plain `ws` send on a track RTC carried
+>         meets B3 as on `main`.
+>       - "The server passes the jump and its copy tells the receiver": moves the ws refusal from the server to the
+>         receiver, which changes the matrix row a gate asserts; not decided overnight.
+>     - Taken: "A skipping send states no word". A hand-over mints nothing and keeps the word its RTC admission gave its
+>       sequence.
+>     - Answer: "Skipping send: no word (Recommended)".
+>     - That is the option recorded above as "A skipping send states no word (Recommended)", as built.
+
+### D977
+
+- Date: 2026-12-03
+- Status: In force
+- Question: T1 ruling 12: where is the ordering report sent from in a cluster?
+- Options: in the record below.
+- Decision: "Every instance (Recommended)". Every instance, from the row's cluster notice: whichever
+  instance holds the origin's socket delivers it; one control id per row.
+- Reason, as the question or the chosen option gives it: The report is live only, so it cannot go
+  through the control outbox; the dequeuing instance rarely holds the origin's socket.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 12, lines 540 to 558; #1030.
+
+Record, verbatim from the source:
+
+> 12. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+>     maintainer on 2026-12-03. Question: "T1
+>     slice 2 (#1030). In a cluster one instance dequeues a WS-leg row, and that instance rarely holds the origin's
+>     socket. The report is live only (ruling 2), so it cannot go through the control outbox, which writes a row. Where
+>     should the report be sent from?"
+>     - Options:
+>       - "Every instance, from the row's cluster notice (Recommended)": the dequeuing instance sends it to a local
+>         origin socket after its dequeue commit, and every instance that receives the row's notice sends it from the
+>         notice's own judgement (`droppedSessionIds`), so whichever instance holds the origin's socket delivers it.
+>       - "The dequeuing instance alone": a report is lost whenever the origin is on another instance, so every later
+>         RTC send on that track waits the full 1 s and then stamps the floor.
+>       - "A written control row": writes outside AppInbox; departs from ruling 2.
+>     - Taken: "Every instance, from the row's cluster notice". `queue-box-pub-sub-bridge.ts`
+>       (`sendRemoteQueueBoxOutboxEntry`) calls `WsQueueBoxServerService.sendOrderingReport`. One control id per row
+>       (`al-ordering-report:<fnv1a64(origin, msgId)>`), so a repeat is the same report and moves nothing.
+>     - Cost if wrong: a cluster bridge that sends a control it did not dequeue; reverting it is one call, and the
+>       reports then reach only an origin on the dequeuing instance.
+>     - Answer: "Every instance (Recommended)", the option recorded above as "Every instance, from the row's cluster
+>       notice (Recommended)", as built.
+
+### D978
+
+- Date: 2026-12-03
+- Status: In force
+- Other entries: amends D876.
+- Question: T1 ruling 13: which sends ask for the ordering report?
+- Options: in the record below.
+- Decision: "Every WS-leg copy (Recommended)". Every WS-leg copy that states the origin's word, wider
+  than ruling 1's wording; one live control per such row.
+- Reason, as the question or the chosen option gives it: Every send that adds itself to the floor must
+  be taken off it, or each RTC send on its track waits the full 1 s.
+- Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 13, lines 559 to 589; #1030.
+
+Record, verbatim from the source:
+
+> 13. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+>     maintainer on 2026-12-03. Question: "T1
+>     slice 2 (#1030). Ruling 1 says the browser asks for the report on every ordered room send its WS leg carries under
+>     `rtc-with-ws-fallback`. But every WS first admission of a sequenced room send on a shared head (plain `ws` and
+>     `ws-then-rtc` too) adds its sequence to the room floor, and only a report takes it off. Which sends should ask?"
+>     - Options:
+>       - "Every WS-leg copy that states the origin's word (Recommended)": the flag rides beside
+>         `originPriorSeqByRecipient` and `carrierPriorSeq` (`toALOutboundOriginOrdering`), so every send that adds
+>         itself to the floor asks; costs one live control per such row.
+>       - "Only under the strategy": a plain `ws` or `ws-then-rtc` send adds itself to the floor and is never taken off
+>         until its message expires, so each RTC send on its track waits the full 1 s (P2) and stamps the floor.
+>       - "Keep `unreceiptedSeq` for sends that ask no report": keeps two floor rules; the W2 stall stays for them.
+>     - Taken: "Every WS-leg copy that states the origin's word", wider than ruling 1's wording.
+>     - Measured cost at the origin (fix round, 2026-12-03): each report is one control admission and one sender-fenced
+>       commit writing a position row per reached recipient. A focused benchmark of ordered plain `ws` sends (`ack:
+>       'none'`, 4 tracks, a 14-recipient audience, the report 20 ms after each admission) found:
+>       - memory store, 400 sends at about 400/s: 800 commits instead of 400, no conflict, send admission p50/p95 0.9/1.2
+>         ms on slice 2 with reports against 0.9/1.3 ms on slice 1;
+>       - IndexedDB (fake-indexeddb), 100 sends at 50/s: about 70 sender-fence conflicts per 100 sends (none without
+>         reports), every report committed, send admission p50/p95/p99 3.2/6.4/17.3 ms against 3.1/4.8/17.2 ms on slice
+>         1;
+>       - IndexedDB at about 400/s saturates the fake store on either slice (about 17 of 400 sends admitted at once, the
+>         rest retained); reports add about 3 % to its conflicts.
+>     - Cost if wrong: one live control per WS-leg sequenced room row outside the strategy; narrowing it later means a
+>       floor rule for sends that ask no report.
+>     - Answer: "Every WS-leg copy (Recommended)", the option recorded above as "Every WS-leg copy that states the
+>       origin's word (Recommended)", as built. Put to the maintainer in the AppInbox rule's words: "This writes outside
+>       AppInbox: each report the origin page receives is one control admission and one commit that writes a
+>       `sent-position` row per reached recipient in the page's own alm-outbound-admission store, on the transport
+>       admission path, which departs from the rule that every incoming database mutation goes through AppInbox; the
+>       wider the set of sends that ask, the more such commits. What AppInbox would cost instead: not measured."
+
+### D979
+
+- Date: 2026-12-03
+- Status: In force
+- Question: T1 ruling 14: do the server's receipt and ordering-report controls share one builder?
+- Options: in the record below.
+- Decision: "One builder (Recommended)". One builder, `newALServerControlMessage(id, control)`; both
+  per-control builders leave `al-control.ts` and the `@shared/mod.ts` surface.
+- Reason not recorded.
+- Code and tests: `packages/shared/al-contracts/al-control.ts`
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 14, lines 590 to 610; #1030.
+
+Record, verbatim from the source:
+
+> 14. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+>     maintainer on 2026-12-03. Question: "T1
+>     slice 2 (#1030). The server's receipt and its ordering report each had a builder in `al-control.ts`
+>     (`newALReceiptControlMessage`, `newALOrderingReportControlMessage`), which left the file at 12 runtime value exports
+>     (the changed-style gate's responsibility-count threshold). `@shared/mod.ts` re-exports the whole file. Should the
+>     server's two controls share one builder?"
+>     - Options:
+>       - "One builder, `newALServerControlMessage(id, control)` (Recommended)": it takes the `ALServerControlMessage`
+>         union slice 2 already names (`{ type: 'receipt' | 'ordering-report', payload }`), as `isALServerControlMessage`
+>         and `acceptServerControl` do. Both per-control builders leave `al-control.ts` and the `@shared/mod.ts` surface.
+>         22 files change their call (2 product, 20 tests); none of them wakes a `boundary.unknown` finding (measured per
+>         file before the change).
+>       - "Keep one builder per control": the file stays at 12 and needs a registered exception or a reviewed
+>         disposition; not decided overnight.
+>       - "Move another export out of `al-control.ts`": `isALHopCompletionAck`, `toALControlRecipientPeerId` and
+>         `AL_RECEIPT_DEADLINE_GRACE_MS` each belong to the control contract; no other file owns them.
+>     - Taken: "One builder, `newALServerControlMessage(id, control)`".
+>     - Cost if wrong: a consumer outside this repository that imports `newALReceiptControlMessage` from `@shared/mod.ts`
+>       no longer finds it. Restoring it is one exported function, which takes the file back to 12 exports.
+>     - Answer: "One builder (Recommended)", the option recorded above as "One builder,
+>       `newALServerControlMessage(id, control)` (Recommended)", as built.
+
+### D980
+
+- Date: 2026-12-03
+- Status: In force
+- Question: T1 ruling 15: does the ordering report's commit keep its sender fence?
+- Options: in the record below.
+- Decision: "Fence only dropped ones (Recommended)". The sender fence is kept only for a report whose
+  sequence the floor dropped; a report that changes the floor commits under the floor's guard without
+  it.
+- Reason, as the question or the chosen option gives it: The fence on every report conflicted with
+  every concurrent admission of the sender; measured: 56 to 69 report conflicts per 100 sends with it,
+  0 with the floor guard.
+- Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 15, lines 612 to 656; #1030.
+
+Record, verbatim from the source:
+
+> 15. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02, corrected and re-decided in
+>     the final small round the same day, and confirmed by the maintainer on 2026-12-03. Question: "T1 slice 2 (#1030). The ordering report's commit was
+>     fenced on the sender, so it conflicted with every concurrent admission of the same sender on any track. Only
+>     reports write the shared `ordering-head` sent positions (`compute-al-outbound-ordering-report-admission.ts`);
+>     recording admissions write their pair's own namespace (`al-outbound-admission-mutations.ts`,
+>     `toALOutboundOrderingTrackMutations`), so a position moved backwards only by two reports of one track that read it
+>     before either commits. Two such reports already conflict on the `room-sent-floor` guard while the floor still waits
+>     on their sequences; the sender fence added protection only for a report whose sequence has left the floor (the 64
+>     cap, `AL_OUTBOUND_MAX_PENDING_REPORT_SEQS`). Should the report's commit keep its sender fence?"
+>     - Options:
+>       - "Fence the sender only for a report whose sequence the floor dropped (Recommended, taken)": every report that
+>         moves a position writes the floor under its guard, changed when the floor waits on its sequence and written
+>         back unchanged when the floor dropped it. A report that changes the floor commits without the sender fence:
+>         every other report and every WS-leg mint of the track writes that row. A report whose sequence the floor
+>         dropped keeps the sender fence, since two of them change nothing on the floor; every mint moves the sender
+>         version, so it also sees a report whose sequence was minted after its read. `assertALOutboundBundleRows`
+>         admits a shared position without the sender fence only beside a floor change of its track. No row shape, guard
+>         kind or backend changes.
+>       - "Drop the sender fence and have every report guard the floor row" (the review's (a)): rejected, it is not
+>         correct. Two reports whose sequences the floor both dropped each write the floor back unchanged, so neither
+>         guard sees the other's commit, and the later commit moves a recipient back (the second pin below fails under
+>         it: the held report commits instead of conflicting).
+>       - "Keep the sender fence on every report" (the previous choice): correct, at the measured cost below.
+>       - "Guard each position row on its read value": a new `sent-position` guard kind in the admission store's mutation
+>         vocabulary; not needed once the floor carries the guard.
+>     - Measured (`npm run perf:alm:ordering-report-cost`, IndexedDB, 4 tracks, 50 ordered WS-leg sends a second, each
+>       report 20 ms after its send, 3 runs each, load 4.3 to 5.3): sender fence on every report, 56, 69 and 58 report
+>       conflicts and 19, 13 and 20 send conflicts per 100 sends, send admission p95 6.7, 6.1 and 6.1 ms; the floor
+>       guard, 0 conflicts of either kind, p95 5.0, 4.9 and 5.0 ms; no reports at all, p95 5.1, 4.0 and 4.6 ms.
+>     - Pinned in `al-outbound-shared-ordering-head.test.ts`: a report of a sequence the floor dropped, held after its
+>       read while a later report of the track commits, conflicts and leaves the recipients at the later sequence; two
+>       reports of sequences the floor both dropped do the same. `al-outbound-admission-fences.test.ts` pins that an
+>       unfenced shared position beside a floor written back unchanged is refused.
+>     - One effect of the change: an RTC recording admission that read the floor before a report committed no longer
+>       conflicts with that report, so it stamps the floor as read (each reached recipient at the pending sequence), the
+>       conservative record limit 2 already allows; before, its retry read the exact positions. The P2 wait keeps the
+>       window to a report landing between that wait's last read and the admission's commit.
+>     - Cost if wrong: if the floor guard misses a writer of the shared positions not named here, a recipient's position
+>       moves back and it reads a sequence it was sent as a gap, held for at most D713's bound. Restoring the fence is
+>       one field (`fencesSender: true`) in `toALOutboundOrderingReportCommit`.
+>     - The benchmark is committed as `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`,
+>       skipped unless `RALLAR_ORDERING_REPORT_COST_MEASUREMENT=1`; the unit lane selects it, so it needs no
+>       `tests/manual-suites.json` entry (the registry owns only files no CI command selects).
+>     - Answer: "Fence only dropped ones (Recommended)", the option recorded above as "Fence the sender only for a report
+>       whose sequence the floor dropped (Recommended, taken)", as built.
+
+### D981
+
+- Date: 2026-12-03
+- Status: In force
+- Question: T1 ruling 16: is the registry entry for `toALOutboundSentPositionTrackPrefix` (class
+  transport-direct, store `alm-outbound-admission`) accepted?
+- Options: in the record below.
+- Decision: "Accept the entry (Recommended)". Accepted. The function is a key prefix used in reads and
+  a key decoder, never in a write; by the asker's reading it adds no new, moved or widened write
+  outside AppInbox.
+- Reason not recorded.
+- Code and tests: `docs/app-inbox-direct-write-registry.md`
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 16, lines 657 to 670; #1006.
+
+Record, verbatim from the source:
+
+> 16. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
+>     because slice 2's branch already holds 12 to 15. Asked: "#1006 (T1 slice 1, fallback continuity) adds one entry to
+>     docs/app-inbox-direct-write-registry.md and its pins: the row family `toALOutboundSentPositionTrackPrefix`, class
+>     transport-direct, store alm-outbound-admission. Do you accept that registry entry? What I checked on its head
+>     ce25559c6: the function is a key prefix for the `sent-position` rows, whose family is already on main
+>     (`toALOutboundSentPositionKey`); it is used in one place, the admission reads (al-outbound-admission-reads.ts:876),
+>     and in a key decoder, never in a write; `check:direct-writes` reports +1 −0 ~0, that entry alone, and fails without
+>     it because the check records every exported key builder of the store. So by my reading this adds no new, moved or
+>     widened write outside AppInbox; the check does not see everything, so that is a reading, not a proof."
+>     - Options:
+>       - "Accept the entry (Recommended)"
+>       - "No entry: make it private"
+>       - "Hold #1006"
+>     - Answer: "Accept the entry (Recommended)".
+
+### D982
+
+- Date: 2026-12-04
+- Status: In force
+- Question: How are #1035's upgrade-skew points 2, 3 and 4 ruled for 1.0?
+- Options: in the record below.
+- Decision: "Stated limit for 1.0 (Recommended)". Each is a stated limit for 1.0 on the limits page
+  under "Upgrade skew": an RTC control for another build's row is logged and dropped; a work dropped
+  as a corrupt record states no end; a memory-only server loses open receipts at a restart.
+- Reason not recorded.
+- Code and tests: `docs/rallar-alm-limits.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", #1035's points 2, 3 and 4, lines 6559 to 6597; #1053.
+
+Record, verbatim from the source:
+
+> - **Point 2.** Question: "Draft #1053 states four upgrade-skew points of #1035 on the limits
+>   page as 'Stated; not ruled'. Point 2, read from the code, not run: over RTC, an ACK or NACK for
+>   a receipted send whose pending-ack row the other build wrote is logged ('Callback onMessage
+>   failed') and dropped where it arrives. The channel and peer connection stay open, the peer
+>   that sent the control is told nothing, no other frame is affected, and that one send gets no
+>   receipt, no retry and no hand-over to WS. It applies only to receipted durable sends in flight
+>   across a reload over the deploy, or taken over by a tab of the other build. How do you rule it
+>   for 1.0?" Options: "Stated limit for 1.0 (Recommended)": The limits page says it as a limit of
+>   a deploy that changes the receipt row; nothing is built. It costs one unreceipted send per
+>   message caught across the deploy. "Catch and end the send": A slice of its own: the RTC path
+>   catches the corrupt row and the send ends with a stated cause instead of silence. It adds work
+>   to the 1.0 queue. "Leave it not ruled": The entry stays 'Stated; not ruled' on the limits page
+>   and comes back to you later. Answer: "Stated limit for 1.0 (Recommended)"
+> - **Point 3.** Question: "#1053, point 3, read from the code, not run: when a tab of the other
+>   build takes over a receipted durable send after its first attempt, the send states a failed
+>   attempt marked willRetry, but the work engine then drops that work for good as a corrupt
+>   record and logs it. So nothing is retried, willRetry is untrue in this one case, and the lane
+>   states and stores no end. A handle in that tab reads 'expired' at the message's own deadline
+>   once it is read or waited on; an application that only listens is told nothing. How do you
+>   rule it for 1.0?" Options: "Stated limit for 1.0 (Recommended)": The limits page says it as a
+>   limit of a deploy that changes the receipt row; nothing is built. A listener-only application
+>   misses the end of the sends caught across the deploy. "State an end for it": A slice of its
+>   own: a work dropped as a corrupt record states an end to listeners, and willRetry is false
+>   there. It adds work to the 1.0 queue, on every carrier. "Leave it not ruled": The entry stays
+>   'Stated; not ruled' on the limits page and comes back to you later. Answer: "Stated limit for
+>   1.0 (Recommended)"
+> - **Point 4.** Question: "#1053, point 4, read from the code, not run: the WS server's receipt
+>   record survives an API restart on PostgreSQL and is lost, with every open receipt, on a
+>   memory-only server. #1035 did not change the record's rows, so each build reads the other's
+>   record, and a client's receipted send in flight across the deploy keeps every ACK counted
+>   before the stop. Only a server's own publication in flight across the deploy fails by itself,
+>   logged and dropped. The entry's remedy is 'nothing planned; letting receipted sends drain
+>   before the stop avoids it'. How do you rule it for 1.0?" Options: "Stated limit for 1.0
+>   (Recommended)": The limits page says it as it is; nothing is built. A memory-only server loses
+>   open receipts at a restart, and a server publication caught across a deploy is dropped. "Drain
+>   before the stop": A slice of its own: the API's stop waits for open receipted sends up to a
+>   bound before it exits. It adds work to the 1.0 queue and lengthens a deploy. "Leave it not
+>   ruled": The entry stays 'Stated; not ruled' on the limits page and comes back to you later.
+>   Answer: "Stated limit for 1.0 (Recommended)"
+
+### D983
+
+- Date: 2026-12-05
+- Status: In force
+- Question: What carries AR Eye's director pose feed (P13)?
+- Options: in the record below.
+- Decision: "One pose frame a tick (Recommended)". The director publishes all poses together as one
+  live publication a tick; no ALM limit changes.
+- Reason, as the question or the chosen option gives it: About 11 sends a second at any room size, all
+  inside the RTC limit; the per-pose feed was refused from three players under the WS caps and peers
+  held the director stale.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1037", the director's pose feed, lines 4154 to 4171; #1037, #1078.
+
+Record, verbatim from the source:
+
+> - **What carries the director's pose feed.** Asked as: "P13: AR Eye's director republishes every
+>   pose as its own send (about 18 a second per player). With the WS caps enforced (#1029) it is
+>   refused from three players, heartbeats included, and peers hold it stale 1 to 3 times a minute.
+>   What should carry the director's pose feed?" Options: "One pose frame a tick (Recommended)":
+>   "The director publishes all poses together as a live publication, e.g. every 100 ms: about 11
+>   sends a second at any room size, all inside the RTC limit. A game change in a slice of its own;
+>   #1029 waits for it; no ALM limit changes. A non-neighbour's pose is up to one tick older.";
+>   "Scope limits by stream": "RTC limiter per sender and channel, server send bucket per session
+>   and topic. Protects the heartbeat and snapshot for every app, but pose events are still refused
+>   from three players. Changes the shared limiter and the caps' ruled shape."; "Raise the figures":
+>   "Raise the RTC limiter to about 120 a second, or the AR Eye deployment's server send rate to
+>   about 100 a second and 310 KB a second. No game change; the relay load a peer bears at six times
+>   today's figure is unmeasured."; "Change nothing": "#1029 merges as it is and the limits page
+>   states that the director loses poses, snapshots and heartbeats from three players. The measured
+>   state: director stale on its peers several times a minute." Answer: "One pose frame a tick
+>   (Recommended)" (queue item 37). A correction to an option not taken: the 310 KB a second of
+>   "Raise the figures" came from the 3,058-byte envelope; at the 4.7 kB a WS frame the runs
+>   measured it is about 470 kB a second.
+
+### D984
+
+- Date: 2026-12-05
+- Status: In force
+- Other entries: amends D1023.
+- Question: Should the heartbeat get a bucket of its own (limits scoped by stream)?
+- Options: in the record below.
+- Decision: "Yes, queue a slice". A design-first slice scopes the server's send bucket and the RTC
+  limiter by stream (queue item 38). Answered against the session's recommendation.
+- Reason, as the question or the chosen option gives it: To protect a later director that sends too
+  much.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1037", a bucket for the heartbeat, lines 4172 to 4182.
+
+Record, verbatim from the source:
+
+> - **A bucket of its own for the heartbeat.** Asked as: "With one pose frame a tick the director
+>   sends about 11 a second, so nothing in the repository comes near the WS send bucket. Should the
+>   heartbeat still get a bucket of its own (limits scoped by stream), to protect a later director
+>   that sends too much?" Options: "No, keep caps as ruled (Recommended)": "The caps keep one bucket
+>   per sender session. The limits page states that a sender past 20 sends a second loses heartbeats
+>   with everything else. No code; revisit if a second sender ever reaches the bucket."; "Yes, queue
+>   a slice": "A design-first slice scopes the server's send bucket by session and topic, and the
+>   RTC limiter by sender and channel. It changes the caps' ruled shape and needs a bound on the
+>   topics a session may open, or a sender multiplies its allowance."; "Yes, before #1029 merges":
+>   "The same change, but #1029 waits for it as well as for the pose-frame slice." Answer: "Yes,
+>   queue a slice", against the session's recommendation (queue item 38).
+
+### D985
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 37, point 3: what replaces the per-pose event?
+- Options: not recorded.
+- Decision: "do not retain legacy, avoid duplicating code, prefer shared libraries, delete unused
+  code, no migration needed". Not asked: the maintainer's instruction settles it, so
+  `director-player-state` goes, with its producer, receiver and message kind.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1078", preamble, lines 4198 to 4202; #1078.
+
+Record, verbatim from the source:
+
+> Asked by #1078's session on 2026-12-05, each alone, in this order, after the design in
+> `playground/alm/alm-ar-eye-director-pose-frame.md` (queue item 37). Point 3 of the design, what
+> replaces the pose event, was not asked: the maintainer's instruction of the same day settles it,
+> "do not retain legacy, avoid duplicating code, prefer shared libraries, delete unused code, no
+> migration needed", so `director-player-state` goes, with its producer, receiver and message kind.
+
+### D986
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 37, point 1: what cadence does the director's pose frame use?
+- Options: in the record below.
+- Decision: "100 ms (Recommended)". 10 frames a second.
+- Reason, as the question or the chosen option gives it: Leaves about 9 of the RTC carrier's 20 sends
+  a second for the snapshot, heartbeat and combat events; a non-neighbour's pose is up to 100 ms
+  older.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1078", the cadence, lines 4204 to 4214; #1078.
+
+Record, verbatim from the source:
+
+> - **The cadence.** Asked as: "Item 37, point 1 of 5 — the cadence. AR Eye's director will offer
+>   one pose frame (all recent poses together) to a `live` channel whose publication stage sends at
+>   most one frame per cadence. The RTC carrier hands on 20 of the director's own sends a second;
+>   the snapshot (≤1/s), heartbeat (0.2/s) and shot, hit and pickup events share that. What cadence
+>   should the frame use?" Options: "100 ms (Recommended)": "10 frames a second; leaves about 9 of
+>   the RTC carrier's 20 for the snapshot, heartbeat and combat events. A non-neighbour's pose is up
+>   to 100 ms older than today."; "66 ms": "15 frames a second; about 4 left for everything else, so
+>   a busy fight's events spill to WS."; "50 ms": "20 a second, the lane's own rate; nothing left
+>   under the RTC limiter, so events and the snapshot go to WS."; "200 ms": "5 frames a second; the
+>   most headroom, but a non-neighbour's pose is up to 200 ms older." Answer: "100 ms
+>   (Recommended)".
+
+### D987
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 37, point 2: what does a pose frame carry?
+- Options: in the record below.
+- Decision: "Whole poses, last 1 s (Recommended)". Each player's latest accepted PlayerPose, only if
+  accepted in the last second.
+- Reason, as the question or the chosen option gives it: Receivers use the same validation and write
+  as before, and a player who stops sending drops out within a second instead of being repeated
+  forever.
+- Code and tests: `packages/tests/ar-eye-hunter-v1/arena-live-frame-bytes.test.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1078", the frame's shape, lines 4215 to 4226; #1078.
+
+Record, verbatim from the source:
+
+> - **The frame's shape.** Asked as: "Item 37, point 2 of 5 — the frame's shape. A frame holds the
+>   poses the director heard (at most six players' worth). A whole PlayerPose is ~1.5 KB of JSON
+>   (569 bytes of it the avatar profile); six whole poses make ~11 KB of payload in a ~12 KB
+>   envelope, against the 64 KiB payload and 128 KiB envelope limits. What should a frame carry?"
+>   Options: "Whole poses, last 1 s (Recommended)": "Each player's latest accepted PlayerPose, only
+>   if accepted in the last second. Receivers use the same validation and write as today; a player
+>   who stops sending drops out within a second instead of being repeated forever."; "Motion fields
+>   only": "Position, rotation, velocities, seq, sentAt: about a third of the bytes. Receivers merge
+>   into a held pose, and have nothing to show for a non-neighbour they hold no pose of until the
+>   next snapshot."; "Every pose in the snapshot": "All players the director's snapshot holds, fresh
+>   or not. Simplest to build, but repeats stale poses and keeps departed players alive past the
+>   10 s prune." Answer: "Whole poses, last 1 s (Recommended)".
+
+### D988
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 37, point 4: where is the director's live pose channel declared?
+- Options: in the record below.
+- Decision: "Rallar Game match (Recommended)". `createRallarGameMatch` declares a `live` channel
+  beside its director relay; the match handle gets a director-only publish and an `onLive` handler
+  with the same fresh-director, room and epoch checks as events.
+- Reason, as the question or the chosen option gives it: The browser director relay would grow
+  `browser/rallar.ts` past its budget, and an AR Eye-only channel would duplicate what Rallar Game
+  owns.
+- Code and tests: `packages/shared-web/game/README.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1078", the channel, lines 4227 to 4241; #1078.
+
+Record, verbatim from the source:
+
+> - **The channel.** Asked as: "Item 37, point 4 of 5 — the channel (point 3 is settled by your
+>   instruction: the per-pose event is removed, no migration). Where should the director's live
+>   pose channel be declared? Note: AR Eye's director does not use rallar-game-authority-client.ts
+>   (that is the server-authority client Relic uses); its events go createRallarGameMatch → the
+>   game's director relay runtime → rallar.director.createRelay, whose output channel is
+>   `notification`. browser/rallar.ts measured 343.6 of its 344 KiB budget on 2026-12-03." Options:
+>   "Rallar Game match (Recommended)": "createRallarGameMatch declares a `live` channel beside its
+>   director relay (type <topic>.live.v1, a new envelope kind); the match handle gets a
+>   director-only publish and an onLive handler with the same fresh-director, room and epoch checks
+>   as events. Grows game/mod.ts's API snapshot; no measured bundle."; "Browser director relay":
+>   "rallar.director.createRelay gains a live output any director app could use. Grows
+>   browser/rallar.ts past its 344 KiB budget unless the budget moves."; "AR Eye app only": "AR Eye
+>   declares the channel itself via rallar.messages.room and does its own director checks. No
+>   shared change, but duplicates what Rallar Game owns." Answer: "Rallar Game match
+>   (Recommended)".
+
+### D989
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 37, point 5: what does a receiver do with a pose in a frame older than one it holds?
+- Options: in the record below.
+- Decision: "Skip unless newer seq (Recommended)". A frame's pose is applied only when its seq is
+  newer than the held pose's.
+- Reason, as the question or the chosen option gives it: A frame then never moves a player back and
+  never refreshes a pose the motion lane already delivered.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by #1078", a frame older than a held pose, lines 4242 to 4252; #1078.
+
+Record, verbatim from the source:
+
+> - **A frame older than a held pose.** Asked as: "Item 37, point 5 of 5 — a frame older than a pose
+>   the page already holds. Between direct neighbours the motion lane delivers a player's pose
+>   before the director's frame repeats it, up to 100 ms later. Today's guard on the remote-player
+>   map drops only a strictly older seq; an equal seq overwrites and refreshes lastSeenEpochMs. What
+>   should a receiver do with each pose in a frame?" Options: "Skip unless newer seq
+>   (Recommended)": "Apply a frame's pose only when its seq is newer than the held pose's, so a
+>   frame never moves a player back and never refreshes a pose the lane already delivered.";
+>   "Today's guard": "Drop only a strictly older seq; an equal seq overwrites and refreshes
+>   lastSeenEpochMs, as the per-pose event does now."; "Skip lane peers": "Ignore every player in
+>   the frame that the page has a ready motion-lane peer for; apply the rest with today's guard."
+>   Answer: "Skip unless newer seq (Recommended)".
+
+### D990
+
+- Date: 2026-12-05
+- Status: In force
+- Question: How does the caller of a CRDT mutation method learn of the refusal?
+- Options: in the record below.
+- Decision: "Either with typed Left (Recommended)". The eleven mutation methods return
+  `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6165 to 6173 and 6209 to 6212; #1044.
+
+Record, verbatim from the source:
+
+> 1. **How the caller of a mutation method learns of the refusal.** Options: (A) the eleven mutation
+>    methods (`applyLocal` and the ten that call it) return
+>    `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`, `Left` being
+>    `{ kind: 'refused', reason: 'oversized', update }` (Recommended); (B) the return type stays and
+>    the refused update is listed in `failedPendingUpdates()` with `retryable: false`; (C) the
+>    return value grows to `{ update, propagation }`; (D) CRDT refuses before the edit is applied,
+>    which needs the engine to build an update without applying it and CRDT to read the topic policy.
+>    Taken: A. Cost if wrong: eleven public return types change back, and with them the diagnostics
+>    editor, the guide, the API reference and the quickstart; no game calls these methods.
+>
+> […]
+>
+> Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+> for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+> failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+> request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
+
+### D991
+
+- Date: 2026-12-05
+- Status: In force
+- Question: What becomes of a refused update applied before the page knew the limit?
+- Options: in the record below.
+- Decision: "Stays pending, listed failed (Recommended)". It stays pending and is listed in
+  `failedPendingUpdates()` with `retryable: false`; since the refuse-before-applying ruling this
+  applies only to an update applied before the page knew the limit.
+- Reason, as the question or the chosen option gives it: Leaving the pending set would block every
+  later edit from that page at every peer, since a sync response answers from the pending set only.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6174 to 6212; #1044.
+
+Record, verbatim from the source:
+
+> 2. **What becomes of the refused update.** Options: (A) it leaves the pending set and is listed in
+>    `failedPendingUpdates()` with `retryable: false`, as a server-rejected append already is; (B) it
+>    stays pending and is listed as failed too; (C) it is dropped and the edit taken back, which the
+>    engine cannot do. First taken: A, on a cost that was misstated. The review of the built slice
+>    found it: the refused update stays a head of the local document, so the page's next update names
+>    it as a parent, and a peer that applies that next update is blocked on the refused one until it
+>    receives it. A sync response answers from the pending set only, so under A the peer never
+>    receives it and every later edit from that page stays blocked at every peer. Under #1034 the
+>    peer did receive it, in a sync response under the sync type's 64 KiB. Taken instead, on
+>    2026-12-04 under the same instruction: B, which changes nothing in how an update travels
+>    relative to #1034 and adds only the telling. Cost if wrong: the refused update stays in
+>    `pendingUpdates()` for good, each `sync()` resends it, is refused again and ends `deferred`, and
+>    `pendingUpdateCount` never returns to zero for that document; changing to A is one call and
+>    brings the blocked edits back.
+> 3. **Which refusals are stated this way.** Options: (A) `oversized` only, the refusal the ruling is
+>    about and one no retry changes (Recommended); (B) every refusal the page gives at the origin,
+>    `unsupported` and `no-publish-grant` as well, of which the second can pass later. Taken: A.
+>    Cost if wrong: an update refused at the origin for another reason stays pending and is stated
+>    only by `health()`, as before; widening is one predicate.
+> 4. **Whether the list of failed updates is the application's to clear.** Options: (A) leave it as
+>    it is: nothing removes a failed update today, for any kind of failure (Recommended); (B) add
+>    `discardFailedUpdate(updateId)` in the same slice. Taken: A. Cost if wrong:
+>    `failedPendingUpdateCount` never falls and the local store keeps the refused update; a discard
+>    method is an addition, not a change.
+>
+> Built in #1044. What the application sees: a mutation method answers `Left`
+> `{ kind: 'refused', reason: 'oversized', update }`; the edit is in the local document and, with tab
+> sync on, in that browser's other tabs; the update stays pending, is listed in
+> `failedPendingUpdates()` with `retryable: false`, and is counted by
+> `health().failedPendingUpdateCount`; a peer receives it only inside a sync response it asked this
+> page for; an update made while no carrier was up answers `Right`, and a later `sync()` that the
+> page refuses lists it failed in the same way.
+> Superseded by the refuse-before-applying ruling of 2026-12-05 below: `Left` now means the edit was
+> not applied, and this bookkeeping stays only for an update applied before the page knew the limit.
+>
+> Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+> for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+> failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+> request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
+
+### D992
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Which refusals does CRDT state this way?
+- Options: in the record below.
+- Decision: "Oversized only (Recommended)". `oversized` only.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6188 to 6192 and 6209 to 6212; #1044.
+
+Record, verbatim from the source:
+
+> 3. **Which refusals are stated this way.** Options: (A) `oversized` only, the refusal the ruling is
+>    about and one no retry changes (Recommended); (B) every refusal the page gives at the origin,
+>    `unsupported` and `no-publish-grant` as well, of which the second can pass later. Taken: A.
+>    Cost if wrong: an update refused at the origin for another reason stays pending and is stated
+>    only by `health()`, as before; widening is one predicate.
+>
+> […]
+>
+> Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+> for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+> failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+> request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
+
+### D993
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Is the list of failed updates the application's to clear?
+- Options: in the record below.
+- Decision: "Leave as is (Recommended)". Left as it is: nothing removes a failed update, for any kind
+  of failure.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6193 to 6197 and 6209 to 6212; #1044.
+
+Record, verbatim from the source:
+
+> 4. **Whether the list of failed updates is the application's to clear.** Options: (A) leave it as
+>    it is: nothing removes a failed update today, for any kind of failure (Recommended); (B) add
+>    `discardFailedUpdate(updateId)` in the same slice. Taken: A. Cost if wrong:
+>    `failedPendingUpdateCount` never falls and the local store keeps the refused update; a discard
+>    method is an addition, not a change.
+>
+> […]
+>
+> Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+> for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+> failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+> request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
+
+### D994
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Is an oversized CRDT update refused before the edit is applied?
+- Options: in the record below.
+- Decision: "Refuse before applying, in #1044 (Recommended)". CRDT measures the update before the
+  engine applies it; over the limit the edit never enters the document, and `Left` means "not
+  applied".
+- Reason, as the question or the chosen option gives it: A refused update left in the local document
+  forks the page from the stored history.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6214 to 6222; #1044.
+
+Record, verbatim from the source:
+
+> Ruled on 2026-12-05, the fork a refused update leaves. The question: a refused oversized update
+> stays in the local document, the server never stores it, and the page's later updates name it as a
+> parent, so that page is forked from the stored history, on `main` too. Options put: refuse before
+> the edit is applied, in #1044; land #1044 as built and refuse before applying in the next slice;
+> raise the update limit to 64 KiB; state the fork as a limit. Answer, word for word: "Refuse before
+> applying, in #1044 (Recommended)". What it means: CRDT measures the update before the engine
+> applies it; over the limit the edit never enters the document, and `Left` means "not applied". The
+> bookkeeping of question 2 stays for an update that was applied before the page knew the limit. Built
+> in #1044.
+
+### D995
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Is the router's own payload limit advertised and bound?
+- Options: in the record below.
+- Decision: "Advertise and bind it (Recommended)". The advertised `wsTopicPolicy` states the router's
+  own `maxPayloadBytes`, and the page refuses an oversized send at the origin on every carrier.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6229 to 6240; #1084.
+
+Record, verbatim from the source:
+
+> Ruled on 2026-12-05, the two questions #1034 left. The router's own payload limit, which covers a
+> topic that declares none and equals the page's own 64 KiB today: options "Advertise and bind it"
+> and "Leave it, state it as a limit"; answer, word for word: "Advertise and bind it (Recommended)".
+> A send that names no room on a topic declared `scope: 'room'`, which today gets `unauthorized` from
+> the server after the send over WS and nothing over RTC: options "Advertise scope, refuse at origin"
+> and "Leave it, state it as a limit"; answer, word for word: "Advertise scope, refuse at origin
+> (Recommended)". Both extend the advertised topic policy. Built in #1084: the advertised
+> `wsTopicPolicy` states the router's own `maxPayloadBytes` and each topic's `scope`, and the page
+> refuses both sends at the origin on every carrier (`isRallarServerWsOversizedPayload`,
+> `isRallarServerWsRoomlessRoomTopicSend`). CRDT's update limit is the same rule's answer
+> (`resolveRallarServerWsMaxPayloadBytes`): the update topic's declared limit, else the router's
+> advertised limit, and still the smaller of that and the page's own.
+
+### D996
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Is a send that names no room on a topic declared `scope: 'room'` refused at the origin?
+- Options: in the record below.
+- Decision: "Advertise scope, refuse at origin (Recommended)". The advertised policy states each
+  topic's `scope`, and the page refuses such a send at the origin on every carrier.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6229 to 6240; #1084.
+
+Record, verbatim from the source:
+
+> Ruled on 2026-12-05, the two questions #1034 left. The router's own payload limit, which covers a
+> topic that declares none and equals the page's own 64 KiB today: options "Advertise and bind it"
+> and "Leave it, state it as a limit"; answer, word for word: "Advertise and bind it (Recommended)".
+> A send that names no room on a topic declared `scope: 'room'`, which today gets `unauthorized` from
+> the server after the send over WS and nothing over RTC: options "Advertise scope, refuse at origin"
+> and "Leave it, state it as a limit"; answer, word for word: "Advertise scope, refuse at origin
+> (Recommended)". Both extend the advertised topic policy. Built in #1084: the advertised
+> `wsTopicPolicy` states the router's own `maxPayloadBytes` and each topic's `scope`, and the page
+> refuses both sends at the origin on every carrier (`isRallarServerWsOversizedPayload`,
+> `isRallarServerWsRoomlessRoomTopicSend`). CRDT's update limit is the same rule's answer
+> (`resolveRallarServerWsMaxPayloadBytes`): the update topic's declared limit, else the router's
+> advertised limit, and still the smaller of that and the page's own.
+
+### D997
+
+- Date: 2026-12-05
+- Status: In force
+- Question: What does `Left` carry when nothing was applied, and what of an edit made before any topic
+  policy was read, and which limit is measured?
+- Options: in the record below.
+- Decision: "Sizes, no update (Recommended)"; "Right, listed failed (Recommended)"; "Check the smaller
+  (Recommended)". `Left` is `{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`;
+  an edit made before the page has read any policy is applied and answers `Right`, listed failed if a
+  later send is refused; the update is measured against the smaller of the declared limit and the
+  page's own.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6271 to 6287; #1044.
+
+Record, verbatim from the source:
+
+> Ruled on 2026-12-05, three points of refusing before applying, each asked alone with every option.
+> Decided from the code, not asked: CRDT reads the update topic's limit from the topic policy the page
+> read at its last connect, the one the dispatch binds, and measures with the same shared rule
+> (`resolveRallarServerWsMaxPayloadBytes`, which the dispatch's `isRallarServerWsOversizedPayload`
+> reads too); a constant in the page would copy the server's default, which
+> `maxUpdateBytes` can change. What `Left` carries when nothing was applied: options "Sizes, no
+> update", "Keep the update field" (an envelope that was never applied, stored or sent) and "Bare
+> refusal"; answer, word for word: "Sizes, no update (Recommended)", so `Left` is
+> `{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`. An edit made before the
+> page has read any topic policy cannot be measured and is applied: options "Right, listed failed"
+> (a later send the page refuses lists it in `failedPendingUpdates()` with `retryable: false`, so
+> `Left` always means "not applied" and question 2's bookkeeping stays for this case only), "Measure
+> against a default" and "Second Left kind"; answer, word for word: "Right, listed failed
+> (Recommended)". The page's own payload limit (`messages.maxPayloadBytes`, 64 KiB by default):
+> options "Check the smaller" (measure against the smaller of the declared limit and the page's own,
+> with the same `Left`) and "Declared limit only"; answer, word for word: "Check the smaller
+> (Recommended)".
+
+### D998
+
+- Date: 2026-12-05
+- Status: In force
+- Question: With two tabs of one session open, how are the socket and the durable owner kept on one
+  page?
+- Options: in the record below.
+- Decision: "Yes, still fix for 1.0 (Recommended)"; "End the replaced tab's connect (Recommended)".
+  Fixed for 1.0: the newer tab becomes the owner at once and sends what the older tab left; the older
+  tab is disconnected and its sends are refused at the call.
+- Reason, as the question or the chosen option gives it: One browser file; no new state, row, channel
+  or wire change.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R10, 2026-12-02", point 1, the design, lines 6619 to 6650; #1067, #1070.
+
+Record, verbatim from the source:
+
+> - **Whether the fix stands with the narrower reach.** Question: "A correction to what I showed you
+>   before you ruled 'Fix for 1.0, design first'. My option text said that until the fix lands
+>   'every session with two tabs loses its durable ws sends'. The design (draft #1070) reads it
+>   narrower, from the code, not run: the full failure needs a channel that declares local-outbox or
+>   local-inbox. Neither game declares one: Relic's commands are local-checkpoint, which the new tab
+>   still sends, unsaved, and AR Eye keeps its session per tab by default. Today the failure is met
+>   by the black-box app and by any application that declares a durable lane. The design's
+>   recommended fix is small: one browser file, no server code, no stored row, no wire change. With
+>   that narrower reach, does your ruling stand?" Options: "Yes, still fix for 1.0 (Recommended)":
+>   The fix is one browser file and removes a failure every application with a durable lane would
+>   meet; I put the design's questions to you next. "Stated limit for 1.0 instead": Nothing is
+>   built: the limits page says a session open in two tabs gets no durable ws sends while both stay
+>   open, #1067's test pins it, and the design is kept for after 1.0. "Fix, but after the drafts":
+>   The ruling stands, but the build waits behind #1044, #1046 and #1030 instead of being scheduled
+>   now; I still put the design's questions to you next. Answer: "Yes, still fix for 1.0
+>   (Recommended)"
+> - **The design.** Question: "With two tabs of one session open, the newer tab has the socket and
+>   the older tab keeps the durable-owner lock, so durable ws sends from both expire (#1067). How
+>   should the socket and the owner be kept on one page? (The design's question 1, draft #1070; its
+>   recommendation first. None of the four adds, moves or widens a database write on an incoming
+>   path; none changes server code.)" Options: "End the replaced tab's connect (Recommended)": The
+>   newer tab becomes the owner at once and sends what the older tab left; the older tab is
+>   disconnected and its sends are refused at the call. One browser file; no new state, no row,
+>   channel or wire change. "Replaced tab stays a waiting tab": The older tab hands the lock over
+>   but keeps admitting durable sends, which the newer tab sends. It is what the API reference
+>   describes. Ownership must become reversible in four shared files and two browser files, and a
+>   checkpoint is restored while the page that wrote it still holds its rows. "Owner tab retakes the
+>   socket": The older tab reconnects and the newer tab loses its socket. Small, but the tab the
+>   user just opened receives nothing, and one session in two browser profiles replaces itself
+>   without end. "Owner sends through the other tab": The lock and the socket stay apart and frames
+>   cross tabs. A new protocol between tabs, and two builds stop hearing each other. Answer: "End
+>   the replaced tab's connect (Recommended)"
+
+### D999
+
+- Date: 2026-12-06
+- Status: In force
+- Question: What does a page do with a topic policy that states no router limit?
+- Options: in the record below.
+- Decision: "Required; connect fails (Recommended)". `wsTopicPolicy.maxPayloadBytes` is a required
+  number; a page of this build refuses an `/api/config` without it.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6242 to 6247; #1084.
+
+Record, verbatim from the source:
+
+> Asked on 2026-12-06 while building #1084, each asked alone with both options. Q1, the page reads a
+> policy that states no router limit (an older server). What then? Options: "Required; the connect
+> fails" (Recommended). `wsTopicPolicy.maxPayloadBytes` is a required number; a page of this build
+> refuses an `/api/config` without it. The router refuses, at construction, a limit that is not a
+> finite number of bytes at or above 0. "Optional; bind nothing". Absent means the page knows no limit
+> and binds none. Answer, word for word: "Required; connect fails (Recommended)". Q2, what does "names
+
+### D1000
+
+- Date: 2026-12-06
+- Status: In force
+- Question: What does "names no room" mean at the page and in the router?
+- Options: in the record below.
+- Decision: "No room GroupRef (Recommended)". The rule is `scope === 'room'` and
+  `readALTargetGroupRef(message) === undefined`; the router refuses by the same function before it
+  calls its room authorizer.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6247 to 6256; #1084.
+
+Record, verbatim from the source:
+
+> and binds none. Answer, word for word: "Required; connect fails (Recommended)". Q2, what does "names
+> no room" mean at the page and in the router? Options: "No room `GroupRef` in the targets"
+> (Recommended). The rule is `scope === 'room'` and `readALTargetGroupRef(message) === undefined`; the
+> router refuses by the same function before it calls its room authorizer. Cost: a custom
+> `authorizeRoomMessage` that admits such a send by room id alone no longer sees it; API-v1's roomless
+> send that stamped a snapshot floor answers `unauthorized` where it answered `not-yet-in-sync`; a
+> world send on such a topic under strategy `rtc` ends `unauthorized` at the origin where its RTC leg
+> said `unsupported`. "The router's rule as it is". No room id by the router's own reading
+> (`route.contextId` on a `room.` topic counts). No server answer changes, and it binds no topic any
+> server here declares. Answer, word for word: "No room GroupRef (Recommended)". The lane key: the
+
+### D1001
+
+- Date: 2026-12-06
+- Status: In force
+- Question: How is a roomless send on a room-scoped topic proved?
+- Options: in the record below.
+- Decision: "Can we have both?". Both: the row keeps its unit-test proofs, and `roomScopedWsTopics` /
+  `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON` declares `app.alm-conformance-room-scoped` for the lane cell.
+- Reason not recorded.
+- Code and tests: `docs/environment-variables.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Topic-policy advertisement (A7)", lines 6256 to 6262; #1084.
+
+Record, verbatim from the source:
+
+> server here declares. Answer, word for word: "No room GroupRef (Recommended)". The lane key: the
+> lane could not stage a roomless send on a room-scoped topic: the lane server's only non-granted
+> room-scoped topics have `room.` ids, whose world send the page refuses at the call. Asked whether to
+> add an API-v1 configuration key for a room-scoped lane topic, or to prove the row by unit tests
+> alone. Answer, word for word: "Can we have both?". Both are built: the row keeps its unit-test
+> proofs, and `roomScopedWsTopics` / `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON` declares
+> `app.alm-conformance-room-scoped` for the lane cell.
+
+### D1002
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 38, question 1: what is a stream (the key of limits scoped by stream)?
+- Options: in the record below.
+- Decision: "Answer: (a).". Topic and message type, one key for both carriers (the browser's channel);
+  the key is a digest.
+- Reason, as the question or the chosen option gives it: It separates the heartbeat with no game
+  change, at the cost that a sender picks both strings.
+- Code and tests: `packages/shared/services/ws-queue-box-server/README.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 38's design", question 1, lines 4267 to 4272; #1126.
+
+Record, verbatim from the source:
+
+> - **Question 1, what a stream is (the key).** The item said "session and topic" and "sender and
+>   channel". Options: (a) topic and message type, one key for both carriers, the browser's channel,
+>   which separates the heartbeat with no game change, at the cost that a sender picks both strings
+>   and the key is a digest (recommended); (b) topic only, as worded, which leaves AR Eye's and every
+>   Rallar Game match's heartbeat in the pose frame's bucket until a game change gives it a topic of
+>   its own; (c) topic, type and room, which multiplies a page's floors by its rooms. Answer: (a).
+
+### D1003
+
+- Date: 2026-12-08
+- Status: In force
+- Other entries: amends D1023.
+- Question: Item 38, question 2: how does a session's total stay bounded?
+- Options: in the record below.
+- Decision: "Answer: (a).". A floor per stream in front of the ruled session bucket, whose figures
+  stay and become shared; a worst case of the ruled figure plus streams times the floor, 52 a second
+  at the defaults.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 38's design", question 2, lines 4273 to 4279; #1126.
+
+Record, verbatim from the source:
+
+> - **Question 2, how a session's total stays bounded (changes item 10's ruled shape).** Options:
+>   (a) a floor per stream in front of the ruled session bucket, whose figures stay and become
+>   shared, a worst case of the ruled figure plus streams times the floor, 52 a second at the
+>   defaults (recommended); (b) a full bucket per stream with a bound on streams and no session
+>   bucket, 320 a second at 16 streams, and a page past the bound refused; (c) a bucket per stream
+>   under the ruled session bucket as a ceiling, which protects against one busy stream only.
+>   Answer: (a).
+
+### D1004
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 38, question 3: what are the default floor figures?
+- Options: in the record below.
+- Decision: "Answer: (a).". A floor of 2 a second (burst 4) and 16 KiB a second (burst 32 KiB), 16
+  streams; a worst case of 52 a second and 512 KiB a second.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 38's design", question 3, lines 4280 to 4285; #1126.
+
+Record, verbatim from the source:
+
+> - **Question 3, the default figures.** Options: (a) a floor of 2 a second (burst 4) and 16 KiB a
+>   second (burst 32 KiB), 16 streams, a worst case of 52 a second and 512 KiB a second
+>   (recommended); (b) 1 a second (burst 2) and 16 KiB a second, 16 streams, a worst case of 36 a
+>   second, where a once-a-second snapshot sits on the floor's edge; (c) 2 a second and 16 KiB a
+>   second, 32 streams, a worst case of 84 a second and 768 KiB a second; (d) 5 a second (burst 10)
+>   and 64 KiB a second, 8 streams, a worst case of 60 a second and 768 KiB a second. Answer: (a).
+
+### D1005
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 38, question 4: what happens to a stream past the bound?
+- Options: in the record below.
+- Decision: "Answer: (a).". It holds no floor and draws from the session bucket only, counted
+  `floorless`, with no new refusal.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 38's design", question 4, lines 4286 to 4289; #1126.
+
+Record, verbatim from the source:
+
+> - **Question 4, a stream past the bound.** Options: (a) it holds no floor and draws from the
+>   session bucket only, counted `floorless`, with no new refusal (recommended); (b) its send is
+>   refused with a new limit `streams`, in the refusal union, the counts, OpenAPI and the recipe.
+>   Answer: (a).
+
+### D1006
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 38, question 5: does the RTC carrier get the same shape?
+- Options: in the record below.
+- Decision: "Answer: (a), as slice B.". The same shape with constants in code: 20 a second shared and
+  a floor of 2 a second for 16 channels.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 38's design", question 5, lines 4290 to 4293.
+
+Record, verbatim from the source:
+
+> - **Question 5, the RTC carrier.** Options: (a) the same shape with constants in code, 20 a
+>   second shared and a floor of 2 a second for 16 channels (recommended); (b) leave the RTC
+>   limiter as it is and state it; (c) the same shape with figures the application configures.
+>   Answer: (a), as slice B.
+
+### D1007
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 17, question 1: may the approved store `alm-inbound-admission` rewrite
+  `deliveredLocally` in transactions it already opens?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-inbound-admission`.
+- Decision: "Approve, in store entry (Recommended)". Approved and recorded in the store's registry
+  entry, row 4 included.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 17's design", question 1, lines 4410 to 4452; #1132.
+
+### D1008
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 17, question 2: what is a later copy answered once the owner row reads `false`?
+- Options: in the record below.
+- Decision: "not-subscribed, both (Recommended)". `subtree-complete-not-subscribed`, for the frozen
+  audience and the unicast addressee.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 17's design", question 2, lines 4453 to 4457; #1132.
+
+Record, verbatim from the source:
+
+> - **What a later copy is answered once the owner row reads `false` (question 2).** Options:
+>   `subtree-complete-not-subscribed` for the frozen audience and the unicast addressee
+>   (Recommended); the same for the frozen audience only; silence, with a third state on the row.
+>   Answer: "not-subscribed, both (Recommended)": `subtree-complete-not-subscribed`, for the frozen
+>   audience and the unicast addressee (slice A).
+
+### D1009
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 17, question 3: what happens in the window before the release?
+- Options: in the record below.
+- Decision: "Hold and record". The answer is held while the deferred slot is still stored, recording
+  the copy's carrier on the slot, so the release answers every recorded carrier.
+- Reason, as the question or the chosen option gives it: No write at the completion can undo an answer
+  sent before it.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 17's design", question 3, lines 4458 to 4463; #1125.
+
+Record, verbatim from the source:
+
+> - **The window before the release (question 3).** No write at the completion can undo an answer
+>   sent before it. Options: hold the answer while the deferred slot is still stored, recording the
+>   copy's carrier on the slot, so the release answers every recorded carrier (Recommended; a copy
+>   that arrives between a release's commit and its completion waits one more retry); hold the
+>   answer and record nothing; state it as the one remaining limit. Answer: "Hold and record"
+>   (slice B, #1125).
+
+### D1010
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 17, question 4: what expiry does the owner row get on the rewrite?
+- Options: in the record below.
+- Decision: "Restate by release rule (Recommended)". The expiry is restated by the release's rule.
+- Reason, as the question or the chosen option gives it: Keeping the stored expiry would need the read
+  port to return it.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 17's design", question 4, lines 4464 to 4466; #1132.
+
+Record, verbatim from the source:
+
+> - **The owner row's expiry on the rewrite (question 4).** Options: restate it by the release's rule
+>   (Recommended); keep the stored expiry, which needs the read port to return it. Answer: "Restate by
+>   release rule (Recommended)" (slice A).
+
+### D1011
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Item 17, question 5: is an unordered message, or an ordered one admitted in order,
+  answered at dispatch?
+- Options: in the record below.
+- Decision: "Leave out, name as limit (Recommended)". Such messages are answered `delivered` at
+  admission, before dispatch; left out of item 17 and named on the limits page.
+- Reason not recorded.
+- Code and tests: `docs/rallar-alm-limits.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 17's design", question 5, lines 4467 to 4470; #1125.
+
+Record, verbatim from the source:
+
+> - **Scope beyond the four (question 5).** An unordered message, and an ordered one admitted in
+>   order, are answered `delivered` at admission, before dispatch. Options: leave it out and name it
+>   on the limits page (Recommended); design it as its own slice. Answer: "Leave out, name as limit
+>   (Recommended)": left out of item 17 and named on the limits page (#1125).
+
+### D1012
+
+- Date: 2026-12-08
+- Status: In force
+- Question: A copy recorded during the release's completion made that completion lose; what changes?
+- Options: in the record below.
+- Decision: "Narrow the guard (Recommended)". The recorded pairs are left out of the completion's
+  compare-and-set guard, so such a copy is answered at its next retry, with no new write.
+- Reason, as the question or the chosen option gives it: Three lost attempts in a row handed a message
+  the application already held back to be dispatched again.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 17's design", after slice B's review, lines 4471 to 4479; #1125.
+
+Record, verbatim from the source:
+
+> - **A copy recorded during the release's completion (asked after slice B's review).** Each new
+>   carrier and peer pair a held copy records between a completion attempt's read and its write made
+>   that attempt lose, and three in a row handed a message the application already held back to be
+>   dispatched again (reproduced on the store). Options: leave the recorded pairs out of the
+>   completion's compare-and-set guard, so such a copy is answered at its next retry, as question 3's
+>   answer already allows, with no new write (Recommended); stop holding once the release has
+>   committed, with a `released` marker written on the slot in the release's commit, a decoder change
+>   and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
+>   (slice B, #1125).
+
+### D1013
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Should ALM gain a per-recipient carrier fallback for `live` channels?
+- Options: in the record below.
+- Decision: "Build Option C in ALM (Recommended)". A live channel send option narrows the WS leg to
+  the peers the RTC leg did not accept, keeping one `msgId` and ALM's dedup and receipt lifecycle.
+- Reason, as the plan states it: The fallback is a delivery-semantics concern, and ALM already owns
+  identity, dedup, deadlines and the carrier lifecycle; Option B would create a second, envelope-free
+  carrier pair.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-per-recipient-fallback.md`](../../../plans/active/alm-per-recipient-fallback.md)
+  at `2bce325bb6`, section 11, ruling 1 (and section 4), lines 106 to 108 and 286 to 295.
+
+Record, verbatim from the source:
+
+> Option C was chosen (ruling 1) because the fallback is, by definition, a delivery-semantics concern, and
+> ALM already owns identity, dedup, deadlines, and the carrier lifecycle. B would create a second,
+> envelope-free carrier pair that must independently re-learn dedup and ordering.
+>
+> […]
+>
+> 1. 2026-12-08, the plan's open decision. Asked: "Rallar has no per-recipient carrier fallback:
+>    `realtime.room` reports per-peer results but has no fallback, and ALM's `rtc-with-ws-fallback`
+>    hands the whole audience to WS. Should ALM gain a per-recipient fallback for `live` channels
+>    (Option C above), or is the split-channel pattern with `realtime` acceptable long-term?"
+>    - Options:
+>      - "(1) build Option C (recommended)"
+>      - "(2) build Option B in `realtime`"
+>      - "(3) leave as-is (Option A) and keep the skill's escape hatch"
+>    - Answer: "Build Option C in ALM (Recommended)"
+>    - Slices 1 and 2 (section 8) are startable.
+
+### D1014
+
+- Date: 2026-12-08
+- Status: In force
+- Question: How is per-recipient fallback spelled?
+- Options: in the record below.
+- Decision: "fallback: 'per-recipient' (Recommended)". A `fallback: 'per-recipient'` modifier beside
+  `strategy: 'rtc-with-ws-fallback'`, not a new strategy value.
+- Reason, as the plan states it: The modifier keeps the carrier verb and only narrows the hand-over
+  granularity.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-per-recipient-fallback.md`](../../../plans/active/alm-per-recipient-fallback.md)
+  at `2bce325bb6`, section 11, ruling 2 (and section 6), lines 142 to 143 and 296 to 302.
+
+Record, verbatim from the source:
+
+> The modifier keeps the carrier verb (`rtc-with-ws-fallback`) and only narrows the hand-over
+> granularity. Absent, behavior is unchanged — a live send keeps today's whole-audience fallback.
+>
+> […]
+>
+> 2. 2026-12-08, section 6's spelling, which the plan left "to be decided".
+>    - Options:
+>      - "a `fallback: 'per-recipient'` modifier beside `strategy: 'rtc-with-ws-fallback'`
+>        (recommended)"
+>      - "a new strategy value `rtc-with-per-recipient-ws-fallback`"
+>    - Answer: "fallback: 'per-recipient' (Recommended)"
+>    - Section 6 records the modifier; Slice 2 builds it.
+
+### D1015
+
+- Date: 2026-12-08
+- Status: In force
+- Question: Which per-peer acceptance does the RTC leg surface?
+- Options: in the record below.
+- Decision: "Hop-level at admission (Recommended)". Accepted is the planned next hops whose lane is
+  open; refused is the owned children dropped for a closed lane; exact in a mesh layout. Stated as
+  `ALDeliveryEvidence.rtcHopAcceptance`.
+- Reason, as the question or the chosen option gives it: ALM's RTC leg has no per-peer data-channel
+  verdict at admission.
+- Code and tests: `packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`,
+  `packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-rtc-hop-acceptance.test.ts`
+- Source:
+  [`plans/active/alm-per-recipient-fallback.md`](../../../plans/active/alm-per-recipient-fallback.md)
+  at `2bce325bb6`, section 11, ruling 3, lines 303 to 319.
+
+Record, verbatim from the source:
+
+> 3. 2026-12-08, the premise of Slice 1. Asked: "Per-recipient fallback slice 1 hit a wrong premise in the plan.
+>    ALM's RTC leg has no per-peer data-channel verdict at admission: the fan-out only plans next hops whose lane is open
+>    (dropping the rest unrecorded), the native per-hop send result arrives later on attempt-settled with no peer id, and
+>    under a relayed layout a hop is not a recipient. Which per-peer acceptance should slice 1 surface on the RTC leg?"
+>    - Options:
+>      - "Hop-level at admission (Recommended)" — "accepted = planned next hops (lane open), refused = owned children
+>        dropped for a closed lane; exact in a mesh layout. Lane readiness, not the send result. Slice 2 hands the
+>        whole audience over when a refused hop relays others. ~1 day; minimal touch of T1 slice 4's dispatch file."
+>      - "Recipient-level at admission" — "accepted = frozen recipients reached through an open-lane hop (direct or in
+>        its subtree); exact in any layout. Needs a new reachability computation over the layout adjacency. ~1.5–2
+>        days."
+>      - "Hop-level after the send" — "Each RTC attempt-settled names its hop and folds realtime's sent/queued/replaced
+>        verdict into evidence. Asynchronous; bumps the cross-tab session-channel envelope version; still hop-level and
+>        blind to unplanned peers. ~1.5 days."
+>    - Recommended: "Hop-level at admission".
+>    - Answer: "Hop-level at admission (Recommended)"
+>    - Section 5.2 is corrected by section 8's "Slice 1 as built".
+
+### D1016
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 38, question 8: are the stream floors enforced with the slice, without a
+  counting-only slice first?
+- Options: in the record below.
+- Decision: "Keep enforcing (Recommended)". Enforced with the slice. As finally stated: the rate
+  bucket never admits fewer in total (fuzzed); a byte-bound sender can admit fewer, larger sends; and
+  a sender whose floor sends fill the live-message ledger with long deadlines can admit fewer.
+- Reason, as the question or the chosen option gives it: Heartbeat starvation is fixed now; counting
+  first would have kept it (2-7 of 12 heartbeats, gaps up to 25.5 s under load).
+- Code and tests: `packages/tests/shared/services/ws-queue-box-server-capacity/send-admission.test.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Put by item 38's design", question 8 (sixth asking; the five earlier
+  askings carry the same answer), lines 4316 to 4326 and 4385 to 4402; #1126.
+
+Record, verbatim from the source:
+
+> 1. "Keep enforcing (Recommended)": "(a) No code change. Commit the reproducing test as a pin of
+>    this behaviour, and reword the PR's risk line and the plan's Q8 premise: no send main admits
+>    is refused for rate or bytes, but a sender at up to 52/s can reach its unchanged
+>    live-message limits sooner. Heartbeat starvation is fixed now."
+> 2. "Separate floor allowance": "(b) Floor-path sends get their own live-message allowance per
+>    sender, apart from the session's. Cost: a second ledger per sender, new limits for you to
+>    rule on, new counts, OpenAPI, recipe and doc changes, and more memory per sender in the worst
+>    case. It is not yet proven that this restores "main admits ⇒ slice admits" in every case."
+> 3. "Count first": "(c) Your original Q8 option b: ship counting only, and enforce in a later
+>    slice. Cost: the heartbeat starvation stays (2–7 of 12 heartbeats, gaps up to 25.5 s under
+>    load), plus a second slice and a counting branch to delete afterwards."
+>
+> […]
+>
+> - **Question 8, a sixth time, on the corrected bytes premise.** Asked on 2026-12-09, because part
+>   (1) of the fifth asking said that by rate and by bytes the floors never admit fewer in total,
+>   which is false for bytes (review 5 of slice A, I1; pinned in `send-admission.test.ts`). Asked as:
+>   "38A Q8, one more correction. In the last question I said that, by rate and by bytes, the floors
+>   never admit fewer sends in total. The rate half holds. The bytes half is false: across those 9,000
+>   fuzzed sequences every payload was 'hello', so the bytes bucket never filled. A reviewer has now
+>   built a single-stream sequence on the real code, with valid payloads under 64 KiB and no ledger
+>   involved. Main admits 11 sends; the slice admits 9 (18% fewer) but more bytes (529,517 against
+>   516,743). The cause: the first send uses the stream's floor, which leaves session bytes free for
+>   one more 64 KB send, and three later 17 KB sends no longer fit. So a byte-bound sender can admit
+>   fewer, but larger, sends. The ledger part is unchanged. Do you keep the ruling?" Options:
+>   1. "Keep enforcing (Recommended)": "No code change. Every place states three parts: the rate
+>      bucket never admits fewer in total (fuzzed); a byte-bound sender can admit fewer, larger sends
+>      (this sequence, pinned as a test); and the live-message ledger part as before."
+>   2. "Reconsider Q8": "Hold the slice. I bring Q8's options back on this full premise, including
+>      floors that take rate only and leave bytes to the session bucket."
+>      Answer: "Keep enforcing (Recommended)".
+
+### D1017
+
+- Date: 2026-11-28
+- Status: In force
+- Question: R20: does the fix leave forwarding unchanged?
+- Options: not recorded.
+- Decision: "Yes, leave forwarding unchanged (Recommended)". Yes; only local delivery is fixed.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
+
+Record, verbatim from the source:
+
+> - **R20.** [Reproduced: a red unit test in a scratch copy and a probe in the lane, 2026-11-28.] A
+>   receiver dropped an ordered send it held buffered when, at the release, the relay the copy had
+>   arrived over had left the room or the layout more than 15 s before: the application never got
+>   it, nothing was stated, and on a receipted track the origin's handle read `acknowledged`. `rtc`
+>   and the RTC leg of `rtc-with-ws-fallback` only; 3 of 242 recorded releases in the lane (the flake
+>   ledger). Put to the maintainer with the mechanism, they ruled "Fix it now as its own slice
+>   (Recommended)", and the defect was a 1.0 Blocker until #965 merged. Its rulings: "Yes, leave
+>   forwarding unchanged (Recommended)", so only local delivery is fixed; "Yes, deliver it
+>   (Recommended)" for a held copy whose relay has since been removed; "Narrow the sentence, fix later
+>   (Recommended)" for three cases where a receiver still answers `delivered` for a message it
+>   completed without a delivery, and "State it as a 4th limit (Recommended)" for a fourth, a retry
+>   answered from a dedup row that outlives the deadline. The API reference's Limits paragraph names
+>   the four. "Approve putting it off (Recommended)" leaves the multicast manager's split, at a
+>   cognitive load of 117, to a slice of its own.
+
+### D1018
+
+- Date: 2026-11-28
+- Status: In force
+- Question: R20: is a held copy whose relay has since been removed delivered?
+- Options: not recorded.
+- Decision: "Yes, deliver it (Recommended)". Yes, it is delivered.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
+
+Record, verbatim from the source:
+
+> - **R20.** [Reproduced: a red unit test in a scratch copy and a probe in the lane, 2026-11-28.] A
+>   receiver dropped an ordered send it held buffered when, at the release, the relay the copy had
+>   arrived over had left the room or the layout more than 15 s before: the application never got
+>   it, nothing was stated, and on a receipted track the origin's handle read `acknowledged`. `rtc`
+>   and the RTC leg of `rtc-with-ws-fallback` only; 3 of 242 recorded releases in the lane (the flake
+>   ledger). Put to the maintainer with the mechanism, they ruled "Fix it now as its own slice
+>   (Recommended)", and the defect was a 1.0 Blocker until #965 merged. Its rulings: "Yes, leave
+>   forwarding unchanged (Recommended)", so only local delivery is fixed; "Yes, deliver it
+>   (Recommended)" for a held copy whose relay has since been removed; "Narrow the sentence, fix later
+>   (Recommended)" for three cases where a receiver still answers `delivered` for a message it
+>   completed without a delivery, and "State it as a 4th limit (Recommended)" for a fourth, a retry
+>   answered from a dedup row that outlives the deadline. The API reference's Limits paragraph names
+>   the four. "Approve putting it off (Recommended)" leaves the multicast manager's split, at a
+>   cognitive load of 117, to a slice of its own.
+
+### D1019
+
+- Date: 2026-11-28
+- Status: In force; amended by D855
+- Question: R20: what of three cases where a receiver still answers `delivered` for a message it
+  completed without a delivery?
+- Options: not recorded.
+- Decision: "Narrow the sentence, fix later (Recommended)". The API reference's sentence is narrowed;
+  the fix comes later.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
+
+Record, verbatim from the source:
+
+> - **R20.** [Reproduced: a red unit test in a scratch copy and a probe in the lane, 2026-11-28.] A
+>   receiver dropped an ordered send it held buffered when, at the release, the relay the copy had
+>   arrived over had left the room or the layout more than 15 s before: the application never got
+>   it, nothing was stated, and on a receipted track the origin's handle read `acknowledged`. `rtc`
+>   and the RTC leg of `rtc-with-ws-fallback` only; 3 of 242 recorded releases in the lane (the flake
+>   ledger). Put to the maintainer with the mechanism, they ruled "Fix it now as its own slice
+>   (Recommended)", and the defect was a 1.0 Blocker until #965 merged. Its rulings: "Yes, leave
+>   forwarding unchanged (Recommended)", so only local delivery is fixed; "Yes, deliver it
+>   (Recommended)" for a held copy whose relay has since been removed; "Narrow the sentence, fix later
+>   (Recommended)" for three cases where a receiver still answers `delivered` for a message it
+>   completed without a delivery, and "State it as a 4th limit (Recommended)" for a fourth, a retry
+>   answered from a dedup row that outlives the deadline. The API reference's Limits paragraph names
+>   the four. "Approve putting it off (Recommended)" leaves the multicast manager's split, at a
+>   cognitive load of 117, to a slice of its own.
+
+### D1020
+
+- Date: 2026-11-28
+- Status: In force
+- Question: R20: what of a retry answered from a dedup row that outlives the deadline?
+- Options: not recorded.
+- Decision: "State it as a 4th limit (Recommended)". A fourth stated limit; the API reference's Limits
+  paragraph names the four.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.1, R20 (the ordered-drop defect), lines 1261 to 1274; #965.
+
+Record, verbatim from the source:
+
+> - **R20.** [Reproduced: a red unit test in a scratch copy and a probe in the lane, 2026-11-28.] A
+>   receiver dropped an ordered send it held buffered when, at the release, the relay the copy had
+>   arrived over had left the room or the layout more than 15 s before: the application never got
+>   it, nothing was stated, and on a receipted track the origin's handle read `acknowledged`. `rtc`
+>   and the RTC leg of `rtc-with-ws-fallback` only; 3 of 242 recorded releases in the lane (the flake
+>   ledger). Put to the maintainer with the mechanism, they ruled "Fix it now as its own slice
+>   (Recommended)", and the defect was a 1.0 Blocker until #965 merged. Its rulings: "Yes, leave
+>   forwarding unchanged (Recommended)", so only local delivery is fixed; "Yes, deliver it
+>   (Recommended)" for a held copy whose relay has since been removed; "Narrow the sentence, fix later
+>   (Recommended)" for three cases where a receiver still answers `delivered` for a message it
+>   completed without a delivery, and "State it as a 4th limit (Recommended)" for a fourth, a retry
+>   answered from a dedup row that outlives the deadline. The API reference's Limits paragraph names
+>   the four. "Approve putting it off (Recommended)" leaves the multicast manager's split, at a
+>   cognitive load of 117, to a slice of its own.
+
+### D1021
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): what is a sender, for the per-sender rate limit?
+- Options: not recorded.
+- Decision: "One session, same figures for all (Recommended)". A sender is one session, and every
+  session has the same figures.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-sender-capacity.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1406 to 1410; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> The browser side is bounded (volatile budgets, stage limits, 256-entry histories). Ruled on
+> 2026-11-27 (decision 11): caps on the WS server's inbound stores and a per-sender rate limit
+> before 1.0, design first. The design's questions were all ruled on 2026-11-28, each as
+> recommended:
+>
+> - a sender is "One session, same figures for all (Recommended)";
+
+### D1022
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): where does the limiter's state live?
+- Options: not recorded.
+- Decision: "In memory on the server holding the socket (Recommended)". In memory on the WS server
+  that holds the socket. A shared limiter in the database, which would have written outside AppInbox,
+  was not asked.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-connection-capacity.ts`,
+  `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-sender-capacity.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1411 to 1412; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - the limiter's state is "In memory on the server holding the socket (Recommended)", so no shared
+>   limiter in the database, which would have written outside AppInbox, was asked;
+
+### D1023
+
+- Date: 2026-11-28
+- Status: In force; amended by D984, D1003
+- Question: Caps design (S7): what are the default figures, and when are they enforced?
+- Options: not recorded.
+- Decision: "These figures, enforced only after a counting-only slice (Recommended)". Frames 200 a
+  second with a burst of 400 and 1 MiB a second; 400 frames and 4 MiB in flight; sends 20 a second
+  with a burst of 40 and 256 KiB a second (the per-session send bucket); 1,000 live messages and 4
+  MiB; 256 tracks; a 30-minute horizon, 60 s for signaling. A counting-only slice comes before
+  enforcement.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts`,
+  `apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1413 to 1416; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - the default figures are "These figures, enforced only after a counting-only slice
+>   (Recommended)": frames 200 a second with a burst of 400 and 1 MiB a second; 400 frames and 4 MiB
+>   in flight; sends 20 a second with a burst of 40 and 256 KiB a second; 1,000 live messages and
+>   4 MiB; 256 tracks; a 30-minute horizon, 60 s for signaling;
+
+### D1024
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): what does a refused sender get?
+- Options: not recorded.
+- Decision: "One `overloaded` NACK to the sender only (Recommended)". One `overloaded` NACK, to the
+  sender only, at most 10 a second a connection.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-capacity-nack.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1417 to 1418; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - a refused sender gets "One `overloaded` NACK to the sender only (Recommended)", at most 10 a
+>   second a connection; a capacity refusal is "Retryable, as today (Recommended)";
+
+### D1025
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): is a capacity refusal retryable?
+- Options: not recorded.
+- Decision: "Retryable, as today (Recommended)". Retryable, as before the caps.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1417 to 1418; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - a refused sender gets "One `overloaded` NACK to the sender only (Recommended)", at most 10 a
+>   second a connection; a capacity refusal is "Retryable, as today (Recommended)";
+
+### D1026
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): are the limits and their figures contract or configuration?
+- Options: not recorded.
+- Decision: "Limits are contract, figures are configuration (Recommended)". Which limits exist is
+  contract; their figures are configuration.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts`,
+  `apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1419 to 1419; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - "Limits are contract, figures are configuration (Recommended)";
+
+### D1027
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): what of a deadline far in the future?
+- Options: not recorded.
+- Decision: "Refuse a deadline over 30 minutes (Recommended)". A deadline more than 30 minutes ahead
+  is refused.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/resolve-ws-queue-box-server-message-deadline.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1420 to 1420; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - "Refuse a deadline over 30 minutes (Recommended)";
+
+### D1028
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): is a room-level cap or a connection flood in scope?
+- Options: not recorded.
+- Decision: "No: the threat is one member (Recommended)". No. The threat the caps answer is one
+  member; a room-level cap and a connection flood are out of scope and a stated limit.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1421 to 1422; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - "No: the threat is one member (Recommended)", so no room-level cap or connection flood is in
+>   scope, a stated limit;
+
+### D1029
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): does the browser pace its own WS sends in this work?
+- Options: not recorded.
+- Decision: "Not in this work (Recommended)". No; the browser's pacing of its WS sends is not in this
+  work.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1423 to 1423; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - "Not in this work (Recommended)" for the browser pacing its WS sends;
+
+### D1030
+
+- Date: 2026-11-28
+- Status: In force; confirmed by D885
+- Question: Caps design (S7): what happens to a frame over 256 KiB?
+- Options: not recorded.
+- Decision: "Keep dropping it silently, as today (Recommended)". It is dropped silently, as before.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/compute-ws-queue-box-server-frame-admission.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1424 to 1424; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - "Keep dropping it silently, as today (Recommended)" for a frame over 256 KiB;
+
+### D1031
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Caps design (S7): what is the bound on a sender-chosen id or key?
+- Options: not recorded.
+- Decision: "Refuse ids over 128 characters (Recommended)"; "Same rule: refuse over 128 characters
+  (Recommended)". An id over 128 characters is refused, and the same rule, asked twice more, covers
+  the other sender-chosen keys, five in all.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/capacity/validate-ws-queue-box-server-message-keys.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.2, S7, the caps design's questions "all ruled on 2026-11-28, each as
+  recommended", lines 1425 to 1426; #964, #1008, #1029.
+
+Record, verbatim from the source:
+
+> - "Refuse ids over 128 characters (Recommended)", and "Same rule: refuse over 128 characters
+>   (Recommended)" twice more, for the five sender-chosen keys in all.
+
+### D1032
+
+- Date: 2026-11-28
+- Status: In force
+- Other entries: amends D87.
+- Question: The durable send's `al-admission` pin rose from 10 to 11 in #869, against D87's rule that
+  the figure may only fall: fold the read, accept 11 with a decision row, or leave criterion 5
+  partial?
+- Options: in the record below.
+- Decision: "Accept 11 with a decision row". A ruled exception to D87, for #869's reason that the
+  decision read also reads the message version; no code changes, and criterion 5 is met with one note.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.6, criterion 5, lines 2096 to 2101; #869.
+
+Record, verbatim from the source:
+
+> Criterion 5 is ruled met. Asked on 2026-11-28 about the rise of the durable send's
+> `al-admission` pin from 10 to 11 in #869, against D87's rule that the figure may only fall, with
+> three options (check whether the read can be folded; accept 11 with a decision row; leave it
+> partial), the maintainer answered "Accept 11 with a decision row". This note is that row: a
+> ruled exception to D87, for #869's reason, that the decision read also reads the message
+> version; no code changes, and criterion 5 is met with one note. Asked after #943 merged,
+
+### D1033
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
+  outside-audience NACK of a server publication, and the server's own `not-sent` record?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
+- Decision: "Yes, cover all three paths (Recommended)". Yes; the exception covers all three.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.6 (A10), the exceptions as they stand on `main`, lines 2225 to 2232; #971.
+
+### D1034
+
+- Date: 2026-11-28
+- Status: In force
+- Question: Does the parked-message exception cover both `retainPending` paths: a frame the WS server
+  cannot judge yet, and an admission whose in-call attempts all lost their write?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-inbound-admission/parked-message`.
+- Decision: "Yes, cover both paths (Recommended)". Yes; the exception covers both.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.6 (A10), the exceptions as they stand on `main`, lines 2233 to 2238; #971, #988.
+
+### D1035
+
+- Date: 2026-11-28
+- Status: In force
+- Question: The torn read's remaining case (R15), a PostgreSQL commit torn by the expiry sweep: how is
+  it closed, and does R15 close with the fix?
+- Options: in the record below.
+- Decision: "let's do option 1"; "Close with the fix plus a log line (Recommended)". Option 1: one
+  more read of the slot's key through the store's own backend, made only before the corruption throw.
+  R15 closes with that fix plus one log line for a claim that ends on `ALAdmissionCorruptionError`.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The torn read's remaining case (R15), 2026-11-28"; also section 5.1,
+  R15, lines 1159 to 1166 and 4977 to 4980; #955, #963.
+
+Record, verbatim from the source:
+
+> Closed. #955 reads the slot a second time when its message row is absent: a slot gone is no
+> slot, a slot still stored is corruption as before, on memory, IndexedDB and PostgreSQL. Inside a
+> PostgreSQL commit the throw remained. Asked how to close that case (2026-11-28), the maintainer
+> first asked why each option, then answered "let's do option 1": one more read of the slot's key
+> through the store's own backend, made only before the corruption throw. Asked whether R15 closes
+> with that fix, they answered "Close with the fix plus a log line (Recommended)". #963 built both:
+> a torn commit answers `conflict`, and a claim that ends on `ALAdmissionCorruptionError` logs one
+> line. What stays, from the ruling and #963: a slot rewritten at the same sequence and an instance
+>
+> […]
+>
+> - **The torn read's remaining case (R15), 2026-11-28.** How to take it on, with three options
+>   (design now; a stated limit; hold #955): "Design the fix now (Recommended)", with #955 merging
+>   first as the narrowed fix. How to close it, and whether R15 closes with the fix: "let's do
+>   option 1", and "Close with the fix plus a log line (Recommended)" (R15).
+
+### D1036
+
+- Date: 2026-11-29
+- Status: In force
+- Question: #1003: when the sender's socket is not on this instance, is the `identity-conflict` NACK
+  written as an outbox row?
+- Options: as asked, in [the AppInbox direct-write registry, "Declined
+  writes"](../../app-inbox-direct-write-registry.md#declined-writes), entry `alm-outbound-admission`.
+- Decision: "Live only, no row (Recommended)". No. The NACK is sent live only; with no socket on this
+  instance it is dropped and counted (`almInbound.losses.droppedIdentityConflictNacks`), and no outbox
+  row is written.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 4, "#1003, R1b's two gaps and the version-fence question", lines 689 to
+  696; #1003.
+
+### D1037
+
+- Date: 2026-11-29
+- Status: In force
+- Question: The two confirmation writes entered by a notice from another instance or by a socket
+  opening are incoming: are they covered by the confirmation-row exception?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
+- Decision: "Incoming, store stays under review (Recommended)". No. They are incoming writes of the
+  receipt record, outside the exception and under review with the store.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 5.6 (A10), "Ruled on 2026-11-29", question 10, lines 2277 to 2283; #993.
+
+### D1038
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Item 22 (P1), ruling 1 of 8: how does a relay that leaves a room stop costing its
+  subscribers frames?
+- Options: in the record below.
+- Decision: "O1 drain, then leave (Recommended)". O1: the relay drains first, then leaves.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1039
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Item 22 (P1), ruling 2 of 8: when does a draining relay's `rooms.leave` resolve?
+- Options: in the record below.
+- Decision: "At the drain's end (Recommended)". `rooms.leave` resolves at the drain's end.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1040
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Item 22 (P1), ruling 3 of 8: how long does a leaving relay keep relaying?
+- Options: in the record below.
+- Decision: "Half the overlap (Recommended)". For half the overlap.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1041
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Item 22 (P1), ruling 4 of 8: where is the drain marked?
+- Options: in the record below.
+- Decision: "Presence session state (Recommended)". The mark is a presence session state.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1042
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Item 22 (P1), ruling 5 of 8: what of a relay that unloads or crashes instead of leaving?
+- Options: in the record below.
+- Decision: "State it as a 1.0 limit (Recommended)". A stated 1.0 limit.
+- Reason not recorded.
+- Code and tests: `docs/rallar-alm-limits.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1043
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Item 22 (P1), ruling 6 of 8: does a drain pass a commanded room's hold?
+- Options: in the record below.
+- Decision: "Drain passes the hold (Recommended)". Yes; a drain passes a commanded room's hold.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1044
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Exit criterion 2 says R1 is read closed in the measurement cell of #927, but decision 18
+  builds no lever, so it never will. How should its last sentence read?
+- Options: in the record below.
+- Decision: "Refusal plus ceiling (Recommended)". The criterion's last sentence now reads that R1 is
+  closed by its typed refusal on `main` and its ceiling in the limits page, the ceiling measured on
+  `main` in the cell of #927 (#1002). The cell still measures the figure; it no longer has to keep up.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Exit criterion 2 (R1), 2026-11-30", lines 4561 to 4571; #1002.
+
+Record, verbatim from the source:
+
+> - **Exit criterion 2 (R1), 2026-11-30.** Asked: "Exit criterion 2 of the ALM 1.0 plan reads: 'No
+>   silent loss or duplication is known in the 1.0 modes. Every Blocker in 5.1 and 5.7 is closed, and
+>   every Decide and Should is either closed or printed in a limits page an application developer
+>   reads. R1 is read closed in the measurement cell of #927, at its reference shapes.' Its last
+>   sentence no longer fits decision 18 ('No: limit plus refusal'): no lever is built, so R1 will
+>   never read closed in that cell. The plan says amending the criterion is yours. How should the
+>   last sentence read?" Options: "Refusal plus ceiling (Recommended)": "'R1 is closed by its typed
+>   refusal on `main` and its ceiling in the limits page, the ceiling measured on `main` in the cell
+>   of #927 (#1002).' The cell still measures the figure; it no longer has to keep up."; "Drop the
+>   sentence"; "Keep it as written". Answer: "Refusal plus ceiling (Recommended)". Section 6 carries
+>   the amended sentence.
+
+### D1045
+
+- Date: 2026-12-02
+- Status: In force
+- Question: #1007 changes a value an approved transport-admission store writes: the WS server's
+  cluster hand-off stamps its own gap NACK or repair control that has no expiry of its own at its
+  creation time plus 30 s. Is it approved?
+- Options: not recorded.
+- Decision: "Approve id.ts + 30 s". Approved. A re-send meets its stored row as a duplicate and not as
+  a corrupt record; a control first handed off more than 30 s after it was built is expired and not
+  sent. AppInbox cost not measured.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 4, "#1007" (the answer is undated; #1007 merged on 2026-12-02), lines 625
+  to 631; #1007.
+
+Record, verbatim from the source:
+
+> - **#1007** (`5ee78d373`). The WS server's cluster hand-off stamps its own gap NACK or repair
+>   control that has no expiry of its own at its creation time plus 30 s, the same on every attempt,
+>   so a re-send meets its stored row as a duplicate and not as a corrupt record, the fault #994's
+>   body found under load; the dequeue's captured-policy read checks the canonical facts only while
+>   the row is live. Its body says it "changes a value an approved transport-admission store writes",
+>   asked and answered "Approve id.ts + 30 s"; AppInbox cost not measured. A control first handed off
+>   more than 30 s after it was built is expired and not sent.
+
+### D1046
+
+- Date: 2026-12-02
+- Status: In force
+- Question: Item 22 (P1), ruling 7 of 8: does a room switch wait for the drain?
+- Options: in the record below.
+- Decision: "Switch waits for the drain (Recommended)". Yes; a room switch waits for the drain.
+- Reason not recorded.
+- Code and tests: `packages/tests/rallar-black-box/drain-live-rtc-layout-switch-receivers.test.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1047
+
+- Date: 2026-12-02
+- Status: In force
+- Question: Item 22 (P1), ruling 8 of 8: which sessions may drain?
+- Options: in the record below.
+- Decision: "Only a relay may drain (Recommended)". Only a relay may drain.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-server/rallar-system/group-state/mutation/presence/compute-drain-group-presence.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-presence-relay-drain.json`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 22 (a relay that leaves, P1), "Rulings", lines 3482 to 3490; #1011.
+
+Record, verbatim from the source:
+
+> - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+>   for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+>   "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+>   1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+>   drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+>   end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+>   state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+>   commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+>   may drain.
+
+### D1048
+
+- Date: 2026-12-02
+- Status: In force
+- Question: Fallback continuity slice 1 (#1006): an earlier WS send that arrives after D713's bounded
+  hold is dropped as `stale` without an answer, so the sender's handle retries until
+  `receipt-exhausted`; over RTC the same case gets a `before-entry` NACK. How should slice 1 treat it?
+- Options: in the record below.
+- Decision: "Fold into slice 2 (Recommended)". Folded into slice 2: the server answers a WS-leg copy
+  below its position by naming its recipients outside the audience, so the handle completes as it does
+  over RTC.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, section 7, "Rulings", 8, lines 479 to 490; #1006.
+
+Record, verbatim from the source:
+
+> 8. 2026-12-02, a question from slice 1. Asked: "Fallback continuity slice 1 (#1006). The WS server now holds a first
+>    WS-leg copy behind the WS send it names (`carrierPriorSeq`), and ends in D713's bounded hold (7 s) when that send never
+>    comes. If the earlier send arrives after the hold has ended, the server drops it as `stale` without answering. The
+>    sender's handle then retries until `receipt-exhausted`. Over RTC the same case gets a `before-entry` NACK, and the
+>    origin records the recipient outside the audience. How should slice 1 treat it?"
+>    - Options:
+>      - "Fold into slice 2 (Recommended)"
+>      - "Stale NACK in slice 1"
+>      - "Stated limit"
+>    - Answer: "Fold into slice 2 (Recommended)".
+>    - Slice 2 makes the server answer a WS-leg copy below its position by naming its recipients outside the audience, so
+>      the handle completes as it does over RTC. Slice 1 leaves it as an open item.
+
+### D1049
+
+- Date: 2026-12-04
+- Status: In force
+- Question: Item 26 (c): a send with no receipt row can be re-claimed after a reload that lands
+  between its dispatch commit and its queue row's completion; if that re-plan is refused
+  `unsupported`, its handle settles `rejected` although recipients hold the copy. How is it closed?
+- Options: not recorded.
+- Decision: "Keep as a stated limit (Recommended)". A stated limit; the limits page states it under
+  "Delivery and repeats".
+- Reason not recorded.
+- Code and tests: `docs/rallar-alm-limits.md`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 26 (c), lines 3582 to 3588.
+
+Record, verbatim from the source:
+
+> refused path, which closes only a send with an open first-hop wait; none is built. Closed by
+> ruling as a limit on 2026-12-04: the question put was "Item 26 (c), the part still open: a
+> send with no receipt row can be re-claimed after a reload that lands between its dispatch
+> commit and its queue row's completion; if that re-plan is refused `unsupported`, the sender's
+> handle settles `rejected` although recipients hold the copy. No concrete trigger for that
+> refusal has been found. How should it be closed?", and the maintainer's words were "Keep as a
+> stated limit (Recommended)". The limits page states it under "Delivery and repeats".
+
+### D1050
+
+- Date: 2026-12-04
+- Status: In force
+- Question: How does a lane state the deadline of a send it released held?
+- Options: not recorded.
+- Decision: "Build it with no new stored row (Recommended)". A browser lane states `expired` to the
+  handle and the `held-send-expired` outbound diagnostic at the deadline, from memory; no row, column
+  or write is added.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 28, lines 3662 to 3668; #1057.
+
+Record, verbatim from the source:
+
+> Built in #1057 by the ruling of 2026-12-04, "Build it with no new stored row (Recommended)": a
+> browser lane states `expired` to the handle and the `held-send-expired` outbound diagnostic at
+> the deadline of a send it released held, from memory; no row, column or write is added. Two more
+> rulings of 2026-12-04 shape it: "Should the WS server's lane also state a held send's
+> deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
+> `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
+> the wait (Recommended)". Built in #1116, as built: a business message's
+
+### D1051
+
+- Date: 2026-12-04
+- Status: In force
+- Question: Should the WS server's lane also state a held send's deadline?
+- Options: not recorded.
+- Decision: "Browser lanes only (Recommended)". No; only the browser lanes state it.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 28, lines 3662 to 3668; #1057.
+
+Record, verbatim from the source:
+
+> Built in #1057 by the ruling of 2026-12-04, "Build it with no new stored row (Recommended)": a
+> browser lane states `expired` to the handle and the `held-send-expired` outbound diagnostic at
+> the deadline of a send it released held, from memory; no row, column or write is added. Two more
+> rulings of 2026-12-04 shape it: "Should the WS server's lane also state a held send's
+> deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
+> `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
+> the wait (Recommended)". Built in #1116, as built: a business message's
+
+### D1052
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 39, ruling 12: what happens to the API reference's promise that a tab with no socket
+  still sends durable messages through the owner?
+- Options: in the record below.
+- Decision: "Reword the reference with the build (Recommended)". The reference is reworded with the
+  build: a replaced tab is disconnected, and what it had admitted is sent by the tab that replaced it.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "12", lines
+  3901 to 3906; #1070.
+
+Record, verbatim from the source:
+
+> - **Ruling as shown, "12. The API reference's promise (design question 2)".**
+>   - Question: "The API reference says a tab with no socket still sends durable messages through the owner (docs/rallar-api-reference.md:1646-1653). Ending the replaced tab's connect removes that for a replaced tab. What happens to the promise?"
+>   - "Reword the reference with the build (Recommended)": It says a replaced tab is disconnected and what it had admitted is sent by the tab that replaced it.
+>   - "Reword, and state it on the limits page": The same, plus an entry that a replaced tab cannot send.
+>   - "Reword now, waiting tab on the backlog": The same rewording, and the waiting-tab design is recorded in plans/backlog.md for after 1.0.
+>   - Answer: "Reword the reference with the build (Recommended)"
+
+### D1053
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 39, ruling 13: how does an application learn that its tab was replaced?
+- Options: in the record below.
+- Decision: "The close event it already gets (Recommended)". `rallar.ws.onLifecycle` already delivers
+  the close with code 1000 and reason `connection-replaced`; no public type changes.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "13", lines
+  3907 to 3911; #1070.
+
+Record, verbatim from the source:
+
+> - **Ruling as shown, "13. What the application is told (design question 3)".**
+>   - Question: "With the replaced tab's connect ended, how does an application learn that its tab was replaced?"
+>   - "The close event it already gets (Recommended)": rallar.ws.onLifecycle already delivers the close with code 1000 and reason connection-replaced. No public type changes.
+>   - "A typed state": A named state on the public surface, so a game can show 'open in another tab' without matching a reason string. It changes the public API snapshots and the bundle measure.
+>   - Answer: "The close event it already gets (Recommended)"
+
+### D1054
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 39, ruling 15: what do the open handles on a replaced tab report?
+- Options: in the record below.
+- Decision: "End them as unobservable at once (Recommended)". When a connect ends as replaced, every
+  open handle on that tab ends at once as `unobservable`; a later connect on that tab does not follow
+  those sends again.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "15", lines
+  3919 to 3924; #1070.
+
+Record, verbatim from the source:
+
+> - **Ruling as shown, "15. Open handles on the replaced tab".**
+>   - Question: "The two-tab fix ends the replaced tab's connect. A send that tab had made and that was not settled yet keeps an open handle there, and that tab can no longer hear how it ends: today's code would let the handle read 'expired' at the message's deadline even when the newer tab delivered it, and leave a handle with no deadline open until sign-out. (This is what rallar.disconnect() does to open handles today; the fix makes a replaced tab meet it. Read from the code by the R10 session before any product change.) What should those handles report?"
+>   - "End them as unobservable at once (Recommended)": When a connect ends as replaced, every open handle on that tab ends at once as the existing state 'unobservable' ("The observation was lost before a terminal settlement."). No false 'expired', no handle left open. One lifecycle participant and a unit test in shared-web; no public type, no row, no wire field. A later connect on that tab does not follow those sends again.
+>   - "Leave them as a disconnect leaves them": No code. 'expired' at the deadline even when the message was delivered, and no end without a deadline; the API reference says so.
+>   - "Leave them, and state it on the limits page": The same, plus a limits-page entry.
+>   - Answer: "End them as unobservable at once (Recommended)"
+
+### D1055
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 39, ruling 17: the build needed internal state (a `replaced` flag in internal WS
+  health and a lifecycle flag that refuses an on-demand connect until the app calls
+  `rallar.connect()`); is it accepted?
+- Options: in the record below.
+- Decision: "Accept, state it on limits page". Both internal flags are kept, and the limits page
+  states that a replaced tab stays disconnected until the application calls `rallar.connect()`. Chosen
+  over the recommended option, which stated nothing.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "17", lines
+  3927 to 3932; #1070.
+
+Record, verbatim from the source:
+
+> - **Ruling as shown, "17. New state in the two-tab build".**
+>   - Question: "#1070, two tabs: to make a replaced tab's sends "refused at the call", the build needed internal state, though the option you ruled said "no new state". Without it, the replaced page reconnected itself on its next send, took the socket back, and the room presence was lost (the spec showed this). The state is a `replaced` flag in internal WS health, plus a lifecycle flag that refuses an operation's on-demand connect until the app calls rallar.connect() itself. There is no public type, row, wire or server change. Do you accept this?"
+>   - "Accept as built (Recommended)": Keep both internal flags. The spec is green and the PR text discloses them. Nothing else changes.
+>   - "Accept, state it on limits page": Same code, plus a limits-page entry: a replaced tab stays disconnected until the application calls rallar.connect().
+>   - "Refuse; rethink first": Hold #1070. A session puts a different way to keep the replaced tab from reconnecting to you before any more code.
+>   - Answer: "Accept, state it on limits page"
+
+### D1056
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 39, ruling 18: an application that calls `rallar.disconnect()` inside its listener
+  for the replaced tab's `close` hears `disconnected` twice, as a disconnect racing a lost server
+  clock already can. What should happen?
+- Options: in the record below.
+- Decision: "Fix both now, in #1070 (Recommended)". A connect ends once: whichever end comes second is
+  dropped, for both the replaced and the server-clock case.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "18", lines
+  3933 to 3938; #1070.
+
+Record, verbatim from the source:
+
+> - **Ruling as shown, "18. Double end".**
+>   - Question: "#1070: if an application calls rallar.disconnect() synchronously inside its listener for the replaced tab's `close`, it hears `disconnected` twice: first `connection-replaced`, then `rallar-disconnect`. A disconnect that races a lost server clock can already do the same today. No test covers either case. What should happen?"
+>   - "Fix both now, in #1070 (Recommended)": A connect ends once: whichever end comes second is dropped, for both the replaced and the server-clock case. Test first, one shared-web file, no public type change; the bundle grows a few bytes.
+>   - "Fix only the replaced case": Only the race this PR adds is closed; the older server-clock race stays as it is.
+>   - "Leave it, state it": No code. The PR and the API reference say an app can hear disconnected twice if it disconnects inside the close listener.
+>   - Answer: "Fix both now, in #1070 (Recommended)"
+
+### D1057
+
+- Date: 2026-12-05
+- Status: In force
+- Question: Item 39, ruling 19: the limits page's receipt-row entry under "Upgrade skew" was changed
+  beyond the point ruled on, read from the code and never run on two builds. Is the new wording
+  accepted?
+- Options: in the record below.
+- Decision: "Accept as written (Recommended)". Accepted as written; the pull request says it was read
+  from the code, not run on two builds.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 39 (two tabs of one session), "Ruling as shown", "19", lines
+  3939 to 3943; #1070.
+
+Record, verbatim from the source:
+
+> - **Ruling as shown, "19. Limits text".**
+>   - Question: "#1070: the limits page's receipt-row entry under "Upgrade skew" was changed beyond the point you ruled on. It used to say that row corruption holds "for two tabs of one session on two builds for as long as both stay open". It now says it holds "for a tab of one build that takes over the session's durable work from a tab of the other build", and it adds a sentence that starts "Two tabs of one session are not connected side by side since #1070". This was read from the code and never run on two builds. Do you accept the new wording?"
+>   - "Accept as written (Recommended)": The entry stays as it now reads, and the PR says it was read from the code, not run on two builds.
+>   - "Revert to point 1 only": The entry goes back to main's wording, except for moving point 1 to Closed, so it overstates the two-tab case until someone runs it on two builds.
+>   - Answer: "Accept as written (Recommended)"
+
+### D1058
+
+- Date: 2026-12-08
+- Status: In force
+- Question: May B6 receipts end on the ACK path, writing the ended head and its `AL_RECEIPT_ENDED`
+  row, which the confirmation-row exception does not cover?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
+- Decision: "Approve, R2/R3 still govern (Recommended)". Approved; the end stays under R2 and R3.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `2bce325bb6`, the B6 slice, "The receipt end (review I2)", lines 1146 to 1150.
+
+### D1059
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 26 (j), R12: a send with `qos.expiry` `ttlHops: 0` has expired before it starts; its
+  handle now reads `expired` from the first read. What should a `ttlHops: 0` send do?
+- Options: in the record below.
+- Decision: "Keep the early expired (Recommended)". No further change: the handle states the store's
+  own verdict at once, with `expiresAtMs` 0, and a test pins it.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 26 (j), lines 3619 to 3633.
+
+Record, verbatim from the source:
+
+> merged with `main` at #1102); the facade stays inside 354.2 (353.896). A send with
+> `ttlHops: 0` now reads `expired` from its first read. Asked on 2026-12-09, header "26j
+> ttlHops 0": "Item 26 (j), R12: the delivery handle now takes its deadline from the message's
+> resolved expiry, the same rule the stores use. That changes one edge case. A send with
+> `qos.expiry` `ttlHops: 0` has expired before it starts, so it is never sent, on main or on
+> this branch. On main, its handle first read `submitted`, then turned `expired` within the
+> same send when the carrier refused it. Now it reads `expired` from the first read, with
+> `expiresAtMs` 0. What should a `ttlHops: 0` send do?" Options: "Keep the early expired
+> (Recommended)" — No further change. The handle states the store's own verdict at once, and
+> a test pins it. "Also refuse it at the call" — browser-message-input-validator.ts:266 also
+> refuses ttlHops: 0, so the send throws a validation issue instead of returning an expired
+> handle. Cost: the public input contract changes; callers and the reference follow. "Carve
+> it out in the registry" — The registry keeps reading submitted for this case. Cost:
+> duplicates the resolver's rule, and the handle disagrees with the store again (the defect
+> R12 fixes). The maintainer answered "Keep the early expired (Recommended)".
+
+### D1060
+
+- Date: 2026-12-09
+- Status: In force
+- Other entries: confirms D797, D798.
+- Question: Item 35, question 1: are the publication-QoS addendum's contracts adopted, and on what
+  scope, default and cutover (A1)? Asked as question 1 of 8; the question and every option, word for
+  word, are below.
+- Options: as asked, below.
+- Decision: "Adopt as shipped (Recommended)". The contracts on `main` are adopted at D797's scope
+  (decision 4), with `members` the default and no default grants, and the upgrade rule (D798, decision 5)
+  as the cutover; preview promises only what the limits page prints.
+- Reason not recorded.
+- Code and tests: `playground/alm/alm-publication-qos-addendum.md`, `docs/rallar-alm-guide.md`,
+  `docs/rallar-alm-upgrade-rule.md`
+- Source: Maintainer answer in the session of 2026-12-09, question 1 of 8.
+
+Question 1 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 1 of 8 (A1, a 1.0 blocker). Over nine slices, the publication addendum added public and stored contracts: paced `live` publications, topic grants and subscriptions, signed publishers, ordered entry, and signed receipts. Its header still says "Adoption is not decided". Most of it is already ruled in pieces:
+>
+> - Scope is decision 4: 1.0 covers the modes with consumers and evidence; granted topics, subscriptions, signed relay receipts, ordered subscription entry and hop/subtree receipts ship as preview. Paced `live` is in 1.0, and AR Eye uses it.
+> - Default: a channel is `members` unless it declares `access: 'granted'`. No app declares one, and there's no default grant.
+> - Cutover is decision 5: no wire freeze, the written upgrade rule, no migration.
+>
+> One thing is unsaid: what "preview" promises. Nothing in the code marks a capability as preview.
+>
+> Options:
+>
+> - **Adopt as shipped (Recommended)**: The contracts on main are adopted at decision 4's scope, with `members` as the default and the upgrade rule as cutover. Preview promises only what the limits page prints. No code; one sentence each in the addendum header and the guide.
+> - **Adopt + mark preview in code**: As above, plus a doc comment or type marker on the preview options, so a caller sees "preview" at the call. One small PR across the public contracts, the API snapshot and the bundles.
+> - **Adopt + promote one now**: Also bring one preview capability, for example granted topics, into 1.0. That needs a game consumer, hosted evidence and its open limits closed: several slices.
+
+### D1061
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 35, question 2: the addendum asks for a truthful security and revocation contract
+  before adoption; where is it stated (A1)? Asked as question 2 of 8; the question and every option,
+  word for word, are below.
+- Options: as asked, below.
+- Decision: "One guide section (Recommended)". A "Trust and revocation" section in the developer guide
+  collects the stated facts, each sentence linked to its source; no behaviour change.
+- Reason not recorded.
+- Code and tests: `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
+- Source: Maintainer answer in the session of 2026-12-09, question 2 of 8.
+
+Question 2 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 2 of 8 (A1's second clause). The addendum asks for "a truthful security and revocation contract" before adoption. The facts are already ruled, but spread over four documents, and neither the guide nor the limits page has a trust or security heading:
+>
+> - A relay can read payload bytes. The signature proves who published, not secrecy.
+> - A page learns its grant was revoked only at its next subscription renewal, up to 20 s later (your 2026-12-02 ruling, "Harden now, state two").
+> - An unsubscribe followed by a subscribe on one connection counts as one subscription, so repair can send a message published in between.
+> - A stored granted publication is re-sent only while its origin holds `publish`. After a revoke, it settles as rejected.
+> - A copy a relay handed over while it was authorized is still delivered after that relay leaves.
+>
+> Options:
+>
+> - **One guide section (Recommended)**: Add "Trust and revocation" to the developer guide, collecting all of the above. Every sentence links to its source, and no behaviour changes. One documentation PR.
+> - **Accept the scattered docs**: The limits page and the API reference are the contract as they stand. Nothing gets built, and the contract stays spread over four places.
+> - **Push revokes to the page**: The server tells a subscriber about a revoke at once, which closes the 20 s window. A server and browser slice. This reverses the 2026-12-02 ruling that keeps the window as a stated limit.
+
+### D1062
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 35, question 3: what of a page that cannot use the session's key store (PL27)? Asked
+  as question 3 of 8; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Reproduce first (Recommended)". A red test with two pages of one session over a failing
+  store decides whether a fix slice follows.
+- Reason, as the question or the chosen option gives it: It follows the standing rule of no platform
+  change on a theory read from code.
+- Code and tests: `packages/shared/signature/read-or-create-publication-crypto.ts`,
+  `packages/shared-web/browser/composition/create-default-publication-key-store.ts`
+- Source: Maintainer answer in the session of 2026-12-09, question 3 of 8.
+
+Question 3 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 3 of 8 (PL27). A session's tabs share one signing key pair through IndexedDB. If that store fails, each tab signs with a key of its own. Since #1005 every RTC room send is signed, so this is a 1.0 path. The suspected defect: two tabs of one session share one presence row, and each heartbeat writes its own key there. So the row would hold one tab's key at a time, and receivers would refuse the other tab's frames as `unknown-key`. That is the bug PL27 fixed, coming back when the store fails. This comes from reading the code and has not been run; the limits page doesn't mention it.
+>
+> Options:
+>
+> - **Reproduce first (Recommended)**: Write a red test: two pages of one session over a failing store. If it fails, a small slice decides the behaviour; if it passes, PL27 is confirmed and one limits line says why. This follows your rule: no platform change on a theory read from code.
+> - **State as a limit now**: One line on the limits page. The behaviour stays unproven.
+> - **Confirm PL27, state nothing**: No cost, but a behaviour on a 1.0 path stays unprinted.
+
+### D1063
+
+- Date: 2026-12-09
+- Status: In force
+- Other entries: amends D632, D641.
+- Question: Item 35, question 4: how many ordered tracks may one browser session open (D632, with
+  D641)? Asked as question 4 of 8; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Fold into item 38 design (Recommended)". Item 38's follow-up design proposes whether
+  ordered room sends count against a cap; until then the limits page states today's gap in one line.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-tracks.ts`
+- Source: Maintainer answer in the session of 2026-12-09, question 4 of 8.
+
+Question 4 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 4 of 8 (D632). A browser session's bound on open ordered tracks (`maxTracks`, default 64) counts only ordered `world` broadcasts, a preview capability. It does not count ordered room sends, which ride the durable lane. So the number of ordered room tracks one session can open has no bound, and the limits page doesn't say so. Each track is rate-limited to 2 sends/s and holds a head row plus up to 256 position rows until its TTL ends. Earlier today you ruled on the item 38 follow-up: "design measures tracks per sender and proposes a cap, asks before code". That overlaps this question.
+>
+> Options:
+>
+> - **Fold into item 38 design (Recommended)**: Item 38's design measures tracks per sender and proposes whether ordered room sends count against a cap, and which cap; you rule then. Until it does, the limits page says today's gap in one line.
+> - **Confirm as built, print it**: The bound stays world-only, with one limits line. Item 38's design then proposes a cap only for what it already covers.
+> - **Count room tracks now**: The 65th ordering key of a session is refused `capacity`/`tracks`. A product change; a game using many keys gets refused where it works today.
+
+### D1064
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 35, question 5: how is the addendum's requirement-to-evidence matrix (its section 8,
+  17 rows) marked (A1)? Asked as question 5 of 8; the question and every option, word for word, are
+  below.
+- Options: as asked, below.
+- Decision: "Mark the 17 rows once (Recommended)". Each row is marked met (with its test or cell),
+  preview (with its limits entry) or not offered in 1.0, in the carrier matrix document.
+- Reason, as the question or the chosen option gives it: It reuses the matrix that tests already
+  check, and the addendum is deleted in the documents' cleanup.
+- Code and tests: `packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md`
+- Source: Maintainer answer in the session of 2026-12-09, question 5 of 8.
+
+Question 5 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 5 of 8 (A1's third clause). Section 8 of the addendum lists 17 requirements and the evidence each needs. It says "future acceptance requirements, not results", and no row is marked met, partial or not offered. Some rows are for things 1.0 doesn't offer: a native attachment, receive-policy negotiation, a snapshot/live hand-off. Nothing says so. Separately, the carrier matrix, which tests check, lists 26 capabilities per carrier, each with a proof.
+>
+> Options:
+>
+> - **Mark the 17 rows once (Recommended)**: In the carrier matrix document, mark each of the 17 rows: met (with its test or cell), preview (with its limits entry), or not offered in 1.0. One documentation PR and no code. It reuses the matrix tests already check, and the addendum is deleted in the docs cleanup anyway.
+> - **Carrier matrix is enough**: Nothing gets built. The rows on pacing, bounds and permission changes, which the carrier matrix doesn't hold, stay unmarked.
+> - **Wait for the first rung**: Do it with the measured capacity (item 7). A1 stays open until then.
+
+### D1065
+
+- Date: 2026-12-09
+- Status: In force
+- Other entries: amends D612, D613, D622, D624.
+- Question: Item 35, question 6: what of the four leftovers Slice 9 parked (D612, D613, D622, D624)?
+  Asked as question 6 of 8; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Do all four now (Recommended)". One cleanup slice under item 26 takes all four; D622's
+  builders fold into `toApiWsUrl` unless their stated reason holds in the code.
+- Reason, as the question or the chosen option gives it: The standing rule is no duplicated code.
+- Code and tests: `packages/shared/alm/al-runtime-state-stores.ts`
+- Source: Maintainer answer in the session of 2026-12-09, question 6 of 8.
+
+Question 6 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 6 of 8. When Slice 9 gave duplicated code one owner, it deliberately left four parts undone, and main still has them:
+>
+> - **D612:** about 21 places outside ALM and WS still count UTF-8 bytes inline instead of calling `computeUtf8ByteLength`.
+> - **D613:** the black-box runner keeps three raw proof-socket classes.
+> - **D622:** two WS URL builders exist beside `toApiWsUrl`: the live preflight's and the hosted smoke's. Each has a stated reason.
+> - **D624:** `al-runtime-state-stores.ts` holds no store, only snapshot interfaces, yet keeps that name across 44 importers.
+>
+> None of these touches a 1.0 mode, but your standing rule is no duplicated code.
+>
+> Options:
+>
+> - **Do all four now (Recommended)**: One cleanup slice under item 26. It uses the shared byte counter everywhere, gives the runner one proof socket, and renames the file to what it holds. D622's two builders fold into `toApiWsUrl` unless the code shows their stated reason really holds; if it does, the slice says why. Names and harness code only.
+> - **Only D612 and D613**: Fix the byte counting and the proof sockets. Keep D622's builders and D624's name as built.
+> - **Leave all four out of 1.0**: As you ruled for `auth.ts` on 2026-12-02: the backlog lines leave ALM 1.0, and the duplication stays until someone takes them.
+
+### D1066
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 35, question 7: are the 76 rows built on `main` as they read, or as later rulings
+  amended them, confirmed as rulings? Asked as question 7 of 8; the question and every option, word
+  for word, are below.
+- Options: as asked, below.
+- Decision: "Confirm all (Recommended)". All 76 are confirmed as built or as amended. 52 are record
+  entries, each marked "confirmed by D1066". The other 24 have no id of their own: 17 of the Slice 3
+  planning rulings that #777 lists (PL9 to PL28 less PL17, PL26 and PL27) and 7 of the Slice 4 rulings
+  that #789 lists (S4ii-R1 to S4ii-R10 less S4ii-R5, S4ii-R7 and S4ii-R8). Each is listed below by
+  name with the entry that carries it, and those entries are marked "confirmed by D1066" too.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source: Maintainer answer in the session of 2026-12-09, question 7 of 8.
+
+The 24 rows with no id of their own, each with the entry that carries it and its text as its pull request lists it:
+
+- PL9, carried by [D518](d477-d681.md#d518). #777 lists it as: "relays re-originate a `not-subscribed`
+  NACK upward per logical recipient, as ACKs; the relay admits a NACK for a forwarded row when its
+  logical recipient is in the frame's frozen audience."
+- PL10, carried by [D518](d477-d681.md#d518). #777 lists it as: "at the origin the NACK is per
+  recipient, never terminal for the row: the recipient is recorded outside, and the receipt converges
+  on the rest."
+- PL11, carried by [D518](d477-d681.md#d518). #777 lists it as: "a frozen recipient that may not
+  deliver NACKs itself and sends no self ACK, and as a relay still relays its children's ACKs and
+  NACKs (admission answer `forward-not-subscribed`)."
+- PL12, carried by [D518](d477-d681.md#d518). #777 lists it as: "a `pending` token and a revoked
+  `subscribe` both read `not-subscribed`."
+- PL13, carried by [D518](d477-d681.md#d518). #777 lists it as: "a granted `group-leader` send is
+  admitted on RTC only when the director holds `subscribe`; otherwise `unsupported` (no director keeps
+  `no-leader`)."
+- PL14, carried by [D518](d477-d681.md#d518). #777 lists it as: "the grant filter joins the freeze, so
+  the signed `targets` carry the narrowed audience; the WS server's intersection stays the WS truth."
+- PL15, carried by [D518](d477-d681.md#d518). #777 lists it as: "the interim's code, text and cell are
+  deleted, replaced by two cells."
+- PL16, carried by [D518](d477-d681.md#d518). #777 lists it as: "the receipt row keeps
+  `expectedPeerIds` and gains `outsideAudiencePeerIds`; complete = every expected peer acked or
+  outside, one acked; the harness identity is `expected = confirmed + unconfirmed + outsideAudience`."
+- PL18, carried by [D518](d477-d681.md#d518). #777 lists it as: "`toNackReason` is exhaustive at build
+  time."
+- PL19, carried by [D521](d477-d681.md#d521). #777 lists it as: "the relay-only cell is role-agnostic
+  — the receiver subscribes, recipient-b holds `publish` only, next hops recorded, not asserted, and
+  the non-delivering member proven by its RTC admission plus an arrival absence."
+- PL20, carried by [D521](d477-d681.md#d521). #777 lists it as: "optional `connect.minReadyPeers`,
+  absent = `peers − 1`."
+- PL21, carried by [D519](d477-d681.md#d519). #777 lists it as: "one `computeRtcRepairAuthorization`
+  (now `computeRtcRepairRefusal`) covers repair, re-plan and dequeue; a revoke settles `rejected`
+  `no-publish-grant` (Q1: only that reason is terminal)."
+- PL22, carried by [D519](d477-d681.md#d519). #777 lists it as: "the responder re-checks a repair
+  target's `subscribe` and frozen membership (skipped under `hop`/`subtree`); a repair control from a
+  peer other than its channel is refused `unauthorized`."
+- PL23, carried by [D519](d477-d681.md#d519). #777 lists it as: "`ws-then-rtc` stays WS-only; fallback
+  parity under churn proven on `rtc-with-ws-fallback`."
+- PL24, no entry states it (D521 describes the four-role family's cells, but not this row). #777 lists
+  it as: "the four-role family over `rtc` and `rtc-with-ws-fallback` counts the outside audience; over
+  `ws` the server's intersection keeps expected = confirmed."
+- PL25, carried by [D517](d477-d681.md#d517). #777 lists it as: "`rtc.send observe: 'rejected'`; the
+  publish-refused cell on the lane entry."
+- PL28, carried by [D513](d477-d681.md#d513) and [D523](d477-d681.md#d523) (D523 names it, with PL27,
+  as the session key #777 carries). #777 lists it as: "a key-only presence change bumps
+  `presenceRevision` and fans out the delta but replans no topology."
+- S4ii-R1, carried by [D531](d477-d681.md#d531). #789 lists it as: "As designed: a browser reopen
+  participant with its own register of entered rooms re-asserts presence on every open after the
+  first, and the server adds a `stale-generation` guard on `connectPresence`."
+- S4ii-R2, carried by [D531](d477-d681.md#d531). #789 lists it as: "`subscription-ordered-reconnect`
+  is built from the omission cell plus the socket drop. The lane's continuation names its role, and
+  `subscription-reconnect` (which pinned the defect) is deleted."
+- S4ii-R3, carried by [D534](d477-d681.md#d534). #789 lists it as: "The S3-ii outside-audience NACK
+  path at the relay becomes the relayed-NACK path. `gap` writes no row. The origin admits a next hop's
+  gap NACK for an owed recipient and checks the D530 floor on that recipient."
+- S4ii-R4, no entry states it (D537 names the S4ii rulings only as a range, under which #789 landed). #789
+  lists it as: "A new fixture suite is the blocking proof, and the duplicated chain helpers are
+  extracted first. `granted-rtc-ordered-relay` records the drawn layout and does not depend on it."
+- S4ii-R6, no entry states it (D537 names the S4ii rulings only as a range, under which #789 landed). #789
+  lists it as: "`readUsage().ordering` is fed by a per-connect counting tee. The dimensions are stated
+  in the inbound README and the diagnostic contract."
+- S4ii-R9, no entry states it (a spent process row; D537 names the S4ii rulings only as a range, under
+  which #789 landed). #789 lists it as: "The documents in the counters survey's §C are updated. §8 is
+  not edited. The proposal is deleted. No Release 12."
+- S4ii-R10, no entry states it (a spent process row; D537 names the S4ii rulings only as a range,
+  under which #789 landed). #789 lists it as: "One draft pull request, never marked ready; the gates
+  below, including `test:api-v1:black-box:postgres:medium-scale`. Hosted manifests are unchanged
+  (D505)."
+
+Question 7 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 7 of 8: confirm all. 76 earlier rulings are built on main as they read, or as your later rulings amended them:
+>
+> - Slice 3's PL9 to PL28 (17)
+> - Slice 4's D524 to D537 and S4ii (21)
+> - the builder calls of Slices 5 to 7 (15)
+> - Slice 9's D607 to D641 (21)
+> - #868's D717 and D719 (2)
+>
+> Each row is listed with its file:line in [a session file, not kept in the repository], under "Question 7". Confirming changes no code. It records them as your rulings in the decision record, which closes A3's list. Eleven are "spent" process rows (how merged work landed) and were not re-checked line by line.
+>
+> Options:
+>
+> - **Confirm all (Recommended)**: All 76 are recorded as confirmed rulings, as built or as amended.
+> - **Confirm all but some**: Name the rows to hold back in the notes; I'll take each one separately.
+
+The bracketed words "[a session file, not kept in the repository]" stand for the path of a file of the session that asked; the rows that file listed are the rows above.
+
+### D1067
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 35, question 8: do the 14 rows replaced by a later ruling or by `main` leave A3's
+  list with no question? Asked as question 8 of 8; the question and every option, word for word, are
+  below.
+- Options: as asked, below.
+- Decision: "Retire all (Recommended)". All 14 are superseded, each by what the question named: D608
+  by the readiness plan's queue; D609 by #841, which deleted the schema-reset vocabulary; D610 and
+  D611 by D910; D621 by #812's participant-core composition; D630 by the carrier matrix, which runs
+  `repair-exhausted` over `ws` and `rtc`; D634 and D638 by D647; D639 by D702; D757 by D796 and #1005,
+  which deleted its readmission rule. D611 leaves the list because D910 closed `readLane` by keeping
+  it, so `readLane` stays as D910 rules. Four rows have no id of their own; each is listed below with
+  the entry that states it, and D518, D525, D533 and D537 read "amended by D1067" for the part that is
+  retired.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source: Maintainer answer in the session of 2026-12-09, question 8 of 8.
+
+The four rows with no id of their own, each with the entry that states it, what replaced it, and its text as its pull request lists it:
+
+- PL17, carried by [D518](d477-d681.md#d518); replaced by T1: the WS dequeue now records a frozen
+  session that never subscribes outside the receipt, by T1 question 5 (D880) and #1114. #777 lists it
+  as: "after a hand-over the carriers may disagree; documented in the API reference in both cases, not
+  reconciled."
+- S4ii-R5, no entry states it; replaced on 2026-12-02 by the readiness plan's queue item 1, which
+  takes a full-scope cell that witnesses an ordered track's minted sequence across a reload; that is a
+  queue item, not a record entry. #789 lists it as: "The restart proof runs on `RtcRecoveryOwner` over
+  real IndexedDB, with a cross-carrier twin. There is no browser-lane variant."
+- S4ii-R7, carried by [D525](d477-d681.md#d525); owned by T1 now: the three stall windows are the
+  readiness plan's R5, which T1 holds (its rulings of 2026-11-29 are D876 to D882). #789 lists it as:
+  "Per-recipient positions come from the `admitted` receipt. The room floor stays effective until the
+  receipt arrives. "Closes" becomes "narrows", with the residual windows."
+- S4ii-R8, carried by [D533](d477-d681.md#d533) and [D537](d477-d681.md#d537); producer-row positions
+  and the cross-instance record were built in Slices 5 and 7 (D540, D541 and D543, as D533 states);
+  the server's record under fallback is T1's (D876 to D882). #789 lists it as: "Producer-row positions
+  and the `(track, seq)` index, the cross-instance record and outside class, and the server's record
+  under fallback are later outcomes."
+
+Question 8 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
+
+> Adoption question 8 of 8: retire stale rows. 14 rows were replaced by a later ruling or by main, or you have ruled on them since. Examples:
+>
+> - D757, signing only receipted RTC sends: replaced by #1005, which signs every send.
+> - D639, the lane is non-blocking: replaced, since `ws` full scope has been required since #1109.
+> - D610 and D611 (`auth.ts`, `readLane`): your ruling of 2026-12-02.
+>
+> All 14, each with what replaced it: PL17, S4ii-R5, S4ii-R7, S4ii-R8, D608, D609, D610, D611, D621, D630, D634, D638, D639, D757. They're in the same file, under "Question 8". Retiring them means each is marked superseded in the decision record, with what replaced it, and none is asked again.
+>
+> Options:
+>
+> - **Retire all (Recommended)**: All 14 are marked superseded in the record, each with its replacing ruling or PR.
+> - **Keep some**: Name the rows to keep in the notes; I'll take each one separately.
+
+### D1068
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): how does a churning member leave and come back?
+- Options: in the record below.
+- Decision: "close, then connect (Recommended)". The member closes its socket, then connects again.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5442 to 5444; #995.
+
+Record, verbatim from the source:
+
+> - How a churning member leaves and comes back. Options: "close, then connect (Recommended)";
+>   "HTTP left/active, then connect"; "Both, as a parameter". Answer: "close, then connect
+>   (Recommended)".
+
+### D1069
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): who churns, and at what rate?
+- Options: in the record below.
+- Decision: "Subscribers, by cycles (Recommended)". Subscribers churn, by cycles.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5445 to 5446; #995.
+
+Record, verbatim from the source:
+
+> - Who churns, and at what rate. Options: "Subscribers, by cycles (Recommended)"; "Subscribers,
+>   staggered"; "Publishers too". Answer: "Subscribers, by cycles (Recommended)".
+
+### D1070
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): are receipts part of the workload?
+- Options: in the record below.
+- Decision: "Live only (Recommended)". The workload sends live only; no receipted send is added.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5450 to 5451; #995.
+
+Record, verbatim from the source:
+
+> - Receipts. Options: "Live only (Recommended)"; "Add a receipted send". Answer: "Live only
+>   (Recommended)".
+
+### D1071
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): which local points run, and is there churn with seeded loss?
+- Options: in the record below.
+- Decision: "Three and six agents (Recommended)". Points of three and six agents; no loss-and-churn
+  point.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5452 to 5453; #995.
+
+Record, verbatim from the source:
+
+> - The local points, and churn with seeded loss. Options: "Three and six agents (Recommended)";
+>   "Add a loss-and-churn point"; "Six agents only". Answer: "Three and six agents (Recommended)".
+
+### D1072
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): a stable subscriber lost 2 of 60 live frames when its relay left
+  (one run). What follows?
+- Options: in the record below.
+- Decision: "Record it, queue a fix design (Recommended)". Recorded, and a fix design queued as item
+  22 (a relay that leaves, P1), which D1038 to D1043, D1046 and D1047 then ruled.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5454 to 5456; #995.
+
+Record, verbatim from the source:
+
+> - A stable subscriber lost 2 of 60 live frames when its relay left (one run). Options: "Record
+>   it, queue a fix design (Recommended)"; "State it as a 1.0 limit"; "Gate it exactly, red until
+>   fixed". Answer: "Record it, queue a fix design (Recommended)" (queue item 22).
+
+### D1073
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): the same relay gap failed a run of the band. What happens to the
+  gate?
+- Options: in the record below.
+- Decision: "Keep the gate; red is the witness (Recommended)". The gate is kept; its red run is the
+  witness of the relay gap until the fix lands.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5457 to 5459; #995.
+
+Record, verbatim from the source:
+
+> - The same gap failed a run of the band. Options: "Keep the gate; red is the witness
+>   (Recommended)"; "Fix the relay gap here"; "Split the gate by path". Answer: "Keep the gate; red
+>   is the witness (Recommended)".
+
+### D1074
+
+- Date: 2026-11-29
+- Status: In force
+- Question: Membership churn (P1): a slow rejoin left a cycle no frame after its ready point. What
+  changes?
+- Options: in the record below.
+- Decision: "45 s window for churn points (Recommended)". Churn points run a 45 s window.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Membership churn (P1), 2026-11-29", lines 5460 to 5462; #995.
+
+Record, verbatim from the source:
+
+> - A slow rejoin left a cycle no frame after its ready point. Options: "45 s window for churn
+>   points (Recommended)"; "Shorter present stretch"; "Keep the timing". Answer: "45 s window for
+>   churn points (Recommended)".
+
+### D1075
+
+- Date: 2026-11-30
+- Status: In force
+- Question: The granted-topic point (P1): which topic does it publish on?
+- Options: in the record below.
+- Decision: "The family's own topic (Recommended)". The family declares a topic of its own; it does
+  not reuse the lane's.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The granted-topic point (P1), 2026-11-30", lines 5470 to 5471.
+
+Record, verbatim from the source:
+
+> - The topic. Options: "The family's own topic (Recommended)"; "Reuse the lane's topic"; "An
+>   undeclared topic, rtc only". Answer: "The family's own topic (Recommended)".
+
+### D1076
+
+- Date: 2026-11-30
+- Status: In force
+- Question: The granted-topic point (P1): who is in the room?
+- Options: in the record below.
+- Decision: "Required topic parameter (Recommended)". Who is in the room follows a required topic
+  parameter.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The granted-topic point (P1), 2026-11-30", lines 5472 to 5473.
+
+Record, verbatim from the source:
+
+> - Who is in the room. Options: "Required topic parameter (Recommended)"; "Subscribed members
+>   only"; "Non-holders only". Answer: "Required topic parameter (Recommended)".
+
+### D1077
+
+- Date: 2026-11-30
+- Status: In force
+- Question: The granted-topic point (P1): which local points run?
+- Options: in the record below.
+- Decision: "One rtc room of five (Recommended)". One room of five over `rtc`.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The granted-topic point (P1), 2026-11-30", lines 5477 to 5478.
+
+Record, verbatim from the source:
+
+> - The local points. Options: "One rtc room of five (Recommended)"; "Add the same point over ws";
+>   "A room of three only". Answer: "One rtc room of five (Recommended)".
+
+### D1078
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Subscription churn (P1): how is it parameterised?
+- Options: in the record below.
+- Decision: "Extend churn with what churns (Recommended)". The churn parameter gains what churns; no
+  separate parameter.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Subscription churn (P1), 2026-11-30", lines 5481 to 5482.
+
+Record, verbatim from the source:
+
+> - How it is parameterised. Options: "Extend churn with what churns (Recommended)"; "A separate
+>   parameter". Answer: "Extend churn with what churns (Recommended)".
+
+### D1079
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Subscription churn (P1): what is the local point over `rtc`?
+- Options: in the record below.
+- Decision: "As proposed (Recommended)". The granted room of five, one of its two subscribers
+  churning, 90 frames in 45 s, two cycles of 6 s and 3 s.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Subscription churn (P1), 2026-11-30", lines 5486 to 5488.
+
+Record, verbatim from the source:
+
+> - The local point over `rtc`. Options: "As proposed (Recommended)": the granted room of five,
+>   one of its two subscribers churning, 90 frames in 45 s, two cycles of 6 s and 3 s; "Both
+>   subscribers churn"; "Shorter cycles". Answer: "As proposed (Recommended)".
+
+### D1080
+
+- Date: 2026-11-30
+- Status: In force
+- Question: Subscription churn (P1): is there a `ws` run?
+- Options: in the record below.
+- Decision: "Add a ws run (Recommended)". Yes; a `ws` run is added beside the `rtc` one.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "Subscription churn (P1), 2026-11-30", lines 5489 to 5490.
+
+Record, verbatim from the source:
+
+> - A `ws` run. Options: "Add a ws run (Recommended)"; "rtc only". Answer: "Add a ws run
+>   (Recommended)".
+
+### D1081
+
+- Date: 2026-12-02
+- Status: In force
+- Question: R1 ruling 7: `ordering-resync`, the one lane cell that cannot raise the ordered-track
+  figure at its first connect in the hosted combined recipe: how should it run?
+- Options: in the record below.
+- Decision: "Pause before the pair (Recommended)". The cell waits 600 ms (one refill) after seq 1's
+  acknowledgement, before 299 and 300; nothing else in it changes, and manifest 18 keeps its order.
+- Reason, as the question or the chosen option gives it: The cell's subject, the resync after a gap
+  past the repair window, does not depend on the pace: 299 and 300 still go back to back inside the
+  burst of 2.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/ordering-resync.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "R1's build, rulings 6 to 8", ruling 7, lines 4679 to 4691; #1002.
+
+Record, verbatim from the source:
+
+> - Ruling 7, `ordering-resync`, the one cell that cannot raise the figure. Question: "R1 lane,
+>   ordering-resync (over rtc and rtc-with-ws-fallback; it is in hosted manifest 18): your ruling 6
+>   says bursting cells raise the figure per cell. This one cell cannot raise it at its own first
+>   connect in the hosted combined recipe, which keeps only one prologue. A mid-cell reconnect would
+>   move the cell to the end of manifest 18. Its burst is seq 299 and 300 after seq 1 is
+>   acknowledged. How should it run?" Options: "Pause before the pair (Recommended)": "Wait 600 ms
+>   (one refill) after seq 1's acknowledgement, before 299 and 300; nothing else in the cell
+>   changes. Its subject, the resync after a gap past the repair window, does not depend on the
+>   pace: 299 and 300 still go back to back inside the burst of 2. Manifest 18 keeps its order and
+>   gains this wait."; "Reconnect raised, reorder": "Reconnect the sender with the raised figure
+>   inside the cell, as ruling 6 reads, and accept that the hosted combined recipe moves
+>   ordering-resync to the end of manifest 18 (its closing-senders pin is updated)." Answer: "Pause
+>   before the pair (Recommended)".
+
+### D1082
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): which lateness points run (P1)?
+- Options: in the record below.
+- Decision: "500, 100 and 50 ms (Recommended)". `one-room` with its lateness measured at 500, 100 and
+  50 ms, three runs each.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4507 to 4509; #1031.
+
+Record, verbatim from the source:
+
+> - **The lateness points (P1).** Options: `one-room` with its lateness measured at 500, 100 and
+>   50 ms, three runs each (taken); the point above the cadence alone. If wrong: two points are
+>   removed. Confirmed: "500, 100 and 50 ms (Recommended)".
+
+### D1083
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): how are the games' frames measured (P1)?
+- Options: in the record below.
+- Decision: "From the games' builders (Recommended)". From the games' own builders and the product's
+  sender in vitest, pinned exactly.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4510 to 4512; #1031.
+
+Record, verbatim from the source:
+
+> - **How the games' frames are measured (P1).** Options: from the games' own builders and the
+>   product's sender in vitest, pinned exactly (taken); captured from a running two-player match in
+>   a browser; both. If wrong: the capture is added; the pins stay as its cross-check. Confirmed: "From the games' builders (Recommended)".
+
+### D1084
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): which sizes do the points send, and how (P1)?
+- Options: in the record below.
+- Decision: "Three sizes at game rates (Recommended)". An AR Eye pose as its director republishes it
+  (1,867 bytes) and a Relic motion frame (464 bytes) with the game's rate as the cadence, offered
+  above it, and the eight-player arena snapshot (21,084 bytes) once a second.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4513 to 4517; #1031.
+
+Record, verbatim from the source:
+
+> - **Which sizes the points send, and how (P1).** Options: an AR Eye pose as its director
+>   republishes it (1,867 bytes) and a Relic motion frame (464 bytes) with the game's rate as the
+>   cadence, offered above it so the lane stays busy, and the eight-player arena snapshot (21,084
+>   bytes) once a second (taken); the same sizes all at the family's 500 ms; every measured kind.
+>   If wrong: three points' parameters change. Confirmed: "Three sizes at game rates (Recommended)".
+
+### D1085
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): the motion point failed its delivery gate over `rtc`
+  in three runs of three (the RTC carrier refused 266 to 269 of about 950 admitted frames,
+  `rate-limited`); what should the point do (P13)?
+- Options: in the record below.
+- Decision: "Run on rtc-with-ws-fallback (Recommended)". The point runs on `rtc-with-ws-fallback`, the
+  gate stays, and the `rtc` result is recorded as a finding.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4518 to 4523; #1031.
+
+Record, verbatim from the source:
+
+> - **The motion point's carrier, after it failed over `rtc` (P13).** Asked as: "The motion point
+>   failed its delivery gate in three runs of three: the RTC carrier refused 266 to 269 of about 950
+>   admitted frames, `rate-limited`. What should the point do?" Options: run it on
+>   `rtc-with-ws-fallback`, keep the gate, and record the `rtc` result as a finding (taken); keep it
+>   on `rtc`, red, as the witness; take the refused hand-offs out of the gate. If wrong: one word of
+>   the point changes. Confirmed: "Run on rtc-with-ws-fallback (Recommended)".
+
+### D1086
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): where are a hosted manifest's principals resolved
+  (P1, G4)?
+- Options: in the record below.
+- Decision: "When the run is materialised (Recommended)". When the run is materialised: the manifest
+  names each grantee by its agent, and the materialiser replaces it from a file the runner gives it.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4524 to 4531; #1031.
+
+Record, verbatim from the source:
+
+> - **Where a hosted manifest's principals are resolved (P1, G4).** Asked as: "A recipe cannot carry
+>   a principal it learns during the run into a grant's path. How do a hosted manifest's roles get
+>   their principals?" Options: when the run is materialised, the manifest naming each grantee by
+>   its agent and the materialiser replacing it from a file the runner gives it (taken); in the
+>   recipes, each member announcing its principal and the owner granting from what it heard, which
+>   needs a harness-runtime change that ships in the headless agent's bundle; not now, only a
+>   room-topic manifest. If wrong: the materialiser's input and one resolver module are removed; the
+>   manifest and its tests stay. Confirmed: "When the run is materialised (Recommended)".
+
+### D1087
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): which point does the hosted manifest run (P1)?
+- Options: in the record below.
+- Decision: "granted-one-room, 5 agents (Recommended)". `granted-one-room`, five agents for 30 s.
+- Reason, as the question or the chosen option gives it: It is the smallest point that needs a
+  principal.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4532 to 4534; #1031.
+
+Record, verbatim from the source:
+
+> - **Which point the manifest runs (P1).** Options: `granted-one-room`, five agents for 30 s, the
+>   smallest point that needs a principal (taken); the first rung's room of 15, which needs none.
+>   If wrong: one more entry is added. Confirmed: "granted-one-room, 5 agents (Recommended)".
+
+### D1088
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): what does the materialiser do with a manifest that
+  still names a principal (P1)?
+- Options: in the record below.
+- Decision: "Refuse it (Recommended)". It refuses every materialised manifest whose text holds
+  `{principal:`, and one that names principals when no file is given.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4535 to 4538; #1031.
+
+Record, verbatim from the source:
+
+> - **The materialiser refuses any manifest that still names a principal (P1).** Options: refuse
+>   every materialised manifest whose text holds `{principal:`, and one that names principals when
+>   no file is given (taken); pass an unresolved manifest on and let its first grant fail in the
+>   run. If wrong: two refusals are removed. Confirmed: "Refuse it (Recommended)".
+
+### D1089
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): how does the lane's resolver treat a principal that
+  is itself a placeholder (G4)?
+- Options: in the record below.
+- Decision: "One resolver, check first (Recommended)". It checks for a malformed placeholder before
+  substituting, so `{principal:agent-2}` can be re-keyed to `{principal:controller-02}` with the one
+  resolver.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4539 to 4542; #1031.
+
+Record, verbatim from the source:
+
+> - **The lane's resolver admits a principal that is itself a placeholder (G4).** Options: check for
+>   a malformed placeholder before substituting, so `{principal:agent-2}` can be re-keyed to
+>   `{principal:controller-02}` with the one resolver (taken); a second function for re-keying. If
+>   wrong: one hunk is reverted and the re-keying gets its own function. Confirmed: "One resolver, check first (Recommended)".
+
+### D1090
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): the hosted manifests' test refuses any manifest
+  string that holds "token"; what of the family's subscribe command id (P1)?
+- Options: in the record below.
+- Decision: "Rename the command (Recommended)". The `-subscribe-token` command is renamed
+  `-subscribe-election`.
+- Reason not recorded.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-grant-commands.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4543 to 4546; #1031.
+
+Record, verbatim from the source:
+
+> - **The family's subscribe command id (P1).** The hosted manifests' test refuses any manifest
+>   string that holds "token". Options: rename the family's `-subscribe-token` command to
+>   `-subscribe-election` (taken); exempt the family's manifest from that check, which would weaken
+>   it. If wrong: the id is renamed back and the hit is classified in that test. Confirmed: "Rename the command (Recommended)".
+
+### D1091
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Publication workload family (#1031): is the hosted runner's step that reads each agent's
+  principal built now (P1)?
+- Options: in the record below.
+- Decision: "Left unbuilt (Recommended)". Left unbuilt, and the materialiser refuses the manifest
+  until the step exists.
+- Reason, as the question or the chosen option gives it: Only a hosted run can prove the step.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "#1031's decisions under the overnight instruction of 2026-12-02,
+  confirmed on 2026-12-03", lines 4547 to 4549; #1031.
+
+Record, verbatim from the source:
+
+> - **No change to the hosted runner tonight (P1).** Options: leave the step that reads each
+>   agent's principal unbuilt, since only a hosted run can prove it, and have the materialiser
+>   refuse the manifest until it exists (taken); write the step unrun. If wrong: nothing to undo. Confirmed: "Left unbuilt (Recommended)".
+
+### D1092
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Caps enforcement, decision D12 of #1029: how does the black-box recipe pin a real refusal?
+- Options: in the record below.
+- Decision: "A too-long id (Recommended)". A deterministic `id-length` refusal (a 129-character
+  `semanticKey`) answered `overloaded`; the recipe asserts the NACK on the wire only, never a count.
+- Reason, as the question or the chosen option gives it: A burst of 41 sends depends on arrival
+  timing; counts are process-local and the cluster profile may read another process.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The caps (S7), enforcement (slice 6, #1029)", D12, lines 5405 to 5410; #1029.
+
+Record, verbatim from the source:
+
+> - D12. The black-box pin of a real refusal. Options: (a) a deterministic `id-length` refusal (a
+>   129-character `semanticKey`) answered `overloaded`; (b) a burst of 41 sends. Taken: (a); (b)
+>   depends on arrival timing. The recipe asserts the NACK on the wire only, never a count, since
+>   counts are process-local and the cluster profile may read another process. Cost if wrong: the
+>   rate path is pinned by unit tests alone. Answer (2026-12-03): "A too-long id (Recommended)";
+>   (a), as built.
+
+### D1093
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Caps enforcement, decision D13 of #1029: what changes for the room-send cell?
+- Options: in the record below.
+- Decision: "No change; report it (Recommended)". No stand-in change: the three #994 shapes run
+  locally and are reported beside #994's table.
+- Reason not recorded.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The caps (S7), enforcement (slice 6, #1029)", D13, lines 5411 to 5414; #1029.
+
+Record, verbatim from the source:
+
+> - D13. The room-send cell. Options: (a) no stand-in change; run the three #994 shapes locally and
+>   report beside #994's table; (b) change the shape or the stand-in so the 1 × 10/s run refuses
+>   nothing. Taken: (a). Cost if wrong: one shape's figures get worse and say why. Answer
+>   (2026-12-03): "No change; report it (Recommended)"; (a), as built.
+
+### D1094
+
+- Date: 2026-12-03
+- Status: In force
+- Question: Caps enforcement, decision D16 of #1029: what of the tests whose traffic passed a figure
+  the caps now refuse?
+- Options: in the record below.
+- Decision: "Realistic fixture deadline (Recommended)". A fixture signal carries the deadline a
+  client's carrier stamps (`toALOutboundMessage`, 30 s), as every real signal does; a case that needs
+  a deadline past 30.5 minutes or an id past 128 characters gets its fixture's own figures.
+- Reason, as the question or the chosen option gives it: Each case keeps its subject and no default
+  figure changes.
+- Code and tests: none recorded
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 8, "The caps (S7), enforcement (slice 6, #1029)", D16, lines 5427 to 5435; #1029.
+
+Record, verbatim from the source:
+
+> - D16. Tests whose traffic passed a figure once refused (step 0 found 20: 13 in
+>   `rtc-signaling-admission`, 2 in `rtc-signaling-relay-lane`, 3 in `ws-queue-box-server-receipt-record`,
+>   1 in `ws-queue-box-server-receipt-aggregation`, 1 in `ws-queue-box-server-ingress`; none in the
+>   Bun suites or the memory black-box run). Options: (a) a fixture signal carries the deadline a
+>   client's carrier stamps (`toALOutboundMessage`, 30 s), as every real signal does, and a case
+>   that needs a deadline past 30.5 minutes or an id past 128 characters gets its fixture's own
+>   figures; (b) own figures for all; (c) rewrite each expectation to the capacity refusal. Taken:
+>   (a): each case keeps its subject and no default figure changes. Cost if wrong: test-only. Answer
+>   (2026-12-03): "Realistic fixture deadline (Recommended)"; (a), as built.
+
+### D1095
+
+- Date: 2026-12-04
+- Status: In force
+- Question: Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired`
+  diagnostic over `rtc`?
+- Options: not recorded.
+- Decision: "Add the wait (Recommended)". Yes; the cell waits for the diagnostic.
+- Reason not recorded.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/deadline-expiry.ts`
+- Source:
+  [`plans/active/alm-v1-production-readiness.md`](../../../plans/active/alm-v1-production-readiness.md)
+  at `2bce325bb6`, section 7, queue item 28, lines 3662 to 3668; #1057.
+
+Record, verbatim from the source:
+
+> Built in #1057 by the ruling of 2026-12-04, "Build it with no new stored row (Recommended)": a
+> browser lane states `expired` to the handle and the `held-send-expired` outbound diagnostic at
+> the deadline of a send it released held, from memory; no row, column or write is added. Two more
+> rulings of 2026-12-04 shape it: "Should the WS server's lane also state a held send's
+> deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
+> `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
+> the wait (Recommended)". Built in #1116, as built: a business message's

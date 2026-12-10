@@ -1,11 +1,11 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import {
     normalizeALQosPolicy,
-    resolveALMessageExpireAtMs,
     resolveALQosNormalizationInput,
     type ALQosEffectivePolicy,
     type ALQosInputProvider
 } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALUnicastAddressedTo } from '../../../al-contracts/is-al-unicast-addressed-to.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import type { WsQueueBoxServerReceiptTerms } from './to-ws-queue-box-server-receipt-opening.ts';

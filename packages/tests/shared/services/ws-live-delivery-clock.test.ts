@@ -97,6 +97,30 @@ it('uses the injected clock for resolved-peer delivery and rejects the exact exp
     expect(fixture.first.sent).toHaveLength(1);
 });
 
+it.each([
+    { nowMs: 60_999, sentCount: 1, status: 'sent-live' },
+    { nowMs: 61_000, sentCount: 0, status: 'expired' }
+])('judges a fresh-until live send that names no staleness at the default staleness at $nowMs', ({ nowMs, sentCount, status }) => {
+    const fixture = createClockFixture();
+    const live = createLeasedLiveDelivery(fixture);
+    fixture.clock.epochMs = nowMs;
+
+    expect(live.sendToTargetsWithResult({ message: createFreshUntilMessage(), sentPositions: null, inboundScope: SCOPE }))
+        .toMatchObject({ status, sentCount });
+});
+
+it.each([
+    { nowMs: 60_999, sentCount: 1 },
+    { nowMs: 61_000, sentCount: 0 }
+])('judges a fresh-until resolved-peer send that names no staleness at the default staleness at $nowMs', ({ nowMs, sentCount }) => {
+    const fixture = createClockFixture();
+    const live = createLeasedLiveDelivery(fixture);
+    fixture.clock.epochMs = nowMs;
+
+    expect(live.sendToResolvedPeer({ peerId: 'first', message: createFreshUntilMessage(), inboundScope: SCOPE })).toBe(sentCount);
+    expect(fixture.first.sent).toHaveLength(sentCount);
+});
+
 // Pins a live send that can say neither which connection it wrote nor what the native call did.
 it('answers each connection a live send wrote, with the native call it returned', () => {
     const fixture = createClockFixture();
@@ -196,6 +220,28 @@ function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService 
     });
     onTestFinished(() => service.dispose());
     return service;
+}
+
+function createLeasedLiveDelivery(fixture: LiveClockFixture): WsQueueBoxServerLiveDelivery {
+    return new WsQueueBoxServerLiveDelivery({
+        socket: fixture.socket,
+        clock: fixture.clock,
+        targetResolution: new WsQueueBoxServerTargetResolution({
+            socket: fixture.socket,
+            targetResolver: {
+                requiresFrozenAudience: () => false,
+                resolvePeerRecipients: () => [{ peerId: 'first', connectionId: 'first' }]
+            }
+        }),
+        deliveryReporting: new WsQueueBoxServerDeliveryReporting({}),
+        readAuthenticatedConnectionScope: () => ({ scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER })
+    });
+}
+
+/** Created at 1000 with no deadline of its own: the default 60 s staleness ends it at 61000. */
+function createFreshUntilMessage(): ALMessage {
+    const { constraints: _constraints, ...message } = createMessage(0);
+    return { ...message, qos: { expiry: { algo: 'fresh-until' } } };
 }
 
 function createMessage(expiresAtMs: number): ALMessage {

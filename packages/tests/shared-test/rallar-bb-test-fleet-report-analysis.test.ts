@@ -25,7 +25,7 @@ import {
     type FleetReportWindowRequest
 } from '../../../packages/shared-test/rallar-bb-test/fleet-report-analysis.ts';
 import * as fleetReportAnalysis from '../../../packages/shared-test/rallar-bb-test/fleet-report-analysis.ts';
-import { validateControlFleetRunReportCollection } from '../../../packages/shared-test/rallar-bb-test/fleet-report-validation.ts';
+import { decodeControlFleetRunReportCollection } from '../../../packages/shared-test/rallar-bb-test/fleet-report-validation.ts';
 import type {
     ControlFleetAgentLabel,
     ControlFleetAgentRunOutcome,
@@ -217,7 +217,7 @@ describe('shared Fleet report analysis', () => {
     it('exports the reusable indexed collection and bounded traversal projections', () => {
         for (const name of FLEET_TRAVERSAL_FUNCTIONS) {
             expect(
-                (fleetReportAnalysis as Record<string, unknown>)[name],
+                fleetReportAnalysis[name],
                 name
             ).toBeTypeOf('function');
         }
@@ -807,7 +807,7 @@ describe('shared Fleet report analysis', () => {
 
     it('analyzes a validated lone-surrogate operator label without throwing', () => {
         const loneSurrogate = 'edge-\ud800';
-        const validation = validateControlFleetRunReportCollection([
+        const decoded = decodeControlFleetRunReportCollection([
             report('run-lone-surrogate', 1_000, [
                 agent('agent-lone-surrogate', {
                     region: loneSurrogate,
@@ -816,13 +816,14 @@ describe('shared Fleet report analysis', () => {
             ])
         ]);
 
-        expect(validation.ok).toBe(true);
+        expect(decoded.left).toBeUndefined();
+        const reports = decoded.right ?? [];
         expect(() =>
             createFleetReportAnalysisCollection({
-                reports: validation.reports
+                reports
             })
         ).not.toThrow();
-        expect(deriveFleetReportRegionRows(validation.reports)[0]?.region)
+        expect(deriveFleetReportRegionRows(reports)[0]?.region)
             .toBe(loneSurrogate);
     });
 
