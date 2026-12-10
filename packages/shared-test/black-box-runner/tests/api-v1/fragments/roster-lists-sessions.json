@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {
+      "name": "theRoster",
+      "description": "A presence connect answers once its row commits; the group's activeSessions lists the session only after the presence summary worker writes it. Room authorization and the room audience read activeSessions, so a send that needs these sessions waits here first, as the browser client does with readConfirmedRoomArrival.",
+      "type": "http.poll-until",
+      "connection": "{connection}",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{authHeader}",
+          "x-client-id": "{clientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 15000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "activeSessions": "{activeSessions}"
+        }
+      }
+    }
+  ]
+}
