@@ -1,4 +1,4 @@
-import { validateRallarCrdtUpdateEnvelope, type RallarCrdtUpdateEnvelope } from '@shared/crdt/mod.ts';
+import { decodeRallarCrdtUpdateEnvelope, type RallarCrdtUpdateEnvelope } from '@shared/crdt/mod.ts';
 
 import { requireExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
@@ -36,9 +36,9 @@ export function decodeExactUpdateEnvelope(value: unknown): RallarCrdtUpdateEnvel
     if ('causalFrontier' in update) {
         decodeExactCausalFrontierShape(update.causalFrontier);
     }
-    const validation = validateRallarCrdtUpdateEnvelope(update);
-    if (!validation.valid) {
+    const decoded = decodeRallarCrdtUpdateEnvelope(update).right;
+    if (decoded === undefined) {
         throw new TypeError('CRDT update envelope is invalid');
     }
-    return update as RallarCrdtUpdateEnvelope;
+    return decoded;
 }
