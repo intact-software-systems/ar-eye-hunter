@@ -98,6 +98,11 @@ export interface ALWorkReadySelection {
 /** Per-batch private evidence, delivered after the loop's mandatory lifecycle; never a release receipt. */
 export type ALWorkObservationDeferral = (publish: () => void) => void;
 
+/** Something a loop's work waits for: while it is held, the loop starts no batch. */
+export interface ALWorkHold {
+    isHeld(): boolean;
+}
+
 export interface ALWorkLoopDependencies<TSuccession = never> {
     readonly batchObservations?: typeof ALWorkBatchObservations;
 
@@ -169,6 +174,11 @@ export interface ALWorkLoopDependencies<TSuccession = never> {
      * no other runtime drains (the server's, a memory lane's), which owns its work from construction.
      */
     readonly durableOwnership?: ALDurableWorkLaneOwnership;
+    /**
+     * While held, no batch starts and no engine round asks for one; its holder calls `committed()` once it is released.
+     * Absent on a loop nothing holds.
+     */
+    readonly hold?: ALWorkHold;
 }
 
 export type ALWorkDiagnostics =
@@ -458,7 +468,7 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     private async hasReadyWork(): Promise<boolean> {
-        if (this.shutdown.signal.aborted || this.batch !== undefined) {
+        if (this.shutdown.signal.aborted || this.batch !== undefined || this.dependencies.hold?.isHeld() === true) {
             return false;
         }
         const nowMs = this.dependencies.clock.nowMs();
@@ -513,7 +523,7 @@ export class ALWorkLoop<TSuccession = never> {
     }
 
     private runBatch(): Promise<void> {
-        if (this.shutdown.signal.aborted) {
+        if (this.shutdown.signal.aborted || this.dependencies.hold?.isHeld() === true) {
             return Promise.resolve();
         }
         if (this.batch !== undefined) {
