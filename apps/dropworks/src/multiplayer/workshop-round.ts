@@ -80,11 +80,6 @@ export class WorkshopRound {
         });
     }
 
-    /** A player that joins again starts unready. */
-    withdrawVote(sender: string): void {
-        this.state.ready = this.state.ready.filter((id) => id !== sender);
-    }
-
     /** The host committed the frozen run's outcome. */
     finish(result: string): void {
         this.state.mode = 'finished';
@@ -100,7 +95,7 @@ export class WorkshopRound {
         if (!this.isCountable(vote)) {
             return;
         }
-        this.withdrawVote(vote.sender);
+        this.state.ready = this.state.ready.filter((id) => id !== vote.sender);
         if (vote.ready) {
             this.state.ready.push(vote.sender);
         }
