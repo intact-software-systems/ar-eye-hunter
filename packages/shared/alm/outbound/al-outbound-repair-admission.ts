@@ -41,6 +41,7 @@ import {
 } from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import { writeALOutboundControlAdmissionDiagnostic } from './control/write-al-outbound-control-admission-diagnostic.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
+import { isALOutboundReceiptRowKept } from './message-end/is-al-outbound-receipt-row-kept.ts';
 import {
     toALOutboundReadCommitFences,
     toALOutboundReadMessageEndBundle,
@@ -275,9 +276,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitOrphanedReceiptCleanup(msgId, read);
             return;
         }
-        // A terminal commit that keeps its incomplete row ended the message, or a newer message's admission settled it
-        // superseded: a timer still queued writes nothing for it.
-        if ((stored.ended || read.superseded) && !isALOutboundReceiptComplete(pending)) {
+        if (isALOutboundReceiptRowKept(read, pending)) {
             return;
         }
         const messageExpiresAtMs = stored.reference.expiresAtMs;

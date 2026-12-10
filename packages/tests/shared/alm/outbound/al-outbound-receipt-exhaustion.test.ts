@@ -344,8 +344,15 @@ describe('the receipt timer of a message a newer one superseded', () => {
     });
 });
 
-/** What a receipt timer can write or state: the receipt row, the message's pending work, the sender version, facts. */
-async function readReceiptTimerState(fixture: ExhaustionFixture): Promise<Record<string, unknown>> {
+/** What a receipt timer can write or state. */
+interface ReceiptTimerState {
+    readonly receipt: ALOutboundPendingAckSnapshot | undefined;
+    readonly work: readonly string[];
+    readonly senderVersion: number | undefined;
+    readonly facts: readonly ALOutboundSettlementFact[];
+}
+
+async function readReceiptTimerState(fixture: ExhaustionFixture): Promise<ReceiptTimerState> {
     return {
         receipt: await readReceipt(fixture),
         work: await readPendingOutboundWorkKinds(fixture.stores, fixture.message.id.msgId),
