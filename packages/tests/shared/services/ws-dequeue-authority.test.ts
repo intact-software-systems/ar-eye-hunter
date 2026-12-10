@@ -20,6 +20,7 @@ import {
 } from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALOutboundCapturedPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     captureALOutboundCreationExpiry,
@@ -49,6 +50,8 @@ import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 const SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
+/** No retention beyond the message's own deadline, so its sent admission expires exactly with it. */
+const ADMISSION_ENDS_AT_DEADLINE = normalizeALRuntimeStoreRetention({ ephemeralTtlMs: 0, repositoryTtlMs: 0 });
 
 describe('WS first dequeue authority', () => {
     it.each(['canonical-with-identity', 'canonical-without-identity', 'raw-with-identity', 'raw-without-proof'] as const)(
@@ -169,6 +172,77 @@ describe('WS first dequeue authority', () => {
         expect(peekAdmissionRows(backend)).toEqual(admissionRows);
         expect(fixture.native.sent).toEqual([]);
     });
+
+    it('expires, not corrupts, an admitted row whose sent admission expires with its message before its captured-policy read', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+        const fixture = createFixture();
+        const admitted = await fixture.service.enqueueOutboxIfAbsent(createMessage('unicast'), {
+            admittedAudience: ['peer'],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: SCOPE
+        });
+        const canonical = admitted.entries[0]!;
+        vi.spyOn(fixture.stores.admissionStore, 'readCapturedPolicy').mockImplementation(async () => {
+            vi.setSystemTime(canonical.audit.expiryTs.epochMilliseconds);
+            return undefined;
+        });
+        const errors = recordConsoleErrors();
+        const releases = recordReleases(fixture.stores);
+
+        await fixture.engine.runOnce();
+
+        await expect.poll(() => releases).toEqual([[canonical.key, EntityStatus.COMPLETED]]);
+        expect(errors).toEqual([]);
+        expect(fixture.native.sent).toEqual([]);
+    });
+
+    it.each(['readDequeueAdmissionFacts', 'readCapturedPolicy'] as const)(
+        'expires, not corrupts, a row whose sent admission the store expired with its message before %s, this instance\'s clock short of the deadline',
+        async (expiredBefore) => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            onTestFinished(() => {
+                vi.useRealTimers();
+                vi.restoreAllMocks();
+            });
+            const storeClock = { aheadMs: 0 };
+            const readStoreNowMs = () => Date.now() + storeClock.aheadMs;
+            const backend = new InMemoryAdmissionBackend(
+                createInMemoryALAdmissionState(
+                    new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(readStoreNowMs()))
+                ),
+                readStoreNowMs
+            );
+            const fixture = createFixture({
+                stores: createDefaultInMemoryALOutboundRuntimeStores({
+                    decodePrepared: decodeWsQueueBoxServerPreparedMessage,
+                    outboundBackend: backend,
+                    retention: ADMISSION_ENDS_AT_DEADLINE
+                })
+            });
+            const admitted = await fixture.service.enqueueOutboxIfAbsent(createMessage('unicast'), {
+                admittedAudience: ['peer'],
+                admittedConnectionGenerationIds: undefined,
+                recipientScope: SCOPE
+            });
+            const canonical = admitted.entries[0]!;
+            moveStoreClockToDeadlineBefore(fixture.stores, expiredBefore, () => {
+                storeClock.aheadMs = canonical.audit.expiryTs.epochMilliseconds - Date.now();
+            });
+            const errors = recordConsoleErrors();
+            const releases = recordReleases(fixture.stores);
+
+            await fixture.engine.runOnce();
+
+            await expect.poll(() => releases).toEqual([[canonical.key, EntityStatus.COMPLETED]]);
+            expect(Date.now()).toBeLessThan(canonical.audit.expiryTs.epochMilliseconds);
+            expect(errors).toEqual([]);
+            expect(fixture.native.sent).toEqual([]);
+        }
+    );
 
     it('reads the authority and supersedence of a full dequeued group in two rounds', async () => {
         const rounds = createReadRounds();
@@ -575,6 +649,28 @@ async function writeCompetingAdmission(
     if (!computed.bundle || await stores.admissionStore.commitBundle(computed.bundle) !== 'committed') {
         throw new Error('Competing admission did not commit');
     }
+}
+
+/** Runs `moveStoreClock` once, just before the store answers the named read of the dequeue. */
+function moveStoreClockToDeadlineBefore(
+    stores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>,
+    read: 'readDequeueAdmissionFacts' | 'readCapturedPolicy',
+    moveStoreClock: () => void
+): void {
+    const store = stores.admissionStore;
+    if (read === 'readDequeueAdmissionFacts') {
+        const readFacts = store.readDequeueAdmissionFacts.bind(store);
+        vi.spyOn(store, 'readDequeueAdmissionFacts').mockImplementation(async (message, entry) => {
+            moveStoreClock();
+            return await readFacts(message, entry);
+        });
+        return;
+    }
+    const readPolicy = store.readCapturedPolicy.bind(store);
+    vi.spyOn(store, 'readCapturedPolicy').mockImplementation(async (message, entry) => {
+        moveStoreClock();
+        return await readPolicy(message, entry);
+    });
 }
 
 /** Every admission row the backend holds, expired or not, by key. */
