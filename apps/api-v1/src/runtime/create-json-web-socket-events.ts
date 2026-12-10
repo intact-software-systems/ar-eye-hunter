@@ -1,7 +1,8 @@
-import type { RoomGuestSocket } from './room-guest-socket.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { ConnectionContext, type JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 import type { WSContext, WSEvents } from 'hono/ws';
+import type { RoomGuestSocket } from './room-guest-socket.ts';
 
 export interface JsonWebSocketConnectionIdentity {
     readonly id: string;
@@ -17,7 +18,12 @@ export interface JsonWebSocketConnectionIdentity {
 export function createJsonWebSocketEvents(
     socketServer: JsonWebSocketServer,
     identity: JsonWebSocketConnectionIdentity,
-    clock: { readonly serverPeerId: string; readonly nowEpochMs: () => number; readonly guestSocket?: RoomGuestSocket; }
+    clock: {
+        readonly serverPeerId: string;
+        readonly build: PlatformBuild | null;
+        readonly nowEpochMs: () => number;
+        readonly guestSocket?: RoomGuestSocket;
+    }
 ): WSEvents<ConnectionContext.Socket> {
     const guest = clock.guestSocket;
     let connection: ConnectionContext | undefined;
@@ -35,20 +41,26 @@ export function createJsonWebSocketEvents(
                 return;
             }
             const reply = typeof event.data === 'string'
-                ? replyToSocketClockRequest(event.data, clock.serverPeerId, clock.nowEpochMs)
+                ? replyToSocketClockRequest(event.data, clock, clock.nowEpochMs)
                 : undefined;
             if (reply !== undefined) {
                 toServerSocket(ws).send(reply);
                 return;
             }
-            if (guest && (typeof event.data !== 'string' || !await guest.allowsInbound(event.data))) return;
+            if (guest && (typeof event.data !== 'string' || !await guest.allowsInbound(event.data))) {
+                return;
+            }
             if (socketServer.connections.get(connection.id) === connection) {
                 await socketServer.dispatchConnectionMessage(connection, event.data);
             }
         },
         onClose: (event, ws) => {
             guest?.close();
-            socketServer.dispatchConnectionClose(connection ?? new ConnectionContext({ ...identity, socket: toServerSocket(ws) }), event.code, event.reason);
+            socketServer.dispatchConnectionClose(
+                connection ?? new ConnectionContext({ ...identity, socket: toServerSocket(ws) }),
+                event.code,
+                event.reason
+            );
         }
     };
 }
