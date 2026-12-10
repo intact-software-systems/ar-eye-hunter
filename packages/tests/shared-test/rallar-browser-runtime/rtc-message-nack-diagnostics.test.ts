@@ -37,7 +37,8 @@ describe('RTC message diagnostic receipts', () => {
                     settlements: () => {},
                     carrier: 'rtc',
                     recipientAuthentication: { kind: 'carrier' },
-                    hopPeerIds: undefined
+                    hopPeerIds: undefined,
+                    relayPeerId: undefined
                 });
                 expect(await readBlackBoxRtcMessageNacks(sessionId, 'attempted')).toEqual([]);
                 await admitAttemptedMessage(admissionStore, sessionId);

@@ -667,6 +667,11 @@ export function assertALOutboundBundleRows(
     }
 }
 
+export function hasALOutboundBundleWrites<TPrepared>(bundle: ALOutboundCommitBundle<TPrepared>): boolean {
+    return bundle.mutations.length > 0 || bundle.durableEffects.length > 0 ||
+        bundle.endedTimeoutEffectIds.length > 0;
+}
+
 /** The message a per-message row belongs to: its id, and its origin where the row's key names one. */
 interface ALOutboundMessageRow {
     readonly msgId: string;

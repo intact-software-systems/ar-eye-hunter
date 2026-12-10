@@ -197,6 +197,7 @@ function createRepairRetransmission(
         }),
         planOutgoingMessage: planners.planOutgoingMessage,
         planRepairMessage: planners.planRepairMessage,
+        relayForward: undefined,
         hopPeerIds: undefined,
         settlements: record
     });
