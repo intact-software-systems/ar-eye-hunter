@@ -275,8 +275,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitOrphanedReceiptCleanup(msgId, read);
             return;
         }
-        // A terminal commit that keeps its incomplete row ended the message: a timer still queued writes nothing for it.
-        if (stored.ended && !isALOutboundReceiptComplete(pending)) {
+        // A terminal commit that keeps its incomplete row ended the message, or a newer message's admission settled it
+        // superseded: a timer still queued writes nothing for it.
+        if ((stored.ended || read.superseded) && !isALOutboundReceiptComplete(pending)) {
             return;
         }
         const messageExpiresAtMs = stored.reference.expiresAtMs;

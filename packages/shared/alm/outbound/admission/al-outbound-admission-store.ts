@@ -347,6 +347,8 @@ export interface ALOutboundRepairReadDto<TPrepared> {
     /** The fenced sent row; its reference carries the message deadline that bounds the receipt. */
     readonly storedMessage: ALStoredOutboundMessage | undefined;
     readonly sentSnapshot?: ALOutboundSentMessageSnapshot;
+    /** Whether a newer message replaced it, by the send guards' predicate (`isStoredMessageSuperseded`). */
+    readonly superseded: boolean;
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly acks: readonly ALAckPayload[];
