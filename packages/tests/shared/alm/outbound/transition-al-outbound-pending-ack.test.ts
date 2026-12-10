@@ -57,7 +57,8 @@ describe('outbound pending ACK transition under `receiver`', () => {
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 1,
-                deadlineAtMs: 3_000
+                deadlineAtMs: 3_000,
+                firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
             },
             acks: [],
             tracking: { ...RECEIVER_TRACKING, expectedPeerIds: ['r1', 'r2', 'r3'], expectedPeerIdsUpdate: 'replace' },
@@ -69,27 +70,11 @@ describe('outbound pending ACK transition under `receiver`', () => {
 });
 
 describe('the attempt a tracked receipt names', () => {
-    const FIRST_ATTEMPT = { attemptIdentity: 'claim-1', phase: 'dequeue' } as const;
-
     it.each([
-        { label: 'adds to', tracking: RECEIVER_TRACKING },
-        { label: 'replaces', tracking: { ...RECEIVER_TRACKING, expectedPeerIdsUpdate: 'replace' as const } }
-    ])('keeps the current row\'s first attempt when the re-plan $label the audience', ({ tracking }) => {
-        const tracked = toALOutboundTrackedReceipt({
-            msgId: 'message',
-            current: receiverRow({ firstAttempt: FIRST_ATTEMPT }),
-            acks: [],
-            tracking,
-            nowMs: 4_000
-        });
-
-        expect(tracked.firstAttempt).toEqual(FIRST_ATTEMPT);
-    });
-
-    it.each([
-        { label: 'a current row that names none', current: receiverRow({}) },
+        { label: 'a current row that names one', current: receiverRow({}) },
+        { label: 'a row a server\'s receipt opened', current: receiverRow({ firstAttempt: null }) },
         { label: 'no current row', current: undefined }
-    ])('names no first attempt over $label', ({ current }) => {
+    ])('leaves it to the dispatch over $label', ({ current }) => {
         const tracked = toALOutboundTrackedReceipt({ msgId: 'message', current, acks: [], tracking: RECEIVER_TRACKING, nowMs: 4_000 });
 
         expect(tracked).not.toHaveProperty('firstAttempt');
@@ -314,6 +299,7 @@ function receiverRow(overrides: Partial<ALOutboundPendingAckSnapshot>): ALOutbou
         maxAttempts: 3,
         attempts: 1,
         deadlineAtMs: 3_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' },
         ...overrides
     };
 }

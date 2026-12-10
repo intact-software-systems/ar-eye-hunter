@@ -37,10 +37,10 @@ export interface ALOutboundPendingAckSnapshot {
     readonly attempts: number;
     readonly deadlineAtMs: number;
     /**
-     * The dispatch that opened the receipt, whose sends its first deadline waits for; absent on a row a server's
-     * receipt opened, which no timer here retries.
+     * The dispatch that opened the receipt, whose sends its first deadline waits for; null on a row a server's receipt
+     * opened, which no timer here retries.
      */
-    readonly firstAttempt?: ALOutboundSendAttemptIdentity;
+    readonly firstAttempt: ALOutboundSendAttemptIdentity | null;
 }
 
 /**

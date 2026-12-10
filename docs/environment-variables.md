@@ -95,7 +95,7 @@ defaults-config.json
 The exact non-secret override allowlist is:
 
 - HTTP/public API: `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
-  `RALLAR_WS_BASE_URL`.
+  `RALLAR_WS_BASE_URL`, `RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
   `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
@@ -149,17 +149,19 @@ readers.
 
 ### Server
 
-| Variable                           | Required | Default          | Usage                                                                                                                                                                                                                                                                                                                 |
-| ---------------------------------- | -------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RALLAR_API_CONFIGURATION_PROFILE` | No       | `dev`            | Selects one exact committed profile.                                                                                                                                                                                                                                                                                  |
-| `RALLAR_API_REPLICA_COUNT`         | No       | `1`              | API processes serving one fleet behind one balancer. Each enforces its share of every per-client limit (rate limits, group admission and other quotas, the password-derivation bound): the configured limit divided by this count, rounded up, never below 1. The Hetzner replica units set it from the replica list. |
-| `RALLAR_HTTP_HOSTNAME`             | No       | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica units set `127.0.0.1` because Caddy fronts them.                                                                                                                                                         |
-| `PORT`                             | No       | Profile/defaults | HTTP listen port from `1` through `65535`.                                                                                                                                                                                                                                                                            |
-| `RALLAR_SHUTDOWN_DEADLINE_MS`      | No       | `60000`          | Bound on the whole graceful stop after SIGTERM/SIGINT; past it the process exits 1. The HTTP drain is force-closed 15 s before it, and that drain must outlast the HTTP idle bound or startup is rejected. The hosted units set it with `TimeoutStopSec` 10 s later. The control server reads it too.                 |
-| `CORS_ORIGINS`                     | No       | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                              |
-| `RALLAR_API_BASE_URL`              | No       | Profile/defaults | Canonical public HTTP API URL.                                                                                                                                                                                                                                                                                        |
-| `RALLAR_WS_BASE_URL`               | No       | Profile/defaults | Canonical public WebSocket URL.                                                                                                                                                                                                                                                                                       |
-| `RALLAR_STATE_STRICT_READ_AUTH`    | No       | Profile/defaults | Applies full-state read authorization to client/group list, snapshot, and event reads. SPA statistics retain independent route-local authentication and group-policy checks.                                                                                                                                          |
+| Variable                             | Required          | Default          | Usage                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------ | ----------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_API_CONFIGURATION_PROFILE`   | No                | `dev`            | Selects one exact committed profile.                                                                                                                                                                                                                                                                                                |
+| `RALLAR_API_REPLICA_COUNT`           | No                | `1`              | API processes serving one fleet behind one balancer. Each enforces its share of every per-client limit (rate limits, group admission and other quotas, the password-derivation bound): the configured limit divided by this count, rounded up, never below 1. The Hetzner replica units set it from the replica list.               |
+| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica units set `127.0.0.1` because Caddy fronts them.                                                                                                                                                                       |
+| `PORT`                               | No                | Profile/defaults | HTTP listen port from `1` through `65535`.                                                                                                                                                                                                                                                                                          |
+| `RALLAR_SHUTDOWN_DEADLINE_MS`        | No                | `60000`          | Bound on the whole graceful stop after SIGTERM/SIGINT; past it the process exits 1. The HTTP drain is force-closed 15 s before it, and that drain must outlast the HTTP idle bound or startup is rejected. The hosted units set it with `TimeoutStopSec` 10 s later. The control server reads it too.                               |
+| `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                                            |
+| `RALLAR_API_BASE_URL`                | No                | Profile/defaults | Canonical public HTTP API URL.                                                                                                                                                                                                                                                                                                      |
+| `RALLAR_WS_BASE_URL`                 | No                | Profile/defaults | Canonical public WebSocket URL.                                                                                                                                                                                                                                                                                                     |
+| `RALLAR_BUILD_ID`                    | With the next     | None             | The full commit id the process was started from (`git rev-parse HEAD`), stated as `build.id` on every clock answer: `GET /api/time` and the socket clock reply. Set both build values or neither; without them the clock answer states `build: null`. The Hetzner API replica units set both from the checkout each rollout starts. |
+| `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` | With the previous | None             | That commit's committer time in epoch milliseconds (`git show -s --format=%ct HEAD` times 1000), stated as `build.committedAtEpochMs`; it orders two builds whose ids differ.                                                                                                                                                       |
+| `RALLAR_STATE_STRICT_READ_AUTH`      | No                | Profile/defaults | Applies full-state read authorization to client/group list, snapshot, and event reads. SPA statistics retain independent route-local authentication and group-policy checks.                                                                                                                                                        |
 
 The two public URL settings must have the same normalized host, including non-default ports.
 `prod-hardened` rejects a mismatch at startup; other profiles log a warning. The browser also
@@ -506,29 +508,29 @@ default 50-agent smoke sizing is:
 ```text
 target_agent_count=50
 agents_per_job=3
-max_parallel_jobs=17
+max_parallel_jobs=39
 agent_prefix=controller
 ```
 
 The operator runbook is
 [`docs/github-actions-black-box-headless-runbook.md`](./github-actions-black-box-headless-runbook.md).
 
-Keep `max_parallel_jobs` at or below `19` for this GitHub Free workflow because
-the concurrent Hetzner operator job reserves the 20th standard hosted-job slot.
+Keep `max_parallel_jobs` at or below `39` for this GitHub Pro workflow because
+the concurrent Hetzner operator job reserves the 40th standard hosted-job slot.
 The default `agent_prefix=controller` matches the existing 50-agent role-map
 manifests, which target `controller-01` through `controller-50`. Changing the
 prefix requires a matching manifest or a manifest rewrite before dispatch.
 
-Recommended GitHub Free rollout progression:
+Recommended GitHub Pro rollout progression:
 
 1. 2-agent health.
 2. 10-agent 30-second tree.
 3. 20-agent 30-second tree.
 4. 50-agent 30-second tree using `target_agent_count=50`, `agents_per_job=3`,
-   and `max_parallel_jobs=17`.
+   and `max_parallel_jobs=39`.
 5. 50-agent 60-minute tree only after the 30-second run is stable.
 
-The default GitHub Free smoke candidate is
+The default GitHub Pro smoke candidate is
 `apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json`.
 It preserves the existing role map for `controller-01` through
 `controller-50` and currently uses `barrier.timeoutMs=15000`. If any 10+ agent

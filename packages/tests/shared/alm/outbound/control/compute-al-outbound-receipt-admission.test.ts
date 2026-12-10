@@ -13,7 +13,8 @@ const ROW: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,
-    deadlineAtMs: 30_000
+    deadlineAtMs: 30_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 describe('a server receipt against a receipt row that holds refusals', () => {

@@ -84,7 +84,8 @@ function toReceiptSnapshot(pending: ALOutboundPendingAckSnapshot | undefined): A
         timeoutMs: pending.timeoutMs,
         maxAttempts: pending.maxAttempts,
         attempts: pending.attempts,
-        deadlineAtMs: pending.deadlineAtMs
+        deadlineAtMs: pending.deadlineAtMs,
+        firstAttempt: pending.firstAttempt === null ? null : Object.freeze({ ...pending.firstAttempt })
     });
 }
 

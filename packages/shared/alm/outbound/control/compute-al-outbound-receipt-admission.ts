@@ -170,7 +170,8 @@ function toTrackedReceipt(read: ALOutboundReceiptAdmissionRead): ALOutboundPendi
         timeoutMs: tracking.timeoutMs,
         maxAttempts: tracking.maxAttempts,
         attempts: 0,
-        deadlineAtMs: stored.reference.expiresAtMs
+        deadlineAtMs: stored.reference.expiresAtMs,
+        firstAttempt: null
     };
 }
 

@@ -30,7 +30,8 @@ const PENDING: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 0,
-    deadlineAtMs: NOW + 2_000
+    deadlineAtMs: NOW + 2_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 function nack(overrides: Partial<ALNackPayload>): ALNackPayload {

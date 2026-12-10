@@ -33,6 +33,10 @@ import {
     toALOutboundDispatchCompletionReceipt,
     type ALOutboundDispatchCompletionRead
 } from './control/to-al-outbound-dispatch-completion-receipt.ts';
+import {
+    toALOutboundEndedTimeoutEffectIds,
+    toALOutboundSupersededAckTimeoutEffectIds
+} from './control/write-al-outbound-work-completions.ts';
 import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
 import {
@@ -54,7 +58,8 @@ import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-finge
 import {
     isALOutboundAckTrackingWritable,
     toALOutboundTrackedReceiptAlgo,
-    trackALOutboundPendingAckSnapshot
+    trackALOutboundPendingAckSnapshot,
+    type ALOutboundTrackedReceipt
 } from './transition-al-outbound-pending-ack.ts';
 
 export type ALOutboundComputeIntent = 'enqueue' | 'dequeue' | 'repair';
@@ -94,6 +99,11 @@ export interface ComputeALOutboundDispatchInput<TPrepared> {
 export interface ALOutboundDispatchWrites<TPrepared> {
     readonly mutations: readonly ALOutboundAdmissionMutation[];
     readonly durableEffects: readonly ALOutboundDurableEffectWrite<TPrepared>[];
+}
+
+/** An admitted dispatch's writes, with the receipt timers its commit ends. */
+interface ALOutboundAdmittedDispatchWrites<TPrepared> extends ALOutboundDispatchWrites<TPrepared> {
+    readonly endedTimeoutEffectIds: readonly string[];
 }
 
 /** What an admitted dispatch writes from: its canonical row, its repair charge, and whether it completes its receipt. */
@@ -171,7 +181,7 @@ function isReceiptCompleteAtAdmission<TPrepared>(input: ComputeALOutboundDispatc
 function toDispatchBundle<TPrepared>(
     input: ComputeALOutboundDispatchInput<TPrepared>,
     canonicalEntry: ResourceEntry,
-    writes: ALOutboundDispatchWrites<TPrepared>
+    writes: ALOutboundAdmittedDispatchWrites<TPrepared>
 ): ALOutboundCommitBundle<TPrepared> {
     const { read, options } = input;
     return {
@@ -191,7 +201,7 @@ function toDispatchBundle<TPrepared>(
             ...effect,
             retryAtMs: effect.retryAtMs ?? input.dispatchAtMs
         })),
-        endedTimeoutEffectIds: [],
+        endedTimeoutEffectIds: writes.endedTimeoutEffectIds,
         endedSends: read.endedSends
     };
 }
@@ -214,7 +224,7 @@ function toRepairExhaustedResult<TPrepared>(
  */
 function computeDispatchWrites<TPrepared>(
     input: ComputeALOutboundDispatchWritesInput<TPrepared>
-): ALOutboundDispatchWrites<TPrepared> {
+): ALOutboundAdmittedDispatchWrites<TPrepared> {
     const { dispatch, canonicalEntry } = input;
     const { read } = dispatch;
     const messageExpiresAtMs = toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg).expiresAtMs;
@@ -233,7 +243,8 @@ function computeDispatchWrites<TPrepared>(
             ...sends,
             ...receipt.durableEffects,
             ...firstHop.durableEffects
-        ]
+        ],
+        endedTimeoutEffectIds: receipt.endedTimeoutEffectIds
     };
 }
 
@@ -396,7 +407,8 @@ function toDuplicateDispatchResult<TPrepared>(
         entries: [canonicalEntry],
         bundle: toDispatchBundle(input, canonicalEntry, {
             mutations: [toSentMessageMutation(read, canonicalEntry, { completesReceipt: false, sendEffectIds: [] })],
-            durableEffects: []
+            durableEffects: [],
+            endedTimeoutEffectIds: []
         })
     };
 }
@@ -524,20 +536,25 @@ function toALOutboundSupersededMsgIds<TPrepared>(bundle: ALOutboundCommitBundle<
     return [...new Set(replaced)];
 }
 
-/** A dispatch's receipt writes, and whether its commit completes the message's receipt, which ends the message. */
-interface ALOutboundReceiptWrites<TPrepared> extends ALOutboundDispatchWrites<TPrepared> {
+/**
+ * A dispatch's receipt writes, the timer of the open receipt its commit replaces or completes, and whether that commit
+ * completes the message's receipt, which ends the message.
+ */
+interface ALOutboundReceiptWrites<TPrepared> extends ALOutboundAdmittedDispatchWrites<TPrepared> {
     readonly completesReceipt: boolean;
 }
 
 const NO_RECEIPT_WRITES: ALOutboundReceiptWrites<never> = {
     mutations: [],
     durableEffects: [],
+    endedTimeoutEffectIds: [],
     completesReceipt: false
 };
 
 const RECEIPT_COMPLETE_AT_ADMISSION: ALOutboundReceiptWrites<never> = {
     mutations: [],
     durableEffects: [],
+    endedTimeoutEffectIds: [],
     completesReceipt: true
 };
 
@@ -559,35 +576,40 @@ function computeAckTrackingWrites<TPrepared>(
         nowMs: read.nowMs
     });
     if (!pending) {
-        return read.pendingAck ? toCompletedRowWrites(read.msg) : NO_RECEIPT_WRITES;
+        return read.pendingAck ? toCompletedRowWrites(read.msg, read.pendingAck) : NO_RECEIPT_WRITES;
     }
     return toOpenReceiptWrites(input, pending, messageExpiresAtMs);
 }
 
-/** The open receipt row a dispatch's tracking now fully confirms is deleted with its repair count. */
-function toCompletedRowWrites(msg: ALMessage): ALOutboundReceiptWrites<never> {
+/** The open receipt row a dispatch's tracking now fully confirms is deleted with its repair count, and its timer ends. */
+function toCompletedRowWrites(msg: ALMessage, current: ALOutboundPendingAckSnapshot): ALOutboundReceiptWrites<never> {
     return {
         mutations: [
             { kind: 'delete-pending-ack', originPeerId: msg.id.senderId, msgId: msg.id.msgId },
             { kind: 'delete-repair-attempt', msgId: msg.id.msgId }
         ],
         durableEffects: [],
+        endedTimeoutEffectIds: toALOutboundEndedTimeoutEffectIds(current, undefined),
         completesReceipt: true
     };
 }
 
+/**
+ * A row this dispatch opens waits first for this dispatch's sends; a row already open keeps the attempt it names, and
+ * the timer of the deadline it waited for ends when the tracking moves that deadline.
+ */
 function toOpenReceiptWrites<TPrepared>(
     input: ComputeALOutboundDispatchInput<TPrepared>,
-    pending: ALOutboundPendingAckSnapshot,
+    pending: ALOutboundTrackedReceipt,
     messageExpiresAtMs: number
 ): ALOutboundReceiptWrites<TPrepared> {
     const { read } = input;
-    const opened: ALOutboundPendingAckSnapshot = read.pendingAck === undefined
-        ? {
-            ...pending,
-            firstAttempt: { attemptIdentity: toALOutboundAttemptIdentity(input.options), phase: input.phase }
-        }
-        : pending;
+    const opened: ALOutboundPendingAckSnapshot = {
+        ...pending,
+        firstAttempt: read.pendingAck === undefined
+            ? { attemptIdentity: toALOutboundAttemptIdentity(input.options), phase: input.phase }
+            : read.pendingAck.firstAttempt
+    };
     return {
         completesReceipt: false,
         mutations: [{
@@ -602,7 +624,8 @@ function toOpenReceiptWrites<TPrepared>(
             // Downtime spends no attempts: retain the retry until the original message deadline.
             expireAtTimestamp: messageExpiresAtMs,
             payload: { kind: 'ack-timeout', msgId: pending.msgId }
-        }]
+        }],
+        endedTimeoutEffectIds: toALOutboundSupersededAckTimeoutEffectIds(read.pendingAck, pending)
     };
 }
 
