@@ -15,8 +15,9 @@ file that holds it, and the list below links each id to that file.
   in the active ALM plans under `plans/active/`, numbered in date order.
 - D1017 to D1067 were added later, numbered in date order among themselves: rulings of the same
   period that the first pass missed, and the eight item 35 rulings of 2026-12-09 (D1060 to D1067).
-- D1068 onwards were added after those, numbered in date order among themselves: the rulings of the
+- D1068 to D1095 were added after those, numbered in date order among themselves: the rulings of the
   same period on the conformance lane, the publication workload family and the caps' tests.
+- D1096 onwards are added one at a time, each by the pull request that records it.
 - An id never moves, so each later batch does not sit in date order with the one before it.
 
 | File                                         | Ids              |
@@ -118,7 +119,7 @@ sentence, or the question); its status.
 - [D61](alm/d1-d476.md#d61): S3c owns S2's undelivered Relic row — per-session confirmation visible in server diagnostics — as part of the … Status: In force.
 - [D62](alm/d1-d476.md#d62): S3a: the combined Hetzner ALM recipes (manifests 18, 22) order every scenario with two in-recipe `barrier`s … Status: In force.
 - [D63](alm/d1-d476.md#d63): S3b: the receipt budget's end is a terminal `receipt-exhausted` settlement carrying … Status: In force.
-- [D64](alm/d1-d476.md#d64): S3b: post-admission fallback serves the page's own live handles only — a durable (`local-outbox`) RTC message … Status: In force; amended by D879.
+- [D64](alm/d1-d476.md#d64): S3b: post-admission fallback serves the page's own live handles only — a durable (`local-outbox`) RTC message … Status: In force; amended by D879, D1096.
 - [D65](alm/d1-d476.md#d65): S3b: post-admission fallback is RTC → WS only (`ws-then-rtc` keeps admission-time fallback alone) … Status: In force.
 - [D66](alm/d1-d476.md#d66): S3b: the hand-over is settlement-free — no `cancelled` is stated, the RTC pending-ACK row ends in the … Status: In force.
 - [D67](alm/d1-d476.md#d67): S3b: D56's "As applied" note continues -- delivered by PR #604: the trigger set and the hand-over as decided … Status: In force.
@@ -1150,4 +1151,5 @@ sentence, or the question); its status.
 - [D1093](alm/d962-onwards.md#d1093): Caps enforcement, decision D13 of #1029: what changes for the room-send cell? Status: In force.
 - [D1094](alm/d962-onwards.md#d1094): Caps enforcement, decision D16 of #1029: what of the tests whose traffic passed a figure the caps now refuse? Status: In force.
 - [D1095](alm/d962-onwards.md#d1095): Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`? Status: In force.
+- [D1096](alm/d962-onwards.md#d1096): T1, ruling 18: what should happen to a `local-checkpoint` send with a WS fallback that a reload resumed? Status: In force.
 - [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.
