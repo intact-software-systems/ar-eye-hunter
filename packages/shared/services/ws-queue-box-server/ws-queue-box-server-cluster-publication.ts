@@ -46,12 +46,12 @@ export namespace WsQueueBoxServerClusterPublication {
      */
     export interface LocalDelivery {
         readonly socket: Pick<JsonWebSocketServer, 'expectedConnections'>;
-        /** The policy the row's own commit handed over is checked instead of read back. */
+        /** The policy the row's own commit handed over is checked instead of read back; undefined once it expired. */
         readCapturedPolicy(
             message: ALMessage,
             entry: ResourceEntry,
             committedPolicy: ALOutboundCapturedPolicy | undefined
-        ): Promise<ALOutboundCapturedPolicy>;
+        ): Promise<ALOutboundCapturedPolicy | undefined>;
         sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult;
         requiresFrozenAudience(message: ALMessage): boolean;
         /** The positions the row's first dequeue recorded, from which each local copy takes its entry. */

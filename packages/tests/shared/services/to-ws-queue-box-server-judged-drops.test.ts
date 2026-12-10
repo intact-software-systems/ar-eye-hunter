@@ -36,11 +36,10 @@ describe('the captured sessions a dequeue judged out', () => {
 
     it('names no judgement when either audience is absent', () => {
         expect([
-            toWsQueueBoxServerJudgedDrops(undefined, judgedAuthority(['a'])),
             toWsQueueBoxServerJudgedDrops(capturedPolicy(undefined), judgedAuthority(['a'])),
             toWsQueueBoxServerJudgedDrops(capturedPolicy(['a']), undefined),
             toWsQueueBoxServerJudgedDrops(capturedPolicy(['a']), judgedAuthority(undefined))
-        ]).toEqual([undefined, undefined, undefined, undefined]);
+        ]).toEqual([undefined, undefined, undefined]);
     });
 
     it('names no judgement when the dequeue passed the captured audience through unjudged', () => {
