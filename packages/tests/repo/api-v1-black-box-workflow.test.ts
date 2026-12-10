@@ -1,13 +1,9 @@
+import { load } from 'js-yaml';
 import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const repoRoot = path.resolve(__dirname, '../../..');
-const require = createRequire(path.join(repoRoot, 'package.json'));
-const { load: loadYaml } = require('js-yaml') as {
-    load(source: string): unknown;
-};
 
 interface ActionDocument {
     readonly inputs?: Readonly<Record<string, Readonly<{ default?: string; }>>>;
@@ -46,7 +42,7 @@ const removedApiV1WorkflowOverrides = [
 
 async function readYaml<T>(relativePath: string): Promise<T> {
     const source = await readFile(path.join(repoRoot, relativePath), 'utf8');
-    return loadYaml(source) as T;
+    return load(source) as T;
 }
 
 function blackBoxActionStep(workflow: WorkflowDocument, jobName: string): WorkflowStep | undefined {
