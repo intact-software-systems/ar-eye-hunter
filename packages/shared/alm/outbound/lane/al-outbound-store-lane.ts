@@ -847,7 +847,8 @@ function createALOutboundLaneAdmissions<TPrepared>(
         settlements,
         carrier: runtime.carrier,
         hopPeerIds: runtime.hopPeerIds,
-        recipientAuthentication: runtime.recipientAuthentication
+        recipientAuthentication: runtime.recipientAuthentication,
+        relayPeerId: runtime.relayForward?.peerId
     });
     return {
         dispatchAdmission,
@@ -867,6 +868,7 @@ function createALOutboundLaneAdmissions<TPrepared>(
             dispatchAdmission,
             planOutgoingMessage: runtime.planOutgoingMessage,
             planRepairMessage: runtime.planRepairMessage,
+            relayForward: runtime.relayForward,
             hopPeerIds: runtime.hopPeerIds,
             settlements
         })
@@ -887,6 +889,7 @@ function createALOutboundLaneRepairAdmission<TPrepared>(
         planOutgoingMessage: runtime.planOutgoingMessage,
         planRepairMessage: runtime.planRepairMessage,
         hopPeerIds: runtime.hopPeerIds,
+        relayPeerId: runtime.relayForward?.peerId,
         diagnostics: runtime.diagnostics,
         settlements
     });

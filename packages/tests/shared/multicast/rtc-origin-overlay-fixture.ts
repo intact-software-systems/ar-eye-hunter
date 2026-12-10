@@ -5,6 +5,7 @@ import { afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import {
     newALMulticastMessage,
+    type ALAckMode,
     type ALMessage,
     type ALTargets
 } from '@shared/al-contracts/al-contract.ts';
@@ -261,6 +262,28 @@ export function createOriginFrame(reliability: FrameReliability, resourceId: str
                 options: { reliability: 'best-effort', ack: 'none', ttlMs: 30_000 }
             }
         );
+}
+
+/** Sequence `seq` of the origin's durable pose track: every frame replaces the one before it (one supersedence key). */
+export function createOriginLatestWinsFrame(seq: number, ack: ALAckMode): ALMessage {
+    return newALMulticastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: 'a',
+            route: { topicId: 'position', resourceId: 'pose', contextId: 'room' },
+            groupRef: ORIGIN_ROOM,
+            typeId: 'position.frame.v1',
+            resource: { seq },
+            options: {
+                reliability: 'at-least-once',
+                ack,
+                ttlMs: 30_000,
+                seq,
+                orderingKey: 'pose-track',
+                qos: { durability: { algo: 'local-outbox' }, supersedence: { algo: 'latest-wins' } }
+            }
+        }
+    );
 }
 
 /** How many messages of `messages` carry `message`'s id. */

@@ -69,6 +69,7 @@ import type {
     ALOrderingIndexedSequence,
     ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
+import { assertALOutboundBundleGroup } from '../lane/to-al-outbound-fence-groups.ts';
 import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
@@ -81,6 +82,7 @@ import { toALOutboundVersionKey, type ALOutboundPendingAckRef } from './al-outbo
 import {
     ALOutboundAdmissionMutations,
     assertALOutboundBundleRows,
+    hasALOutboundBundleWrites,
     type ALOutboundAdmissionMutation,
     type ALOutboundStateWrite
 } from './al-outbound-admission-mutations.ts';
@@ -186,6 +188,15 @@ export type ALOutboundPlanner<TPrepared> = (
     msg: ALMessage,
     authority: ALOutboundPlanningAuthority | undefined
 ) => ALOutboundDispatchPlan<TPrepared>;
+
+/**
+ * Plans the message a repair read finds, or declines to: a relay's forward row is re-sent through its relay forward, so
+ * the origin's planner never plans it there. A declined row reads with no plan.
+ */
+export type ALOutboundRepairPlanner<TPrepared> = (
+    msg: ALMessage,
+    authority: ALOutboundPlanningAuthority | undefined
+) => ALOutboundDispatchPlan<TPrepared> | undefined;
 
 /** The sends one dispatch commits, as their effect rows name them. */
 export interface ALOutboundSendAttemptIdentity {
@@ -339,7 +350,10 @@ export interface ALOutboundRepairReadDto<TPrepared> {
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly acks: readonly ALAckPayload[];
-    /** The message's NACK history; read only by the black-box RTC diagnostic (`readBlackBoxRtcMessageNacks`). */
+    /**
+     * The message's NACK history: a relay's receipt schedule re-sends to the children that answered not yet in sync,
+     * and the black-box RTC diagnostic reads it (`readBlackBoxRtcMessageNacks`).
+     */
     readonly nacks: readonly ALNackPayload[];
     readonly plan?: ALOutboundDispatchPlan<TPrepared>;
 }
@@ -510,7 +524,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     readonly readRepairMessage: (
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ) => Promise<ALOutboundRepairReadDto<TPrepared>>;
 
     /** What the end of one message marks and deletes, read in one session without planning the message. */
@@ -631,7 +645,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     readonly createControlAdmission: (
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication'
+            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
         >
     ) => ALOutboundControlAdmission<TPrepared>;
 }
@@ -718,7 +732,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     createControlAdmission(
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication'
+            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
         >
     ): ALOutboundControlAdmission<TPrepared> {
         return new ALOutboundControlAdmission({
@@ -764,7 +778,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
 
     async readRepairMessage(
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ): Promise<ALOutboundRepairReadDto<TPrepared>> {
         return await this.backend.readWithin((session) => this.reads.readRepairMessage(session, msgId, planner));
     }
@@ -1185,27 +1199,6 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             nowMs: this.nowMs,
             decodePrepared: this.decodePrepared
         }, input);
-    }
-}
-
-function hasALOutboundBundleWrites<TPrepared>(bundle: ALOutboundCommitBundle<TPrepared>): boolean {
-    return bundle.mutations.length > 0 || bundle.durableEffects.length > 0 ||
-        bundle.endedTimeoutEffectIds.length > 0;
-}
-
-/** Every bundle of one group takes one sender's one fence; a group that fences the sender read one version of it. */
-function assertALOutboundBundleGroup<TPrepared>(bundles: readonly ALOutboundCommitBundle<TPrepared>[]): void {
-    const [first] = bundles;
-    if (
-        first !== undefined &&
-        bundles.some((bundle) =>
-            bundle.senderId !== first.senderId || bundle.fencesSender !== first.fencesSender ||
-            (first.fencesSender && bundle.expectedVersion !== first.expectedVersion)
-        )
-    ) {
-        throw new TypeError(
-            'An outbound bundle group must share one sender and one sender fence, and a sender-fenced one one expected version'
-        );
     }
 }
 
