@@ -147,6 +147,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
     readonly publicConfiguration: configRoutes.ConfigRouteDependencies['publicConfiguration'];
+    readonly build: configRoutes.ConfigRouteDependencies['build'];
     readonly ice: ApiV1IceConfiguration;
     readonly guestTransferWindowMsByApplication: ApiV1GroupConfiguration['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: ApiV1GroupConfiguration['guestBookingByApplication'];
@@ -344,6 +345,7 @@ function createApiV1WsRouteInstaller<
         });
         wsRoutes.registerWsRoutes(app, {
             serverPeerId: input.publicConfiguration.clockPeerId ?? input.publicConfiguration.serverPeerId,
+            build: input.build,
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
@@ -380,6 +382,7 @@ function registerApiV1StateRoutes<
         authentication: input.authentication,
         operatorToken: input.operatorToken,
         publicConfiguration: input.publicConfiguration,
+        build: input.build,
         getWsTopicPolicy: () => ws.getTopicPolicy()
     });
     iceRoutes.registerIceRoutes(app, {

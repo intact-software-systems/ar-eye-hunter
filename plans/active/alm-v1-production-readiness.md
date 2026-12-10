@@ -2658,7 +2658,7 @@ Product and receipt behaviour:
 | A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                     |
 | The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                     |
 | A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile "Stated; not ruled", Receipts            |
-| A superseded `ack-timeout` row fires as a no-op (`backlog`, D692)                             | read                                      | Queued: item 26                                                     |
+| A superseded `ack-timeout` row fires as a no-op (`backlog`, D692)                             | read                                      | Built in #NNNN (item 26 (e))                                        |
 | The WS server's room fan-out keeps no wire order (`backlog`)                                  | not checked in code (receipt README)      | Limit: Ordering                                                     |
 | A held retry is charged at every deadline (`backlog`)                                         | read                                      | Limit: Receipts                                                     |
 | A held first attempt whose plan changed is charged (`backlog`)                                | read                                      | Limit: Receipts                                                     |
@@ -3647,12 +3647,17 @@ and added one row to the matrix.
       timer's `persistNextAckTimeout` has the same shape; what the store does with a repeated live
       id is not checked. Pin it, then fix. Meets `al-outbound-first-hop-wait.ts` and
       `al-outbound-repair-admission.ts`.
-    - (e) A superseded `ack-timeout` row that a moved deadline leaves is completed, in the commit
-      that moves the deadline or in the message end's, which the slice names (the check of
-      2026-12-02 placed it in the dispatch's commit, `compute-al-outbound-dispatch.ts`); and (f) a
-      timed receipt row without `firstAttempt` is refused, not read as an older build's row; both
-      by the ruling "Confirm, fix two (Recommended)" on D692, after #1019. Meet the commit the
-      slice names and the receipt row's decoder.
+    - (e) Built in #NNNN, by the ruling "Confirm, fix two (Recommended)" on D692 and the
+      maintainer's AppInbox ruling of 2026-12-08, "Cancel old timer (Recommended)": the dispatch's
+      commit that re-tracks an open receipt completes the `ack-timeout` row it replaces when it
+      moves the deadline, and the current one when it completes the receipt, through the timeout
+      completions the control admission and the message end already write. Only that commit moves
+      a deadline and leaves the row; on the WS server it runs on the incoming NACK, repair and
+      frame paths, which the `alm-outbound-admission` registry entry now names.
+    - (f) Built in #NNNN, by the same ruling: a receipt row's `firstAttempt` is required, `null`
+      on a row a server's receipt opened; a row without it is a previous build's and is refused
+      as a corrupt record, so the work that reads it ends. The repair timer and the WS leg's
+      carrier-prior walk read `null` where they read absence.
     - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
       shape; no write changes.
     - (h) Built in #1118: D403's `setPublisher` is replaced by construction, by the ruling
@@ -3698,12 +3703,21 @@ and added one row to the matrix.
       the drain is reported when its batch ends, after the release. The join needs acknowledgement
       capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d); #1005 for (b); #1019 for (e) and (f). (h), (j) and (l) are
-    built. (e) completes a work row inside an existing commit of the approved
-    `alm-outbound-admission` store; if that commit runs on an incoming control path, as
-    the message end's does (item 24), the question "This writes outside AppInbox" is put to the
-    maintainer in the rule's words before any code, and it is not decided here. (f) is a read-side
-    refusal and writes nothing. The other parts change no database write on an incoming path.
+    Unblocked by: nothing for (d); #1005 for (b). (e), (f), (h), (j) and (l) are built. (e)
+    writes outside AppInbox, departing from "AppInbox is mandatory for every incoming database
+    mutation": it marks the `AL_OUTBOUND` `ack-timeout` work row (`resource_inbox`) of a receipt
+    whose deadline a dispatch moves, or whose receipt it completes, NEW or RETRY to COMPLETED, in
+    the dispatch's commit (`writeALOutboundWorkCompletions` in
+    `ALOutboundAdmissionStore.writeCommit`) of the approved `alm-outbound-admission` store. On the
+    WS server that commit runs on the incoming NACK and repair path (`acceptServerControl` →
+    `outboundRuntime.acceptControlMessage` → the `repair-hint` claim →
+    `ALOutboundRepairRetransmission.commitRepairPlan` → `dispatchAdmission.commit`) and on the
+    incoming frame path (`enqueueOutboxIfAbsent` → `outboundRuntime.enqueueIfAbsent` → the
+    `dequeue-message` claim's dispatch). What AppInbox would cost instead was not measured. The
+    maintainer approved it on 2026-12-08, "Cancel old timer (Recommended)"; the question, its
+    options and both askings are recorded word for word in the registry entry
+    (`docs/app-inbox-direct-write-registry.md:508`). (f) is a read-side refusal and writes
+    nothing. The other parts change no database write on an incoming path.
     `npm run check:direct-writes` is run; it sees only the write surfaces it computes.
 27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6).** Ruled by the maintainer
     on 2026-11-14 as its own slice after make-before-break (roadmap row D646), which is built, and
