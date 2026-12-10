@@ -102,6 +102,7 @@ async function createTicketRejectionFixture(sql: PGliteSql): Promise<TicketRejec
     const app = new Hono();
     registerWsRoutes(app, {
         serverPeerId: 'test-server',
+        build: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         readiness: Promise.resolve(),
         socketServer: new JsonWebSocketServer(),

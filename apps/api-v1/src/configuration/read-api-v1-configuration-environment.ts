@@ -21,7 +21,7 @@ interface MutableSourceObject {
 interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
     profile: MutableSourceObject;
     http: MutableSourceObject;
-    publicApi: MutableSourceObject;
+    publicApi: MutableSourceObject & { build: MutableSourceObject; };
     database: MutableSourceObject;
     authentication: MutableSourceObject & { rateLimits: MutableSourceObject; };
     clientSessions: MutableSourceObject;
@@ -118,7 +118,7 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
     return {
         profile: {},
         http: {},
-        publicApi: {},
+        publicApi: { build: {} },
         database: {},
         authentication: { rateLimits: {} },
         clientSessions: {},
@@ -222,6 +222,16 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_WS_BASE_URL',
         decode: decodeString,
         apply: (source, value) => source.publicApi.wsBaseUrl = value
+    },
+    {
+        name: 'RALLAR_BUILD_ID',
+        decode: decodeString,
+        apply: (source, value) => source.publicApi.build.id = value
+    },
+    {
+        name: 'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS',
+        decode: decodeNumber,
+        apply: (source, value) => source.publicApi.build.committedAtEpochMs = value
     },
     {
         name: 'RALLAR_SQL_BACKEND',

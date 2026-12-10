@@ -17,7 +17,8 @@ const ROW: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 0,
-    deadlineAtMs: 3_000
+    deadlineAtMs: 3_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 describe('persisted outbound receipt row', () => {
@@ -64,17 +65,24 @@ describe('persisted outbound receipt row', () => {
         expect(() => decodeALOutboundPendingAck({ ...ROW, refusedPeers }, 'message')).toThrow(TypeError);
     });
 
-    it('decodes a row that names the attempt its first deadline waits for, and one that names none', () => {
-        const named = { ...ROW, firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' } } as const;
+    it('decodes a row that names the attempt its first deadline waits for, and one a server\'s receipt opened', () => {
+        const opened = { ...ROW, firstAttempt: null };
 
-        expect(decodeALOutboundPendingAck(structuredClone(named), 'message')).toEqual(named);
-        expect(decodeALOutboundPendingAck(structuredClone(ROW), 'message')).not.toHaveProperty('firstAttempt');
+        expect(decodeALOutboundPendingAck(structuredClone(ROW), 'message')).toEqual(ROW);
+        expect(decodeALOutboundPendingAck(structuredClone(opened), 'message')).toEqual(opened);
+    });
+
+    // A timed row written before the receipt named its first attempt: no migration, and no reader of the old shape.
+    it('refuses a row that does not say which attempt its first deadline waits for as a corrupt row', () => {
+        const { firstAttempt: _omitted, ...earlierRow } = ROW;
+
+        expect(() => decodeALOutboundPendingAck(earlierRow, 'message')).toThrow(TypeError);
     });
 
     it.each([
         { label: 'an empty attempt identity', firstAttempt: { attemptIdentity: '', phase: 'immediate' } },
         { label: 'a phase no dispatch has', firstAttempt: { attemptIdentity: 'initial', phase: 'later' } },
-        { label: 'a null attempt', firstAttempt: null }
+        { label: 'an attempt that is no record', firstAttempt: 'initial' }
     ])('refuses a first attempt with $label', ({ firstAttempt }) => {
         expect(() => decodeALOutboundPendingAck({ ...ROW, firstAttempt }, 'message')).toThrow(TypeError);
     });

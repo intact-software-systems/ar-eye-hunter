@@ -4,11 +4,11 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 
+import { createBuildCheckout, type BuildCheckout } from './create-build-checkout.ts';
 import { runOwnedTestProcess } from './owned-test-process.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const rolloutScriptPath = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
-const checkoutDir = '/opt/rallar/ar-eye-hunter';
 const controlStateDir = '/var/lib/rallar-black-box-control';
 
 // The systemd sandbox that replaces Deno's --allow-net/--allow-env/--allow-read flags on every Bun server.
@@ -33,7 +33,7 @@ interface RenderedUnit {
     readonly serviceLines: readonly string[];
 }
 
-async function renderRoleUnits(context: TestContext, role: string): Promise<readonly RenderedUnit[]> {
+async function renderRoleUnits(context: TestContext, role: string, checkout: BuildCheckout): Promise<readonly RenderedUnit[]> {
     const unitDir = await mkdtemp(path.join(tmpdir(), `rallar-bun-units-${role}-`));
     context.onTestFinished(() => rm(unitDir, { recursive: true, force: true }));
     const { stdout } = await runOwnedTestProcess(context, {
@@ -45,7 +45,7 @@ async function renderRoleUnits(context: TestContext, role: string): Promise<read
                 LANG: 'C',
                 LC_ALL: 'C',
                 RALLAR_CONTROLLER_ROLE: role,
-                RALLAR_CHECKOUT_DIR: checkoutDir,
+                RALLAR_CHECKOUT_DIR: checkout.directory,
                 RALLAR_SYSTEMD_UNIT_DIR: unitDir,
                 RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'write-role-units'
             }
@@ -82,6 +82,8 @@ describe('Bun server systemd units', () => {
                 bind: ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'],
                 // Each of the three replicas enforces its share of the fleet's per-client limits.
                 replicas: ['Environment=RALLAR_API_REPLICA_COUNT=3'],
+                // Every replica states the commit its checkout holds and that commit's time on each clock answer.
+                build: true,
                 // The optional secrets file carries the Metered TURN credentials 13-configure-metered-turn.sh writes.
                 environment: ['EnvironmentFile=/etc/rallar/api-v1.env', 'EnvironmentFile=-/etc/rallar/api-v1.secrets.env'],
                 writes: []
@@ -93,6 +95,7 @@ describe('Bun server systemd units', () => {
                 name: 'rallar-black-box-control.service',
                 app: 'apps/rallar-black-box-control-server',
                 replicas: [],
+                build: false,
                 bind: [],
                 execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                 environment: ['EnvironmentFile=/etc/rallar/control-server.env'],
@@ -106,6 +109,7 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-ar-eye-hunter-server-v1.service',
                     app: 'apps/ar-eye-hunter-server-v1',
                     replicas: [],
+                    build: false,
                     bind: [],
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/ar-eye-hunter-server-v1.env'],
@@ -115,6 +119,7 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-relic-hunter-server-v1.service',
                     app: 'apps/relic-hunter-server-v1',
                     replicas: [],
+                    build: false,
                     bind: [],
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/relic-hunter-server-v1.env'],
@@ -123,7 +128,9 @@ describe('Bun server systemd units', () => {
             ]
         }
     ])('runs the $role role sandboxed, writing only its own state', async ({ role, units }, context) => {
-        const rendered = await renderRoleUnits(context, role);
+        const checkout = await createBuildCheckout(context);
+        const checkoutDir = checkout.directory;
+        const rendered = await renderRoleUnits(context, role, checkout);
 
         expect(rendered.map((unit) => unit.name)).toEqual(units.map((unit) => unit.name));
         for (const [index, unit] of rendered.entries()) {
@@ -133,6 +140,14 @@ describe('Bun server systemd units', () => {
             expect(unit.serviceLines.filter((line) => line.startsWith('Environment=RALLAR_HTTP_HOSTNAME='))).toEqual(expected.bind);
             expect(unit.serviceLines.filter((line) => line.startsWith('Environment=RALLAR_API_REPLICA_COUNT='))).toEqual(
                 expected.replicas
+            );
+            expect(unit.serviceLines.filter((line) => line.startsWith('Environment=RALLAR_BUILD_'))).toEqual(
+                expected.build
+                    ? [
+                        `Environment=RALLAR_BUILD_ID=${checkout.commitId}`,
+                        `Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${checkout.committedAtEpochMs}`
+                    ]
+                    : []
             );
             expect(unit.serviceLines.filter((line) => line.startsWith('EnvironmentFile='))).toEqual(expected.environment);
             expect(unit.serviceLines.filter((line) => bunServerHardening.includes(line))).toEqual(bunServerHardening);

@@ -25,10 +25,19 @@ export interface ApiConfigResponse extends ApiConfig {
     readonly wsTopicPolicy: RallarServerWsTopicPolicy;
 }
 
+/** The commit a process was started or a page was built from, with that commit's committer time to order two builds. */
+export interface PlatformBuild {
+    /** The full commit id. */
+    readonly id: string;
+    readonly committedAtEpochMs: number;
+}
+
 /** A fresh observation from the configured Rallar server, never a cacheable configuration value. */
 export interface ServerTimeResponse {
     readonly serverPeerId: string;
     readonly serverNowEpochMs: number;
+    /** Null when the process was started without one, as in local development and tests. */
+    readonly build: PlatformBuild | null;
 }
 
 export function readServerClockEpoch(value: ApiJsonValue, expectedPeerId: string): number | undefined {
