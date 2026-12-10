@@ -372,9 +372,10 @@ export interface DequeueResourceEntryRepository {
         request: ResourceInboxTimeoutReservationRequest
     ): Promise<Map<Resource.Key, Resource.ResourceEntry>>;
 
+    /** Claims RETRY rows due at least `staleDueThresholdMs` before the store's own clock. */
     reserveOverdueRetryEntries(
         typeIds: Set<string>,
-        overdueBeforeEpochMs: number,
+        staleDueThresholdMs: number,
         options: ResourceInboxFairnessReservationInput
     ): Promise<Map<Resource.Key, ResourceInboxFairnessSelection>>;
 

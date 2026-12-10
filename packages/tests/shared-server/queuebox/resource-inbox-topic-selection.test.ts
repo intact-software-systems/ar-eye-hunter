@@ -202,7 +202,7 @@ async function claim(queue: QueueBoxResourceEntryRepository, lane: string, allow
         return await queue.reserveTimeoutEntries({ typeIds: TYPES, reservationInput: options, timeSinceStartTs: Temporal.Duration.from({ seconds: 1 }) });
     }
     if (lane === 'FAIRNESS') {
-        return await queue.reserveOverdueRetryEntries(TYPES, Date.now() - 30000, { ...options, maxToScan: 8 });
+        return await queue.reserveOverdueRetryEntries(TYPES, 30000, { ...options, maxToScan: 8 });
     }
     return await queue.reserveEntries({
         typeIds: TYPES,
