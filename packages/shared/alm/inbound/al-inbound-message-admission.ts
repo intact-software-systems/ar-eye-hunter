@@ -1,7 +1,8 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';

@@ -8,12 +8,14 @@ import {
 } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { toALOutboundRepairRequesterKey } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 
-import { drainUntil } from '../advance-until.ts';
+import { advanceUntil, drainUntil } from '../advance-until.ts';
+import { toAcceptedLayout, toPromotedLayout } from './rtc-layout-mesh-fixture.ts';
 import { ORIGIN_ROOM, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
 import { createOriginRelayChain, type OriginRelayChain } from './rtc-relay-chain-test-support.ts';
 import { GRANTS } from './rtc-relay-gap-chain-fixture.ts';
@@ -25,22 +27,35 @@ const MEMBER_ON_TWO_ROUTES = { a: ['r', 'c'], r: ['a', 'c'], c: ['a', 'r'] } as 
 
 type Route = 'direct' | 'relayed';
 
+/** A member's gap report: sent by the member itself, or carried by the relay `r` under the member's signature. */
 interface GapReport {
     readonly route: Route;
+    readonly requesterPeerId: 'c' | 'r';
     readonly gapRequestNumber: number;
 }
 
+/**
+ * What one gap report left on the origin: the repair frames each member was sent, the budget its repair-attempt row
+ * charges each, the exhaustions stated, and whether the message ended.
+ */
+interface RepairStep {
+    readonly copies: { readonly c: number; readonly r: number; };
+    readonly attempts: { readonly c: number; readonly r: number; };
+    readonly exhaustedVerdicts: number;
+    readonly ended: boolean;
+}
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+});
+
 describe('an RTC origin whose member reports one gap directly and through a relay', () => {
-    beforeEach(() => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
-        vi.useRealTimers();
-    });
-
     it('charges the member once for one request reported on both routes, and sends a repair copy to each requester', async () => {
         const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
         const { origin } = chain;
@@ -48,13 +63,13 @@ describe('an RTC origin whose member reports one gap directly and through a rela
         const repairsBefore = readRepairCopies(origin, missing);
 
         const outcomes = [
-            await reportGap(chain, revealing, { route: 'direct', gapRequestNumber: 1 }),
-            await reportGap(chain, revealing, { route: 'relayed', gapRequestNumber: 1 })
+            await reportGap(chain, revealing, { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 1 }),
+            await reportGap(chain, revealing, { route: 'relayed', requesterPeerId: 'c', gapRequestNumber: 1 })
         ];
         await drainUntil(() => readRepairCopies(origin, missing).r > repairsBefore.r);
 
         expect(outcomes).toEqual(['committed', 'committed']);
-        expect(await readMemberRepairAttempts(origin, missing)).toBe(1);
+        expect(await readRepairAttempts(origin, missing, 'c')).toBe(1);
         expect(readRepairCopies(origin, missing)).toEqual({ c: repairsBefore.c + 1, r: repairsBefore.r + 1 });
     });
 
@@ -64,8 +79,8 @@ describe('an RTC origin whose member reports one gap directly and through a rela
         const [missing, revealing] = await publishUnfrozenFrames(origin);
         const repairsBefore = readRepairCopies(origin, missing);
         const served = [1, 2, 3, 4].flatMap((gapRequestNumber): readonly GapReport[] => [
-            { route: 'direct', gapRequestNumber },
-            { route: 'relayed', gapRequestNumber }
+            { route: 'direct', requesterPeerId: 'c', gapRequestNumber },
+            { route: 'relayed', requesterPeerId: 'c', gapRequestNumber }
         ]);
         const attemptsAfterEach: number[] = [];
         for (const gap of served) {
@@ -73,13 +88,13 @@ describe('an RTC origin whose member reports one gap directly and through a rela
             const copiesBefore = readRepairCopies(origin, missing)[peerId];
             await reportGap(chain, revealing, gap);
             await drainUntil(() => readRepairCopies(origin, missing)[peerId] > copiesBefore);
-            attemptsAfterEach.push(await readMemberRepairAttempts(origin, missing));
+            attemptsAfterEach.push(await readRepairAttempts(origin, missing, 'c'));
         }
         expect(attemptsAfterEach).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
         expect(readRepairCopies(origin, missing)).toEqual({ c: repairsBefore.c + 4, r: repairsBefore.r + 4 });
         expect(readSkippedVerdicts(origin, missing)).toEqual([]);
 
-        await reportGap(chain, revealing, { route: 'direct', gapRequestNumber: 5 });
+        await reportGap(chain, revealing, { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 5 });
         await drainUntil(() => readSkippedVerdicts(origin, missing).length > 0);
 
         expect(readSkippedVerdicts(origin, missing)).toEqual([{
@@ -92,9 +107,92 @@ describe('an RTC origin whose member reports one gap directly and through a rela
     });
 });
 
+describe('an RTC origin whose two members each report one gap at the default repair budget', () => {
+    // Breaks when a second member's request is charged to the first member's budget, when a member's four charged
+    // requests write fewer than four frames, or when `repair-exhausted` is stated before its fifth (D681's default
+    // of 4). D573's own condition, one attempt identity meeting a changed copy, is the two-route case above.
+    it('writes one frame per charged request to its requester, and states repair-exhausted once, at the fifth request of a spent budget', async () => {
+        const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
+        const { origin } = chain;
+        const [missing, revealing] = await publishUnfrozenFrames(origin);
+        const repairsBefore = readRepairCopies(origin, missing);
+        const reports: readonly GapReport[] = [
+            { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 1 },
+            { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 2 },
+            { route: 'direct', requesterPeerId: 'r', gapRequestNumber: 1 },
+            { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 3 },
+            { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 4 },
+            { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 5 }
+        ];
+        const steps: RepairStep[] = [];
+        for (const gap of reports) {
+            const before = readRepairCopies(origin, missing)[gap.requesterPeerId];
+            const exhaustedBefore = readSkippedVerdicts(origin, missing).length;
+            expect(await reportGap(chain, revealing, gap)).toBe('committed');
+            await drainUntil(() =>
+                readRepairCopies(origin, missing)[gap.requesterPeerId] > before ||
+                readSkippedVerdicts(origin, missing).length > exhaustedBefore
+            );
+            const copies = readRepairCopies(origin, missing);
+            steps.push({
+                copies: { c: copies.c - repairsBefore.c, r: copies.r - repairsBefore.r },
+                attempts: {
+                    c: await readRepairAttempts(origin, missing, 'c'),
+                    r: await readRepairAttempts(origin, missing, 'r')
+                },
+                exhaustedVerdicts: readSkippedVerdicts(origin, missing).length,
+                ended: await readMessageEnded(origin, missing)
+            });
+        }
+
+        // The exhausting commit ends the message, and the end deletes its repair-attempt row.
+        expect(steps).toEqual([
+            { copies: { c: 1, r: 0 }, attempts: { c: 1, r: 0 }, exhaustedVerdicts: 0, ended: false },
+            { copies: { c: 2, r: 0 }, attempts: { c: 2, r: 0 }, exhaustedVerdicts: 0, ended: false },
+            { copies: { c: 2, r: 1 }, attempts: { c: 2, r: 1 }, exhaustedVerdicts: 0, ended: false },
+            { copies: { c: 3, r: 1 }, attempts: { c: 3, r: 1 }, exhaustedVerdicts: 0, ended: false },
+            { copies: { c: 4, r: 1 }, attempts: { c: 4, r: 1 }, exhaustedVerdicts: 0, ended: false },
+            { copies: { c: 4, r: 1 }, attempts: { c: 0, r: 0 }, exhaustedVerdicts: 1, ended: true }
+        ]);
+        expect(readSkippedVerdicts(origin, missing)).toEqual([{
+            kind: 'skipped',
+            reason: 'repair-exhausted',
+            detail: `The repair of ${missing.id.msgId} ran out of retransmits after 4 of 4.`
+        }]);
+    });
+});
+
+describe('an RTC origin whose member asks once, without a number, for a message whose layout changes before its hint runs again', () => {
+    // Characterises a defect (D573, un-numbered path): an un-numbered `retransmit` repair request is charged per
+    // execution of its hint, not once. Its hint keeps its own attempt identity, and only the send rows' fingerprints
+    // tell a re-execution from a first one; the overlay planner re-plans the copy from the current layout, so a hint
+    // that runs again after its owner died before releasing it (the lease expires, and the timeout sweep claims it
+    // again) finds no row of the new copy and charges the member a second time for its one request.
+    it('charges the one request twice, and writes the re-planned copy, when the hint runs again after an expired lease across a layout change', async () => {
+        const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
+        const { origin } = chain;
+        const [missing] = await publishUnfrozenFrames(origin);
+        const repairsBefore = readRepairCopies(origin, missing).c;
+        dropFirstRepairHintRelease(origin);
+
+        expect(await requestRetransmit(origin, missing)).toBe('committed');
+        await drainUntil(() => readRepairCopies(origin, missing).c > repairsBefore);
+        expect(await readRepairAttempts(origin, missing, 'c')).toBe(1);
+
+        const promoted = toAcceptedLayout(chain.snapshot, toPromotedLayout({ a: ['c'], c: ['a', 'r'], r: ['c'] }), 'a');
+        origin.groups.accept('room', promoted.snapshot);
+        origin.acceptOverlay(promoted.overlay);
+        await advanceUntil(() => readRepairCopies(origin, missing).c > repairsBefore + 1, 1_000, AL_OUTBOUND_WORK_LEASE_MS / 1_000 + 10);
+
+        const repairCopies = origin.channels.c!.sent.filter((copy) => copy.id.msgId === missing.id.msgId).slice(1);
+        expect(repairCopies.map((copy) => copy.diagnostics?.visitedPeerIds)).toEqual([['a', 'r', 'c'], ['a', 'c']]);
+        expect(await readRepairAttempts(origin, missing, 'c')).toBe(2);
+    });
+});
+
 /** The member's gap NACK for seq 2 revealed by seq 3: its own, or the relay's copy carrying the member's signature. */
-async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route, gapRequestNumber }: GapReport): Promise<string> {
-    const fromPeerId = route === 'direct' ? 'c' : 'r';
+async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route, requesterPeerId, gapRequestNumber }: GapReport): Promise<string> {
+    const fromPeerId = route === 'direct' ? requesterPeerId : 'r';
     const nack = {
         type: 'nack',
         payload: toTestALNackPayload({
@@ -102,7 +200,7 @@ async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route,
             fromPeerId,
             toPeerId: 'a',
             originPeerId: 'a',
-            logicalRecipientPeerId: 'c',
+            logicalRecipientPeerId: requesterPeerId,
             reason: 'gap',
             orderingKey: toALOrderingTrackKey(revealing),
             expectedSeq: 2,
@@ -111,12 +209,39 @@ async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route,
             observedAtEpochMs: Date.now()
         })
     } as const;
-    const payload = route === 'direct' ? nack.payload : (await signTestALReceiptControl(chain.keys.c!, nack)).payload;
+    const payload = route === 'direct' ? nack.payload : (await signTestALReceiptControl(chain.keys[requesterPeerId]!, nack)).payload;
     const result = await chain.origin.manager.acceptControlMessage(newALNackControlMessage(
-        { v: 4, msgId: `gap-${route}-${gapRequestNumber}`, ts: Date.now(), senderId: fromPeerId, traceId: revealing.id.traceId },
+        { v: 4, msgId: `gap-${route}-${requesterPeerId}-${gapRequestNumber}`, ts: Date.now(), senderId: fromPeerId, traceId: revealing.id.traceId },
         payload
     ));
     return result.kind;
+}
+
+/** The member `c`'s request to resend `message`, as a receiver that misses a child it owns sends one: no range, no number. */
+async function requestRetransmit(origin: RtcOriginOverlayFixture, message: ALMessage): Promise<string> {
+    const result = await origin.manager.acceptControlMessage(newALRepairControlMessage(
+        { v: 4, msgId: 'retransmit-c', ts: Date.now(), senderId: 'c', traceId: message.id.traceId },
+        { msgId: message.id.msgId, fromPeerId: 'c', toPeerId: 'a', reason: 'retransmit', observedAtEpochMs: Date.now() }
+    ));
+    return result.kind;
+}
+
+/**
+ * The origin's work queue loses the first release that names a repair hint, as an owner that committed the hint's
+ * dispatch and died before its release does: the row stays reserved until its lease expires.
+ */
+function dropFirstRepairHintRelease(origin: RtcOriginOverlayFixture): void {
+    const { workQueue } = origin.resources;
+    const release = workQueue.releaseEntries.bind(workQueue);
+    let dropped = false;
+    vi.spyOn(workQueue, 'releaseEntries').mockImplementation(async (releases) => {
+        const isHint = (candidate: (typeof releases)[number]) => JSON.stringify(candidate.entry.key).includes('repair-hint');
+        if (dropped || !releases.some(isHint)) {
+            return await release(releases);
+        }
+        dropped = true;
+        return await release(releases.filter((candidate) => !isHint(candidate)));
+    });
 }
 
 /** The origin's seq 2 and 3 of a room broadcast that asks for no receipt and froze no audience. */
@@ -164,8 +289,8 @@ function readSkippedVerdicts(
     );
 }
 
-/** The attempts the origin's repair-attempt row charges the member `c`, from whichever pair holds the send. */
-async function readMemberRepairAttempts(origin: RtcOriginOverlayFixture, message: ALMessage): Promise<number> {
+/** The attempts the origin's repair-attempt row charges `requesterPeerId`, from whichever pair holds the send. */
+async function readRepairAttempts(origin: RtcOriginOverlayFixture, message: ALMessage, requesterPeerId: string): Promise<number> {
     const read = {
         msg: message,
         planner: (planned: ALMessage) => ({ msg: planned, dropReasonCode: undefined, lane: 'volatile' as const, preparedMessages: [] }),
@@ -173,7 +298,7 @@ async function readMemberRepairAttempts(origin: RtcOriginOverlayFixture, message
         intent: 'enqueue' as const,
         stampsAppliedSupersedence: false
     };
-    const requesterKey = toALOutboundRepairRequesterKey({ requestedByPeerId: 'c' });
+    const requesterKey = toALOutboundRepairRequesterKey({ requestedByPeerId: requesterPeerId });
     for (const store of [origin.resources.admissionStore, origin.resources.volatileStores?.admissionStore]) {
         const attempt = store === undefined ? undefined : (await store.readOutgoingMessage(read)).repairAttempt;
         if (attempt !== undefined) {

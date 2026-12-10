@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALInboundStoredPlanningRead } from '../../../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageReference } from '../../../alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';

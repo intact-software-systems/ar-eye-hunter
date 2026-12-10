@@ -12,6 +12,11 @@ Use `building-rallar-apps` when deciding how realtime fits into a whole new
 app. `rallar-realtime` remains authoritative for rooms, scope, messages,
 WS/RTC, identity, routing, and readiness.
 
+ALM decision ids cited in this code (`D515`) are entries of the decision
+record: `grep -rn '^### D515$' docs/decisions/`, indexed in
+`docs/decisions/alm.md`. Read an entry's status before changing the code that
+cites it.
+
 ## First Pass
 
 Inspect both runtime sides before editing:
