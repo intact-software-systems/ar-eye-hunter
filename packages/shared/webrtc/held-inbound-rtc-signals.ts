@@ -1,5 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs } from '../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { LatestRepository } from '../cache/LatestRepository.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { QRtcSignalingMessage } from './qrtc-signaling-contracts.ts';

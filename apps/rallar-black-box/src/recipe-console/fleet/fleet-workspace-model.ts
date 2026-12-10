@@ -6,10 +6,12 @@ import {
     type FleetReportAnalysisCollection
 } from '@shared-test/rallar-bb-test/fleet-report-analysis.ts';
 import {
-    validateControlFleetRunReportCollection,
-    type ControlFleetReportValidationIssue
+    decodeControlFleetRunReportCollection,
+    type ControlFleetReportValidationIssue,
+    type ControlFleetRunReportCollectionRefusal
 } from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
 import type { ControlFleetRegionSummary, ControlFleetRunReport } from '@shared-test/rallar-bb-test/fleet-report.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import type { ControlAgentBoardRow } from '../../control-agent-board.ts';
 import type { ControlQuerySnapshot } from '../control/control-query.ts';
 import type { RecipeConsoleUrlState } from '../routing/url-state-contract.ts';
@@ -58,39 +60,47 @@ export type FleetWorkspaceModelInput = Readonly<{
     urlState: RecipeConsoleUrlState;
 }>;
 
-export type FleetWorkspaceReportEvidence = Readonly<{
-    collection: 'absent' | 'present';
-    validation?: ReturnType<typeof validateControlFleetRunReportCollection>;
-    reports: readonly ControlFleetRunReport[];
-    analysisCollection?: FleetReportAnalysisCollection;
-}>;
+export type FleetWorkspaceReportEvidence =
+    | Readonly<{ collection: 'absent'; }>
+    | Readonly<{
+        collection: 'present';
+        decoded: Either<ControlFleetRunReportCollectionRefusal, readonly ControlFleetRunReport[]>;
+        /** The accepted reports, including those a refused collection still accepted. */
+        reports: readonly ControlFleetRunReport[];
+        analysisCollection: FleetReportAnalysisCollection;
+    }>;
 
-export function createFleetWorkspaceReportEvidence(
+/** What the workspace reads from the evidence: an absent collection accepts no reports and refuses nothing. */
+interface FleetWorkspaceAcceptedEvidence {
+    readonly reports: readonly ControlFleetRunReport[];
+    readonly analysisCollection: FleetReportAnalysisCollection | undefined;
+    readonly refusal: ControlFleetRunReportCollectionRefusal | undefined;
+    readonly completeCollection: boolean;
+}
+
+export function decodeFleetWorkspaceReportEvidence(
     rawReports: unknown
 ): FleetWorkspaceReportEvidence {
-    const collection = rawReports === undefined ? 'absent' : 'present';
-    const validation = rawReports === undefined
-        ? undefined
-        : validateControlFleetRunReportCollection(rawReports);
-    const reports = validation?.reports ?? [];
-    const analysisCollection = rawReports === undefined
-        ? undefined
-        : createFleetReportAnalysisCollection({ reports });
+    if (rawReports === undefined) {
+        return { collection: 'absent' };
+    }
+    const decoded = decodeControlFleetRunReportCollection(rawReports);
+    const reports = decoded.fold((refusal) => refusal.acceptedReports, (accepted) => accepted);
     return {
-        collection,
-        ...(validation ? { validation } : {}),
+        collection: 'present',
+        decoded,
         reports,
-        ...(analysisCollection ? { analysisCollection } : {})
+        analysisCollection: createFleetReportAnalysisCollection({ reports })
     };
 }
 
 export function deriveFleetWorkspaceModel(
     input: FleetWorkspaceModelInput
 ): FleetWorkspaceModel {
-    const evidence = createFleetWorkspaceReportEvidence(
+    const evidence = decodeFleetWorkspaceReportEvidence(
         input.query.snapshot?.fleetReports
     );
-    const analysis = evidence.analysisCollection === undefined
+    const analysis = evidence.collection === 'absent'
         ? undefined
         : deriveFleetReportAnalysisFromCollection(evidence.analysisCollection, {
             selectedAgentId: input.selection.agentId
@@ -103,17 +113,12 @@ export function deriveFleetWorkspaceModelFromEvidence(
     evidence: FleetWorkspaceReportEvidence,
     analysis: FleetReportAnalysis | undefined
 ): FleetWorkspaceModel {
-    const {
-        analysisCollection,
-        collection,
-        reports,
-        validation
-    } = evidence;
+    const { analysisCollection, completeCollection, refusal, reports } = toFleetWorkspaceAcceptedEvidence(evidence);
+    const sourceCount = refusal?.sourceCount ?? reports.length;
     const selectionIssues: FleetWorkspaceSelectionIssue[] = [];
     const currentCompleteEvidence = input.query.status === 'live' &&
         input.query.completeness === 'complete';
-    const reportSelectionAuthoritative = currentCompleteEvidence &&
-        collection === 'present' && validation?.ok === true;
+    const reportSelectionAuthoritative = currentCompleteEvidence && completeCollection;
     const reportsById = new Map(
         reports.map((report) => [report.distributedRunId, report])
     );
@@ -160,16 +165,16 @@ export function deriveFleetWorkspaceModelFromEvidence(
     }
 
     return {
-        status: workspaceStatus(input.query, collection, validation),
-        collection,
+        status: workspaceStatus(input.query, evidence),
+        collection: evidence.collection,
         reports: {
             items: reports,
-            sourceCount: validation?.sourceCount ?? 0,
-            acceptedCount: validation?.acceptedCount ?? 0,
-            quarantinedCount: validation?.quarantinedCount ?? 0
+            sourceCount,
+            acceptedCount: reports.length,
+            quarantinedCount: sourceCount - reports.length
         },
-        validationIssues: validation?.issues ?? [],
-        omittedValidationIssueCount: validation?.omittedIssueCount ?? 0,
+        validationIssues: refusal?.issues ?? [],
+        omittedValidationIssueCount: refusal?.omittedIssueCount ?? 0,
         analysisCollection,
         analysis,
         selectedReport,
@@ -179,12 +184,21 @@ export function deriveFleetWorkspaceModelFromEvidence(
     };
 }
 
+function toFleetWorkspaceAcceptedEvidence(evidence: FleetWorkspaceReportEvidence): FleetWorkspaceAcceptedEvidence {
+    if (evidence.collection === 'absent') {
+        return { reports: [], analysisCollection: undefined, refusal: undefined, completeCollection: false };
+    }
+    return {
+        reports: evidence.reports,
+        analysisCollection: evidence.analysisCollection,
+        refusal: evidence.decoded.left,
+        completeCollection: evidence.decoded.right !== undefined
+    };
+}
+
 function workspaceStatus(
     query: ControlQuerySnapshot<ControlServerSnapshot>,
-    collection: FleetWorkspaceModel['collection'],
-    validation:
-        | ReturnType<typeof validateControlFleetRunReportCollection>
-        | undefined
+    evidence: FleetWorkspaceReportEvidence
 ): FleetWorkspaceStatus {
     if (query.status === 'connecting') {
         return 'connecting';
@@ -195,16 +209,16 @@ function workspaceStatus(
     if (query.status === 'stale') {
         return 'stale';
     }
-    if (collection === 'absent') {
+    if (evidence.collection === 'absent') {
         return 'partial';
     }
-    if (validation && !validation.ok) {
+    if (evidence.decoded.left !== undefined) {
         return 'schema-error';
     }
     if (query.status === 'partial') {
         return 'partial';
     }
-    if (validation?.sourceCount === 0) {
+    if (evidence.reports.length === 0) {
         return 'empty';
     }
     return 'live';
