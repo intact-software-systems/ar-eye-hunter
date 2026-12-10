@@ -118,6 +118,11 @@ export type ResourceInboxTerminalReleaseStatus =
 export type ResourceInboxReleaseDisposition =
     | Readonly<{
         status: typeof Resource.EntityStatus.RETRY;
+        /**
+         * How long after its release the row is due, at least 1 ms after a processing attempt. A `not-ready` release
+         * names the delay to the instant its claim said it would be ready, which is zero or less once that instant has
+         * passed: the row keeps its place in due order instead of falling in behind work that came due later.
+         */
         delayMs: number;
         /** Omission means a processing attempt occurred; readiness only refunds this reservation. */
         reason?: 'not-ready';
