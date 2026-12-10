@@ -1,5 +1,4 @@
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
-import type { ALDurableWorkOwnership } from '../../work/al-durable-work-ownership.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundMessageRuntime,
@@ -7,6 +6,7 @@ import type {
     ALOutboundSettlementFact,
     ALVolatileOutboundRuntimeStores
 } from '../al-outbound-message-runtime.ts';
+import type { ALOutboundResumedFallbackWatch } from '../fallback-carrier/al-outbound-resumed-fallback-watch.ts';
 import {
     AL_OUTBOUND_CANONICAL_HANDOFF_LIMIT,
     ALOutboundCanonicalHandoff
@@ -20,8 +20,8 @@ import { ALOutboundStoreLane } from './al-outbound-store-lane.ts';
 
 export interface CreateALOutboundStoreLanesInput<TPrepared> {
     readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
-    /** The ownership the durable lane's work follows: the session's own, or the runtime's hold over it. */
-    readonly durableWorkOwnership: ALDurableWorkOwnership;
+    /** The holds the durable and checkpoint lanes' work follows until the resumed sends' first watch has run. */
+    readonly resumedFallbacks: ALOutboundResumedFallbackWatch;
     readonly sendControls: ALOutboundSendControls;
     readonly settlements: (fact: ALOutboundSettlementFact, lane: ALStoreDurability) => void;
 }
@@ -59,7 +59,8 @@ function createDurableLane<TPrepared>(
         stores: dependencies,
         workerId: dependencies.effectWorkerId,
         dequeueTypes: dependencies.dequeue.types,
-        durableWorkOwnership: input.durableWorkOwnership,
+        durableWorkOwnership: input.resumedFallbacks.laneOwnership,
+        workHold: undefined,
         evictExpired: undefined,
         checkpoint: undefined,
         canonicalHandoff: new ALOutboundCanonicalHandoff({
@@ -86,6 +87,7 @@ function createVolatileLane<TPrepared>(
         workerId: `${dependencies.effectWorkerId}/volatile`,
         dequeueTypes: new Set<string>(),
         durableWorkOwnership: undefined,
+        workHold: undefined,
         evictExpired: stores.evictExpired,
         checkpoint: undefined,
         canonicalHandoff: undefined,
@@ -110,6 +112,7 @@ function createCheckpointLane<TPrepared>(
         workerId: `${dependencies.effectWorkerId}/checkpoint`,
         dequeueTypes: new Set<string>(),
         durableWorkOwnership: undefined,
+        workHold: input.resumedFallbacks.checkpointHold,
         evictExpired: stores.evictExpired,
         checkpoint: stores.checkpoint,
         canonicalHandoff: undefined,

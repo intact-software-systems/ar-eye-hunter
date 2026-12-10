@@ -104,7 +104,7 @@ it:
    `unproven`, of the 16 it merged with (7 after #973 and #1010; T1 slice 5 closed four). Most
    differences between WS and RTC follow from what each carrier is and should stay. The ones that do
    not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
-   slices 1 to 5 are built, and 5b and 5c remain.
+   slices 1 to 5 and 5c are built, and 5b remains.
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
@@ -2468,14 +2468,13 @@ These should be closed:
     `resumed-send-outcome` diagnostic (slice 4, #1122);
   - the matrix cells over the strategy, which close four `unproven` proofs, and the documents,
     among them B4's documented end: `submitted` while WS is not ready and `expired` at the deadline,
-    as `ws` alone (slice 5).
+    as `ws` alone (slice 5);
+  - a `local-checkpoint` RTC send with a WS fallback, resumed after a reload from the last completed
+    checkpoint, hands over the same way (slice 5c, #1142).
 
-  Two remain, ruled on 2026-12-09, each as recommended, and T1 closes after both:
-  - slice 5b: a recipient the WS dequeue drops from a send handed over from RTC was already counted as
-    sent by the RTC admission, so it reads a gap on the next RTC send of the track ("Reproduce, fix
-    first (Recommended)");
-  - slice 5c: a `local-checkpoint` send with a WS fallback that a reload resumed is not listed, so it
-    never hands over ("Reproduce, build first (Recommended)").
+  One remains, ruled on 2026-12-09 as recommended, and T1 closes after it: slice 5b, a recipient the
+  WS dequeue drops from a send handed over from RTC was already counted as sent by the RTC admission,
+  so it reads a gap on the next RTC send of the track ("Reproduce, fix first (Recommended)").
 
   The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
   T1's: it is queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
@@ -2853,8 +2852,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    #992, #930). R21 and R22, found since #948, were silent losses on a cluster and for a large room
    unicast; each was ruled on 2026-11-29 a Blocker, to be fixed in its own slice, and both fixes
    are on `main`. R1 is not read closed: decision 18 makes its close a stated ceiling and a typed
-   refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 are
-   built; 5b and 5c remain (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
+   refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 and 5c
+   are built; 5b remains (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
    section 5 has a queue item, a limits-page entry or a closure, item by item in 5.9; R11, R16,
    S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1, T1 and T4, and the
    Decide and Should items whose queue items are not built.

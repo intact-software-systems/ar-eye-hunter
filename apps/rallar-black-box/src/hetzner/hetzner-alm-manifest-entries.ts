@@ -49,7 +49,10 @@ import { seededLossUnreceiptedStream } from '@shared-test/rallar-bb-test/conform
 import { handOverLateJoiner } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-late-joiner.ts';
 import { handOverLeftOut } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-left-out.ts';
 import { handOverMidStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-mid-stream.ts';
-import { handOverReload } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts';
+import {
+    handOverReload,
+    handOverReloadCheckpoint
+} from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts';
 import { handOverTrackOrder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-track-order.ts';
 import { handOverWsLegReorder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-ws-leg-reorder.ts';
 import { leaderConfirms } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/leader-ack/leader-confirms.ts';
@@ -150,6 +153,7 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'hand-over-ws-leg-reorder', carriers: handOverWsLegReorder.carriers },
     { scenarioKey: 'hand-over-track-order', carriers: handOverTrackOrder.carriers },
     { scenarioKey: 'hand-over-reload', carriers: handOverReload.carriers },
+    { scenarioKey: 'hand-over-reload-checkpoint', carriers: handOverReloadCheckpoint.carriers },
     { scenarioKey: 'hand-over-mid-stream', carriers: handOverMidStream.carriers },
     { scenarioKey: 'hand-over-left-out', carriers: handOverLeftOut.carriers },
     { scenarioKey: 'hand-over-late-joiner', carriers: handOverLateJoiner.carriers },

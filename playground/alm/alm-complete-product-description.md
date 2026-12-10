@@ -525,7 +525,8 @@ every member of the frozen audience, relay or leaf, sends its own ACK again over
 leg needs (R-S3b-1, R-S3b-21). Limits:
 `ws-then-rtc` falls back at admission only, and a durable RTC message resumed after a reload has no handle
 (D64); since T1 slice 4 (#1122) a resumed `local-outbox` one hands over and states its end by the
-`resumed-send-outcome` diagnostic, and a resumed `local-checkpoint` one does not yet (T1 slice 5c). A message that handed over before the reload is ended on the carrier it left, so
+`resumed-send-outcome` diagnostic, and since T1 slice 5c (#1142, D1096) a resumed `local-checkpoint` one
+does too. A message that handed over before the reload is ended on the carrier it left, so
 that carrier resumes nothing for it (D752).
 
 **CURRENT — #566, RTC authority gaps and redial:** a gap in the room authority an RTC send needs (no room
@@ -1746,8 +1747,8 @@ by release.
    **Partial.** Evidenced: one envelope, identity, deadline and trace across a fallback (S3b,
    #604; I1b-i), and reply correlation on the handle (I1a). Since T1, a handed-over message keeps
    one ordering and supersedence track across both carriers (#1006), and a resumed `local-outbox`
-   message with a WS fallback hands over after a reload (#1122). Not evidenced: a resumed `local-checkpoint` message
-   with a WS fallback never hands over (T1 slice 5c); a recipient the WS dequeue drops from a
+   message with a WS fallback hands over after a reload (#1122), as does a resumed
+   `local-checkpoint` one (#1142). Not evidenced: a recipient the WS dequeue drops from a
    handed-over send reads a gap, as read from the code (T1 slice 5b); and replies travel over WS
    only (D441 to D446).
 10. Runtime disposal, multi-tab claims, quota/eviction, blocked upgrades, and
