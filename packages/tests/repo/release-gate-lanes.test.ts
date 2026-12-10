@@ -195,8 +195,7 @@ describe('Release Gate lanes', () => {
 
     it('splits the Postgres work into an integration lane and a proofs lane, each on its own Postgres', () => {
         const lanes = { integration: releaseGate.jobs['postgres-integration'], proofs: releaseGate.jobs['postgres-proofs'] };
-        const toLaneWork = (job: WorkflowJob | undefined): readonly (string | undefined)[] =>
-            (job?.steps ?? []).slice(2).map((step) => step.name);
+        const toLaneWork = (job: WorkflowJob | undefined): readonly (string | undefined)[] => (job?.steps ?? []).slice(2).map((step) => step.name);
 
         expect([lanes.integration?.name, lanes.proofs?.name]).toEqual(['Postgres integration', 'Postgres proofs']);
         expect(toLaneWork(lanes.integration)).toEqual([
