@@ -11,6 +11,7 @@ import { createRallarALOutboundDequeueTiming, toALOutboundDequeueTimingEvents } 
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionClientRecord, decodeALOutboundMessageVersion } from '@shared/alm/al-admission-value-validation.ts';
 import {
@@ -267,6 +268,53 @@ describe('AL outbound dequeue work', () => {
             expect(timings.filter((event) => event.stage === 'admission-end'))
                 .toEqual([expect.objectContaining({ outcome: 'error' })]);
             expect(timings.some((event) => event.stage === 'admission-commit-start' || event.stage === 'ordered-dispatch-start')).toBe(false);
+        }
+        finally {
+            await runtime.dispose();
+        }
+    });
+
+    it('completes an ordered row whose admission its read found expired, states expired, and ends its track sequence', async () => {
+        const outbox = createOutboxQueue();
+        const stores = createDefaultOutboundTestStores(outbox);
+        const trackEnds: { trackKey: string; seq: number; msgId: string; }[] = [];
+        const commitOrderingMessageEnd = stores.admissionStore.commitOrderingMessageEnd.bind(stores.admissionStore);
+        vi.spyOn(stores.admissionStore, 'commitOrderingMessageEnd').mockImplementation(async (end) => {
+            trackEnds.push(end);
+            return await commitOrderingMessageEnd(end);
+        });
+        const published: string[] = [];
+        const timings: ALOutboundDequeuedAdmission.TimingEvent[] = [];
+        const runtime = createDefaultOutboundTestRuntime({
+            outbox,
+            stores,
+            dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDequeueResilience() },
+            dequeueTiming: captureDequeueTiming(timings),
+            readDequeueAuthority: async () => 'expired',
+            planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
+            afterDequeueAdmission: async (msg) => {
+                published.push(msg.id.msgId);
+            },
+            sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
+        });
+        const message: ALMessage = {
+            ...createDequeuedMessage('expired-ordered'),
+            ordering: { orderingKey: 'conversation-1', epoch: 1, seq: 1 }
+        };
+        const queued = QueueBoxUtilities.toResourceEntryFromMsg(message, DEQUEUE_TYPE, Temporal.Now.instant());
+
+        try {
+            await runtime.ready();
+            await outbox.enqueueIfAbsent(queued);
+            await runOutboundWorkTask(runtime);
+
+            await expect.poll(async () => (await outbox.getItem(queued.key))?.status).toBe(EntityStatus.COMPLETED);
+            expect(published).toEqual([]);
+            expect(timings.filter((event) => event.stage === 'attempt-settled'))
+                .toEqual([expect.objectContaining({ key: queued.key, outcome: 'completed', verdict: 'expired' })]);
+            expect(timings.some((event) => event.stage === 'admission-commit-start')).toBe(false);
+            await expect.poll(() => trackEnds)
+                .toEqual([{ trackKey: toALOrderingTrackKey(message), seq: 1, msgId: message.id.msgId }]);
         }
         finally {
             await runtime.dispose();
