@@ -6,13 +6,17 @@ import {
     type OpenedIndexedDb
 } from '../persistence/open-indexed-db.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../persistence/PersistenceProvider.ts';
+import {
+    rebuildIndexedDbWithValidatedStores,
+    type RebuiltIndexedDb
+} from '../persistence/rebuild-indexed-db-with-validated-stores.ts';
 import { toIndexedDbQueueStoreDefinition } from '../queuebox/indexed-db-queue-box-store.ts';
 import { toError } from '../resilience/to-error.ts';
 import { decodeALAdmissionStoredValue } from './al-admission-backend.ts';
-import { decodeALAdmissionValue } from './al-admission-decoder.ts';
+import { ALAdmissionCorruptionError, decodeALAdmissionValue } from './al-admission-decoder.ts';
 import { decodeALAdmissionString } from './al-admission-value-validation.ts';
 import type { ALStorageConnectStoreOpening } from './storage/al-storage-connect-openings.ts';
-import { ALStorageUnavailableError } from './storage/al-storage-unavailable.ts';
+import { ALStorageUnavailableError, toALStorageFailure } from './storage/al-storage-unavailable.ts';
 
 export const AL_ADMISSION_WORK_STORE_NAME = 'alm-work';
 
@@ -25,24 +29,31 @@ export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-10-roster-fence';
 export const AL_ADMISSION_EXPIRY_INDEX_NAME = 'expireAtTimestamp';
 
 /**
- * Another context deleted and recreated the database: this opener observed the recreation after a
- * `versionchange` closed this document's connection. The opener itself never resets a database; one
- * that does not match its schema is refused and kept (`ALStorageSchemaMismatchError`).
+ * The database was emptied and recreated, so every row it held is gone.
+ * - `other-context`: another context deleted and recreated it; this opener observed the recreation after a
+ *   `versionchange` closed this document's connection.
+ * - `schema-mismatch`: this document's first open of it found another schema and emptied it in place.
+ *   `foundSchemaId` is the schema id it held (`null` when none decoded) and `deletedRecords` every record of
+ *   every store it deleted, the identity row included.
  */
-export interface ALStorageResetEvent {
-    readonly dbName: string;
-    readonly schemaId: string;
-    readonly reason: 'other-context';
-}
+export type ALStorageResetEvent =
+    | Readonly<{ dbName: string; schemaId: string; reason: 'other-context'; }>
+    | Readonly<{
+        dbName: string;
+        schemaId: string;
+        reason: 'schema-mismatch';
+        foundSchemaId: string | null;
+        deletedRecords: number;
+    }>;
 
-/** The opener invokes this only after observing external recreation; callback failure closes its acquired handle. */
+/** The opener invokes this after a reset it observed or made; callback failure closes its acquired handle. */
 export type ALStorageResetSink = (event: ALStorageResetEvent) => void;
 
 /**
  * What one open found. `created` is a first creation in this document; a creation of a database this
  * document opened before is another context's reset after a `versionchange` closed it here, and an
- * eviction without one. A store of a connect reports what another store of that connect found
- * (`ALStorageConnectOpenings`).
+ * eviction without one. A reset is that, or this document's reclaim of a database of another schema. A
+ * store of a connect reports what another store of that connect found (`ALStorageConnectOpenings`).
  */
 export type ALStorageOpening =
     | Readonly<{ kind: 'existing'; }>
@@ -64,6 +75,10 @@ export interface OpenIndexedDbAdmissionDatabaseInput {
     readonly connectOpening?: ALStorageConnectStoreOpening;
 }
 
+/**
+ * A database of another schema that this open may not reclaim: this document opened it before, so another context
+ * replaced it since.
+ */
 export class ALStorageSchemaMismatchError extends Error {
     constructor(dbName: string, reason: string) {
         super(`ALM storage "${dbName}" does not match its required schema: ${reason}`);
@@ -71,18 +86,19 @@ export class ALStorageSchemaMismatchError extends Error {
     }
 }
 
-export class ALStorageSchemaIdentityError extends Error {
-    constructor(dbName: string, cause: Error) {
-        super(`ALM storage "${dbName}" schema identity could not be read`, { cause });
-        this.name = 'ALStorageSchemaIdentityError';
-    }
-}
-
 /**
- * What this document saw of each admission database: that it opened it, and whether a `versionchange` closed it since.
- * It tells another context's reset from an eviction; what a connect found stays with that connect.
+ * What this document saw of each admission database: that it opened it, whether a `versionchange` closed it since,
+ * and whether an open that served no connect reclaimed it and no connect has opened it since. It tells another
+ * context's reset from an eviction; what a connect found stays with that connect.
  */
-type DocumentAdmissionDatabase = 'opened' | 'versionchange';
+type DocumentAdmissionDatabase = 'opened' | 'versionchange' | 'reclaimed';
+
+/** What an open found of a database's schema: every reason it is not the required one, and the schema id it holds. */
+interface FoundAdmissionSchema {
+    readonly issues: readonly string[];
+    /** `null` when the database holds no identity row, or one that does not decode. */
+    readonly schemaId: string | null;
+}
 
 const DOCUMENT_ADMISSION_DATABASES = new LatestRepository<string, DocumentAdmissionDatabase>();
 
@@ -112,13 +128,19 @@ export class ALStorageResetListeners {
     }
 }
 
-/** Creates an absent database; existing stores and identity must match without any rewrite. */
+/** Creates an absent database and reclaims one of another schema; see `openIndexedDbAdmissionStorage`. */
 export async function openIndexedDbAdmissionDatabase(
     input: OpenIndexedDbAdmissionDatabaseInput
 ): Promise<IDBDatabase> {
     return (await openIndexedDbAdmissionStorage(input)).db;
 }
 
+/**
+ * Creates an absent database. A database of another schema, in either direction, is emptied and recreated at this
+ * document's first open of it, and the reset states what it found and deleted; a document that opened it before
+ * refuses it and keeps it, so two builds cannot empty it in turn. A schema that cannot be read is a storage failure
+ * and keeps the database.
+ */
 export async function openIndexedDbAdmissionStorage(
     input: OpenIndexedDbAdmissionDatabaseInput
 ): Promise<OpenedIndexedDbAdmissionStorage> {
@@ -130,17 +152,11 @@ export async function openIndexedDbAdmissionStorage(
     }
     const seen = DOCUMENT_ADMISSION_DATABASES.read(input.dbName);
     const opened = await openAdmissionStores(input);
-    try {
-        if (opened.schemaIssues.length > 0) {
-            throw new ALStorageSchemaMismatchError(input.dbName, opened.schemaIssues.join('; '));
-        }
-        const schemaId = await readStoredSchemaId(opened.db, input.storeName);
-        if (schemaId !== input.schemaId) {
-            throw new ALStorageSchemaMismatchError(input.dbName, 'schema identity differs or is missing');
-        }
+    const found = await readFoundAdmissionSchemaOrClose(opened.db, opened.schemaIssues, input);
+    if (found.issues.length === 0) {
         const opening = toALStorageOpening(opened.created, seen);
         if (opening.kind === 'reset') {
-            input.onStorageReset({
+            writeStorageResetOrClose(input, opened.db, {
                 dbName: input.dbName,
                 schemaId: input.schemaId,
                 reason: 'other-context'
@@ -148,10 +164,41 @@ export async function openIndexedDbAdmissionStorage(
         }
         return initAdmissionStorageOpening(input, opened.db, opening);
     }
-    catch (error) {
-        opened.db.close();
-        throw error;
+    opened.db.close();
+    if (seen !== undefined) {
+        throw new ALStorageSchemaMismatchError(input.dbName, found.issues.join('; '));
     }
+    return await reclaimAdmissionStorage(input, opened.db.version, found.schemaId);
+}
+
+/**
+ * Another open, of this document or another, may have reclaimed the database to the same version first: this one
+ * then runs no upgrade and reports what it finds, which is `existing` when that open was of this schema. An open of
+ * another build that got there first is `open-failed`: this document has still not opened the database, so its
+ * readiness tries again and that open reclaims it.
+ */
+async function reclaimAdmissionStorage(
+    input: OpenIndexedDbAdmissionDatabaseInput,
+    foundVersion: number,
+    foundSchemaId: string | null
+): Promise<OpenedIndexedDbAdmissionStorage> {
+    const rebuilt = await rebuildAdmissionStores(input, foundVersion);
+    const found = await readFoundAdmissionSchemaOrClose(rebuilt.db, rebuilt.schemaIssues, input);
+    if (found.issues.length > 0) {
+        rebuilt.db.close();
+        throw toOpenFailedError(input.dbName, new ALStorageSchemaMismatchError(input.dbName, found.issues.join('; ')));
+    }
+    if (rebuilt.deletedRecords === undefined) {
+        return initAdmissionStorageOpening(input, rebuilt.db, { kind: 'existing' });
+    }
+    writeStorageResetOrClose(input, rebuilt.db, {
+        dbName: input.dbName,
+        schemaId: input.schemaId,
+        reason: 'schema-mismatch',
+        foundSchemaId,
+        deletedRecords: rebuilt.deletedRecords
+    });
+    return initAdmissionStorageOpening(input, rebuilt.db, { kind: 'reset', reason: 'schema-mismatch' });
 }
 
 function toALStorageOpening(created: boolean, seen: DocumentAdmissionDatabase | undefined): ALStorageOpening {
@@ -164,21 +211,49 @@ function toALStorageOpening(created: boolean, seen: DocumentAdmissionDatabase | 
     return seen === 'versionchange' ? { kind: 'reset', reason: 'other-context' } : { kind: 'evicted' };
 }
 
-/** Decided after the open: another store of the connect may have created or reset the database meanwhile. */
+/**
+ * Decided after the open: another store of the connect may have created or reset the database meanwhile, and another
+ * open of this document, such as a cleanup, may have reclaimed it.
+ */
 function initAdmissionStorageOpening(
     input: OpenIndexedDbAdmissionDatabaseInput,
     db: IDBDatabase,
     found: ALStorageOpening
 ): OpenedIndexedDbAdmissionStorage {
-    DOCUMENT_ADMISSION_DATABASES.set(input.dbName, 'opened');
+    const before = DOCUMENT_ADMISSION_DATABASES.read(input.dbName);
+    const connect = input.connectOpening;
+    DOCUMENT_ADMISSION_DATABASES.set(input.dbName, toDocumentAdmissionDatabase(found, before, connect !== undefined));
     db.addEventListener('versionchange', () => {
         DOCUMENT_ADMISSION_DATABASES.set(input.dbName, 'versionchange');
     });
-    const connect = input.connectOpening;
     const opening = connect === undefined
         ? found
-        : connect.openings.recordStoreOpening(input.dbName, connect.storeNamespace, found);
+        : connect.openings.recordStoreOpening(
+            input.dbName,
+            connect.storeNamespace,
+            toConnectStoreOpening(found, before)
+        );
     return { db, opening };
+}
+
+/** A reclaim that no connect observed is kept for the next connect, whose stores lost what it deleted. */
+function toDocumentAdmissionDatabase(
+    found: ALStorageOpening,
+    before: DocumentAdmissionDatabase | undefined,
+    servesConnect: boolean
+): DocumentAdmissionDatabase {
+    if (servesConnect) {
+        return 'opened';
+    }
+    const reclaimed = found.kind === 'reset' && found.reason === 'schema-mismatch';
+    return reclaimed || before === 'reclaimed' ? 'reclaimed' : 'opened';
+}
+
+function toConnectStoreOpening(
+    found: ALStorageOpening,
+    before: DocumentAdmissionDatabase | undefined
+): ALStorageOpening {
+    return found.kind === 'existing' && before === 'reclaimed' ? { kind: 'reset', reason: 'schema-mismatch' } : found;
 }
 
 /**
@@ -189,6 +264,23 @@ async function openAdmissionStores(input: OpenIndexedDbAdmissionDatabaseInput): 
     try {
         return await openIndexedDbWithValidatedStores(
             input.dbName,
+            toAdmissionStoreDefinitions(input.storeName, input.schemaId)
+        );
+    }
+    catch (error) {
+        throw toOpenFailedError(input.dbName, toError(error));
+    }
+}
+
+/** A blocked upgrade is `open-failed` as well: the database is kept and the next open tries again. */
+async function rebuildAdmissionStores(
+    input: OpenIndexedDbAdmissionDatabaseInput,
+    foundVersion: number
+): Promise<RebuiltIndexedDb> {
+    try {
+        return await rebuildIndexedDbWithValidatedStores(
+            input.dbName,
+            foundVersion,
             toAdmissionStoreDefinitions(input.storeName, input.schemaId)
         );
     }
@@ -236,22 +328,76 @@ function toInitialSchemaRecord(schemaId: string): IndexedDbAdmissionSchemaRecord
     };
 }
 
-function decodeIndexedDbAdmissionSchemaId(value: IDBRequest['result']): string | undefined {
-    if (value === undefined) {
-        return undefined;
-    }
-    const stored = decodeALAdmissionValue(value, AL_ADMISSION_SCHEMA_KEY, decodeALAdmissionStoredValue);
-    return decodeALAdmissionValue(stored.value, AL_ADMISSION_SCHEMA_KEY, decodeALAdmissionString);
+function validateFoundAdmissionSchema(
+    storeIssues: readonly string[],
+    foundSchemaId: string | null,
+    schemaId: string
+): readonly string[] {
+    return foundSchemaId === schemaId ? storeIssues : [...storeIssues, 'schema identity differs or is missing'];
 }
 
-async function readStoredSchemaId(db: IDBDatabase, storeName: string): Promise<string | undefined> {
+/** The identity row is the one row read across schemas; a row that does not decode names no schema. */
+function decodeIndexedDbAdmissionSchemaId(value: IDBRequest['result']): string | null {
+    if (value === undefined) {
+        return null;
+    }
     try {
-        const value = await readIndexedDbRequest(
-            db.transaction(storeName, 'readonly').objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY)
-        );
-        return decodeIndexedDbAdmissionSchemaId(value);
+        const stored = decodeALAdmissionValue(value, AL_ADMISSION_SCHEMA_KEY, decodeALAdmissionStoredValue);
+        return decodeALAdmissionValue(stored.value, AL_ADMISSION_SCHEMA_KEY, decodeALAdmissionString);
     }
     catch (error) {
-        throw new ALStorageSchemaIdentityError(db.name, toError(error));
+        if (error instanceof ALAdmissionCorruptionError) {
+            return null;
+        }
+        throw error;
+    }
+}
+
+/** Closes the handle on any failure: a read that failed keeps the database for the next open to try again. */
+async function readFoundAdmissionSchemaOrClose(
+    db: IDBDatabase,
+    storeIssues: readonly string[],
+    input: OpenIndexedDbAdmissionDatabaseInput
+): Promise<FoundAdmissionSchema> {
+    try {
+        const schemaId = db.objectStoreNames.contains(input.storeName)
+            ? decodeIndexedDbAdmissionSchemaId(await readStoredSchemaRow(db, input.storeName))
+            : null;
+        return { issues: validateFoundAdmissionSchema(storeIssues, schemaId, input.schemaId), schemaId };
+    }
+    catch (error) {
+        db.close();
+        throw error;
+    }
+}
+
+/** A read that failed is a storage failure, never a mismatch: nothing is deleted on it. */
+async function readStoredSchemaRow(db: IDBDatabase, storeName: string): Promise<IDBRequest['result']> {
+    try {
+        return await readIndexedDbRequest(
+            db.transaction(storeName, 'readonly').objectStore(storeName).get(AL_ADMISSION_SCHEMA_KEY)
+        );
+    }
+    catch (error) {
+        const failure = toError(error);
+        throw new ALStorageUnavailableError({
+            cause: toALStorageFailure(failure).cause,
+            detail: `ALM storage "${db.name}" schema identity could not be read: ${failure.name}: ${failure.message}`
+        }, { cause: failure });
+    }
+}
+
+/** A sink that throws closes the handle. */
+function writeStorageResetOrClose(
+    input: OpenIndexedDbAdmissionDatabaseInput,
+    db: IDBDatabase,
+    event: ALStorageResetEvent
+): void {
+    try {
+        input.onStorageReset(event);
+    }
+    catch (error) {
+        db.close();
+        throw error;
     }
 }

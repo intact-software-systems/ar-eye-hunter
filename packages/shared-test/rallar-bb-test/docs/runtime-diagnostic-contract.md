@@ -1302,20 +1302,25 @@ The browser's `RallarDiagnosticsPorts.storage` port receives every
 arm here and every other arm on `rallar.browser.alm.storage` (below).
 
 `rallar.browser.alm.storage_reset` carries an `ALStorageResetEvent` recorded
-when `openIndexedDbAdmissionDatabase` finds a database created again after a
-`versionchange` closed this document's connection to it: another context
-deleted and recreated it. Every opener of that database in this document
-observes the recreation independently and emits its own event. The event's
-`data` is the event itself:
+when `openIndexedDbAdmissionDatabase` empties and recreates a database. Either
+it finds the database created again after a `versionchange` closed this
+document's connection to it (another context deleted and recreated it; every
+opener of that database in this document observes the recreation independently
+and emits its own event), or its own first open in this document finds a
+database of another schema and reclaims it (one event, from the open that ran
+the reclaim). The event's `data` is the event itself:
 
 - `dbName`: the IndexedDB database that was reset; for the browser runtime, the
   scope's database `rallar-al-runtime:<applicationId>:<workspaceId>`
 - `schemaId`: the current `AL_ADMISSION_SCHEMA_ID` the database now carries
-- `reason`: `other-context`, the only reason
+- `reason`: `other-context` or `schema-mismatch`
+- `foundSchemaId`, `schema-mismatch` only: the schema id the database held,
+  `null` when none decoded
+- `deletedRecords`, `schema-mismatch` only: every record of every store the
+  reclaim deleted, the old identity row included
 
-The opener never resets a database itself. One whose stores or schema identity
-do not match is refused with `ALStorageSchemaMismatchError` and keeps its
-schema and rows, so an incompatible browser cutover leaves no reset event.
+A document that opened the database before refuses another schema with
+`ALStorageSchemaMismatchError` and keeps it, with no reset event.
 
 ## Storage Diagnostics
 
@@ -1411,7 +1416,9 @@ are the sync points of a paired `agent.reload`.
     opened it
   - `storage-reset` with `reason`: the database was created again after
     another context's `versionchange` closed this document's connection
-    (`other-context`, the only reason); a reset wins over the creation it caused
+    (`other-context`), or this document's first open reclaimed a database of
+    another schema (`schema-mismatch`), this connect's open or a cleanup's before
+    the connect; a reset wins over the creation it caused
   - `restored` with `claimed` and `expired`: the database existed; `claimed` is
     what the lane's first batch claimed, `expired` the expired rows of the
     lane's own work type its reservations deleted up to that batch
