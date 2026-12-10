@@ -8,27 +8,59 @@ import {
 } from './queue-box-types.ts';
 import { EntityStatus, type ResourceEntry } from './ResourceEntry.ts';
 
+/**
+ * What a release sets on its row apart from the clock it reads: a queue whose claims compare due times with another
+ * clock than its own process's (PostgreSQL's `now()`) applies the schedule on that clock.
+ */
+export interface ResourceInboxReleaseSchedule {
+    readonly status: EntityStatus;
+    readonly attempts: number;
+    /** A retry is due this long after its release; a final release is never due. */
+    readonly retryDelayMs: number | null;
+    /** A not-ready retry is never due after its row expires, so its refunded attempt cannot outlive the row. */
+    readonly dueCappedAtExpiry: boolean;
+}
+
+export function computeResourceInboxReleaseSchedule(
+    reserved: ResourceEntry,
+    disposition: ResourceInboxReleaseDisposition
+): ResourceInboxReleaseSchedule {
+    const notReady = disposition.status === EntityStatus.RETRY && disposition.reason === 'not-ready';
+    return {
+        status: disposition.status,
+        attempts: notReady ? reserved.dequeueAudit.attempts - 1 : reserved.dequeueAudit.attempts,
+        retryDelayMs: disposition.delayMs,
+        dueCappedAtExpiry: notReady
+    };
+}
+
+/** The due time a schedule gives a release at `releasedAt`, on whichever clock read it. */
+export function computeResourceInboxReleaseDueTs(
+    schedule: ResourceInboxReleaseSchedule,
+    expiryTs: Temporal.Instant,
+    releasedAt: Temporal.Instant
+): Temporal.Instant | undefined {
+    if (schedule.retryDelayMs === null) {
+        return undefined;
+    }
+    const retryAt = releasedAt.add({ milliseconds: schedule.retryDelayMs });
+    return schedule.dueCappedAtExpiry && Temporal.Instant.compare(retryAt, expiryTs) > 0 ? expiryTs : retryAt;
+}
+
 export function computeResourceInboxRelease(
     reserved: ResourceEntry,
     disposition: ResourceInboxReleaseDisposition,
     releasedAt: Temporal.Instant
 ): ResourceEntry {
-    const notReady = disposition.status === EntityStatus.RETRY && disposition.reason === 'not-ready';
-    const attempts = notReady
-        ? reserved.dequeueAudit.attempts - 1
-        : reserved.dequeueAudit.attempts;
-    const retryAt = disposition.delayMs !== null ? releasedAt.add({ milliseconds: disposition.delayMs }) : undefined;
-    const nextTs = notReady && retryAt !== undefined && Temporal.Instant.compare(retryAt, reserved.audit.expiryTs) > 0
-        ? reserved.audit.expiryTs
-        : retryAt;
+    const schedule = computeResourceInboxReleaseSchedule(reserved, disposition);
     return {
         ...reserved,
-        status: disposition.status,
+        status: schedule.status,
         dequeueAudit: {
             startTs: reserved.dequeueAudit.startTs,
             endTs: releasedAt,
-            nextTs,
-            attempts
+            nextTs: computeResourceInboxReleaseDueTs(schedule, reserved.audit.expiryTs, releasedAt),
+            attempts: schedule.attempts
         }
     };
 }
