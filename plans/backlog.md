@@ -91,10 +91,6 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- ALM schema mismatch: `openIndexedDbAdmissionStorage` refuses incompatible
-  browser storage with `ALStorageSchemaMismatchError` and keeps the rows (D663),
-  so nothing reclaims a store an older build left; a reclaim is unbuilt (roadmap
-  F9, PC10).
 - `packages/shared/alm/al-runtime-state-stores.ts` holds only snapshot
   interfaces and keeps its name (S9-i, D624): 26 importers and a `mod.ts` line
   would change for a name alone. Rename it for what it holds, with its
@@ -171,6 +167,7 @@ and it has no status list.
   `writeCarrierOutboxAdmission` and skips the admission of a send already
   terminal, so a cancel that lands while the carrier is admitting the value
   stops that admission instead of reading `cancelled` while the carrier sends.
+  Queued as item 40 of `plans/active/alm-v1-production-readiness.md` (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 - The publication stage's passes still run one at a time and a pass ends only
   once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
   so a submit held past a sibling lane's cadence delays that sibling's later
@@ -312,13 +309,6 @@ and it has no status list.
   (`apps/rallar-black-box/src/hetzner/hetzner-alm-manifest-entries.ts`). Four
   more cells survive the same refusal only by retry (`aggregated-receipt`,
   `unknown-ack-version`, `unsigned-ack-refused`, `granted-rtc-not-subscribed`).
-- `repair-exhausted` over `rtc-with-ws-fallback` is not asserted (S9-ii, D630).
-  What a handed-over send does while its WS copy is held too is now pinned
-  (`handed-over-send-held-on-ws.test.ts`, D700): it writes no frame, keeps no
-  receipt row (a read that bites on `local-outbox` only) and states no terminal
-  fact, reads `submitted` to its 30 s
-  deadline and `expired` after it, and sends nothing once the hold lifts late.
-  The cell observes it for at most 10 s, so it still asserts `rtc` alone.
 - A `ws` send the server leaves `not-admitted` (`storage-unavailable`) gets no
   frame from the server (S9-ii, D640). A receipted send with retries is
   written again by its first-hop wait (D677) and ends `failed`,
@@ -444,16 +434,22 @@ and it has no status list.
   observed over `ws`: the lane cell `repair-exhausted` runs there since #934,
   where the server's renewal finds the sender's budget spent and the send ends
   `skipped`/`repair-exhausted` (D580 as amended).
-- A hint-dependent repair planner under the per-gap identity (S7-ii, D573): a
-  planner whose prepared payload changes with the hint (the RTC overlay
-  planner) finds the budget spent on a changed payload and states
-  `repair-exhausted` once, as before S7-ii. Its condition holds since D681:
-  `maxRepairs` is 4 per requester by default, so a requester's later attempts
-  meet a changed payload; whether that spends its budget early or states
-  `repair-exhausted` wrongly is not established, and no cell exercises it.
-  Next step: a unit case with the overlay planner at the default budget.
+- An un-numbered repair request charged per execution of its hint (D573,
+  narrowed by R10 item 11): a receiver that misses a child it owns sends a
+  `retransmit` request with no range and no number, whose hint keeps its own
+  attempt identity, so only the send rows' fingerprints stop a re-executed hint
+  from charging again. The RTC overlay planner re-plans the copy from the
+  current layout, so a hint that runs again after its owner died before its
+  release (the lease expires and the timeout sweep claims it) across a layout
+  change charges the requester twice for one request. Pinned as today's
+  behaviour by `rtc-two-route-repair-charge.test.ts` ("charges the one request
+  twice ..."). Numbered gap requests are not affected: a number the count
+  covers is free. Next step: a fix that charges the request once whatever its
+  copy, test first, which turns that case red.
 - A frozen session that never subscribes after a hand-over (S6-i) stays
-  expected and unconfirmed on WS.
+  expected and unconfirmed on WS when the room does not hold it connected at
+  the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's
+  presence question.
 - A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh
   receiver whose copy's prior exceeds the 256-sequence repair window enters past
   the lost frames, and the lost frame answers `before-entry` on a recorded
@@ -466,37 +462,11 @@ and it has no status list.
   plan repairs no gap enter by ruling; a live-only
   hand-over copy carries no record and is dropped silently (`ordering-rejected`, no NACK), and
   over plain `ws` it is dropped `stale` with no NACK and stays unconfirmed.
-  Under `rtc-with-ws-fallback` a server copy whose record meets the receiver's
-  position can be read as an omission while the origin's RTC frame for an
-  earlier sequence is still in flight, since the server's record does not count
-  the RTC origin's sends; the RTC record already counts the WS leg's (D525), so
-  a server-side room-wide position fed by the browser's RTC sends would close
-  the mirror.
-- The WS-leg floor raises a never-sent recipient's prior (lost-stream-start,
-  maintainer ruling 7 of 2026-11-21): under `rtc-with-ws-fallback` the RTC
-  origin's record reads every recipient no lower than the room's WS-leg floor
-  (`to-al-outbound-sent-position-priors.ts`), so a genuine late joiner never
-  sent the track can read a prior above `0`, ask a range the RTC origin cannot
-  serve, and enter only when its bounded hold ends, about 7 s later. Option:
-  the floor skips a recipient with no own and no shared position row.
-- The residual stall for a recipient the WS leg left out (S4-i and S4-ii,
-  D525): under `rtc-with-ws-fallback` the WS leg's `admitted` receipt names the
-  recipients the server routed a send to, and the browser records each at the
-  send's sequence, while the room-wide floor the RTC origin reads for every
-  recipient keeps the sequences no receipt has named. A recipient the WS server
-  left out still reads a gap the RTC origin cannot serve, and its track stalls
-  until resync or expiry, in three windows: a session the server's dequeue drops
-  after the route captured the receipt's audience (the receipt names it); a
-  send that asked no logical receipt, whose sequence stays a floor until the
-  row expires; and an `admitted` receipt that arrives after its `complete` one,
-  which writes no rows (its sequence stays pending until folded or expired).
-  Full closure needs a hold for the receipt and a receipt field that states the
-  audience the dequeue recorded, a protocol change.
 - The measured cost of ordered browser sends (S4-i, D529): every ordered own
   room send now admits through IndexedDB, a sender reads up to 256 position
-  rows per ordered send, and under `rtc-with-ws-fallback` the WS leg's
-  `admitted` receipt writes up to 256 shared position rows per receipted send
-  (S4-ii); none is measured. `readUsage().ordering` counts position events and
+  rows per ordered send, and under `rtc-with-ws-fallback` the WS server's
+  ordering report writes up to 256 shared position rows per WS-leg send (T1
+  slice 2); none is measured. `readUsage().ordering` counts position events and
   is not this measurement.
 - The view-invalidation proofs' retried-conflict class (Q-D3, S6ii-R2): a live
   view-proof collision is a replayed `changeId` that retries into the same key
@@ -783,12 +753,6 @@ and it has no status list.
   (D686), so the other receivers lose the receipt's remaining retries. Since
   #1027 a request is charged once however many hops report it, so a relay that
   forwards a receiver's request spends nothing of its own (D681, D692).
-- A superseded `ack-timeout` row is left pending when a dispatch moves its
-  receipt's deadline; it fires later, finds no receipt or a moved one, and
-  completes, one no-op work item per moved deadline. Predates the slice; the
-  end of a message completes only the current timer (D692). The option Task
-  11 named: a dispatch that moves an open receipt's deadline completes the
-  timer it replaces; no step ruled; for the maintainer.
 - The inbound lane can still hand an ordered message to the application again
   when its own work runs twice: a completion that loses all three of its
   attempts, one the shutdown signal aborts, or two instances that hold the
@@ -1160,13 +1124,13 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- A receiver that holds a position on a latest-wins ordered track stalls on a
-  sequence its sender superseded before sending: the sender's record counts it
-  sent, the receiver asks the gap, and the repair settles it `superseded` and
-  sends nothing, so the replacement is never delivered (found building #868;
-  for a fresh receiver ruled "latest-wins tracks enter"). Options: the record
-  names the earlier prior for a superseded unsent sequence, or the repair
-  answer is read as an omission.
+- A latest-wins recipient left out of the frame that superseded its last
+  recorded sequence keeps that prior at its next frame: the RTC origin's
+  admission reads only the messages it newly supersedes (item 29, D795 (a)), so
+  if its copy of that sequence was never sent it asks the gap and stalls until
+  resync or expiry. It needs an audience change on a latest-wins track; not
+  measured, no test reproduces it. A fix reads the superseded message at the
+  recipient's recorded sequence through the track's message rows.
 - A buffered copy is acknowledged at admission, and a retried duplicate of one
   is acknowledged `delivered` while still buffered (#868 lane and fix wave), so
   a receipt can read `acknowledged` for a stream start the app has not received.
@@ -1174,7 +1138,9 @@ and it has no status list.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
-  before it was sent and wait for the bounded hold.
+  before it was sent and wait for the bounded hold. A member already holding a
+  position does not stall: the server records positions at dequeue (item 29's
+  run (b), a pin in `ws-queue-box-server-ordered-repair.test.ts`).
 - The receipt row's republication delivers one receipt more than once under
   one control id until its origin acknowledges it: in one of three runs of
   `api-v1-cluster-publisher-instance-loss` a survivor delivered the crashed
@@ -1296,11 +1262,6 @@ and it has no status list.
   still runs, so it is latency, not correctness. It matters when the API and its
   database run on hosts whose clocks drift by more than the retry backoff, and
   not before.
-- Relay re-send to a lagging child: a relay does not re-send a forward to a child that answered
-  `not-yet-in-sync`. The outbound control admission refuses a NACK that is not addressed to the frame's owner or
-  that names another origin (`validate-al-outbound-control-admission.ts`); the owner of a relay's forwarded copy is its origin; the relay's timed retry re-plans through the originating
-  planner and finds no route; the origin's receipt keeps an unconfirmed hop and the relay records a false
-  `receipt-exhausted`. Ruled by the maintainer as the next small slice after make-before-break routing (D646).
 - Layout-stamped hops: a frame carries the layout it was planned on, so a receiver can tell a replaced
   layout's frame from an unauthorized one without a time window. Later.
 - The two server re-plan paths without the tree-keeping gate, leader rooting after a failed update and the mesh
@@ -1478,3 +1439,14 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
+- A browser cleanup sweep that observes another context's reset of an ALM
+  database leaves the next connect's stores reporting `restored`, not
+  `storage-reset`. The sweep's open reports the reset under the database name
+  and records the database as `'opened'` in the document map
+  (`initAdmissionStorageOpening` in
+  `packages/shared/alm/open-indexed-db-admission-database.ts`), so the next
+  connect's open finds it `existing`: the store's reset sink never fires and
+  `storageResets.notify` in `packages/shared/alm/al-runtime-stores.ts` never
+  runs. Read from the code, not run; on `main` before the C2-a reclaim, which
+  handles only its own `schema-mismatch` reset this way. It needs a red test
+  before any change.

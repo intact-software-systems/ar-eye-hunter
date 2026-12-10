@@ -54,7 +54,10 @@ import {
     type CreateALOutboundControlAdmissionInput
 } from '../control/al-outbound-control-admission.ts';
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
-import { writeALOutboundTimeoutCompletions } from '../control/write-al-outbound-timeout-completions.ts';
+import {
+    writeALOutboundEndedSends,
+    writeALOutboundWorkCompletions
+} from '../control/write-al-outbound-work-completions.ts';
 import {
     readALOutboundResumedFallbacks,
     type ALOutboundResumedFallbacks
@@ -66,6 +69,7 @@ import type {
     ALOrderingIndexedSequence,
     ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
+import { assertALOutboundBundleGroup } from '../lane/to-al-outbound-fence-groups.ts';
 import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
@@ -78,6 +82,7 @@ import { toALOutboundVersionKey, type ALOutboundPendingAckRef } from './al-outbo
 import {
     ALOutboundAdmissionMutations,
     assertALOutboundBundleRows,
+    hasALOutboundBundleWrites,
     type ALOutboundAdmissionMutation,
     type ALOutboundStateWrite
 } from './al-outbound-admission-mutations.ts';
@@ -96,6 +101,7 @@ import type {
     ALOutboundRoomSentFloorChange,
     ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
+import type { ALOutboundEndedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export type { ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 
@@ -183,6 +189,15 @@ export type ALOutboundPlanner<TPrepared> = (
     authority: ALOutboundPlanningAuthority | undefined
 ) => ALOutboundDispatchPlan<TPrepared>;
 
+/**
+ * Plans the message a repair read finds, or declines to: a relay's forward row is re-sent through its relay forward, so
+ * the origin's planner never plans it there. A declined row reads with no plan.
+ */
+export type ALOutboundRepairPlanner<TPrepared> = (
+    msg: ALMessage,
+    authority: ALOutboundPlanningAuthority | undefined
+) => ALOutboundDispatchPlan<TPrepared> | undefined;
+
 /** The sends one dispatch commits, as their effect rows name them. */
 export interface ALOutboundSendAttemptIdentity {
     readonly attemptIdentity: string;
@@ -221,8 +236,10 @@ export type ALOutboundOutgoingDecision<TPrepared> =
  * canonical identity exists.
  */
 export interface ALOutboundDequeueAdmissionFacts {
-    readonly sentAdmission: boolean;
-    readonly canonicalIdentity: boolean;
+    /** `expired`: a row that names a canonical identity lost its admission with its message at the deadline. */
+    readonly sentAdmission: 'retained' | 'expired' | 'absent';
+    /** Whether the row names a canonical identity: a canonical message row, or a row whose identity fact is held. */
+    readonly namesCanonicalIdentity: boolean;
 }
 
 /** A single send's decision, and the observation its commit fences when that commit writes. */
@@ -303,6 +320,8 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly orderingHead: ALOutboundOrderingHead | undefined;
     /** The recipients' positions `msg` was recorded against on this read; undefined when the read recorded none. */
     readonly sentPositions: ALOutboundSentPositions | undefined;
+    /** The sends of the rows this admission supersedes that no carrier has finished: its commit ends them. */
+    readonly endedSends: readonly ALOutboundEndedSend[];
     readonly sentSnapshot?: ALOutboundSentMessageSnapshot;
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
@@ -328,10 +347,15 @@ export interface ALOutboundRepairReadDto<TPrepared> {
     /** The fenced sent row; its reference carries the message deadline that bounds the receipt. */
     readonly storedMessage: ALStoredOutboundMessage | undefined;
     readonly sentSnapshot?: ALOutboundSentMessageSnapshot;
+    /** Whether a newer message replaced it, by the send guards' predicate (`isStoredMessageSuperseded`). */
+    readonly superseded: boolean;
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly acks: readonly ALAckPayload[];
-    /** The message's NACK history; read only by the black-box RTC diagnostic (`readBlackBoxRtcMessageNacks`). */
+    /**
+     * The message's NACK history: a relay's receipt schedule re-sends to the children that answered not yet in sync,
+     * and the black-box RTC diagnostic reads it (`readBlackBoxRtcMessageNacks`).
+     */
     readonly nacks: readonly ALNackPayload[];
     readonly plan?: ALOutboundDispatchPlan<TPrepared>;
 }
@@ -370,6 +394,11 @@ export type ALOutboundDurableEffect<TPrepared> =
          * recorded them. The stored row omits a `null` (`toALOutboundStoredEffectPayload`).
          */
         sentPositions: Readonly<Record<string, number>> | null;
+        /**
+         * The recipients this copy serves as its dispatch planned it (`null`: every recipient the row records), which
+         * a superseding latest-wins admission decides per recipient by (`toALOutboundPriorsPastSuperseded`).
+         */
+        servedRecipientPeerIds: readonly string[] | null;
     }>
     | Readonly<{
         kind: 'ack-timeout';
@@ -448,6 +477,8 @@ export interface ALOutboundCommitBundle<TPrepared> {
     readonly durableEffects: readonly ALOutboundDurableEffectWrite<TPrepared>[];
     /** The timer rows this commit ends, each completed unless a batch already leased it; empty when it ends none. */
     readonly endedTimeoutEffectIds: readonly string[];
+    /** The superseded sends this commit ends, as read: it conflicts while a carrier holds one or once one moved. */
+    readonly endedSends: readonly ALOutboundEndedSend[];
 }
 
 export interface ALOutboundNotYetInSyncRetrySchedule {
@@ -495,7 +526,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     readonly readRepairMessage: (
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ) => Promise<ALOutboundRepairReadDto<TPrepared>>;
 
     /** What the end of one message marks and deletes, read in one session without planning the message. */
@@ -522,11 +553,11 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         entry: ResourceEntry
     ) => Promise<ALOutboundDequeueAdmissionFacts>;
 
-    /** Missing or mismatched admission fails closed. */
+    /** Missing or mismatched admission fails closed; undefined: the admission expired with its message's deadline. */
     readonly readCapturedPolicy: (
         message: ALMessage,
         entry: ResourceEntry
-    ) => Promise<ALOutboundCapturedPolicy>;
+    ) => Promise<ALOutboundCapturedPolicy | undefined>;
 
     readonly readSentMessage: (msgId: string) => Promise<ALOutboundSentMessageSnapshot | undefined>;
 
@@ -616,7 +647,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     readonly createControlAdmission: (
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication'
+            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
         >
     ) => ALOutboundControlAdmission<TPrepared>;
 }
@@ -682,7 +713,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             backend: input.backend,
-            supersedenceTrackTtlMs: input.supersedenceTrackTtlMs
+            supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
+            decodePrepared: input.decodePrepared
         });
         this.mutations = new ALOutboundAdmissionMutations({
             namespace: input.namespace,
@@ -702,7 +734,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     createControlAdmission(
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication'
+            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
         >
     ): ALOutboundControlAdmission<TPrepared> {
         return new ALOutboundControlAdmission({
@@ -748,7 +780,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
 
     async readRepairMessage(
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ): Promise<ALOutboundRepairReadDto<TPrepared>> {
         return await this.backend.readWithin((session) => this.reads.readRepairMessage(session, msgId, planner));
     }
@@ -783,7 +815,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         );
     }
 
-    async readCapturedPolicy(message: ALMessage, entry: ResourceEntry): Promise<ALOutboundCapturedPolicy> {
+    async readCapturedPolicy(message: ALMessage, entry: ResourceEntry): Promise<ALOutboundCapturedPolicy | undefined> {
         const invocation = this.capturedPolicyTiming?.start();
         let succeeded = false;
         try {
@@ -1048,7 +1080,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const canonicalWrites = candidates.flatMap((candidate) => candidate.canonicalWrites);
         const effects = candidates.flatMap((candidate) => candidate.effects);
         const mutations = candidates.flatMap((candidate) => candidate.mutations);
-        const endedTimeoutEffectIds = candidates.flatMap((candidate) => candidate.bundle.endedTimeoutEffectIds);
+        const endedTimeoutEffectIds = candidates.flatMap(({ bundle }) => bundle.endedTimeoutEffectIds);
         try {
             return await this.backend.write(async (tx) => {
                 // A deadline the reads above already crossed answers before any fence: the message is
@@ -1068,7 +1100,8 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 }
                 this.effectStore.writeEffects(tx, effects);
                 await this.mutations.writeStateWrites(tx, mutations);
-                await writeALOutboundTimeoutCompletions(tx, this.namespace, endedTimeoutEffectIds);
+                await writeALOutboundWorkCompletions(tx, this.namespace, endedTimeoutEffectIds);
+                writeALOutboundEndedSends(tx, candidates.flatMap(({ bundle }) => bundle.endedSends));
                 if (bundle.fencesSender) {
                     await tx.setFence(
                         toALOutboundVersionKey(this.namespace, bundle.senderId),
@@ -1125,25 +1158,28 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         }
     }
 
-    /** One bundle's message version, pending-admission row, observed effect rows, guarded shared rows and message identity. */
+    /** One bundle's message version, pending row, observed effect and ended send rows, guarded rows and identity. */
     private async readBundleFenceError(
         tx: ALAdmissionWorkWriteContext,
         candidate: ALOutboundCommitCandidate<TPrepared>
     ): Promise<Error | undefined> {
         const { bundle, effects, mutations } = candidate;
-        const [messageVersion, pending, issues, guardConflict, identityConflict] = await Promise.all([
-            this.reads.readMessageVersion(tx, bundle.message),
-            bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
-            this.effectStore.validateObservedWork(tx, effects),
-            this.mutations.readGuardConflict(tx, mutations),
-            this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
-        ]);
+        const [messageVersion, pending, effectIssues, endedSendIssues, guardConflict, identityConflict] = await Promise
+            .all([
+                this.reads.readMessageVersion(tx, bundle.message),
+                bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
+                this.effectStore.readObservedWorkIssues(tx, effects),
+                this.effectStore.readEndedSendIssues(tx, bundle.endedSends),
+                this.mutations.readGuardConflict(tx, mutations),
+                this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
+            ]);
         if (messageVersion?.version !== bundle.message.expectedVersion) {
             return new ALAdmissionBackendConflictError('Outbound message version changed');
         }
         if (bundle.pendingAdmission && (!pending || !hasSameResourceEntryValue(pending, bundle.pendingAdmission))) {
             return new ALAdmissionBackendConflictError('Outbound pending admission changed');
         }
+        const issues = [...effectIssues, ...endedSendIssues];
         if (issues.length > 0) {
             return new ALAdmissionBackendConflictError(issues.map((issue) => issue.message).join('; '));
         }
@@ -1165,27 +1201,6 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             nowMs: this.nowMs,
             decodePrepared: this.decodePrepared
         }, input);
-    }
-}
-
-function hasALOutboundBundleWrites<TPrepared>(bundle: ALOutboundCommitBundle<TPrepared>): boolean {
-    return bundle.mutations.length > 0 || bundle.durableEffects.length > 0 ||
-        bundle.endedTimeoutEffectIds.length > 0;
-}
-
-/** Every bundle of one group takes one sender's one fence; a group that fences the sender read one version of it. */
-function assertALOutboundBundleGroup<TPrepared>(bundles: readonly ALOutboundCommitBundle<TPrepared>[]): void {
-    const [first] = bundles;
-    if (
-        first !== undefined &&
-        bundles.some((bundle) =>
-            bundle.senderId !== first.senderId || bundle.fencesSender !== first.fencesSender ||
-            (first.fencesSender && bundle.expectedVersion !== first.expectedVersion)
-        )
-    ) {
-        throw new TypeError(
-            'An outbound bundle group must share one sender and one sender fence, and a sender-fenced one one expected version'
-        );
     }
 }
 

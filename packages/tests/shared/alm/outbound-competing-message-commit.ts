@@ -19,6 +19,7 @@ export function toCompetingOutboundMessageCommit<TPrepared>(
         message: losing.message,
         mutations: [{ kind: 'delete-repair-attempt', msgId: losing.message.msgId }],
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     };
 }

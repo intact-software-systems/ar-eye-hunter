@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { createBuildCheckout } from './create-build-checkout.ts';
 import { runOwnedTestProcess } from './owned-test-process.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -14,6 +15,7 @@ describe('Hetzner api replica units', () => {
     it('names each replica unit in the identifier of its journal lines', async (context) => {
         const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-replica-units-'));
         context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+        const checkout = await createBuildCheckout(context);
 
         const outcome = await runOwnedTestProcess(context, {
             executable: 'bash',
@@ -29,7 +31,7 @@ describe('Hetzner api replica units', () => {
                     PATH: process.env.PATH,
                     RALLAR_CONTROLLER_ROLE: 'api',
                     RALLAR_SYSTEMD_UNIT_DIR: directory,
-                    RALLAR_CHECKOUT_DIR: '/opt/rallar/ar-eye-hunter',
+                    RALLAR_CHECKOUT_DIR: checkout.directory,
                     RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
                 }
             }
@@ -44,6 +46,35 @@ describe('Hetzner api replica units', () => {
             'rallar-api-v1-3'
         ]);
         expect(units.map((unit) => unit.match(/PORT=(\d+)/)?.[1])).toEqual(['8080', '8081', '8082']);
+    });
+
+    // A replica that stated no build would tell no page of the rollout, so the unit is never written without one.
+    it('writes no replica unit for a checkout whose commit it cannot read', async (context) => {
+        const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-replica-no-build-'));
+        context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+
+        const outcome = runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [
+                '-c',
+                'set -euo pipefail; source "$1"; source "$2"; apply_rallar_controller_role; write_rallar_api_replica_units',
+                'api-replica-no-build',
+                roleHelper,
+                bunRuntime
+            ],
+            options: {
+                env: {
+                    PATH: process.env.PATH,
+                    RALLAR_CONTROLLER_ROLE: 'api',
+                    RALLAR_SYSTEMD_UNIT_DIR: directory,
+                    RALLAR_CHECKOUT_DIR: directory,
+                    RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
+                }
+            }
+        });
+
+        await expect(outcome).rejects.toThrow(/not a git repository/);
+        expect(await readdir(directory)).toEqual([]);
     });
 
     // The store-failure fence keeps every replica of the shared store down, whatever the replica list names.
@@ -81,6 +112,7 @@ describe('Hetzner api replica units', () => {
             await writeFile(path.join(unitDirectory, stale), '[Service]\n');
         }
         await writeFile(path.join(unitDirectory, 'rallar-black-box-control.service'), '[Service]\n');
+        const checkout = await createBuildCheckout(context);
 
         const writeShorterList = async () =>
             await runOwnedTestProcess(context, {
@@ -99,7 +131,7 @@ describe('Hetzner api replica units', () => {
                         SYSTEMCTL_LOG: systemctlLog,
                         RALLAR_CONTROLLER_ROLE: 'api',
                         RALLAR_SYSTEMD_UNIT_DIR: unitDirectory,
-                        RALLAR_CHECKOUT_DIR: '/opt/rallar/ar-eye-hunter',
+                        RALLAR_CHECKOUT_DIR: checkout.directory,
                         RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
                     }
                 }

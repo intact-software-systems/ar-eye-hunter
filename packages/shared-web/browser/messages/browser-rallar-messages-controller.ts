@@ -13,7 +13,7 @@ import {
 import { EDGE_ORDER_ACKNOWLEDGED_SETTLE_MS } from '@shared-web/browser/messages/edge-order/edge-order-sender.ts';
 import { EDGE_ORDER_DEFAULT_STREAM_WAITS } from '@shared-web/browser/messages/edge-order/edge-order-stream-waits.ts';
 import type {
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarRoomMessageChannelDefinition,
     RallarRtcSendInput,
     RallarTypedMessageChannel,
@@ -151,15 +151,15 @@ export class BrowserRallarMessagesController {
             send: async <T>(sendInput: RallarRtcSendInput<T>) => await this.sender.sendRtc(sendInput, undefined),
             onMessage: <T>(
                 selector: RallarMessageSelectorInput,
-                handler: RallarMessageHandler<T>
-            ) => this.subscriptions.subscribe('rtc', selector, handler)
+                listener: RallarMessageListener<T>
+            ) => this.subscriptions.subscribe('rtc', selector, listener)
         };
         const ws: RallarMessagesOperations['ws'] = {
             send: async <T>(sendInput: RallarWsSendInput<T>) => await this.sender.sendWs(sendInput, undefined),
             onMessage: <T>(
                 selector: RallarMessageSelectorInput,
-                handler: RallarMessageHandler<T>
-            ) => this.subscriptions.subscribe('ws', selector, handler)
+                listener: RallarMessageListener<T>
+            ) => this.subscriptions.subscribe('ws', selector, listener)
         };
         const channels = new BrowserTypedMessageChannels({
             inputValidator,

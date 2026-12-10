@@ -61,6 +61,7 @@ function committed(
         policy: sent.policy,
         sentPositions: sent.sentPositions,
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false,
         snapshot: { msgId: msg.id.msgId, msg, outboxKey: msg.route, supersedenceKey: null }
     }];
@@ -75,7 +76,8 @@ function committed(
             message: { originPeerId: 'a', msgId: msg.id.msgId, expectedVersion: undefined, expiresAtMs: undefined },
             mutations,
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         }
     };
 }
@@ -100,6 +102,7 @@ function storedRow(sentPositions: Readonly<Record<string, number>> | null, polic
         sentPositions,
         policy,
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
 }

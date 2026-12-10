@@ -12,7 +12,7 @@ import { BrowserCrdtDocumentPersistence } from '@shared-web/browser/crdt/browser
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
 import type { RallarCrdtDocument, RallarCrdtOpenScope } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import type { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
-import type { RallarMessage, RallarMessageHandler } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { RallarMessage, RallarMessageListener } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import {
     normalizeRallarMessageSelector,
@@ -793,13 +793,13 @@ function toCapturingMessagesOperations(
     sender: BrowserRallarMessageSender,
     handlers: CapturedHandler[]
 ): RallarMessagesOperations {
-    const capture = (carrier: ALDeliveryCarrier) => <T>(selector: RallarMessageSelectorInput, handler: RallarMessageHandler<T>) => {
+    const capture = (carrier: ALDeliveryCarrier) => <T>(selector: RallarMessageSelectorInput, listener: RallarMessageListener<T>) => {
         const { typeId } = normalizeRallarMessageSelector(selector);
         const captured: CapturedHandler = {
             carrier,
             typeId,
             // The CRDT transport subscribes each type with the envelope type it decodes; the test hands it that envelope.
-            deliver: async (payload) => await handler(toPeerMessage(carrier, typeId ?? '', payload as T))
+            deliver: async (payload) => await listener(toPeerMessage(carrier, typeId ?? '', payload as T))
         };
         handlers.push(captured);
         return () => {

@@ -25,6 +25,7 @@ import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-q
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { UNREACHED_TRACK_RATE_CAPACITY_LIMITS } from './ws-queue-box-server-ingress-fixture.ts';
 import {
     connect,
     countCopies,
@@ -67,6 +68,25 @@ describe('WS server ordering report', () => {
             droppedPeerIds: ['gone'],
             observedAtEpochMs: NOW_MS
         });
+    });
+
+    it('ends the report at a fresh-until send\'s default staleness when the send names none', () => {
+        const message = createOrderedRoomSend({ reportAudience: true });
+        const typing: ALMessage = {
+            ...message,
+            payload: { ...message.payload, typeId: 'chat.typing.v1' },
+            qos: { ...message.qos, expiry: { algo: 'fresh-until' } }
+        };
+
+        const report = toWsQueueBoxServerOrderingReport({
+            message: typing,
+            audiencePeerIds: ['origin', 'peer'],
+            droppedPeerIds: [],
+            serverPeerId: 'server',
+            nowMs: NOW_MS
+        });
+
+        expect(report?.constraints?.expiresAtMs).toBe(NOW_MS + 5_000);
     });
 
     it('reports each frozen recipient the routed audience left out among its audience and its drops (B6)', () => {
@@ -327,6 +347,7 @@ async function createStaleCopyCluster() {
         inboundVolatileStores: undefined,
         receiptObserver: undefined,
         roomView: { inSync: true },
+        capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS,
         bus: createBridgeBus(),
         publisherId: 'server',
         engine,

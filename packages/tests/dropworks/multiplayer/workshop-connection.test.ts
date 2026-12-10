@@ -183,6 +183,25 @@ describe('Dropworks workshop connection', () => {
         expect(guest.events.problems).toEqual(['Drawing interrupted']);
     });
 
+    it('keeps a ready vote the host counted when its guest pauses and joins again', async () => {
+        const { room, host, guests: [guest, other] } = await openWorkshop(['guest', 'other']);
+        const firstJoin = findLastHello(room, 'guest').join;
+        room.delivers = (sent, to) => !(sent.from === 'host' && to === 'guest');
+        void guest.connection.act({ kind: 'ready' });
+        await settleWorkshop();
+        expect(host.connection.getState()?.ready).toEqual(['guest']);
+        // The guest hears nothing past the silence limit, pauses, and its next heartbeat joins again.
+        await guest.seat.timers.advance(7500);
+        await settleWorkshop();
+        room.delivers = () => true;
+        await guest.seat.timers.advance(1500);
+        await settleWorkshop();
+        expect(findLastHello(room, 'guest').join).toBeGreaterThan(firstJoin);
+        for (const seat of [host, guest, other]) {
+            expect(seat.connection.getState()?.ready).toEqual(['guest']);
+        }
+    });
+
     it('takes poses only from the current director session for its current appointment', async () => {
         const { room, host, guests: [guest] } = await openWorkshop(['guest'], ['former-host']);
         await guest.connection.act({ kind: 'ready' });

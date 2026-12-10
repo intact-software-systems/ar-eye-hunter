@@ -198,7 +198,7 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-with-ws-fallback-capacity-tracks',
             // The ordered track rate's evidence is the local full lane's, as the other ordering cells' is.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordered-track-rate`),
-            ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-ordering-gap-repair`),
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-ordering-gap-repair`),
             // The fault stream cells' evidence is the local full lane's: no hosted manifest is changed for them.
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-seeded-loss-stream`),
             'alm-ws-seeded-loss-unreceipted-stream',
@@ -209,6 +209,7 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder',
             'alm-rtc-with-ws-fallback-hand-over-track-order',
             'alm-rtc-with-ws-fallback-hand-over-reload',
+            'alm-rtc-with-ws-fallback-hand-over-reload-checkpoint',
             // The edge order cells' evidence is the local full lane's too.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-edge-order-stream`),
             'alm-ws-edge-order-jitter-stream',
@@ -265,7 +266,8 @@ describe('ALM conformance hosted lane families', () => {
 
     it('carries the three-agent family in the 3-agent entry, withholding the membership fence, leader, claim, reply, paced list-isolation and exhausted repair cells wherever they run', () => {
         const withheld = [
-            ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.flatMap((carrier) => ['fenced-delivery', 'fenced-catch-up'].map((key) => `alm-${carrier}-${key}`)),
+            ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-fenced-delivery`),
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-fenced-catch-up`),
             'alm-ws-fenced-rejection',
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-leader-confirms`),
             'alm-ws-no-leader-refused',
@@ -279,8 +281,7 @@ describe('ALM conformance hosted lane families', () => {
             // A hosted run proves the paced send shape on three agents first (D481).
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-paced-isolation-lists`),
             // The exhausted repair's lane evidence is local and the hosted full read's; manifest 22 stays as recorded.
-            'alm-ws-repair-exhausted',
-            'alm-rtc-repair-exhausted',
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-repair-exhausted`),
             // The mid-stream hand-over's evidence is the local lane's, as the fault streams' is.
             'alm-rtc-with-ws-fallback-hand-over-mid-stream',
             'alm-rtc-with-ws-fallback-hand-over-left-out',

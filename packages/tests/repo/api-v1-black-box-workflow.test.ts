@@ -1,13 +1,9 @@
+import { load } from 'js-yaml';
 import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const repoRoot = path.resolve(__dirname, '../../..');
-const require = createRequire(path.join(repoRoot, 'package.json'));
-const { load: loadYaml } = require('js-yaml') as {
-    load(source: string): unknown;
-};
 
 interface ActionDocument {
     readonly inputs?: Readonly<Record<string, Readonly<{ default?: string; }>>>;
@@ -46,7 +42,7 @@ const removedApiV1WorkflowOverrides = [
 
 async function readYaml<T>(relativePath: string): Promise<T> {
     const source = await readFile(path.join(repoRoot, relativePath), 'utf8');
-    return loadYaml(source) as T;
+    return load(source) as T;
 }
 
 function blackBoxActionStep(workflow: WorkflowDocument, jobName: string): WorkflowStep | undefined {
@@ -60,7 +56,7 @@ describe('API-v1 black-box workflow', () => {
         const workflowJobs = [
             ['.github/workflows/api-v1-black-box.yml', ['postgres', 'topology-replay', 'memory']],
             ['.github/workflows/api-v1-medium-scale-gate.yml', ['medium-scale']],
-            ['.github/workflows/release-gate.yml', ['black-box', 'postgres-integration']]
+            ['.github/workflows/release-gate.yml', ['black-box', 'postgres-integration', 'postgres-proofs']]
         ] as const;
 
         for (const [workflowPath, jobNames] of workflowJobs) {
@@ -140,7 +136,7 @@ describe('API-v1 black-box workflow', () => {
 
     it('publishes the exact-SHA topology replay proof directory from the Release Gate', async () => {
         const workflow = await readYaml<WorkflowDocument>('.github/workflows/release-gate.yml');
-        const steps = workflow.jobs?.['postgres-integration']?.steps ?? [];
+        const steps = workflow.jobs?.['postgres-proofs']?.steps ?? [];
         const proofIndex = steps.findIndex((step) => step.with?.profile === 'api-v1-black-box-topology-replay');
         const proofStep = steps[proofIndex];
         const artifactDir = proofStep?.with?.['artifact-dir'];

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+    decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
     decryptRallarCrdtUpdateEnvelope,
     encryptRallarCrdtUpdateEnvelope,
     RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
     rallarCrdtBatch,
-    validateRallarCrdtSnapshotEnvelope,
-    validateRallarCrdtUpdateEnvelope,
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
@@ -47,54 +47,46 @@ describe('CRDT boundaries that decode JSON', () => {
     it('refuses an update payload with a non-plain prototype as payload-not-json', () => {
         const payload = Object.assign(Object.create({ inherited: true }), updateEnvelope.payload);
 
-        const validation = validateRallarCrdtUpdateEnvelope({ ...updateEnvelope, payload }, '$', {
+        const decoded = decodeRallarCrdtUpdateEnvelope({ ...updateEnvelope, payload }, '$', {
             maxPayloadBytes: 10_000
         });
 
-        expect(validation).toEqual({
-            valid: false,
-            issues: [{
-                path: '$.payload',
-                code: 'payload-not-json',
-                message: 'Value is not CRDT JSON-compatible: CRDT JSON values must use plain objects, arrays, and primitives.'
-            }]
-        });
+        expect(decoded.left).toEqual([{
+            path: '$.payload',
+            code: 'payload-not-json',
+            message: 'Value is not CRDT JSON-compatible: CRDT JSON values must use plain objects, arrays, and primitives.'
+        }]);
     });
 
     it('refuses an update payload with an undefined property as payload-not-json', () => {
         const payload = { ...updateEnvelope.payload, note: undefined };
 
-        const validation = validateRallarCrdtUpdateEnvelope({ ...updateEnvelope, payload }, '$', {
+        const decoded = decodeRallarCrdtUpdateEnvelope({ ...updateEnvelope, payload }, '$', {
             maxPayloadBytes: 10_000
         });
 
-        expect(validation).toEqual({
-            valid: false,
-            issues: [{
-                path: '$.payload',
-                code: 'payload-not-json',
-                message: 'Value is not CRDT JSON-compatible: CRDT JSON object properties must not be undefined.'
-            }]
-        });
+        expect(decoded.left).toEqual([{
+            path: '$.payload',
+            code: 'payload-not-json',
+            message: 'Value is not CRDT JSON-compatible: CRDT JSON object properties must not be undefined.'
+        }]);
     });
 
     it('still measures a JSON payload against the payload limit', () => {
-        const validation = validateRallarCrdtUpdateEnvelope(updateEnvelope, '$', { maxPayloadBytes: 8 });
+        const decoded = decodeRallarCrdtUpdateEnvelope(updateEnvelope, '$', { maxPayloadBytes: 8 });
 
-        expect(validation).toEqual({
-            valid: false,
-            issues: [{ path: '$.payload', code: 'payload-too-large', message: 'CRDT update payload exceeds 8 bytes.' }]
-        });
+        expect(decoded.left).toEqual([
+            { path: '$.payload', code: 'payload-too-large', message: 'CRDT update payload exceeds 8 bytes.' }
+        ]);
     });
 
     it('refuses a snapshot value that is not CRDT JSON with every decoder issue', () => {
-        const validation = validateRallarCrdtSnapshotEnvelope({
+        const decoded = decodeRallarCrdtSnapshotEnvelope({
             ...snapshotEnvelope,
             value: { score: Number.NaN, nested: [Number.POSITIVE_INFINITY] }
         });
 
-        expect(validation.valid).toBe(false);
-        expect(validation.issues).toEqual([
+        expect(decoded.left).toEqual([
             {
                 path: '$.value.score',
                 code: 'non-finite-number',

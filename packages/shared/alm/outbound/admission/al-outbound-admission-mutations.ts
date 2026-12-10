@@ -99,6 +99,7 @@ export type ALOutboundAdmissionMutation =
         policy: ALOutboundCapturedPolicy;
         sentPositions: Readonly<Record<string, number>> | null;
         creationExpiry: string;
+        sendEffectIds: readonly string[];
         snapshot: ALOutboundSentMessageSnapshot;
         /**
          * True exactly on the dispatch that completes its receipt: the one whose own tracking completes, and so deletes,
@@ -575,6 +576,7 @@ export class ALOutboundAdmissionMutations {
             sentPositions: mutation.sentPositions,
             policy: mutation.policy,
             creationExpiry: mutation.creationExpiry,
+            sendEffectIds: mutation.sendEffectIds,
             ended: mutation.ended
         }, nowMs);
     }
@@ -663,6 +665,11 @@ export function assertALOutboundBundleRows(
             `An outbound bundle of ${bundle.message.msgId} writes a ${unfenced.kind} row outside its fences`
         );
     }
+}
+
+export function hasALOutboundBundleWrites<TPrepared>(bundle: ALOutboundCommitBundle<TPrepared>): boolean {
+    return bundle.mutations.length > 0 || bundle.durableEffects.length > 0 ||
+        bundle.endedTimeoutEffectIds.length > 0;
 }
 
 /** The message a per-message row belongs to: its id, and its origin where the row's key names one. */

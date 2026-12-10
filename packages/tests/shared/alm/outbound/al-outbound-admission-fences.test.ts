@@ -66,8 +66,8 @@ import {
     createOutboundCanonicalEntry,
     createOutboundMessage,
     createServerReceipt,
-    readOutboundTestAdmission,
-    trackOutboundTestAcks
+    OUTBOUND_TEST_RECEIPTED_PLANNER,
+    readOutboundTestAdmission
 } from '../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
 
@@ -189,7 +189,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                         lane: 'volatile',
                         preparedMessages: [{ peer: 'held' }]
                     }),
-                    preparedMessages: [{ peer: 'held' }]
+                    preparedMessages: [{ peer: 'held' }],
+                    servedRecipientPeerIds: null
                 }
             })
         ).toBe('pending');
@@ -392,7 +393,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 expireAtTimestamp: Date.now() + 30_000
             }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).rejects.toThrow(
             `An outbound bundle of ${message.id.msgId} writes a set-sent-position row outside its fences`
         );
@@ -429,7 +431,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 { kind: 'set-room-sent-floor', trackKey: 'track', observed: floor, value: floor, expireAtTimestamp }
             ],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).rejects.toThrow(
             `An outbound bundle of ${message.id.msgId} writes a set-sent-position row outside its fences`
         );
@@ -546,13 +549,6 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
     it('a receipt retry decided before the message ended conflicts, and decided again writes no frame and leaves the kept receipt row as it was', async () => {
         const fixture = await createFenceFixture(storage);
         const message = createOutboundMessage('ended-before-receipt-retry');
-        const planner: ALOutboundPlanner<OutboundTestPayload> = (planned) => ({
-            msg: planned,
-            dropReasonCode: undefined,
-            lane: 'durable',
-            preparedMessages: [{ text: planned.id.msgId }],
-            ackTracking: trackOutboundTestAcks(['receiver'])
-        });
         expect(
             await fixture.store.commitBundle(
                 await readOutboundTestAdmission({
@@ -560,14 +556,14 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                     message,
                     creationNow: () => Temporal.Now.instant(),
                     clock: { nowMs: () => Date.now() },
-                    planner
+                    planner: OUTBOUND_TEST_RECEIPTED_PLANNER
                 })
             )
         ).toBe('committed');
         const decideRetry = async () => {
             const read = await fixture.store.readOutgoingMessage({
                 msg: message,
-                planner,
+                planner: OUTBOUND_TEST_RECEIPTED_PLANNER,
                 observedCanonicalEntry: undefined,
                 intent: 'repair',
                 stampsAppliedSupersedence: false
@@ -583,7 +579,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         };
         const decided = await decideRetry();
         expect(decided.bundle!.mutations.map((mutation) => mutation.kind)).toContain('set-pending-ack');
-        const repairRead = await fixture.store.readRepairMessage(message.id.msgId, planner);
+        const repairRead = await fixture.store.readRepairMessage(message.id.msgId, OUTBOUND_TEST_RECEIPTED_PLANNER);
 
         expect(await fixture.store.commitBundle(toALOutboundReadMessageEndBundle(message, repairRead))).toBe('committed');
         expect(await fixture.store.commitBundle(decided.bundle!)).toBe('conflict');
@@ -808,7 +804,8 @@ async function seedControlObligation(
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 0,
-                deadlineAtMs: Date.now() + 2_000
+                deadlineAtMs: Date.now() + 2_000,
+                firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
             },
             expireAtTimestamp: Date.now() + 30_000
         }]
@@ -866,7 +863,8 @@ async function commitRecipientOutside(
             expireAtTimestamp: stored.reference.expiresAtMs
         }],
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     });
 }
 

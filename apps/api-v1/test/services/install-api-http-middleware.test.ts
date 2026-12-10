@@ -58,6 +58,7 @@ function createTimedApp(events: RallarTimingEvent[]): Hono {
     app.post('/api/auth/login/requests/:requestId', (c) => c.json({ ok: true }));
     registerWsRoutes(app, {
         serverPeerId: 'test-server',
+        build: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         readiness: Promise.resolve(),
         socketServer: new JsonWebSocketServer(),

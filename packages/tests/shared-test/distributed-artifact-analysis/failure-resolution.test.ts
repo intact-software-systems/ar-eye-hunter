@@ -151,6 +151,53 @@ describe('distributed run artifact failure resolution', () => {
         expect(analysis.spa?.report.nextActions[0]?.category).toBe('command');
     });
 
+    it('names the failed result command for a fleet signature, never a commandId the signature carries', () => {
+        const analysis = computeFailedDistributedRunAnalysis(
+            toDistributedRunArtifactFiles({
+                distributedRun: createDistributedRunSnapshot({
+                    distributedRunId: 'dist-signature-command',
+                    controlRunId: 'run-signature-command',
+                    state: 'failed',
+                    agentIds: ['agent-a'],
+                    startedAtEpochMs: 100,
+                    completedAtEpochMs: 200
+                }),
+                controlRun: createControlRunSnapshot({
+                    runId: 'run-signature-command',
+                    agents: [{ agentId: 'agent-a' }]
+                }),
+                files: {
+                    'fleet-report.json': JSON.stringify({
+                        ok: false,
+                        failureSignatures: [{
+                            category: 'command',
+                            title: 'Command result failed',
+                            normalizedMessage: 'Assert failed.',
+                            affectedAgents: ['agent-a'],
+                            commandId: 'signature-command'
+                        }]
+                    }),
+                    'results.jsonl': JSON.stringify({
+                        agentId: 'agent-a',
+                        commandId: 'result-command',
+                        action: 'assert',
+                        status: 'FAILURE',
+                        ok: false,
+                        actual: { code: 'RALLAR_BLACK_BOX_ASSERT_FAILED', message: 'Assert failed.' }
+                    }),
+                    'events.jsonl': ''
+                }
+            }),
+            ANALYSIS_GENERATED_AT_EPOCH_MS
+        );
+
+        expect(analysis.failure).toMatchObject({
+            title: 'Command result failed',
+            commandId: 'result-command',
+            evidenceFile: 'fleet-report.json'
+        });
+    });
+
     it('falls back to distributed and control artifacts when fleet report is missing', () => {
         const analysis = computeFailedDistributedRunAnalysis(
             toDistributedRunArtifactFiles({

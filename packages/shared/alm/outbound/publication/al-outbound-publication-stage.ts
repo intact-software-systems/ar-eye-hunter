@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
-import { resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type {
     ALPublicationDrainBudget,
     ALPublicationPolicy

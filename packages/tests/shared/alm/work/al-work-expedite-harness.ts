@@ -4,7 +4,9 @@ import { expect, onTestFinished } from 'vitest';
 import {
     AL_WORK_READINESS_MEMORY_MS,
     ALWorkLoop,
-    type ALWorkBatchDiagnostics
+    type ALWorkBatchDiagnostics,
+    type ALWorkHold,
+    type ALWorkReadinessProbeDiagnostics
 } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort, type ALWorkOutcome, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
@@ -12,7 +14,12 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createManualTimers, type ManualTimers } from '../../resilience/manual-timers.ts';
-import { newWorkEntry, readTestALWorkReadyAtMs, toTestALWorkReadySelection } from './al-work-test-entries.ts';
+import {
+    collectProbe,
+    newWorkEntry,
+    readTestALWorkReadyAtMs,
+    toTestALWorkReadySelection
+} from './al-work-test-entries.ts';
 
 const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
 const NOW_MS = 10_000;
@@ -20,6 +27,8 @@ export const MAX_RUNS = 3;
 
 export interface ExpediteHarness {
     readonly workLoop: ALWorkLoop;
+    /** The engine the work loop joins; a test runs its rounds by hand. */
+    readonly engine: InboxOutboxEngine;
     /** The timers the work loop's turn bound runs on, moved by hand. */
     readonly timers: ManualTimers;
     readonly queue: InMemoryQueueBox;
@@ -32,15 +41,19 @@ export interface ExpediteHarness {
     readonly claimRuns: string[];
     /** Each batch's end as the work loop states it. */
     readonly batches: ALWorkBatchDiagnostics[];
+    /** Each readiness probe the work loop states, as an engine round asks it for ready work. */
+    readonly probes: ALWorkReadinessProbeDiagnostics[];
     /** Holds the claim of a row until the returned gate opens. */
     hold(effectId: string): () => void;
 }
 
-export function createExpediteHarness(pageSize: number): ExpediteHarness {
+/** `hold`, when given, is the work loop's hold; absent, nothing holds it. */
+export function createExpediteHarness(pageSize: number, hold?: ALWorkHold): ExpediteHarness {
     const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(NOW_MS));
     const log: string[] = [];
     const claimRuns: string[] = [];
     const batches: ALWorkBatchDiagnostics[] = [];
+    const probes: ALWorkReadinessProbeDiagnostics[] = [];
     const gates = new Map<string, Promise<void>>();
     const answers = new Map<string, () => ALWorkOutcome>();
     const queuePort = createALWorkQueuePort({
@@ -85,11 +98,14 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
             if (event.kind === 'work-batch') {
                 batches.push(event);
             }
-        }
+            collectProbe(probes, event);
+        },
+        hold
     });
     onTestFinished(() => workLoop.dispose());
     return {
         workLoop,
+        engine,
         timers,
         queue,
         port,
@@ -97,6 +113,7 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
         log,
         claimRuns,
         batches,
+        probes,
         hold: (effectId) => {
             const gate = Promise.withResolvers<void>();
             gates.set(effectId, gate.promise);

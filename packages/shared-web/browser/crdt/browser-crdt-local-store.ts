@@ -1,8 +1,8 @@
 import type { RallarDataFacade, RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import {
+    decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
     toRallarCrdtDocumentKey,
-    validateRallarCrdtSnapshotEnvelope,
-    validateRallarCrdtUpdateEnvelope,
     type RallarCrdtDependencyBlockedUpdate,
     type RallarCrdtDocumentRef,
     type RallarCrdtFailedPendingUpdate,
@@ -11,6 +11,7 @@ import {
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 export const RALLAR_CRDT_LOCAL_STORE_NAMES = {
     snapshots: 'crdt:snapshots',
@@ -191,17 +192,12 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
             readDocumentArtifacts(this.stores.seenUpdates, prefix),
             this.stores.metadata.get(documentStoreKey)
         ]);
-        const corruptArtifacts: RallarCrdtLocalCorruptArtifact[] = [];
-        const validSnapshot = validateSnapshotArtifact<TValue>(
-            snapshot,
-            RALLAR_CRDT_LOCAL_STORE_NAMES.snapshots,
-            documentStoreKey,
-            corruptArtifacts
-        );
+        const decodedSnapshot = snapshot ? decodeSnapshotArtifact<TValue>(snapshot, documentStoreKey) : undefined;
+        const corruptArtifacts: RallarCrdtLocalCorruptArtifact[] = decodedSnapshot?.left ? [decodedSnapshot.left] : [];
 
         return {
             documentKey,
-            snapshot: validSnapshot,
+            snapshot: decodedSnapshot?.right,
             pendingUpdates: collectValidUpdateArtifacts<TPayload>(
                 pendingUpdateEntries,
                 RALLAR_CRDT_LOCAL_STORE_NAMES.pendingUpdates,
@@ -418,28 +414,21 @@ function toDocumentArtifactKey(
     }`;
 }
 
-function validateSnapshotArtifact<TValue extends RallarCrdtJsonValue>(
-    snapshot: RallarCrdtSnapshotEnvelope | undefined,
-    store: RallarCrdtLocalStoreName,
-    key: string,
-    corruptArtifacts: RallarCrdtLocalCorruptArtifact[]
-): RallarCrdtSnapshotEnvelope<TValue> | undefined {
-    if (!snapshot) {
-        return undefined;
+function decodeSnapshotArtifact<TValue extends RallarCrdtJsonValue>(
+    snapshot: RallarCrdtSnapshotEnvelope,
+    key: string
+): Either<RallarCrdtLocalCorruptArtifact, RallarCrdtSnapshotEnvelope<TValue>> {
+    const decoded = decodeRallarCrdtSnapshotEnvelope(snapshot);
+    if (decoded.left === undefined) {
+        return Either.ofRight(snapshot as RallarCrdtSnapshotEnvelope<TValue>);
     }
 
-    const validation = validateRallarCrdtSnapshotEnvelope(snapshot);
-    if (validation.valid) {
-        return snapshot as RallarCrdtSnapshotEnvelope<TValue>;
-    }
-
-    corruptArtifacts.push({
-        store,
+    return Either.ofLeft({
+        store: RALLAR_CRDT_LOCAL_STORE_NAMES.snapshots,
         key,
         reason: 'Persisted CRDT snapshot failed validation and was not replayed.',
-        issueCodes: validation.issues.map((issue) => issue.code)
+        issueCodes: decoded.left.map((issue) => issue.code)
     });
-    return undefined;
 }
 
 function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
@@ -450,8 +439,8 @@ function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
     const updates: RallarCrdtUpdateEnvelope<TPayload>[] = [];
 
     for (const entry of entries) {
-        const validation = validateRallarCrdtUpdateEnvelope(entry.value);
-        if (validation.valid) {
+        const decoded = decodeRallarCrdtUpdateEnvelope(entry.value);
+        if (decoded.left === undefined) {
             updates.push(entry.value as RallarCrdtUpdateEnvelope<TPayload>);
         }
         else {
@@ -459,7 +448,7 @@ function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(
                 store,
                 key: entry.key,
                 reason: 'Persisted CRDT update failed validation and was not replayed.',
-                issueCodes: validation.issues.map((issue) => issue.code)
+                issueCodes: decoded.left.map((issue) => issue.code)
             });
         }
     }
@@ -475,11 +464,11 @@ function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: 
     const artifacts: TArtifact[] = [];
 
     for (const entry of entries) {
-        // Persisted artifacts can be corrupt whatever their declared type, so the record itself is checked too.
-        const validation = validateRallarCrdtUpdateEnvelope(
+        // A persisted artifact can be corrupt whatever its declared type, so the record itself is checked too.
+        const decoded = decodeRallarCrdtUpdateEnvelope(
             typeof entry.value === 'object' && entry.value !== null ? entry.value.update : undefined
         );
-        if (validation.valid) {
+        if (decoded.left === undefined) {
             artifacts.push(entry.value as TArtifact);
         }
         else {
@@ -487,7 +476,7 @@ function collectValidNestedUpdateArtifacts<TArtifact extends Readonly<{ update: 
                 store,
                 key: entry.key,
                 reason: 'Persisted CRDT nested update artifact failed validation and was not replayed.',
-                issueCodes: validation.issues.map((issue) => issue.code)
+                issueCodes: decoded.left.map((issue) => issue.code)
             });
         }
     }

@@ -55,13 +55,14 @@ export function createRoomSendFirstHopWait(input: CreateRoomSendFirstHopWaitInpu
  * nothing; at it, while a retry is left and the message lives, a resend and a deadline one timeout after `nowMs`;
  * with its retries spent, `exhausted`, where the product ends the message as `receipt-exhausted`
  * (`ALOutboundFirstHopWait.commitDecision`); with its message's lifetime over, `expired`, where the product drops the
- * wait of a message that is no longer live. A frame here leaves the moment it is offered, so none is ever held, and
- * no re-plan is refused.
+ * wait of a message that is no longer live. A frame here leaves the moment it is offered, so none is ever held, no
+ * re-plan is refused, and no send is superseded.
  */
 export function computeRoomSendFirstHopTurn(wait: RoomSendFirstHopWait, nowMs: number): RoomSendFirstHopTurn {
     const decision = computeALOutboundFirstHopTimeout({
         wait: wait.snapshot,
         messageLive: wait.messageExpiresAtMs > nowMs,
+        messageSuperseded: false,
         attemptHeld: false,
         replanRefusal: undefined,
         nowMs
@@ -78,8 +79,10 @@ export function computeRoomSendFirstHopTurn(wait: RoomSendFirstHopWait, nowMs: n
         case 'orphaned':
             return { kind: 'expired' };
         case 'ended':
+        case 'superseded':
         case 'refused':
-            // The product answers `ended` for no wait and `refused` for a refused re-plan: neither is given above.
+            // The product answers `ended` for no wait, `superseded` for a superseded message and `refused` for a
+            // refused re-plan: none is given above.
             throw new TypeError(`A held first-hop wait with no refused re-plan was answered ${decision.kind}.`);
     }
 }

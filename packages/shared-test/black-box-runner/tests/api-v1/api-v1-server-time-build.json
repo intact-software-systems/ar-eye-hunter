@@ -1,0 +1,41 @@
+{
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "buildId": {
+      "env": "RALLAR_BUILD_ID",
+      "required": true
+    },
+    "buildCommittedAtEpochMs": {
+      "env": "RALLAR_BUILD_COMMITTED_AT_EPOCH_MS",
+      "required": true
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": { "Accept": "application/json" },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "readStartedBuildOnServerTime",
+      "type": "http",
+      "connection": "api",
+      "request": { "method": "GET", "path": "/api/time" },
+      "expect": {
+        "status": 200,
+        "body": {
+          "build": {
+            "id": "{buildId}",
+            "committedAtEpochMs": "{buildCommittedAtEpochMs}"
+          }
+        }
+      }
+    }
+  ]
+}

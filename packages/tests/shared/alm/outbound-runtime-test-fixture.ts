@@ -90,6 +90,7 @@ import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-cl
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
+import { createWorkerHold, type WorkerHold } from './create-worker-hold.ts';
 import { toCompetingOutboundMessageCommit } from './outbound-competing-message-commit.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -137,8 +138,8 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly signAdmittedMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['signAdmittedMessage'];
     /** The authority a retained admission's replay reads; absent, every replay is authorized. */
     readonly readPendingAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readPendingAdmissionAuthority'];
-    /** Which retained admissions are a relay's forwards; absent, as for every carrier but RTC, none is. */
-    readonly isRelayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['isRelayForward'];
+    /** How the owner relays others' copies; absent, as for every carrier but RTC, it never relays. */
+    readonly relayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['relayForward'];
     readonly sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['sendPreparedMessage'];
 }
 
@@ -190,6 +191,27 @@ export async function runOutboundWorkTask(runtime: object): Promise<void> {
         throw new Error('Expected a fixture-built outbound runtime with a registered work task');
     }
     await owner.runBatch();
+}
+
+/**
+ * Holds the first repair read, or the first of `msgId` when one is named: the ACK-timeout claim's
+ * own read, so its timer row stays leased while the test acts. Every other read passes through.
+ */
+export function holdOutboundRepairRead<TPrepared>(
+    admissionStore: ALOutboundAdmissionStore<TPrepared>,
+    msgId?: string
+): WorkerHold {
+    const readRepairMessage = admissionStore.readRepairMessage.bind(admissionStore);
+    const hold = createWorkerHold();
+    let held = false;
+    vi.spyOn(admissionStore, 'readRepairMessage').mockImplementation(async (readMsgId, planner) => {
+        if (!held && (msgId === undefined || readMsgId === msgId)) {
+            held = true;
+            await hold.arrive();
+        }
+        return await readRepairMessage(readMsgId, planner);
+    });
+    return hold;
 }
 
 /** Admits a message and runs the one batch its owner owes for the work the admission committed. */
@@ -263,7 +285,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             dequeueTiming: options.dequeueTiming,
             signAdmittedMessage: options.signAdmittedMessage,
             readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,
-            isRelayForward: options.isRelayForward,
+            relayForward: options.relayForward,
             sendPreparedMessage: options.sendPreparedMessage
         })
     );
@@ -822,6 +844,15 @@ export const OUTBOUND_TEST_SEND_PLANNER: ALOutboundPlanner<OutboundTestPayload> 
     dropReasonCode: undefined,
     lane: 'durable',
     preparedMessages: [{ peer: 'receiver' }]
+});
+
+/** One durable copy whose `hop` receipt expects the receiver. */
+export const OUTBOUND_TEST_RECEIPTED_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
+    msg,
+    dropReasonCode: undefined,
+    lane: 'durable',
+    preparedMessages: [{ text: msg.id.msgId }],
+    ackTracking: trackOutboundTestAcks(['receiver'])
 });
 
 /**

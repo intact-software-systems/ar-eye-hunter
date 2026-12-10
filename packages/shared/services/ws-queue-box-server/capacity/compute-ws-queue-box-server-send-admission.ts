@@ -7,13 +7,16 @@ import {
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { toALSendStreamKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
+import { toALOrderedTrackRateTrackId } from '../../../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
+import type { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-server-message-deadline.ts';
 import { validateWsQueueBoxServerMessageKeys } from './validate-ws-queue-box-server-message-keys.ts';
 import {
     toWsQueueBoxServerRateRefusal,
+    toWsQueueBoxServerRefillWindowMs,
     WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
@@ -27,6 +30,9 @@ export interface WsQueueBoxServerSendCapacityReading {
     readonly streamSendRate: Pick<KeyedRateLimiter, 'computeWaitMsAt' | 'hasSlotAt'>;
     readonly streamSendBytes: Pick<KeyedRateLimiter, 'computeWaitMsAt' | 'hasSlotAt'>;
     readonly tracks: Pick<WsQueueBoxServerSenderTracks, 'isHeldAt' | 'getCountAt'>;
+    readonly trackSendRate: Pick<KeyedRateLimiter, 'computeWaitMsAt' | 'hasSlotAt'>;
+    /** The rate track each message id was charged to, by id, until the deadline it was charged with. */
+    readonly chargedTrackRateKeys: Pick<LatestRepository<string, string>, 'readAt'>;
 }
 
 export interface WsQueueBoxServerSendAdmissionInput {
@@ -60,13 +66,19 @@ export type WsQueueBoxServerSendAdmission =
         readonly trackKey: string | undefined;
         readonly streamKey: string;
         readonly path: WsQueueBoxServerSendPath;
+        /**
+         * The rate track the send spends one token of, keyed as the browser's own check keys it (its sender, room and
+         * ordering key); `undefined` when it names no track, or is a copy of an id already charged to that same track
+         * and not yet past that charge's deadline, which its first copy paid, as the browser charges a message once.
+         */
+        readonly trackRateKey: string | undefined;
     };
 
 /**
  * The sender gate's decision on a decoded message, by what it costs and never by its label: a control passes; a
  * signal the injected predicate accepts and that names no `ordering` section is judged by the id rule and its own
- * horizon; every other message is data, judged by the id rule, its horizon, the send buckets of its path and the
- * tracks. The ledger, which decides and charges in one call, is the owner's last check.
+ * horizon; every other message is data, judged by the id rule, its horizon, the send buckets of its path, the
+ * tracks and its track's rate. The ledger, which decides and charges in one call, is the owner's last check.
  */
 export function computeWsQueueBoxServerSendAdmission(
     input: WsQueueBoxServerSendAdmissionInput
@@ -104,9 +116,16 @@ function computeDataAdmission(
         (refusal) => Either.ofLeft(refusal),
         (path) => {
             const trackRefusal = computeTrackRefusal(input, trackKey);
-            return trackRefusal === undefined
-                ? Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey, streamKey, path })
-                : Either.ofLeft(trackRefusal);
+            if (trackRefusal !== undefined) {
+                return Either.ofLeft(trackRefusal);
+            }
+            const trackRateKey = resolveTrackRateKey(input, trackKey === undefined ? undefined : proven);
+            const trackRateRefusal = trackRateKey === undefined
+                ? undefined
+                : computeTrackRateRefusal(input, trackRateKey);
+            return trackRateRefusal === undefined
+                ? Either.ofRight({ kind: 'data', envelopeBytes, deadlineAtMs, trackKey, streamKey, path, trackRateKey })
+                : Either.ofLeft(trackRateRefusal);
         }
     );
 }
@@ -158,4 +177,40 @@ function computeTrackRefusal(
             message: `The sender holds ${heldTracks} ordering tracks, its limit, and the message opens another.`
         }
         : undefined;
+}
+
+/**
+ * The rate track an ordered send is charged to, keyed as the browser's own check keys it; none for a send that names
+ * no track, or a copy of an id charged to the same track, which its first copy paid. A copy that names another track
+ * is charged to it: else a client could offer each id first on a spare track, where the store refuses it behind the
+ * gate, and then store it on one track past that track's rate.
+ */
+function resolveTrackRateKey(
+    input: WsQueueBoxServerSendAdmissionInput,
+    provenOrderedMessage: ALMessage | undefined
+): string | undefined {
+    const trackRateKey = provenOrderedMessage === undefined
+        ? undefined
+        : toALOrderedTrackRateTrackId(provenOrderedMessage);
+    return trackRateKey === input.reading.chargedTrackRateKeys.readAt(input.message.id.msgId, input.nowEpochMs)
+        ? undefined
+        : trackRateKey;
+}
+
+/**
+ * A send whose rate track's bucket does not hold a token now is refused `track-rate`. So is one whose rate track holds
+ * no bucket while `tracks` others do: every bucket refills, and frees its slot, within one refill window.
+ */
+function computeTrackRateRefusal(
+    input: WsQueueBoxServerSendAdmissionInput,
+    trackRateKey: string
+): WsQueueBoxServerCapacityRefusal | undefined {
+    const { trackSendRate } = input.reading;
+    return toWsQueueBoxServerRateRefusal({
+        limit: 'track-rate',
+        tokens: 1,
+        waitMs: trackSendRate.hasSlotAt(trackRateKey, input.nowEpochMs)
+            ? trackSendRate.computeWaitMsAt(trackRateKey, input.nowEpochMs, 1)
+            : toWsQueueBoxServerRefillWindowMs(input.limits.trackSendRate)
+    });
 }

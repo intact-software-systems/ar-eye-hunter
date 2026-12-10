@@ -472,7 +472,8 @@ describe('a dispatch and the end of its message', () => {
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: 3_000
+        deadlineAtMs: 3_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     } as const;
 
     function dispatch(
@@ -565,14 +566,15 @@ describe('a dispatch and the end of its message', () => {
         });
     });
 
-    it('writes the open row\'s own first attempt back on a repair, and none over a row that names none', async () => {
+    it('writes the open row\'s own first attempt back on a repair, and none over a row a server\'s receipt opened', async () => {
         const { store, read: observed } = await readAdmittedMessage(message, trackedPlanner);
-        const firstAttempt = { attemptIdentity: 'initial', phase: 'immediate' } as const;
-        const named = freezeValues({ ...observed, pendingAck: { ...OPEN_RECEIPT, firstAttempt } });
-        const unnamed = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT });
+        const named = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT });
+        const opened = freezeValues({ ...observed, pendingAck: { ...OPEN_RECEIPT, firstAttempt: null } });
 
-        expect(toTrackedRow(dispatch(store, named, 'repair', { attemptIdentity: 'repair-1' }).bundle)?.firstAttempt).toEqual(firstAttempt);
-        expect(toTrackedRow(dispatch(store, unnamed, 'repair', { attemptIdentity: 'repair-1' }).bundle)).not.toHaveProperty('firstAttempt');
+        expect(toTrackedRow(dispatch(store, named, 'repair', { attemptIdentity: 'repair-1' }).bundle)?.firstAttempt).toEqual(
+            OPEN_RECEIPT.firstAttempt
+        );
+        expect(toTrackedRow(dispatch(store, opened, 'repair', { attemptIdentity: 'repair-1' }).bundle)?.firstAttempt).toBeNull();
     });
 
     it('marks the sent row ended exactly on the dispatch whose tracking completes its receipt, which states that completion', async () => {
@@ -591,6 +593,29 @@ describe('a dispatch and the end of its message', () => {
         ]);
         const untracked = freezeValues({ ...observed, plan: { ...observed.plan, ackTracking: undefined } });
         expect(toSentEnd(dispatch(store, untracked, 'repair'))).toBe(false);
+    });
+
+    it('ends no timer when its tracking names the deadline the open receipt waits for, or opens the receipt', async () => {
+        const { store, read: observed } = await readAdmittedMessage(message, trackedPlanner);
+        const unmoved = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT, nowMs: 1_000 });
+        const opening = freezeValues({ ...observed, pendingAck: undefined });
+
+        expect(dispatch(store, unmoved, 'repair').bundle?.endedTimeoutEffectIds).toEqual([]);
+        expect(dispatch(store, opening, 'repair').bundle?.endedTimeoutEffectIds).toEqual([]);
+    });
+
+    it('keeps on the sent row every send its commit writes beside those an earlier dispatch wrote', async () => {
+        const { store, read: observed } = await readAdmittedMessage(message, trackedPlanner);
+        const earlier = observed.storedMessage!.sendEffectIds;
+        const read = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT });
+
+        const repair = dispatch(store, read, 'repair', { attemptIdentity: 'repair-1' }).bundle!;
+
+        const sends = repair.durableEffects.filter((effect) => effect.payload.kind === 'send-prepared');
+        const sent = repair.mutations.find((mutation) => mutation.kind === 'set-sent-message');
+        expect(earlier).toHaveLength(1);
+        expect(sends).toHaveLength(1);
+        expect(sent?.kind === 'set-sent-message' && sent.sendEffectIds).toEqual([...earlier, sends[0]!.effectId]);
     });
 });
 

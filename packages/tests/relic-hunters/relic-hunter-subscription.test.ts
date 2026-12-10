@@ -11,7 +11,7 @@ import type {
     RallarMessage,
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
-    RallarTypedPayloadHandler
+    RallarTypedPayloadListener
 } from '@shared-web/browser/rallar.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -82,13 +82,13 @@ describe('committed Relic private browser notifications', () => {
 
 function createFacadeDouble() {
     const roomDefinitions: RallarRoomMessageChannelDefinition[] = [];
-    const handlers: RallarTypedPayloadHandler<RelicHunterEvent>[] = [];
+    const listeners: RallarTypedPayloadListener<RelicHunterEvent>[] = [];
     function room<T>(definition: RallarRoomMessageChannelDefinition): RallarTypedMessageChannel<T> {
         roomDefinitions.push(definition);
-        const onWs = (handler: RallarTypedPayloadHandler<T>) => {
-            handlers.push(handler as RallarTypedPayloadHandler<RelicHunterEvent>);
+        const onWs = (listener: RallarTypedPayloadListener<T>) => {
+            listeners.push(listener as RallarTypedPayloadListener<RelicHunterEvent>);
             return () => {
-                handlers.splice(0);
+                listeners.splice(0);
             };
         };
         return {
@@ -105,11 +105,11 @@ function createFacadeDouble() {
         messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room, readUsage: unusedByTheChannel }
     };
     const deliver = async (payload: RelicHunterEvent, message: RallarMessage<RelicHunterEvent>) => {
-        for (const handler of handlers) {
-            await handler(payload, message);
+        for (const listener of listeners) {
+            await listener(payload, message);
         }
     };
-    return { facade, roomDefinitions, deliver, subscribed: () => handlers.length > 0 };
+    return { facade, roomDefinitions, deliver, subscribed: () => listeners.length > 0 };
 }
 
 function toMessage(

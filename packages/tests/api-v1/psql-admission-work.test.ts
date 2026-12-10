@@ -292,6 +292,7 @@ describe('PostgreSQL outbound admission', () => {
                         message: toALOutboundMessageReference(store.canonicalScope, bundle.canonicalEntry!, msg),
                         attemptIdentity: 'initial',
                         sentPositions: null,
+                        servedRecipientPeerIds: null,
                         prepared,
                         preparedFingerprint,
                         phase: 'immediate'
@@ -375,7 +376,8 @@ describe('PostgreSQL outbound admission', () => {
                         timeoutMs: 2_000,
                         maxAttempts: 3,
                         attempts: 0,
-                        deadlineAtMs: Date.now() + 2_000
+                        deadlineAtMs: Date.now() + 2_000,
+                        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
                     },
                     expireAtTimestamp: Date.now() + 30_000
                 }
@@ -442,7 +444,8 @@ describe('PostgreSQL outbound admission', () => {
                 }
             ],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
 
         const admissionNamespace = `${namespace}:outbound:admission`;

@@ -2,9 +2,9 @@ import type { RallarValidationIssue } from '../api/rallar-validation.ts';
 import { decodeBase64Any, decodeBase64Url, toBase64Url } from '../encoding/base64url.ts';
 import { Either } from '../resilience/Either.ts';
 import {
-    formatRallarCrdtValidation,
-    validateRallarCrdtOperationBatch,
-    validateRallarCrdtSnapshotEnvelope
+    decodeRallarCrdtOperationBatch,
+    decodeRallarCrdtSnapshotEnvelope,
+    formatRallarCrdtValidationIssues
 } from './crdt-codec.ts';
 import {
     canonicalRallarCrdtJson,
@@ -207,12 +207,9 @@ export async function decryptRallarCrdtUpdateEnvelope<
             update.payload.encryption.plaintextHash
         )
     });
-    const validation = validateRallarCrdtOperationBatch(
-        plaintextPayload,
-        '$.payload'
-    );
-    if (!validation.valid) {
-        throw new Error(formatRallarCrdtValidation(validation));
+    const decodedPayload = decodeRallarCrdtOperationBatch(plaintextPayload, '$.payload');
+    if (decodedPayload.left !== undefined) {
+        throw new Error(formatRallarCrdtValidationIssues(decodedPayload.left));
     }
 
     const plaintextUpdateWithoutHash = {
@@ -275,9 +272,9 @@ export async function decryptRallarCrdtSnapshotEnvelope<TValue extends RallarCrd
         ...plaintextSnapshotWithoutHash,
         hash: hashRallarCrdtSnapshotEnvelope(plaintextSnapshotWithoutHash)
     };
-    const validation = validateRallarCrdtSnapshotEnvelope(plaintextSnapshot);
-    if (!validation.valid) {
-        throw new Error(formatRallarCrdtValidation(validation));
+    const decodedSnapshot = decodeRallarCrdtSnapshotEnvelope(plaintextSnapshot);
+    if (decodedSnapshot.left !== undefined) {
+        throw new Error(formatRallarCrdtValidationIssues(decodedSnapshot.left));
     }
     return plaintextSnapshot;
 }

@@ -1,9 +1,9 @@
 import { createRallarCrdtLamportClock, type RallarCrdtLamportClock } from './crdt-clock.ts';
 import {
-    formatRallarCrdtValidation,
-    validateRallarCrdtOperationBatch,
-    validateRallarCrdtSnapshotEnvelope,
-    validateRallarCrdtUpdateEnvelope,
+    decodeRallarCrdtOperationBatch,
+    decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
+    formatRallarCrdtValidationIssues,
     type RallarCrdtValidationOptions
 } from './crdt-codec.ts';
 import { toRallarCrdtDocumentKey } from './crdt-document-key.ts';
@@ -411,20 +411,16 @@ class OperationBackedRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPay
     public apply(
         update: RallarCrdtUpdateEnvelope<TPayload>
     ): RallarCrdtApplyResult {
-        const validation = validateRallarCrdtUpdateEnvelope(
-            update,
-            '$',
-            this.validation
-        );
-        if (!validation.valid) {
+        const decoded = decodeRallarCrdtUpdateEnvelope(update, '$', this.validation);
+        if (decoded.left !== undefined) {
             return {
                 status: 'rejected',
                 updateId: decodeUpdateId(update),
                 appliedUpdateIds: [],
                 releasedUpdateIds: [],
                 missingDependencyIds: [],
-                validation,
-                error: formatRallarCrdtValidation(validation)
+                validation: { valid: false, issues: decoded.left },
+                error: formatRallarCrdtValidationIssues(decoded.left)
             };
         }
 
@@ -493,13 +489,9 @@ class OperationBackedRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPay
     }
 
     public createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
-        const payloadValidation = validateRallarCrdtOperationBatch(
-            payload,
-            '$.payload',
-            this.validation
-        );
-        if (!payloadValidation.valid) {
-            throw new Error(formatRallarCrdtValidation(payloadValidation));
+        const decodedPayload = decodeRallarCrdtOperationBatch(payload, '$.payload', this.validation);
+        if (decodedPayload.left !== undefined) {
+            throw new Error(formatRallarCrdtValidationIssues(decodedPayload.left));
         }
 
         const clock = this.clock.computeNextTick();
@@ -581,13 +573,9 @@ class OperationBackedRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPay
     }
 
     public importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void {
-        const validation = validateRallarCrdtSnapshotEnvelope(
-            snapshot,
-            '$',
-            this.validation
-        );
-        if (!validation.valid) {
-            throw new Error(formatRallarCrdtValidation(validation));
+        const decoded = decodeRallarCrdtSnapshotEnvelope(snapshot, '$', this.validation);
+        if (decoded.left !== undefined) {
+            throw new Error(formatRallarCrdtValidationIssues(decoded.left));
         }
 
         if (toRallarCrdtDocumentKey(snapshot.document) !== this.documentKey) {

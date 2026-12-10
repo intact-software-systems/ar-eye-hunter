@@ -1,4 +1,4 @@
-import { toError } from '../resilience/to-error.ts';
+import { openIndexedDbWithUpgrade } from './open-indexed-db-with-upgrade.ts';
 
 interface IndexedDbIndexDefinition {
     readonly name: string;
@@ -19,7 +19,7 @@ interface IndexedDbIndexSchema {
     readonly unique: boolean;
 }
 
-interface IndexedDbStoreSchema<InitialRecord extends object> {
+export interface IndexedDbStoreSchema<InitialRecord extends object> {
     readonly name: string;
     readonly keyPath: string;
     readonly indexes: readonly IndexedDbIndexSchema[];
@@ -50,11 +50,9 @@ export interface OpenedIndexedDb {
     readonly db: IDBDatabase;
     /** Empty when the opened database is the required schema; every reason it is not otherwise. */
     readonly schemaIssues: readonly string[];
-    /** The open ran `upgradeneeded`: an open that names no version does so only when the database did not exist. */
+    /** The open ran an upgrade from version 0: the database did not exist. */
     readonly created: boolean;
 }
-
-type OpenedIndexedDbHandle = Pick<OpenedIndexedDb, 'db' | 'created'>;
 
 /** Thrown when an existing database's store, key path, auto-increment, or index set is not the required schema. */
 class IndexedDbSchemaMismatchError extends Error {
@@ -173,31 +171,24 @@ export class IndexedDbConnection {
 
 /**
  * Opens the database and reports whether what it found is the required schema, without deciding
- * what a mismatch means. Existing databases are never upgraded or rewritten; the caller closes
- * the returned handle after using it or refusing its reported mismatch.
+ * what a mismatch means. An existing database is not upgraded or rewritten here; a caller that
+ * decides to empty it calls `rebuildIndexedDbWithValidatedStores`. The caller closes the returned
+ * handle after using it or refusing its reported mismatch.
  */
 export async function openIndexedDbWithValidatedStores<InitialRecord extends object>(
     dbName: string,
     definitions: readonly IndexedDbStoreDefinition<InitialRecord>[]
 ): Promise<OpenedIndexedDb> {
-    if (typeof indexedDB === 'undefined') {
-        throw new Error('IndexedDB is not supported in this environment');
-    }
-    const stores = definitions.map(toIndexedDbStoreSchema);
-    const issues = validateIndexedDbStoreNames(stores);
-    if (issues.length > 0) {
-        throw new Error(issues[0]);
-    }
-    const { db, created } = await openIndexedDb(dbName, stores);
-    db.onversionchange = () => db.close();
-    try {
-        const metadata = readIndexedDbDatabaseMetadata(db, stores);
-        return { db, schemaIssues: validateIndexedDbDatabaseSchema(metadata, stores), created };
-    }
-    catch (error) {
-        db.close();
-        throw error;
-    }
+    const stores = toRequiredIndexedDbStoreSchemas(definitions);
+    const opened = await openIndexedDbWithUpgrade(dbName, undefined, (transaction, oldVersion) => {
+        createIndexedDbStores(transaction.db, stores);
+        return oldVersion === 0;
+    });
+    return {
+        db: opened.db,
+        schemaIssues: readIndexedDbSchemaIssues(opened.db, stores),
+        created: opened.upgrade ?? false
+    };
 }
 
 /** The same open for a caller whose contract is that a schema mismatch is a defect, not an outcome. */
@@ -211,6 +202,20 @@ export async function openIndexedDbWithStores<InitialRecord extends object>(
     }
     opened.db.close();
     throw new IndexedDbSchemaMismatchError(opened.schemaIssues[0]);
+}
+
+export function toRequiredIndexedDbStoreSchemas<InitialRecord extends object>(
+    definitions: readonly IndexedDbStoreDefinition<InitialRecord>[]
+): readonly IndexedDbStoreSchema<InitialRecord>[] {
+    if (typeof indexedDB === 'undefined') {
+        throw new Error('IndexedDB is not supported in this environment');
+    }
+    const stores = definitions.map(toIndexedDbStoreSchema);
+    const issues = validateIndexedDbStoreNames(stores);
+    if (issues.length > 0) {
+        throw new Error(issues[0]);
+    }
+    return stores;
 }
 
 function toIndexedDbStoreSchema<InitialRecord extends object>(
@@ -237,6 +242,21 @@ function validateIndexedDbStoreNames(
     return stores.length === 0 || names.size !== stores.length
         ? ['IndexedDB schema requires distinct store names']
         : [];
+}
+
+/** Closes the handle when its schema cannot be read; the caller owns it otherwise. */
+export function readIndexedDbSchemaIssues(
+    db: IDBDatabase,
+    stores: readonly IndexedDbStoreSchema<object>[]
+): readonly string[] {
+    db.onversionchange = () => db.close();
+    try {
+        return validateIndexedDbDatabaseSchema(readIndexedDbDatabaseMetadata(db, stores), stores);
+    }
+    catch (error) {
+        db.close();
+        throw error;
+    }
 }
 
 /** Captures native metadata and owns its transaction/getter failures; a name mismatch needs no transaction. */
@@ -323,29 +343,13 @@ function formatKeyPath(keyPath: string | readonly string[] | null): string {
     return typeof keyPath === 'string' ? keyPath : keyPath.join(',');
 }
 
-async function openIndexedDb<InitialRecord extends object>(
-    dbName: string,
+export function createIndexedDbStores<InitialRecord extends object>(
+    db: IDBDatabase,
     stores: readonly IndexedDbStoreSchema<InitialRecord>[]
-): Promise<OpenedIndexedDbHandle> {
-    return await new Promise<OpenedIndexedDbHandle>((resolve, reject) => {
-        const request = indexedDB.open(dbName);
-        let schemaWriteError: Error | undefined;
-        let created = false;
-        request.onupgradeneeded = () => {
-            created = true;
-            try {
-                for (const store of stores) {
-                    createIndexedDbStore(request.result, store);
-                }
-            }
-            catch (error) {
-                schemaWriteError = toError(error);
-                request.transaction!.abort();
-            }
-        };
-        request.onsuccess = () => resolve({ db: request.result, created });
-        request.onerror = () => reject(schemaWriteError ?? request.error ?? new Error('IndexedDB open failed'));
-    });
+): void {
+    for (const store of stores) {
+        createIndexedDbStore(db, store);
+    }
 }
 
 function createIndexedDbStore<InitialRecord extends object>(

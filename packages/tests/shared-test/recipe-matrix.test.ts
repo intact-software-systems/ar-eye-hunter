@@ -39,13 +39,14 @@ function readRecipe(relativePath: string): ApiJsonObject {
     return JSON.parse(readFileSync(path.join(runnerRoot, relativePath), 'utf8'));
 }
 
+/** A `fragments/` folder holds the step snippets recipes `include`; they run only inside the recipes that include them. */
 function listJsonRecipes(root: string, prefix: string): string[] {
     return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
         const entryPrefix = prefix + entry.name;
         const entryPath = path.join(root, entry.name);
 
         if (entry.isDirectory()) {
-            return listJsonRecipes(entryPath, entryPrefix + '/');
+            return entry.name === 'fragments' ? [] : listJsonRecipes(entryPath, entryPrefix + '/');
         }
 
         return entry.isFile() && entry.name.endsWith('.json') ? [entryPrefix] : [];
@@ -59,7 +60,11 @@ function rtcProviders(recipe: ApiJsonObject): string[] {
         .map((connection) => connection.provider ?? '');
 }
 
-const NOT_PORTABLE_ENTRY_IDS: readonly string[] = ['api-v1-black-box-control-auth', 'api-v1-ice-config'];
+const NOT_PORTABLE_ENTRY_IDS: readonly string[] = [
+    'api-v1-black-box-control-auth',
+    'api-v1-ice-config',
+    'api-v1-server-time-build'
+];
 const STANDALONE_API_V1_PROFILES: readonly string[] = [
     'api-v1-black-box-cluster',
     'api-v1-black-box-crdt',

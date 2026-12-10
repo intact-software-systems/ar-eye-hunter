@@ -59,7 +59,7 @@ export function createRecordedRtcMessageEvent(input: RecordedRtcMessageEventInpu
         diagnostics
     });
     const message = toRtcArrival(input.payload);
-    typedChannels.toElectionHandler(CONFIG)(message.payload, message);
+    typedChannels.toElectionListener(CONFIG)(message.payload, message);
     const [recorded] = runtime.state().events;
     return JSON.parse(JSON.stringify(toControlEventEnvelope(recorded, input.runId, input.agentId)));
 }

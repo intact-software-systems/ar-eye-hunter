@@ -1900,7 +1900,7 @@ const CONTROL_OPENAPI_SPEC: Record<string, unknown> = {
             },
             RallarBlackBoxGeoLocation: {
                 type: 'object',
-                required: ['latitude', 'longitude'],
+                required: ['latitude', 'longitude', 'precision'],
                 properties: {
                     latitude: {
                         type: 'number',

@@ -1,8 +1,8 @@
 import {
     decodeRallarCrdtDocumentTypePolicy,
     decodeRallarCrdtJsonValue,
-    isRallarCrdtOperation,
-    isRallarCrdtOperationBatch,
+    decodeRallarCrdtOperation,
+    decodeRallarCrdtOperationBatch,
     type RallarCrdtEncryptionKeyMaterial,
     type RallarCrdtEncryptionKeyring,
     type RallarCrdtJsonValue,
@@ -13,7 +13,7 @@ import {
     type RallarCrdtTransportStrategy,
     type RallarCrdtValidationOptions
 } from '@shared/crdt/mod.ts';
-import { Either } from '@shared/resilience/Either.ts';
+import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 import type {
     BlackBoxRallarCrdtApplyInput,
     BlackBoxRallarCrdtConnectionInput,
@@ -379,25 +379,30 @@ export function decodeBlackBoxRallarCrdtOpenInput(value: unknown): BlackBoxRalla
 export function decodeBlackBoxRallarCrdtApplyInput(value: unknown): BlackBoxRallarCrdtApplyInput {
     const record = commandRecord(value);
     const handle = decodeBlackBoxRallarCrdtHandle(record);
-    if (!isRallarCrdtOperationBatch(record.batch)) {
+    const batch = decodeRallarCrdtOperationBatch(record.batch).right;
+    if (batch === undefined) {
         throw new Error('crdt.apply requires a valid operation batch.');
     }
-    return { handle, batch: record.batch };
+    return { handle, batch };
 }
 
 export function decodeBlackBoxRallarCrdtUndoRedoInput(value: unknown): BlackBoxRallarCrdtUndoRedoInput {
     const record = commandRecord(value);
     const handle = decodeBlackBoxRallarCrdtHandle(record);
     const targetOperationGroupId = optionalString(record.targetOperationGroupId);
+    const operations = Array.isArray(record.operations)
+        ? record.operations.map((operation) => decodeRallarCrdtOperation(operation))
+        : [];
     if (
-        !targetOperationGroupId || !Array.isArray(record.operations) || !record.operations.every(isRallarCrdtOperation)
+        !targetOperationGroupId || !Array.isArray(record.operations) ||
+        EitherCollectors.toListFoldLefts(operations).length > 0
     ) {
         throw new Error('crdt.undo/redo requires targetOperationGroupId and valid operations.');
     }
     return {
         handle,
         targetOperationGroupId,
-        operations: record.operations,
+        operations: EitherCollectors.toListFoldRights(operations),
         operationGroupId: optionalString(record.operationGroupId)
     };
 }

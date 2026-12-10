@@ -271,9 +271,15 @@ process started; nothing resets them:
 
 - `limits`: the figures the gates judge by.
 - `refused`: one count per refusal answered, under `frameRate`, `frameBytes`, `framesInFlight`,
-  `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
+  `bytesInFlight`, `sendRate`, `sendBytes`, `trackRate`, `liveMessages`, `liveBytes`, `tracks`,
   `deadlineHorizon` or `idLength`. A send is refused `sendRate` or `sendBytes` only when neither its
-  stream's floor nor the session's shared buckets hold it.
+  stream's floor nor the session's shared buckets hold it. `trackRate` counts hop-ordered sends past
+  their track's rate (`sender.trackSendRate`, 2 a second as the browser's, with a burst of 4 to the
+  browser's 2), keyed by sender, room and ordering key as the browser keys a track. A browser
+  refuses a send past its own 2 a second, burst 2, at its offer, and the server's larger burst
+  absorbs frames of one track that arrive up to 1 s more bunched than they were offered, so a
+  count above 0 names a client that skipped that check, a track whose frames bunched by more than
+  1 s (a send queue held and flushed, for example), or a raised figure that is not the server's.
 - `floorless`: admitted sends of a stream past the session's 16th, which hold no floor and draw
   from the shared buckets alone.
 - `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:
@@ -554,10 +560,9 @@ failed or threw (their `attempt-settled` facts with `willRetry`). The WS server'
 
 Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API deploy together.
 
-Keep every API host's clock in sync with the PostgreSQL host: a queue retry's due time is written
-from the API process's clock and compared with the database's, so each retry comes early or late by
-the drift between them ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats);
-ruled to change, plan item 30).
+A queue retry's due time is written and compared on the PostgreSQL host's clock, so drift between an
+API host's clock and the database's does not move a retry ([limits page, Closed](rallar-alm-limits.md#closed);
+#1121).
 
 Every API process's outbox worker claims every `WS_OUTBOX` row in its database, whatever store
 namespace wrote it. Never point two deployments or two test runs at one database
