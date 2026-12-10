@@ -1465,7 +1465,7 @@ Notes on the rows that need them:
 
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
-  and printed then (5.9).
+  and printed then (5.9). Printed in #1150, in the WS server README ("The memory pair's bound").
 
   A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
   builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
@@ -1831,7 +1831,7 @@ Notes on the rows that need them:
 | -- | -------------------------------------------------- | ---------------------- | ------- |
 | G1 | The full scope gates only `ws`                     | D702, D794             | Blocker |
 | G2 | Four known intermittent cells                      | D761, D763, backlog    | Blocker |
-| G3 | Open issues on or near ALM paths                   | #797, #799, #745, #896 | Should  |
+| G3 | Open issues on or near ALM paths                   | #797, #799, #745, #896 | Closed  |
 | G4 | Newer families run on the local lane only          | D505, D521, D731       | Should  |
 | G5 | No upgrade window was run against a previous build | D733                   | Should  |
 | G6 | The lane cannot say what a sender wrote            | D691, D730             | Should  |
@@ -1967,6 +1967,11 @@ Notes on the rows that need them:
   `package.json`). By the ruling "I close two, queue two (Recommended)", the session closed #797
   and #799 the same day, each with a comment that names the run, and #745 and #896 join queue item
   1, each read against the lane's flake ledger. G3 closes when all four are settled.
+  Read on 2026-12-09. #745: the Relic case was fixed by #743 and the WS dequeue case by #831 (one
+  clock reading per round); neither is a lane cell, so neither has a ledger entry. #896: its three
+  problems were fixed by #898, #897 and #899; `rtc/two-agent/churn-bounded-tracks` already records
+  the second. One later readiness timeout over rtc-with-ws-fallback (run 47580548133,
+  `paced-capacity`) has no established cause. G3 is closed.
 - **G4.** The four-role, `granted-rtc`, relayed-renewal and lost-stream-start cells are withheld
   from hosted manifests 18 and 22. A static hosted manifest cannot name each role's principal. The
   cells the carrier matrix adds are `full` scope only and withheld from the hosted manifests too
@@ -2082,7 +2087,7 @@ Notes on the rows that need them:
 
 | Id  | Item                                                                            | Source                                             | Class   |
 | --- | ------------------------------------------------------------------------------- | -------------------------------------------------- | ------- |
-| A1  | The contracts are not adopted                                                   | addendum §6, §9                                    | Blocker |
+| A1  | Adopted 2026-12-09 (item 35); the measured capacity is open                     | addendum §6, §9                                    | Blocker |
 | A2  | Each criterion of the product description carries a mark: one met, nine partial | product description, #950                          | Closed  |
 | A3  | Rulings recorded as provisional or made for the maintainer                      | D513 to D578, D607 to D641, D717, D719, D757, D770 | Decide  |
 | A4  | No consumer for anything delivered after Release 8                              | roadmap                                            | Blocker |
@@ -2095,9 +2100,12 @@ Notes on the rows that need them:
 
 - **A1.** The addendum asks for a scope, default and cutover decision, a truthful security and
   revocation contract, the requirement-to-evidence matrix for the advertised modes, and current
-  measured capacity. It records none as taken. No queue item carried them before 2026-12-02;
-  item 35 now puts them to the maintainer one at a time, the measured capacity after the first
-  rung. A1 is a Blocker of criterion 8, not of criterion 2.
+  measured capacity. The maintainer ruled the first three on 2026-12-09 (item 35), and item 35's
+  documents pull request records them: the contracts adopted as shipped at decision 4's scope,
+  `members` by default with no default grants, the upgrade rule as cutover (the guide's "Preview
+  capabilities"); the guide's "Trust and revocation"; and the 16 rows of the addendum's section 8
+  marked in the carrier matrix document. The measured capacity follows the first rung (item 7). A1
+  is a Blocker of criterion 8, not of criterion 2.
 - **A2.** Closed by #950. Each criterion states what is evidenced and what is not, read at
   `e8620c0`. Met: 4. Partial: 1 (7 `unproven` proofs, a full scope that gates only `ws`), 2 (S1), 3
   (an unreceipted at-least-once send, and what #939 left), 5 (the durable send's pin rose past D87's
@@ -2651,7 +2659,7 @@ Product and receipt behaviour:
 | A buffered copy acknowledged at admission (`backlog`, roadmap D716)                           | read; the server-mode receipt not checked | Queued: item 11                                                     |
 | Snapshot assembly is "not one atomic snapshot" (product description)                          | read                                      | Dropped: one read transaction per decision surface                  |
 | "Legacy exports and classes remain" (product description)                                     | read                                      | Dropped: removed by #521                                            |
-| The WS server's memory pair has no budget (product description)                               | read                                      | Queued: item 10                                                     |
+| The WS server's memory pair has no budget (product description)                               | read                                      | Bound printed: item 10, #1150                                       |
 
 RTC routing and overlap:
 
@@ -2767,7 +2775,7 @@ triage, with its class now and where it ends:
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
 | P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) built in #1042                            |
-| G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                                           |
+| G3  | Closed | #797 and #799 closed on 2026-12-02; #745 and #896 closed on 2026-12-09 as fixed (#743 and #831; #898, #897 and #899)           |
 | G4  | Should | Queued: item 4                                                                                                                 |
 | G5  | Should | Queued: item 8                                                                                                                 |
 | G6  | Should | Queued: item 1                                                                                                                 |
@@ -2782,9 +2790,10 @@ triage, with its class now and where it ends:
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
-Of these 40: 7 closed, 10 ending as limits, 21 queued or built since the triage, and 2 that end
-in two ways or by a ruled deferral (P5, G3). P12 and R13 are the sixth and seventh closed: #1031
+Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
+in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh closed: #1031
 measured P12 and the maintainer ruled it on 2026-12-03, and R13 was closed by ruling as a limit.
+G3 is the eighth: #745 and #896 were closed as fixed on 2026-12-09.
 P13, a Decide that #1031 added after the triage, was read and run by #1037 (item 36) and ruled on
 2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
 (item 3); R5 goes with T1 and R18 with R1.
@@ -2877,7 +2886,9 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
    statements among them, and changed D403 (section 8); what remains of A3 (PL9 to PL25, PL27,
    PL28, every Slice 4 ruling, the builder calls in Slices 5 to 7, D607 to D641, D717, D719, D757
-   and D770) is queue item 35, with A1's decisions. The
+   and D770) is queue item 35, with A1's decisions. A1's scope, default and cutover, its trust
+   contract and its evidence matrix were ruled on 2026-12-09 and are documented; its measured
+   capacity waits for item 7. The
    completion criteria are marked (#950): one met, nine partial; criterion 5 is ruled met
    since, and its mark is not changed yet (A2). A10: two written exceptions are in the registry,
    `alm-receipt-record/confirmation-row` and `alm-inbound-admission/parked-message`, both
@@ -3237,8 +3248,7 @@ and added one row to the matrix.
    budget rise put to the maintainer when measured; the lane's fixed users, which carry principal
    state across runs, and about 160 refused room creates a run, removed by having only the
    start-state owner ensure the room; a full-scope cell that witnesses an ordered track's minted
-   sequence across a reload; a cell assertion on congestion episodes, before G1's count starts; and
-   #745 and #896, each read against the lane's flake ledger (G3).
+   sequence across a reload; and a cell assertion on congestion episodes, before G1's count starts.
 2. **Fallback continuity (T1).** Design first, because R5 needs a protocol change. The acceptance is
    a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
    every receipt, and survives a reload. The plan is `plans/active/alm-fallback-continuity.md`: its
@@ -3345,6 +3355,17 @@ and added one row to the matrix.
     (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
     52 sends and 512 KiB a second. A floor send charges the sender's ledger like any other, so
     its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #1126.
+    The per-track rate (S7) is built in #1150: counted first, and over `ws` no lane cell at the
+    browser's figure sent a track past it (34 cells, count 0); then refused as `track-rate`, counted
+    under `refused.trackRate`, its bucket keyed as the browser keys a track (sender, room and
+    ordering key), so an honest client sending one key in two rooms is not refused. Its default is
+    the browser's 2 a second with a burst of 4, which absorbs 1 s of delay that bunches one track's
+    frames between the browser's charge at offer and the server's judgement at arrival (section 8,
+    S7-T3). The lane's API runs it at 1,000 a second, burst 1,000, for the 17 cells that raise the
+    browser's own check (section 8, "Put by S7's count, ruled on 2026-12-09"). The memory pair's bound is printed in the
+    WS server README ("The memory pair's bound"): per sender session on one instance, 5,784
+    messages and 50 MiB of envelopes, and 30,400 exempt signals and 152 MiB a connection; nothing
+    bounds the sessions an instance holds.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3494,7 +3515,7 @@ and added one row to the matrix.
     states the ceiling measured on `main` as merged, about 2 a second at +5 ms; the lane cell
     `ordered-track-rate` proves it on `ws`, `rtc` and `rtc-with-ws-fallback`. R1 closes when #1002
     merges. A client that skips the browser's check is bounded by a per-track rate in the caps
-    (item 10, ruling 4).
+    (item 10, ruling 4), built in #1150.
 22. **A relay that leaves (P1), design first. Done: #1011.** Ruled on 2026-11-29: "Record it, queue a fix
     design (Recommended)", then "Keep the gate; red is the witness (Recommended)". Over `rtc`, a
     room member that relays live frames and leaves closes its lanes at once, and the members below
@@ -3820,7 +3841,9 @@ and added one row to the matrix.
     (decision 2). A1: the addendum's scope, default and cutover decision, its security and
     revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
     measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
-    measurement for D770. Meets: no code.
+    measurement for D770. Meets: no code. Ruled 2026-12-09; A1's first three are documented in the
+    guide, the limits page and the carrier matrix document (A1), and D632 with D641 is folded into
+    item 38's follow-up design on ordered room tracks.
 36. **What AR Eye's director sends through the RTC limiter and the caps (P13). Read and run:
     #1037; its question is ruled, and items 37 and 38 follow from it (section 8).** Ruled on
     2026-12-03: "Read the director first (Recommended)". By reading: what the director sends for
@@ -3902,6 +3925,14 @@ and added one row to the matrix.
       where `KeyedRateLimiter` refuses a new key at its bound. The move needs an entry value
       beside the bucket, or the bucket's expiry exposed, and a ruling on a bound for tracks.
       Design section 8 kept it out of slice A. Unblocked by: nothing.
+    - **Follow-up design: a bound on ordered room tracks (D632, D641).** Ruled on 2026-12-09 under
+      item 35: "Fold into item 38 design (Recommended)". An ordered room send runs on the durable
+      lane (`toALOutboundMintingPlan`), so the session's `maxTracks` bound, which judges the
+      volatile lane alone, counts only ordered `world` broadcasts, and nothing bounds how many
+      hop-ordered room tracks a session opens. The design proposes whether ordered room sends count
+      against a track cap, whether that cap is the bound for tracks the follow-up above needs, and
+      how the gap closes; until then the limits page's Capacity entry states it. Design first, put
+      to the maintainer before code. Unblocked by: nothing.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".
@@ -4550,6 +4581,41 @@ slice B (#1125) builds question 3 and states question 5's limit.
   committed, with a `released` marker written on the slot in the release's commit, a decoder change
   and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
   (slice B, #1125).
+
+### Put by S7's count, ruled on 2026-12-09
+
+Asked by the controlling session on 2026-12-09, after the WS server counted each ordered send past its
+track's rate (item 10, step 1) and a trial refusal ran the ALM lane over `ws` at full scope.
+
+- **S7-T2, the lane's raised cells.** The question, word for word: "S7 (item 10), the server's
+  per-track rate. The WS server now counts every ordered send that goes over 2 a second (burst 2)
+  on its track, and that part is built. In the 34 lane cells that run an ordinary browser over ws,
+  the count stayed at 0. But 17 lane cells deliberately raise the browser's own limit to 1,000 a
+  second, under your ruling 6 of 2026-12-02, to stress ordering, loss and jitter. When the server
+  refused over-rate sends at 2 a second, it refused 232 of those cells' sends, and 4 of the 6
+  two-agent ones failed. That would turn the required ws full-scope lane red. How should the lane
+  meet the server's refusal?" Options: "Raise it on the lane's API (Recommended)", "Pace the stress
+  cells to 2/s" and "Count only for 1.0". Answer: "Raise it on the lane's API (Recommended)". Built
+  in #1150: both `test:rallar:full-stack:*:alm` scripts start the API with
+  `RALLAR_WS_CAPACITY_LIMITS_JSON` raising `sender.trackSendRate` to 1,000 a second, burst 1,000,
+  every other figure the default, pinned by `packages/tests/repo/alm-observation-workflow.test.ts`;
+  the production default stays 2 a second (its burst raised to 4 by S7-T3).
+- **S7-T3, the server's headroom.** Put on review finding I1 of #1150 (maintainer, 2026-12-09). The
+  question, word for word: "#1150 (server-side track rate): an honest browser can be refused. The
+  browser counts each ordered send against 2/s (burst 2) when the app offers it, but the server
+  counts the same figures when the frame arrives. Network delay can bunch frames together, and then
+  the server refuses sends the browser allowed. I reproduced this on the PR's head: three sends
+  offered at 0, 0 and 500 ms that arrive at 30, 30 and 510 ms → the third is refused; five sends at
+  2/s flushed together → three refused. The docs and PR body say "an honest client is never
+  refused". What should the server do?" Options: "Server headroom (Recommended)": "The server keeps
+  2/s long-term but allows a larger burst than the browser, e.g. 4, which absorbs about 1 s of delay
+  bunching. The docs state that bound instead of "never". It still stops a modified client from
+  running faster than 2/s."; "Same figures, restate": "Keep the server at the browser's exact 2/s,
+  burst 2. The docs replace "never refused" with: an honest browser can be refused when network
+  delay bunches its frames, and it gets the overloaded NACK.". Answer: "Server headroom
+  (Recommended)". Built in #1150: `sender.trackSendRate` defaults to 2 a second, burst 4, so an
+  honest track whose frames arrive at most `(4 - 2) / 2` = 1 s more bunched than the browser offered
+  them is admitted, and a send past that is refused `track-rate` with the `overloaded` NACK.
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
