@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALRepairControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 
@@ -18,7 +18,13 @@ import {
     type SessionNextHops,
     type TransportCopy
 } from './rtc-layout-mesh-fixture.ts';
-import { createOriginOverlay, createOriginSnapshot, enqueueAndDrain, useFakeClock } from './rtc-origin-overlay-fixture.ts';
+import {
+    createOriginLatestWinsFrame,
+    createOriginOverlay,
+    createOriginSnapshot,
+    enqueueAndDrain,
+    useFakeClock
+} from './rtc-origin-overlay-fixture.ts';
 
 /** The origin `a` and the member `b`, one edge between them. */
 const PAIR_TREE = { a: ['b'], b: ['a'] } as const;
@@ -30,7 +36,7 @@ describe('a member holding a position on a latest-wins ordered track whose next 
 
     it('delivers the replacement: the superseded sequence is never owed to it', async () => {
         const mesh = createPairMesh();
-        const first = createLatestWinsFrame(1);
+        const first = createOriginLatestWinsFrame(1, 'none');
         await enqueueAndDrain(mesh.origin.manager, first);
         await exchangeUntilQuiet(mesh);
         const member = mesh.peers.get('b')!;
@@ -38,8 +44,8 @@ describe('a member holding a position on a latest-wins ordered track whose next 
 
         // The overlay is gone, so seq 2 is held; seq 3 replaces it before any carrier ran for it.
         mesh.origin.overlays.delete('room');
-        const superseded = createLatestWinsFrame(2);
-        const replacement = createLatestWinsFrame(3);
+        const superseded = createOriginLatestWinsFrame(2, 'none');
+        const replacement = createOriginLatestWinsFrame(3, 'none');
         expect((await mesh.origin.manager.enqueueLegIfAbsent(superseded, 'hold')).verdict.kind).toBe('admitted');
         expect((await mesh.origin.manager.enqueueLegIfAbsent(replacement, 'hold')).verdict.kind).toBe('admitted');
         mesh.origin.acceptOverlay(createOriginOverlay(PAIR_TREE.a, PAIR_TREE));
@@ -54,13 +60,13 @@ describe('a member holding a position on a latest-wins ordered track whose next 
 
     it('delivers the last of a chain of replacements held behind the gap: none of the superseded is owed', async () => {
         const mesh = createPairMesh();
-        const first = createLatestWinsFrame(1);
+        const first = createOriginLatestWinsFrame(1, 'none');
         await enqueueAndDrain(mesh.origin.manager, first);
         await exchangeUntilQuiet(mesh);
         const member = mesh.peers.get('b')!;
 
         mesh.origin.overlays.delete('room');
-        const held = [createLatestWinsFrame(2), createLatestWinsFrame(3), createLatestWinsFrame(4)];
+        const held = [createOriginLatestWinsFrame(2, 'none'), createOriginLatestWinsFrame(3, 'none'), createOriginLatestWinsFrame(4, 'none')];
         for (const frame of held) {
             expect((await mesh.origin.manager.enqueueLegIfAbsent(frame, 'hold')).verdict.kind).toBe('admitted');
         }
@@ -79,7 +85,7 @@ describe('a member holding a position on a latest-wins ordered track whose next 
 
     it('delivers the last replacement: the dropped sequences it superseded are never owed to it', async () => {
         const mesh = createPairMesh();
-        const first = createLatestWinsFrame(1);
+        const first = createOriginLatestWinsFrame(1, 'none');
         await enqueueAndDrain(mesh.origin.manager, first);
         await exchangeUntilQuiet(mesh);
         const member = mesh.peers.get('b')!;
@@ -92,7 +98,7 @@ describe('a member holding a position on a latest-wins ordered track whose next 
             readyState: 'open',
             bufferedAmount: health.flowControl.highWatermarkBytes
         });
-        const replaced = [createLatestWinsFrame(2), createLatestWinsFrame(3), createLatestWinsFrame(4)];
+        const replaced = [createOriginLatestWinsFrame(2, 'none'), createOriginLatestWinsFrame(3, 'none'), createOriginLatestWinsFrame(4, 'none')];
         for (const frame of replaced) {
             expect((await enqueueAndDrain(mesh.origin.manager, frame)).verdict.kind).toBe('admitted');
         }
@@ -134,12 +140,12 @@ describe('a latest-wins ordered track whose next sends to one first hop the carr
 
     it('delivers a single replacement to the member behind the full channel while the other member got the superseded frame', async () => {
         const mesh = createTreeMesh(STAR_TREE);
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(1, 'none'));
         await exchangeUntilQuiet(mesh);
         const release = holdChannelFull(mesh, 'c');
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(2));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(2, 'none'));
         await exchangeUntilQuiet(mesh);
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(3));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(3, 'none'));
         release();
         await vi.advanceTimersByTimeAsync(5_000);
 
@@ -156,10 +162,10 @@ describe('a latest-wins ordered track whose superseded sequence a member asked r
 
     it('names the other member past it: the targeted repair serves only the member that asked', async () => {
         const mesh = createTreeMesh(STAR_TREE);
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(1, 'none'));
         await exchangeUntilQuiet(mesh);
         const release = holdChannelFull(mesh, 'c');
-        const superseded = createLatestWinsFrame(2);
+        const superseded = createOriginLatestWinsFrame(2, 'none');
         await enqueueAndDrain(mesh.origin.manager, superseded);
         await exchangeUntilQuiet(mesh);
         const copiesToB = readCopiesTo(mesh, 'b', superseded);
@@ -167,7 +173,7 @@ describe('a latest-wins ordered track whose superseded sequence a member asked r
         await vi.advanceTimersByTimeAsync(200);
         expect(readCopiesTo(mesh, 'b', superseded)).toBe(copiesToB + 1);
         await exchangeUntilQuiet(mesh);
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(3));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(3, 'none'));
         release();
         await vi.advanceTimersByTimeAsync(5_000);
 
@@ -184,17 +190,17 @@ describe('a latest-wins ordered track whose relay tree changed between a superse
 
     it('names the members the dropped send served past it, though the new tree routes them through the first hop that got it', async () => {
         const mesh = createTreeMesh(DIAMOND_PREVIOUS, [DIAMOND_PREVIOUS, DIAMOND_PROMOTED]);
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(1, 'none'));
         await exchangeUntilQuiet(mesh);
         // Sequence 2 goes out over the old tree: its send to `b` serves `b`, `d` and `e`, and waits behind the full channel.
         const release = holdChannelFull(mesh, 'b');
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(2));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(2, 'none'));
         await exchangeUntilQuiet(mesh);
         // The new tree hangs `d` and `e` below `c`, whose send of sequence 2 completed.
         for (const sessionId of DIAMOND_SESSION_IDS) {
             acceptMeshLayout(mesh, sessionId, toPromotedLayout(DIAMOND_PROMOTED));
         }
-        await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(3));
+        await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(3, 'none'));
         release();
         await vi.advanceTimersByTimeAsync(5_000);
 
@@ -243,12 +249,12 @@ function holdChannelFull(mesh: LayoutMesh, peerId: string): () => void {
  * replacing the one before, so each has a completed send to `c` and a retrying one to `b`. Returns those sequences.
  */
 async function sendBehindFullChannelToB(mesh: LayoutMesh): Promise<readonly number[]> {
-    await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+    await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(1, 'none'));
     await exchangeUntilQuiet(mesh);
     const release = holdChannelFull(mesh, 'b');
     const replaced = [2, 3, 4];
     for (const seq of replaced) {
-        expect((await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(seq))).verdict.kind).toBe('admitted');
+        expect((await enqueueAndDrain(mesh.origin.manager, createOriginLatestWinsFrame(seq, 'none'))).verdict.kind).toBe('admitted');
         await exchangeUntilQuiet(mesh);
     }
     release();
@@ -281,28 +287,6 @@ function createPairMesh(): LayoutMesh {
         openEdgePeerIds: (sessionId) => PAIR_TREE[sessionId as keyof typeof PAIR_TREE] ?? [],
         copyBudget: EXCHANGE_COPY_BUDGET
     });
-}
-
-/** Sequence `seq` of the origin's durable pose track: every frame replaces the one before it (one supersedence key). */
-function createLatestWinsFrame(seq: number): ALMessage {
-    return newALMulticastMessage(
-        {
-            createdAtEpochMs: Date.now(),
-            senderId: 'a',
-            route: { topicId: 'position', resourceId: 'pose', contextId: 'room' },
-            groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
-            typeId: 'position.frame.v1',
-            resource: { seq },
-            options: {
-                reliability: 'at-least-once',
-                ack: 'none',
-                ttlMs: 30_000,
-                seq,
-                orderingKey: 'pose-track',
-                qos: { durability: { algo: 'local-outbox' }, supersedence: { algo: 'latest-wins' } }
-            }
-        }
-    );
 }
 
 function readOriginCopies(mesh: LayoutMesh, message: ALMessage): number {

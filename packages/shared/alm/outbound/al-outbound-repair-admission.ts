@@ -46,6 +46,8 @@ import {
     toALOutboundReadMessageEndBundle,
     type ALOutboundMessageEndRead
 } from './message-end/to-al-outbound-message-end-bundle.ts';
+import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
+import { toALOutboundLateChildPeerIds } from './relay-forward/to-al-outbound-late-child-peer-ids.ts';
 import { toALOutboundAckTimeoutEffectId, toALOutboundEffectId } from './to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
@@ -63,6 +65,8 @@ export namespace ALOutboundRepairAdmission {
             | undefined;
         /** The composition's fixed hops, the sender's own beside a plan's tracked next hops; undefined for none. */
         readonly hopPeerIds: readonly string[] | undefined;
+        /** This owner's own peer when it relays others' copies; undefined when it never relays. */
+        readonly relayPeerId: string | undefined;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         /**
          * The lane's guarded emitter: where a receipt and a not-yet-in-sync budget state that they ran out, and a
@@ -78,10 +82,11 @@ export namespace ALOutboundRepairAdmission {
         readonly messageExpiresAtMs: number;
     }
 
-    /** The read a receipt's next window commits under the fences of, and whether the window hints a repair. */
+    /** The read a receipt's next window commits under the fences of, and the peers its repair hint retries. */
     export interface NextAckWindow {
         readonly read: ALOutboundMessageEndRead;
-        readonly hintsRepair: boolean;
+        /** Undefined when the window hints no repair. */
+        readonly retriedPeerIds: readonly string[] | undefined;
     }
 }
 
@@ -146,7 +151,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     private async readRepairAuthority(control: ALPeerControlMessage): Promise<boolean> {
-        if (control.type === 'ack' || !isALOutboundRepairAuthorityControl(control)) {
+        if (control.type === 'ack' || !isALOutboundRepairAuthorityControl(control) || this.isRelayChildNack(control)) {
             return true;
         }
         const read = await this.admissionStore.readRepairMessage(
@@ -180,9 +185,39 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     private async scheduleNotYetInSyncRetryIfRequired(control: ALPeerControlMessage): Promise<void> {
-        if (control.type === 'nack' && control.payload.reason === 'not-yet-in-sync') {
+        // A relay's forward row, which this retry would re-plan as the relay's own send, re-sends on its receipt
+        // schedule instead.
+        if (
+            control.type === 'nack' && control.payload.reason === 'not-yet-in-sync' && !this.isRelayChildNack(control)
+        ) {
             await this.scheduleNotYetInSyncRetry(control.payload.msgId);
         }
+    }
+
+    /** The peers a charged window retries: a relay's forward row its late children, any other row the peers it owes. */
+    private toRetriedPeerIds(
+        msg: ALMessage,
+        read: ALOutboundRepairReadDto<TPrepared>,
+        pending: ALOutboundPendingAckSnapshot
+    ): readonly string[] | undefined {
+        return this.isRelayForwardRow(msg)
+            ? toALOutboundLateChildPeerIds(read, pending)
+            : toOwedRetriedPeerIds(read, pending);
+    }
+
+    private isRelayForwardRow(msg: ALMessage): boolean {
+        return isALOutboundRelayForwardRow(msg.id.senderId, this.dependencies.relayPeerId);
+    }
+
+    /**
+     * A child's not-yet-in-sync NACK to the relay that forwarded it a copy, told from the NACK alone: the relay's forward
+     * row judges it (`isALOutboundRelayChildControl`), so neither the origin's plan nor its repair plan is read for it.
+     */
+    private isRelayChildNack(control: ALPeerControlMessage): boolean {
+        const { relayPeerId } = this.dependencies;
+        return control.type === 'nack' && control.payload.reason === 'not-yet-in-sync' &&
+            control.payload.toPeerId === relayPeerId &&
+            isALOutboundRelayForwardRow(control.payload.originPeerId, relayPeerId);
     }
 
     /** A room send this composition plans no repair for: only its own hop speaks for it. */
@@ -196,7 +231,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
         const msg = read.sentSnapshot?.msg;
         const retry = read.plan?.retryTracking;
         if (
-            !msg || read.storedMessage?.ended || !retry?.enabled || retry.maxAttempts <= 0 || this.isOwnHopRoomSend(msg)
+            !msg || read.storedMessage?.ended || !retry?.enabled || retry.maxAttempts <= 0 ||
+            this.isOwnHopRoomSend(msg)
         ) {
             return;
         }
@@ -265,7 +301,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         }
         await this.commitNextAckWindow({ msg, pending: { ...pending, ...deadline.next }, messageExpiresAtMs }, {
             read,
-            hintsRepair: deadline.kind === 'retry' && read.plan !== undefined && !read.plan.dropReason
+            retriedPeerIds: deadline.kind === 'retry' ? this.toRetriedPeerIds(msg, read, pending) : undefined
         });
     }
 
@@ -329,32 +365,13 @@ export class ALOutboundRepairAdmission<TPrepared> {
         }
     }
 
-    /**
-     * The next window of a receipt, and the repair hint of a charged one when this peer can re-plan the message. A
-     * copy this peer cannot re-plan, such as a relay's forwarded copy, has no retry of its own: its origin retries
-     * it, so the hint would only fail its read.
-     */
+    /** The next window of a receipt, and the repair hint of a charged one whose window retries its peers. */
     private toNextAckWindowBundle(
         receipt: ALOutboundRepairAdmission.RetriedReceipt,
         nextWindow: ALOutboundRepairAdmission.NextAckWindow
     ): ALOutboundCommitBundle<TPrepared> {
         const { msg, pending, messageExpiresAtMs } = receipt;
-        const failedPeerIds = toALOutboundReceiptClasses(pending).unconfirmedPeerIds;
-        const repairHint: ALOutboundDurableEffectWrite<TPrepared> = {
-            effectId: toALOutboundEffectId([
-                'repair-hint',
-                msg.id.msgId,
-                'ack-timeout',
-                pending.attempts,
-                pending.deadlineAtMs
-            ]),
-            expireAtTimestamp: resolveALMessageExpireAtMs(msg),
-            payload: {
-                kind: 'repair-hint',
-                msgId: msg.id.msgId,
-                request: { trigger: 'ack-timeout', failedPeerIds, missingRanges: [] }
-            }
-        };
+        const failedPeerIds = nextWindow.retriedPeerIds;
         return {
             senderId: msg.id.senderId,
             ...toALOutboundReadCommitFences({ originPeerId: msg.id.senderId, msgId: msg.id.msgId }, nextWindow.read),
@@ -366,7 +383,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             }],
             durableEffects: [
                 this.toAckTimeoutEffect(pending, messageExpiresAtMs),
-                ...(nextWindow.hintsRepair ? [repairHint] : [])
+                ...(failedPeerIds === undefined ? [] : [toAckTimeoutRepairHint<TPrepared>(msg, pending, failedPeerIds)])
             ],
             endedTimeoutEffectIds: [],
             endedSends: []
@@ -467,4 +484,37 @@ function resolveReceiptRefusal<TPrepared>(
     }
     return read.plan &&
         resolveALOutboundReplanRefusalSettlement(msg, toALOutboundAdmissionVerdict(read.plan), 'ack-timeout');
+}
+
+/** A sender retries every peer its receipt still owes while its re-plan stands; undefined for none. */
+function toOwedRetriedPeerIds<TPrepared>(
+    read: ALOutboundRepairReadDto<TPrepared>,
+    pending: ALOutboundPendingAckSnapshot
+): readonly string[] | undefined {
+    return read.plan !== undefined && !read.plan.dropReason
+        ? toALOutboundReceiptClasses(pending).unconfirmedPeerIds
+        : undefined;
+}
+
+/** The repair hint a charged window commits for the peers it retries, once per window. */
+function toAckTimeoutRepairHint<TPrepared>(
+    msg: ALMessage,
+    pending: ALOutboundPendingAckSnapshot,
+    failedPeerIds: readonly string[]
+): ALOutboundDurableEffectWrite<TPrepared> {
+    return {
+        effectId: toALOutboundEffectId([
+            'repair-hint',
+            msg.id.msgId,
+            'ack-timeout',
+            pending.attempts,
+            pending.deadlineAtMs
+        ]),
+        expireAtTimestamp: resolveALMessageExpireAtMs(msg),
+        payload: {
+            kind: 'repair-hint',
+            msgId: msg.id.msgId,
+            request: { trigger: 'ack-timeout', failedPeerIds, missingRanges: [] }
+        }
+    };
 }

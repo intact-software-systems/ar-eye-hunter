@@ -1261,11 +1261,6 @@ and it has no status list.
   still runs, so it is latency, not correctness. It matters when the API and its
   database run on hosts whose clocks drift by more than the retry backoff, and
   not before.
-- Relay re-send to a lagging child: a relay does not re-send a forward to a child that answered
-  `not-yet-in-sync`. The outbound control admission refuses a NACK that is not addressed to the frame's owner or
-  that names another origin (`validate-al-outbound-control-admission.ts`); the owner of a relay's forwarded copy is its origin; the relay's timed retry re-plans through the originating
-  planner and finds no route; the origin's receipt keeps an unconfirmed hop and the relay records a false
-  `receipt-exhausted`. Ruled by the maintainer as the next small slice after make-before-break routing (D646).
 - Layout-stamped hops: a frame carries the layout it was planned on, so a receiver can tell a replaced
   layout's frame from an unauthorized one without a time window. Later.
 - The two server re-plan paths without the tree-keeping gate, leader rooting after a failed update and the mesh
