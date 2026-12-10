@@ -31,6 +31,7 @@ import {
     captureALOutboundCreationExpiry,
     toALOutboundCanonicalKey,
     toALOutboundIdentityEntry,
+    toALOutboundIdentityKey,
     toALOutboundMessageReference
 } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
@@ -1237,6 +1238,81 @@ describe('QueueBoxPubSubBridge', () => {
         expect(wakeQueueEngine).not.toHaveBeenCalled();
     });
 
+    it('sends and requeues nothing for a remote row whose admission expired with its message', async () => {
+        const bridge = createBridge();
+        const entry = { ...createWsOutboxEntry(), status: EntityStatus.RESERVED };
+        const outbox = new InMemoryQueueBox();
+        await persistCanonicalEntry(outbox, entry);
+        const sends: WsServerLiveSendInputDto[] = [];
+        const orderingReports: OrderingReportSend[] = [];
+        await installTestQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, admissionExpired: true, sends, orderingReports }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local'
+        }).readiness;
+
+        await bridge.subscriber!(toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: undefined }));
+        expect(sends).toEqual([]);
+        expect(orderingReports).toEqual([]);
+        expect((await outbox.getItem(entry.key))?.status).toBe(EntityStatus.RESERVED);
+    });
+
+    it.each(['canonical row', 'identity fact'] as const)(
+        'sends nothing for a notice whose %s the store expired with its message, this instance\'s clock short of the deadline',
+        async (expiredAtLoadOf) => {
+            onTestFinished(() => {
+                vi.restoreAllMocks();
+            });
+            const storeClock = { aheadMs: 0 };
+            const outbox = new InMemoryQueueBox(undefined, () => Temporal.Now.instant().add({ milliseconds: storeClock.aheadMs }));
+            const entry = createWsOutboxEntry();
+            await persistCanonicalEntry(outbox, entry);
+            const notice = toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: undefined });
+            moveStoreClockToDeadlineAtLoadOf(outbox, expiredAtLoadOf, () => {
+                storeClock.aheadMs = notice.expiresAtMs - Date.now();
+            });
+            const bridge = createBridge();
+            const sends: WsServerLiveSendInputDto[] = [];
+            const validatedKeys: ResourceEntry['key'][] = [];
+            await installTestQueueBoxPubSubBridge({
+                wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sends }),
+                bridge,
+                channel: 'queuebox-events',
+                publisherId: 'local',
+                onValidatedOutboxKeyReceived: (validated) => validatedKeys.push(validated.key)
+            }).readiness;
+
+            await expect(bridge.subscriber!(notice)).resolves.toBeUndefined();
+            expect(Date.now()).toBeLessThan(notice.expiresAtMs);
+            expect(sends).toEqual([]);
+            expect(validatedKeys).toEqual([]);
+        }
+    );
+
+    it('still refuses a notice whose identity fact is missing while the store\'s clock is short of the deadline', async () => {
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+        const outbox = new InMemoryQueueBox();
+        const entry = createWsOutboxEntry();
+        await persistCanonicalEntry(outbox, entry);
+        await outbox.removeItem(toALOutboundIdentityKey(entry.key));
+        const bridge = createBridge();
+        const sends: WsServerLiveSendInputDto[] = [];
+        await installTestQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sends }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local'
+        }).readiness;
+
+        await expect(bridge.subscriber!(
+            toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: undefined })
+        )).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        expect(sends).toEqual([]);
+    });
+
     it('reports only exact durable outbox key receives through the optional wake seam', async () => {
         const bridge = createBridge();
         const entry = createWsOutboxEntry();
@@ -1838,6 +1914,30 @@ describe('the captured audience of a cluster publication', () => {
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         expect(sent).toEqual([]);
     });
+
+    it('publishes the cluster notice and sends nothing locally for a row whose admission expired with its message', async () => {
+        const bridge = createBridge();
+        const entry = createCanonicalRoomOutboxEntry(Date.now());
+        const sent: ALMessage[] = [];
+        const { publisher, localDelivery, readiness } = installTestQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({
+                admissionExpired: true,
+                sendToTargetsWithResult: (message) => {
+                    sent.push(message);
+                    return sentLiveResult(message);
+                }
+            }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local'
+        });
+        await readiness;
+
+        await expect(publisher.publish({ message: decodePersistedALMessage(entry.resource), entry, ...STORED_POLICY_HANDOFF }, localDelivery))
+            .resolves.toBeUndefined();
+        expect(bridge.published).toHaveLength(1);
+        expect(sent).toEqual([]);
+    });
 });
 
 /** The re-checks of a publisher whose sends no dequeue judged: each runs `local`, so `socket` refuses. */
@@ -1886,6 +1986,8 @@ function createBridge(): TestQueueBoxPubSubBridge {
 interface CreateTestQueueBoxPubSubWsServiceInput {
     readonly outbox?: InMemoryQueueBox;
     readonly readAudience?: (message: ALMessage, entry: ResourceEntry) => Promise<readonly string[] | undefined>;
+    /** The store answers that the row's admission expired with its message; it never does by default. */
+    readonly admissionExpired?: boolean;
     readonly recipientScope?: StateScope;
     /** The connection generation the stored policy captured for each session; none by default. */
     readonly capturedGenerations?: Readonly<Record<string, string>>;
@@ -1968,6 +2070,9 @@ function createTestQueueBoxPubSubWsService(
             input.policyReads?.push(committedPolicy);
             if (committedPolicy !== undefined) {
                 return committedPolicy;
+            }
+            if (input.admissionExpired === true) {
+                return undefined;
             }
             return {
                 persist: true,
@@ -2116,6 +2221,21 @@ function createCanonicalOutboxEntry(message: ALMessage, nowMs: number): Resource
         ...QueueBoxUtilities.toResourceEntryFromMsg(timed, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()),
         key: toALOutboundCanonicalKey('cluster-test', timed)
     };
+}
+
+/** Runs `moveStoreClock` just before the outbox answers the load of the named row. */
+function moveStoreClockToDeadlineAtLoadOf(
+    outbox: InMemoryQueueBox,
+    row: 'canonical row' | 'identity fact',
+    moveStoreClock: () => void
+): void {
+    const getItem = outbox.getItem.bind(outbox);
+    vi.spyOn(outbox, 'getItem').mockImplementation(async (key) => {
+        if ((key.topicId === 'AL_OUTBOUND_IDENTITY') === (row === 'identity fact')) {
+            moveStoreClock();
+        }
+        return await getItem(key);
+    });
 }
 
 async function persistCanonicalEntry(outbox: InMemoryQueueBox, entry: ResourceEntry): Promise<void> {

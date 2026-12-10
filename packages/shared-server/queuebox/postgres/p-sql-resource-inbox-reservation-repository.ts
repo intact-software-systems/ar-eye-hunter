@@ -1,5 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 
+import { computeResourceInboxReleaseDueTs } from '@shared/queuebox/compute-resource-inbox-release.ts';
 import {
     toResourceInboxReservationOptions,
     type ResourceInboxContextClaim,
@@ -33,8 +34,8 @@ import {
     type ResourceInboxWorkPresenceRead
 } from './read-resource-inbox-work-presences.ts';
 import {
-    replaceObservedResourceInboxEntries,
-    type ResourceInboxObservedReplacement
+    releaseObservedResourceInboxEntries,
+    type ResourceInboxObservedRelease
 } from './replace-observed-resource-inbox-entry.ts';
 import { requeueObservedResourceInboxDeliveryFailure } from './requeue-observed-resource-inbox-delivery-failure.ts';
 import { resolveResourceInboxWorkPosition } from './resolve-resource-inbox-work-position.ts';
@@ -247,7 +248,7 @@ export class PSqlResourceInboxReservationRepository {
 
     async findOverdueRetryEntriesSkipLocked(
         typeIds: ReadonlySet<string>,
-        overdueBeforeEpochMs: number,
+        staleDueThresholdMs: number,
         reservation: PSqlResourceInboxReservationRepository.OverdueRetryReservation
     ): Promise<Map<string, ResourceEntry>> {
         const { maxToReserve, maxAttempts, excludedContextIds, allowedTopicIds } = reservation;
@@ -255,7 +256,6 @@ export class PSqlResourceInboxReservationRepository {
             return new Map();
         }
 
-        const overdueBefore = new Date(overdueBeforeEpochMs);
         const statement = PSqlFragment.of`
             select *
             from resource_inbox
@@ -263,7 +263,7 @@ export class PSqlResourceInboxReservationRepository {
               and (${allowedTopicIds === undefined} or ri_topic_id = any(${[...allowedTopicIds ?? []]}::text[]))
               and ri_status = ${EntityStatus.RETRY}
               and expire_ts > (now() at time zone 'UTC')
-              and next_ts <= ${overdueBefore}
+              and next_ts <= (now() - (${staleDueThresholdMs} * interval '1 millisecond')) at time zone 'UTC'
               and ri_attempts < ${maxAttempts}
               and fk_ext_bank_id <> all(${[...excludedContextIds]}::varchar[])
             order by next_ts asc, ri_row_id asc
@@ -368,24 +368,21 @@ export class PSqlResourceInboxReservationRepository {
     /**
      * Every reservation of a batch released in one statement, answered in the order given: the released row, or null
      * where the observation was no reservation or its row no longer holds it. A row observed twice is released by its
-     * first replacement only; the later one finds the row moved, as a second statement would have.
+     * first release only; the later one finds the row moved, as a second statement would have.
      */
     async releaseReserved(
-        computed: readonly ResourceInboxObservedReplacement[]
+        computed: readonly ResourceInboxObservedRelease[]
     ): Promise<readonly (ResourceEntry | null)[]> {
-        const releasable = new Map<bigint, ResourceInboxObservedReplacement>();
-        for (const replacement of computed) {
-            if (
-                replacement.expected.entry.status === EntityStatus.RESERVED &&
-                !releasable.has(replacement.expectedRowId)
-            ) {
-                releasable.set(replacement.expectedRowId, replacement);
+        const releasable = new Map<bigint, ResourceInboxObservedRelease>();
+        for (const release of computed) {
+            if (release.expected.entry.status === EntityStatus.RESERVED && !releasable.has(release.expectedRowId)) {
+                releasable.set(release.expectedRowId, release);
             }
         }
-        const released = await replaceObservedRowsById(this.sql, releasable);
-        return computed.map((replacement) =>
-            releasable.get(replacement.expectedRowId) === replacement
-                ? released.get(replacement.expectedRowId) ?? null
+        const released = await releaseObservedRowsById(this.sql, releasable);
+        return computed.map((release) =>
+            releasable.get(release.expectedRowId) === release
+                ? released.get(release.expectedRowId) ?? null
                 : null
         );
     }
@@ -553,33 +550,50 @@ function toClaimOrderBy(alias: 'candidate' | 'head', order: ResourceInboxClaimOr
         : PSqlFragment.of`${row}.next_ts asc nulls first, ${row}.ri_row_id asc`;
 }
 
-/**
- * Every replacement of a distinct row in one statement: the replaced rows by row identity, none for a row that
- * moved.
- */
-async function replaceObservedRowsById(
+/** Every release of a distinct row in one statement: the released rows by row identity, none for a row that moved. */
+async function releaseObservedRowsById(
     sql: PSqlSql,
-    replacementsByRowId: ReadonlyMap<bigint, ResourceInboxObservedReplacement>
+    releasesByRowId: ReadonlyMap<bigint, ResourceInboxObservedRelease>
 ): Promise<ReadonlyMap<bigint, ResourceEntry>> {
-    if (replacementsByRowId.size === 0) {
+    if (releasesByRowId.size === 0) {
         return new Map();
     }
-    const rows = await replaceObservedResourceInboxEntries(sql, [...replacementsByRowId.values()]);
+    const rows = await releaseObservedResourceInboxEntries(sql, [...releasesByRowId.values()]);
     return new Map(rows.map((row) => {
         const rowId = BigInt(row.ri_row_id);
-        return [rowId, toReplacedEntry(row, replacementsByRowId.get(rowId))];
+        return [rowId, toReleasedEntry(row, releasesByRowId.get(rowId))];
     }));
 }
 
-function toReplacedEntry(row: ResourceInboxRow, computed: ResourceInboxObservedReplacement | undefined): ResourceEntry {
-    const updated = toDomain(row);
+/**
+ * The released row, refused unless it is its observation with the schedule applied: the release's own end, read from
+ * the database's clock, and the due time the schedule gives from that end.
+ */
+function toReleasedEntry(row: ResourceInboxRow, release: ResourceInboxObservedRelease | undefined): ResourceEntry {
+    const released = toDomain(row);
+    const endTs = released.dequeueAudit.endTs;
     if (
-        computed === undefined || !hasSameResourceEntryValue(updated, { ...computed.replacement.entry, db: updated.db })
+        release === undefined || endTs === undefined ||
+        !hasSameResourceEntryValue(released, {
+            ...release.expected.entry,
+            status: release.schedule.status,
+            dequeueAudit: {
+                startTs: release.expected.entry.dequeueAudit.startTs,
+                endTs,
+                nextTs: computeResourceInboxReleaseDueTs(
+                    release.schedule,
+                    release.expected.entry.audit.expiryTs,
+                    endTs
+                ),
+                attempts: release.schedule.attempts
+            },
+            db: released.db
+        })
     ) {
         throw new ResourceInboxInvariantCorruptionError(
-            updated.key,
-            'Resource inbox compare-and-replace returned a row other than its replacement'
+            released.key,
+            'Resource inbox release returned a row other than its schedule applied'
         );
     }
-    return updated;
+    return released;
 }

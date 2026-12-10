@@ -6,10 +6,10 @@ import type { ALOutboundDequeueAuthority } from '../../../alm/outbound/al-outbou
  * audience or either audience is undefined.
  */
 export function toWsQueueBoxServerJudgedDrops(
-    captured: ALOutboundCapturedPolicy | undefined,
+    captured: ALOutboundCapturedPolicy,
     judged: ALOutboundDequeueAuthority | undefined
 ): readonly string[] | undefined {
-    const capturedAudience = captured?.admittedAudience;
+    const capturedAudience = captured.admittedAudience;
     const judgedAudience = judged?.audienceJudged === true ? judged.admittedAudience : undefined;
     if (capturedAudience === undefined || judgedAudience === undefined) {
         return undefined;

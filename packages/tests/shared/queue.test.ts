@@ -407,7 +407,7 @@ describe('resource inbox retry and fairness lanes', () => {
         }
         const repository = createDequeueRepository({
             reserveEntries,
-            reserveOverdueRetryEntries: async (_types, _cutoff, options) => {
+            reserveOverdueRetryEntries: async (_types, _staleDueThresholdMs, options) => {
                 optionsSeen.push(options);
                 return new Map();
             },
@@ -442,7 +442,7 @@ describe('resource inbox retry and fairness lanes', () => {
     it('derives a fairness scan budget covering every controller type', async () => {
         const fairnessOptions: ResourceInboxFairnessReservationInput[] = [];
         const repository = createDequeueRepository({
-            reserveOverdueRetryEntries: async (_types, _cutoff, options) => {
+            reserveOverdueRetryEntries: async (_types, _staleDueThresholdMs, options) => {
                 fairnessOptions.push(options);
                 return new Map();
             }
@@ -589,13 +589,13 @@ describe('resource inbox retry and fairness lanes', () => {
         } satisfies ResourceEntry;
         const telemetry: ResourceInboxFairnessTelemetry[] = [];
         const fairnessCalls: Array<{
-            overdueBeforeEpochMs: number;
+            staleDueThresholdMs: number;
             options: ResourceInboxFairnessReservationInput;
         }> = [];
         let fairnessReserved = false;
         const repository = createDequeueRepository({
-            reserveOverdueRetryEntries: async (_types, overdueBeforeEpochMs, options) => {
-                fairnessCalls.push({ overdueBeforeEpochMs, options });
+            reserveOverdueRetryEntries: async (_types, staleDueThresholdMs, options) => {
+                fairnessCalls.push({ staleDueThresholdMs, options });
                 if (fairnessReserved) {
                     return new Map();
                 }
@@ -620,7 +620,7 @@ describe('resource inbox retry and fairness lanes', () => {
             .dequeueForCompute(async () => 'done');
 
         expect(fairnessCalls[0]).toEqual({
-            overdueBeforeEpochMs: Date.parse('2026-01-01T00:00:30.000Z'),
+            staleDueThresholdMs: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.staleDueThresholdMs,
             options: { maxToReserve: 1, maxAttempts: 20, maxToScan: 8 }
         });
         expect(dequeued.get(Reservator.FAIRNESS)?.size).toBe(1);

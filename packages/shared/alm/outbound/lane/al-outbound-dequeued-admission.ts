@@ -335,13 +335,23 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             evidence?.recordStage('dequeue-supersedence');
             return authority;
         });
-        await settleAllInOrder<ALOutboundDequeueAuthority | boolean | undefined>(
+        await settleAllInOrder<ALOutboundDequeueAuthority | 'expired' | boolean | undefined>(
             [dequeueAuthority, superseded],
             (failure) => failure instanceof ALAdmissionCorruptionError
         );
         if (await superseded) {
             this.recordTiming(member, 'admission-read-end', 'superseded');
             return { kind: 'superseded' };
+        }
+        const authority = await dequeueAuthority;
+        if (authority === 'expired') {
+            this.recordTiming(member, 'admission-read-end', 'expired');
+            evidence?.recordAdmission('expired');
+            recordALOutboundClaimAdmissionVerdict(member.observation, {
+                kind: 'expired',
+                detail: EXPIRED_ADMISSION_DETAIL
+            });
+            return { kind: 'expired' };
         }
         const runtime = this.dependencies.runtime;
         this.recordTiming(member, 'admission-read-end', 'dispatch');
@@ -350,7 +360,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             kind: 'dispatch',
             dispatch: {
                 msg,
-                dequeueAuthority: await dequeueAuthority,
+                dequeueAuthority: authority,
                 batchPredecessorSeqs,
                 planner: runtime.planDequeuedMessage,
                 intent: 'dequeue',
@@ -372,7 +382,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     private async readDequeuedAuthority(
         member: ALOutboundDequeuedAdmission.Member<TPrepared>,
         msg: ALMessage
-    ): Promise<ALOutboundDequeueAuthority | undefined> {
+    ): Promise<ALOutboundDequeueAuthority | 'expired' | undefined> {
         const { readDequeueAuthority } = this.dependencies.runtime;
         if (readDequeueAuthority === undefined) {
             return undefined;
@@ -462,7 +472,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             member.evidence?.recordStage('dequeue-after-admission');
             this.recordOrderedDispatchStart(member, entry.key, computed.verdict.kind);
             await this.dependencies.runtime.afterDequeueAdmission?.(computed.msg, entry, {
-                committedPolicy: toBundleSentPolicy(computed.bundle),
+                committedPolicy: assertBundleSentPolicy(computed.bundle),
                 dequeueAuthority: resolveALOutboundAppliedDequeueAuthority(
                     admission.dispatch.dequeueAuthority,
                     entry.key,
@@ -527,10 +537,13 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     }
 }
 
-/** What a dequeued row's read decided: superseded already, or the dispatch it commits. */
+/** What a dequeued row's read decided: superseded or expired already, or the dispatch it commits. */
 type ALOutboundDequeuedRead<TPrepared> =
     | Readonly<{ kind: 'superseded'; }>
+    | Readonly<{ kind: 'expired'; }>
     | Readonly<{ kind: 'dispatch'; dispatch: ALOutboundDispatchAdmission.Input<TPrepared>; }>;
+
+const EXPIRED_ADMISSION_DETAIL = 'The sent admission expired with its message before the dequeue read it';
 
 interface ALOutboundDequeuedReadInput<TPrepared> {
     readonly member: ALOutboundDequeuedAdmission.Member<TPrepared>;
@@ -551,12 +564,18 @@ async function readMemberSupersedence(
     return settled.value;
 }
 
-/** The captured policy a bundle writes with its message's sent admission; none for a bundle that writes none. */
-function toBundleSentPolicy<TPrepared>(
+/**
+ * The captured policy a committed dequeue dispatch writes with its message's sent admission: every dequeue result that
+ * hands a row on (the admitted dispatch and the signed held row) writes one.
+ */
+function assertBundleSentPolicy<TPrepared>(
     bundle: ALOutboundCommitBundle<TPrepared> | undefined
-): ALOutboundCapturedPolicy | undefined {
+): ALOutboundCapturedPolicy {
     const sent = bundle?.mutations.find((mutation) => mutation.kind === 'set-sent-message');
-    return sent?.kind === 'set-sent-message' ? sent.policy : undefined;
+    if (sent?.kind !== 'set-sent-message') {
+        throw new TypeError('A committed dequeue dispatch wrote no sent admission');
+    }
+    return sent.policy;
 }
 
 /** The members' indexes in the order they finish: a track that holds a follower by ascending sequence. */
