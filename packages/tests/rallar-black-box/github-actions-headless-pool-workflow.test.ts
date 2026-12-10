@@ -658,14 +658,14 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
         });
     });
 
-    it('rejects an agent matrix that leaves no GitHub Free slot for the operator', () => {
+    it('rejects an agent matrix that leaves no GitHub Pro slot for the operator', () => {
         const unsafe = spawnSync(
             process.execPath,
             [
                 'scripts/hosted-rallar/actions/plan-github-free-headless-matrix.mjs',
-                '--target-agent-count=20',
+                '--target-agent-count=40',
                 '--agents-per-job=1',
-                '--max-parallel-jobs=20',
+                '--max-parallel-jobs=40',
                 '--run-id=gh-free-unsafe'
             ],
             { cwd: repoRoot, encoding: 'utf8' }
@@ -673,7 +673,7 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
 
         expect(unsafe.status).not.toBe(0);
         expect(unsafe.stderr).toContain(
-            'max_parallel_jobs must be between 1 and 19 for GitHub Free'
+            'max_parallel_jobs must be between 1 and 39 for GitHub Pro'
         );
     });
 
@@ -711,7 +711,7 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
             expect(result.stderr).toContain(
                 'Manifest apps/rallar-black-box/manifests/hetzner/12-rtc-messages-all-peer-15-agent-30s-5hz-tree.json sets metadata.rtcTopologyEnv; set rollout_control_plane=true'
             );
-            expect(result.stdout).not.toContain('GitHub Free distributed recipe');
+            expect(result.stdout).not.toContain('GitHub Pro distributed recipe');
         }
         finally {
             await rm(testDirectory, { force: true, recursive: true });

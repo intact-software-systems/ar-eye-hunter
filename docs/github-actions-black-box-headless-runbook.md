@@ -127,7 +127,7 @@ Use these values for the 50-agent 30-second smoke:
 manifest_path=apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json
 target_agent_count=50
 agents_per_job=3
-max_parallel_jobs=17
+max_parallel_jobs=39
 agent_prefix=controller
 ready_timeout_seconds=300
 terminal_timeout_seconds=900
@@ -135,7 +135,7 @@ terminal_timeout_seconds=900
 
 This creates 17 shards with agents_per_job=3. Shards 1 through 16 start three
 agents each, and shard 17 starts the final two agents. The Hetzner operator job
-runs concurrently, so Do not set max_parallel_jobs above 19 on GitHub Free.
+runs concurrently, so Do not set max_parallel_jobs above 39 on GitHub Pro.
 
 The `prepare-hetzner` and `operator` jobs pass `agent_source=external` to the
 reusable Hetzner runner, so it starts no Hetzner workers and waits for these
@@ -201,7 +201,7 @@ target_agent_count=15   agents_per_job=3   max_parallel_jobs=5
 manifest_path=apps/rallar-black-box/manifests/hetzner/20-alm-conformance-30-agent-30s.json
 target_agent_count=30   agents_per_job=2   max_parallel_jobs=15
 manifest_path=apps/rallar-black-box/manifests/hetzner/21-alm-conformance-50-agent-30s.json
-target_agent_count=50   agents_per_job=3   max_parallel_jobs=17
+target_agent_count=50   agents_per_job=3   max_parallel_jobs=39
 ```
 
 All three set `metadata.rtcTopologyEnv` (mesh min size N + 1), so

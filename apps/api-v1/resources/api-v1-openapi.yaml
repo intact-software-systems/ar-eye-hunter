@@ -313,6 +313,7 @@ paths:
         The client must measure the request interval with a monotonic clock and
         retain network uncertainty; this observation is not a zero-latency time synchronization.
         Requests require no authentication and responses must not be cached.
+        The response also states the build the process was started from.
       responses:
         '200':
           description: Current server identity and millisecond epoch observation.
@@ -8308,7 +8309,7 @@ components:
     ServerTimeResponse:
       type: object
       additionalProperties: false
-      required: [serverPeerId, serverNowEpochMs]
+      required: [serverPeerId, serverNowEpochMs, build]
       properties:
         serverPeerId:
           type: string
@@ -8319,6 +8320,28 @@ components:
           minimum: 0
           maximum: 9007199254740991
           description: Server epoch milliseconds captured for this response.
+        build:
+          description: |
+            The build the process was started from, or null when it was started without one.
+            The socket clock reply states the same value.
+          oneOf:
+            - $ref: '#/components/schemas/PlatformBuild'
+            - type: 'null'
+
+    PlatformBuild:
+      type: object
+      additionalProperties: false
+      required: [id, committedAtEpochMs]
+      properties:
+        id:
+          type: string
+          pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
+          description: The full commit id.
+        committedAtEpochMs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: The commit's committer time, which orders two builds whose ids differ.
 
     ApiConfig:
       type: object

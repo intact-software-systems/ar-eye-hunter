@@ -723,8 +723,9 @@ A receipt row is keyed by its origin and message id
 store namespace never collide on a message id. Its `mode` is the send's resolved ack algorithm
 and types its peer lists: next hops under `hop` and `subtree`, logical recipients under
 `receiver` and `leader`. Its `firstAttempt` names the dispatch that opened it, its attempt identity and phase, so its
-first deadline can read that attempt's send rows (below); the field is absent on a row a server's receipt opened, which
-no timer here retries. An ACK confirms the peer that mode names -- its `logicalRecipientPeerId` under
+first deadline can read that attempt's send rows (below); it is `null` on a row a server's receipt opened, which no
+timer here retries. A row without the field is a previous build's and is refused as a corrupt record, whatever reads
+it. An ACK confirms the peer that mode names -- its `logicalRecipientPeerId` under
 `receiver` and `leader`, its sender under `hop`, and under `subtree` its sender only on that hop's own
 completion ACK (a leaf's `delivered`, a relay's terminal `subtree-complete`), never on a
 control the hop forwards for a recipient below it -- so a hop ACK never stands in for a
@@ -2035,8 +2036,8 @@ only the next window, so a carrier that takes nothing does not spend a send's re
 attempt it stands on. The receipt reads only the dispatch that opened it (`firstAttempt`), and only while it has
 charged nothing: a retry is planned for whoever is still unconfirmed and no row names its copies, so a retry is charged
 at every deadline whether or not its copy left. Charged as before: a held retry; a first attempt of which one copy
-left; a first attempt the message is no longer planned with (a route lost, an overlay change); a receipt row that
-names no first attempt. The copies a gap repair or a not-yet-in-sync retry queues for a held message are their own, so a
+left; a first attempt the message is no longer planned with (a route lost, an overlay change). The copies a gap
+repair or a not-yet-in-sync retry queues for a held message are their own, so a
 release can still hand the carrier more than one frame of it. A deadline that runs in the batch that hands the copy
 over reads its row reserved and waits one timeout more.
 
@@ -2094,7 +2095,11 @@ A receipt that a control ends -- a complete ACK or a terminal NACK -- completes 
 work row in the commit that ends it, so no timeout batch runs for it; a row a batch already leased is
 left to that batch, which reads the ended receipt and completes. For a complete receipt the old timeout
 batch also cleared the receipt row; that row now waits for its own expiry, which is harmless: every
-reader treats a complete receipt as ended.
+reader treats a complete receipt as ended. A dispatch that re-tracks an open receipt does the same in its own commit:
+when it moves the deadline it completes the timer of the old one beside the timer it writes, and when its tracking
+completes the receipt it completes the current timer; a tracking that names the same deadline keeps it. So one timer
+waits per open receipt, but for one a batch already leased, which reads the moved deadline and re-commits the timer
+of the current one (by the maintainer's ruling of 2026-12-08, "Cancel old timer (Recommended)").
 
 **A terminal NACK ends only its sender's part of a receipt (R10).** A terminal NACK (`expired`, `unauthorized`,
 `stale`, `resync-required`, `membership-fenced`, `held-by-other`, `unsupported`, `no-publish-grant`;
