@@ -34,6 +34,8 @@ export interface WsQueueBoxServerCapacityRefusalCounts {
     readonly bytesInFlight: number;
     readonly sendRate: number;
     readonly sendBytes: number;
+    /** An ordered data send its track's bucket does not hold; a copy of an id charged to the same track is never one. */
+    readonly trackRate: number;
     readonly liveMessages: number;
     readonly liveBytes: number;
     readonly tracks: number;
@@ -108,6 +110,7 @@ const REFUSAL_COUNT_BY_LIMIT: Readonly<
     'bytes-in-flight': 'bytesInFlight',
     'send-rate': 'sendRate',
     'send-bytes': 'sendBytes',
+    'track-rate': 'trackRate',
     'live-messages': 'liveMessages',
     'live-bytes': 'liveBytes',
     tracks: 'tracks',
@@ -141,6 +144,7 @@ export class WsQueueBoxServerCapacityCounts {
         bytesInFlight: 0,
         sendRate: 0,
         sendBytes: 0,
+        trackRate: 0,
         liveMessages: 0,
         liveBytes: 0,
         tracks: 0,
