@@ -127,7 +127,11 @@ class RelicBrowserBackend {
     }
 
     private respondWsCommand(socket: WebSocketRoute, serialized: string): void {
-        const clockReply = replyToSocketClockRequest(serialized, 'default-qbox-server', Date.now);
+        const clockReply = replyToSocketClockRequest(
+            serialized,
+            { serverPeerId: 'default-qbox-server', build: null },
+            Date.now
+        );
         if (clockReply !== undefined) {
             socket.send(clockReply);
             return;
@@ -240,7 +244,7 @@ class RelicBrowserBackend {
         else if (path === '/api/time' && route.request().method() === 'GET') {
             await route.fulfill({
                 headers: { 'cache-control': 'no-store' },
-                json: { serverPeerId: 'default-qbox-server', serverNowEpochMs: Date.now() }
+                json: { serverPeerId: 'default-qbox-server', serverNowEpochMs: Date.now(), build: null }
             });
         }
         else if (path.startsWith('/api/state/')) {

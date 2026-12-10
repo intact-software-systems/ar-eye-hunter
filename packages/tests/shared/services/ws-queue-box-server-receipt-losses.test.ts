@@ -86,7 +86,8 @@ function pendingPublicationRow(nowMs: number): ALOutboundPendingAckSnapshot {
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: nowMs + 2_000
+        deadlineAtMs: nowMs + 2_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 }
 

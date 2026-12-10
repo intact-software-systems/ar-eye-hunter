@@ -235,6 +235,7 @@ describe('outbound message expiry', () => {
                     refusedPeers: [],
                     timeoutMs: 50,
                     deadlineAtMs: 1_050,
+                    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' },
                     attempts: 0,
                     maxAttempts: 1
                 },
@@ -299,6 +300,7 @@ describe('outbound message expiry', () => {
             refusedPeers: [],
             timeoutMs: 50,
             deadlineAtMs: 1_050,
+            firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' as const },
             attempts: 0,
             maxAttempts: 1
         };

@@ -59,7 +59,11 @@ function rtcProviders(recipe: ApiJsonObject): string[] {
         .map((connection) => connection.provider ?? '');
 }
 
-const NOT_PORTABLE_ENTRY_IDS: readonly string[] = ['api-v1-black-box-control-auth', 'api-v1-ice-config'];
+const NOT_PORTABLE_ENTRY_IDS: readonly string[] = [
+    'api-v1-black-box-control-auth',
+    'api-v1-ice-config',
+    'api-v1-server-time-build'
+];
 const STANDALONE_API_V1_PROFILES: readonly string[] = [
     'api-v1-black-box-cluster',
     'api-v1-black-box-crdt',

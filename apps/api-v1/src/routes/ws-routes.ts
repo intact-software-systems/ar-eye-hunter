@@ -14,6 +14,7 @@ import {
 import type { AuthorisedWsClientMutationResult } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-result-codec.ts';
 import { type GroupPresenceSessionCleanupAppInboxPayload } from '@shared-server/rallar-system/group-state/presence/group-presence-session-cleanup-app-inbox-payload.ts';
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connection-holds.ts';
@@ -34,6 +35,8 @@ const EXPECTED_CONNECTION_TTL_MS = 120_000;
 
 export interface RegisterWsRoutesInput {
     readonly serverPeerId: string;
+    /** The build every socket clock reply states, as `/api/time` does. */
+    readonly build: PlatformBuild | null;
     /** This process's liveness lease id: every connect it enqueues names it as the holder of its socket. */
     readonly holderId: string;
     /** Resolves once this process holds its liveness lease; no connect names it as holder before then. */
@@ -232,6 +235,7 @@ async function registerAuthorisedWebSocket(
             context,
             createJsonWebSocketEvents(input.socketServer, { id: connect.expected.id, ...connect.generation }, {
                 serverPeerId: input.serverPeerId,
+                build: input.build,
                 nowEpochMs: input.nowEpochMs,
                 guestSocket
             })

@@ -12,7 +12,7 @@ class ClockSocket extends EventTarget {
     }
 
     reply(request: string, peerId: string): void {
-        const data = replyToSocketClockRequest(request, peerId, () => 10_000);
+        const data = replyToSocketClockRequest(request, { serverPeerId: peerId, build: null }, () => 10_000);
         this.dispatchEvent(new MessageEvent('message', { data }));
     }
 }

@@ -203,7 +203,7 @@ async function installDirectoryFixture(page: Page, directory: (route: Route) => 
     await page.routeWebSocket(/\/api\/ws\//, (socket) => {
         socket.onMessage((frame) => {
             const reply = typeof frame === 'string'
-                ? replyToSocketClockRequest(frame, 'directory-test-server', Date.now)
+                ? replyToSocketClockRequest(frame, { serverPeerId: 'directory-test-server', build: null }, Date.now)
                 : undefined;
             if (reply !== undefined) {
                 socket.send(reply);
@@ -228,7 +228,9 @@ async function installDirectoryFixture(page: Page, directory: (route: Route) => 
             });
         }
         if (path === '/api/time') {
-            return route.fulfill({ json: { serverPeerId: 'directory-test-server', serverNowEpochMs: Date.now() } });
+            return route.fulfill({
+                json: { serverPeerId: 'directory-test-server', serverNowEpochMs: Date.now(), build: null }
+            });
         }
         if (path.startsWith('/api/auth/login/requests/')) {
             return route.fulfill({ json: session });

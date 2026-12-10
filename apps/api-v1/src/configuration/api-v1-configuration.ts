@@ -3,6 +3,7 @@ import type { LoginClientData } from '@shared-server/rallar-system/auth/login/au
 import type { FriendsConfig } from '@shared-server/rallar-system/friends/friends-mutation-contracts.ts';
 import type { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import type { TournamentGameProfile } from '@shared-server/rallar-system/tournaments/tournament-game-profile.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
@@ -35,6 +36,8 @@ export interface ApiV1PublicApiConfiguration {
     readonly clockPeerId?: string;
     /** How long an RTC browser keeps routing over the layout a promotion replaced (0 to `MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS`). */
     readonly rtcReplacedLayoutOverlapMs: number;
+    /** The checkout the process was started from, which every clock answer states; null when started without one. */
+    readonly build: PlatformBuild | null;
 }
 
 export interface ApiV1DatabasePoolConfiguration {

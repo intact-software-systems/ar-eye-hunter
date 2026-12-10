@@ -609,6 +609,7 @@ type ApiV1RouteConfiguration = Pick<
     | 'authentication'
     | 'operatorToken'
     | 'publicConfiguration'
+    | 'build'
     | 'ice'
     | 'guestTransferWindowMsByApplication'
     | 'guestBookingByApplication'
@@ -635,6 +636,7 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
             ...toApiV1PublicConfiguration(configuration.publicApi),
             serverPeerId: runtime.wsQBoxServerService.name
         },
+        build: configuration.publicApi.build,
         ice: configuration.ice,
         guestTransferWindowMsByApplication: configuration.group.guestTransferWindowMsByApplication,
         guestBookingByApplication: configuration.group.guestBookingByApplication,
