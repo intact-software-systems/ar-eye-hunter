@@ -83,10 +83,6 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- ALM schema mismatch: `openIndexedDbAdmissionStorage` refuses incompatible
-  browser storage with `ALStorageSchemaMismatchError` and keeps the rows (D663),
-  so nothing reclaims a store an older build left; a reclaim is unbuilt (roadmap
-  F9, PC10).
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
@@ -1438,3 +1434,14 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
+- A browser cleanup sweep that observes another context's reset of an ALM
+  database leaves the next connect's stores reporting `restored`, not
+  `storage-reset`. The sweep's open reports the reset under the database name
+  and records the database as `'opened'` in the document map
+  (`initAdmissionStorageOpening` in
+  `packages/shared/alm/open-indexed-db-admission-database.ts`), so the next
+  connect's open finds it `existing`: the store's reset sink never fires and
+  `storageResets.notify` in `packages/shared/alm/al-runtime-stores.ts` never
+  runs. Read from the code, not run; on `main` before the C2-a reclaim, which
+  handles only its own `schema-mismatch` reset this way. It needs a red test
+  before any change.

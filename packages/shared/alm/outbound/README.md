@@ -2258,12 +2258,15 @@ an explicit storage effect.
 Each open also says what it found ([`ALStorageOpening`](../open-indexed-db-admission-database.ts)):
 the database existed or was genuinely absent and created. A creation after this document
 had opened it is observed as another context's reset (`other-context`) after a
-`versionchange` closed it, or as an eviction without that observation.
+`versionchange` closed it, or as an eviction without that observation. This document's
+reclaim of a database of another schema is a reset as well (`schema-mismatch`).
 A creation, reset or eviction one store of a connect found is a fact of that connect
 ([`ALStorageConnectOpenings`](../storage/al-storage-connect-openings.ts), one per connect):
 each store of the connect reports it once, though another store's open found it, and a
 later connect reads the database as it is. The document keeps per database only whether a
-`versionchange` closed it, which tells another context's reset from an eviction.
+`versionchange` closed it, which tells another context's reset from an eviction, and whether
+an open that served no connect, such as a cleanup, reclaimed it: the next connect's stores
+report that reclaim.
 A pair the factory opens itself, and whose store has an `ALStorageHealth`, carries an
 [`ALStorageRecoveryReporter`](../storage/al-storage-recovery-reporter.ts) on its stores; the lane's
 first `work-batch` diagnostic hands it the batch's claims, and it states the store's one
@@ -2303,27 +2306,37 @@ QueueBox. Memory, IndexedDB, and PostgreSQL implementations commit the work and 
 admission decision together. Browser composition supplies its existing engine to the
 outbound runtime. Due-work inspection uses the bounded QueueBox `readWorkPage` port;
 the existing browser cleanup owner removes expired and session-owned work from the
-shared store through those bounded key ranges. It requires a valid current-schema database
-and never resets or rewrites it. Independent reset observations concern IndexedDB; the
+shared store through those bounded key ranges. It opens each database through the canonical
+opener, which reclaims one of another schema at this document's first open (below); the
+cleanup itself never resets or rewrites one. Independent reset observations concern IndexedDB; the
 memory pair is swept by its own lane (Store lanes, above).
 
-The canonical opener creates stores and their initial schema record only in a genuinely
-absent database. Existing stores, key paths, indexes and recorded schema identity must
-match without a rewrite. A store/schema mismatch or a missing/different identity throws
-`ALStorageSchemaMismatchError`; an unreadable or undecodable identity throws
-`ALStorageSchemaIdentityError` with its original Error cause. Metadata inspection is an
-explicit read before pure schema validation. Every acquired handle closes on inspection,
-identity, callback or opening-initialization failure. Refusal preserves the existing
-schema and every row, including live and unselected data; it performs no delete/recreate
-attempt or deletion timeout. The exported `ALStorageResetBlockedError` class is removed.
+The canonical opener creates stores and their initial schema record in a genuinely absent
+database. An existing database whose stores, key paths, indexes or recorded schema identity
+(missing, different, older or newer, or undecodable) do not match is reclaimed at this
+document's first open of it: the opener closes its handle and reopens at the next version,
+and that one upgrade transaction counts the records of every store, deletes the stores and
+creates the required ones (`rebuildIndexedDbWithValidatedStores` in
+[`rebuild-indexed-db-with-validated-stores.ts`](../../persistence/rebuild-indexed-db-with-validated-stores.ts)). A second open that asks for
+the same version finds the rebuild done and reports `existing`. A document that opened the
+database before throws `ALStorageSchemaMismatchError` and keeps it, so two builds cannot
+empty it in turn. An identity read that failed and a store schema that cannot be read throw
+`ALStorageUnavailableError` with the original Error cause and keep the database; so does an
+upgrade a connection not yet closed on `versionchange` blocks (`open-failed`, its upgrade
+aborted when the blocker closes), an upgrade that throws or rejects (`open-failed`, aborted),
+and a reclaim another build's open made first to the same version (`open-failed`, which the
+store's readiness retries and that open reclaims). Metadata inspection is an explicit read before pure schema
+validation. Every acquired handle closes on inspection, identity, callback or
+opening-initialization failure.
 
-The required `onStorageReset` callback reports an external recreation this opener
-observes after this document recorded `versionchange`: the database name, the current
-schema id and the reason `other-context`, the only reason there is. The browser
+The required `onStorageReset` callback reports a reset with the database name and the
+current schema id: the reason `schema-mismatch` for this document's reclaim, with
+`foundSchemaId` (`null` when none decoded) and `deletedRecords` (every record of every
+store, the old identity row included), and the reason `other-context` for an external
+recreation this opener observes after this document recorded `versionchange`. The browser
 composition forwards it as the store's `reset` event on the `storage` port;
 database-wide cleanup names the database. Recreation without a recorded `versionchange`
-remains an eviction observation. No reset reason and no failure cause describes a
-schema-mismatch reset: nothing performs one.
+remains an eviction observation.
 
 Inbound and outbound execution use their direct ALM owners with QueueBox and
 InboxOutboxEngine. The separate outbound effect scheduler and browser physical
