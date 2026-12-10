@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs } from '../../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
 import type { ALOutboundMessageReadDto, ALOutboundOrderingHead } from '../al-outbound-admission-store.ts';
 import type { ALOutboundTrackPositionRow } from '../decode-al-outbound-track-position-row.ts';

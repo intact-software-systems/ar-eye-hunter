@@ -1,5 +1,5 @@
 import { type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { hasServerRoomSnapshotTopic } from '@shared/api/views/server-room-snapshot.ts';
 import { hasViewInvalidatedTopic } from '@shared/api/views/view-invalidation.ts';

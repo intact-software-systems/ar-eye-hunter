@@ -455,6 +455,38 @@ workshopTest(
 );
 
 workshopTest(
+    'a guest that pauses after the host counted its ready vote keeps the vote when it joins again',
+    async ({ player }) => {
+        let silent = false;
+        const host = await player('/', (page) =>
+            page.routeWebSocket(/.*/, (ws) => {
+                const server = ws.connectToServer();
+                ws.onMessage((frame) => {
+                    const type = decodeWorkshopFrame(frame)?.type;
+                    if (silent && (type === 'state' || type === 'pulse')) {
+                        return;
+                    }
+                    server.send(frame);
+                });
+            }));
+        const guest = await player(await host.locator('#invite').inputValue());
+        await tapShape(guest);
+        await expect(host.locator('#count')).toHaveText('1 shape');
+        silent = true;
+        await guest.getByRole('button', { name: 'Ready to drop' }).click();
+        await expect(host.locator('#room-status')).toContainText('1 ready');
+        // The guest hears nothing from its host past the silence limit, pauses, and joins again once it does.
+        await expect(guest.locator('#room-status')).toHaveText('Waiting for the host to reconnect…', {
+            timeout: 10000
+        });
+        silent = false;
+        await expect(guest.locator('#drop')).toHaveText('Keep drawing', { timeout: 10000 });
+        await expect(guest.locator('#room-status')).toContainText('1 ready');
+        await expect(host.locator('#room-status')).toContainText('1 ready');
+    }
+);
+
+workshopTest(
     'a guest’s ready vote is confirmed after the host’s state broadcasts are lost',
     async ({ player }) => {
         let losing = false;

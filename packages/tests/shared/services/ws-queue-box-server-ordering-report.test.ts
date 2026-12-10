@@ -69,6 +69,25 @@ describe('WS server ordering report', () => {
         });
     });
 
+    it('ends the report at a fresh-until send\'s default staleness when the send names none', () => {
+        const message = createOrderedRoomSend({ reportAudience: true });
+        const typing: ALMessage = {
+            ...message,
+            payload: { ...message.payload, typeId: 'chat.typing.v1' },
+            qos: { ...message.qos, expiry: { algo: 'fresh-until' } }
+        };
+
+        const report = toWsQueueBoxServerOrderingReport({
+            message: typing,
+            audiencePeerIds: ['origin', 'peer'],
+            droppedPeerIds: [],
+            serverPeerId: 'server',
+            nowMs: NOW_MS
+        });
+
+        expect(report?.constraints?.expiresAtMs).toBe(NOW_MS + 5_000);
+    });
+
     it('reports each frozen recipient the routed audience left out among its audience and its drops (B6)', () => {
         const message = createOrderedRoomSend({ reportAudience: true });
         if (message.targets?.mode !== 'broadcast' || message.targets.groupRef === undefined) {
