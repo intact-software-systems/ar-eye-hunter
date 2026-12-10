@@ -197,6 +197,50 @@ describe('RallarServerWsRouter', () => {
         expect(delivered).toEqual(offsetMs < 0 ? [message.id.msgId] : []);
     });
 
+    it.each([-1, 0])(
+        'judges a fresh-until message that names no staleness at the default staleness after authorization at deadline %+i ms',
+        async (offsetMs) => {
+            let nowMs = 10_000;
+            vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+            onTestFinished(() => {
+                vi.restoreAllMocks();
+            });
+            const defaultDeadlineAtMs = nowMs + 60_000;
+            const fixture = createIngressRouter({ defaultFanout: 'none', nowEpochMs: () => nowMs });
+            fixture.router.defineTopic({
+                participation: 'members',
+                topicId: 'app.deadline',
+                authorize: async () => {
+                    await Promise.resolve();
+                    nowMs = defaultDeadlineAtMs + offsetMs;
+                    return true;
+                }
+            });
+            const delivered: string[] = [];
+            fixture.router.on({ topicId: 'app.deadline' }, async (message) => {
+                delivered.push(message.raw.id.msgId);
+            });
+            const message = newALBroadcastMessage({
+                createdAtEpochMs: Date.now(),
+                senderId: 'peer-1',
+                route: newALRoute('app.deadline', 'message', 'all'),
+                scope: 'all',
+                typeId: 'app.deadline.v1',
+                resource: {},
+                options: { qos: { expiry: { algo: 'fresh-until' } } }
+            });
+
+            if (offsetMs < 0) {
+                await expect(fixture.router.route(message)).resolves.toBeUndefined();
+            }
+            else {
+                await expect(fixture.router.route(message)).rejects.toBeInstanceOf(NonRetryableException);
+            }
+
+            expect(delivered).toEqual(offsetMs < 0 ? [message.id.msgId] : []);
+        }
+    );
+
     it('does not route a recognized state-sync payload on a user topic', async () => {
         const { router, socket, outbox } = createRouter();
         let handlerRan = false;

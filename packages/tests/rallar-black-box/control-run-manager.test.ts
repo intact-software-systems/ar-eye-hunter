@@ -16,7 +16,6 @@ import {
 } from '../../../apps/rallar-black-box/src/control-run-manager/control-distributed-run-endpoints.ts';
 import { toControlHttpBaseUrl } from '../../../apps/rallar-black-box/src/control-run-manager/control-endpoint-request.ts';
 import {
-    readFleetReport,
     readFleetReportBundle,
     readFleetReportBundleBytes,
     readFleetReports,
@@ -1220,14 +1219,6 @@ describe('rallar-black-box control run manager', () => {
                 fetchFn
             })
         );
-        const singleReport = expectControlValue(
-            await readFleetReport({
-                baseUrl: 'http://control.test',
-                token: undefined,
-                distributedRunId: 'dist-1',
-                fetchFn
-            })
-        );
         const exportBundle = expectControlValue(
             await readFleetReportBundle({
                 baseUrl: 'http://control.test',
@@ -1246,12 +1237,51 @@ describe('rallar-black-box control run manager', () => {
             'http://control.test/fleet/reports?region=eu-north&provider=hetzner&recipeId=health-only&groupId=bb-group&state=failed&fromEpochMs=1000&toEpochMs=3000'
         );
         expect((requests[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer admin-token');
-        expect(requests[1].url).toBe('http://control.test/fleet/reports/dist-1');
-        expect(requests[2].url).toBe('http://control.test/fleet/reports/dist-1/artifacts');
-        expect(requests[3].url).toBe('http://control.test/fleet/reports/rebuild');
-        expect(requests[3].init?.method).toBe('POST');
+        expect(requests[1].url).toBe('http://control.test/fleet/reports/dist-1/artifacts');
+        expect(requests[2].url).toBe('http://control.test/fleet/reports/rebuild');
+        expect(requests[2].init?.method).toBe('POST');
         expect(reports.aggregate.agentCount).toBe(2);
-        expect(singleReport.distributedRunId).toBe('dist-1');
+        expect(reports.reports.map((candidate) => candidate.distributedRunId)).toEqual(['dist-1']);
         expect(exportBundle.files['summary.md']).toContain('Fleet Run Report');
+    });
+
+    it('refuses a Fleet reply that does not decode as an undecodable reply', async () => {
+        const malformedResponse = async () => Response.json({ reports: 'not-a-list', aggregate: {} });
+        const mismatchedBundle = async () =>
+            Response.json({
+                fleetReportSchemaVersion: 1,
+                distributedRunId: 'dist-other',
+                generatedAtEpochMs: 2_100,
+                files: {
+                    'fleet-report.json': '{}',
+                    'summary.md': '# Fleet Run Report',
+                    'agent-results.csv': 'agentId',
+                    'failure-signatures.csv': 'signatureId'
+                }
+            });
+        const request = { baseUrl: 'http://control.test', token: undefined };
+
+        const reportsFailure = expectControlFailure(
+            await readFleetReports({ ...request, fetchFn: malformedResponse })
+        );
+        const rebuildFailure = expectControlFailure(
+            await rebuildFleetReports({ ...request, fetchFn: malformedResponse })
+        );
+        const bundleFailure = expectControlFailure(
+            await readFleetReportBundle({ ...request, distributedRunId: 'dist-1', fetchFn: mismatchedBundle })
+        );
+
+        expect(reportsFailure).toEqual({
+            kind: 'undecodable-reply',
+            message: expect.stringMatching(
+                /^Invalid Fleet reports response: .*invalid-type at \$\.reports: Fleet reports must be an array\./
+            )
+        });
+        expect(rebuildFailure).toEqual(reportsFailure);
+        expect(bundleFailure).toEqual({
+            kind: 'undecodable-reply',
+            message:
+                'Invalid Fleet report bundle: bundle-run-id-mismatch at $.distributedRunId: Bundle distributedRunId "dist-other" does not match requested run "dist-1".'
+        });
     });
 });

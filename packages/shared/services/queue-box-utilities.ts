@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs } from '../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toAppQueueCreatedBy } from '../queuebox/AppQueueIdentity.ts';
 import { DequeueController } from '../queuebox/dequeue/dequeue-controller.ts';
 import type { DequeueLaneFlight } from '../queuebox/dequeue/dequeue-lane-flight.ts';

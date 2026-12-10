@@ -1,6 +1,7 @@
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_RECEIPT_DEADLINE_GRACE_MS } from '@shared/al-contracts/al-control.ts';
-import { resolveALMessageExpireAtMs, type ALDedupAlgo } from '@shared/al-contracts/al-policy.ts';
+import type { ALDedupAlgo } from '@shared/al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '@shared/alm/ALStoreRetention.ts';
 import { computeALInboundDedupExpiryMs } from '@shared/alm/inbound/admission/al-inbound-delivery-mutations.ts';
 import { describe, expect, it } from 'vitest';

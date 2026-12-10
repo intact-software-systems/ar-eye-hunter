@@ -110,6 +110,7 @@ test('control OpenAPI spec describes the current server and control endpoints', 
             '#/components/schemas/RallarBlackBoxGeoLocation'
     );
     assert(Boolean(geoLocation?.properties?.latitude && geoLocation?.properties?.longitude));
+    expect(geoLocation?.required).toEqual(['latitude', 'longitude', 'precision']);
     assert(Boolean(fleetReport?.properties?.failureSignatures));
     assert(Boolean(fleetBundle?.properties?.files?.properties?.['summary.md']));
 });
