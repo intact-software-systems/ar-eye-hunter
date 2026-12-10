@@ -1,5 +1,5 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { assertValidRallarWsUserTopicId, isReservedRallarWsTopicId } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
@@ -254,7 +254,7 @@ export class RallarServerWsTopicRegistry {
     }
 
     private requireDeliveryTime(message: ALMessage): void {
-        const expiresAtMs = resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective);
+        const expiresAtMs = resolveALMessageEffectiveExpireAtMs(message);
         if (expiresAtMs !== undefined && expiresAtMs <= Date.now()) {
             throw new NonRetryableException('Inbound message expired before its next application action');
         }

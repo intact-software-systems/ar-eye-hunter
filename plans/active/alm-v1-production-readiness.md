@@ -2619,7 +2619,7 @@ Product and receipt behaviour:
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
 | The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
-| The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
+| The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Narrowed: an un-numbered request charged twice, `backlog`           |
 | A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
 | A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
 | A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Closed: #1045, the re-grant; the revoke's delay a limit, Preview    |
@@ -3355,9 +3355,16 @@ and added one row to the matrix.
     2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
     and still open on this item, not built by #1027: a forwarded hop-end lost on the way leaves its
     recipient unconfirmed until the deadline; the hint-dependent repair planner at the default
-    budget (D573), with its unit case written first; a first-hop attempt charged with no frame
-    written, printed meanwhile as a limit; and a buffered copy acknowledged at admission, where
-    #869 fixed the duplicate `delivered` half and a test settles the rest.
+    budget (D573), now narrowed to an un-numbered `retransmit` request, which the overlay planner's
+    hint charges twice when it runs again after an expired lease across a layout change (a
+    characterisation test, `backlog`); a first-hop attempt charged with no frame written, printed
+    meanwhile as a limit; and a buffered copy acknowledged at admission, where #869 fixed the
+    duplicate `delivered` half and a test settles the rest. For numbered gap requests, every path
+    that reaches the per-gap identity, D573 is answered: #1027's two-route case puts one request
+    under one attempt identity with a changed copy and charges it once, through four numbers and
+    the fifth's `repair-exhausted`, since a number the requester's count covers is free; a second
+    case pins two members on their own budgets at the default of 4
+    (`rtc-two-route-repair-charge.test.ts`).
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
     reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
     T2's other three stated as limits: #992 (T2), on `main`;

@@ -113,7 +113,7 @@ function computeFleetSignatureFailure(
         verificationCommand: resolveVerificationCommand(minimalFix),
         affectedAgents: signature.affectedAgents,
         affectedRegions: signature.affectedRegions,
-        commandId: signature.commandId ?? results.find(isFailedResult)?.commandId,
+        commandId: results.find(isFailedResult)?.commandId,
         recipeId: signature.recipeId,
         evidenceFile: 'fleet-report.json'
     };

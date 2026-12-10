@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 
 /** The end of the ECMAScript and Temporal date range: a later deadline throws where a store converts it to a date. */
 const LATEST_REPRESENTABLE_EPOCH_MS = 8_640_000_000_000_000;

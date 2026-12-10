@@ -3,6 +3,7 @@ import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts'
 
 import type { ALOrderingObservation, ALSeqRange, ALSupersedenceObservation } from './al-runtime.ts';
 import { toALSeqRangesText } from './al-seq-range.ts';
+import { resolveALMessageExpireAtMs } from './expiry/resolve-al-message-expire-at-ms.ts';
 
 import {
     normalizeALQosPolicy,
@@ -488,34 +489,6 @@ export function resolveSupersedenceKey(
     }
 
     return effective.supersedence.opts.supersedenceKey ?? toDefaultALSemanticKey(msg);
-}
-
-export function resolveALMessageExpireAtMs(
-    msg: ALMessage,
-    effective?: ALQosEffectivePolicy
-): number | undefined {
-    const expiry = effective?.expiry ?? msg.qos?.expiry;
-    const messageHops = msg.constraints?.ttlHops;
-    const policyHops = expiry?.opts?.ttlHops;
-    if ((messageHops !== undefined && messageHops <= 0) || (policyHops !== undefined && policyHops <= 0)) {
-        return 0;
-    }
-
-    const candidates: number[] = [];
-    if (msg.constraints?.expiresAtMs !== undefined) {
-        candidates.push(msg.constraints.expiresAtMs);
-    }
-    if (expiry?.opts?.expiresAtMs !== undefined) {
-        candidates.push(expiry.opts.expiresAtMs);
-    }
-    if (expiry?.algo === 'fresh-until' && expiry.opts?.maxStalenessMs !== undefined) {
-        const createdTs = msg.audit?.createdTs ?? msg.id.ts;
-        candidates.push(createdTs + expiry.opts.maxStalenessMs);
-    }
-
-    return candidates.length === 0
-        ? undefined
-        : Math.min(...candidates);
 }
 
 function computeMessageHandlingDecision(

@@ -438,14 +438,18 @@ and it has no status list.
   observed over `ws`: the lane cell `repair-exhausted` runs there since #934,
   where the server's renewal finds the sender's budget spent and the send ends
   `skipped`/`repair-exhausted` (D580 as amended).
-- A hint-dependent repair planner under the per-gap identity (S7-ii, D573): a
-  planner whose prepared payload changes with the hint (the RTC overlay
-  planner) finds the budget spent on a changed payload and states
-  `repair-exhausted` once, as before S7-ii. Its condition holds since D681:
-  `maxRepairs` is 4 per requester by default, so a requester's later attempts
-  meet a changed payload; whether that spends its budget early or states
-  `repair-exhausted` wrongly is not established, and no cell exercises it.
-  Next step: a unit case with the overlay planner at the default budget.
+- An un-numbered repair request charged per execution of its hint (D573,
+  narrowed by R10 item 11): a receiver that misses a child it owns sends a
+  `retransmit` request with no range and no number, whose hint keeps its own
+  attempt identity, so only the send rows' fingerprints stop a re-executed hint
+  from charging again. The RTC overlay planner re-plans the copy from the
+  current layout, so a hint that runs again after its owner died before its
+  release (the lease expires and the timeout sweep claims it) across a layout
+  change charges the requester twice for one request. Pinned as today's
+  behaviour by `rtc-two-route-repair-charge.test.ts` ("charges the one request
+  twice ..."). Numbered gap requests are not affected: a number the count
+  covers is free. Next step: a fix that charges the request once whatever its
+  copy, test first, which turns that case red.
 - A frozen session that never subscribes after a hand-over (S6-i) stays
   expected and unconfirmed on WS when the room does not hold it connected at
   the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's

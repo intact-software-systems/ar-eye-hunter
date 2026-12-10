@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '../../al-contracts/al-policy.ts';
+import type { ALQosEffectivePolicy } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 
 const AL_OUTBOUND_MESSAGE_LIFETIME_MS = 30_000;
 
