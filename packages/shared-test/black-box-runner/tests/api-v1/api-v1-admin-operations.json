@@ -323,6 +323,7 @@
                   "streamSendRate": { "perSecond": 2, "burst": 4 },
                   "streamSendBytes": { "perSecond": 16384, "burst": 32768 },
                   "streams": 16,
+                  "trackSendRate": { "perSecond": 2, "burst": 4 },
                   "liveMessages": 1000,
                   "liveBytes": 4194304,
                   "tracks": 256
@@ -335,6 +336,7 @@
                 "bytesInFlight": "integer",
                 "sendRate": "integer",
                 "sendBytes": "integer",
+                "trackRate": "integer",
                 "liveMessages": "integer",
                 "liveBytes": "integer",
                 "tracks": "integer",

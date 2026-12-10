@@ -954,6 +954,30 @@
       }
     },
     {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            },
+            {
+              "sessionId": "{carolSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsAllThreeBeforeAlicePublishes"
+      }
+    },
+    {
       "name": "alicePublishesOnTheGrantedFeedOnTheTertiary",
       "type": "ws.send",
       "connection": "wsAliceTertiary",

@@ -591,6 +591,30 @@
       }
     },
     {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            },
+            {
+              "sessionId": "{carolSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsAllThreeBeforeBroadcastOne"
+      }
+    },
+    {
       "name": "deriveBroadcastOneDeadline",
       "type": "set",
       "output": "broadcastOneExpiresAtMs",
