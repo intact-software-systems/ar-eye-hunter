@@ -12,7 +12,10 @@ import {
     ALM_LANE_JOB_NAME_PATTERN,
     toAlmLaneResultArtifactPrefix
 } from '@shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-workflow-names.ts';
+import { UNREACHED_ORDERED_TRACK_RATE } from '@shared-test/rallar-bb-test/conformance/alm/to-ordered-track-rate-commands.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import apiDefaults from '../../../apps/api-v1/resources/configuration/defaults-config.json' with { type: 'json' };
+import { decodeApiV1WsCapacityLimits } from '../../../apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts';
 import { toAlmObservationMatrixValues, type AlmObservationMatrixEntry } from './alm-observation-matrix-entry.ts';
 import {
     toEvaluatedActionInputs,
@@ -383,6 +386,28 @@ describe('ALM conformance lane action', () => {
 
         for (const script of ['test:rallar:full-stack:memory:alm', 'test:rallar:full-stack:postgres:alm']) {
             expect(scripts[script]?.split(' '), script).toContain(replanAge);
+        }
+    });
+
+    it('starts the lane\'s API at the raised cells\' ordered track rate, every other caps figure the default', () => {
+        const scripts = readPackageScripts();
+        const prefix = 'RALLAR_WS_CAPACITY_LIMITS_JSON=';
+
+        for (const script of ['test:rallar:full-stack:memory:alm', 'test:rallar:full-stack:postgres:alm']) {
+            const assignment = scripts[script]?.split(' ').find((token) => token.startsWith(prefix)) ?? '';
+            const decoded = decodeApiV1WsCapacityLimits(JSON.parse(assignment.slice(prefix.length).replaceAll('\'', '')));
+
+            // Ruled 2026-12-09 (S7-T2): the 17 cells that raise the browser's own figure must meet the server at it.
+            expect(decoded.right, script).toEqual({
+                ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+                sender: {
+                    ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+                    trackSendRate: {
+                        perSecond: UNREACHED_ORDERED_TRACK_RATE.sendsPerSecond,
+                        burst: UNREACHED_ORDERED_TRACK_RATE.burst
+                    }
+                }
+            });
         }
     });
 

@@ -7198,6 +7198,7 @@ components:
             - streamSendRate
             - streamSendBytes
             - streams
+            - trackSendRate
             - liveMessages
             - liveBytes
             - tracks
@@ -7228,6 +7229,8 @@ components:
               description: >-
                 Streams of one sender that hold a floor at once. A stream holds its floor from its first spend until
                 the floor has refilled; a stream past the bound draws from the shared buckets only.
+            trackSendRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
             liveMessages:
               type: integer
               minimum: 1
@@ -7269,6 +7272,7 @@ components:
         - bytesInFlight
         - sendRate
         - sendBytes
+        - trackRate
         - liveMessages
         - liveBytes
         - tracks
@@ -7299,6 +7303,13 @@ components:
           type: integer
           minimum: 0
           description: Data messages past both the stream's floor and the sender's shared byte bucket.
+        trackRate:
+          type: integer
+          minimum: 0
+          description: >-
+            Ordered data messages past their track's bucket, `limits.sender.trackSendRate`: one bucket per sender, room
+            and ordering key, as the browser's own check keys it. A copy of a message id already charged to the same
+            track spends nothing again until the deadline it was charged with.
         liveMessages:
           type: integer
           minimum: 0
