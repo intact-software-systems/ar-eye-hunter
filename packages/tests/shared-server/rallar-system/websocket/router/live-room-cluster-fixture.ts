@@ -22,6 +22,8 @@ import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-m
 import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
@@ -91,6 +93,8 @@ export interface CreateLiveRoomClusterFixtureInput {
     readonly livePublication: boolean;
     /** Whether a socket is its session's current connection, read by both instances' live publications. */
     readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+    /** The figures both instances' capacity gates judge by; the ruled defaults when absent. */
+    readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
 }
 
 export interface CreateLiveRoomInstanceInput {
@@ -103,6 +107,7 @@ export interface CreateLiveRoomInstanceInput {
     readonly room: LiveRoom;
     readonly livePublication: boolean;
     readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+    readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
 }
 
 /** The first `copies` frames of one message a socket loses after the server wrote them; every later copy arrives. */
@@ -159,7 +164,8 @@ export async function createLiveRoomClusterFixture(input: CreateLiveRoomClusterF
         bridge: createBridgeBus(),
         room: input.room,
         livePublication: input.livePublication,
-        readConnectionCurrentness: input.readConnectionCurrentness
+        readConnectionCurrentness: input.readConnectionCurrentness,
+        capacityLimits: input.capacityLimits
     };
     const storesInput = { state, outbound, nowMs, volatileInbound: input.volatileInbound };
     const a = await createLiveRoomInstance({
@@ -395,6 +401,9 @@ function createLiveRoomService({ instance, server, engine, publisher }: CreateLi
         name: RECEIPT_SERVER_PEER_ID,
         queueEngine: engine,
         forwardsRoomScopedMessages: false,
+        ...(instance.capacityLimits === undefined
+            ? {}
+            : { capacityCounts: new WsQueueBoxServerCapacityCounts(instance.capacityLimits) }),
         readAuthenticatedConnectionScope: (connection) =>
             server.connections.get(connection.id) === connection
                 ? { scope: toAuthenticatedScope(connection.id), expiresAtEpochMs: Number.MAX_SAFE_INTEGER }

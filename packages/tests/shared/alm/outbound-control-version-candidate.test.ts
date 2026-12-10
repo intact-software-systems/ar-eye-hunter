@@ -75,6 +75,7 @@ describe('outbound control version candidate', () => {
             sent: Object.freeze(sent),
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             history: { kind: 'nacks', values: [] },
             acknowledgements: []
         });
@@ -135,6 +136,7 @@ describe('outbound control version candidate', () => {
             sent,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             pending: {
                 msgId: message.id.msgId,
                 mode: 'hop',
@@ -145,7 +147,8 @@ describe('outbound control version candidate', () => {
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 3,
-                deadlineAtMs: nowMs - 1
+                deadlineAtMs: nowMs - 1,
+                firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
             },
             history: { kind: 'acks', values: [] },
             acknowledgements: []
@@ -301,6 +304,7 @@ async function createNackRead(namespace: string): Promise<ALControlAdmissionRead
         sent,
         unreceiptedRepairAudience: undefined,
         isRoomRepairedRelayedGapNack: false,
+        relayPeerId: undefined,
         history: { kind: 'nacks', values: [] },
         acknowledgements: [],
         recipientProof: 'carrier-authenticated'

@@ -20,7 +20,7 @@ export interface ALOutboundFirstHopWaitSnapshot {
 }
 
 export type ALOutboundFirstHopTimeoutDecision =
-    | Readonly<{ kind: 'ended' | 'orphaned' | 'early' | 'exhausted'; }>
+    | Readonly<{ kind: 'ended' | 'superseded' | 'orphaned' | 'early' | 'exhausted'; }>
     | Readonly<{ kind: 'refused'; refusal: ALOutboundSettlementFact; }>
     | Readonly<{ kind: 'unwritten' | 'resend'; next: ALOutboundFirstHopWaitSnapshot; }>;
 
@@ -28,6 +28,8 @@ export interface ComputeALOutboundFirstHopTimeoutInput {
     readonly wait: ALOutboundFirstHopWaitSnapshot | undefined;
     /** The message is still retained, re-planned and before its deadline. */
     readonly messageLive: boolean;
+    /** A newer message's admission settled the message superseded: its wait is kept as it stands. */
+    readonly messageSuperseded: boolean;
     /**
      * The attempt the wait stands on is planned with at least one copy, and every copy is still queued for its
      * carrier.
@@ -70,7 +72,8 @@ export function computeALOutboundFirstHopWaitWrites<TPrepared>(
 }
 
 /**
- * What a first-hop deadline does. A re-plan refused for good ends the wait with that refusal, as it ends a receipt.
+ * What a first-hop deadline does. The wait of a superseded message is kept and its deadline writes nothing, as a
+ * superseded message's receipt row is. A re-plan refused for good ends the wait with that refusal, as it ends a receipt.
  * The rest is `computeALOutboundAttemptDeadline`'s: a frame still queued waits, and a frame that left and drew no answer
  * is written again under a new attempt identity, so a new frame goes out.
  */
@@ -83,6 +86,9 @@ export function computeALOutboundFirstHopTimeout(
     }
     if (!input.messageLive) {
         return { kind: 'orphaned' };
+    }
+    if (input.messageSuperseded) {
+        return { kind: 'superseded' };
     }
     if (wait.deadlineAtMs > nowMs) {
         return { kind: 'early' };

@@ -99,7 +99,8 @@ function ownPendingReceipt(): NonNullable<Awaited<ReturnType<WsQueueBoxServerRec
             timeoutMs: 2_000,
             maxAttempts: 3,
             attempts: 1,
-            deadlineAtMs: 31_000
+            deadlineAtMs: 31_000,
+            firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
         }
     };
 }

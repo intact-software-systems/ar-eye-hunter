@@ -451,7 +451,8 @@ async function admitDurably(
             timeoutMs: 2_000,
             maxAttempts: 3,
             attempts: 0,
-            deadlineAtMs: 900
+            deadlineAtMs: 900,
+            firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' as const }
         },
         expireAtTimestamp: message.constraints!.expiresAtMs!
     };
@@ -483,6 +484,7 @@ function createRetransmission(
         }),
         planOutgoingMessage,
         planRepairMessage: undefined,
+        relayForward: undefined,
         hopPeerIds: undefined,
         settlements: record
     });
@@ -502,12 +504,14 @@ function createRepairAdmission(
             settlements: (fact) => facts.push(fact),
             carrier: 'rtc',
             recipientAuthentication: { kind: 'carrier' },
-            hopPeerIds: undefined
+            hopPeerIds: undefined,
+            relayPeerId: undefined
         }),
         clock,
         planOutgoingMessage,
         planRepairMessage: undefined,
         hopPeerIds: undefined,
+        relayPeerId: undefined,
         diagnostics: undefined,
         settlements: (fact) => facts.push(fact)
     });

@@ -53,6 +53,7 @@ export function createConfigRouteTestDependencies(
             rtcReplacedLayoutOverlapMs: 15_000,
             serverPeerId: 'default-qbox-server'
         },
+        build: null,
         getWsTopicPolicy: () => NO_DECLARATIONS,
         ...dependencies
     };

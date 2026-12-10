@@ -29,9 +29,44 @@ runs:
       with:
         bun-version: ${{ inputs.bun-version }}
 
+    # A warm node_modules skips npm ci entirely: the cache key names the lock file contents plus the runner, so a hit
+    # is a faithful install of this exact dependency tree. npm ci also installs into a workspace's own node_modules
+    # when the lock file places a package there, so the cache holds the root folder and every workspace's. Every
+    # cache step may fail; on a miss npm ci rebuilds the tree and the next step saves it.
+    - name: Resolve the node_modules cache key
+      id: node-modules-cache-key
+      continue-on-error: true
+      shell: bash
+      run: |
+        lock_sha="$(sha256sum package-lock.json | cut -d' ' -f1)"
+        echo "key=node-modules-${RUNNER_OS}-${RUNNER_ARCH}-${lock_sha}" >>"$GITHUB_OUTPUT"
+
+    - name: Restore node_modules
+      id: node-modules-cache
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        key: ${{ steps.node-modules-cache-key.outputs.key }}
+        path: |
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+
     - name: Install dependencies
+      if: ${{ steps.node-modules-cache.outputs.cache-hit != 'true' }}
       shell: bash
       run: npm ci
+
+    - name: Save node_modules
+      if: ${{ steps.node-modules-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.node-modules-cache-key.outputs.key }}
+        path: |
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
 
     # The install's slow download has been its system packages from the apt mirror, not the browsers, so the cache
     # holds only apt's archives of those packages, keyed on the runner image and the locked Playwright version. Every
@@ -65,6 +100,29 @@ runs:
         if compgen -G ~/.cache/playwright-apt-archives/'*.deb' >/dev/null; then
           sudo cp ~/.cache/playwright-apt-archives/*.deb /var/cache/apt/archives/
         fi
+
+    # The Chromium browser binary is large and shared across lanes, so it caches beside the apt archives under the
+    # same locked Playwright version. A hit leaves the install to only restore apt system packages.
+    - name: Resolve the Playwright Chromium browser cache key
+      id: playwright-browser-cache-key
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        playwright_version="$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")"
+        echo "key=playwright-chromium-${RUNNER_OS}-${RUNNER_ARCH}-${playwright_version}" >>"$GITHUB_OUTPUT"
+
+    - name: Restore the Playwright Chromium browser
+      id: playwright-browser-cache
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      # A browser restore is larger than the apt pair; allow it a little longer before falling back to a download.
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '3'
+      with:
+        key: ${{ steps.playwright-browser-cache-key.outputs.key }}
+        path: ~/.cache/ms-playwright
 
     # Some hosted runners come up with packages.microsoft.com as their only apt source: no apt-mirrors.txt and no
     # Ubuntu archive, so apt finds none of Playwright's system packages ("Unable to locate package fonts-unifont").
@@ -102,6 +160,14 @@ runs:
           fi
         done
         exit 1
+
+    - name: Save the Playwright Chromium browser
+      if: ${{ inputs.playwright == 'true' && steps.playwright-browser-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.playwright-browser-cache-key.outputs.key }}
+        path: ~/.cache/ms-playwright
 
     - name: Collect the Playwright apt archives
       id: playwright-apt-collect

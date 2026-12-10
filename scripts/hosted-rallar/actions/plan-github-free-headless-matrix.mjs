@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const MAX_GITHUB_FREE_AGENT_JOBS = 19;
+const MAX_GITHUB_PRO_AGENT_JOBS = 39;
 
 function parseArgs(argv) {
     const values = new Map();
@@ -41,8 +41,8 @@ const agentsPerJob = positiveIntegerArg(args, 'agents-per-job');
 const maxParallelJobs = positiveIntegerArg(args, 'max-parallel-jobs');
 const runId = stringArg(args, 'run-id');
 
-if (maxParallelJobs > MAX_GITHUB_FREE_AGENT_JOBS) {
-    fail('max_parallel_jobs must be between 1 and 19 for GitHub Free');
+if (maxParallelJobs > MAX_GITHUB_PRO_AGENT_JOBS) {
+    fail('max_parallel_jobs must be between 1 and 39 for GitHub Pro');
 }
 
 const shardCount = Math.ceil(targetAgentCount / agentsPerJob);

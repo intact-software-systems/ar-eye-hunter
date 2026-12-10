@@ -613,3 +613,130 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         });
     });
 });
+
+describe('a child\'s answer to the copy a relay forwarded, at the relay\'s forward row', () => {
+    const CHILD_TRACKING: ALOutboundAckTrackingPlan = { ...RECEIVER_TRACKING, expectedPeerIds: ['d', 'e'], nextHopPeerIds: ['d', 'e'] };
+    const NOT_OWNER = 'AL control is addressed to another outbound message owner';
+
+    /**
+     * A row for `self`'s message whose receipt waits on the children `d` and `e`, in the store of the owner `relay`: the relay `c`,
+     * which keeps it as the copy it forwarded; `self`, whose own send it is; or an owner that never relays.
+     */
+    async function createRelayForwardRow(id: string, relay: 'c' | 'self' | 'never-relays' = 'c'): Promise<OriginFixture> {
+        const stores = createDefaultOutboundTestStores();
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            recipientAuthentication: { kind: 'carrier' },
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
+            planOutgoingMessage: (msg) => ({
+                msg,
+                dropReasonCode: undefined,
+                lane: 'volatile',
+                preparedMessages: [{ kind: 'send', msgId: msg.id.msgId }],
+                ackTracking: CHILD_TRACKING
+            }),
+            relayForward: relay === 'never-relays' ? undefined : { peerId: relay, planRetry: async () => undefined }
+        });
+        const msg = createOutboundMessage(id);
+        await enqueueOutboundOrThrow(runtime, msg);
+        return {
+            msg,
+            stores,
+            accept: async (control) => {
+                const result = await runtime.acceptControlMessage(control, 'peer');
+                return result.kind === 'rejected' ? result.reason : result.kind;
+            },
+            admit: async (control) => await runtime.acceptControlMessage(control, 'peer')
+        };
+    }
+
+    interface ChildAnswerInput {
+        readonly fromPeerId?: string;
+        readonly toPeerId?: string;
+        readonly originPeerId?: string;
+        readonly logicalRecipientPeerId?: string;
+        readonly reason?: 'not-yet-in-sync' | 'expired';
+    }
+
+    function toChildNack(msg: ALMessage, input: ChildAnswerInput = {}): ALMessage {
+        const fromPeerId = input.fromPeerId ?? 'd';
+        return newALNackControlMessage(
+            { v: 4, msgId: `nack-${fromPeerId}-${input.reason ?? 'late'}`, ts: Date.now(), senderId: fromPeerId, traceId: 'trace-relay' },
+            toTestALNackPayload({
+                msgId: msg.id.msgId,
+                fromPeerId,
+                toPeerId: input.toPeerId ?? 'c',
+                logicalRecipientPeerId: input.logicalRecipientPeerId ?? fromPeerId,
+                originPeerId: input.originPeerId ?? 'self',
+                reason: input.reason ?? 'not-yet-in-sync',
+                observedAtEpochMs: Date.now()
+            })
+        );
+    }
+
+    function toChildAck(msg: ALMessage, toPeerId = 'c', logicalRecipientPeerId = 'd'): ALMessage {
+        return newALAckControlMessage(
+            { v: 4, msgId: `ack-d-${toPeerId}-${logicalRecipientPeerId}`, ts: Date.now(), senderId: 'd', traceId: 'trace-relay' },
+            toTestALAckPayload({
+                ackedMsgId: msg.id.msgId,
+                fromPeerId: 'd',
+                toPeerId,
+                originPeerId: 'self',
+                logicalRecipientPeerId,
+                carrier: 'rtc',
+                status: 'delivered',
+                observedAtEpochMs: Date.now()
+            })
+        );
+    }
+
+    it('admits the child\'s not-yet-in-sync NACK and its ACK addressed to the relay', async () => {
+        const relay = await createRelayForwardRow('relay-child-answers');
+
+        expect(await relay.accept(toChildNack(relay.msg))).toBe('committed');
+        expect(await relay.accept(toChildAck(relay.msg))).toBe('committed');
+    });
+
+    it('refuses as addressed to another owner a NACK from a peer the copy was not forwarded to', async () => {
+        const relay = await createRelayForwardRow('relay-stranger');
+
+        expect(await relay.accept(toChildNack(relay.msg, { fromPeerId: 'x' }))).toContain(NOT_OWNER);
+    });
+
+    it('refuses as addressed to another owner the child\'s NACK of another reason', async () => {
+        const relay = await createRelayForwardRow('relay-other-reason');
+
+        expect(await relay.accept(toChildNack(relay.msg, { reason: 'expired' }))).toBe(NOT_OWNER);
+    });
+
+    it('refuses the child\'s answer addressed to another peer than the relay', async () => {
+        const relay = await createRelayForwardRow('relay-other-addressee');
+
+        expect(await relay.accept(toChildNack(relay.msg, { toPeerId: 'z' }))).toBe(NOT_OWNER);
+        expect(await relay.accept(toChildAck(relay.msg, 'z'))).toBe(NOT_OWNER);
+    });
+
+    it('refuses as addressed to another owner the child\'s answer speaking for its sibling', async () => {
+        const relay = await createRelayForwardRow('relay-sibling-claim');
+
+        expect(await relay.accept(toChildAck(relay.msg, 'c', 'e'))).toBe(NOT_OWNER);
+        expect(await relay.accept(toChildNack(relay.msg, { logicalRecipientPeerId: 'e' }))).toBe(NOT_OWNER);
+    });
+
+    it('refuses the child\'s NACK naming another origin', async () => {
+        const relay = await createRelayForwardRow('relay-other-origin');
+
+        expect(await relay.accept(toChildNack(relay.msg, { originPeerId: 'z' })))
+            .toBe('AL NACK names another origin than this outbound message owner');
+    });
+
+    it.each(['self', 'never-relays'] as const)(
+        'refuses a NACK addressed to another peer on a row that is no forward record (%s)',
+        async (owner) => {
+            const row = await createRelayForwardRow(`no-forward-${owner}`, owner);
+
+            expect(await row.accept(toChildNack(row.msg))).toBe(NOT_OWNER);
+            expect(await row.accept(toChildAck(row.msg))).toBe(NOT_OWNER);
+        }
+    );
+});

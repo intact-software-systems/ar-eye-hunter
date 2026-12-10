@@ -456,6 +456,27 @@
       }
     },
     {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "api",
+          "groupId": "{groupId}",
+          "authHeader": "{bobAuthHeader}",
+          "clientId": "{bobClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsAliceAndBobBeforeBobSends"
+      }
+    },
+    {
       "name": "bobSendsAMessageOverTheIdRule",
       "type": "ws.send",
       "connection": "bobWs",

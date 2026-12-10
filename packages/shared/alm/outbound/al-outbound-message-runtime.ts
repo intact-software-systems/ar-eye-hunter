@@ -627,6 +627,15 @@ export namespace ALOutboundMessageRuntime {
         readonly attemptIdentity: string;
     }
 
+    /**
+     * How an owner relays others' copies: a row another sender owns is its forward record (its end and its children's
+     * answers are the relay's, addressed to `peerId`), and `planRetry` is its forward retry narrowed to child hops.
+     */
+    export interface RelayForward<TPrepared> {
+        readonly peerId: string;
+        planRetry(msg: ALMessage, toPeerIds: readonly string[]): Promise<ALOutboundDispatchPlan<TPrepared> | undefined>;
+    }
+
     export type PendingAdmissionAuthority =
         | Readonly<{ status: 'authorized'; }>
         | Readonly<{ status: 'rejected'; reason: string; }>
@@ -684,7 +693,10 @@ export namespace ALOutboundMessageRuntime {
          * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
          */
         readonly sharesDurableWork: boolean;
-        /** Set for a browser RTC runtime: its durable lane claims nothing until `watchResumedFallbacks` has run (P4). */
+        /**
+         * Set for a browser RTC runtime: until `watchResumedFallbacks` has run (P4), its durable lane claims nothing,
+         * and its checkpoint lane starts no batch while the page owns the durable work.
+         */
         readonly holdsResumedFallbacks: boolean;
     }
 
@@ -715,11 +727,8 @@ export namespace ALOutboundMessageRuntime {
             msg: ALMessage,
             preparedMessages: readonly TPrepared[]
         ) => Promise<PendingAdmissionAuthority>;
-        /**
-         * Whether a retained admission's prepared copies are a relay's forward, whose end a replay states in the relay
-         * forward family. Absent, the owner never relays (WS client and server): every retained admission is its own send.
-         */
-        readonly isRelayForward?: (preparedMessages: readonly TPrepared[]) => boolean;
+        /** Absent, the owner never relays (WS client and server): every row is its own send. */
+        readonly relayForward?: RelayForward<TPrepared>;
         /** Read before a dequeued message plans, with the sequences its batch claimed beside it. */
         readonly readDequeuedAdmissionAuthority?: (
             msg: ALMessage,
@@ -817,13 +826,12 @@ export class ALOutboundMessageRuntime<TPrepared> {
         this.resumedFallbacks = new ALOutboundResumedFallbackWatch({
             ownership: dependencies.durableWorkOwnership,
             holdsLane: dependencies.holdsResumedFallbacks,
-            readResumedFallbacks: () => dependencies.admissionStore.readResumedFallbacks(),
             nowMs: () => dependencies.clock.nowMs(),
             diagnose: (event) => writeALOutboundRuntimeDiagnostic(dependencies.diagnostics, event)
         });
         const lanes = createALOutboundStoreLanes({
             dependencies,
-            durableWorkOwnership: this.resumedFallbacks.laneOwnership,
+            resumedFallbacks: this.resumedFallbacks,
             sendControls: this.sendControls,
             settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
@@ -879,7 +887,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
 
     /** Hands `watch` the resumed sends that hand over to WS (P4), as `ALOutboundResumedFallbackWatch` describes. */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
-        const runtime = { sendSignal: this.sendSignal, durable: this.durable, isDisposed: () => this.disposed };
+        const lanes = this.checkpoint === undefined ? [this.durable] : [this.durable, this.checkpoint];
+        const runtime = { sendSignal: this.sendSignal, lanes, isDisposed: () => this.disposed };
         await this.resumedFallbacks.watch(runtime, watch);
     }
 

@@ -87,8 +87,9 @@ export interface InitialiseRtcOverlayMulticastManagerInput {
     /** The connect's claim on its session's durable work, which only the durable lanes take. */
     readonly durableWorkOwnership: ALDurableWorkOwnership;
     /**
-     * Whether the durable lane claims nothing until the connect's resumed sends with a WS fallback went to their
-     * watcher (P4): only a connect whose page runs the `resumed-fallback-sends` lifecycle participant may say so.
+     * Whether the durable lane claims nothing, and the checkpoint lane starts no batch while the page owns the durable
+     * work, until the connect's resumed sends with a WS fallback went to their watcher (P4): only a connect whose page
+     * runs the `resumed-fallback-sends` lifecycle participant may say so.
      */
     readonly holdsResumedFallbacks: boolean;
     readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;

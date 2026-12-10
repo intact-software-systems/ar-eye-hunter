@@ -15,7 +15,8 @@ test('/api/time observes the server clock for each uncached response', async () 
     assert.equal(first.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await first.json(), {
         serverPeerId: 'default-qbox-server',
-        serverNowEpochMs: 1_800_000_000_000
+        serverNowEpochMs: 1_800_000_000_000,
+        build: null
     });
 
     now += 125;
@@ -24,8 +25,21 @@ test('/api/time observes the server clock for each uncached response', async () 
     assert.equal(second.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await second.json(), {
         serverPeerId: 'default-qbox-server',
-        serverNowEpochMs: 1_800_000_000_125
+        serverNowEpochMs: 1_800_000_000_125,
+        build: null
     });
+});
+
+test('/api/time states the build the process was started from, and /api/config does not', async () => {
+    const build = { id: 'b1d5e0c4a7f2963e8d0b1c2a3f4e5d6c7b8a9f01', committedAtEpochMs: 1_799_999_000_000 };
+    const app = createConfigRouteTestApp({ build });
+
+    assert.deepEqual(await (await app.request('/api/time')).json(), {
+        serverPeerId: 'default-qbox-server',
+        serverNowEpochMs: 2_000,
+        build
+    });
+    assert.equal(Object.hasOwn(await (await app.request('/api/config')).json(), 'build'), false);
 });
 
 test('/api/config serves the configured replaced-layout overlap', async () => {
@@ -34,7 +48,8 @@ test('/api/config serves the configured replaced-layout overlap', async () => {
             ...toApiV1PublicConfiguration({
                 apiBaseUrl: 'https://api.example.test',
                 wsBaseUrl: 'wss://api.example.test',
-                rtcReplacedLayoutOverlapMs: 7_000
+                rtcReplacedLayoutOverlapMs: 7_000,
+                build: null
             }),
             serverPeerId: 'default-qbox-server'
         }
@@ -76,5 +91,9 @@ test('clock reads identify the configured node while messaging keeps its shared 
         clockPeerId: 'node-a',
         wsTopicPolicy: NO_DECLARATIONS
     });
-    assert.deepEqual(await (await app.request('/api/time')).json(), { serverPeerId: 'node-a', serverNowEpochMs: 2_000 });
+    assert.deepEqual(await (await app.request('/api/time')).json(), {
+        serverPeerId: 'node-a',
+        serverNowEpochMs: 2_000,
+        build: null
+    });
 });

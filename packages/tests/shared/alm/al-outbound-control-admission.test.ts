@@ -150,7 +150,8 @@ describe('outbound control admission identity', () => {
                         timeoutMs: 2_000,
                         maxAttempts: 3,
                         attempts: 0,
-                        deadlineAtMs: Date.now() + 2_000
+                        deadlineAtMs: Date.now() + 2_000,
+                        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
                     },
                     expireAtTimestamp: Date.now() + 30_000
                 }]
@@ -1279,7 +1280,8 @@ async function seedObligation(
                     timeoutMs: 2000,
                     maxAttempts: 3,
                     attempts: 0,
-                    deadlineAtMs: Date.now() + 2000
+                    deadlineAtMs: Date.now() + 2000,
+                    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
                 },
                 expireAtTimestamp: Date.now() + 30_000
             }

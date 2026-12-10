@@ -524,7 +524,8 @@ describe('the end of the message a control admission writes', () => {
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: 3_000
+        deadlineAtMs: 3_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 
     function nack(reason: 'gap' | 'not-subscribed' | 'expired' | 'resync-required') {
@@ -550,6 +551,7 @@ describe('the end of the message a control admission writes', () => {
             sent: SENT,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             pending: OPEN,
             history: { kind: 'nacks', values: [] },
             acknowledgements: [],
@@ -717,6 +719,7 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
             sent: SENT,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             pending: { ...toReceipt('receiver', []), msgId: 'owed', expectedPeerIds: ['r1', 'r2'] },
             firstHopWait: WAIT,
             history: { kind: 'nacks', values: [] },
@@ -753,6 +756,7 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
             sent: SENT,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             pending: { ...toReceipt('receiver', ['r1']), msgId: 'owed', expectedPeerIds: ['r1', 'r2'] },
             firstHopWait: WAIT,
             history: { kind: 'nacks', values: [] },
@@ -780,6 +784,7 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
             sent: SENT,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             pending: {
                 ...toReceipt('receiver', ['r1']),
                 msgId: 'owed',
@@ -850,6 +855,7 @@ describe('an outside-audience answer for a recipient that refused, under `receiv
             sent: SENT,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             pending: REFUSED_B,
             history: parsed.type === 'ack' ? { kind: 'acks', values: [] } : { kind: 'nacks', values: [] },
             acknowledgements: [],
@@ -980,7 +986,8 @@ function toReceipt(mode: ALOutboundPendingAckSnapshot['mode'], ackedPeerIds: rea
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: 3_000
+        deadlineAtMs: 3_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 }
 
@@ -1032,6 +1039,7 @@ describe('a not-yet-in-sync NACK while the sender waits on its first hop', () =>
             sent: SENT,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayPeerId: undefined,
             firstHopWait: WAIT,
             history: { kind: 'nacks', values: [] },
             acknowledgements: [],

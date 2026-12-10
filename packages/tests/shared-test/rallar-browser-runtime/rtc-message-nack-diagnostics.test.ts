@@ -37,7 +37,8 @@ describe('RTC message diagnostic receipts', () => {
                     settlements: () => {},
                     carrier: 'rtc',
                     recipientAuthentication: { kind: 'carrier' },
-                    hopPeerIds: undefined
+                    hopPeerIds: undefined,
+                    relayPeerId: undefined
                 });
                 expect(await readBlackBoxRtcMessageNacks(sessionId, 'attempted')).toEqual([]);
                 await admitAttemptedMessage(admissionStore, sessionId);
@@ -118,7 +119,8 @@ async function admitAttemptedMessage(
                     timeoutMs: 2000,
                     maxAttempts: 3,
                     attempts: 0,
-                    deadlineAtMs: Date.now() + 2000
+                    deadlineAtMs: Date.now() + 2000,
+                    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
                 },
                 expireAtTimestamp: Date.now() + 30_000
             }

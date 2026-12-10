@@ -1,5 +1,6 @@
 import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
 import { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
+import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import {
@@ -19,8 +20,8 @@ import {
 import { WsQueueBoxServerSenderTracks } from './ws-queue-box-server-sender-tracks.ts';
 
 /**
- * One sender session's gate state: its two shared send buckets, its streams' floors, its ledger of live messages and
- * its tracks.
+ * One sender session's gate state: its two shared send buckets, its streams' floors, its ledger of live messages, its
+ * tracks and their rates.
  */
 export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSendCapacityReading {
     readonly sendRate: RateLimiter;
@@ -28,6 +29,18 @@ export interface WsQueueBoxServerSenderCapacityState extends WsQueueBoxServerSen
     readonly streamSendRate: KeyedRateLimiter;
     readonly streamSendBytes: KeyedRateLimiter;
     readonly tracks: WsQueueBoxServerSenderTracks;
+    /**
+     * One bucket per rate track (sender, room and ordering key, as the browser's own check), held from its spend until
+     * it refills, at most `tracks` at once.
+     */
+    readonly trackSendRate: KeyedRateLimiter;
+    /**
+     * Each charged id's rate track, until the deadline the ledger charged it with, so an entry expires no later than
+     * the ledger releases its id; a later charge sweeps the expired ones, at most twice in 5 s, and an idle sender's
+     * state, which the ledger empties first, is dropped with it. A copy that raises the ledger's deadline keeps the
+     * first one here: past it, a later copy is charged again, as a new message would be.
+     */
+    readonly chargedTrackRateKeys: LatestRepository<string, string>;
     /** The existing session ledger, the sender's own: it counts each message id once, until its charged deadline. */
     readonly ledger: ALVolatileSessionBudget;
 }
@@ -45,22 +58,24 @@ export function createWsQueueBoxServerSenderCapacityState(
     return {
         sendRate: createWsQueueBoxServerRateLimiter(limits.sendRate, createdAtMs),
         sendBytes: createWsQueueBoxServerRateLimiter(limits.sendBytes, createdAtMs),
-        streamSendRate: createStreamFloors(limits.streamSendRate, limits.streams),
-        streamSendBytes: createStreamFloors(limits.streamSendBytes, limits.streams),
+        streamSendRate: createKeyedRateLimiter(limits.streamSendRate, limits.streams),
+        streamSendBytes: createKeyedRateLimiter(limits.streamSendBytes, limits.streams),
         ledger: new ALVolatileSessionBudget({
             maxAdmissions: limits.liveMessages,
             maxBytes: limits.liveBytes,
             maxAgeMs: limits.dataHorizonMs,
             maxTracks: limits.tracks
         }),
-        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs)
+        tracks: new WsQueueBoxServerSenderTracks(trackHoldMs),
+        trackSendRate: createKeyedRateLimiter(limits.trackSendRate, limits.tracks),
+        chargedTrackRateKeys: new LatestRepository<string, string>()
     };
 }
 
 /**
  * The sender gate as one synchronous decision: every check first, the ledger's last because it charges as it
- * decides, then the spend of the two send buckets of the admission's path and the hold of the track. A refused message spends nothing, so a
- * sender whose client offers it again recovers.
+ * decides, then the spend of the two send buckets of the admission's path, the hold of the track and the spend of its
+ * rate. A refused message spends nothing, so a sender whose client offers it again recovers.
  *
  * The ledger keys a copy by its message id alone, since it is the proven sender's own: the admission answers any
  * copy of a live id and sender as a duplicate whatever dedup key, deadline or size it names, and stores nothing for
@@ -100,14 +115,23 @@ export function admitWsQueueBoxServerSend(
     if (admission.trackKey !== undefined) {
         state.tracks.hold(admission.trackKey, nowEpochMs);
     }
+    if (admission.trackRateKey !== undefined) {
+        state.trackSendRate.allowAt(admission.trackRateKey, nowEpochMs, 1);
+        state.chargedTrackRateKeys.acceptAt({
+            key: input.message.id.msgId,
+            value: admission.trackRateKey,
+            nowEpochMs,
+            expireAtEpochMs: admission.deadlineAtMs
+        });
+    }
     return decision;
 }
 
-function createStreamFloors(rate: WsQueueBoxServerCapacityRate, streams: number): KeyedRateLimiter {
+function createKeyedRateLimiter(rate: WsQueueBoxServerCapacityRate, maxKeys: number): KeyedRateLimiter {
     return new KeyedRateLimiter({
         refillWindowMs: toWsQueueBoxServerRefillWindowMs(rate),
         burst: rate.burst,
-        maxKeys: streams
+        maxKeys
     });
 }
 
