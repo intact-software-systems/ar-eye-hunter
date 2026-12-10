@@ -267,17 +267,23 @@ const RECEIPTED_LATEST_WINS_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (m
     supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'pose' }
 });
 
+/** Whether the superseded message's carrier took its copy before the newer message came, or the copy still waits. */
+type SupersededCopy = 'sent' | 'queued';
+
 /**
- * A receipted latest-wins message whose copy its carrier took, then a newer one on its key superseded; its receipt row
- * is the one its admission opened. On a relay's forward row the child first answered not yet in sync, so a charged
+ * A receipted latest-wins message that a newer one on its key superseded, its copy sent or still queued; its receipt
+ * row is the one its admission opened. On a relay's forward row the child first answered not yet in sync, so a charged
  * window would re-send to that child.
  */
-async function createSupersededReceiptFixture(relayPeerId: string | undefined): Promise<ExhaustionFixture> {
+async function createSupersededReceiptFixture(
+    relayPeerId: string | undefined,
+    copy: SupersededCopy
+): Promise<ExhaustionFixture> {
     const stores = createDefaultOutboundTestStores();
     const facts: ALOutboundSettlementFact[] = [];
     const repair = createTimerRepairAdmission({ stores, facts, planner: RECEIPTED_LATEST_WINS_PLANNER, relayPeerId });
     const message = await admitLatestWins(stores, 'superseded-receipt');
-    for (const send of await claimOutboundTestWork(stores, 10)) {
+    for (const send of copy === 'sent' ? await claimOutboundTestWork(stores, 10) : []) {
         await releaseOutboundTestWork(stores, send.entry, { status: 'completed' });
     }
     if (relayPeerId !== undefined) {
@@ -324,14 +330,16 @@ describe('the receipt timer of a message a newer one superseded', () => {
     });
 
     it.each(
-        [
-            ['the sender\'s own row', undefined],
-            ['a relay\'s forward row', 'relay-c']
-        ] as const
-    )('leaves %s as it is at every closed window: no charge, no hint, no fact', async (_row, relayPeerId) => {
+        (['sent', 'queued'] as const).flatMap((copy) =>
+            [
+                ['the sender\'s own row', copy, undefined],
+                ['a relay\'s forward row', copy, 'relay-c']
+            ] as const
+        )
+    )('leaves %s, its copy %s, as it is at every closed window: no charge, no hint, no fact', async (_row, copy, relayPeerId) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_000);
-        const fixture = await createSupersededReceiptFixture(relayPeerId);
+        const fixture = await createSupersededReceiptFixture(relayPeerId, copy);
         const superseded = await readReceiptTimerState(fixture);
 
         // The opened window closes at 3 000; each charged one would close two seconds after its charge.
