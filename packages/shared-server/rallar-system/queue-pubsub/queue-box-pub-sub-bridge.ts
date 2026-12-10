@@ -8,6 +8,7 @@ import {
     decodeALOutboundIdentityEntry,
     toALOutboundIdentityKey
 } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
+import { readALOutboundReferenceExpiredInStore } from '@shared/alm/outbound/al-outbound-canonical-storage.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundReceiptFacts } from '@shared/alm/outbound/lane/al-outbound-receipt-observation.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
@@ -175,11 +176,18 @@ interface ObserveCapturedLocalSendInput extends SendToCapturedLocalTargetsInput 
     readonly envelope: QueueBoxPubSubMessage;
 }
 
+/** A receipt row sends with no captured policy of its own; a row whose admission expired with its message, nothing. */
+type CapturedPublicationPolicy =
+    | { readonly kind: 'sendable'; readonly policy: ALOutboundCapturedPolicy | undefined; }
+    | { readonly kind: 'expired'; };
+
 interface ResolveResourceEntryFromPubSubMessageDependencies {
     readonly clock: ALOutboundMessageRuntime.Clock;
     readonly loadByKey: (
         key: QueueBoxPubSubMessageKey
     ) => Promise<ResourceEntry | undefined>;
+    /** Whether the store's own clock has reached the deadline: the message's rows then expire with it there. */
+    readonly readDeadlineReachedInStore: (expiresAtMs: number) => Promise<boolean>;
     /** Absent, the resolution's stages are not timed. */
     readonly timing: RallarTimingSink | undefined;
 }
@@ -269,12 +277,16 @@ async function writeQueueBoxOutboxPublication(
         publishCall = 'invoked';
         await publishOutboxClusterNotice(envelope, options);
         publishCall = 'returned';
-        const policy = options.timing === undefined
+        const captured = options.timing === undefined
             ? await readCapturedPublicationPolicy(options.wsQBoxServerService, publication)
             : await readLocalPublicationPolicy(publication, envelope, options);
+        if (captured.kind === 'expired') {
+            outcome = 'returned';
+            return;
+        }
         const sentPositions = await options.wsQBoxServerService.readSentPositions(message);
         directCall = 'invoked';
-        const local = { message, entry, policy, sentPositions, judgedDrops };
+        const local = { message, entry, policy: captured.policy, sentPositions, judgedDrops };
         result = await sendToCapturedLocalTargets(local, options);
         directCall = 'returned';
         observeCapturedLocalSend({ ...local, result, envelope }, options);
@@ -307,12 +319,12 @@ async function readLocalPublicationPolicy(
     publication: WsQueueBoxServerClusterPublication.Publication,
     envelope: QueueBoxPubSubMessage,
     options: QueueBoxOutboxPublicationOptions
-): Promise<ALOutboundCapturedPolicy | undefined> {
+): Promise<CapturedPublicationPolicy> {
     let status: 'ok' | 'error' = 'error';
     try {
-        const policy = await readCapturedPublicationPolicy(options.wsQBoxServerService, publication);
+        const captured = await readCapturedPublicationPolicy(options.wsQBoxServerService, publication);
         status = 'ok';
-        return policy;
+        return captured;
     }
     finally {
         if (options.timing !== undefined) {
@@ -408,6 +420,8 @@ async function receiveQueueBoxPubSubMessage(
     const entry = await resolveResourceEntryFromPubSubMessage(message, {
         clock: options.clock,
         loadByKey: async (key) => await options.wsQBoxServerService.outbox.getItem(key),
+        readDeadlineReachedInStore: async (expiresAtMs) =>
+            await readALOutboundReferenceExpiredInStore(options.wsQBoxServerService.outbox, { expiresAtMs }),
         timing: options.timing
     });
     if (!entry) {
@@ -448,14 +462,17 @@ async function sendRemoteQueueBoxOutboxEntry(
     let result: WsServerLiveSendResult;
     let awaited: ExpectedConnectionHolds.AudienceHold;
     try {
-        const policy = await readCapturedPublicationPolicy(
+        const captured = await readCapturedPublicationPolicy(
             options.wsQBoxServerService,
             { message: remoteMessage, entry, committedPolicy: undefined }
         );
+        if (captured.kind === 'expired') {
+            return;
+        }
         const local = {
             message: remoteMessage,
             entry,
-            policy,
+            policy: captured.policy,
             sentPositions: await options.wsQBoxServerService.readSentPositions(remoteMessage),
             judgedDrops: message.droppedSessionIds
         };
@@ -464,7 +481,7 @@ async function sendRemoteQueueBoxOutboxEntry(
         // The dequeuing instance rarely holds the origin's socket, so every instance offers the row's report.
         options.wsQBoxServerService.sendOrderingReport(
             remoteMessage,
-            policy?.admittedAudience,
+            captured.policy?.admittedAudience,
             message.droppedSessionIds
         );
     }
@@ -534,10 +551,12 @@ async function requeueFailedRemoteOutboxEntry(
 async function readCapturedPublicationPolicy(
     service: WsQueueBoxServerClusterPublication.LocalDelivery,
     row: Pick<WsQueueBoxServerClusterPublication.Publication, 'message' | 'entry' | 'committedPolicy'>
-): Promise<ALOutboundCapturedPolicy | undefined> {
-    return isWsQueueBoxServerReceiptRow(row.message)
-        ? undefined
-        : await service.readCapturedPolicy(row.message, row.entry, row.committedPolicy);
+): Promise<CapturedPublicationPolicy> {
+    if (isWsQueueBoxServerReceiptRow(row.message)) {
+        return { kind: 'sendable', policy: undefined };
+    }
+    const policy = await service.readCapturedPolicy(row.message, row.entry, row.committedPolicy);
+    return policy === undefined ? { kind: 'expired' } : { kind: 'sendable', policy };
 }
 
 /** A row with failed sends is retried, and its redelivery reaches the awaited session; only a settled row is held. */
@@ -623,6 +642,9 @@ async function resolveResourceEntryFromPubSubMessage(
         return undefined;
     }
     if (!entry) {
+        if (await options.readDeadlineReachedInStore(message.expiresAtMs)) {
+            return undefined;
+        }
         recordPubSubTiming({
             timing: options.timing,
             operation: 'key-load-miss',
@@ -674,6 +696,9 @@ async function readLiveCanonicalIdentityForNotice(
         return false;
     }
     if (!identityEntry) {
+        if (await options.readDeadlineReachedInStore(message.expiresAtMs)) {
+            return false;
+        }
         throw new ALAdmissionCorruptionError(
             JSON.stringify(entry.key),
             new TypeError('Live cluster canonical identity is missing')

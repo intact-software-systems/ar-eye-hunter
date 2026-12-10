@@ -399,7 +399,7 @@ async function reserveResourceInboxFairness(
     const policy = dependencies.resilience.retryPolicy;
     const selections = await dependencies.repository.reserveOverdueRetryEntries(
         types,
-        selectedAtEpochMs - policy.staleDueThresholdMs,
+        policy.staleDueThresholdMs,
         {
             maxToReserve,
             allowedTopicIds: dependencies.options.allowedTopicIds,

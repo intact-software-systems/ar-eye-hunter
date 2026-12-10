@@ -1199,6 +1199,18 @@ pending until a copy leaves or the message's deadline passes, when it reads
 left, and a retry whose own copy is held is charged as any retry. At submission a backpressured WS socket
 holds every message, controls included.
 
+**A hand-over to WS (`rtc-with-ws-fallback`).** An RTC leg admitted and then
+handed over keeps its msgId, its deadline, its frozen audience and the
+sequence its admission fixed, and its handle's `evidence.carrierFallback`
+names `from: 'rtc'`, `to: 'ws'` and the reason: `not-ready` (three consecutive
+attempts), `receipt-exhausted`, `not-yet-in-sync-exhausted`, or `track-order`
+when an earlier send of its ordering track already went to WS. From the
+hand-over the send lives as a `ws` send does. While its WS leg is not ready the
+handle reads `submitted`, and a send WS never takes reads `expired` at its
+deadline, as the same send over `ws` alone does: nothing is sent after the
+deadline, even if the WS leg recovers. A handed-over send on an ordered track
+keeps the track's order (Ordering, Repair And Resynchronization, below).
+
 Each decision, a drop, a deferral or a hand-over, is stated as a `congestion`
 outbound diagnostic naming its carrier, cause, action, priority and message
 (D186), which the black-box harness counts per connection; no facade method
@@ -1491,8 +1503,10 @@ to WS, and a receipt whose every recipient answered `not-subscribed` stays open
 until it is exhausted (`failed`, `failure.kind: 'receipt-exhausted'`). When
 `rtc-with-ws-fallback` hands an admitted RTC leg to WS, the WS server keeps the
 frozen set as the receipt's expected set and sends only to its own audience, so
-the carriers can disagree: a frozen session that never subscribes stays expected
-and unconfirmed on WS until the deadline, while one whose RTC copy already
+the carriers can disagree: a frozen session that never subscribes is recorded
+outside at the WS dequeue when the room holds it connected, as RTC's
+`not-subscribed` answer records it, and one the room does not hold connected
+stays expected and unconfirmed on WS until the deadline, while one whose RTC copy already
 answered `not-subscribed` and that then receives the WS copy is recorded outside
 on WS too, since that copy answers with an ACK that confirms nobody. Under
 `receiver` and `leader` a confirmation on `rtc` carries its recipient's
@@ -2637,17 +2651,21 @@ outbound admitted (a relayed browser-origin row or its own publication), for
 the audience the dequeue re-check narrowed, and sends each recipient a copy that
 carries only that recipient's entry. No WS copy carries a `proof`: a server copy
 is the server's own word, and a copy of a row no dequeue recorded (a live-only
-hand-over) carries no record either. Under `rtc-with-ws-fallback` the RTC
-origin's record also counts the sequences its session's WS leg sent the room,
-whose audience the server decides: the WS leg's `admitted` receipt names the
-recipients the server routed a send to, and the session records each at that
-sequence, while a sequence no receipt has named yet -- a send that asked no
-logical receipt, or one whose `admitted` receipt has not landed -- counts for
-every recipient. A recipient waiting for that WS copy therefore asks a gap the
-copy closes rather than reading an omission, and one the receipt left out reads
-its own prior. The server's record of a
-WS copy counts only the server's own copies, so the two may differ; a prior
-behind the recipient's position says nothing it does not know. A recipient
+hand-over) carries no record either. Under `rtc-with-ws-fallback` the two
+records meet. The RTC origin's record also counts the sequences its session's
+WS leg sent the room, whose audience the server decides: the WS leg asks the
+server for an ordering report, which the server sends live once the row's
+dequeue published it, naming the audience the route captured and the sessions
+it sent nothing, and the origin records each audience member the report does
+not name at that sequence. An RTC send on a track with a report still pending
+waits for it up to 1 s (`AL_ORDERING_REPORT_WAIT_MS`), and past that counts the
+pending sequence for every recipient. A recipient waiting for that WS copy
+therefore asks a gap the copy closes rather than reading an omission, and one a
+landed report left out reads its own prior. The WS leg's copy states the
+origin's record of its RTC-carried sends and the highest lower WS sequence the
+server may still be waiting for; the server reads both and forwards neither,
+records each recipient at the higher of its own prior and the origin's, and
+holds the copy behind that WS sequence. A recipient
 reads its prior from the record, or `seq - 1` when the record lists it not:
 
 - **No position yet, on a recorded copy**: where the record owes it the start
@@ -2738,25 +2756,26 @@ whose copy's prior exceeds 256 enters past the lost frames, and the lost frame,
 arriving later, answers `before-entry` on a recorded frozen copy; a start the
 origin cannot serve (its retention ended, it left, or the path repairs nothing)
 holds the later copies until the bounded hold ends and is then lost; under
-`rtc-with-ws-fallback` the record raises the prior of a recipient never sent
-the track to the room's WS-leg floor, so a genuine late joiner can ask a range
-the RTC origin cannot serve and enters only when its bounded hold ends; a
+`rtc-with-ws-fallback` an RTC send whose track still has a report pending after
+its 1 s wait raises the prior of a recipient never sent the track to that
+sequence, so a genuine late joiner can then ask a range the RTC origin cannot
+serve and enters only when its bounded hold ends; a
 recipient that forgot a track it delivered (one pushed off the evicted list by
 256 later evictions, a storage reset or a new connect that keeps the peer id)
 asks for its start again, receives once more the frames the origin still
 retains (at least once) and ends the hold on older ones; a live-only hand-over copy carries no record and is dropped silently
 (`ordering-rejected`, no NACK), and over plain `ws` it is dropped `stale` with
 no NACK and stays unconfirmed, repaired by nothing; under `rtc-with-ws-fallback`
-a server copy whose record meets the receiver's position can be read as an
-omission while the RTC frame for an earlier sequence is in flight, since the
-server's record does not count the RTC origin's sends, and that frame then
-arrives stale; under the same mode a recipient the WS server left out of a
-WS-leg send reads a gap the RTC origin cannot serve, and its track stalls until
-resync or the track expires, instead of a silent loss, in three cases the
-receipt does not cover: the server's dequeue dropped the session after the route
-captured the audience the receipt names, the send asked no logical receipt (its
-sequence stays a floor for every recipient until the track's row expires), or
-the `admitted` receipt arrived after the `complete` one; an `ack: 'none'`
+a recipient the WS server left out of a WS-leg send still reads a gap the RTC
+origin cannot serve, and holds until its bounded hold ends or resync, where no
+report reaches the origin in time: a report still pending past the RTC send's
+1 s wait, which happens only while the origin's WS socket is down; a report
+lost to a socket that closed before it landed, whose sequence stays pending
+until its message expires; an audience, its origin left out, of more than 256
+sessions, which gets no report; in a cluster, a recipient an instance other
+than the dequeuing one drops between ingress and its send; and a recipient
+the dequeue drops from a send handed over from RTC, which the RTC admission
+already recorded as sent (read from the code; T1 slice 5b reproduces it first); an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a
@@ -2776,8 +2795,7 @@ addressee, and a retried copy that arrives after the message's deadline is
 answered nothing: its admission finds it expired before it writes; a copy a
 relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
-was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
-sends is a later outcome.
+was removed or expelled, carrying its origin's proof.
 
 The missing sequence releases the buffered ones in order. Each release runs
 once its predecessor is delivered, and a batch that delivers one runs the
