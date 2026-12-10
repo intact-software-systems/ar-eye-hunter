@@ -236,7 +236,7 @@ describe('GitHub Actions runtime governance', () => {
         const pathOf = (name: string): readonly string[] =>
             (setup.runs.steps.find((step) => step.name === name)?.with?.['path'] ?? '').split('\n').filter(Boolean);
         const lock = JSON.parse(await readFile(path.join(process.cwd(), 'package-lock.json'), 'utf8')) as {
-            readonly packages: Readonly<Record<string, unknown>>;
+            readonly packages: Readonly<Record<string, object>>;
         };
         const installedFolders = new Set(
             Object.keys(lock.packages)
