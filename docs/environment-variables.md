@@ -508,29 +508,29 @@ default 50-agent smoke sizing is:
 ```text
 target_agent_count=50
 agents_per_job=3
-max_parallel_jobs=17
+max_parallel_jobs=39
 agent_prefix=controller
 ```
 
 The operator runbook is
 [`docs/github-actions-black-box-headless-runbook.md`](./github-actions-black-box-headless-runbook.md).
 
-Keep `max_parallel_jobs` at or below `19` for this GitHub Free workflow because
-the concurrent Hetzner operator job reserves the 20th standard hosted-job slot.
+Keep `max_parallel_jobs` at or below `39` for this GitHub Pro workflow because
+the concurrent Hetzner operator job reserves the 40th standard hosted-job slot.
 The default `agent_prefix=controller` matches the existing 50-agent role-map
 manifests, which target `controller-01` through `controller-50`. Changing the
 prefix requires a matching manifest or a manifest rewrite before dispatch.
 
-Recommended GitHub Free rollout progression:
+Recommended GitHub Pro rollout progression:
 
 1. 2-agent health.
 2. 10-agent 30-second tree.
 3. 20-agent 30-second tree.
 4. 50-agent 30-second tree using `target_agent_count=50`, `agents_per_job=3`,
-   and `max_parallel_jobs=17`.
+   and `max_parallel_jobs=39`.
 5. 50-agent 60-minute tree only after the 30-second run is stable.
 
-The default GitHub Free smoke candidate is
+The default GitHub Pro smoke candidate is
 `apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json`.
 It preserves the existing role map for `controller-01` through
 `controller-50` and currently uses `barrier.timeoutMs=15000`. If any 10+ agent

@@ -23,9 +23,9 @@ informed is reported first and set afterwards.
 - Postgres is one local instance on the api host. There is no failover.
 - Browser agents come from one of two flows:
   - `Run GitHub Free Distributed Recipe` in `hetzner-control` mode runs the browsers in GitHub-hosted jobs: 3 agents per
-    job, 50 agents and 17 parallel jobs by default, at most 19 jobs
+    job, 50 agents and 39 parallel jobs by default, at most 39 jobs
     (`.github/workflows/github-free-distributed-recipe.yml` inputs;
-    `scripts/hosted-rallar/actions/plan-github-free-headless-matrix.mjs`, `MAX_GITHUB_FREE_AGENT_JOBS`). The agent job
+    `scripts/hosted-rallar/actions/plan-github-free-headless-matrix.mjs`, `MAX_GITHUB_PRO_AGENT_JOBS`). The agent job
     has `timeout-minutes: 75`, so no run can exceed 75 minutes.
   - `Run Hetzner Distributed Recipe` runs the workers on the single `HETZNER_HOST`, the api host
     (`plans/active/deno-to-bun-validation.md`, "Follow-up (out of scope here)"; `plans/backlog.md`, the entry on workers sharing the api
