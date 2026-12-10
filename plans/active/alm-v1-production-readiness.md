@@ -2029,7 +2029,7 @@ Notes on the rows that need them:
 | Id | Item                                                                | Source                       | Class   |
 | -- | ------------------------------------------------------------------- | ---------------------------- | ------- |
 | C1 | No version or upgrade policy beyond a coordinated deploy            | D8, D722 to D759, decision 5 | Blocker |
-| C2 | A mismatched browser store is refused and kept; nothing reclaims it | D663, F9, PC10               | Blocker |
+| C2 | A mismatched browser store is reclaimed; its two-tab check is unrun | D663, F9, PC10               | Blocker |
 | C3 | No ALM operations runbook                                           | #1001                        | Closed  |
 | C4 | Observability gaps an operator would hit                            | backlog                      | Should  |
 | C5 | Queue retries compare an application clock with the database's      | backlog                      | Should  |
@@ -2047,10 +2047,17 @@ Notes on the rows that need them:
   deploy together, an open tab is told to reload, the limits page lists what a skew costs, and an
   unreadable browser store is reclaimed, which is C2). Exit criterion 7 needs it, so the row is a
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
-  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab, the reclaim (C2) and the
-  rehearsal (G5) are not built, so the row stays a Blocker.
-- **C2.** The only two "Partial" rows of the matrix. Every schema-id bump strands a store until
-  the browser evicts it.
+  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab and the rehearsal (G5) are
+  not built, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
+- **C2.** The only two "Partial" rows of the matrix. Built by slice C2-a: a page's first open of a
+  database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
+  states the reason, the schema id found and the number of records deleted on the `storage` port's
+  `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
+  is a storage failure and keeps it (ruled 2026-12-09: "Empty it, state the count (Recommended)",
+  "Same rule both ways (Recommended)"). Left: slice C2-b, the real-browser check of a tab holding
+  the old schema while a second tab reclaims it, which `fake-indexeddb` cannot stand in for, and
+  whether a browser reports `blocked` for a connection that is closing with a transaction in
+  flight.
 - **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
   (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
   `wsLiveResend`, and, since #1012, the caps' counts `almCapacity.counts`), receipt-record
@@ -3323,6 +3330,9 @@ and added one row to the matrix.
    `docs/rallar-alm-upgrade-rule.md`); what is left is built here. Decision 5 is ruled: no wire
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
+   C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled
+   2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-tab check, is next. The lease-end
+   index that waits for the reclaim can follow C2-a.
 9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
    three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
    and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
@@ -3573,7 +3583,7 @@ and added one row to the matrix.
       rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
       not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
       status. PostgreSQL, not measured: the first rung (item 7, P7).
-    - **Waits for C2's reclaim (item 8).** The lease-end index, a schema change on IndexedDB. Until
+    - **Waits for C2's reclaim (item 8), built by C2-a.** The lease-end index, a schema change on IndexedDB. Until
       it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
       store, and the backlog's three IndexedDB due-order differences stay there; when it lands
       they move into the queue's claim-order document.

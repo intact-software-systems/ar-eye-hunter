@@ -281,9 +281,15 @@ describe('shared-web browser bundle boundaries', () => {
                 label === 'browser/rooms/entry/temporary-room-creation.ts';
             const credentialStore = 'packages/shared-web/browser/auth/browser-credential-store.ts';
             expect(inputs.includes(credentialStore)).toBe(hasPrivateRecovery);
-            expect(inputs.filter(path => path.includes('indexed-db')).sort()).toEqual(hasPrivateRecovery
-                ? ['packages/shared/persistence/indexed-db-request.ts', 'packages/shared/persistence/open-indexed-db.ts']
-                : []);
+            expect(inputs.filter((path) => path.includes('indexed-db')).sort()).toEqual(
+                hasPrivateRecovery
+                    ? [
+                        'packages/shared/persistence/indexed-db-request.ts',
+                        'packages/shared/persistence/open-indexed-db-with-upgrade.ts',
+                        'packages/shared/persistence/open-indexed-db.ts'
+                    ]
+                    : []
+            );
         }
     );
 
