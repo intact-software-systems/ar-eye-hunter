@@ -107,6 +107,7 @@ async function createWsConnectFixture(
     const app = createTracedApiTestApp();
     registerWsRoutes(app, {
         serverPeerId: 'test-server',
+        build: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         readiness: Promise.resolve(),
         socketServer,

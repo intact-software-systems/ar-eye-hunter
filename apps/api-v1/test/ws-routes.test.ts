@@ -102,6 +102,7 @@ function createInactiveConnectRouteApp(
     const app = createTracedApiTestApp();
     registerWsRoutes(app, {
         serverPeerId: 'route-server',
+        build: null,
         holderId: HOLDER_ID,
         readiness,
         socketServer: new JsonWebSocketServer(),

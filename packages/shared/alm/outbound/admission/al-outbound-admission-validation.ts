@@ -360,9 +360,10 @@ export function decodeALOutboundPendingAck(value: unknown, expectedMsgId: string
         'timeoutMs',
         'maxAttempts',
         'attempts',
-        'deadlineAtMs'
+        'deadlineAtMs',
+        'firstAttempt'
     ];
-    const snapshot = decodeALAdmissionRecord(value, fields, ['firstAttempt']);
+    const snapshot = decodeALAdmissionRecord(value, fields);
     requirePersistedALNonEmptyString(snapshot.msgId, 'pending acknowledgement message id');
     if (snapshot.msgId !== expectedMsgId) {
         throw new TypeError('Persisted AL pending acknowledgement identity does not match its slot');
@@ -382,7 +383,7 @@ export function decodeALOutboundPendingAck(value: unknown, expectedMsgId: string
     requirePersistedALSafeInteger(snapshot.maxAttempts, 0, 'acknowledgement maximum attempts');
     requirePersistedALSafeInteger(snapshot.attempts, 0, 'acknowledgement attempts');
     requirePersistedALSafeInteger(snapshot.deadlineAtMs, 0, 'acknowledgement deadline');
-    if (snapshot.firstAttempt !== undefined) {
+    if (snapshot.firstAttempt !== null) {
         decodeALOutboundSendAttemptIdentity(
             decodeALAdmissionRecord(snapshot.firstAttempt, ['attemptIdentity', 'phase']),
             'receipt first attempt'

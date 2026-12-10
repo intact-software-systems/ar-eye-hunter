@@ -44,7 +44,8 @@ const SPENT_RECEIPT: ReceiptRow = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 3,
-    deadlineAtMs: 900
+    deadlineAtMs: 900,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 /** The message on the durable lane with no copy to send: these cases run the receipt timer alone. */

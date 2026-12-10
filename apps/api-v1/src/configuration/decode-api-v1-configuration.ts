@@ -12,6 +12,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
+import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
 import type {
@@ -188,7 +189,8 @@ function decodePublicApi(
             'publicApi.rtcReplacedLayoutOverlapMs',
             0,
             MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS
-        )
+        ),
+        build: decodeApiV1PlatformBuild(decoder)
     };
 }
 
