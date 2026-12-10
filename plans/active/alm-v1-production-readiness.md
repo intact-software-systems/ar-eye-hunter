@@ -4560,16 +4560,22 @@ track's rate (item 10, step 1) and a trial refusal ran the ALM lane over `ws` at
   `RALLAR_WS_CAPACITY_LIMITS_JSON` raising `sender.trackSendRate` to 1,000 a second, burst 1,000,
   every other figure the default, pinned by `packages/tests/repo/alm-observation-workflow.test.ts`;
   the production default stays 2 a second (its burst raised to 4 by S7-T3).
-- **S7-T3, the server's headroom.** Put on review finding I1 of #1150. The question: "the server
-  judges the browser's figures (2/s, burst 2) at arrival while the browser charges at offer, so
-  network delay that bunches frames makes the server refuse sends the browser admitted." The
-  option taken, word for word: "Server headroom (Recommended)": "The server keeps 2/s long-term but
-  allows a larger burst than the browser, e.g. 4, which absorbs about 1 s of delay bunching. The
-  docs state that bound instead of "never". It still stops a modified client from running faster
-  than 2/s." Answer: "Server headroom (Recommended)". Built in #1150: `sender.trackSendRate`
-  defaults to 2 a second, burst 4, so an honest track whose frames arrive at most `(4 - 2) / 2` =
-  1 s more bunched than the browser offered them is admitted, and a send past that is refused
-  `track-rate` with the `overloaded` NACK.
+- **S7-T3, the server's headroom.** Put on review finding I1 of #1150 (maintainer, 2026-12-09). The
+  question, word for word: "#1150 (server-side track rate): an honest browser can be refused. The
+  browser counts each ordered send against 2/s (burst 2) when the app offers it, but the server
+  counts the same figures when the frame arrives. Network delay can bunch frames together, and then
+  the server refuses sends the browser allowed. I reproduced this on the PR's head: three sends
+  offered at 0, 0 and 500 ms that arrive at 30, 30 and 510 ms → the third is refused; five sends at
+  2/s flushed together → three refused. The docs and PR body say "an honest client is never
+  refused". What should the server do?" Options: "Server headroom (Recommended)": "The server keeps
+  2/s long-term but allows a larger burst than the browser, e.g. 4, which absorbs about 1 s of delay
+  bunching. The docs state that bound instead of "never". It still stops a modified client from
+  running faster than 2/s."; "Same figures, restate": "Keep the server at the browser's exact 2/s,
+  burst 2. The docs replace "never refused" with: an honest browser can be refused when network
+  delay bunches its frames, and it gets the overloaded NACK.". Answer: "Server headroom
+  (Recommended)". Built in #1150: `sender.trackSendRate` defaults to 2 a second, burst 4, so an
+  honest track whose frames arrive at most `(4 - 2) / 2` = 1 s more bunched than the browser offered
+  them is admitted, and a send past that is refused `track-rate` with the `overloaded` NACK.
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
