@@ -106,7 +106,7 @@ export async function readALOutboundCanonicalMessage(
  */
 export async function readALOutboundReferenceExpiredInStore(
     workQueue: Pick<QueueBoxResourceEntryRepository, 'readExpiryReached'>,
-    reference: ALOutboundMessageReference
+    reference: Pick<ALOutboundMessageReference, 'expiresAtMs'>
 ): Promise<boolean> {
     return await workQueue.readExpiryReached(Temporal.Instant.fromEpochMilliseconds(reference.expiresAtMs));
 }
