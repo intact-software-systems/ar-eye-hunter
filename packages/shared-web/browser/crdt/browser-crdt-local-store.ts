@@ -11,6 +11,7 @@ import {
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 export const RALLAR_CRDT_LOCAL_STORE_NAMES = {
     snapshots: 'crdt:snapshots',
@@ -188,17 +189,12 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
             readDocumentArtifacts(this.stores.seenUpdates, prefix),
             this.stores.metadata.get(documentStoreKey)
         ]);
-        const corruptArtifacts: RallarCrdtLocalCorruptArtifact[] = [];
-        const validSnapshot = validateSnapshotArtifact<TValue>(
-            snapshot,
-            RALLAR_CRDT_LOCAL_STORE_NAMES.snapshots,
-            documentStoreKey,
-            corruptArtifacts
-        );
+        const decodedSnapshot = snapshot ? decodeSnapshotArtifact<TValue>(snapshot, documentStoreKey) : undefined;
+        const corruptArtifacts: RallarCrdtLocalCorruptArtifact[] = decodedSnapshot?.left ? [decodedSnapshot.left] : [];
 
         return {
             documentKey,
-            snapshot: validSnapshot,
+            snapshot: decodedSnapshot?.right,
             pendingUpdates: collectValidUpdateArtifacts<TPayload>(
                 pendingUpdateEntries,
                 RALLAR_CRDT_LOCAL_STORE_NAMES.pendingUpdates,
@@ -415,28 +411,21 @@ function toDocumentArtifactKey(
     }`;
 }
 
-function validateSnapshotArtifact<TValue>(
-    snapshot: RallarCrdtSnapshotEnvelope | undefined,
-    store: RallarCrdtLocalStoreName,
-    key: string,
-    corruptArtifacts: RallarCrdtLocalCorruptArtifact[]
-): RallarCrdtSnapshotEnvelope<TValue> | undefined {
-    if (!snapshot) {
-        return undefined;
-    }
-
+function decodeSnapshotArtifact<TValue>(
+    snapshot: RallarCrdtSnapshotEnvelope,
+    key: string
+): Either<RallarCrdtLocalCorruptArtifact, RallarCrdtSnapshotEnvelope<TValue>> {
     const decoded = decodeRallarCrdtSnapshotEnvelope(snapshot);
     if (decoded.left === undefined) {
-        return snapshot as RallarCrdtSnapshotEnvelope<TValue>;
+        return Either.ofRight(snapshot as RallarCrdtSnapshotEnvelope<TValue>);
     }
 
-    corruptArtifacts.push({
-        store,
+    return Either.ofLeft({
+        store: RALLAR_CRDT_LOCAL_STORE_NAMES.snapshots,
         key,
         reason: 'Persisted CRDT snapshot failed validation and was not replayed.',
         issueCodes: decoded.left.map((issue) => issue.code)
     });
-    return undefined;
 }
 
 function collectValidUpdateArtifacts<TPayload extends RallarCrdtOperationBatch>(

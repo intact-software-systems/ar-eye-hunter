@@ -36,8 +36,9 @@ export function decodeExactUpdateEnvelope(value: unknown): RallarCrdtUpdateEnvel
     if ('causalFrontier' in update) {
         decodeExactCausalFrontierShape(update.causalFrontier);
     }
-    if (decodeRallarCrdtUpdateEnvelope(update).left !== undefined) {
+    const decoded = decodeRallarCrdtUpdateEnvelope(update).right;
+    if (decoded === undefined) {
         throw new TypeError('CRDT update envelope is invalid');
     }
-    return update as RallarCrdtUpdateEnvelope;
+    return decoded;
 }

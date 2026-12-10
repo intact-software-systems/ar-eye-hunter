@@ -59,10 +59,11 @@ export function decodeExactSnapshotEnvelope(value: JsonWireValue): RallarCrdtSna
     if ('hash' in snapshot) {
         requireString(snapshot.hash, 'snapshot hash');
     }
-    if (decodeRallarCrdtSnapshotEnvelope(snapshot).left !== undefined) {
+    const decoded = decodeRallarCrdtSnapshotEnvelope(snapshot).right;
+    if (decoded === undefined) {
         throw new TypeError('CRDT snapshot envelope is invalid');
     }
-    return snapshot as RallarCrdtSnapshotEnvelope;
+    return decoded;
 }
 
 function isJsonWireObject(value: JsonWireValue | undefined): value is JsonWireObject {

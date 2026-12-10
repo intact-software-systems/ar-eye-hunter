@@ -24,8 +24,9 @@ export function decodeExactDocumentRef(
         const roomRef = requireCrdtJsonWireObject(document.roomRef, `${label} roomRef`);
         requireExactKeys(roomRef, ['applicationId', 'workspaceId', 'groupId'], `${label} roomRef`);
     }
-    if (decodeRallarCrdtDocumentRef(document).left !== undefined) {
+    const decoded = decodeRallarCrdtDocumentRef(document).right;
+    if (decoded === undefined) {
         throw new TypeError(`${label} is invalid`);
     }
-    return document as RallarCrdtDocumentRef;
+    return decoded;
 }
