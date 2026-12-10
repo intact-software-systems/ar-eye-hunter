@@ -3,7 +3,7 @@ import { newALServerControlMessage } from '../../../al-contracts/al-control.ts';
 import { resolveALFrozenRecipientsOutsideAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessageValue } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
-import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALOutboundDefaultExpiresAtMs } from '../../../alm/outbound/to-al-outbound-message.ts';
 import { fnv1a64 } from '../../../queuebox/AppQueueIdentity.ts';
 
@@ -65,7 +65,7 @@ export function toWsQueueBoxServerOrderingReport(input: ToWsQueueBoxServerOrderi
             observedAtEpochMs: input.nowMs
         }
     });
-    const expiresAtMs = resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective) ??
+    const expiresAtMs = resolveALMessageEffectiveExpireAtMs(message) ??
         computeALOutboundDefaultExpiresAtMs(message);
     return decodePersistedALMessageValue({ ...control, constraints: { expiresAtMs } });
 }

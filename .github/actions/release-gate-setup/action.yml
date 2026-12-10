@@ -66,10 +66,42 @@ runs:
           sudo cp ~/.cache/playwright-apt-archives/*.deb /var/cache/apt/archives/
         fi
 
+    # Some hosted runners come up with packages.microsoft.com as their only apt source: no apt-mirrors.txt and no
+    # Ubuntu archive, so apt finds none of Playwright's system packages ("Unable to locate package fonts-unifont").
+    # Such a runner gets the Ubuntu archive back before the install; a runner that has it is left as it is. Mirrors
+    # also fail transiently, so the install has three attempts, each running apt-get update again.
     - name: Install Playwright Chromium
       if: ${{ inputs.playwright == 'true' }}
       shell: bash
-      run: npx playwright install --with-deps chromium
+      run: |
+        sudo apt-get update || echo "::warning::apt-get update failed; the Playwright install retries it."
+        policy="$(apt-cache policy)"
+        if [[ "$policy" != *"o=Ubuntu,"* ]]; then
+          codename="$(lsb_release -cs)"
+          case "$(dpkg --print-architecture)" in
+            amd64 | i386) archive=http://archive.ubuntu.com/ubuntu/ security=http://security.ubuntu.com/ubuntu/ ;;
+            *) archive=http://ports.ubuntu.com/ubuntu-ports/ security=http://ports.ubuntu.com/ubuntu-ports/ ;;
+          esac
+          echo "::warning::This runner came up without an Ubuntu apt source; restoring ${archive} for ${codename}."
+          printf '%s\n' \
+            'Types: deb' "URIs: ${archive}" "Suites: ${codename} ${codename}-updates ${codename}-backports" \
+            'Components: main universe restricted multiverse' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
+            '' \
+            'Types: deb' "URIs: ${security}" "Suites: ${codename}-security" \
+            'Components: main universe restricted multiverse' \
+            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' |
+            sudo tee /etc/apt/sources.list.d/ubuntu-archive-restored.sources >/dev/null
+        fi
+        for attempt in 1 2 3; do
+          if npx playwright install --with-deps chromium; then
+            exit 0
+          fi
+          if [ "$attempt" -lt 3 ]; then
+            sleep $((attempt * 15))
+          fi
+        done
+        exit 1
 
     - name: Collect the Playwright apt archives
       id: playwright-apt-collect

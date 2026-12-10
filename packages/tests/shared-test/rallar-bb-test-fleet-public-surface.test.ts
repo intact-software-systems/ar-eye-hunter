@@ -3,6 +3,9 @@ import {
     createFleetGeographyHistoricalCollection,
     createFleetReportAnalysisCollection,
     createFleetReportAnalysisWork,
+    decodeControlFleetReportBundle,
+    decodeControlFleetReportsResponse,
+    decodeControlFleetRunReportCollection,
     DEFAULT_FLEET_REPORT_ANALYSIS_LIMITS,
     DEFAULT_FLEET_REPORT_DERIVATION_POLICY,
     deriveFleetGeography,
@@ -33,18 +36,14 @@ import {
     RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUES,
     resolveFleetGeographyDocumentedLocation,
     sortFleetRunReports,
-    validateControlFleetReportBundle,
-    validateControlFleetReportsResponse,
-    validateControlFleetRunReport,
-    validateControlFleetRunReportCollection
+    toControlFleetReportRefusalText
 } from '../../../packages/shared-test/rallar-bb-test/mod.ts';
 import type {
-    ControlFleetReportBundleValidationResult,
-    ControlFleetReportsResponseValidationResult,
+    ControlFleetReportsResponseRefusal,
     ControlFleetReportValidationIssue,
     ControlFleetReportValidationIssueCode,
-    ControlFleetRunReportCollectionValidationResult,
-    ControlFleetRunReportValidationResult,
+    ControlFleetReportValidationSummary,
+    ControlFleetRunReportCollectionRefusal,
     DeriveFleetGeographyInput,
     FleetGeographyAgentEvidence,
     FleetGeographyDocumentedLocation,
@@ -84,10 +83,9 @@ import type {
 type PublicFleetTypeSurface = Readonly<{
     validationIssueCode: ControlFleetReportValidationIssueCode;
     validationIssue: ControlFleetReportValidationIssue;
-    reportValidation: ControlFleetRunReportValidationResult;
-    collectionValidation: ControlFleetRunReportCollectionValidationResult;
-    responseValidation: ControlFleetReportsResponseValidationResult;
-    bundleValidation: ControlFleetReportBundleValidationResult;
+    validationSummary: ControlFleetReportValidationSummary;
+    collectionRefusal: ControlFleetRunReportCollectionRefusal;
+    responseRefusal: ControlFleetReportsResponseRefusal;
     analysisWork: FleetReportAnalysisWork;
     derivationPolicy: FleetReportDerivationPolicy;
     heatmapRow: FleetReportHeatmapRow;
@@ -125,10 +123,10 @@ type PublicFleetTypeSurface = Readonly<{
 }>;
 
 const PUBLIC_FLEET_FUNCTIONS = [
-    validateControlFleetRunReport,
-    validateControlFleetRunReportCollection,
-    validateControlFleetReportsResponse,
-    validateControlFleetReportBundle,
+    decodeControlFleetRunReportCollection,
+    decodeControlFleetReportsResponse,
+    decodeControlFleetReportBundle,
+    toControlFleetReportRefusalText,
     createFleetReportAnalysisCollection,
     createFleetReportAnalysisWork,
     sortFleetRunReports,

@@ -25,17 +25,20 @@ export function useFleetWorkspace(input: FleetWorkspaceProps) {
     const reportEvidenceCache = useRef(createFleetReportEvidenceCache());
     const rawReports = snapshot?.fleetReports;
     const reportEvidenceResult = useMemo(
-        () => reportEvidenceCache.current.get(rawReports),
+        () => reportEvidenceCache.current.decode(rawReports),
         [rawReports]
     );
     const reportEvidence = reportEvidenceResult.evidence;
+    const analysisCollection = reportEvidence.collection === 'present'
+        ? reportEvidence.analysisCollection
+        : undefined;
     const analysis = useMemo(() =>
-        reportEvidence.analysisCollection
+        analysisCollection
             ? deriveFleetReportAnalysisFromCollection(
-                reportEvidence.analysisCollection,
+                analysisCollection,
                 { selectedAgentId: input.selection.agentId }
             )
-            : undefined, [reportEvidence.analysisCollection, input.selection.agentId]);
+            : undefined, [analysisCollection, input.selection.agentId]);
     const model = useMemo(() =>
         deriveFleetWorkspaceModelFromEvidence(
             {

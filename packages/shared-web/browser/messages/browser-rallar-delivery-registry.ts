@@ -13,9 +13,8 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import { resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '@shared/al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { toALCorrId } from '@shared/al-contracts/reply/to-al-reply-actions.ts';
 import {
     createInitialALDeliveryLifecycle,
@@ -140,7 +139,7 @@ export class BrowserRallarDeliveryRegistry {
 
     updateDeadline(message: ALMessage): void {
         const observation = this.entries.get(message.id.msgId)?.observation;
-        const expiresAtMs = resolveDeliveryExpiresAtMs(message);
+        const expiresAtMs = resolveALMessageEffectiveExpireAtMs(message);
         if (
             !observation || expiresAtMs === undefined ||
             expiresAtMs >= (observation.lifecycle.expiresAtMs ?? Infinity)
@@ -307,7 +306,7 @@ export class BrowserRallarDeliveryRegistry {
                 typeId: message.payload.typeId,
                 ackMode: message.delivery?.ack ?? 'none',
                 receiptAlgo: resolveALDeliveryReceiptAlgo(message),
-                expiresAtMs: resolveDeliveryExpiresAtMs(message),
+                expiresAtMs: resolveALMessageEffectiveExpireAtMs(message),
                 submittedAtMs: message.id.ts
             }),
             carrier,
@@ -586,12 +585,4 @@ function isDeliveryWaitSatisfied(
     until: readonly ALDeliveryState[] | undefined
 ): boolean {
     return isALDeliveryTerminal(lifecycle) || until?.includes(lifecycle.state) === true;
-}
-
-/**
- * The deadline the stores judge: the message's expiry under its normalized policy, so an expiry option the request
- * leaves out (a `fresh-until` staleness) reads the default every carrier applies, not the constraint alone (R12).
- */
-function resolveDeliveryExpiresAtMs(message: ALMessage): number | undefined {
-    return resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective);
 }

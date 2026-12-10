@@ -9,7 +9,7 @@ import {
     resolveFleetGeographyDocumentedLocation,
     type FleetGeographyLiveAgentEvidence
 } from '../../shared-test/rallar-bb-test/fleet-geography.ts';
-import { validateControlFleetRunReportCollection } from '../../shared-test/rallar-bb-test/fleet-report-validation.ts';
+import { decodeControlFleetRunReportCollection } from '../../shared-test/rallar-bb-test/fleet-report-validation.ts';
 import type { ControlFleetAgentLabel, ControlFleetAgentRunOutcome, ControlFleetRunReport } from '../../shared-test/rallar-bb-test/fleet-report.ts';
 
 function outcome(
@@ -749,7 +749,7 @@ describe('shared fleet geography', () => {
 
     it('derives geography from a validated lone-surrogate label without throwing', () => {
         const loneSurrogate = 'edge-\ud800';
-        const validation = validateControlFleetRunReportCollection([
+        const decoded = decodeControlFleetRunReportCollection([
             report('run-lone-surrogate', 3_000, [
                 outcome('agent-lone-surrogate', {
                     region: loneSurrogate,
@@ -758,14 +758,15 @@ describe('shared fleet geography', () => {
             ])
         ]);
 
-        expect(validation.ok).toBe(true);
+        expect(decoded.left).toBeUndefined();
+        const reports = decoded.right ?? [];
         expect(() =>
             deriveFleetGeography({
-                reports: validation.reports
+                reports
             })
         ).not.toThrow();
         expect(
-            deriveFleetGeography({ reports: validation.reports })
+            deriveFleetGeography({ reports })
                 .regions[0]?.region
         ).toBe(loneSurrogate.toLowerCase());
     });
@@ -898,7 +899,7 @@ describe('shared fleet geography', () => {
 function event(
     agentId: string,
     atEpochMs: number,
-    payload: unknown
+    payload: ControlRunSnapshot['events'][number]['payload']
 ): ControlRunSnapshot['events'][number] {
     return {
         kind: 'event',

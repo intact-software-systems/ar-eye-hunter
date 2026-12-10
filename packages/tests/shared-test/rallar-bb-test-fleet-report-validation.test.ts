@@ -1,19 +1,52 @@
 import { describe, expect, it } from 'vitest';
 import {
+    decodeControlFleetReportBundle,
+    decodeControlFleetReportsResponse,
+    decodeControlFleetRunReportCollection,
     RALLAR_BLACK_BOX_FLEET_REPORT_BUNDLE_MAX_BYTES,
     RALLAR_BLACK_BOX_FLEET_REPORT_FILE_MAX_BYTES,
     RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH,
     RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUES,
-    validateControlFleetReportBundle,
-    validateControlFleetReportsResponse,
-    validateControlFleetRunReport,
-    validateControlFleetRunReportCollection
+    toControlFleetReportRefusalText
 } from '../../../packages/shared-test/rallar-bb-test/fleet-report-validation.ts';
+import type {
+    ControlFleetAgentRunOutcome,
+    ControlFleetAggregateReport,
+    ControlFleetRunReport
+} from '../../../packages/shared-test/rallar-bb-test/fleet-report.ts';
+
+function validAgent(): ControlFleetAgentRunOutcome {
+    return {
+        agentId: 'agent-1',
+        label: {
+            agentId: 'agent-1',
+            region: 'eu-north',
+            location: {
+                latitude: 59.91,
+                longitude: 10.75,
+                precision: 'approximate'
+            }
+        },
+        state: 'passed',
+        ok: true,
+        missing: false,
+        flaky: false,
+        stale: false,
+        commandCount: 1,
+        failedCommandCount: 0,
+        resultCount: 1,
+        eventCount: 2,
+        diagnosticCount: 0,
+        reconnectCount: 0,
+        durationMs: 25,
+        failureSignatureIds: []
+    };
+}
 
 function validReport(
     distributedRunId = 'distributed-1',
     generatedAtEpochMs = 2_000
-): Record<string, unknown> {
+): ControlFleetRunReport {
     return {
         fleetReportSchemaVersion: 1,
         distributedRunId,
@@ -42,31 +75,7 @@ function validReport(
             run: { count: 1, p50Ms: 25 },
             commands: { count: 1, p50Ms: 10 }
         },
-        agents: [{
-            agentId: 'agent-1',
-            label: {
-                agentId: 'agent-1',
-                region: 'eu-north',
-                location: {
-                    latitude: 59.91,
-                    longitude: 10.75,
-                    precision: 'approximate'
-                }
-            },
-            state: 'passed',
-            ok: true,
-            missing: false,
-            flaky: false,
-            stale: false,
-            commandCount: 1,
-            failedCommandCount: 0,
-            resultCount: 1,
-            eventCount: 2,
-            diagnosticCount: 0,
-            reconnectCount: 0,
-            durationMs: 25,
-            failureSignatureIds: []
-        }],
+        agents: [validAgent()],
         regions: [{
             region: 'eu-north',
             agentCount: 1,
@@ -87,7 +96,18 @@ function validReport(
     };
 }
 
-function validAggregate(reportCount = 1): Record<string, unknown> {
+function withAgentLocation(
+    report: ControlFleetRunReport,
+    location: object
+): object {
+    const agent = validAgent();
+    return {
+        ...report,
+        agents: [{ ...agent, label: { ...agent.label, location } }]
+    };
+}
+
+function validAggregate(reportCount = 1): ControlFleetAggregateReport {
     return {
         generatedAtEpochMs: 3_000,
         reportCount,
@@ -117,15 +137,19 @@ function validAggregate(reportCount = 1): Record<string, unknown> {
     };
 }
 
-function validBundle(
-    distributedRunId = 'distributed-1',
-    files: Record<string, unknown> = {
+function validBundleFiles() {
+    return {
         'fleet-report.json': '{"ok":true}',
         'summary.md': '# Fleet report',
         'agent-results.csv': 'agentId,state\nagent-1,passed\n',
         'failure-signatures.csv': 'signatureId,count\n'
-    }
-): Record<string, unknown> {
+    };
+}
+
+function bundle<Files extends object>(
+    distributedRunId: string,
+    files: Files
+) {
     return {
         fleetReportSchemaVersion: 1,
         distributedRunId,
@@ -137,92 +161,150 @@ function validBundle(
 function deepFreeze<T>(value: T): T {
     if (value && typeof value === 'object') {
         Object.freeze(value);
-        for (const child of Object.values(value as Record<string, unknown>)) {
+        for (const child of Object.values(value)) {
             deepFreeze(child);
         }
     }
     return value;
 }
 
-describe('fleet report runtime validation', () => {
-    it('validates a bare optional snapshot collection without inventing an aggregate', () => {
+describe('fleet report runtime decoding', () => {
+    it('refuses a bare collection with one malformed report and keeps the accepted report in the refusal', () => {
         const valid = validReport('distributed-valid', 2_000);
-        const invalid = validReport('distributed-invalid', 1_000);
-        invalid.fleetReportSchemaVersion = 9;
+        const invalid = { ...validReport('distributed-invalid', 1_000), fleetReportSchemaVersion: 9 };
 
-        const result = validateControlFleetRunReportCollection([
-            invalid,
-            valid
-        ]);
+        const result = decodeControlFleetRunReportCollection([invalid, valid]);
 
-        expect(result).toMatchObject({
-            ok: false,
-            sourceCount: 2,
-            acceptedCount: 1,
-            quarantinedCount: 1
-        });
-        expect(result.reports.map((report) => report.distributedRunId))
+        expect(result.right).toBeUndefined();
+        expect(result.left).toMatchObject({ sourceCount: 2, omittedIssueCount: 0 });
+        expect(result.left?.acceptedReports.map((report) => report.distributedRunId))
             .toEqual(['distributed-valid']);
-        expect(result.issues.map((issue) => issue.source)).toEqual(['report']);
+        expect(result.left?.issues.map((issue) => issue.source)).toEqual(['report']);
     });
 
-    it('accepts a schema-v1 report, preserves unknown extensions, and repairs a legacy missing label agentId', () => {
-        const report = validReport();
-        const agent = (report.agents as Array<Record<string, unknown>>)[0]!;
-        const label = agent.label as Record<string, unknown>;
-        delete label.agentId;
-        label.futureLabelField = 'preserved';
-        report.futureReportField = { enabled: true };
+    it('decodes a collection without issues to its reports in deterministic order', () => {
+        const older = validReport('distributed-older', 1_000);
+        const newer = validReport('distributed-newer', 2_000);
+
+        const result = decodeControlFleetRunReportCollection([older, newer]);
+
+        expect(result.left).toBeUndefined();
+        expect(result.right?.map((report) => report.distributedRunId)).toEqual([
+            'distributed-newer',
+            'distributed-older'
+        ]);
+    });
+
+    it('refuses a collection that is not an array with no accepted reports', () => {
+        const result = decodeControlFleetRunReportCollection({ reports: [] });
+
+        expect(result.left).toEqual({
+            acceptedReports: [],
+            sourceCount: 0,
+            issues: [{
+                source: 'response',
+                code: 'invalid-type',
+                path: '$.reports',
+                message: 'Fleet reports must be an array.',
+                distributedRunId: undefined
+            }],
+            omittedIssueCount: 0
+        });
+    });
+
+    it('refuses an agent location without a precision', () => {
+        const result = decodeControlFleetRunReportCollection([
+            withAgentLocation(validReport(), { latitude: 59.91, longitude: 10.75 })
+        ]);
+
+        expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedReports).toEqual([]);
+        expect(result.left?.issues).toEqual([{
+            source: 'report',
+            code: 'invalid-value',
+            path: '$.reports[distributedRunId="distributed-1"].agents[0].label.location.precision',
+            message: 'Location precision must be exact or approximate.',
+            distributedRunId: 'distributed-1'
+        }]);
+    });
+
+    it('decodes a schema-v1 report to its domain fields only and repairs a legacy missing label agentId', () => {
+        const { agentId: _omittedLabelAgentId, ...legacyLabel } = validAgent().label;
+        const validRegion = validReport().regions[0];
+        const report = {
+            ...validReport(),
+            group: { ...validReport().group, futureGroupField: 1 },
+            timing: { ...validReport().timing, run: { ...validReport().timing.run, futureTimingField: 1 } },
+            agents: [{
+                ...validAgent(),
+                label: {
+                    ...legacyLabel,
+                    location: { ...legacyLabel.location, futureLocationField: 1 },
+                    futureLabelField: 'dropped'
+                },
+                futureAgentField: 1
+            }],
+            regions: [{ ...validRegion, futureRegionField: 1 }],
+            futureReportField: { enabled: true }
+        };
         const before = JSON.stringify(report);
         deepFreeze(report);
 
-        const result = validateControlFleetRunReport(report);
+        const result = decodeControlFleetRunReportCollection([report]);
 
-        expect(result).toMatchObject({
-            ok: true,
-            sourceCount: 1,
-            acceptedCount: 1,
-            quarantinedCount: 0,
-            issues: [],
-            omittedIssueCount: 0
-        });
-        expect(result.report?.agents[0]?.label).toMatchObject({
-            agentId: 'agent-1',
-            futureLabelField: 'preserved'
-        });
-        expect(result.report).toMatchObject({
-            futureReportField: { enabled: true }
-        });
+        expect(result.left).toBeUndefined();
+        expect(result.right).toEqual([validReport()]);
         expect(JSON.stringify(report)).toBe(before);
+    });
+
+    it('refuses a run report that is not an object', () => {
+        const result = decodeControlFleetRunReportCollection([[]]);
+
+        expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedReports).toEqual([]);
+        expect(result.left?.issues).toEqual([{
+            source: 'report',
+            code: 'invalid-type',
+            path: '$.reports[unidentified]',
+            message: 'Fleet run report must be an object.',
+            distributedRunId: undefined
+        }]);
     });
 
     it.each(
         [
-            ['unsupported schema version', (report: Record<string, unknown>) => {
-                report.fleetReportSchemaVersion = 2;
-            }, 'unsupported-schema-version'],
-            ['invalid latitude', (report: Record<string, unknown>) => {
-                const agent = (report.agents as Array<Record<string, unknown>>)[0]!;
-                const label = agent.label as Record<string, unknown>;
-                (label.location as Record<string, unknown>).latitude = 91;
-            }, 'invalid-coordinate'],
-            ['invalid longitude', (report: Record<string, unknown>) => {
-                const agent = (report.agents as Array<Record<string, unknown>>)[0]!;
-                const label = agent.label as Record<string, unknown>;
-                (label.location as Record<string, unknown>).longitude = Number.NaN;
-            }, 'invalid-coordinate'],
-            ['malformed agent collection', (report: Record<string, unknown>) => {
-                report.agents = {};
-            }, 'invalid-type'],
-            ['non-finite JSON number', (report: Record<string, unknown>) => {
-                report.runDurationMs = JSON.parse('{"value":1e400}').value;
-            }, 'invalid-value'],
-            ['non-finite optional timing percentile', (report: Record<string, unknown>) => {
-                const timing = report.timing as Record<string, Record<string, unknown>>;
-                timing.run!.p95Ms = JSON.parse('{"value":1e400}').value;
-            }, 'invalid-value'],
-            ['malformed failure affected-agent collection', (report: Record<string, unknown>) => {
-                report.failureSignatures = [{
+            ['unsupported schema version', (report: ControlFleetRunReport): object => ({
+                ...report,
+                fleetReportSchemaVersion: 2
+            }), 'unsupported-schema-version'],
+            [
+                'invalid latitude',
+                (report: ControlFleetRunReport): object => withAgentLocation(report, { latitude: 91, longitude: 10.75 }),
+                'invalid-coordinate'
+            ],
+            [
+                'invalid longitude',
+                (report: ControlFleetRunReport): object => withAgentLocation(report, { latitude: 59.91, longitude: Number.NaN }),
+                'invalid-coordinate'
+            ],
+            ['malformed agent collection', (report: ControlFleetRunReport): object => ({
+                ...report,
+                agents: {}
+            }), 'invalid-type'],
+            ['non-finite JSON number', (report: ControlFleetRunReport): object => ({
+                ...report,
+                runDurationMs: JSON.parse('{"value":1e400}').value
+            }), 'invalid-value'],
+            ['non-finite optional timing percentile', (report: ControlFleetRunReport): object => ({
+                ...report,
+                timing: {
+                    ...report.timing,
+                    run: { ...report.timing.run, p95Ms: JSON.parse('{"value":1e400}').value }
+                }
+            }), 'invalid-value'],
+            ['malformed failure affected-agent collection', (report: ControlFleetRunReport): object => ({
+                ...report,
+                failureSignatures: [{
                     signatureId: 'failure-1',
                     category: 'runtime',
                     title: 'Runtime failure',
@@ -233,152 +315,200 @@ describe('fleet report runtime validation', () => {
                     affectedRuns: ['distributed-1'],
                     likelyCause: 'runtime',
                     nextAction: 'retry'
-                }];
-            }, 'invalid-type']
+                }]
+            }), 'invalid-type']
         ] as const
-    )('rejects %s', (_label, mutate, issueCode) => {
-        const report = validReport();
-        mutate(report);
+    )('refuses %s', (_label, malform, issueCode) => {
+        const result = decodeControlFleetRunReportCollection([malform(validReport())]);
 
-        const result = validateControlFleetRunReport(report);
-
-        expect(result).toMatchObject({
-            ok: false,
-            acceptedCount: 0,
-            quarantinedCount: 1
-        });
-        expect(result.report).toBeUndefined();
-        expect(result.issues.map((issue) => issue.code)).toContain(issueCode);
+        expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedReports).toEqual([]);
+        expect(result.left?.issues.map((issue) => issue.code)).toContain(issueCode);
     });
 
-    it('accepts a complete response with unknown extensions', () => {
+    it('names every retained refusal issue on one line, then the omitted count', () => {
+        const refusal = {
+            issues: [
+                { source: 'report', code: 'invalid-type', path: '$.reports', message: 'Fleet reports must be an array.' },
+                { source: 'bundle', code: 'missing-bundle-file', path: '$.files["summary.md"]', message: 'Missing.' }
+            ],
+            omittedIssueCount: 3
+        } as const;
+
+        expect(toControlFleetReportRefusalText(refusal)).toBe(
+            'invalid-type at $.reports: Fleet reports must be an array.; missing-bundle-file at $.files["summary.md"]: Missing.; 3 additional issues omitted'
+        );
+        expect(toControlFleetReportRefusalText({ ...refusal, omittedIssueCount: 0 })).toBe(
+            'invalid-type at $.reports: Fleet reports must be an array.; missing-bundle-file at $.files["summary.md"]: Missing.'
+        );
+    });
+
+    it('decodes a complete response to its domain fields only', () => {
         const response = {
-            reports: [validReport()],
+            reports: [{ ...validReport(), futureReportField: true }],
             aggregate: {
                 ...validAggregate(),
+                timing: { ...validAggregate().timing, futureTimingField: true },
                 futureAggregateField: true
             },
             nextCursor: 'future-cursor'
         };
 
-        const result = validateControlFleetReportsResponse(response);
+        const result = decodeControlFleetReportsResponse(response);
 
-        expect(result).toMatchObject({
-            ok: true,
-            sourceCount: 1,
-            acceptedCount: 1,
-            quarantinedCount: 0,
-            aggregate: { futureAggregateField: true },
-            issues: []
-        });
-        expect(result.reports.map((report) => report.distributedRunId)).toEqual([
-            'distributed-1'
-        ]);
+        expect(result.left).toBeUndefined();
+        expect(result.right).toEqual({ reports: [validReport()], aggregate: validAggregate() });
     });
 
-    it('retains valid nonconflicting reports while quarantining every duplicate and malformed source deterministically', () => {
+    it('refuses a response that is not an object with nothing accepted', () => {
+        const result = decodeControlFleetReportsResponse('reports');
+
+        expect(result.left).toEqual({
+            acceptedReports: [],
+            acceptedAggregate: undefined,
+            sourceCount: 0,
+            issues: [{
+                source: 'response',
+                code: 'invalid-type',
+                path: '$',
+                message: 'Fleet reports response must be an object.',
+                distributedRunId: undefined
+            }],
+            omittedIssueCount: 0
+        });
+    });
+
+    it('refuses a response whose aggregate is malformed and keeps its accepted reports', () => {
+        const result = decodeControlFleetReportsResponse({
+            reports: [validReport()],
+            aggregate: { ...validAggregate(), passRate: 'all' }
+        });
+
+        expect(result.right).toBeUndefined();
+        expect(result.left?.acceptedAggregate).toBeUndefined();
+        expect(result.left?.acceptedReports.map((report) => report.distributedRunId))
+            .toEqual(['distributed-1']);
+        expect(result.left?.issues).toEqual([{
+            source: 'aggregate',
+            code: 'invalid-type',
+            path: '$.aggregate.passRate',
+            message: 'Value must be a finite number.',
+            distributedRunId: undefined
+        }]);
+    });
+
+    it('keeps valid nonconflicting reports while quarantining every duplicate and malformed source deterministically', () => {
         const newest = validReport('distributed-z', 5_000);
         const sameTime = validReport('distributed-a', 5_000);
         const duplicateOld = validReport('distributed-duplicate', 1_000);
         const duplicateNew = validReport('distributed-duplicate', 9_000);
-        const malformed = validReport('distributed-malformed', 8_000);
-        const malformedAgent = (malformed.agents as Array<Record<string, unknown>>)[0]!;
-        const malformedLabel = malformedAgent.label as Record<string, unknown>;
-        (malformedLabel.location as Record<string, unknown>).longitude = 181;
+        const malformed = withAgentLocation(
+            validReport('distributed-malformed', 8_000),
+            { latitude: 59.91, longitude: 181, precision: 'approximate' }
+        );
         const reports = [duplicateOld, newest, malformed, sameTime, duplicateNew];
         const before = JSON.stringify(reports);
         deepFreeze(reports);
 
-        const forward = validateControlFleetReportsResponse({
+        const forward = decodeControlFleetReportsResponse({
             reports,
             aggregate: validAggregate(reports.length)
         });
-        const reversed = validateControlFleetReportsResponse({
+        const reversed = decodeControlFleetReportsResponse({
             reports: [...reports].reverse(),
             aggregate: validAggregate(reports.length)
         });
 
-        expect(forward).toMatchObject({
-            ok: false,
-            sourceCount: 5,
-            acceptedCount: 2,
-            quarantinedCount: 3,
-            omittedIssueCount: 0
-        });
-        expect(forward.reports.map((report) => report.distributedRunId)).toEqual([
+        expect(forward.right).toBeUndefined();
+        expect(forward.left).toMatchObject({ sourceCount: 5, omittedIssueCount: 0 });
+        expect(forward.left?.acceptedAggregate).toMatchObject({ reportCount: 5 });
+        expect(forward.left?.acceptedReports.map((report) => report.distributedRunId)).toEqual([
             'distributed-a',
             'distributed-z'
         ]);
-        expect(forward.issues.map((issue) => issue.code)).toEqual([
+        expect(forward.left?.issues.map((issue) => issue.code)).toEqual([
             'duplicate-distributed-run-id',
             'invalid-coordinate'
         ]);
-        expect(reversed.reports).toEqual(forward.reports);
-        expect(reversed.issues).toEqual(forward.issues);
+        expect(reversed.left?.acceptedReports).toEqual(forward.left?.acceptedReports);
+        expect(reversed.left?.issues).toEqual(forward.left?.issues);
         expect(JSON.stringify(reports)).toBe(before);
     });
 
-    it('bounds stable issue output at 64 while preserving exact omitted and cardinality counts', () => {
+    it('bounds stable issue output at 64 while keeping exact omitted and source counts', () => {
         const reports = Array.from({ length: 70 }, (_, index) => ({
             ...validReport(`distributed-${String(index).padStart(3, '0')}-${'x'.repeat(1_024)}`),
             fleetReportSchemaVersion: 99
         }));
 
-        const result = validateControlFleetReportsResponse({
+        const result = decodeControlFleetReportsResponse({
             reports: [...reports].reverse(),
             aggregate: validAggregate(reports.length)
         });
-        const permuted = validateControlFleetReportsResponse({
+        const permuted = decodeControlFleetReportsResponse({
             reports,
             aggregate: validAggregate(reports.length)
         });
 
-        expect(result).toMatchObject({
-            ok: false,
+        expect(result.left).toMatchObject({
+            acceptedReports: [],
             sourceCount: 70,
-            acceptedCount: 0,
-            quarantinedCount: 70,
             omittedIssueCount: 6
         });
-        expect(result.issues).toHaveLength(
+        expect(result.left?.issues).toHaveLength(
             RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUES
         );
-        expect(result.issues.every((issue) =>
-            issue.path.length <= RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH &&
-            issue.message.length <= RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH
-        )).toBe(true);
-        expect(permuted.issues).toEqual(result.issues);
-        expect(permuted.omittedIssueCount).toBe(result.omittedIssueCount);
+        expect(
+            result.left?.issues.every((issue) =>
+                issue.path.length <= RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH &&
+                issue.message.length <= RALLAR_BLACK_BOX_FLEET_REPORT_VALIDATION_MAX_ISSUE_TEXT_LENGTH
+            )
+        ).toBe(true);
+        expect(permuted.left?.issues).toEqual(result.left?.issues);
+        expect(permuted.left?.omittedIssueCount).toBe(result.left?.omittedIssueCount);
     });
 });
 
-describe('fleet report bundle runtime validation', () => {
-    it('accepts exactly the four contract files and preserves their text and unknown envelope extensions', () => {
-        const bundle = {
-            ...validBundle(),
-            futureBundleField: 'preserved'
+describe('fleet report bundle runtime decoding', () => {
+    it('decodes exactly the four contract files with their text and drops unknown envelope fields', () => {
+        const files = validBundleFiles();
+        const envelope = {
+            ...bundle('distributed-1', files),
+            futureBundleField: 'dropped'
         };
 
-        const result = validateControlFleetReportBundle(bundle, 'distributed-1');
+        const result = decodeControlFleetReportBundle(envelope, 'distributed-1');
 
-        expect(result).toMatchObject({
-            ok: true,
-            issues: [],
-            omittedIssueCount: 0,
-            bundle: { futureBundleField: 'preserved' }
+        expect(result.left).toBeUndefined();
+        expect(result.right).toEqual(bundle('distributed-1', files));
+    });
+
+    it('refuses a bundle that is not an object', () => {
+        const result = decodeControlFleetReportBundle(null, 'distributed-1');
+
+        expect(result.left).toEqual({
+            issues: [{
+                source: 'bundle',
+                code: 'invalid-type',
+                path: '$',
+                message: 'Fleet report bundle must be an object.',
+                distributedRunId: undefined
+            }],
+            omittedIssueCount: 0
         });
-        expect(result.bundle?.files).toEqual(
-            (bundle as Record<string, unknown>).files
-        );
     });
 
     it.each(
         [
-            ['unsupported schema', { ...validBundle(), fleetReportSchemaVersion: 2 }, 'unsupported-schema-version'],
-            ['wrong requested identity', validBundle('other-run'), 'bundle-run-id-mismatch'],
+            [
+                'unsupported schema',
+                { ...bundle('distributed-1', validBundleFiles()), fleetReportSchemaVersion: 2 },
+                'unsupported-schema-version'
+            ],
+            ['wrong requested identity', bundle('other-run', validBundleFiles()), 'bundle-run-id-mismatch'],
             [
                 'a missing file',
-                validBundle('distributed-1', {
+                bundle('distributed-1', {
                     'fleet-report.json': '{}',
                     'summary.md': '',
                     'agent-results.csv': ''
@@ -387,50 +517,46 @@ describe('fleet report bundle runtime validation', () => {
             ],
             [
                 'an extra file',
-                validBundle('distributed-1', {
-                    ...(validBundle().files as Record<string, unknown>),
+                bundle('distributed-1', {
+                    ...validBundleFiles(),
                     'unexpected.txt': 'no'
                 }),
                 'unexpected-bundle-file'
             ],
             [
                 'a non-text file',
-                validBundle('distributed-1', {
-                    ...(validBundle().files as Record<string, unknown>),
+                bundle('distributed-1', {
+                    ...validBundleFiles(),
                     'summary.md': new Uint8Array()
                 }),
                 'invalid-type'
             ]
         ] as const
-    )('rejects %s', (_label, bundle, issueCode) => {
-        const result = validateControlFleetReportBundle(bundle, 'distributed-1');
+    )('refuses %s', (_label, envelope, issueCode) => {
+        const result = decodeControlFleetReportBundle(envelope, 'distributed-1');
 
-        expect(result.ok).toBe(false);
-        expect(result.bundle).toBeUndefined();
-        expect(result.issues.map((issue) => issue.code)).toContain(issueCode);
+        expect(result.right).toBeUndefined();
+        expect(result.left?.issues.map((issue) => issue.code)).toContain(issueCode);
     });
 
     it('measures per-file limits in UTF-8 bytes at the exact boundary', () => {
         const exactUtf8 = 'é'.repeat(
             RALLAR_BLACK_BOX_FLEET_REPORT_FILE_MAX_BYTES / 2
         );
-        const exact = validBundle('distributed-1', {
+        const exactFiles = {
             'fleet-report.json': exactUtf8,
             'summary.md': '',
             'agent-results.csv': '',
             'failure-signatures.csv': ''
-        });
-        const oversized = validBundle('distributed-1', {
-            ...(exact.files as Record<string, unknown>),
+        };
+        const oversized = bundle('distributed-1', {
+            ...exactFiles,
             'fleet-report.json': `${exactUtf8}é`
         });
 
-        expect(validateControlFleetReportBundle(exact, 'distributed-1').ok).toBe(true);
-        expect(validateControlFleetReportBundle(
-            oversized,
-            'distributed-1'
-        )).toMatchObject({
-            ok: false,
+        expect(decodeControlFleetReportBundle(bundle('distributed-1', exactFiles), 'distributed-1').left)
+            .toBeUndefined();
+        expect(decodeControlFleetReportBundle(oversized, 'distributed-1').left).toMatchObject({
             issues: [expect.objectContaining({ code: 'bundle-file-too-large' })]
         });
     });
@@ -447,20 +573,43 @@ describe('fleet report bundle runtime validation', () => {
         };
 
         expect(
-            validateControlFleetReportBundle(
-                validBundle('distributed-1', exactFiles),
+            decodeControlFleetReportBundle(
+                bundle('distributed-1', exactFiles),
                 'distributed-1'
-            ).ok
-        ).toBe(true);
-        expect(validateControlFleetReportBundle(
-            validBundle('distributed-1', {
-                ...exactFiles,
-                'summary.md': `${perFile}x`
-            }),
-            'distributed-1'
-        )).toMatchObject({
-            ok: false,
+            ).left
+        ).toBeUndefined();
+        expect(
+            decodeControlFleetReportBundle(
+                bundle('distributed-1', {
+                    ...exactFiles,
+                    'summary.md': `${perFile}x`
+                }),
+                'distributed-1'
+            ).left
+        ).toMatchObject({
             issues: [expect.objectContaining({ code: 'bundle-too-large' })]
         });
+    });
+
+    it('measures sizes of the files that decoded even when another file is missing', () => {
+        const perFile = 'x'.repeat(RALLAR_BLACK_BOX_FLEET_REPORT_FILE_MAX_BYTES + 1);
+        const result = decodeControlFleetReportBundle(
+            bundle('distributed-1', {
+                'fleet-report.json': perFile,
+                'summary.md': perFile,
+                'agent-results.csv': perFile,
+                'unexpected.txt': 'no'
+            }),
+            'distributed-1'
+        );
+
+        expect(result.left?.issues.map((issue) => issue.code)).toEqual([
+            'bundle-file-too-large',
+            'bundle-file-too-large',
+            'bundle-file-too-large',
+            'bundle-too-large',
+            'missing-bundle-file',
+            'unexpected-bundle-file'
+        ]);
     });
 });

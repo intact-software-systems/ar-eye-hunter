@@ -11,7 +11,7 @@ import { decodeControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test
 import { decodeControlRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-run-snapshot.ts';
 import type { RallarBlackBoxControlAgentIdentity, RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 import { toControlAgentCapabilities } from '@shared-test/rallar-bb-test/distributed/control-agent-capabilities.ts';
-import { validateControlFleetRunReportCollection } from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
+import { decodeControlFleetRunReportCollection } from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
 import type {
     RallarBlackBoxTestCommandContext,
     RallarBlackBoxTestConfig,
@@ -27,6 +27,7 @@ import {
 import { decodeJsonValue } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
 import { isJsonRecordValue, validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { resolveRtcCaptureConfiguration } from '@shared/webrtc/rtc-capture-configuration.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
@@ -487,15 +488,14 @@ test('control service reconciles persisted distributed start links from complete
     service.receiveClientEnvelope(toCommandResultEnvelope({ runId: 'run-1', agentId: 'agent-1', command: agent1StartCommands[0], ok: true }));
     service.receiveClientEnvelope(toCommandResultEnvelope({ runId: 'run-1', agentId: 'agent-2', command: agent2StartCommands[0], ok: true }));
 
-    const snapshot: unknown = JSON.parse(JSON.stringify(service.snapshot()));
+    const snapshot: ApiJsonValue = JSON.parse(JSON.stringify(service.snapshot()));
     assert(isJsonRecordValue(snapshot));
     assert(Array.isArray(snapshot.runs));
     assert(Array.isArray(snapshot.distributedRuns));
-    const fleet = validateControlFleetRunReportCollection(snapshot.fleetReports);
-    assert(fleet.ok);
+    const fleetReports = assertRight(decodeControlFleetRunReportCollection(snapshot.fleetReports));
     const staleSnapshot = {
         runs: snapshot.runs.map((run) => assertRight(decodeControlRunSnapshot(run))),
-        fleetReports: fleet.reports,
+        fleetReports,
         distributedRuns: snapshot.distributedRuns.map((value) => assertRight(decodeControlDistributedRunSnapshot(value))).map((distributedRun) => ({
             ...distributedRun,
             state: 'ready' as const,
