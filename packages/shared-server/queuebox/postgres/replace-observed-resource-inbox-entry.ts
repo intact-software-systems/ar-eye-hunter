@@ -1,11 +1,8 @@
+import type { ResourceInboxReleaseSchedule } from '@shared/queuebox/compute-resource-inbox-release.ts';
+
 import { PSqlFragment } from '../../postgres/p-sql-fragment.ts';
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
-import {
-    RESOURCE_INBOX_ENTRY_CONTENT_RECORDSET_COLUMNS,
-    toResourceInboxEntryInsertRow,
-    type ResourceInboxEntryInsertRow,
-    type ResourceInboxEntryInsertValues
-} from './resource-inbox-entry-insert-values.ts';
+import type { ResourceInboxEntryInsertValues } from './resource-inbox-entry-insert-values.ts';
 import type { ResourceInboxRow } from './resource-inbox-row-codec.ts';
 
 /** A row exactly as one read or claim returned it; every statement below compares every one of its columns. */
@@ -16,6 +13,11 @@ export interface ResourceInboxObservation {
 
 export interface ResourceInboxObservedReplacement extends ResourceInboxObservation {
     readonly replacement: ResourceInboxEntryInsertValues;
+}
+
+/** A reservation's release: its observation and the schedule the statement applies on the database's clock. */
+export interface ResourceInboxObservedRelease extends ResourceInboxObservation {
+    readonly schedule: ResourceInboxReleaseSchedule;
 }
 
 /** One observation of a multi-row statement, named as its recordset columns: the row identity, then what it held. */
@@ -41,8 +43,13 @@ interface ResourceInboxPositionedObservationRow extends ResourceInboxObservedCol
     readonly position: number;
 }
 
-/** The replacement row's own key is the observed one, which the replace never changes. */
-type ResourceInboxObservedReplacementRow = ResourceInboxEntryInsertRow & ResourceInboxObservedColumns;
+/** One release of a multi-row statement: the observation, then the schedule its recordset columns carry. */
+interface ResourceInboxObservedReleaseRow extends ResourceInboxObservedColumns {
+    readonly status: string;
+    readonly attempts: number;
+    readonly retryDelayMs: number | null;
+    readonly dueCappedAtExpiry: boolean;
+}
 
 const OBSERVED_RECORDSET_COLUMNS = PSqlFragment.of`"expectedRowId" bigint, "topicId" text, "resourceId" text,
                         "contextId" text, "expectedTypeId" text, "expectedResource" text, "expectedStatus" text,
@@ -111,26 +118,30 @@ export async function lockObservedResourceInboxEntries(
     return await sql<Pick<ResourceInboxRow, 'ri_row_id'>[]>(...statement.toStatement());
 }
 
-/** Every replacement in one statement, each of a distinct row: the replaced rows, none for a row that moved. */
-export async function replaceObservedResourceInboxEntries(
+/**
+ * Every release in one statement, each of a distinct row: the released rows, none for a row that moved. The release
+ * ends on the database's clock and a retry falls due on it, the clock every claim compares due times with, so the
+ * API process's clock takes no part in when a retry runs.
+ */
+export async function releaseObservedResourceInboxEntries(
     sql: PSqlSql,
-    replacements: readonly ResourceInboxObservedReplacement[]
+    releases: readonly ResourceInboxObservedRelease[]
 ): Promise<readonly ResourceInboxRow[]> {
     const statement = PSqlFragment.of`
         update resource_inbox
-        set ri_resource = observed.resource,
-            ri_type_id = observed."typeId",
-            ri_status = observed.status,
-            system_date = observed."systemDate"::date,
-            created_by = observed."createdBy",
-            created_ts = observed."createdAt"::timestamp(6),
-            expire_ts = observed."expiresAt"::timestamp(6),
-            start_ts = observed."startedAt"::timestamp(6),
-            end_ts = observed."finishedAt"::timestamp(6),
-            next_ts = observed."nextAt"::timestamp(6),
-            ri_attempts = observed.attempts
-        from jsonb_to_recordset(${replacements.map(toObservedReplacementRow)}::jsonb)
-            as observed(${OBSERVED_RECORDSET_COLUMNS}, ${RESOURCE_INBOX_ENTRY_CONTENT_RECORDSET_COLUMNS})
+        set ri_status = observed.status,
+            ri_attempts = observed.attempts,
+            end_ts = now() at time zone 'UTC',
+            next_ts = case
+                when observed."retryDelayMs" is null then null
+                else least(
+                    (now() at time zone 'UTC') + observed."retryDelayMs" * interval '1 millisecond',
+                    case when observed."dueCappedAtExpiry" then resource_inbox.expire_ts end
+                )
+            end
+        from jsonb_to_recordset(${releases.map(toObservedReleaseRow)}::jsonb)
+            as observed(${OBSERVED_RECORDSET_COLUMNS}, status text, attempts bigint, "retryDelayMs" bigint,
+                        "dueCappedAtExpiry" boolean)
         where ${OBSERVED_ROW_PREDICATE}
         returning resource_inbox.*
     `.toPlannedPerExecution();
@@ -144,8 +155,15 @@ function toPositionedObservationRow(
     return { position, ...toObservedColumns(observation) };
 }
 
-function toObservedReplacementRow(computed: ResourceInboxObservedReplacement): ResourceInboxObservedReplacementRow {
-    return { ...toResourceInboxEntryInsertRow(computed.replacement), ...toObservedColumns(computed) };
+function toObservedReleaseRow(release: ResourceInboxObservedRelease): ResourceInboxObservedReleaseRow {
+    const { schedule } = release;
+    return {
+        ...toObservedColumns(release),
+        status: schedule.status,
+        attempts: schedule.attempts,
+        retryDelayMs: schedule.retryDelayMs,
+        dueCappedAtExpiry: schedule.dueCappedAtExpiry
+    };
 }
 
 function toObservedColumns(observation: ResourceInboxObservation): ResourceInboxObservedColumns {

@@ -36,7 +36,7 @@ export interface ResourceInboxEntryInsertRow {
 }
 
 /** The recordset columns of a row's stored content, everything but its key. */
-export const RESOURCE_INBOX_ENTRY_CONTENT_RECORDSET_COLUMNS = PSqlFragment.of`resource text, "typeId" text,
+const RESOURCE_INBOX_ENTRY_CONTENT_RECORDSET_COLUMNS = PSqlFragment.of`resource text, "typeId" text,
                         status text, "systemDate" text, "createdBy" text, "createdAt" text, "expiresAt" text,
                         "startedAt" text, "finishedAt" text, "nextAt" text, attempts bigint`;
 

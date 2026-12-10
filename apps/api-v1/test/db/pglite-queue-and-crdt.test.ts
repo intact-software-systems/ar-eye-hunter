@@ -7,7 +7,7 @@ import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-ap
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import {
-    computeResourceInboxObservedReplacement,
+    computeResourceInboxObservation,
     ResourceInboxInvariantCorruptionError
 } from '@shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts';
 import {
@@ -33,7 +33,7 @@ import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { computeResourceInboxRelease } from '@shared/queuebox/compute-resource-inbox-release.ts';
+import { computeResourceInboxReleaseSchedule } from '@shared/queuebox/compute-resource-inbox-release.ts';
 import {
     EntityStatus,
     type ResourceEntry
@@ -338,22 +338,24 @@ test(
                 reserved.right?.dequeueAudit.startTs?.toString(),
                 reservedStartTs.toString()
             );
-            const releasedAt = Temporal.Instant.fromEpochMilliseconds(
-                Number(reservedStartTs.epochMilliseconds) + 123
-            );
             assert.ok(reserved.right);
+            const completion = { status: EntityStatus.COMPLETED, delayMs: null } as const;
             const staleReservation = { ...reserved.right, dequeueAudit: { ...reserved.right.dequeueAudit, attempts: 2 } };
             assert.deepEqual(
-                await inbox.reservations.releaseReserved([computeResourceInboxObservedReplacement(
-                    staleReservation,
-                    computeResourceInboxRelease(staleReservation, { status: EntityStatus.COMPLETED, delayMs: null }, releasedAt)
-                )]),
+                await inbox.reservations.releaseReserved([{
+                    ...computeResourceInboxObservation(staleReservation),
+                    schedule: computeResourceInboxReleaseSchedule(staleReservation, completion)
+                }]),
                 [null]
             );
-            const [released] = await inbox.reservations.releaseReserved([computeResourceInboxObservedReplacement(
-                reserved.right,
-                computeResourceInboxRelease(reserved.right, { status: EntityStatus.COMPLETED, delayMs: null }, releasedAt)
-            )]);
+            const [released] = await inbox.reservations.releaseReserved([{
+                ...computeResourceInboxObservation(reserved.right),
+                schedule: computeResourceInboxReleaseSchedule(reserved.right, completion)
+            }]);
+            const releasedAt = released?.dequeueAudit.endTs;
+            assert.ok(releasedAt);
+            assert.ok(Temporal.Instant.compare(releasedAt, reservedStartTs) >= 0);
+            assert.ok(releasedAt.epochMilliseconds <= await readPGliteDatabaseEpochMs(sql) + 1);
             const releaseRows = await sql<EndTimestampRow[]>`
       select end_ts::text as end_ts
       from resource_inbox
@@ -365,7 +367,6 @@ test(
                 releaseRows[0]?.end_ts,
                 releasedAt.toString().replace('T', ' ').replace(/Z$/u, '')
             );
-            assert.equal(released?.dequeueAudit.endTs?.toString(), releasedAt.toString());
             assert.equal(released?.dequeueAudit.nextTs, undefined);
             assert.equal((await inbox.entries.findByKey(active.key))?.status, EntityStatus.COMPLETED);
             assert.equal(await inbox.entries.writeIfAbsentOrMatch(active), 'matched');

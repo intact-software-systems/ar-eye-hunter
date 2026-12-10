@@ -605,7 +605,7 @@ describe('InMemoryQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([overdue.typeId]),
-                Date.now() - 30_000,
+                30_000,
                 1
             )
         );
@@ -614,6 +614,27 @@ describe('InMemoryQueueBox', () => {
         expect(selected.entry.status).toBe(EntityStatus.RESERVED);
         expect(selected.entry.dequeueAudit.nextTs).toBeUndefined();
         expect((await queue.getItem(overdue.key))?.dequeueAudit.nextTs).toBeUndefined();
+    });
+
+    it('claims a retry as overdue only its threshold after its due time on the queue\'s own clock', async () => {
+        const thresholdMs = 30_000;
+        const storeNow = Temporal.Instant.fromEpochMilliseconds(Date.now() + 3_600_000);
+        const queue = new InMemoryQueueBox(new Map(), () => storeNow);
+        for (const [resourceId, dueAgoMs] of [['short-of-threshold', thresholdMs - 1], ['at-threshold', thresholdMs]] as const) {
+            await queue.enqueue(createEntry('chat.private-text.v1', resourceId, {
+                status: EntityStatus.RETRY,
+                attempts: 1,
+                nextTs: storeNow.subtract({ milliseconds: dueAgoMs })
+            }));
+        }
+
+        const selected = await queue.reserveOverdueRetryEntries(
+            new Set(['chat.private-text.v1']),
+            thresholdMs,
+            { maxToReserve: 2, maxAttempts: 20, maxToScan: 2 }
+        );
+
+        expect([...selected.values()].map(({ entry }) => entry.key.resourceId)).toEqual(['at-threshold']);
     });
 
     it('reclaims no lapsed reservation of an excluded context', async () => {
@@ -649,11 +670,11 @@ describe('InMemoryQueueBox', () => {
         expect(
             (await queue.reserveOverdueRetryEntries(
                 new Set([overdue.typeId]),
-                Date.now() - 30_000,
+                30_000,
                 { ...options, excludedContextIds: new Set([overdue.key.contextId]) }
             )).size
         ).toBe(0);
-        expect((await queue.reserveOverdueRetryEntries(new Set([overdue.typeId]), Date.now() - 30_000, options)).size).toBe(1);
+        expect((await queue.reserveOverdueRetryEntries(new Set([overdue.typeId]), 30_000, options)).size).toBe(1);
     });
 });
 

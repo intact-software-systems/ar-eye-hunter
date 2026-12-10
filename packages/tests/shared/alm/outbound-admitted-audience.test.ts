@@ -705,7 +705,7 @@ describe('captured outbound audience read', () => {
         expect(await empty.store.readCapturedPolicy(empty.message, empty.entry)).toMatchObject({ admittedAudience: [] });
 
         const absentPolicy = await createFixture(undefined);
-        expect((await absentPolicy.store.readCapturedPolicy(absentPolicy.message, absentPolicy.entry)).admittedAudience).toBeUndefined();
+        expect((await absentPolicy.store.readCapturedPolicy(absentPolicy.message, absentPolicy.entry))!.admittedAudience).toBeUndefined();
 
         absentPolicy.state.data.clear();
         await expect(absentPolicy.store.readCapturedPolicy(absentPolicy.message, absentPolicy.entry))
