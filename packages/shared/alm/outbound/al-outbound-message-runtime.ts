@@ -87,11 +87,14 @@ export interface ALOutboundDequeueAuthority {
     readonly principalTargetId?: string;
 }
 
-/** Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. */
+/**
+ * Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. `expired`: the
+ * row's sent admission expired with its message before the read, so nothing remains to send.
+ */
 export type ALOutboundDequeueAuthorityReader = (
     message: ALMessage,
     entry: ResourceEntry
-) => Promise<ALOutboundDequeueAuthority | undefined>;
+) => Promise<ALOutboundDequeueAuthority | 'expired' | undefined>;
 
 /** The delay a carrier names on a `not-ready` submission, on both carriers: a full channel or socket may drain within it. */
 export const AL_SUBMISSION_NOT_READY_RETRY_MS = 50;
@@ -687,8 +690,8 @@ export namespace ALOutboundMessageRuntime {
 
     /** What a committed dequeue hands its after-admission beside the row. */
     export interface DequeuedAdmission {
-        /** The captured policy the row's own commit wrote; absent when the commit wrote none. */
-        readonly committedPolicy: ALOutboundCapturedPolicy | undefined;
+        /** The captured policy the row's own commit wrote with its sent admission. */
+        readonly committedPolicy: ALOutboundCapturedPolicy;
         /** The authority this attempt's dequeue read planned from, when the plan applied it; absent otherwise. */
         readonly dequeueAuthority: ALOutboundDequeueAuthority | undefined;
     }
