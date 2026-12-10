@@ -217,7 +217,7 @@ function executeResourceInboxRead(input: ResourceInboxQueryExecution): PSqlRows 
 
 function executeResourceInboxUpdate(input: ResourceInboxQueryExecution): PSqlRows {
     if (input.query.includes('from jsonb_to_recordset(') && input.query.includes('returning resource_inbox.*')) {
-        return executeObservedReplacements(input);
+        return executeObservedReleases(input);
     }
     if (
         input.query.includes('set ri_resource =') &&
@@ -246,7 +246,7 @@ function executeObservedReplacement(input: ResourceInboxQueryExecution): PSqlRow
     const resourceId = requireStringParameter(input.values[13], 'observed resource id');
     const contextId = requireStringParameter(input.values[14], 'observed context id');
     const row = input.state.rows.get(toCompositeKey({ fk_ext_bank_id: contextId, ri_topic_id: topicId, ri_resource_id: resourceId }));
-    if (!row || !hasObservedResourceInboxContent(row, input.values)) {
+    if (!row || !hasObservedResourceInboxContent(row, input.values.slice(11))) {
         return [];
     }
     const updated = toObservedReplacementRow(row, input.values);
@@ -254,22 +254,56 @@ function executeObservedReplacement(input: ResourceInboxQueryExecution): PSqlRow
     return [cloneRow(updated)];
 }
 
-/** The multi-row compare-and-replace: each recordset row applied as the single-row statement applies its parameters. */
-function executeObservedReplacements(input: ResourceInboxQueryExecution): PSqlRows {
-    const replacements = input.values[0];
-    if (!Array.isArray(replacements)) {
-        throw new TypeError('observed replacements must be a recordset array');
+/** The multi-row release: each recordset row's schedule applied on the harness's clock, as on the database's. */
+function executeObservedReleases(input: ResourceInboxQueryExecution): PSqlRows {
+    const releases = input.values[0];
+    if (!Array.isArray(releases)) {
+        throw new TypeError('observed releases must be a recordset array');
     }
-    return replacements.flatMap((replacement: Readonly<Record<string, PSqlParameter>>) =>
-        executeObservedReplacement({ ...input, values: toObservedReplacementParameters(replacement) })
-    );
+    const nowMs = Date.now();
+    return releases.flatMap((release: Readonly<Record<string, PSqlParameter>>) => executeObservedRelease(input.state, release, nowMs));
 }
 
-function toObservedReplacementParameters(row: Readonly<Record<string, PSqlParameter>>): readonly PSqlParameter[] {
-    const columns = ['resource', 'typeId', 'status', 'systemDate', 'createdBy', 'createdAt', 'expiresAt', 'startedAt', 'finishedAt', 'nextAt', 'attempts'];
+function executeObservedRelease(
+    state: ResourceInboxSqlState,
+    release: Readonly<Record<string, PSqlParameter>>,
+    nowMs: number
+): PSqlRows {
+    const row = state.rows.get(toCompositeKey({
+        fk_ext_bank_id: requireStringParameter(release.contextId, 'observed context id'),
+        ri_topic_id: requireStringParameter(release.topicId, 'observed topic id'),
+        ri_resource_id: requireStringParameter(release.resourceId, 'observed resource id')
+    }));
+    if (!row || !hasObservedResourceInboxContent(row, toObservedParameters(release))) {
+        return [];
+    }
+    const updated: ResourceInboxRow = {
+        ...row,
+        ri_status: requireStringParameter(release.status, 'release status'),
+        ri_attempts: BigInt(requireIntegerParameter(release.attempts, 'release attempts')),
+        end_ts: toStoredResourceInboxTimestamp(new Date(nowMs)),
+        next_ts: toReleaseDueTimestamp(row, release, nowMs)
+    };
+    state.rows.set(toCompositeKey(updated), updated);
+    return [cloneRow(updated)];
+}
+
+function toReleaseDueTimestamp(
+    row: ResourceInboxRow,
+    release: Readonly<Record<string, PSqlParameter>>,
+    nowMs: number
+): string | null {
+    if (release.retryDelayMs === null || release.retryDelayMs === undefined) {
+        return null;
+    }
+    const dueMs = nowMs + requireIntegerParameter(release.retryDelayMs, 'release retry delay');
+    const expiryMs = toStoredTimestampEpochMs(row.expire_ts);
+    return toStoredResourceInboxTimestamp(new Date(release.dueCappedAtExpiry === true ? Math.min(dueMs, expiryMs) : dueMs));
+}
+
+function toObservedParameters(row: Readonly<Record<string, PSqlParameter>>): readonly PSqlParameter[] {
     const expected = ['TypeId', 'Resource', 'Status', 'SystemDate', 'CreatedBy', 'CreatedAt', 'ExpiresAt', 'StartedAt', 'FinishedAt', 'NextAt', 'Attempts'];
     return [
-        ...columns.map((column) => row[column]),
         BigInt(requireStringParameter(row.expectedRowId, 'observed row id')),
         row.topicId,
         row.resourceId,
@@ -278,20 +312,21 @@ function toObservedReplacementParameters(row: Readonly<Record<string, PSqlParame
     ];
 }
 
-function hasObservedResourceInboxContent(row: ResourceInboxRow, values: readonly PSqlParameter[]): boolean {
+/** The observed row id, identity and every column it held, positioned as the single-row replace binds them. */
+function hasObservedResourceInboxContent(row: ResourceInboxRow, observed: readonly PSqlParameter[]): boolean {
     return !isExpired(row.expire_ts) &&
-        row.ri_row_id === requireBigIntParameter(values[11], 'observed row id') &&
-        row.ri_type_id === values[15] &&
-        row.ri_resource === values[16] &&
-        row.ri_status === values[17] &&
-        row.system_date === values[18] &&
-        row.created_by === values[19] &&
-        row.created_ts === toStoredResourceInboxTimestamp(values[20]) &&
-        row.expire_ts === toStoredResourceInboxTimestamp(values[21]) &&
-        row.start_ts === toOptionalString(values[22]) &&
-        row.end_ts === toOptionalString(values[23]) &&
-        row.next_ts === toOptionalString(values[24]) &&
-        row.ri_attempts === BigInt(requireIntegerParameter(values[25], 'observed attempts'));
+        row.ri_row_id === requireBigIntParameter(observed[0], 'observed row id') &&
+        row.ri_type_id === observed[4] &&
+        row.ri_resource === observed[5] &&
+        row.ri_status === observed[6] &&
+        row.system_date === observed[7] &&
+        row.created_by === observed[8] &&
+        row.created_ts === toStoredResourceInboxTimestamp(observed[9]) &&
+        row.expire_ts === toStoredResourceInboxTimestamp(observed[10]) &&
+        row.start_ts === toOptionalString(observed[11]) &&
+        row.end_ts === toOptionalString(observed[12]) &&
+        row.next_ts === toOptionalString(observed[13]) &&
+        row.ri_attempts === BigInt(requireIntegerParameter(observed[14], 'observed attempts'));
 }
 
 function toObservedReplacementRow(row: ResourceInboxRow, values: readonly PSqlParameter[]): ResourceInboxRow {
