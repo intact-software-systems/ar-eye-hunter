@@ -1125,3 +1125,63 @@ describe('the congestion policy on a live cause', () => {
         expect(plan.congestion).toStrictEqual({ overloaded: false, action: 'none', priority: 0, cause: undefined });
     });
 });
+
+describe('the plan at a message deadline', () => {
+    const message: ALMessage = Object.freeze({
+        id: Object.freeze({ v: 4, msgId: 'deadline-message', senderId: 'sender', ts: 1_000, traceId: 'trace-al-message-expiry' }),
+        route: Object.freeze({ topicId: 'chat', contextId: 'room', resourceId: 'message' }),
+        payload: Object.freeze({ typeId: 'chat.v1', resource: '{}' }),
+        delivery: Object.freeze({ reliability: 'at-least-once', ack: 'receiver' })
+    });
+
+    it.each([
+        { nowMs: 1_999, expired: false },
+        { nowMs: 2_000, expired: true },
+        { nowMs: 2_001, expired: true }
+    ])('stops delivery and ACK obligations at the deadline: $nowMs', ({ nowMs, expired }) => {
+        const msg: ALMessage = { ...message, constraints: { expiresAtMs: 2_000 } };
+        const plan = planALMessageHandling(msg, { nowMs, selfPeerId: 'self', fromPeerId: 'sender' });
+
+        expect(plan.dropReason).toBe(expired ? 'Message expired or is too stale' : undefined);
+        expect(plan.localDelivery.enabled).toBe(!expired);
+        expect(plan.ack.enabled).toBe(!expired);
+        expect(plan.forwarding.enabled).toBe(false);
+        expect(plan.repair.enabled).toBe(false);
+        expect(plan.nack.reason).toBe(expired ? 'expired' : undefined);
+    });
+
+    it('applies an earlier normalized policy deadline before delivery or forwarding', () => {
+        const msg: ALMessage = {
+            ...message,
+            targets: { mode: 'broadcast', scope: 'all' },
+            constraints: { expiresAtMs: 10_000 },
+            qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: 2_000 } } }
+        };
+        const context = { nowMs: 2_000, selfPeerId: 'self', fromPeerId: 'sender', overlayNeighborPeerIds: ['next'] };
+
+        expect(planALMessageHandling(msg, { ...context, nowMs: 1_999 }).forwarding.enabled).toBe(true);
+        const plan = planALMessageHandling(msg, context);
+        expect(plan.dropReason).toBe('Message expired or is too stale');
+        expect(plan.localDelivery.enabled).toBe(false);
+        expect(plan.forwarding.enabled).toBe(false);
+        expect(plan.ack.enabled).toBe(false);
+        expect(plan.repair.enabled).toBe(false);
+    });
+
+    it.each([
+        { messageHops: 0, policyHops: 5 },
+        { messageHops: 5, policyHops: 0 },
+        { messageHops: undefined, policyHops: 0 }
+    ])('drops delivery and ACKs when either applicable hop budget is exhausted: $messageHops / $policyHops', ({ messageHops, policyHops }) => {
+        const msg: ALMessage = {
+            ...message,
+            constraints: { ttlHops: messageHops, expiresAtMs: 10_000 },
+            qos: { expiry: { algo: 'ttl-only', opts: { ttlHops: policyHops } } }
+        };
+        const plan = planALMessageHandling(msg, { nowMs: 1_000, selfPeerId: 'self', fromPeerId: 'sender' });
+
+        expect(plan.dropReason).toBe('Message expired or is too stale');
+        expect(plan.localDelivery.enabled).toBe(false);
+        expect(plan.ack.enabled).toBe(false);
+    });
+});
