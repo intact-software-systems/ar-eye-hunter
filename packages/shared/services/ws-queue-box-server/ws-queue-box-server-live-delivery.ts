@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { validateALOutboundRecipientScope } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { StateScope } from '../../api/state-types.ts';
@@ -106,7 +106,7 @@ export class WsQueueBoxServerLiveDelivery {
             return noRecipientResult(message);
         }
         const expiresAtMs = input.expiresAtMs ??
-            resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective);
+            resolveALMessageEffectiveExpireAtMs(message);
         if (expiresAtMs !== undefined && expiresAtMs <= this.#clock.nowMs()) {
             return toLiveSendResult(message, [], { sentCount: 0, failures: [], expired: true });
         }
@@ -227,7 +227,7 @@ export class WsQueueBoxServerLiveDelivery {
         if (hasServerPushedViewTopic(message) || refusesScope) {
             return 0;
         }
-        const expiresAtMs = resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective);
+        const expiresAtMs = resolveALMessageEffectiveExpireAtMs(message);
         if (expiresAtMs !== undefined && expiresAtMs <= this.#clock.nowMs()) {
             return 0;
         }

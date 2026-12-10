@@ -10,6 +10,7 @@ completion record here.
 
 ## Written plans
 
+- Decisions a plan settles belong in the decision record, `docs/decisions/`, not only in the plan.
 - `plans/backlog.md` names future outcomes in a few lines each. It is not an
   implementation plan and it does not track work that is underway.
 - A written multi-slice spec, when one is useful, lives at

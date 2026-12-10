@@ -5,13 +5,13 @@ import type {
     ALNackReason,
     ALRepairReason
 } from '../../al-contracts/al-control.ts';
-import {
-    resolveALMessageExpireAtMs,
-    type ALInboundNackPlanReason,
-    type ALMessageHandlingPlan
+import type {
+    ALInboundNackPlanReason,
+    ALMessageHandlingPlan
 } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { toALSeqRangesText } from '../../al-contracts/al-seq-range.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALReceiptControl } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALOutsideAudienceNackReason } from '../delivery/is-al-outside-audience-nack-reason.ts';
 import { isALInboundDeliveryPassing } from './admission/al-inbound-delivery-progress.ts';

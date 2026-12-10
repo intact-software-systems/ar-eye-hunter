@@ -170,7 +170,8 @@ describe('GitHub Actions runtime governance', () => {
         expect(installIndex).toBeGreaterThan(offerIndex);
         expect(collectIndex).toBeGreaterThan(installIndex);
         expect(saveIndex).toBeGreaterThan(collectIndex);
-        expect(steps[installIndex]?.run).toBe('npx playwright install --with-deps chromium');
+        // The install's own behavior is pinned in release-gate-setup-playwright-install.test.ts.
+        expect(steps[installIndex]?.run).toContain('npx playwright install --with-deps chromium');
         expect(steps[installIndex]?.['continue-on-error']).toBeUndefined();
         expect(steps[restoreIndex]?.uses).toBe('actions/cache/restore@v6');
         expect(steps[restoreIndex]?.env).toEqual({ SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1' });
