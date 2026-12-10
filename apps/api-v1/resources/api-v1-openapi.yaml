@@ -4495,8 +4495,10 @@ paths:
       summary: Observe the retained outcome of one room topology work receipt
       description: >-
         Requires current platform admin authorization. Reads the exact retained work for the room and
-        outboxId returned by topology recompute. Pending acceptance is not completion. Completed work
-        does not prove client delivery, formation or gameplay recovery. Unknown means that retained
+        outboxId returned by topology recompute. Pending acceptance is not completion. Work whose
+        publication requested a topology promotion stays pending until that promotion lands, so
+        completed work is reflected in the room's accepted topology. Completed work does not prove
+        client delivery, formation or gameplay recovery. Unknown means that retained
         evidence is absent or expired; it does not prove that the command failed or never ran.
       security:
         - bearerAuth: []

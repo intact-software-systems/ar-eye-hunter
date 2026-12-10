@@ -1023,7 +1023,10 @@ Notes on the rows that need them:
   maintainer ruled on 2026-11-14 that this re-send is its own slice after make-before-break (roadmap
   row D646); make-before-break is built (D645), and the slice was never queued. Read on 2026-12-02:
   `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts` last changed in #869,
-  and no commit since names the re-send. Queued since 2026-12-02 as item 27.
+  and no commit since names the re-send. Queued since 2026-12-02 as item 27. Built in #1124: a relay's
+  forward row admits its child's ACK and `not-yet-in-sync` NACK addressed to the relay, and at each
+  receipt retry deadline re-sends to a late child through the relay forward retry, bounded by the
+  receipt's attempts; the origin's planner is not asked.
 - **R7.** A receiver on a latest-wins ordered track asks a gap for a sequence its sender superseded
   before sending; the repair settles it `superseded` and sends nothing, and the track stalls until
   resync or expiry (the backlog, which names two fixes: the record names the earlier prior for a
@@ -2758,7 +2761,7 @@ triage, with its class now and where it ends:
 | Id  | Class  | End state                                                                                                                      |
 | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                       |
-| R6  | Should | Queued: item 27                                                                                                                |
+| R6  | Should | Built in #1124 (item 27)                                                                                                       |
 | R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a backlog entry                                        |
 | R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                              |
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
@@ -3722,7 +3725,7 @@ and added one row to the matrix.
     (`docs/app-inbox-direct-write-registry.md:508`). (f) is a read-side refusal and writes
     nothing. The other parts change no database write on an incoming path.
     `npm run check:direct-writes` is run; it sees only the write surfaces it computes.
-27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6).** Ruled by the maintainer
+27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6). Done: #1124.** Ruled by the maintainer
     on 2026-11-14 as its own slice after make-before-break (roadmap row D646), which is built, and
     never queued until now. It removes a false `receipt-exhausted`. Unblocked by: nothing; #1011,
     which changed the same multicast folder, is on `main`. Meets:

@@ -44,7 +44,8 @@ async function retainPendingSend(
         stores,
         diagnostics: (event) => diagnostics.push(event),
         readPendingAdmissionAuthority,
-        isRelayForward: (prepared: readonly OutboundTestPayload[]) => prepared.some((copy) => copy.peer === 'relayed'),
+        // The sends are `self`'s: an owner relaying as another peer holds them as its forwards.
+        relayForward: { peerId: peer === 'relayed' ? 'relay' : 'self', planRetry: async () => undefined },
         planOutgoingMessage: (msg) => ({
             msg,
             dropReasonCode: undefined,

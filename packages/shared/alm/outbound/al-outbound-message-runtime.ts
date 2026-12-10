@@ -627,6 +627,15 @@ export namespace ALOutboundMessageRuntime {
         readonly attemptIdentity: string;
     }
 
+    /**
+     * How an owner relays others' copies: a row another sender owns is its forward record (its end and its children's
+     * answers are the relay's, addressed to `peerId`), and `planRetry` is its forward retry narrowed to child hops.
+     */
+    export interface RelayForward<TPrepared> {
+        readonly peerId: string;
+        planRetry(msg: ALMessage, toPeerIds: readonly string[]): Promise<ALOutboundDispatchPlan<TPrepared> | undefined>;
+    }
+
     export type PendingAdmissionAuthority =
         | Readonly<{ status: 'authorized'; }>
         | Readonly<{ status: 'rejected'; reason: string; }>
@@ -715,11 +724,8 @@ export namespace ALOutboundMessageRuntime {
             msg: ALMessage,
             preparedMessages: readonly TPrepared[]
         ) => Promise<PendingAdmissionAuthority>;
-        /**
-         * Whether a retained admission's prepared copies are a relay's forward, whose end a replay states in the relay
-         * forward family. Absent, the owner never relays (WS client and server): every retained admission is its own send.
-         */
-        readonly isRelayForward?: (preparedMessages: readonly TPrepared[]) => boolean;
+        /** Absent, the owner never relays (WS client and server): every row is its own send. */
+        readonly relayForward?: RelayForward<TPrepared>;
         /** Read before a dequeued message plans, with the sequences its batch claimed beside it. */
         readonly readDequeuedAdmissionAuthority?: (
             msg: ALMessage,
