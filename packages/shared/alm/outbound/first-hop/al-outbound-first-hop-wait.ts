@@ -81,6 +81,7 @@ export class ALOutboundFirstHopWait<TPrepared> {
         const decision = computeALOutboundFirstHopTimeout({
             wait,
             messageLive: live !== undefined,
+            messageSuperseded: read.superseded,
             attemptHeld: wait !== undefined && live !== undefined &&
                 await readALOutboundSendAttemptHeld(admissionStore, {
                     ...wait,
@@ -93,7 +94,7 @@ export class ALOutboundFirstHopWait<TPrepared> {
             ),
             nowMs
         });
-        if (wait === undefined || decision.kind === 'ended') {
+        if (wait === undefined || decision.kind === 'ended' || decision.kind === 'superseded') {
             return;
         }
         if (live === undefined || decision.kind === 'orphaned') {
