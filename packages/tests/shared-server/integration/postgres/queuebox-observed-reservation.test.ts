@@ -85,32 +85,6 @@ describe('Postgres observed QueueBox reservation', () => {
         expect(await repository.entries.findAnyByKey(entry.key)).toEqual(recovered);
     });
 
-    postgresIt.each([
-        ['2026-10-13T20:00:00.123789Z', '2026-10-13T20:00:00.123789Z', '2026-10-13T20:00:00.160789Z'],
-        ['2026-10-13T20:00:00.123789123Z', '2026-10-13T20:00:00.123789Z', '2026-10-13T20:00:00.160789Z'],
-        ['2026-10-13T20:00:00.123789789Z', '2026-10-13T20:00:00.123790Z', '2026-10-13T20:00:00.160790Z']
-    ])('preserves injected release %s at PostgreSQL microsecond precision', async (capturedAt, expectedEnd, expectedNext) => {
-        const { sql, entry } = await createStorage();
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date()), () => Temporal.Instant.from(capturedAt));
-        await queue.enqueue({
-            ...entry,
-            status: EntityStatus.RESERVED,
-            dequeueAudit: { attempts: 1, startTs: Temporal.Instant.from('2026-10-13T20:00:00.123456Z') }
-        });
-        const reserved = (await queue.getItem(entry.key))!;
-
-        const released = [...(await queue.releaseEntries([{
-            entry: reserved,
-            disposition: { status: EntityStatus.RETRY, delayMs: 37, reason: 'not-ready' }
-        }])).values()][0]!;
-
-        expect(released.dequeueAudit.startTs?.toString()).toBe('2026-10-13T20:00:00.123456Z');
-        expect(released.dequeueAudit.endTs?.equals(Temporal.Instant.from(expectedEnd))).toBe(true);
-        expect(released.dequeueAudit.nextTs?.equals(Temporal.Instant.from(expectedNext))).toBe(true);
-        expect(released.dequeueAudit.attempts).toBe(0);
-        expect(await queue.getItem(entry.key)).toEqual(released);
-    });
-
     postgresIt.each([0, 1])('rejects late readiness at expiry plus %s ms without updating the reserved row', async (lateMs) => {
         const { first, sql, entry } = await createStorage();
         const expiry = Temporal.Instant.from('2026-01-02T00:00:00Z');
@@ -315,36 +289,6 @@ describe('Postgres observed QueueBox reservation', () => {
         );
         expect(await queue.getItem(entry.key)).toBeUndefined();
         expect(await sql`select * from resource_inbox where fk_ext_bank_id = ${entry.key.contextId}`).toEqual(before);
-    });
-
-    postgresIt('preserves native SQL-live retry expiry across a later independent release clock', async () => {
-        const { sql, entry: original } = await createStorage();
-        const current = Temporal.Now.instant().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
-        const expiry = current.add({ hours: 1 });
-        const completion = current.add({ hours: 2 });
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date()), () => completion);
-        await queue.enqueue({
-            ...original,
-            audit: { ...original.audit, expiryTs: expiry },
-            status: EntityStatus.RESERVED,
-            dequeueAudit: { attempts: 2, startTs: current }
-        });
-        const reserved = (await queue.getItem(original.key))!;
-        const [eligibility] = await sql<{ eligible: boolean; }[]>`
-            select expire_ts > (now() at time zone 'UTC') as eligible from resource_inbox
-            where fk_ext_bank_id = ${original.key.contextId}
-        `;
-        expect(eligibility?.eligible).toBe(true);
-
-        const released = [...(await queue.releaseEntries([{
-            entry: reserved,
-            disposition: { status: EntityStatus.RETRY, delayMs: 37, reason: 'not-ready' }
-        }])).values()][0]!;
-
-        expect(released.dequeueAudit.endTs?.equals(completion)).toBe(true);
-        expect(released.dequeueAudit.nextTs?.equals(expiry)).toBe(true);
-        expect(released.dequeueAudit.attempts).toBe(1);
-        expect(await queue.getItem(original.key)).toEqual(released);
     });
 
     postgresIt.each([

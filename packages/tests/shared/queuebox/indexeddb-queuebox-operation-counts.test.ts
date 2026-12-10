@@ -37,7 +37,7 @@ describe('IndexedDbQueueBox operation counts', () => {
             timeSinceStartTs: Temporal.Duration.from({ seconds: 30 }),
             observedEntries
         });
-        await queue.reserveOverdueRetryEntries(new Set(), Date.now(), 4);
+        await queue.reserveOverdueRetryEntries(new Set(), 0, 4);
 
         expect(observer.getCounts()).toEqual({ total: 0, byOwner: { 'al-admission': 0, 'al-work': 0 }, byKind: {} });
     });
@@ -70,7 +70,7 @@ describe('IndexedDbQueueBox operation counts', () => {
             reservationInput: 4,
             timeSinceStartTs: Temporal.Duration.from({ seconds: 30 })
         });
-        const overdue = await queue.reserveOverdueRetryEntries(new Set([TYPE_ID]), Date.now(), 4);
+        const overdue = await queue.reserveOverdueRetryEntries(new Set([TYPE_ID]), 0, 4);
 
         expect([reserved.size, timedOut.size, overdue.size]).toEqual([0, 0, 0]);
         expect(observer.getCounts().byKind).toEqual({ 'work-probe': 3 });
