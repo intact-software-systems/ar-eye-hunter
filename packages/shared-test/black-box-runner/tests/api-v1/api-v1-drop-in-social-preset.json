@@ -474,6 +474,27 @@
       }
     },
     {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{bobAuthHeader}",
+          "clientId": "{bobClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsAliceAndBobBeforeBobSends"
+      }
+    },
+    {
       "name": "appDataFlowsFromBirth",
       "type": "ws.send",
       "connection": "wsBob",

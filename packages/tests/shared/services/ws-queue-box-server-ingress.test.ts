@@ -32,6 +32,7 @@ import {
     createIncomingMessage,
     createRoomMessage,
     createServerIngressFixture,
+    UNREACHED_TRACK_RATE_CAPACITY_LIMITS,
     type ServerIngressFixture
 } from './ws-queue-box-server-ingress-fixture.ts';
 import { settleQueueEngine } from './ws-queue-box-server-receipt-fixture.ts';
@@ -797,7 +798,9 @@ describe('WS server bounded and authorized admission', () => {
             delivered: ['message-1', 'message-2', 'message-3']
         }
     ])('delivers a re-sent ordered copy $state once and answers its sender alone admitted again', async ({ sends, resent, then, delivered }) => {
-        const fixture = await createServerIngressFixture();
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+        });
         const peer = new SimulatedWebSocket('ws://peer');
         await peer.open();
         attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'session-2', socket: peer }));
@@ -828,7 +831,9 @@ describe('WS server bounded and authorized admission', () => {
     // Each send's admission extends the track's progress expiry; a completion fenced on that whole row conflicted, and
     // its work handed the delivered message to the application a second or third time.
     it('hands each ordered message to the application once when sends arrive back to back', async () => {
-        const fixture = await createServerIngressFixture();
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+        });
         const peer = new SimulatedWebSocket('ws://peer');
         await peer.open();
         attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'session-2', socket: peer }));
@@ -888,7 +893,9 @@ describe('WS server bounded and authorized admission', () => {
     // Each send lost its admission write to its predecessor's completion and was parked, its track's later sends
     // buffered behind it until a replay ran seconds later.
     it('delivers five ordered sends of one track in order when each arrives during its predecessor\'s completion', async () => {
-        const fixture = await createServerIngressFixture();
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+        });
         const trackKey = toALOrderingTrackKey(createOrderedRoomMessage(1))!;
         const readCompletedThrough = async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 6)).completedThrough;
         const received: string[] = [];
@@ -939,7 +946,9 @@ describe('WS server bounded and authorized admission', () => {
     // already set aside waited for the rotation. The engine's rounds are stopped before the hold is let go, so only the
     // batches already owed can deliver what follows.
     it('hands each ordered send admitted behind a held delivery to the application as its predecessor completes', async () => {
-        const fixture = await createServerIngressFixture();
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+        });
         const trackKey = toALOrderingTrackKey(createOrderedRoomMessage(1))!;
         const received: string[] = [];
         const firstHandOver = Promise.withResolvers<void>();
@@ -1006,7 +1015,9 @@ describe('WS server bounded and authorized admission', () => {
     // NON_RETRYABLE, so the send was never admitted and its sender never heard of it again.
     it('admits a retained send whose replay crosses a buffered copy\'s expiry', async () => {
         const clock = startServerIngressClock();
-        const fixture = await createServerIngressFixture();
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+        });
         let behind = false;
         fixture.service.authorizeInboundMessagesWith({
             sendNacks: false,
