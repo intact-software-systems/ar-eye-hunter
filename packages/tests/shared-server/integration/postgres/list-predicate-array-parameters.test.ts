@@ -83,7 +83,7 @@ describe('Postgres list predicates', () => {
                 { newRow: true, dueRetry: false, overdueRetry: false, timedOutReservation: true, staleExhaustedReservation: false }
             ]);
             expect(toResourceIds(
-                await reservations.findOverdueRetryEntriesSkipLocked(queueTypes, Date.now() - 60_000, {
+                await reservations.findOverdueRetryEntriesSkipLocked(queueTypes, 60_000, {
                     ...RESERVATION,
                     excludedContextIds: NO_EXCLUDED_CONTEXTS
                 })
@@ -128,7 +128,7 @@ describe('Postgres list predicates', () => {
             const lapsed = { typeIds: queueTypes, timeSinceStartMs: 300_000, reservationInput: RESERVATION, excludedContextIds: NO_EXCLUDED_CONTEXTS };
 
             await expect(readResourceInboxWorkPresences(sql, WORK_PRESENCE_READS)).rejects.toThrow('returned no row');
-            await reservations.findOverdueRetryEntriesSkipLocked(queueTypes, Date.now() - 60_000, {
+            await reservations.findOverdueRetryEntriesSkipLocked(queueTypes, 60_000, {
                 ...RESERVATION,
                 excludedContextIds: NO_EXCLUDED_CONTEXTS
             });
@@ -172,7 +172,7 @@ describe('Postgres list predicates', () => {
             const inboxOnly = new Set([EnqueuedType.APP_INBOX]);
 
             await readResourceInboxWorkPresences(sql, WORK_PRESENCE_READS.slice(0, 1));
-            const overdue = await reservations.findOverdueRetryEntriesSkipLocked(inboxOnly, Date.now() - 60_000, {
+            const overdue = await reservations.findOverdueRetryEntriesSkipLocked(inboxOnly, 60_000, {
                 ...RESERVATION,
                 excludedContextIds: NO_EXCLUDED_CONTEXTS
             });

@@ -132,31 +132,23 @@ export class WsQueueBoxServerDequeueAuthority {
         this.dependencies = dependencies;
     }
 
+    /** `expired`: the row's sent admission expired with its message before this attempt read it. */
     async readDequeueAuthority(
         message: ALMessage,
         entry: ResourceEntry
-    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead> {
+    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead | 'expired'> {
         const { admissionStore, readProducerProvenance } = this.dependencies;
         if (entry.typeId !== EnqueuedType.WS_OUTBOX) {
             throw toDequeueCorruption(entry, 'Unexpected WS outbox row type');
         }
         const facts = await admissionStore.readDequeueAdmissionFacts(message, entry);
-        if (facts.sentAdmission) {
-            const policy = await this.readCapturedPolicy(message, entry, undefined);
-            const { audience, unrouted } = await this.readAudienceAtDequeue(message, policy);
-            return {
-                authority: {
-                    admittedAudience: audience.eligible,
-                    audienceJudged: audience.judged,
-                    recipientScope: policy.recipientScope,
-                    principalTargetId: policy.principalTargetId,
-                    sessionInvalidation: policy.sessionInvalidation,
-                    accountView: policy.accountView
-                },
-                dropped: [...audience.dropped, ...unrouted]
-            };
+        if (facts.sentAdmission === 'retained') {
+            return await this.readAdmittedAuthority(message, entry);
         }
-        if (entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || facts.canonicalIdentity) {
+        if (facts.sentAdmission === 'expired') {
+            return 'expired';
+        }
+        if (facts.namesCanonicalIdentity) {
             throw toDequeueCorruption(entry, 'Canonical identity has no sent admission');
         }
         if (!readProducerProvenance || !isWsQueueBoxServerProducerRow(message, entry.key)) {
@@ -170,6 +162,29 @@ export class WsQueueBoxServerDequeueAuthority {
         return {
             authority: { ...authority, admittedAudience: audience.eligible, audienceJudged: audience.judged },
             dropped: audience.dropped
+        };
+    }
+
+    /** `expired`: the admission expired with its message between this row's reads. */
+    private async readAdmittedAuthority(
+        message: ALMessage,
+        entry: ResourceEntry
+    ): Promise<WsQueueBoxServerDequeueAuthority.DequeueRead | 'expired'> {
+        const policy = await this.readCapturedPolicy(message, entry, undefined);
+        if (policy === undefined) {
+            return 'expired';
+        }
+        const { audience, unrouted } = await this.readAudienceAtDequeue(message, policy);
+        return {
+            authority: {
+                admittedAudience: audience.eligible,
+                audienceJudged: audience.judged,
+                recipientScope: policy.recipientScope,
+                principalTargetId: policy.principalTargetId,
+                sessionInvalidation: policy.sessionInvalidation,
+                accountView: policy.accountView
+            },
+            dropped: [...audience.dropped, ...unrouted]
         };
     }
 
@@ -263,18 +278,29 @@ export class WsQueueBoxServerDequeueAuthority {
 
     /**
      * The row's captured policy, refused as corruption unless it still authorizes the row's recipients: the one the
-     * row's own commit handed over, or else the stored one.
+     * row's own commit handed over, or else the stored one; undefined once the admission expired with its message.
      */
     async readCapturedPolicy(
         message: ALMessage,
         entry: ResourceEntry,
         committedPolicy: ALOutboundCapturedPolicy | undefined
-    ): Promise<ALOutboundCapturedPolicy> {
+    ): Promise<ALOutboundCapturedPolicy | undefined> {
         const policy = committedPolicy ?? await this.dependencies.admissionStore.readCapturedPolicy(message, entry);
-        if (validateWsQueueBoxServerRecipientAuthority(message, policy, entry.key).length > 0) {
-            throw toDequeueCorruption(entry, 'Captured recipient authority differs from the WS row');
+        if (policy !== undefined) {
+            assertWsQueueBoxServerCapturedPolicyAuthorizesRow(message, entry, policy);
         }
         return policy;
+    }
+}
+
+/** A captured policy that no longer authorizes the row's recipients is a corrupt admission. */
+export function assertWsQueueBoxServerCapturedPolicyAuthorizesRow(
+    message: ALMessage,
+    entry: ResourceEntry,
+    policy: ALOutboundCapturedPolicy
+): void {
+    if (validateWsQueueBoxServerRecipientAuthority(message, policy, entry.key).length > 0) {
+        throw toDequeueCorruption(entry, 'Captured recipient authority differs from the WS row');
     }
 }
 
