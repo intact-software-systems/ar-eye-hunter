@@ -440,7 +440,9 @@ workshopTest(
                 roomCheckpoint: { ...save, value: { ...save.value, board: 'postcard2-harbor-0' } }
             };
             const response = await route.fetch({ postData: JSON.stringify(unknownBoard) });
-            if (response.ok()) {
+            // The tap reserves a stroke, then releases it: only after the release is stored does the page have no
+            // save left that would carry its own board once the route is gone.
+            if (response.ok() && readSavedDrawing(route.request())?.reservations.length === 0) {
                 stored.resolve();
             }
             await route.fulfill({ response });

@@ -1,6 +1,6 @@
 import {
+    decodeRallarCrdtUpdateEnvelope,
     toRallarCrdtDocumentKey,
-    validateRallarCrdtUpdateEnvelope,
     type RallarCrdtAppendBatchInput,
     type RallarCrdtAppendBatchResult,
     type RallarCrdtAppendResult,
@@ -60,15 +60,15 @@ export class InMemoryCrdtAppend<TPayload extends RallarCrdtOperationBatch, TValu
             sessionId: requireTrustedId(input.trusted.sessionId, 'sessionId'),
             serverId: requireTrustedId(input.trusted.serverId ?? this.config.serverId, 'serverId')
         };
-        const validation = validateRallarCrdtUpdateEnvelope(input.update, '$', this.config.validation);
-        if (!validation.valid) {
+        const decoded = decodeRallarCrdtUpdateEnvelope(input.update, '$', this.config.validation);
+        if (decoded.left !== undefined) {
             return this.recordResult(startedAtEpochMs, {
                 status: 'rejected',
                 update: input.update,
                 code: 'invalid-update',
                 reason: 'CRDT update envelope failed validation.',
                 retryable: false,
-                validation
+                validation: { valid: false, issues: decoded.left }
             });
         }
 

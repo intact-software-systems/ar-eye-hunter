@@ -444,7 +444,8 @@ describe('the WS server sender gate: ordering tracks', () => {
     });
 
     it('counts 300 epochs of one ordering key as 300 tracks and refuses the 257th', () => {
-        const state = createState();
+        // One key's epochs share the key's rate track, as in the browser's own check, so 20 a second needs a raised rate.
+        const state = createState({ ...DEFAULTS, trackSendRate: { perSecond: 1_000, burst: 1_000 } });
 
         const refused = sendOrdered(state, Array.from({ length: 300 }, (_, epoch) => ({ orderingKey: 'one-key', epoch })));
 

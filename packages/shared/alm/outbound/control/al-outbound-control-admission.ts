@@ -97,6 +97,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly hopPeerIds: readonly string[] | undefined;
     /** How this owner knows who spoke a recipient's control; a refused proof rejects the control. */
     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+    /** This owner's own peer when it relays others' copies; undefined when it never relays. */
+    readonly relayPeerId: string | undefined;
 }
 
 /**
@@ -122,6 +124,7 @@ export class ALOutboundControlAdmission<TPrepared> {
     private readonly carrier: ALDeliveryCarrier;
     private readonly hopPeerIds: readonly string[] | undefined;
     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+    private readonly relayPeerId: string | undefined;
 
     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
         this.clock = input.clock;
@@ -137,6 +140,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.carrier = input.carrier;
         this.hopPeerIds = input.hopPeerIds;
         this.recipientAuthentication = input.recipientAuthentication;
+        this.relayPeerId = input.relayPeerId;
     }
 
     /**
@@ -358,6 +362,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 source,
                 carrier: this.carrier,
                 hopPeerIds: this.hopPeerIds,
+                relayPeerId: this.relayPeerId,
                 targetMsgId,
                 nowMs,
                 owner,

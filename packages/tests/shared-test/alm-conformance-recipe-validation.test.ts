@@ -232,6 +232,7 @@ const CARRIER_SCENARIO_IDS = {
         'hand-over-ws-leg-reorder',
         'hand-over-track-order',
         'hand-over-reload',
+        'hand-over-reload-checkpoint',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command',

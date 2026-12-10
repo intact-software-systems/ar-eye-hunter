@@ -26,9 +26,13 @@ import { toALOutboundUnsettledPeerIds } from './control/to-al-outbound-receipt-c
 import { validateALOutboundOutsideAudienceNack } from './control/validate-al-outbound-outside-audience-nack.ts';
 import { validateALOutboundRelayedNack } from './control/validate-al-outbound-relayed-nack.ts';
 import { validateALOutboundEndedMessageControl } from './message-end/validate-al-outbound-ended-message-control.ts';
+import { isALOutboundRelayChildControl } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import { toALOutboundAckedPeerId, toALOutboundCompletedHopPeerIds } from './transition-al-outbound-pending-ack.ts';
 
-/** Every reason this control may not be admitted; an absent obligation makes the rest moot. */
+/**
+ * Every reason this control may not be admitted; an absent obligation makes the rest moot. A control is addressed to the
+ * message's owner, or is a child's answer to the relay whose forward row this is.
+ */
 export function validateALOutboundControlAdmission(
     candidate: ALControlAdmissionCandidate
 ): readonly ALOutboundControlIssue[] {
@@ -37,7 +41,7 @@ export function validateALOutboundControlAdmission(
         return [toALOutboundRefusalIssue('AL control has no retained outbound message obligation')];
     }
     const issues: ALOutboundControlIssue[] = [];
-    if (read.parsed.payload.toPeerId !== read.owner) {
+    if (read.parsed.payload.toPeerId !== read.owner && !isALOutboundRelayChildControl(read)) {
         issues.push(toALOutboundRefusalIssue('AL control is addressed to another outbound message owner'));
     }
     if (read.parsed.type === 'nack' && read.parsed.payload.originPeerId !== read.owner) {

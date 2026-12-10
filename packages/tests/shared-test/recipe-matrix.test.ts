@@ -39,13 +39,14 @@ function readRecipe(relativePath: string): ApiJsonObject {
     return JSON.parse(readFileSync(path.join(runnerRoot, relativePath), 'utf8'));
 }
 
+/** A `fragments/` folder holds the step snippets recipes `include`; they run only inside the recipes that include them. */
 function listJsonRecipes(root: string, prefix: string): string[] {
     return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
         const entryPrefix = prefix + entry.name;
         const entryPath = path.join(root, entry.name);
 
         if (entry.isDirectory()) {
-            return listJsonRecipes(entryPath, entryPrefix + '/');
+            return entry.name === 'fragments' ? [] : listJsonRecipes(entryPath, entryPrefix + '/');
         }
 
         return entry.isFile() && entry.name.endsWith('.json') ? [entryPrefix] : [];

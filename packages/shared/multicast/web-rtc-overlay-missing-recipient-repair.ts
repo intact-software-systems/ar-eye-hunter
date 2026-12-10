@@ -22,6 +22,7 @@ import {
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayTree } from '../alm/outbound/transition-al-outbound-pending-ack.ts';
 import type { RtcSignedPublicationCarrier } from './publication/rtc-signed-publication-carrier.ts';
+import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import { toRtcTransportVisitedPeerIds } from './to-rtc-transport-visited-peer-ids.ts';
 
 export interface OverlayRepairPlan {
@@ -113,17 +114,59 @@ export function toRtcRetriedCopyRetransmission(
     copy: ALInboundMessageRuntime.RetriedCopy,
     forwarding: ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined
 ): ALOutboundMessageRuntime.Retransmission<ALOutboundTransportMessage> {
-    const owed = new Set(copy.toPeerIds);
-    const plan: ALOutboundDispatchPlan<ALOutboundTransportMessage> = forwarding === undefined
+    const plan = toRtcRelayForwardRetryPlan(copy.msg, forwarding, copy.toPeerIds);
+    return { msg: plan.msg, plan, attemptIdentity: copy.attemptIdentity };
+}
+
+/** What a relay's forward retry reads from its lane. */
+export interface RtcRelayForwardLane {
+    readonly connectionService: { readonly input: { readonly sessionId: string; }; };
+    verifyPublicationProof(msg: ALMessage): Promise<boolean>;
+    toInboundRoutes(): RtcInboundRoutes;
+}
+
+/**
+ * A relay's forward: its own peer, and the retry its receipt schedule re-sends a forwarded copy through, planned from
+ * the copy's upstream peer as the relay forward retry of a retried copy is; undefined when no upstream resolves now.
+ */
+export function createRtcRelayForward(
+    lane: RtcRelayForwardLane,
+    planForwarding: (
+        msg: ALMessage,
+        fromPeerId: string
+    ) => ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined
+): ALOutboundMessageRuntime.RelayForward<ALOutboundTransportMessage> {
+    return {
+        peerId: lane.connectionService.input.sessionId,
+        planRetry: async (msg, toPeerIds) => {
+            await lane.verifyPublicationProof(msg);
+            const upstreamPeerId = lane.toInboundRoutes().readUpstreamPeerId(msg);
+            return upstreamPeerId === undefined
+                ? undefined
+                : toRtcRelayForwardRetryPlan(msg, planForwarding(msg, upstreamPeerId), toPeerIds);
+        }
+    };
+}
+
+/**
+ * The relay forward retry's plan: the forwarding plan of a copy the relay forwarded, narrowed to the child hops
+ * `toPeerIds` it still owes; a `no-route` drop when nothing forwards the copy now.
+ */
+function toRtcRelayForwardRetryPlan(
+    msg: ALMessage,
+    forwarding: ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined,
+    toPeerIds: readonly string[]
+): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+    const owed = new Set(toPeerIds);
+    return forwarding === undefined
         ? {
-            dropReason: `No RTC forwarding route for the retried copy of ${copy.msg.id.msgId}`,
+            dropReason: `No RTC forwarding route for the retried copy of ${msg.id.msgId}`,
             dropReasonCode: 'no-route',
             lane: 'volatile',
-            msg: copy.msg,
+            msg,
             preparedMessages: []
         }
         : { ...forwarding, ...toRtcCopiesAddressedToAny(forwarding, owed) };
-    return { msg: plan.msg, plan, attemptIdentity: copy.attemptIdentity };
 }
 
 /**

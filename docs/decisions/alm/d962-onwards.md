@@ -3853,3 +3853,95 @@ Record, verbatim from the source:
 > deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
 > `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
 > the wait (Recommended)". Built in #1116, as built: a business message's
+
+### D1096
+
+- Date: 2026-12-09
+- Status: In force
+- Other entries: amends D64.
+- Question: T1, ruling 18: a `local-checkpoint` send with a WS fallback that a reload resumed is not
+  listed, because the resumed listing reads only the durable pair, so it cannot hand over to WS.
+  What should happen to it?
+- Options: in the record below.
+- Decision: "Reproduce, build first (Recommended)". A red test first; the resumed listing reads the
+  checkpoint pair too, so such a send hands over to WS after a reload, as a durable one does (D879).
+- Reason not recorded.
+- Code and tests: `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/outbound/fallback-carrier/al-outbound-resumed-fallback-watch.ts`,
+  `packages/shared/alm/work/al-work-loop.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-resumed-checkpoint-fallbacks.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-resumed-checkpoint-hand-over.test.ts`,
+  `packages/tests/shared/alm/work/al-work-loop-hold.test.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts`
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  `affa6495cf`, "Slice 4 as built", "Not closed here", lines 1255 to 1267; #1142.
+
+Record, verbatim from the source:
+
+> A `local-checkpoint` send with a WS fallback that
+> a reload resumed is not listed: the listing reads the durable pair only, and no slice of this plan places it.
+> Ruled on 2026-12-09 (ruling 18). Asked (header "T1 checkpoint"): "T1, second question. T1 slice 4 made one case work:
+> a durable RTC send, resumed by a reload, can hand over to WS. A `local-checkpoint` send with a WS fallback is not
+> covered, because the resumed listing reads only the durable pair. So after a reload, such a send cannot hand over.
+> The plan's words: \"no slice of this plan places it.\" What should happen to it?"
+>
+> - Options:
+>   - "Reproduce, build first (Recommended)": A red test first; the listing reads the checkpoint pair too. Cost: one
+>     more browser slice, with a bundle measure.
+>   - "State as a limit, close T1": One line on the limits page under D64. Cost: the reload promise holds for durable
+>     sends only.
+>   - "Queue as own item, close T1": The readiness plan gains a queue item; T1 closes without it.
+> - Answer: "Reproduce, build first (Recommended)".
+
+### D1097
+
+- Date: 2026-12-10
+- Status: In force
+- Other entries: amends D686
+- Question: What do a message's receipt timer and its first-hop wait do once a newer message's
+  admission has settled it `superseded`, while its receipt row or wait is still open? Asked in the
+  session of 2026-12-10; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep rows, timers write nothing (Recommended)". Each timer leaves the open row as it
+  stands and writes nothing, and the row expires at the message deadline, as D686 keeps an ended
+  message's incomplete receipt row. The repair read states `superseded` by the send guards' predicate
+  (`isStoredMessageSuperseded`). `retryPendingAck` returns with no write for an incomplete receipt row
+  of a superseded message (`isALOutboundReceiptRowKept`, which also holds D686's ended-message rule),
+  and `computeALOutboundFirstHopTimeout` answers `superseded` for a live superseded message, on which
+  `ALOutboundFirstHopWait.retry` writes nothing. A complete receipt row is still cleared, and the wait
+  of a message that is no longer live keeps its orphaned cleanup. Before this, each timer kept charging
+  its windows, the resend's dispatch exited `superseded` with no frame, and the spent budget stated
+  `receipt-exhausted` and wrote the end marker after the replacing commit had stated `superseded`; a
+  receipt whose copy was still queued committed an uncharged window at every deadline to the message
+  deadline.
+- Reason, as the question or the chosen option gives it: `superseded` is a terminal delivery state,
+  which the replacing commit states (D27), and the send guards already treat a superseded message as
+  one that is never sent again; the chosen option only removes writes, so it adds no write outside
+  AppInbox. "Timer deletes the row" and "End it in the replacing commit" each add a write on a path
+  that does not write today: the second widens the replacing commit's writes in the approved transport
+  store `alm-outbound-admission` to another message's rows; each would need the AppInbox question
+  first. R7 (#1133), which ends a superseded message's waiting sends in the replacing commit, is
+  unchanged. Limits: the predicate's supersedence track lasts `supersedenceTrackTtlMs` (5 minutes by
+  default), after which the message reads current again; by then the timer chain has ended, since the
+  timer that returned early wrote no successor, unless a later dispatch opens a new timer. Every repair
+  read of a latest-wins message reads its supersedence rows.
+- Code and tests: `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/message-end/is-al-outbound-receipt-row-kept.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,
+  `packages/shared/alm/outbound/first-hop/compute-al-outbound-first-hop-wait.ts`,
+  `packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-receipt-exhaustion.test.ts`,
+  `packages/tests/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.test.ts`
+- Source: Maintainer answer in the session of 2026-12-10; #1162.
+
+The question and its options, word for word as put to the maintainer on 2026-12-10:
+
+> when a newer message replaces an older one (latest-wins), what should happen to the older message's
+> open delivery receipt and first-hop wait?
+>
+> - Options:
+>   - "Keep rows, timers write nothing (Recommended)"
+>   - "Timer deletes the row"
+>   - "End it in the replacing commit"
+> - Answer: "Keep rows, timers write nothing (Recommended)".

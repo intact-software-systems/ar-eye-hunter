@@ -4495,8 +4495,10 @@ paths:
       summary: Observe the retained outcome of one room topology work receipt
       description: >-
         Requires current platform admin authorization. Reads the exact retained work for the room and
-        outboxId returned by topology recompute. Pending acceptance is not completion. Completed work
-        does not prove client delivery, formation or gameplay recovery. Unknown means that retained
+        outboxId returned by topology recompute. Pending acceptance is not completion. Work whose
+        publication requested a topology promotion stays pending until that promotion lands, so
+        completed work is reflected in the room's accepted topology. Completed work does not prove
+        client delivery, formation or gameplay recovery. Unknown means that retained
         evidence is absent or expired; it does not prove that the command failed or never ran.
       security:
         - bearerAuth: []
@@ -7198,6 +7200,7 @@ components:
             - streamSendRate
             - streamSendBytes
             - streams
+            - trackSendRate
             - liveMessages
             - liveBytes
             - tracks
@@ -7228,6 +7231,8 @@ components:
               description: >-
                 Streams of one sender that hold a floor at once. A stream holds its floor from its first spend until
                 the floor has refilled; a stream past the bound draws from the shared buckets only.
+            trackSendRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
             liveMessages:
               type: integer
               minimum: 1
@@ -7269,6 +7274,7 @@ components:
         - bytesInFlight
         - sendRate
         - sendBytes
+        - trackRate
         - liveMessages
         - liveBytes
         - tracks
@@ -7299,6 +7305,13 @@ components:
           type: integer
           minimum: 0
           description: Data messages past both the stream's floor and the sender's shared byte bucket.
+        trackRate:
+          type: integer
+          minimum: 0
+          description: >-
+            Ordered data messages past their track's bucket, `limits.sender.trackSendRate`: one bucket per sender, room
+            and ordering key, as the browser's own check keys it. A copy of a message id already charged to the same
+            track spends nothing again until the deadline it was charged with.
         liveMessages:
           type: integer
           minimum: 0
