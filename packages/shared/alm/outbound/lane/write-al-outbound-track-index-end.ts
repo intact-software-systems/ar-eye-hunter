@@ -11,10 +11,11 @@ import {
 } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundComputedDto } from '../compute-al-outbound-dispatch.ts';
 
-/** How a dequeued row's attempt ended: superseded at its read, failed for good, its commit, or not at all. */
+/** How a dequeued row's attempt ended: superseded or expired at its read, failed for good, its commit, or not at all. */
 export type ALOutboundTrackIndexEndCause<TPrepared> =
     | ALOutboundComputedDto<TPrepared>
     | 'superseded'
+    | 'expired'
     | 'failed'
     | undefined;
 
@@ -34,13 +35,13 @@ export interface ALOutboundTrackIndexRecord {
 /** A dequeued row's attempt as it finished: its outcome, what its read decided, and its batch's commits. */
 export interface ALOutboundCompletedAttempt<TPrepared> {
     readonly outcome: ALWorkAttemptResult;
-    readonly read: Promise<Readonly<{ kind: 'superseded' | 'dispatch'; }> | undefined>;
+    readonly read: Promise<Readonly<{ kind: 'superseded' | 'expired' | 'dispatch'; }> | undefined>;
     readonly commits: Promise<readonly (PromiseSettledResult<ALOutboundComputedDto<TPrepared>> | undefined)[]>;
     readonly index: number;
 }
 
 /**
- * What a completed attempt ended in: superseded at its read, the commit it made, or nothing it dispatched; an attempt
+ * What a completed attempt ended in: superseded or expired at its read, the commit it made, or nothing it dispatched; an attempt
  * that did not complete ended nothing.
  */
 export async function resolveALOutboundCompletedTrackIndexEndCause<TPrepared>(

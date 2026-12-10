@@ -440,7 +440,10 @@ export class ALOutboundAdmissionReads<TPrepared> {
         return stored !== undefined;
     }
 
-    /** A dequeued row's sent admission and its row's canonical identity, read together. */
+    /**
+     * A dequeued row's sent admission and its row's canonical identity, read together. Only a row that names a
+     * canonical identity and has no admission reads whether it expired, so a producer row reads nothing more.
+     */
     async readDequeueAdmissionFacts(
         session: ALAdmissionReadSession,
         message: ALMessage,
@@ -451,15 +454,25 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readQueueItem(session, toALOutboundIdentityKey(entry.key))
         ]);
         this.assertSentMessageScope(message.id.msgId, stored);
-        return { sentAdmission: stored !== undefined, canonicalIdentity: identity !== undefined };
+        const namesCanonicalIdentity = entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || identity !== undefined;
+        if (stored !== undefined) {
+            return { sentAdmission: 'retained', namesCanonicalIdentity };
+        }
+        const expired = namesCanonicalIdentity &&
+            await this.isSentAdmissionExpired(entry, resolveALMessageExpireAtMs(message));
+        return { sentAdmission: expired ? 'expired' : 'absent', namesCanonicalIdentity };
     }
 
-    async readCapturedPolicy(input: ReadALOutboundCapturedPolicyInput): Promise<ALOutboundCapturedPolicy> {
+    async readCapturedPolicy(input: ReadALOutboundCapturedPolicyInput): Promise<ALOutboundCapturedPolicy | undefined> {
         const { session, message, entry, timing } = input;
         timing?.markStoredReadStart();
         const stored = await this.readStoredMessage(session, message.id.msgId);
         timing?.markStoredReadEnd();
         const expiresAtMs = resolveALMessageExpireAtMs(message);
+        if (stored === undefined && await this.isSentAdmissionExpired(entry, expiresAtMs)) {
+            timing?.markMethodEnd();
+            return undefined;
+        }
         const admissionKey = toALOutboundSentMessageKey(this.namespace, message.id.msgId);
         if (
             !stored || entry.typeId !== EnqueuedType.WS_OUTBOX ||
@@ -1140,6 +1153,17 @@ export class ALOutboundAdmissionReads<TPrepared> {
             sendEffectIds.map((effectId) => this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId)))
         );
         return rows.some((row) => row !== undefined);
+    }
+
+    /**
+     * R = D: a durable message whose deadline outlives every retention its sent row keeps loses that row exactly at the
+     * deadline, which this clock or the store's may have reached first; only that missing row reads the store's clock.
+     */
+    private async isSentAdmissionExpired(entry: ResourceEntry, expiresAtMs: number | undefined): Promise<boolean> {
+        return entry.typeId === EnqueuedType.WS_OUTBOX && expiresAtMs !== undefined &&
+            entry.audit.expiryTs.epochMilliseconds >= expiresAtMs &&
+            (expiresAtMs <= this.nowMs() ||
+                await readALOutboundReferenceExpiredInStore(this.backend.workQueue, { expiresAtMs }));
     }
 
     private assertSentMessageScope(msgId: string, stored: ALStoredOutboundMessage | undefined): void {
