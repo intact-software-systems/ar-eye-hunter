@@ -108,22 +108,30 @@ it('keeps completed work pending while the promotion it requested has not landed
         expireAtEpochMs: NOW + 60_000,
         traceId: 'trace-promotion'
     });
-    const countPendingByTopicAndContextId = vi.fn(async (topicId: string, contextId: string) =>
-        [promotion].filter((row) =>
-            row.key.topicId === topicId && row.key.contextId === contextId &&
-            NOT_COMPLETED_RETRYABLE_STATUSES.has(row.status)
-        ).length
-    );
+    const reads: string[] = [];
     const reader = new ReadAdminRoomTopologyWork({
-        repository: { findByKey: async () => entry, countPendingByTopicAndContextId },
+        repository: {
+            findByKey: async () => {
+                reads.push('publication');
+                return entry;
+            },
+            countPendingByTopicAndContextId: async (topicId, contextId) => {
+                reads.push('promotion');
+                return [promotion].filter((row) =>
+                    row.key.topicId === topicId && row.key.contextId === contextId &&
+                    NOT_COMPLETED_RETRYABLE_STATUSES.has(row.status)
+                ).length;
+            }
+        },
         nowEpochMs: () => NOW
     });
     expect(await reader.read(request)).toMatchObject({ status: 'pending', settledAtEpochMs: null });
-    // The promotion commits with the publication, so it is read only after the publication settles.
-    expect(countPendingByTopicAndContextId).not.toHaveBeenCalled();
     entry = { ...entry, status: EntityStatus.COMPLETED };
     entry = { ...entry, dequeueAudit: { attempts: 1, endTs: Temporal.Instant.fromEpochMilliseconds(NOW - 10) } };
-    for (const status of [EntityStatus.NEW, EntityStatus.RESERVED, EntityStatus.RETRY]) {
+    expect(await reader.read(request)).toMatchObject({ status: 'pending', attempts: 1, settledAtEpochMs: null });
+    // The promotion commits with the publication, so it is read only after the publication is seen settled.
+    expect(reads).toEqual(['publication', 'publication', 'promotion']);
+    for (const status of [EntityStatus.RESERVED, EntityStatus.RETRY]) {
         promotion.status = status;
         expect(await reader.read(request)).toMatchObject({ status: 'pending', attempts: 1, settledAtEpochMs: null });
     }
