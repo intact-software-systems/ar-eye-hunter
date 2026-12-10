@@ -120,7 +120,8 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
   maintainer's answer in that session. D1066 and D1067 also list, by name, the rows of Slices 3 and
   4 (PL and S4ii-R) that the maintainer confirmed or retired and that have no id of their own, each
   with the entry that carries it and its text as its pull request lists it.
-- **D1068 onwards** were added after those, numbered in date order among themselves: the rulings of
-  the same period on the conformance lane, the publication workload family and the caps' tests.
+- **D1068 to D1095** were added after those, numbered in date order among themselves: the rulings
+  of the same period on the conformance lane, the publication workload family and the caps' tests.
+- **D1096 onwards** are added one at a time, each by the pull request that records it.
 - From D795 on, each quoted answer was checked, by script, to occur word for word in the source
   lines the entry cites, or for D1060 to D1067 to equal the answer the maintainer gave.
