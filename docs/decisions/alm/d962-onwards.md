@@ -3894,6 +3894,58 @@ Record, verbatim from the source:
 >   - "Queue as own item, close T1": The readiness plan gains a queue item; T1 closes without it.
 > - Answer: "Reproduce, build first (Recommended)".
 
+### D1097
+
+- Date: 2026-12-10
+- Status: In force
+- Other entries: amends D686
+- Question: What do a message's receipt timer and its first-hop wait do once a newer message's
+  admission has settled it `superseded`, while its receipt row or wait is still open? Asked in the
+  session of 2026-12-10; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep rows, timers write nothing (Recommended)". Each timer leaves the open row as it
+  stands and writes nothing, and the row expires at the message deadline, as D686 keeps an ended
+  message's incomplete receipt row. The repair read states `superseded` by the send guards' predicate
+  (`isStoredMessageSuperseded`). `retryPendingAck` returns with no write for an incomplete receipt row
+  of a superseded message (`isALOutboundReceiptRowKept`, which also holds D686's ended-message rule),
+  and `computeALOutboundFirstHopTimeout` answers `superseded` for a live superseded message, on which
+  `ALOutboundFirstHopWait.retry` writes nothing. A complete receipt row is still cleared, and the wait
+  of a message that is no longer live keeps its orphaned cleanup. Before this, each timer kept charging
+  its windows, the resend's dispatch exited `superseded` with no frame, and the spent budget stated
+  `receipt-exhausted` and wrote the end marker after the replacing commit had stated `superseded`; a
+  receipt whose copy was still queued committed an uncharged window at every deadline to the message
+  deadline.
+- Reason, as the question or the chosen option gives it: `superseded` is a terminal delivery state,
+  which the replacing commit states (D27), and the send guards already treat a superseded message as
+  one that is never sent again; the chosen option only removes writes, so it adds no write outside
+  AppInbox. "Timer deletes the row" and "End it in the replacing commit" each add a write on a path
+  that does not write today: the second widens the replacing commit's writes in the approved transport
+  store `alm-outbound-admission` to another message's rows; each would need the AppInbox question
+  first. R7 (#1133), which ends a superseded message's waiting sends in the replacing commit, is
+  unchanged. Limits: the predicate's supersedence track lasts `supersedenceTrackTtlMs` (5 minutes by
+  default), after which the message reads current again; by then the timer chain has ended, since the
+  timer that returned early wrote no successor, unless a later dispatch opens a new timer. Every repair
+  read of a latest-wins message reads its supersedence rows.
+- Code and tests: `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/message-end/is-al-outbound-receipt-row-kept.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,
+  `packages/shared/alm/outbound/first-hop/compute-al-outbound-first-hop-wait.ts`,
+  `packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-receipt-exhaustion.test.ts`,
+  `packages/tests/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.test.ts`
+- Source: Maintainer answer in the session of 2026-12-10; #1162.
+
+The question and its options, word for word as put to the maintainer on 2026-12-10:
+
+> when a newer message replaces an older one (latest-wins), what should happen to the older message's
+> open delivery receipt and first-hop wait?
+>
+> - Options:
+>   - "Keep rows, timers write nothing (Recommended)"
+>   - "Timer deletes the row"
+>   - "End it in the replacing commit"
+> - Answer: "Keep rows, timers write nothing (Recommended)".
+
 ### D1098
 
 - Date: 2026-12-11
@@ -3915,13 +3967,25 @@ Record, verbatim from the source:
   ranks by its readiness instant on the queue's own clock and D671's order holds for it. No row shape, index or
   schema changes.
 - Reason, as the implementer gives it: shown in the two failing runs with artifacts (#1144 job 148965437856, #1124
-  job 148986031682): sends 5 and 6 were claimed once, in a batch of 8.9 s and 7.3 s, answered `not-ready`, and were
-  absent from the next batch's full page of 16, which took ACK timers whose effect ids name due instants after the
-  sends' readiness (e.g. `ack-timeout` of send 9 and 10, and send 5's own second timer). Reproduced on both browser
+  job 148986031682): each copy of sends 5 and 6 ran once, in a batch of 8.9 s and 7.3 s, answered `not-ready`, and
+  did not run again before the cell's deadline. The next batch claimed a full page of 16 and ended `aborted`; at least
+  12 (#1124) to 14 (#1144) rows ran in it ahead of the held sends, among them ACK timers whose effect ids name due
+  instants after the sends' readiness (`ack-timeout` of sends 9 and 10, and send 5's own second timer). The drain
+  record lists only the claims that ran, so it does not show whether the held copies were outside that page or in its
+  unreached tail (#1124's four unlisted claims equal the four held copies in number). Reproduced on both browser
   stores by `outbound-work-readiness-starvation.test.ts`. Releasing at claim end would also shorten the wait to the
   batch's end, but costs a queue write per claim and changes the work loop's one-write-per-batch rule; it is not
   needed for the order and is not done here.
+  Limits: the fix removes one proven cause of the stall; it does not by itself close T25.
+
+  - Releases still wait for their batch's end. Read from #1144, send 5's third attempt would run at about +36.5 s and
+    arrive at about +37.8 s against the recipients' failure at +39.43 s, about 1.7 s of margin; about 2 s in #1124.
+  - The 7 to 9 s batches are unexplained: the #1144 batch ran 774 ms of work in 8,949 ms, most of the rest between
+    claims. A batch about two seconds longer fails the cell again. This is a named follow-up.
+  - A hosted proof at the fix is owed: the ready-time observation run covers `rtc-with-ws-fallback` once, and further
+    hosted runs wait for the maintainer.
 - Code and tests: `packages/shared/alm/work/al-work-queue-port.ts`,
   `packages/shared/queuebox/compute-resource-inbox-release.ts`, `packages/shared/queuebox/queue-box-types.ts`,
-  `packages/tests/shared/alm/outbound-work-readiness-starvation.test.ts`
+  `packages/tests/shared/alm/outbound-work-readiness-starvation.test.ts`,
+  `packages/tests/shared-server/integration/postgres/queuebox-retry-database-clock.test.ts`
 - Source: the T25 pull request.

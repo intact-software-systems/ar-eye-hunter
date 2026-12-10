@@ -3,10 +3,10 @@ import {
     createRallarCrdtAdminDocumentStatus,
     createRallarCrdtBackupBundle,
     createRallarCrdtDebugBundle,
+    decodeRallarCrdtSnapshotEnvelope,
     fromRallarCrdtAppendCursor,
     toRallarCrdtAppendCursor,
     toRallarCrdtDocumentKey,
-    validateRallarCrdtSnapshotEnvelope,
     verifyRallarCrdtDebugBundle,
     type RallarCrdtAuditEventKind,
     type RallarCrdtBackupBundle,
@@ -99,8 +99,7 @@ export class InMemoryCrdtAdministration<TPayload extends RallarCrdtOperationBatc
     }
 
     async writeSnapshot(input: RallarCrdtWriteSnapshotInput<TValue>): Promise<void> {
-        const validation = validateRallarCrdtSnapshotEnvelope(input.snapshot);
-        if (!validation.valid) {
+        if (decodeRallarCrdtSnapshotEnvelope(input.snapshot).left !== undefined) {
             throw new Error('CRDT snapshot envelope failed validation.');
         }
 
