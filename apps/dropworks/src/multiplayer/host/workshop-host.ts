@@ -182,14 +182,17 @@ export class WorkshopHost implements WorkshopRole {
         }, [sender]);
     }
 
-    /** A newer join restarts the player: its vote and its open reservation end. False drops a stale hello. */
+    /**
+     * A newer join restarts the player's drawing: its open reservation ends. Its ready vote stays, so a guest that
+     * paused, after a silent host or a dropped socket, does not lose a vote the host already counted. False drops a stale
+     * hello.
+     */
     private async admitJoin(packet: WorkshopPacket.Hello, sender: string): Promise<boolean> {
         const previous = this.joins.get(sender);
         if (previous !== undefined && previous > packet.join) {
             return false;
         }
         if (previous !== packet.join) {
-            this.round.withdrawVote(sender);
             await this.drawing.releaseReservations((reservation) => reservation.sessionId === sender);
             this.joins.set(sender, packet.join);
             this.round.state.revision++;
