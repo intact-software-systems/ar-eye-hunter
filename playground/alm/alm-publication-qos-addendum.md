@@ -835,8 +835,8 @@ cross-instance record and outside class, and the server's record under
 for rows a producer writes straight to the outbox are Slice 5's. Slice 4 is
 complete.
 
-As amended (T1, `plans/active/alm-fallback-continuity.md`): the three residual
-windows are closed but for stated limits and the case slice 5b fixes, below. The WS server sends the origin a live
+As amended (T1, closed by #1179): the three residual
+windows are closed but for stated limits. The WS server sends the origin a live
 ordering report of each WS-leg sequence once its dequeue published it, naming
 the audience the route captured and the sessions it sent nothing; the origin
 records each audience member the report does not name dropped at that sequence,
@@ -848,9 +848,9 @@ for, and the server takes the higher of its own record and the origin's, so a
 server copy no longer reads as an omission while an RTC frame is in flight
 (#1006). Stated: a report that does not land within the wait or is lost, an
 audience past 256 sessions, and the cross-instance drop above (the limits
-page, Carriers). A recipient the dequeue drops from a send handed over from RTC
-would still read a gap on the next RTC send, as read from the code; T1 slice 5b
-reproduces it, then fixes it (ruled 2026-12-09). `ordering-gap-repair`, `repair-exhausted` and `fenced-catch-up`
+page, Carriers). A send handed over from RTC waits on its report the same way,
+and the report, not the RTC record, states whom it reached, so a recipient the
+dequeue drops reads an omission on the next RTC send (#1179, D1108). `ordering-gap-repair`, `repair-exhausted` and `fenced-catch-up`
 run over `rtc-with-ws-fallback` on the local lane since T1 slice 5.
 
 ### Slice 5: producer-row positions

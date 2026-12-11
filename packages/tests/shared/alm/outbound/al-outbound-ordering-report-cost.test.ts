@@ -25,7 +25,7 @@ import {
 } from '../outbound-runtime-test-fixture.ts';
 
 /**
- * Cost evidence for the WS leg's ordering reports, not a gate (ruling 15 of the fallback-continuity plan): ordered
+ * Cost evidence for the WS leg's ordering reports, not a gate (D980): ordered
  * WS-leg room sends offered on several tracks at a fixed pace, each send's report admitted 20 ms after its own
  * admission, and the commits counted by kind and outcome. Run it with `npm run perf:alm:ordering-report-cost`, three
  * times per variant on a quiet machine, and compare only runs of one machine; a latency figure in a lane is noise.

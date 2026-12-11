@@ -103,8 +103,8 @@ it:
    capabilities by three carriers, each cell a typed outcome with its proof, and 3 proofs marked
    `unproven`, of the 16 it merged with (7 after #973 and #1010; T1 slice 5 closed four). Most
    differences between WS and RTC follow from what each carrier is and should stay. The ones that do
-   not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
-   slices 1 to 5 and 5c are built, and 5b remains.
+   not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1 is
+   closed by its slices 1 to 5, 5b and 5c.
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
@@ -702,7 +702,7 @@ early on 2026-12-03 (above).
   about 115 µs and a verify about 130 µs. No bundle budget is raised. "The WS server never wrote
   the mark, so its `alm-inbound-admission` rows do not change."
 - **#1006, fallback continuity (T1, queue item 2).** Draft. Its body states a plan file,
-  `plans/active/alm-fallback-continuity.md`: the protocol change, the `hand-over` lane family, the
+  `plans/active/alm-fallback-continuity.md` (deleted by #1179 when T1 closed): the protocol change, the `hand-over` lane family, the
   four matrix proofs it closes and a fifth after T6, and seven questions for the maintainer, of
   which "Two are database writes outside AppInbox, put in the words of the rule." Its body says
   nothing is built before the rulings; its file list also holds source and test files.
@@ -2459,16 +2459,18 @@ These should be closed:
 
 | Id | Item                                                                      | Source                   | Class   |
 | -- | ------------------------------------------------------------------------- | ------------------------ | ------- |
-| T1 | The hand-over of `rtc-with-ws-fallback` does not keep one lifecycle       | D525, D64, D700          | Blocker |
+| T1 | The hand-over of `rtc-with-ws-fallback` does not keep one lifecycle       | D525, D64, D700          | Closed  |
 | T2 | A granted `receiver` unicast to a non-holder read `acknowledged` over RTC | D553, D789, #939         | Closed  |
 | T3 | A reply wait that cannot be answered ran to its timeout                   | D441 to D446, D787, #930 | Closed  |
 | T4 | The carrier matrix holds 3 proofs marked `unproven`                       | #922, #934, #949         | Blocker |
 | T5 | The fallback strategy refuses a send to the server peer at the call       | #922, decision 16        | Closed  |
 | T6 | A left member's room send is not stated rejected at its RTC origin        | #922                     | Should  |
 
-- **T1.** `rtc-with-ws-fallback` is the browser's default strategy, so one lifecycle across the
-  hand-over is the parity promise applications meet first. The plan is
-  `plans/active/alm-fallback-continuity.md`. Built:
+- **T1.** Closed by #1179, the last of its slices. `rtc-with-ws-fallback` is the browser's default
+  strategy, so one lifecycle across the hand-over is the parity promise applications meet first.
+  The plan was `plans/active/alm-fallback-continuity.md`, deleted by #1179: its rulings are D876 to
+  D882, D927, D928, D976 to D981, D1048, D1058, D1096 and D1108, and its stated limits are the
+  outbound README's "What the hand-over leaves stated (T1)". Built:
   - one track across the hand-over, the origin's record on the WS leg, so the server's record counts
     the RTC origin's sends (slice 1, #1006);
   - the WS server's ordering report and the RTC send's bounded wait for it, which close R5's three
@@ -2481,11 +2483,11 @@ These should be closed:
     among them B4's documented end: `submitted` while WS is not ready and `expired` at the deadline,
     as `ws` alone (slice 5);
   - a `local-checkpoint` RTC send with a WS fallback, resumed after a reload from the last completed
-    checkpoint, hands over the same way (slice 5c, #1142).
-
-  One remains, ruled on 2026-12-09 as recommended, and T1 closes after it: slice 5b, a recipient the
-  WS dequeue drops from a send handed over from RTC was already counted as sent by the RTC admission,
-  so it reads a gap on the next RTC send of the track ("Reproduce, fix first (Recommended)").
+    checkpoint, hands over the same way (slice 5c, #1142);
+  - a recipient the WS dequeue drops from a send handed over from RTC reads an omission, not a gap,
+    on the track's next RTC send: the handed-over sequence waits on its ordering report as a fresh
+    WS-leg send does, and the RTC record reads it through the report (slice 5b, #1179, D1108; ruled
+    2026-12-09, "Reproduce, fix first (Recommended)").
 
   The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
   T1's: it is queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
@@ -2836,8 +2838,8 @@ in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh c
 measured P12 and the maintainer ruled it on 2026-12-03, and R13 was closed by ruling as a limit.
 G3 is the eighth: #745 and #896 were closed as fixed on 2026-12-09.
 P13, a Decide that #1031 added after the triage, was read and run by #1037 (item 36) and ruled on
-2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
-(item 3); R5 goes with T1 and R18 with R1.
+2026-12-05; it is a Should, queued as items 37 and 38. The Blockers of 5.1 and 5.7 still open are R1 (item 21) and T4
+(item 3); T1 (item 2) is closed by #1179, R5 with it, and R18 goes with R1.
 
 ## 6. What 1.0 means
 
@@ -2886,14 +2888,14 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    `alm-carrier-matrix.test.ts` pins the list.
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
    closed (#885; #955 and #963; #965), R3 by #1004, R22 by #984 and R21 by #990 and #997; R1 (open until #1002
-   merges), T1 and T4 are open. R17 is closed as a stated limit. T2 and T3, both Should, are closed (#939 and
+   merges) and T4 are open, and T1 is closed (#1179). R17 is closed as a stated limit. T2 and T3, both Should, are closed (#939 and
    #992, #930). R21 and R22, found since #948, were silent losses on a cluster and for a large room
    unicast; each was ruled on 2026-11-29 a Blocker, to be fixed in its own slice, and both fixes
    are on `main`. R1 is not read closed: decision 18 makes its close a stated ceiling and a typed
-   refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 and 5c
-   are built; 5b remains (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
+   refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5, 5b and
+   5c are built, and T1 is closed (#1179). Since the triage of 2026-12-02 every Decide and Should of
    section 5 has a queue item, a limits-page entry or a closure, item by item in 5.9; R11, R16,
-   S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1, T1 and T4, and the
+   S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1 and T4, and the
    Decide and Should items whose queue items are not built.
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs. The lane wait for the knock-on is on `main` (#980). With it in place,
@@ -2953,7 +2955,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                        |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                     |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T1 to T3, T5 closed. R1 in a draft.                                                                             |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). 3 of 16 `unproven` proofs left (T6's). Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                               |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                |
@@ -3290,19 +3292,17 @@ and added one row to the matrix.
    state across runs, and about 160 refused room creates a run, removed by having only the
    start-state owner ensure the room; a full-scope cell that witnesses an ordered track's minted
    sequence across a reload; and a cell assertion on congestion episodes, before G1's count starts.
-2. **Fallback continuity (T1).** Design first, because R5 needs a protocol change. The acceptance is
-   a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
-   every receipt, and survives a reload. The plan is `plans/active/alm-fallback-continuity.md`: its
+2. **Fallback continuity (T1).** Closed by #1179. The acceptance was a lane family over
+   `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles every receipt, and
+   survives a reload. The plan, `plans/active/alm-fallback-continuity.md`, is deleted by #1179: its
    design and slice 1 merged in #1006, slices 2 to 4 in #1030, #1114 and #1122, and slice 5 closed
    four of the matrix's unproven proofs (the other three wait on T6, item 3) and brought the documents to
    what is built, `repair-exhausted` over the strategy among them. Ruled on 2026-12-09, each as
-   recommended, two slices remain, and T1 closes after both:
-   - 5b, "Reproduce, fix first (Recommended)": a red test on `main` first for a recipient the WS
-     dequeue drops from a handed-over send, which reads a gap on the next RTC send; the fix meets
-     `packages/shared/alm/outbound/admission/`, so it queues behind R7 and #1124;
-   - 5c, "Reproduce, build first (Recommended)": a red test first for a `local-checkpoint` send
-     with a WS fallback that a reload resumed; the resumed listing reads the checkpoint pair too,
-     with a bundle measure.
+   recommended, two more slices closed it:
+   - 5b, "Reproduce, fix first (Recommended)": a recipient the WS dequeue drops from a handed-over
+     send no longer reads a gap on the next RTC send (#1179, D1108);
+   - 5c, "Reproduce, build first (Recommended)": a `local-checkpoint` send with a WS fallback that a
+     reload resumed hands over (#1142).
 
    The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
    the maintainer).

@@ -531,7 +531,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 11, lines 516 to 539; #1006.
 
 Record, verbatim from the source:
@@ -573,7 +573,7 @@ Record, verbatim from the source:
   through the control outbox; the dequeuing instance rarely holds the origin's socket.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 12, lines 540 to 558; #1030.
 
 Record, verbatim from the source:
@@ -611,7 +611,7 @@ Record, verbatim from the source:
   be taken off it, or each RTC send on its track waits the full 1 s.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 13, lines 559 to 589; #1030.
 
 Record, verbatim from the source:
@@ -659,7 +659,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared/al-contracts/al-control.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 14, lines 590 to 610; #1030.
 
 Record, verbatim from the source:
@@ -700,7 +700,7 @@ Record, verbatim from the source:
   0 with the floor guard.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 15, lines 612 to 656; #1030.
 
 Record, verbatim from the source:
@@ -764,7 +764,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/app-inbox-direct-write-registry.md`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 16, lines 657 to 670; #1006.
 
 Record, verbatim from the source:
@@ -2620,7 +2620,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, section 7, "Rulings", 8, lines 479 to 490; #1006.
 
 Record, verbatim from the source:
@@ -2874,7 +2874,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
   `2bce325bb6`, the B6 slice, "The receipt end (review I2)", lines 1146 to 1150.
 
 ### D1059
@@ -3874,7 +3874,7 @@ Record, verbatim from the source:
   `packages/tests/shared/alm/work/al-work-loop-hold.test.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cf/plans/active/alm-fallback-continuity.md) at
   `affa6495cf`, "Slice 4 as built", "Not closed here", lines 1255 to 1267; #1142.
 
 Record, verbatim from the source:
@@ -4155,3 +4155,51 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
+
+### D1108
+
+- Date: 2026-12-09
+- Status: In force
+- Other entries: amends D878.
+- Question: T1, ruling 17: a send handed from RTC to WS, from which the WS dequeue then drops one
+  recipient, was already counted as sent to that recipient in the sender's RTC record, so the next
+  RTC send on the track reads as a gap to it, held until its bounded hold ends. What should happen to
+  it?
+- Options: in the record below.
+- Decision: "Reproduce, fix first (Recommended)". A red test on `main` first, then the fix. As
+  built in #1179: a sequence the RTC pair recorded and then handed over is the WS server's to state.
+  The WS leg's first admission of such a sequence, which asks the ordering report, adds it to the
+  track's room-wide floor as a fresh WS-leg send does, so the track's next RTC send waits for that
+  report (D878). The RTC record reads the sequence through the origin record its canonical copy
+  carries (`originPriorSeqByRecipient`): a recipient the report reached is read at the sequence from
+  its shared row, and one the report names dropped, or one outside its audience, at its last
+  RTC-carried sequence before it, so it reads an omission. No row family or stored shape changes.
+- Reason not recorded.
+- Code and tests: `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sequence-mint.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sent-position-record.ts`,
+  `packages/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-shared-ordering-head.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-sequence-minting.test.ts`
+- Source:
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf/plans/active/alm-fallback-continuity.md) at
+  `95b78b32bf`, "Slice 2 as built", the open item and ruling 17, lines 885 to 899; #1179.
+
+Record, verbatim from the source:
+
+> Open item (not decided overnight): a dequeue drop of a _handed-over_ send. The RTC admission already recorded its
+> frozen recipients at the send's sequence in the RTC pair's own namespace, and the report moves positions forward only,
+> so a recipient the WS dequeue drops still reads a gap on the next RTC send. Slice 3's narrowing meets the same rows.
+>
+> Ruled on 2026-12-09 (ruling 17). Asked (header "T1 open item"): "T1 (RTC-to-WS hand-over) has one recorded open item, and its last slice deletes the plan, so the item needs a new home. Here is the problem. A send can be handed from RTC to WS, and then the server drops one recipient at dequeue. That recipient was already counted as sent in the sender's RTC record. So the next RTC send on the same track looks like a gap to it, and it waits for a message that never comes until its hold expires. What should happen to it?"
+>
+> - Options:
+>   - "Reproduce, fix first (Recommended)": A red test first on main; if red, a slice 5b fixes it and T1 closes after it.
+>     Cost: T1 stays open one slice longer; the fix is in packages/shared/alm/outbound/admission/, where R7 and #1124 are
+>     active, so it queues behind them.
+>   - "State as a limit, close T1": The limits page gains the line, the backlog keeps the item. Cost: the promise 'the
+>     track's order is kept across the hand-over' has a stated hole.
+>   - "Queue as own item, close T1": The readiness plan gains a queue item. Cost: the same hole, tracked instead of
+>     stated.
+> - Answer: "Reproduce, fix first (Recommended)".

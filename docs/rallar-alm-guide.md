@@ -74,10 +74,10 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 
 1.0 is not yet called. Since the readiness plan's reading of 2026-11-29, #984 delivers a room
 unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
-signs every ordinary RTC room send, #1006, #1030, #1114, #1122 and #1142 build continuity across a
-fallback hand-over, and #1109 makes the `full` scope over `ws` a required gate. Still open: the
-limits page's Blockers for 1.0 (the hand-over case left to T1's slice 5b, the first hosted load
-rung, and the reclaim of a browser store whose schema does not match); the matrix's three `unproven`
+signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1179 build continuity
+across a fallback hand-over, and #1109 makes the `full` scope over `ws` a required gate. Still open:
+the limits page's Blockers for 1.0 (the first hosted load rung, and the reclaim of a browser store
+whose schema does not match); the matrix's three `unproven`
 proofs, each for a sender that left before it sent; the `full` scope as a required gate over `rtc`
 and `rtc-with-ws-fallback`; the upgrade rule's reload signal and rehearsal; and a game consumer for
 each mode.

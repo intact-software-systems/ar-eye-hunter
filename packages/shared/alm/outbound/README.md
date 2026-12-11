@@ -1347,9 +1347,10 @@ send observed `RESERVED`, or moved since, conflicts the commit, so the admission
 the send. A recipient with a serving send a carrier completed, or one whose send row is gone, keeps its place: the
 record never unwinds past a sequence transported to it (R7, D795). A commit that loses the fence retains the request without the
 record (the captured policy keeps `recordsSentPositions`), and its replay reads the positions again. When both browser
-carriers share the head (`orderingHeadNamespace`), a minting admission whose plan records no recipient -- the WS leg,
-which hands its audience to the server -- also moves the track's room-wide sent floor, a `pending-report-floor` row
-beside the head
+carriers share the head (`orderingHeadNamespace`), a first admission whose plan records no recipient -- the WS leg,
+which hands its audience to the server -- also moves the track's room-wide sent floor when it mints its sequence, or
+when it asks the ordering report of a sequence RTC fixed (a hand-over, D1108), a `pending-report-floor` row beside the
+head
 (`toALOutboundRoomSentFloorKey`, [`al-outbound-room-sent-floor.ts`](./admission/sequencing/al-outbound-room-sent-floor.ts)):
 the sequences whose ordering report has not landed, ascending, each with the expiry of its message
 (`pendingReportSeqs`, at most `AL_OUTBOUND_MAX_PENDING_REPORT_SEQS` = 64; past it the lowest goes, which costs
@@ -1362,20 +1363,24 @@ the origin's socket delivers it), and at ingress for a live-only room publicatio
 audience the route captured, the origin left out, and the sessions the server sent nothing: the dequeue's re-check
 drops, or every audience session a live-only fanout sent nothing: a failed write, a position past the sequence, or no
 socket on the instance. That fanout runs only without the live notice transport, so no other instance sends the copy;
-with the transport the report names no drops (limit 1) (`al.control.ordering-report.v1`). An audience past a
+with the transport the report names no drops (limit 1 below) (`al.control.ordering-report.v1`). An audience past a
 control's `collectionEntries` (256) gets no report, and the origin's bounded wait covers it. The origin admits it beside receipts
 ([`al-outbound-ordering-report-admission.ts`](./server-control/al-outbound-ordering-report-admission.ts)): each audience member
 the report does not name dropped moves to the sequence in the shared namespace, forward only, and the floor stops
 waiting on it; a mint and a report write the floor under one compare-and-set on the value they read. Only reports
 write the shared positions, so that guard is the report's fence: a report whose sequence the floor dropped (its 64 cap)
-writes the floor back unchanged and fences the sender as well (ruling 15 of the plan). A conflict retries from a fresh
+writes the floor back unchanged and fences the sender as well (D980). A conflict retries from a fresh
 read, then waits as pending-control work. A report
 for a message a terminal receipt already ended still moves the track, since it depends on no receipt phase. A
 recording admission reads each recipient's prior as the highest of its own carrier row, its shared row and the floor's
 highest live sequence (`toALOutboundSentPositionPriors`): the RTC record never lists a recipient behind a sequence the
 WS leg sent it, or one whose report is still pending, so a recipient whose WS copy is in flight asks a gap that copy
-closes instead of reading an omission, while a recipient a landed report left out reads its own prior. A receipt
-writes no shared-head row.
+closes instead of reading an omission, while a recipient a landed report left out reads its own prior. A sequence the
+RTC pair recorded and then handed over to the WS leg is the server's to state (D1108): where the recipient's own row
+holds a sequence whose RTC sent row ended and whose canonical copy asked the report (`reportAudience`), that row counts
+as the recipient's prior in the copy's `originPriorSeqByRecipient`, its last RTC-carried sequence before it
+(`readHandedOverRecords`), so the report alone moves a recipient it reached to the sequence and one the dequeue dropped
+reads an omission. A receipt writes no shared-head row.
 
 **The RTC send behind a pending report (P2, ruling 3).** The RTC origin's own sequenced room send whose track has a
 live pending report waits for it before its admission, reading the floor every 25 ms up to
@@ -1383,13 +1388,42 @@ live pending report waits for it before its admission, reading the floor every 2
 ([`ALOutboundOrderingReportWait`](./server-control/al-outbound-ordering-report-wait.ts), run by the RTC overlay manager). The sends of one track take turns in call
 order through their wait and their admission, so a later send never mints before an earlier one still waiting. The
 report lands about when the WS copy reaches its recipients, which cannot deliver the RTC send before it anyway. A report
-that never lands (the origin's socket closed before it, limit 3 of the plan) keeps its sequence on the floor until its
+that never lands (the origin's socket closed before it, limit 3 below) keeps its sequence on the floor until its
 message expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence
-above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound. A dequeue
-drop of a handed-over send is named in the report but the RTC admission already recorded the recipient at the send's
-sequence in its own pair, which the report never moves back: that recipient still stalls (an open item of slice 2).
-The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)
-has no room-wide floor.
+above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound. A
+handed-over sequence waits the same way, so the RTC send after it stamps the record its report states (D1108). The WS
+server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server) has no
+room-wide floor.
+
+**What the hand-over leaves stated (T1).** Under `rtc-with-ws-fallback` the track's order is kept across the hand-over
+but for these limits:
+
+1. A cross-instance drop between ingress and send. In a cluster, a recipient on an instance other than the dequeuing
+   one, which that instance drops, still reads a gap that stalls until D713's hold or resync. The report names the
+   dequeuing instance's drops alone; every instance that holds the origin's socket sends that same report from the
+   row's cluster notice (D977). Closing it needs one report per instance, a fan-in the server does not have (D882).
+2. The report wait bound. An RTC frame sent after `AL_ORDERING_REPORT_WAIT_MS` without a report stamps the floor. A
+   left-out recipient then holds for up to 10.5 s (D713), and so does a genuine late joiner. This happens when the
+   origin's WS socket is down, and also when the socket is up and the report is slow: one hosted run recorded a report
+   about 2.8 s after its WS send, an observation and not a bound (D1099).
+3. A lost report. The report is live (D877). An origin whose socket closes before it lands keeps that sequence on the
+   floor until its message expires (each floor entry carries its own expiry). The first RTC send on the track to wait
+   the sequence out waits the full 1 s (limit 2) and remembers it, so later sends on the track wait only for a pending
+   sequence above it; a lost report costs one 1 s wait per lost sequence, not one per RTC send, while the page holds
+   the record (the last 256 tracks that waited one out; past that a track's next send waits once more).
+4. A frozen recipient that never connects stays expected on both carriers: R3's presence question, not parity. The
+   dequeue records outside only a left-out frozen recipient connected in the room's authorized audience.
+5. A resumed send outside the deadline ends as it would without a reload: D56's deadline rule applies after a reload
+   too.
+6. An audience past a control's entry limit. A report carries its audience as a control collection, bounded at
+   `collectionEntries` (256). A row whose audience, its origin left out, is larger gets no report, and nothing fails:
+   the origin cannot tell such a room from a lost report, so every WS-leg sequence that an own RTC send on its track
+   follows costs that send the full 1 s wait once (limit 3), and the RTC record then stamps the floor (limit 2).
+7. A congested fallback leg waits before RTC refuses it. An own sequenced room send's RTC leg takes its track's turn
+   and the report wait before its admission plans it, and only that plan reads backpressure (D184), so a leg refused
+   `congested` has waited up to 1 s behind a pending report first. Judging congestion before the turn would plan every
+   such send twice; the wait applies only while a report is pending on the track.
+
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:
 [`toALMessageWithAppliedSupersedence`](./supersedence/to-al-message-with-applied-supersedence.ts), called from
 `computeALOutboundDispatchPlan`, writes it as an admission addition of the sender's own enqueue, before the sequence is

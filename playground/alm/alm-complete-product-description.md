@@ -1748,9 +1748,9 @@ by release.
    #604; I1b-i), and reply correlation on the handle (I1a). Since T1, a handed-over message keeps
    one ordering and supersedence track across both carriers (#1006), and a resumed `local-outbox`
    message with a WS fallback hands over after a reload (#1122), as does a resumed
-   `local-checkpoint` one (#1142). Not evidenced: a recipient the WS dequeue drops from a
-   handed-over send reads a gap, as read from the code (T1 slice 5b); and replies travel over WS
-   only (D441 to D446).
+   `local-checkpoint` one (#1142), and a recipient the WS dequeue drops from a handed-over send
+   reads an omission, not a gap (#1179, D1108). Not evidenced: replies travel over WS only (D441
+   to D446).
 10. Runtime disposal, multi-tab claims, quota/eviction, blocked upgrades, and
     restart are deterministic and externally observable. Recovery reports its
     outcome and freshness, and no tier degrades without a typed outcome or a
