@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -104,20 +104,21 @@ function createFrozenReceiptedMessage(msgId: string, options: Readonly<{ seq?: n
 async function computeArrival(
     store: ALInboundAdmissionStore,
     msg: ALMessage,
-    peer: ReceivingPeer
+    peer: ReceivingPeer,
+    source: ALInboundMessageRuntime.Source = RTC_SOURCE
 ): Promise<ALInboundCommitBundle> {
     const nowMs = Date.now();
     const read = await store.readIncomingMessage({
         selfPeerId: INBOUND_TEST_SELF_PEER_ID,
         orderingObserver: 'addressed',
         msg,
-        source: RTC_SOURCE,
+        source,
         nowMs,
-        prePlan: peer.planner(msg, RTC_SOURCE, { nowMs, copy: 'arriving' })
+        prePlan: peer.planner(msg, source, { nowMs, copy: 'arriving' })
     });
     return computeALInboundAdmission({
         read,
-        plan: peer.planner(msg, RTC_SOURCE, computeALInboundPlanningObservations(read)),
+        plan: peer.planner(msg, source, computeALInboundPlanningObservations(read)),
         facts: readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT),
         canForward: peer.canForward,
         recordedParentPresent: true,
@@ -198,13 +199,10 @@ describe('a frozen recipient that is not subscribed', () => {
 });
 
 describe('the gap request number an arrival states', () => {
-    it('numbers a gap admission\'s NACK and its repair request 1', async () => {
+    it('numbers a gap admission\'s NACK 1, and sends it as the gap\'s one report', async () => {
         const [first] = await computeArrivals(createFrozenReceiptedMessage('gap', { seq: 3 }), SUBSCRIBED_LEAF);
 
-        expect(toControls(first!)).toEqual(expect.arrayContaining([
-            { type: 'nack', payload: expect.objectContaining({ reason: 'gap', gapRequestNumber: 1 }) },
-            { type: 'repair', payload: expect.objectContaining({ reason: 'missing-seq', gapRequestNumber: 1 }) }
-        ]));
+        expect(toGapReports(first!)).toEqual([{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }]);
     });
 
     it('states no number on an expired NACK', async () => {
@@ -216,6 +214,86 @@ describe('the gap request number an arrival states', () => {
 
         expect(nacks).toEqual([{ type: 'nack', payload: expect.objectContaining({ reason: 'expired' }) }]);
         expect(nacks[0]!.payload).not.toHaveProperty('gapRequestNumber');
+    });
+});
+
+// D1101: a gap is reported once. An arrival that reveals nothing missing for the first time reports it again only when
+// a copy whose arrival reported it can no longer vouch that its renewal still asks: the renewal then covers nothing.
+describe('the arrival that reports its track\'s gap', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(Date.UTC(2026, 11, 11, 12));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('reports nothing for a later copy behind a gap a buffered copy reported, and arms no timer', async () => {
+        const store = await commitArrivals([ordered('reveals', 3)]);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    it('reports a copy that fills part of the gap by nothing: the renewal asks for what is left', async () => {
+        const store = await commitArrivals([ordered('reveals', 5)]);
+        const splitting = await computeArrival(store, ordered('splits', 3), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(splitting)).toEqual([]);
+        expect(toRenewedRanges(splitting)).toEqual([]);
+    });
+
+    it('reports a copy that widens the gap, and arms a timer for the new range alone', async () => {
+        const store = await commitArrivals([ordered('reveals', 3)]);
+        const widening = await computeArrival(store, ordered('widens', 6), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(widening)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }, { from: 4, to: 5 }] }
+        ]);
+        expect(toRenewedRanges(widening)).toEqual([{ from: 4, to: 5 }]);
+    });
+
+    it('reports again once the copy that revealed the gap is past its deadline, which its timers expired with', async () => {
+        const store = await commitArrivals([withLifetime(ordered('short-lived', 3), 500)]);
+        vi.setSystemTime(Date.now() + 500);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    it('reports again a copy behind a buffered copy whose plan reported no gap, which armed no timer', async () => {
+        const silent = ordered('silent', 3);
+        const store = await commitArrivals([silent], toPeerReportingNoGapFor(silent.id.msgId));
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+    });
+
+    it('reports again a copy over another carrier than the copy that revealed the gap, whose lane runs its timers', async () => {
+        const store = await commitArrivals([ordered('over-rtc', 3)]);
+        const overWs = await computeArrival(store, ordered('over-ws', 4), SUBSCRIBED_LEAF, { kind: 'trusted-server' });
+
+        expect(toGapReports(overWs)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+    });
+
+    it('asks by a repair request beside an overloaded copy\'s NACK only for a range no buffered copy reported', async () => {
+        const store = await commitArrivals([ordered('reveals', 3)]);
+        const opensNothing = await computeArrival(store, ordered('overloaded-inside', 4), OVERLOADED_LEAF);
+        const opensMore = await computeArrival(store, ordered('overloaded-beyond', 6), OVERLOADED_LEAF);
+
+        expect(toGapReports(opensNothing)).toEqual([]);
+        expect(toGapReports(opensMore)).toEqual([
+            { type: 'repair', reason: 'missing-seq', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }, { from: 4, to: 5 }] }
+        ]);
     });
 });
 
@@ -255,3 +333,75 @@ describe('the owner row a buffered release writes', () => {
         });
     });
 });
+
+/** A receipted copy on the sender's one ordered track, numbered `seq`. */
+function ordered(msgId: string, seq: number): ALMessage {
+    const message = createFrozenReceiptedMessage(msgId, { seq });
+    return { ...message, ordering: { ...message.ordering!, orderingKey: 'feed' } };
+}
+
+function withLifetime(msg: ALMessage, lifetimeMs: number): ALMessage {
+    return { ...msg, constraints: { ...msg.constraints, expiresAtMs: Date.now() + lifetimeMs } };
+}
+
+/**
+ * The subscribed leaf, overloaded by the time it plans the copy it read: its final plan refuses the copy `overloaded`,
+ * so the gap the copy's track shows goes with no gap NACK.
+ */
+const OVERLOADED_LEAF: ReceivingPeer = {
+    planner: (msg, source, observations) => {
+        const plan = SUBSCRIBED_LEAF.planner(msg, source, observations);
+        return observations.orderingObservation === undefined ? plan : {
+            ...plan,
+            dropReason: 'Node overloaded and congestion policy rejects handling',
+            dropReasonCode: 'overloaded',
+            localDelivery: { ...plan.localDelivery, enabled: false, deferred: false },
+            nack: { enabled: true, toPeerId: INBOUND_TEST_SENDER_PEER_ID, reason: 'overloaded', missingRanges: [] },
+            repair: { enabled: false, algo: 'none' }
+        };
+    },
+    canForward: false
+};
+
+/** The subscribed leaf, except that its plan of `msgId` names no NACK, as a copy whose plan repairs no gap. */
+function toPeerReportingNoGapFor(msgId: string): ReceivingPeer {
+    return {
+        planner: (msg, source, observations) => {
+            const plan = SUBSCRIBED_LEAF.planner(msg, source, observations);
+            return msg.id.msgId === msgId ? { ...plan, nack: { enabled: false, missingRanges: [] } } : plan;
+        },
+        canForward: false
+    };
+}
+
+async function commitArrivals(
+    arrivals: readonly ALMessage[],
+    peer: ReceivingPeer = SUBSCRIBED_LEAF
+): Promise<ALInboundAdmissionStore> {
+    const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+    for (const msg of arrivals) {
+        expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, peer))).toBe('committed');
+    }
+    return admissionStore;
+}
+
+/** Every control of the bundle that asks for a gap: a gap NACK or a `missing-seq` request. */
+function toGapReports(bundle: ALInboundCommitBundle) {
+    return toControls(bundle).flatMap((control) => {
+        const asksGap = control.type === 'nack' ? control.payload.reason === 'gap' : control.type === 'repair' &&
+            control.payload.reason === 'missing-seq';
+        return asksGap && control.type !== 'ack'
+            ? [{
+                type: control.type,
+                reason: control.payload.reason,
+                gapRequestNumber: control.payload.gapRequestNumber,
+                missingRanges: control.payload.missingRanges
+            }]
+            : [];
+    });
+}
+
+/** The range of each renewal timer the bundle arms. */
+function toRenewedRanges(bundle: ALInboundCommitBundle) {
+    return bundle.durableEffects.flatMap((effect) => effect.payload.kind === 'renew-gap' ? [effect.payload.range] : []);
+}

@@ -865,7 +865,7 @@ describe('WsQueueBoxServerService QoS runtime', () => {
         await expect.poll(() => received).toEqual([msg.id.msgId]);
     });
 
-    it('emits nack and repair controls for ordered gaps on inbound server messages', async () => {
+    it('emits one gap NACK for an ordered gap on inbound server messages', async () => {
         const socket = createRecordingWsServer();
         const service = shared.createDefaultWsQueueBoxServerService({
             inboundVolatileStores: undefined,
@@ -944,11 +944,8 @@ describe('WsQueueBoxServerService QoS runtime', () => {
         await socket.receive(seq2, 'conn-1');
 
         expect(deliveredTexts).toEqual([]);
-        await expect.poll(() => socket.sent).toHaveLength(2);
-        expect(socket.sent.map((entry) => entry.data.payload.typeId).sort()).toEqual([
-            shared.AL_CONTROL_NACK_TYPE_ID,
-            shared.AL_CONTROL_REPAIR_TYPE_ID
-        ].sort());
+        await expect.poll(() => socket.sent).toHaveLength(1);
+        expect(socket.sent.map((entry) => entry.data.payload.typeId)).toEqual([shared.AL_CONTROL_NACK_TYPE_ID]);
         expect(socket.sent.every((entry) => entry.connectionId === 'conn-1')).toBe(true);
 
         await socket.receive(seq1, 'conn-1');

@@ -34,12 +34,12 @@ const message = newALUnicastMessage({
 function toNackReasons(reason: ALInboundNackPlanReason): readonly ALNackReason[] {
     const planned = planALMessageHandling(message, { nowMs: message.id.ts, selfPeerId: 'self', fromPeerId: 'origin' });
     const plan = { ...planned, nack: { enabled: true, toPeerId: 'origin', reason, missingRanges: [] } };
-    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' })
+    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, true)
         .flatMap((effect) => effect.payload.kind === 'send-nack' ? [effect.payload.reason] : []);
 }
 
 /** The effect kinds a NACK plan sends for a frame the receiver holds below its track position, with repair asked for. */
-function toEffectKindsBelowPosition(reason: ALInboundNackPlanReason): readonly string[] {
+function toEffectKindsBelowPosition(reason: ALInboundNackPlanReason, reportsGap: boolean): readonly string[] {
     const planned = planALMessageHandling(message, { nowMs: message.id.ts, selfPeerId: 'self', fromPeerId: 'origin' });
     const plan = {
         ...planned,
@@ -47,7 +47,7 @@ function toEffectKindsBelowPosition(reason: ALInboundNackPlanReason): readonly s
         repair: { enabled: true, algo: 'retransmit' as const },
         orderingRuntime: { status: 'stale' as const, trackKey: 'track', seq: 2, missingRanges: [], releasableSeqs: [] }
     };
-    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' })
+    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, reportsGap)
         .map((effect) => effect.payload.kind);
 }
 
@@ -60,8 +60,14 @@ describe('inbound NACK effects', () => {
     );
 
     it('sends a before-entry NACK alone: it places the receiver outside the audience and asks for no repair', () => {
-        expect(toEffectKindsBelowPosition('gap')).toEqual(['send-nack', 'send-repair']);
-        expect(toEffectKindsBelowPosition('before-entry')).toEqual(['send-nack']);
+        expect(toEffectKindsBelowPosition('expired', true)).toEqual(['send-nack', 'send-repair']);
+        expect(toEffectKindsBelowPosition('before-entry', true)).toEqual(['send-nack']);
+    });
+
+    // A gap NACK is the gap's one report (D1101): a repair request beside it would fold into the same repair.
+    it('sends a gap NACK alone, and only when the arrival reports its gap', () => {
+        expect(toEffectKindsBelowPosition('gap', true)).toEqual(['send-nack']);
+        expect(toEffectKindsBelowPosition('gap', false)).toEqual([]);
     });
 
     it('sends no NACK for an enabled plan that names no reason', () => {
@@ -72,7 +78,7 @@ describe('inbound NACK effects', () => {
         });
         const plan = { ...planned, nack: { enabled: true, toPeerId: 'origin', missingRanges: [] } };
 
-        expect(toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }))
+        expect(toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, true))
             .toEqual([]);
     });
 });

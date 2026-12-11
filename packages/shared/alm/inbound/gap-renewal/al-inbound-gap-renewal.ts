@@ -96,9 +96,9 @@ const HELD_ENTRY_RETRIED: ALInboundGapRenewal.Result = { outcome: { status: 'ret
 const HELD_END_COMMITTED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: true };
 
 /**
- * Runs one `renew-gap` timer. While some of its range is still missing it asks again, under the timer's number, for
- * exactly that, and arms the next number's timer; once nothing is missing, or the track is gone, it ends and writes
- * nothing. The last timer of a held start range ends the bounded hold instead of asking, on a track that delivered
+ * Runs one `renew-gap` timer. While some of its range is still missing it asks again by one gap NACK, under the timer's
+ * number, for exactly that, and arms the next number's timer; once nothing is missing, or the track is gone, it ends and
+ * writes nothing. The last timer of a held start range ends the bounded hold instead of asking, on a track that delivered
  * nothing, since the request before it went unanswered for its whole interval; it reads the track by its key, not the
  * copy the timer names, which is retained only for its own lifetime. An end that does not commit runs again. Every row
  * has a fixed id, so a run that a lease recovery repeats finds what the first run wrote.
@@ -277,14 +277,13 @@ export class ALInboundGapRenewal {
         return status === 'committed' ? HELD_END_COMMITTED : HELD_ENTRY_RETRIED;
     }
 
-    /** The NACK and the repair request, built as an admission builds its own, and the next number's timer. */
+    /** The gap NACK, built as an admission builds its own, and the next number's timer. */
     private computeRenewalWrites(run: ALInboundGapRenewalRun): readonly ALInboundDurableEffectWrite[] {
         const { payload, facts } = run;
         const nextDelayMs = computeALGapRenewalDelayMs(payload.requestNumber + 1, this.dependencies.stretch);
         const successor: ALInboundGapRenewalEffect = { ...payload, requestNumber: payload.requestNumber + 1 };
         return [
-            this.computeControlWrite(run, 'nack', 0),
-            this.computeControlWrite(run, 'repair', 1),
+            this.computeNackWrite(run),
             ...(nextDelayMs === undefined ? [] : [
                 toALInboundWorkEntryDueAt(
                     this.computeWrite(run, toALInboundGapRenewalEffectId(successor), successor, false),
@@ -294,23 +293,19 @@ export class ALInboundGapRenewal {
         ];
     }
 
-    private computeControlWrite(
-        run: ALInboundGapRenewalRun,
-        type: 'nack' | 'repair',
-        index: number
-    ): ALInboundDurableEffectWrite {
+    private computeNackWrite(run: ALInboundGapRenewalRun): ALInboundDurableEffectWrite {
         const { effect, payload, facts, toPeerId } = run;
         const { message, range, requestNumber } = payload;
         const control = prepareALInboundDurableEffect({
-            payload: toRenewalIntent(run, type),
+            payload: toRenewalNack(run),
             facts,
             traceId: payload.traceId,
             originPeerId: message.senderId,
-            index,
+            index: 0,
             carrier: effect.carrier
         });
         const effectId = toALInboundEffectId([
-            type,
+            'nack',
             message.senderId,
             message.msgId,
             toPeerId,
@@ -319,7 +314,7 @@ export class ALInboundGapRenewal {
             range.to,
             requestNumber
         ]);
-        return this.computeWrite(run, effectId, control, type === 'nack' && payload.signsForRecipient);
+        return this.computeWrite(run, effectId, control, payload.signsForRecipient);
     }
 
     private computeWrite(
@@ -341,7 +336,7 @@ export class ALInboundGapRenewal {
 }
 
 /** A renewal names the arrival the timer records, the track's next expected sequence and only what is missing. */
-function toRenewalIntent(run: ALInboundGapRenewalRun, type: 'nack' | 'repair'): ALInboundEffectIntent['payload'] {
+function toRenewalNack(run: ALInboundGapRenewalRun): ALInboundEffectIntent['payload'] {
     const { payload, position, missingRanges, toPeerId } = run;
     const ordering: ALOrderingObservation = {
         status: 'gap',
@@ -351,13 +346,12 @@ function toRenewalIntent(run: ALInboundGapRenewalRun, type: 'nack' | 'repair'): 
         missingRanges,
         releasableSeqs: []
     };
-    const request = {
+    return {
+        kind: 'send-nack',
+        reason: 'gap',
         toPeerId,
         msgId: payload.message.msgId,
         ordering,
         gapRequestNumber: payload.requestNumber
     };
-    return type === 'nack'
-        ? { kind: 'send-nack', reason: 'gap', ...request }
-        : { kind: 'send-repair', reason: 'missing-seq', ...request };
 }

@@ -734,8 +734,8 @@ sentence, or the question); its status.
 - [D676](alm/d477-d681.md#d676): The maintainer's rulings of 2026-11-19 on recovery under loss, part two (D675). Status: In force; confirmed by D922.
 - [D677](alm/d477-d681.md#d677): Part B as built: a WS client holds a first-hop wait until the server answers for its receipted send (D676). Status: In force.
 - [D678](alm/d477-d681.md#d678): The server answers a duplicate of a message it admitted with `admitted` again, and its limit (D676). Status: In force; confirmed by D922.
-- [D679](alm/d477-d681.md#d679): A gap request carries its request number, and the number is part of every identity a request is deduplicated … Status: In force; confirmed by D922.
-- [D680](alm/d477-d681.md#d680): The receiver asks again while a gap stands: one `renew-gap` timer row per newly revealed range (part A, D676). Status: In force; amended by D725.
+- [D679](alm/d477-d681.md#d679): A gap request carries its request number, and the number is part of every identity a request is deduplicated … Status: In force; confirmed by D922; amended by D1101.
+- [D680](alm/d477-d681.md#d680): The receiver asks again while a gap stands: one `renew-gap` timer row per newly revealed range (part A, D676). Status: In force; amended by D725, D1101.
 - [D681](alm/d477-d681.md#d681): The repair budget counts per requester, and is 4 by default (part A, D676). Status: In force; confirmed by D922.
 - [D682](alm/d682-d851.md#d682): The `repair-exhausted` cell restated with a budget of one, as ruled (D676), and the harness contracts split … Status: In force; confirmed by D922.
 - [D683](alm/d682-d851.md#d683): The cells: `seeded-loss-stream` returns and `seeded-loss-unreceipted-stream` is new, green in nine runs, with … Status: In force.
@@ -1153,3 +1153,4 @@ sentence, or the question); its status.
 - [D1095](alm/d962-onwards.md#d1095): Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`? Status: In force.
 - [D1096](alm/d962-onwards.md#d1096): T1, ruling 18: what should happen to a `local-checkpoint` send with a WS fallback that a reload resumed? Status: In force.
 - [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.
+- [D1101](alm/d962-onwards.md#d1101): Should a receiver send one report per gap, instead of a gap NACK and a `missing-seq` request for every later message? Status: In force.

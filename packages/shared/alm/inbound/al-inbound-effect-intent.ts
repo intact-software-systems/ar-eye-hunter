@@ -83,7 +83,8 @@ export interface ALInboundAckEffectInput {
 
 export function toALInboundForwardingEffects(
     input: ALInboundControlEffectInput,
-    shouldForward: boolean
+    shouldForward: boolean,
+    reportsGap: boolean
 ): readonly ALInboundEffectIntent[] {
     if (shouldForward) {
         return [{
@@ -97,7 +98,7 @@ export function toALInboundForwardingEffects(
             }
         }];
     }
-    return !input.plan.localDelivery.deferred && !input.plan.nack.enabled ? toRepairEffects(input) : [];
+    return !input.plan.localDelivery.deferred && !input.plan.nack.enabled ? toRepairEffects(input, reportsGap) : [];
 }
 
 export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto): readonly ALInboundEffectIntent[] {
@@ -147,14 +148,23 @@ export function toALInboundLocalDeliveryEffects(
     }];
 }
 
+/**
+ * The NACK the plan names, and the repair request a NACK of another reason carries. A gap NACK is the gap's one report
+ * and goes alone, only when `reportsGap` (D1101): every consumer of a gap report reads it, and the origin folds a repair
+ * request about the same gap into the same hint, so a second control would buy nothing.
+ */
 export function toALInboundNegativeControlEffects(
-    input: ALInboundControlEffectInput
+    input: ALInboundControlEffectInput,
+    reportsGap: boolean
 ): readonly ALInboundEffectIntent[] {
     if (!input.plan.nack.enabled || input.plan.nack.reason === undefined) {
         return [];
     }
     const toPeerId = input.plan.nack.toPeerId ?? input.fromPeerId;
     const reason = toNackReason(input.plan.nack.reason);
+    if (reason === 'gap' && !reportsGap) {
+        return [];
+    }
     const authorityRefusal = isAuthorityRefusalNackReason(reason);
     const nack: ALInboundEffectIntent = {
         effectId: toALInboundEffectId(['nack', input.msg.id.senderId, input.msg.id.msgId, toPeerId, reason]),
@@ -169,7 +179,7 @@ export function toALInboundNegativeControlEffects(
             gapRequestNumber: reason === 'gap' ? 1 : undefined
         }
     };
-    return authorityRefusal ? [nack] : [nack, ...toRepairEffects(input)];
+    return authorityRefusal || reason === 'gap' ? [nack] : [nack, ...toRepairEffects(input, reportsGap)];
 }
 
 /**
@@ -181,14 +191,20 @@ function isAuthorityRefusalNackReason(reason: ALNackReason): boolean {
         isALOutsideAudienceNackReason(reason);
 }
 
+/**
+ * A `retransmit` request for an owned child this peer could not reach; a `missing-seq` request for a gap that no gap
+ * NACK reports, as beside the `overloaded` NACK of a copy that opens a gap, only when `reportsGap`.
+ */
 function toRepairEffects(
-    input: ALInboundControlEffectInput
+    input: ALInboundControlEffectInput,
+    reportsGap: boolean
 ): readonly ALInboundEffectIntent[] {
-    if (!input.plan.repair.enabled && input.plan.orderingRuntime.status !== 'gap') {
+    const gap = input.plan.orderingRuntime.status === 'gap';
+    if (gap ? !reportsGap : !input.plan.repair.enabled) {
         return [];
     }
     const toPeerId = input.plan.nack.toPeerId ?? input.fromPeerId;
-    const reason: ALRepairReason = input.plan.orderingRuntime.status === 'gap' ? 'missing-seq' : 'retransmit';
+    const reason: ALRepairReason = gap ? 'missing-seq' : 'retransmit';
     return [{
         effectId: toALInboundEffectId([
             'repair',

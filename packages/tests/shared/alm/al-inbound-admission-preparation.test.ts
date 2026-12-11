@@ -93,7 +93,7 @@ describe('inbound admission preparation boundary', () => {
             });
             expect(result.left).toBeUndefined();
             await expect.poll(() => controls.map((control) => decodeALControlMessage(control).right!.type))
-                .toEqual(expect.arrayContaining(seq === 1 ? ['ack'] : ['nack', 'repair']));
+                .toEqual(expect.arrayContaining(seq === 1 ? ['ack'] : ['nack']));
             const parsed = controls.map((control) => decodeALControlMessage(control).right!);
             for (const control of parsed) {
                 expect(control.payload).toMatchObject(control.type === 'ack' ? { ackedMsgId: message.id.msgId } : { msgId: message.id.msgId });

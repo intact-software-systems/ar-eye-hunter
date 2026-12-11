@@ -326,7 +326,7 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
         await expect.poll(() => delivered).toEqual([specific ? 'specific' : 'catch-all']);
     });
 
-    it('receives an ordered gap through the channel, emits repair controls, then releases local delivery', async () => {
+    it('receives an ordered gap through the channel, reports it by one gap NACK, then releases local delivery', async () => {
         const fixture = new RtcReceiveFixture();
         const delivered: string[] = [];
         fixture.service.onAllInboxMessagesDo({
@@ -344,8 +344,8 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
             (await fixture.outbound()).flatMap((message) => {
                 const control = shared.parseALControlMessage(message);
                 return control ? [control.type] : [];
-            }).sort()
-        ).toEqual(['nack', 'repair']);
+            })
+        ).toEqual(['nack']);
 
         await fixture.receive(first, 'peer-1');
 

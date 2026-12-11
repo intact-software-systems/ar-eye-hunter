@@ -85,13 +85,13 @@ describe('Postgres inbound gap renewal', () => {
         await waitUntil(beforeMs + 900);
         expect((await readTimerRow(stores, second, 2)).status).toBe(EntityStatus.NEW);
         expect(readRenewalNumbers(controls)).toEqual([]);
-        await expect.poll(() => readRenewalNumbers(controls), { timeout: 5_000 }).toEqual([2, 2]);
+        await expect.poll(() => readRenewalNumbers(controls), { timeout: 5_000 }).toEqual([2]);
         expect((await readTimerRow(stores, second, 2)).status).toBe(EntityStatus.COMPLETED);
         expect((await readTimerRow(stores, second, 3)).status).toBe(EntityStatus.NEW);
         await runtime.admitIncomingMessage(createMessage('first', 1, 30_000), SCOPED_WS_SOURCE);
         await expect.poll(async () => (await readTimerRow(stores, second, 3)).status, { timeout: 5_000 })
             .toBe(EntityStatus.COMPLETED);
-        expect(readRenewalNumbers(controls)).toEqual([2, 2]);
+        expect(readRenewalNumbers(controls)).toEqual([2]);
     });
 
     postgresIt('never claims a timer that expires before it is due, and the expiry sweep removes it', async () => {

@@ -790,15 +790,11 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         expect(deliveredTexts).toEqual([]);
         expect((await readQueueEntries(outbox)).filter((entry) => entry.status !== shared.EntityStatus.COMPLETED)).toEqual([]);
 
-        await expect.poll(() => socket.sentJsonStrings.length).toBe(2);
+        await expect.poll(() => socket.sentJsonStrings.length).toBe(1);
         const sentTypeIds = socket.sentJsonStrings
-            .map((serialized) => decodePersistedALMessage(serialized).payload.typeId)
-            .sort();
+            .map((serialized) => decodePersistedALMessage(serialized).payload.typeId);
 
-        expect(sentTypeIds).toEqual([
-            shared.AL_CONTROL_NACK_TYPE_ID,
-            shared.AL_CONTROL_REPAIR_TYPE_ID
-        ].sort());
+        expect(sentTypeIds).toEqual([shared.AL_CONTROL_NACK_TYPE_ID]);
 
         await socket.receive(service, seq1);
 

@@ -3945,3 +3945,62 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "Timer deletes the row"
 >   - "End it in the replacing commit"
 > - Answer: "Keep rows, timers write nothing (Recommended)".
+
+### D1101
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D679; amends D680
+- Question: Should a receiver send one report per gap, instead of reporting the gap again, by a gap NACK
+  and a `missing-seq` repair request, for every later message that arrives while the gap stands? Asked in
+  the session of 2026-12-11; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "One report per gap (Recommended)". The gap NACK is a gap's one report: an arrival no longer
+  sends a `missing-seq` repair request beside it, and a renewal (D680) asks again by its gap NACK alone. An
+  arrival sends the report only when it reveals a range missing for the first time, the same ranges for which
+  it arms a renewal; `isALInboundGapReported` answers that from the admission's read. A later arrival behind
+  a gap that stands reports nothing, unless some buffered sequence below it has no live copy that reported
+  the gap over the arrival's carrier (gone or past its deadline, its plan reported no gap, or it arrived over
+  another carrier); then it reports the whole gap again, as every arrival did before. A copy the receiver
+  refuses while its track shows a gap still sends a `missing-seq` request beside its refusal NACK, under the
+  same rule, and arms no renewal. The gap NACK stays because every consumer reads it: the origin folds both
+  controls into one repair hint, a relay passes on only the gap NACK toward the origin, the WS server repairs
+  from it, and it alone carries the receiver's signature and `relayHopsLeft`. The request number keeps
+  D679's meaning: 1 for the report an arrival causes, one more at each renewal. The wire, the control
+  versions, the stored rows and the writes are unchanged; the decoders still accept a `missing-seq` request.
+- Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
+  reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
+  of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
+  option: "Send one report instead of two, and only when something new is missing. Test first, own PR. It
+  does not add any write outside AppInbox. If the first report is lost, the resend waits for the renewal 1
+  to 1.5 s later, where today the next message repeats the report at once."
+- Code and tests: `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts`,
+  `packages/tests/shared/alm/lost-repair-frame-stream.test.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-admission.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`
+- Source: Maintainer answer in the session of 2026-12-11.
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> T25's slow batches: when a message is missing, the receiver reports the gap again for every later message
+> that arrives, and sends two reports each time: "I am missing this" and "please resend it". In a local
+> test, 20 later messages caused 40 reports and one resend. In one failed hosted run the sender spent about
+> 6.6 s of a 9 s batch taking in 24 such reports, which is why the held message did not get its turn in
+> time. Should the receiver send one report per gap instead? This changes the protocol behaviour recorded
+> in D679, so it needs your ruling. Skipping repeated work on the sender side needs none, and I have
+> started that.
+>
+> - Options:
+>   - "One report per gap (Recommended)": "Send one report instead of two, and only when something new is
+>     missing. Test first, own PR. It does not add any write outside AppInbox. If the first report is lost,
+>     the resend waits for the renewal 1 to 1.5 s later, where today the next message repeats the report at
+>     once."
+>   - "Only drop the double": "Send one report instead of two, but still for every later message. A lost
+>     report is still repeated at once. Removes about half of the reports. Estimated from records: up to
+>     3.8 s of one 9 s batch and 1.0 s of the other 7.3 s batch."
+>   - "Leave the protocol alone": "Only the sender-side skip lands, and T25 stays open. That skip helps with
+>     repeated repairs, not with the time spent taking in reports."
+> - Answer: "One report per gap (Recommended)".

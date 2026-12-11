@@ -112,10 +112,7 @@ describe('ALInboundMessageRuntime', () => {
             authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
         });
 
-        await expect.poll(() => controlMessages.map((msg) => msg.payload.typeId)).toEqual([
-            'al.control.nack.v5',
-            'al.control.repair.v3'
-        ]);
+        await expect.poll(() => controlMessages.map((msg) => msg.payload.typeId)).toEqual(['al.control.nack.v5']);
         expect(dispatchedTexts).toEqual([]);
 
         await runtime.admitIncomingMessage(seq1, {
@@ -743,7 +740,8 @@ describe('ALInboundMessageRuntime durable effects', () => {
     it('retries durable control effects after a transient send failure', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
 
-        // The NACK fails in the round of the batch and again when its claim then sends it alone.
+        // The gap's one report, its NACK (D1101), fails in the round of the batch and again when its claim then sends it
+        // alone.
         let nackFailuresLeft = 2;
         const attemptedControls: string[][] = [];
         const sentControls: ALMessage[] = [];
@@ -766,17 +764,13 @@ describe('ALInboundMessageRuntime durable effects', () => {
             { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' } }
         );
 
-        // The round carried both and failed; each claim then answered for its own message alone, so
-        // the repair went out and only the claim of the NACK waits for its retry.
-        await expect.poll(() => sentControls.map((msg) => msg.payload.typeId)).toEqual(['al.control.repair.v3']);
-        expect(attemptedControls[0]).toEqual(['al.control.nack.v5', 'al.control.repair.v3']);
+        // The round failed, and so did the claim that answered for the NACK alone; the claim waits for its retry.
+        await expect.poll(() => attemptedControls).toEqual([['al.control.nack.v5'], ['al.control.nack.v5']]);
+        expect(sentControls).toEqual([]);
 
         vi.setSystemTime(Date.now() + 100);
 
-        await expect.poll(() => sentControls.map((msg) => msg.payload.typeId).sort()).toEqual([
-            'al.control.nack.v5',
-            'al.control.repair.v3'
-        ]);
+        await expect.poll(() => sentControls.map((msg) => msg.payload.typeId)).toEqual(['al.control.nack.v5']);
     });
 
     it('retries durable local dispatch after a transient handler failure', async () => {
@@ -955,10 +949,7 @@ describe('ALInboundMessageRuntime durable effects', () => {
         await runtime2.ready();
         vi.setSystemTime(Date.now() + 100);
 
-        await expect.poll(() => controlMessages.map((msg) => msg.payload.typeId).sort()).toEqual([
-            'al.control.nack.v5',
-            'al.control.repair.v3'
-        ]);
+        await expect.poll(() => controlMessages.map((msg) => msg.payload.typeId)).toEqual(['al.control.nack.v5']);
     });
 
     it('replays completed pending acks from control-message acceptance after restart', async () => {

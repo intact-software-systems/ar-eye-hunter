@@ -145,9 +145,9 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         await deliverEach(servedToLeaf, gap.leaf, 'a');
         await drainUntil(() => gap.leaf.delivered.length >= gap.frames.length);
 
-        expect(readGapRequests(firstReport)).toEqual([['nack', 1, 'r'], ['repair', 1, 'r']]);
-        expect(readGapRequests(await gap.leaf.readSent('r'))).toEqual([['nack', 1, 'r'], ['repair', 1, 'r']]);
-        expect(readGapRequests(toNewParent)).toEqual([['nack', 2, 'a'], ['repair', 2, 'a']]);
+        expect(readGapRequests(firstReport)).toEqual([['nack', 1, 'r']]);
+        expect(readGapRequests(await gap.leaf.readSent('r'))).toEqual([['nack', 1, 'r']]);
+        expect(readGapRequests(toNewParent)).toEqual([['nack', 2, 'a']]);
         expect(renewal === undefined ? undefined : outcomes.get(renewal)).toBe('committed');
         expect(servedToLeaf.map((copy) => copy.ordering?.seq)).toEqual([2]);
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
@@ -195,7 +195,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         const outcomes = await acceptEachAtOrigin(gap, (await gap.relay.readSent('a')).slice(links.relayToOrigin));
         await repairThroughRelay(gap);
 
-        expect(readGapRequests(toOldRelay)).toEqual([['nack', 2, 'r'], ['repair', 2, 'r']]);
+        expect(readGapRequests(toOldRelay)).toEqual([['nack', 2, 'r']]);
         expect(readGapRequests(await gap.leaf.readSent('b'))).toEqual([]);
         expect([...outcomes.values()]).toContain('committed');
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
@@ -227,7 +227,7 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
             await deliverEach(await secondRelay.readSent('c'), gap.leaf, 'b');
             await drainUntil(() => gap.leaf.delivered.length >= gap.frames.length);
 
-            expect(readGapRequests(toSecondRelay)).toEqual([['nack', 2, 'b'], ['repair', 2, 'b']]);
+            expect(readGapRequests(toSecondRelay)).toEqual([['nack', 2, 'b']]);
             expect(readRelayedNacks(await secondRelay.readSentControls('a'))).toEqual([
                 { control: ['nack', 'c', 'gap'], orderingKey: readLeafTrackKey(gap), missingRanges: '2-2' }
             ]);
@@ -310,8 +310,8 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         promoteLayout(gap, LEAF_BELOW_B, [gap.leaf, gap.relay, gap.secondRelay!]);
         await advanceChainBy(gap, 4_600);
 
-        expect(readGapRequests((await gap.leaf.readSent('r')).slice(links.leafToRelay))).toEqual([['nack', 2, 'r'], ['repair', 2, 'r']]);
-        expect(readGapRequests(await gap.leaf.readSent('b'))).toEqual([['nack', 3, 'b'], ['repair', 3, 'b']]);
+        expect(readGapRequests((await gap.leaf.readSent('r')).slice(links.leafToRelay))).toEqual([['nack', 2, 'r']]);
+        expect(readGapRequests(await gap.leaf.readSent('b'))).toEqual([['nack', 3, 'b']]);
     });
 
     it('delivers the copy it buffered from the old relay when its gap closes after the overlap of that relay\'s layout ended', async () => {

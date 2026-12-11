@@ -770,7 +770,7 @@ Web and API deploy together.
 | Control ingress                 | [`ALInboundControlAdmission`](./control/al-inbound-control-admission.ts) reads the tracked message and expected control peer, then [`computeALInboundControlAdmission`](./control/compute-al-inbound-control-admission.ts) and [`validateALInboundControlAdmission`](./control/validate-al-inbound-control-admission.ts) decide the candidate before a conditional commit of its state and effects. Unknown controls cannot create a pending data message.                                                                                                                                                                                       | A commit that wrote work announces it, and the configured control callback receives the acceptance. A commit conflict retains `admit-control` work, answers `pending-admission`, and the worker's replay reports the acceptance through the same callback.                             |
 | Admitted delivery               | `ALInboundAdmittedDelivery` decides on the surface its eligibility read carried, and reads that surface itself — the retained message and its stored planning state, from one session — for a claim that carries none. It then re-checks expiry and ordering before it dispatches locally or forwards through the supplied port.                                                                                                                                                                                                                                                                                                                 | The worker completes or reschedules the claimed QueueBox entry.                                                                                                                                                                                                                        |
 | Buffered release                | [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) reads progress and buffered work, computes a permitted release or resynchronization result, and commits the observed transition. A held copy is released after a layout change or its relay's departure too ("Room authority and the membership fence"). A release whose write is lost reads the slot and the progress and decides again in the same claim, three attempts in all with no wait; only when all three lose does it hand its work back (`retry`).                                                                                                                    | Local dispatch occurs only after the required release decision; the batch that completes it hands on the track's next delivery, a release or a dispatch (D190, D785), and later work becomes eligible through the same worker.                                                         |
-| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
+| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                                          | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
 
 **A delivery's completion.** After the application is handed an ordered message, its completion moves the track's
 delivery progress and deletes the slot in one write guarded on its position and its slot alone
@@ -926,12 +926,27 @@ obligation short-circuits, because the remaining checks read that obligation.
 arrives early inside a window of `AL_MESSAGE_RESOURCE_LIMITS.repairWindow` (256) sequences and at
 most `bufferedMessages` (256) and `bufferedBytes` (1 MiB) per track. An in-window gap is a `gap`
 observation whose `missingRanges` are the inclusive ranges between the contiguous head and the
-buffered set; the planner's NACK (`al.control.nack.v5`) and repair request
-(`al.control.repair.v3`) carry them, and the sender retransmits them by range. A copy held behind a gap stays
+buffered set; the planner's gap NACK (`al.control.nack.v5`) carries them, and the sender retransmits them by range. A copy held behind a gap stays
 held across a layout change and the departure of the relay it arrived through: its release and the end of a bounded
 hold judge its sender and its room again, not the hop it arrived over ("Room authority and the membership fence"). A
 release whose plan hands the application nothing completes the slot and states a `dispatch-decision` (`plan-dropped`
-or `local-disabled`) naming the message it read. A receiver asks again while a gap stands. The admission that reveals a newly missing range writes one `renew-gap` timer row for it
+or `local-disabled`) naming the message it read.
+
+A receiver reports a gap once (D1101, amending D679): the gap NACK is the gap's one report, sent with no
+`missing-seq` repair request beside it, since the origin folds both into one hint and a relay passes on only the NACK.
+An admission sends it only when it reveals a range missing for the first time
+([`isALInboundGapReported`](./gap-renewal/compute-al-inbound-gap-renewal.ts)): one above everything the track held,
+which also arms that range's renewal timer below. A later copy behind a gap that stands reports nothing, since every
+missing sequence lies below a buffered copy whose arrival reported it and armed its timer, so a lost report is asked
+again by that timer about a second later. The later copy reports the gap again, as every copy did before, when some
+buffered sequence cannot vouch for its timer: its copy is gone or past its deadline (its timers expire with it), its
+plan reported no gap, or it arrived over another carrier, whose lane runs its timers. A copy the receiver refuses
+(`overloaded`, say) while its track shows a gap asks for it by a `missing-seq` request beside its refusal NACK under
+the same rule, and arms no timer. Once a timer chain has run its three renewals, a gap every request missed is asked again only when such
+a copy no longer vouches; a counted recipient whose gap NACK cannot be signed sends no request in its place, and the
+origin's receipt timer retries it.
+
+A receiver asks again while a gap stands. The admission that reveals a newly missing range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
 number and the revealing message (`toALInboundGapRenewalEffectId`) and due when the range went missing plus an
 interval ([`toALInboundWorkEntryDueAt`](./gap-renewal/compute-al-inbound-gap-renewal.ts) moves the planned row's due
@@ -940,7 +955,7 @@ time; every other inbound row is due at once). The intervals are
 7 s after the range went missing, each interval stretched by a factor between 1 and `gapRenewalMaxStretch` (1.5) that
 each inbound lane draws once from the runtime's `random`, so receivers behind one gap do not all ask at once. A run
 reads the track's ordering snapshot, asks again under its own number for exactly the part of its range still missing,
-with the gap NACK and `missing-seq` request an arrival would send (signed as that report is), and arms the next
+with the gap NACK an arrival would send (signed as that report is), and arms the next
 number; once nothing is missing, the track is gone or the row has expired it ends and writes nothing, and there is no
 request past 4. The last timer ends a bounded hold instead of asking a fourth time, on a track the entry rule below
 opened at `0` that has delivered nothing ("Entry, omission and witness"). Every row has a fixed id written if absent, so a run a lease recovery repeats finds what the first
@@ -1005,7 +1020,7 @@ cursor ([`ALInboundResyncCursor`](./al-inbound-resync-required.ts)) is where the
 track. Without the sink -- the WS server's case -- the message is dropped as before and the
 diagnostics state the refusal. A WS client admits every server frame as `trusted-server`, so a
 server publication that carries a sequence is ordered on the track
-`<orderingKey>:<serverPeerId>:<epoch>` (the default server peer id is `default-qbox-server`), and the NACK and repair request for its gap go to the server, since a
+`<orderingKey>:<serverPeerId>:<epoch>` (the default server peer id is `default-qbox-server`), and the gap NACK for its gap goes to the server, since a
 `trusted-server` source's `fromPeerId` is the message's `senderId`; the server repairs its own
 publication (D153). The recovery owner of a server track is the typed channel the publication's
 topic and type name, found as for any sender (D142). A receiver remembers a server track for its ordering-track TTL, by default the repository

@@ -36,6 +36,7 @@ import {
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import {
     isALInboundGapNackIntent,
+    isALInboundGapReported,
     toALInboundGapRenewalEffects
 } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import {
@@ -180,6 +181,7 @@ function computeALInboundAdmissionChanges(
         carrier: toALDeliveryCarrier(read.source),
         fromPeerId: read.fromPeerId
     };
+    const reportsGap = isALInboundGapReported(read);
     if (read.plan.dropReason) {
         const duplicate = computeALInboundDuplicateChanges(read, {
             selfPeerId: input.facts.selfPeerId,
@@ -189,7 +191,7 @@ function computeALInboundAdmissionChanges(
             read,
             mutations: duplicate.mutations,
             effects: resolveALInboundBoundedRetriedEffects(
-                [...toALInboundNegativeControlEffects(controls), ...duplicate.effects],
+                [...toALInboundNegativeControlEffects(controls, reportsGap), ...duplicate.effects],
                 AL_MESSAGE_RESOURCE_LIMITS.collectionEntries
             )
         };
@@ -198,7 +200,7 @@ function computeALInboundAdmissionChanges(
     const shouldForward = input.canForward && read.plan.forwarding.enabled;
     const acknowledgements = computeIncomingAcknowledgements(read, shouldForward);
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
-        ? toALInboundNegativeControlEffects(controls)
+        ? toALInboundNegativeControlEffects(controls, reportsGap)
         : toALInboundLocalDeliveryEffects(controls);
     return {
         read,
@@ -210,7 +212,7 @@ function computeALInboundAdmissionChanges(
         effects: [
             ...delivery,
             ...acknowledgements.immediateEffects,
-            ...toALInboundForwardingEffects(controls, shouldForward),
+            ...toALInboundForwardingEffects(controls, shouldForward, reportsGap),
             ...acknowledgements.completedEffects,
             ...toALInboundBufferedReleaseEffects(read),
             ...toALInboundGapRenewalEffects({
