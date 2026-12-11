@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 
+import { AL_SUBMISSION_NOT_READY_RETRY_MS } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     AL_OUTBOUND_WORK_LEASE_MS,
     AL_OUTBOUND_WORK_PAGE_SIZE,
@@ -17,6 +18,11 @@ import { describe, expect, it } from 'vitest';
 
 const NAMESPACE = 'browser:sender';
 const ACK_TIMEOUT_MS = 2_000;
+/** How long the batch that claimed a held send ran before it released it: the failing lane runs' batches ran 7 to 9 s. */
+const HELD_BATCH_MS = 9_000;
+/** How long after the held send's readiness the later page came due: within the batch, and far beyond the few ms a
+ * store's release clock reads after the port's. */
+const LATER_DUE_AFTER_READY_MS = 1_000;
 const EVERY_GATE_OPEN = {
     dequeue: { types: new Set<string>(), readyAtMs: undefined },
     leaseSweeps: { isTimeoutOpen: true, isFinalizationOpen: true }
@@ -90,5 +96,24 @@ describe.each(WORK_STORES)('outbound work behind pending receipts on the %s stor
         const claims = await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined, heldTypes: new Set() });
 
         expect(claims.map((claim) => claim.entry.key)).toEqual([due.key]);
+    });
+
+    it('claims a send its batch released not-ready ahead of a page of work that came due after it', async () => {
+        const port = createWorkPort(createStore());
+        const batchStartedAtMs = Date.now() - HELD_BATCH_MS;
+        const held = await port.retainIfAbsent(toWorkRow('send:message-held:prepared', batchStartedAtMs, batchStartedAtMs));
+        const [heldClaim] = await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
+        for (let row = 0; row < AL_OUTBOUND_WORK_PAGE_SIZE; row += 1) {
+            const dueAtMs = batchStartedAtMs + AL_SUBMISSION_NOT_READY_RETRY_MS + LATER_DUE_AFTER_READY_MS + row;
+            await port.retainIfAbsent(toWorkRow(`repair-hint:message-later-${row}:1`, dueAtMs, dueAtMs));
+        }
+
+        await port.releaseAll([{
+            claim: heldClaim!,
+            outcome: { status: 'not-ready', readyAtMs: batchStartedAtMs + AL_SUBMISSION_NOT_READY_RETRY_MS }
+        }]);
+        const claims = await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined, heldTypes: new Set() });
+
+        expect(claims[0]?.entry.key).toEqual(held.key);
     });
 });
