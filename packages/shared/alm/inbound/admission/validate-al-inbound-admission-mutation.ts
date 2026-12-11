@@ -3,7 +3,7 @@ import type {
     ALInboundAdmissionMutation,
     ALInboundCommitBundle
 } from '../al-inbound-admission-store.ts';
-import { decodeALInboundDeliveryProgress } from '../al-inbound-ordering-validation.ts';
+import { decodeALInboundDeliveryProgress, decodeALInboundOrderingSnapshot } from '../al-inbound-ordering-validation.ts';
 import { decodeALInboundControlOwnerIndex, decodeALInboundSource } from '../al-inbound-source-validation.ts';
 import {
     computeALInboundWitnessedCompletedThrough,
@@ -22,24 +22,18 @@ export function validateALInboundAdmissionMutation(
     if ('expireAtTimestamp' in mutation && !Number.isSafeInteger(mutation.expireAtTimestamp)) {
         issues.push('Inbound admission candidate has an invalid persistence expiry');
     }
-    if (mutation.kind === 'set-delivery-progress') {
-        try {
-            decodeALInboundDeliveryProgress(mutation.value);
-        }
-        catch {
-            issues.push('Inbound admission candidate has invalid delivery progress');
-        }
+    if (mutation.kind === 'set-delivery-progress' && !isDecodable(mutation.value, decodeALInboundDeliveryProgress)) {
+        issues.push('Inbound admission candidate has invalid delivery progress');
+    }
+    // A position its own read would refuse fails the commit now, not every later admission on the track.
+    if (mutation.kind === 'set-ordering' && !isDecodable(mutation.snapshot, decodeALInboundOrderingSnapshot)) {
+        issues.push('Inbound admission candidate has an invalid ordering snapshot');
     }
     if (mutation.kind === 'set-buffered' && !isALInboundDeliveryReaching(mutation.snapshot, mutation.snapshot.seq)) {
         issues.push('Inbound admission candidate has a buffered slot whose completion reaches below its own sequence');
     }
-    if (mutation.kind === 'set-msg-owner') {
-        try {
-            decodeALInboundSource(mutation.value.source);
-        }
-        catch {
-            issues.push('Inbound admission candidate has invalid message provenance');
-        }
+    if (mutation.kind === 'set-msg-owner' && !isDecodable(mutation.value.source, decodeALInboundSource)) {
+        issues.push('Inbound admission candidate has invalid message provenance');
     }
     // Readers clamp a buffered slot against the retention the row itself states, so the two must agree.
     if (mutation.kind === 'set-inbound-message' && mutation.value.retainUntilMs !== mutation.expireAtTimestamp) {
@@ -68,6 +62,17 @@ export function validateALInboundAdmissionMutation(
         }
     }
     return issues;
+}
+
+/** Whether the decoder the value's read uses accepts it: a row its read refuses is never written. */
+function isDecodable(value: unknown, decode: (value: unknown) => unknown): boolean {
+    try {
+        decode(value);
+        return true;
+    }
+    catch {
+        return false;
+    }
 }
 
 function matchesOriginalObservation(mutation: ALInboundAdmissionMutation, bundle: ALInboundCommitBundle): boolean {
