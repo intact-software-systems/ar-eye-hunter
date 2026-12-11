@@ -1051,7 +1051,7 @@ ends, and a held copy's WS send may end at the origin while its slot here still 
 copy's prior as the highest live copy it buffers below it, or its own position when it buffers none
 (`resolveALOrderingObserverPriorSeq`, which reads every buffered copy's prior the same way, the bounded hold's entry
 included): the copy waits behind that one and asks for what it waits for, down the chain above. A release at the
-server takes only the lowest live buffered copy above the position, once the position reaches the WS send that copy
+server (`resolveALOrderingReleasableSeq`) takes only the lowest live buffered copy above the position, once the position reaches the WS send that copy
 follows, so the position never passes a live copy; it passes an expired buffered copy below the copies it releases and
 drops it from the track, which no delivery will reach. Held at a start, the copies are released in order when the
 awaited send arrives or when the bounded hold ends; on a track that delivered something they wait for the send, with

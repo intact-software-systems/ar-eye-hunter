@@ -4017,7 +4017,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   server buffers below it, or the position where it buffers none, and reads every buffered copy's
   prior, the bounded hold's entry included, the same way; the copy waits behind that one and asks
   for what it waits for, down the existing chain of buffered carrier priors
-  (`computeALCarrierPriorMissingSpan`). A release there (`computeContiguousOrdering`) takes only the
+  (`computeALCarrierPriorMissingSpan`). A release there (`resolveALOrderingReleasableSeq`) takes only the
   lowest live buffered copy above the position, once the position reaches the WS send it follows,
   so the position never passes a live copy; it passes the expired buffered copies below the copies
   it releases and drops them from the track, as a bounded hold's end passes them. Held at a start,
@@ -4042,6 +4042,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   server holds.
 - Code and tests: `packages/shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts`,
   `packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts`,
+  `packages/shared/alm/inbound/admission/resolve-al-ordering-releasable-seq.ts`,
   `packages/shared/alm/compute-al-ordering-observation.ts`,
   `packages/shared/alm/inbound/al-inbound-planner-snapshot.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
