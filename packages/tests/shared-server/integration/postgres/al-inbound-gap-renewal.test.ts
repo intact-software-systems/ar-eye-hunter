@@ -15,7 +15,7 @@ import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-co
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -236,7 +236,7 @@ async function readStoredTimerStatuses(sql: PostgresSql, key: Key): Promise<read
 
 /** The number of every renewal the runtime sent, NACK and repair request alike, in send order. */
 /** The ranges of each first gap report this receiver sent, in send order. */
-function readFirstGapReports(controls: readonly ALMessage[]): readonly (readonly unknown[] | undefined)[] {
+function readFirstGapReports(controls: readonly ALMessage[]): readonly (readonly ALSeqRange[] | undefined)[] {
     return controls.flatMap((message) => {
         const control = decodeALPeerControlMessage(message).right;
         return control?.type === 'nack' && control.payload.reason === 'gap' && control.payload.gapRequestNumber === 1

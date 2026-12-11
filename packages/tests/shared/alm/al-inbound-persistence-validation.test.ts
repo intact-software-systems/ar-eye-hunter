@@ -14,6 +14,7 @@ import {
 } from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
+import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
     createALInboundAdmissionStore,
@@ -163,7 +164,7 @@ async function readStoredBufferedSlot(slot: object, storage: 'memory' | 'indexed
 }
 
 /** An IndexedDB backend and its admission store, in the namespace the memory fixture's rows use. */
-function toIndexedDbFixture(): Pick<InboundPersistenceFixture, 'backend' | 'store'> {
+function toIndexedDbFixture(): { readonly backend: ALAdmissionWorkBackend; readonly store: ALInboundAdmissionStore; } {
     const { backend, stores } = createInboundTestBackendStores({
         namespace: 'inbound',
         storage: 'indexeddb',
