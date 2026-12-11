@@ -140,6 +140,38 @@ while forming: the `openAliceWs` and `formingTopologyHydrationArrives` steps of
 `api-v1-group-data-policy`). Phases gate establishment work and the app-visible `active` signal,
 never the ability to be in the group.
 
+### What a plan covers
+
+A plan covers the sessions the group's `activeSessions` lists when its layout is computed, not its
+members. `plan` computes no layout itself: it moves the stage and queues presence-summary work, and
+the topology work that follows lays out the sessions the summary lists when that work runs
+(`toTopologyPlanningGroup` in `canonical-topology-planning-input.ts`). A presence write answers
+before the summary lists its session, so a session can answer `200` and still be missing from a
+layout computed meanwhile. The caller waits for `activeSessions` before `plan`:
+`rooms.waitForPresence` counts it, a join waits only for the caller's own session, and the member
+list says nothing about presence. The formation view's `pendingPresenceSummaryWorkCount` counts the
+summary work still queued.
+
+`connect` dials the layout it names. It fences the formation epoch and the layout's identity, not
+the roster, so a session the group lists after that layout was computed has no edge in it. A replan
+that lands while the group is still `planned` supersedes the layout, and the `connect` naming it is
+refused `group-connect-planned-layout-superseded`. Once `connect` commits, `connecting` freezes the
+layout and its edges alone decide activation. A session the layout leaves out has none of those
+edges, so it does not hold activation back, and a layout that lists one session has no edges at all
+and reads trivially ready. Under `auto` and `debounced` replanning the `active` group replans and
+adds the session. Under `commanded` replanning (the `match` preset) the automatic replan is held, so
+the session stays without an edge and the formation view reads `layoutStale: true` with
+`remediation: 'awaiting-application'`. No automatic trigger repairs it: presence changes and RTT
+reports queue automatic-origin work, which the planner freezes; the formation deadline acts only
+while the group is `connecting` or `reconnecting`; and a drain, the one commanded-origin follow-up a
+session can cause, replans only for a relay of the accepted layout, which an edgeless layout does not
+have. The repair is a lifecycle
+`reconfigure`, which replans over every listed session, then a `connect` of the layout it publishes.
+A hold-landing `reconfigure` advances the formation epoch, which elects the manager again, so the
+`connect` can be refused `forbidden-role` to the principal that sent the `reconfigure`; the
+principal the view then names in `managerPrincipalIds` sends it. The contract is ruled in D1100
+([`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1100)).
+
 ### Recipes
 
 The lifecycle recipe covers explicit plan, publication, connect and activate, plus reconfiguration
@@ -273,8 +305,11 @@ is carried the same way but read by nothing yet, and no server path reads either
 
 - `match` elects `elected-random-deterministic`, not the design table's `elected-by-rank`, because
   no rank source exists (see [The Manager Role](#the-manager-role)). Its floor equals its success
-  rate, which is how a caller asks for all-or-nothing: a session that is not fully connected does
-  not start rather than starting degraded.
+  rate, which is how a caller asks for all-or-nothing: a planned edge that never reports holds the
+  room back rather than letting it start degraded. That covers the sessions in the planned layout
+  only. A listed session the layout leaves out has no edge to report, so it does not hold activation
+  back, and under `commanded` replanning the room starts without it and keeps it out (see
+  [What a plan covers](#what-a-plan-covers)).
 - `drop-in-social`'s `activation.mode: 'threshold'` never evaluates. `immediate` formation creates
   the group `active`, `server-auto` denies every principal-commanded transition, and the criterion
   only runs in `connecting` or `reconnecting`. What the preset actually buys is the open-until-50
@@ -545,7 +580,9 @@ Zero planned edges is trivially ready (rate `1`): a single-member group, whose p
 activates per its criterion without waiting on establishment (`singleMemberMeshAutoActivates`,
 `singleMemberClosedGroupActivates`). A removed stored plan also has zero edges, which is why the
 damped edge-trigger below refuses to petition from one. The formation view reports rate `1` when no
-plan is stored at all.
+plan is stored at all. A layout that leaves out a session the group lists reads ready on its own
+edges only, so a one-session layout of a two-session group reads rate `1` as well
+([What a plan covers](#what-a-plan-covers)).
 
 Evidence is the RTT measurement set the planning authority reads for the group's active sessions:
 `RtcRttRepository.listMeasurementsForSessionIds` over the runtime-state repository, whichever SQL

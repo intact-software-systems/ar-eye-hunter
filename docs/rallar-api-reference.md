@@ -285,6 +285,22 @@ lifecycle request when that leaves nothing to name: issue `no-planned-layout` wh
 completed and nothing is published, `session-not-present` when the room does not count this session
 as present (the read-through fills the slot only for present sessions, so pass `layout`), and
 `planned-layout-read-failed` when the read-through did not complete.
+
+A plan covers the sessions the room's `activeSessions` lists when its layout is computed, after
+`plan()` resolves, not the room's members. A session's presence answer commits before the room's
+summary lists it, so before `plan()` a manager waits for every player with
+`rooms.waitForPresence(room, { expect })`, which counts `activeSessions`; the member list says
+nothing about presence, and a join waits only for the caller's own session. `connect()` dials the
+layout it names as it is, so a player the room lists after that layout was computed has no edge in
+it. Under `commanded` replanning (the `match` preset) the room then activates without that player
+and stays that way: `readView()` reports `layoutStale: true` and
+`remediation: 'awaiting-application'`. The repair is `reconfigure()`, then
+`waitForLayout({ after: receipt.causalRevision })` and `connect({ layout })`. A hold-landing
+`reconfigure()` advances the formation epoch, which elects the manager again, so `connect` from the
+page that sent it can be refused `forbidden-role`; the principal `readView()` names in
+`managerPrincipalIds` connects. The contract is ruled in D1100
+([`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1100)).
+
 `formation.status()` is the free, in-memory view: stage, epoch, attempt count, transport state,
 which layout roles the browser dials, the accepted and planned layouts it holds, and the pushed
 activation condition. Commands reject with `ApiHttpError`; `toRoomFormationDenial(error)`
@@ -424,7 +440,8 @@ a readiness expectation. Expectations can be `{ min, max? }`, `{ exact }`, or
 `{ sessionIds, allowExtras? }`; the default is `{ min: 1 }`. The result includes
 the active session IDs, missing/extra IDs, observed/expected counts, and statuses
 such as `ready`, `partial`, `empty`, `timeout`, `over-capacity`, `aborted`, and
-`not-found`.
+`not-found`. A formation `plan()` lays out these same sessions, so a manager waits here, not on the
+member list, before it plans.
 
 A session's room presence follows its socket. When the server that holds a
 session's socket is lost, a surviving server finds the loss and enqueues the
