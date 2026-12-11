@@ -25,8 +25,10 @@ export interface ComputeALOrderingObservationInput {
     /** Which tracks the runtime observes: the WS server, observing every track, reads a WS-leg copy's carrier prior. */
     readonly observer: ALOrderingObserver;
     readonly selfPeerId: string;
-    /** Each buffered copy's own prior for this receiver, by its sequence; a copy without a record has none. */
+    /** Each live buffered copy's own prior for this receiver, by its sequence; a copy without a record has none. */
     readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
+    /** The buffered sequences whose copies are still live; any other buffered sequence expired and is never delivered. */
+    readonly liveBufferedSeqs: readonly number[];
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
     readonly evictedTrack: boolean;
     /** Whether the copy's plan supersedes by latest-wins: a predecessor it replaced was never owed to anyone. */
@@ -122,7 +124,8 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
             msg: input.msg,
             selfPeerId: input.selfPeerId,
             observer: input.observer,
-            lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0
+            lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0,
+            liveBufferedSeqs: input.liveBufferedSeqs
         })
     };
 }
@@ -149,6 +152,11 @@ function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptan
     return computeContiguousOrdering(track, track.seq > track.expectedSeq ? 'omitted' : 'in-order');
 }
 
+/**
+ * The copy delivered and the buffered copies it releases, in order. The new position passes every expired buffered
+ * sequence below it, which no delivery will reach; a live one is never passed, since a copy follows each live copy
+ * below it.
+ */
 function computeContiguousOrdering(
     track: ALOrderingTrackInput,
     status: 'in-order' | 'entered' | 'omitted'
@@ -156,13 +164,15 @@ function computeContiguousOrdering(
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
     const releasableSeqs: number[] = [];
     let lastContiguousSeq = track.seq;
-    let released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
+    let released = resolveReleasableSeq(track, buffered, lastContiguousSeq);
     while (released !== undefined) {
         lastContiguousSeq = released;
         buffered.delete(released);
         releasableSeqs.push(released);
-        released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
+        released = resolveReleasableSeq(track, buffered, lastContiguousSeq);
     }
+    const live = new Set(track.input.liveBufferedSeqs);
+    const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq || live.has(seq)).sort((a, b) => a - b);
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
     return {
         observation: {
@@ -176,19 +186,31 @@ function computeContiguousOrdering(
             ...toPriorSeq(track)
         },
         nextSnapshot: track.input.apply
-            ? { lastContiguousSeq, bufferedSeqs: [...buffered].sort((a, b) => a - b), updatedAtMs: track.input.nowMs }
+            ? { lastContiguousSeq, bufferedSeqs: remainingSeqs, updatedAtMs: track.input.nowMs }
             : track.snapshot
     };
 }
 
-/** The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy whose own prior it is. */
+/**
+ * The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy whose own prior it is. At the WS
+ * server a copy's prior is the WS send it follows, so only the lowest live copy above the position is released, once
+ * the position reaches that send: the sequences between went over RTC, and a live copy is never passed.
+ */
 function resolveReleasableSeq(
+    track: ALOrderingTrackInput,
     buffered: ReadonlySet<number>,
-    lastContiguousSeq: number,
-    bufferedPriorSeqs: Readonly<Record<number, number>>
+    lastContiguousSeq: number
 ): number | undefined {
     if (lastContiguousSeq < Number.MAX_SAFE_INTEGER && buffered.has(lastContiguousSeq + 1)) {
         return lastContiguousSeq + 1;
+    }
+    const { bufferedPriorSeqs } = track.input;
+    if (track.input.observer === 'every-track') {
+        const lowest = Math.min(
+            ...track.input.liveBufferedSeqs.filter((seq) => seq > lastContiguousSeq && buffered.has(seq))
+        );
+        const priorSeq = bufferedPriorSeqs[lowest];
+        return priorSeq !== undefined && priorSeq <= lastContiguousSeq ? lowest : undefined;
     }
     let releasable: number | undefined;
     for (const seq of buffered) {

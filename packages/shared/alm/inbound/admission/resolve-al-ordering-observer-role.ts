@@ -33,25 +33,34 @@ export function resolveALOrderingObserverRole(input: ResolveALOrderingObserverRo
     return isALFrozenMulticastRecipient(input.msg.targets, input.selfPeerId) ? 'witness' : 'none';
 }
 
-/** A copy at one observer, and the position that observer holds on the copy's track (`0` for none). */
+/** A copy at one observer, the position that observer holds on the copy's track (`0` for none), and its live copies. */
 export interface ResolveALOrderingObserverPriorSeqInput {
     readonly msg: ALMessage;
     readonly selfPeerId: string;
     readonly observer: ALOrderingObserver;
     readonly lastContiguousSeq: number;
+    /** The sequences the observer buffers on the track whose copies are still live; an expired one is not among them. */
+    readonly liveBufferedSeqs: readonly number[];
 }
 
 /**
  * The prior a copy names for its observer. A session reads the copy's record (`resolveALOrderingPriorSeq`). The WS
  * server orders only the sequences a browser origin sent it, the others having gone over RTC, so it reads the carrier
  * prior that origin's WS-leg copy states, no lower than its own position: a WS send the origin no longer lists is one
- * the server already holds. A copy that states no carrier prior is read by its record there too.
+ * the server already holds. A carrier prior naming none (`0`, or one at the position) says the origin awaits no lower WS
+ * send, not that the server holds none: the copy follows the highest live copy the server buffers below it, so it never
+ * passes a held copy. A copy that states no carrier prior is read by its record there too.
  */
 export function resolveALOrderingObserverPriorSeq(input: ResolveALOrderingObserverPriorSeqInput): number | undefined {
     const carrierPriorSeq = input.msg.ordering?.carrierPriorSeq;
-    return input.observer === 'every-track' && carrierPriorSeq !== undefined
-        ? Math.max(carrierPriorSeq, input.lastContiguousSeq)
-        : resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
+    if (input.observer !== 'every-track' || carrierPriorSeq === undefined) {
+        return resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
+    }
+    if (carrierPriorSeq > input.lastContiguousSeq) {
+        return carrierPriorSeq;
+    }
+    const seq = input.msg.ordering?.seq ?? 0;
+    return Math.max(input.lastContiguousSeq, ...input.liveBufferedSeqs.filter((buffered) => buffered < seq));
 }
 
 /** A copy above an observer's position, the prior it names there, and the sequence that position expects next. */
@@ -78,9 +87,8 @@ export interface ALOrderingMissingSpan {
 /**
  * What a copy above the position says is missing: everything from the position up to the record's prior, or up to the
  * copy where its prior says nothing. At the WS server a WS-leg copy's carrier prior names the one sequence it is owed,
- * `0` or one at the position naming none: the sequences below it went over either carrier, and its own copy names the
- * next one down (`computeALCarrierPriorMissingSpan`). A copy naming none still waits behind the copies the server holds
- * below it.
+ * or the live copy it follows, the position naming none: the sequences below it went over either carrier, and its own
+ * copy names the next one down (`computeALCarrierPriorMissingSpan`).
  */
 export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpanInput): ALOrderingMissingSpan {
     const carrierPrior = input.observer === 'every-track' && input.msg.ordering?.carrierPriorSeq !== undefined;
@@ -95,19 +103,17 @@ export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpan
 }
 
 /**
- * The WS send a carrier prior is owed. Where the server already buffers the send it names, the copy waits behind that
- * one, so it asks for what that one still waits for, down a chain of buffered copies each naming its own prior: a gap
- * always names a send it lacks. A chain that reaches a copy naming no prior, or one at the position, asks from the
- * position up to that copy, as a copy with no carrier prior does; the position's next sequence is never buffered. A
- * carrier prior naming none (`0`, or the position) says the origin awaits no lower WS send, not that the server holds
- * none: where the server buffers copies below it, the copy follows the highest of them, so it never passes a held copy
- * and waits with it for the gap or the bounded hold to end.
+ * The WS send a carrier prior is owed. Where the server already buffers the send it names, or the copy follows a live
+ * copy it holds, the copy waits behind that one, so it asks for what that one still waits for, down a chain of buffered
+ * copies each naming its own prior: a gap always names a send it lacks. A chain that reaches a copy naming no prior, or
+ * one at the position, asks from the position up to that copy, as a copy with no carrier prior does; the position's
+ * next sequence is never buffered.
  */
 function computeALCarrierPriorMissingSpan(
     input: ComputeALOrderingMissingSpanInput,
     priorSeq: number
 ): ALOrderingMissingSpan {
-    let owedSeq = priorSeq > input.lastContiguousSeq ? priorSeq : resolveALBufferedSeqBelow(input) ?? priorSeq;
+    let owedSeq = priorSeq;
     while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
         const belowSeq = input.bufferedPriorSeqs[owedSeq];
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
@@ -116,17 +122,4 @@ function computeALCarrierPriorMissingSpan(
         owedSeq = belowSeq;
     }
     return { from: owedSeq, through: owedSeq };
-}
-
-/** The highest sequence the observer buffers below the copy; `undefined` where it buffers none there. */
-function resolveALBufferedSeqBelow(
-    input: Pick<ComputeALOrderingMissingSpanInput, 'seq' | 'snapshot'>
-): number | undefined {
-    let highest: number | undefined;
-    for (const seq of input.snapshot?.bufferedSeqs ?? []) {
-        if (seq < input.seq && (highest === undefined || seq > highest)) {
-            highest = seq;
-        }
-    }
-    return highest;
 }

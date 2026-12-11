@@ -216,6 +216,7 @@ export function computeALInboundOrderingAcceptance(
         nowMs: read.nowMs,
         trackTtlMs: read.orderingTrackTtlMs,
         bufferedPriorSeqs: toBufferedPriorSeqs(read),
+        liveBufferedSeqs: read.bufferedSnapshots.map((buffered) => buffered.seq),
         apply,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
@@ -244,15 +245,17 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
     'omitted'
 ]);
 
-/** Each buffered copy's own prior for this receiver, from the record it carries. */
+/** Each live buffered copy's own prior for this receiver, from the record it carries. */
 function toBufferedPriorSeqs(read: ALInboundPlannerSnapshot): Readonly<Record<number, number>> {
     const priorSeqs: Record<number, number> = {};
+    const liveBufferedSeqs = read.bufferedSnapshots.map((buffered) => buffered.seq);
     for (const buffered of read.bufferedSnapshots) {
         const priorSeq = resolveALOrderingObserverPriorSeq({
             msg: buffered.msg,
             selfPeerId: read.selfPeerId,
             observer: read.orderingObserver,
-            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
+            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0,
+            liveBufferedSeqs
         });
         if (priorSeq !== undefined) {
             priorSeqs[buffered.seq] = priorSeq;

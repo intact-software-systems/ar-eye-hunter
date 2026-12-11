@@ -103,6 +103,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         nowMs: input.nowMs,
         trackTtlMs: input.trackTtlMs,
         bufferedPriorSeqs: { ...toBufferedPriorSeqs(input), ...passed },
+        liveBufferedSeqs: successors.flatMap((copy) => copy.ordering?.seq ?? []),
         apply: true,
         role: 'recipient'
     });
@@ -147,13 +148,15 @@ function computeExpiredRunEnd(
 function toBufferedPriorSeqs(
     input: Pick<ComputeALOrderingHeldEntryInput, 'live' | 'selfPeerId' | 'observer'>
 ): Readonly<Record<number, number>> {
+    const liveBufferedSeqs = input.live.flatMap((copy) => copy.ordering?.seq ?? []);
     return Object.fromEntries(input.live.flatMap((copy) => {
         const seq = copy.ordering?.seq;
         const priorSeq = resolveALOrderingObserverPriorSeq({
             msg: copy,
             selfPeerId: input.selfPeerId,
             observer: input.observer,
-            lastContiguousSeq: 0
+            lastContiguousSeq: 0,
+            liveBufferedSeqs
         });
         return seq === undefined || priorSeq === undefined ? [] : [[seq, priorSeq]];
     }));
