@@ -3093,9 +3093,12 @@ A receiver judges a room send against the room snapshot it holds:
   request is in flight still goes out, and a page that departed by another
   path does not read it, still sends, and is fenced by its receivers as above.
   The refusal reaches only sends admitted after the answer: a send held in a
-  carrier gap before it is never sent but ends `expired`, a receipted send
-  already sent stays `transport-accepted` until it expires, and a send the
-  fallback strategy handed to WS before it goes as before. An exclusive send,
+  carrier gap before it is never sent but ends `expired`, a send admitted
+  before it but submitted after it ends `failed` with `attempt-failed`
+  `no-targets`, a send frozen before it but signed after it is refused
+  `unsupported` (`key-not-registered`), a receipted send already sent stays
+  `transport-accepted` until it expires, and a send the fallback strategy
+  handed to WS before it is carried by WS, whose server fences it. An exclusive send,
   a `local-checkpoint` send that asks for a sequence and a send on a granted
   topic are refused `unsupported` first, which hands them to WS under the
   fallback strategy. A fenced NACK carries no ordering hints, asks for no

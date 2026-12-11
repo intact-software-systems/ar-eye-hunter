@@ -2616,8 +2616,11 @@ These should be closed:
   The refusal covers a room unicast too. It reaches only sends admitted after the leave's answer: a
   send made while the leave is in flight, or by a page that departs by another path, still goes out
   and is fenced by its receivers; a send held in a carrier gap before the leave and dequeued after it
-  is never sent but ends `expired`, not `rejected` (whether a dequeue-time refusal settles the handle
-  goes to the maintainer as its own question). The limits-page entry states these.
+  is never sent but ends `expired`, not `rejected`; a send admitted before the leave but submitted
+  after it ends `failed` `attempt-failed` `no-targets`; one frozen before it but signed after it is
+  refused `unsupported` (`key-not-registered`). Whether a departure read after admission should
+  settle the send `rejected` goes to the maintainer as its own question. The limits-page entry states
+  these.
 
 ### 5.8 After 1.0
 

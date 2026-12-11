@@ -419,9 +419,11 @@ the limits page states as 20 to 60 s ([Carriers](./rallar-alm-limits.md#carriers
   [inbound README](../packages/shared/alm/inbound/README.md)).
 - Over RTC a member that left a room refuses its own room send, a room unicast included, once its
   page read its departure from the answer of its own `rooms.leave`: `rejected`, `refused`
-  `unauthorized`, no attempt, and the fallback strategy hands it to no carrier. A send made before
-  that answer, or by a page that departed by another path, still goes out, and its receivers fence
-  it (D1104; [Carriers](./rallar-alm-limits.md#carriers);
+  `unauthorized`, no attempt, and the fallback strategy hands it to no carrier. The exception: an
+  exclusive send, a `local-checkpoint` send that asks for a sequence and a send on a granted topic
+  are refused `unsupported` before the departure is read, so the fallback strategy hands them to WS,
+  whose server fences them. A send made before that answer, or by a page that departed by another
+  path, still goes out, and its receivers fence it (D1104; [Carriers](./rallar-alm-limits.md#carriers);
   [Membership Fencing](./rallar-api-reference.md#membership-fencing)).
 
 ## Upgrades

@@ -4112,6 +4112,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
+
 ### D1104
 
 - Date: 2026-12-09
@@ -4144,16 +4145,26 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     refusal, the dequeued plan drops the send `unauthorized`, and the row completes with no
     settlement. Whether a refusal at dequeue settles the handle is a separate question for the
     maintainer.
+  - A send the origin admitted before the page read its leave, but submits after it, meets the
+    refusal at send time: its attempts end `no-targets` and the handle `failed` (`attempt-failed`,
+    `no-targets`), not `rejected`, under both strategies, receipted or not. Whether a departure read
+    after admission should settle the send `rejected` is the same open question.
+  - A send whose audience the origin froze before the page read its leave, but signs after it, fails
+    its signature `key-not-registered` (the room no longer names the page's key) and is refused
+    `unsupported`: `rejected` under `rtc`, handed to WS under the fallback strategy.
   - A receipted send already sent before the leave stays `transport-accepted` and ends `expired` when
     no receiver answers it. Under `rtc-with-ws-fallback`, a send handed to WS in a carrier gap before
-    the leave goes as on `main`: the WS server fences it.
+    the leave is carried by WS, whose server refuses a departed member's send `membership-fenced`.
   - The origin's carriage refusals run before its room authority. An exclusive send, a
     `local-checkpoint` send that asks for a sequence, and a send on a granted topic (the left page's
     key is gone from the room) are refused `unsupported` first: `rejected` under `rtc`, handed to WS
-    under the fallback strategy, where the server fences them. A `group-leader` send and an ordered
-    send meet the departure refusal.
-  - A guest is refused like any member: the page's principal is its client id, which is the
-    principal of its member row.
+    under the fallback strategy. A `group-leader` send and an ordered send meet the departure
+    refusal.
+  - That the WS server fences each send handed to it here is traced from code and from the `ws`
+    cell `fenced-rejection`; no test hands these sends to a real server.
+  - A guest is refused like any member, as traced from code, not tested: the page's principal is its
+    client id (`initialise-browser-middleware.ts`), which is the principal of its member row
+    (`room-guest-request.ts`).
 
   The limits page states these.
 - Code and tests: `packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts`,
