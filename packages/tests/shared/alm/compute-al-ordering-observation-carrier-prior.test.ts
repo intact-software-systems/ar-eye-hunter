@@ -125,6 +125,17 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 3 }] });
     });
 
+    it('never releases a held copy below the position a release reached: it lets the stepped-over copy go', () => {
+        // A consistent origin with receipted sends: the server confirmed 4 (waiting on 3), 3 ended, so 5's walk passed
+        // 4 and 3 and names 2. Releasing 5 at 2 passes 3, 4's prior, but 4 is below the position 5 and is let go.
+        const snapshot = { ...positionAt(1), bufferedSeqs: [4, 5] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(2, 0), { 4: [3], 5: [2] });
+
+        expect(acceptance.observation).toMatchObject({ releasableSeqs: [5], lastContiguousSeq: 5 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
+    });
+
     it('keeps a session\'s held copy whose prior the release passed: a session releases at that prior alone', () => {
         // The WS server releases 12 here (its carrier prior 9 is at or below the position the release reaches). A
         // session admits a copy whose prior is behind its position as a gap from that position, so its release keeps
