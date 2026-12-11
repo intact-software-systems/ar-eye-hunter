@@ -1153,3 +1153,5 @@ sentence, or the question); its status.
 - [D1095](alm/d962-onwards.md#d1095): Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`? Status: In force.
 - [D1096](alm/d962-onwards.md#d1096): T1, ruling 18: what should happen to a `local-checkpoint` send with a WS fallback that a reload resumed? Status: In force.
 - [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.
+- [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
+- [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the delivery gate that waits on an owed delivery below, at eight more `resync-required` stops on contradictory records? Status: In force.

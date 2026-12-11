@@ -259,11 +259,11 @@ kept and delivered in its turn, and the newer one after it: which older messages
 on the order their copies arrive, and the newest always does, last among them. The decision is made once, in the newer
 message's commit; a later message of the key decides again over every stored slot of the key.
 
-The same commit rewrites each slot that waited on a deleted one, the newer message's own included, to wait on what the
-deleted slot waited on, as an omission waits on its prior: its observation becomes `omitted` with that `priorSeq`
-([`toALInboundObservationPastDeleted`](./admission/al-inbound-delivery-progress.ts), which walks down a chain of deleted
-slots), so its delivery completes once that predecessor has and moves the progress past the deleted sequence. The
-admission's release and the bounded hold read where each buffered copy is released from one owner
+The same commit rewrites each slot that waited on a deleted one, the newer message's own included (D1102), to wait on
+what the deleted slot waited on, as an omission waits on its prior: its observation becomes `omitted` with that
+`priorSeq` ([`toALInboundObservationPastDeleted`](./admission/al-inbound-delivery-progress.ts), which walks down a chain
+of deleted slots), so its delivery completes once that predecessor has and moves the progress past the deleted
+sequence. The admission's release and the bounded hold read where each buffered copy is released from one owner
 ([`toALInboundBufferedPriorSeqs`](./admission/al-inbound-delivery-progress.ts)): at the prior its record names for
 this receiver, at the prior its slot's observation waits on, and at each buffered sequence between that prior and the
 copy whose slot is gone. A rewritten slot is released at any of them. Its record names the top deleted sequence. Its
@@ -299,13 +299,15 @@ the progress and its own sequence: a stored slot there that holds a delivery row
 a slot waits on the last copy this receiver was sent below it. Where two copies name one prior and their sequences are
 not adjacent, a rewritten slot is released above the stored lower copy and waits on the prior both name, so both
 deliveries would be ready at once without this wait: a lower delivery handed back once, for an absent consumer, would be
-passed by the higher one and then read completed with no dispatch, its message never delivered. A held slot below a
-released one holds no delivery row and is not waited on: the position let go of it. The lookup lists the track's slots,
+passed by the higher one and then read completed with no dispatch, its message never delivered. The lookup of an owed
+delivery skips a held slot below a released one: it holds no delivery row, and the position let go of it. The slot just
+above the progress is waited on whatever it holds: a held one there, with no delivery row, keeps every delivery above it
+waiting until it is released or expires. The owed-delivery lookup lists the track's slots,
 as the lookup of a slot whose reach passes the predecessor does, and only for a delivery whose own predecessor completed
 with no slot just above the progress. The slot above shares the lower delivery's end: where the lower copy can never be
 delivered, because it arrived naming a sequence a newer message of a key had already deleted, which only a record that
 contradicts itself does, its delivery ends `NON_RETRYABLE` and the slot above ends with it, both sent
-`resync-required`; before, the slot above was delivered.
+`resync-required`; before, the slot above was delivered. The strict gate is D1103.
 
 One stall of the release rule is older than slice C and not changed by it. At the WS server, two stored WS-leg copies
 of a track that name one carrier prior, their sequences not adjacent, are both offered at that prior alone. The copy

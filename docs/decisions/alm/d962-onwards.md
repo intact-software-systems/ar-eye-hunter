@@ -3945,3 +3945,57 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "Timer deletes the row"
 >   - "End it in the replacing commit"
 > - Answer: "Keep rows, timers write nothing (Recommended)".
+
+### D1102
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 17, slice C: may the approved store `alm-inbound-admission`, in the admission commit
+  of a held newer message of a supersedence key that deletes the held slot it replaces, also rewrite
+  the buffered slot row of another held message on the same ordered track that waited on that slot?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-inbound-admission`.
+- Decision: "Approve, in store entry (Recommended)". The admission commit rewrites each slot that
+  waited on a deleted one, the newer message's own included, to an `omitted` observation whose
+  `priorSeq` is what the deleted slot waited on, and the gap-closing commit writes no
+  `release-buffered` row for a deleted sequence a stored slot steps over. Recorded in the store's
+  registry entry.
+- Reason, as the question or the chosen option gives it: "One more conditional row in an existing
+  commit; no new transaction, work row or caller." The bounded hold already rewrites slots this way
+  in its own commit.
+- Code and tests: `packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-buffered-copy-carriers.ts`,
+  `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
+- Source: Maintainer answer in the session of 2026-12-09, recorded word for word in the registry
+  entry above; #1138.
+
+### D1103
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 17, slice C, after its fifth review: a delivery whose own predecessor completed
+  also waits on a delivery still owed between the track's progress and its own sequence. On records
+  that contradict themselves (two copies of one track naming one prior for the receiver, which no
+  consistent sender writes) this gate turned eight cases of a 5,600-case seeded fuzz, with every
+  consumer present, from delivered into `resync-required` (553 stalls against 545). Keep the gate as
+  it is? Asked in the session of 2026-12-09; the question as put and its options are not recorded
+  in the repository or in #1138's description.
+- Options: not recorded.
+- Decision: "Keep strict gate (Recommended)". `readOrderedDelivery` waits on such an owed delivery
+  (`isALInboundDeliveryOwedBelow`), so a slot released above a lower copy that can never be
+  delivered, one that names a sequence a newer message of a key already deleted, ends with that
+  copy: both end `NON_RETRYABLE` and are sent `resync-required`.
+- Reason, as #1138's description states it: on records that contradict themselves the gate removes
+  21 silent losses of the same fuzz with a delivery handed back, and the four losses told by
+  `resync-required` are the same four cases with and without it; on consistent records it changes
+  no case.
+- Code and tests: `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/tests/shared/alm/inbound/admission/al-inbound-delivery-progress.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-buffered-slot-expiry-contract.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
+- Source: Maintainer answer in the session of 2026-12-09, as #1138's description quotes it: "Ruled
+  2026-12-09, word for word: "Keep strict gate (Recommended)""; #1138.
