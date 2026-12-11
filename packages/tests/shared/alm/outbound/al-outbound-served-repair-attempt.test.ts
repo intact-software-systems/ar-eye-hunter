@@ -194,7 +194,7 @@ describe('a repair hint whose attempts are already served', () => {
 
 // Breaks when the repair charge asks for every send of an attempt rather than any: an attempt whose later plan adds a
 // copy commits again for that copy, and an unnumbered request would be charged a second time.
-describe('the repair charge of an attempt whose plan grows', () => {
+describe('the repair charge of an attempt whose plan changes', () => {
     it('charges the attempt once though its second commit writes a new copy', async () => {
         const stores = createDefaultOutboundTestStores();
         const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
@@ -205,6 +205,24 @@ describe('the repair charge of an attempt whose plan grows', () => {
 
         const grown = { ...unnumbered, plan: toRepairPlan(stored, [REQUESTER, 'relay'], ADDRESSED_REPAIRS) };
         const { committed } = await admission.commit(toALOutboundRepairDispatchInput(grown));
+
+        expect(committed).toBe(true);
+        expect(await readRepairAttempts(stores, sent[0]!)).toEqual({ [unnumbered.requesterKey]: 1 });
+    });
+
+    // Breaks when the charge asks for a send of the copies the attempt plans now rather than for any send of the
+    // attempt: a re-planned copy (a hint run again across a layout change) names a send no commit wrote (D1107).
+    it('charges the attempt once though its second commit re-plans its copy', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const unnumbered = { ...toFirstReportRepair(stored, [{ from: 1, to: 1 }], ADDRESSED_REPAIRS), requestNumber: undefined };
+        const admission = createRepairDispatchAdmission(stores);
+        await admission.commit(toALOutboundRepairDispatchInput(unnumbered));
+
+        const replannedCopy = { kind: 'repair', toPeerId: REQUESTER, route: 'relayed' };
+        const replanned = { ...unnumbered, plan: { ...unnumbered.plan, preparedMessages: [replannedCopy] } };
+        const { committed } = await admission.commit(toALOutboundRepairDispatchInput(replanned));
 
         expect(committed).toBe(true);
         expect(await readRepairAttempts(stores, sent[0]!)).toEqual({ [unnumbered.requesterKey]: 1 });

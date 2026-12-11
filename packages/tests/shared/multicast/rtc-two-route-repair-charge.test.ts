@@ -162,33 +162,83 @@ describe('an RTC origin whose two members each report one gap at the default rep
     });
 });
 
-describe('an RTC origin whose member asks once, without a number, for a message whose layout changes before its hint runs again', () => {
-    // Characterises a defect (D573, un-numbered path): an un-numbered `retransmit` repair request is charged per
-    // execution of its hint, not once. Its hint keeps its own attempt identity, and only the send rows' fingerprints
-    // tell a re-execution from a first one; the overlay planner re-plans the copy from the current layout, so a hint
-    // that runs again after its owner died before releasing it (the lease expires, and the timeout sweep claims it
-    // again) finds no row of the new copy and charges the member a second time for its one request.
-    it('charges the one request twice, and writes the re-planned copy, when the hint runs again after an expired lease across a layout change', async () => {
-        const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
-        const { origin } = chain;
-        const [missing] = await publishUnfrozenFrames(origin);
-        const repairsBefore = readRepairCopies(origin, missing).c;
-        dropFirstRepairHintRelease(origin);
+/** How a member asks for its missing message, and whether the origin's layout changes before the hint runs again. */
+interface HintRerun {
+    readonly request: 'unnumbered retransmit' | 'numbered gap';
+    readonly layout: 'changed' | 'unchanged';
+}
 
-        expect(await requestRetransmit(origin, missing)).toBe('committed');
-        await drainUntil(() => readRepairCopies(origin, missing).c > repairsBefore);
-        expect(await readRepairAttempts(origin, missing, 'c')).toBe(1);
+/** What the member's one request left on the origin once its hint ran again. */
+interface HintRerunOutcome {
+    /** The route of each repair copy the member was sent, in order. */
+    readonly repairRoutes: readonly (readonly string[] | undefined)[];
+    readonly attempts: number;
+    readonly reruns: number;
+}
 
+describe('an RTC origin whose member\'s one repair request runs its hint again after an expired lease', () => {
+    // Breaks when a request is charged per execution of its hint rather than once (D573, D1107). A hint that runs again
+    // after its owner died before releasing it (the lease expires, and the timeout sweep claims it again) re-plans the
+    // copy from the current layout. An un-numbered `retransmit` request has no number its requester's count covers, so
+    // only a send of its attempt in the message's sent row tells the re-execution from a first one, whatever copy the
+    // new layout plans.
+    it('charges an un-numbered request once, and writes the re-planned copy, across a layout change', async () => {
+        expect(await rerunRepairHint({ request: 'unnumbered retransmit', layout: 'changed' })).toEqual({
+            repairRoutes: [['a', 'r', 'c'], ['a', 'c']],
+            attempts: 1,
+            reruns: 1
+        });
+    });
+
+    it('charges an un-numbered request once, and writes no second copy, in the same layout', async () => {
+        expect(await rerunRepairHint({ request: 'unnumbered retransmit', layout: 'unchanged' })).toEqual({
+            repairRoutes: [['a', 'r', 'c']],
+            attempts: 1,
+            reruns: 1
+        });
+    });
+
+    it('charges a numbered gap request once, and writes the re-planned copy, across a layout change', async () => {
+        expect(await rerunRepairHint({ request: 'numbered gap', layout: 'changed' })).toEqual({
+            repairRoutes: [['a', 'r', 'c'], ['a', 'c']],
+            attempts: 1,
+            reruns: 1
+        });
+    });
+});
+
+/** The member `c` asks once for seq 2; the hint's first release is lost, and the sweep runs it again past its lease. */
+async function rerunRepairHint({ request, layout }: HintRerun): Promise<HintRerunOutcome> {
+    const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
+    const { origin } = chain;
+    const [missing, revealing] = await publishUnfrozenFrames(origin);
+    const copiesBefore = readRepairCopies(origin, missing).c;
+    const readHintReruns = dropFirstRepairHintRelease(origin);
+
+    const outcome = request === 'unnumbered retransmit'
+        ? await requestRetransmit(origin, missing)
+        : await reportGap(chain, revealing, { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 1 });
+    expect(outcome).toBe('committed');
+    await drainUntil(() => readRepairCopies(origin, missing).c > copiesBefore);
+    expect(await readRepairAttempts(origin, missing, 'c')).toBe(1);
+
+    if (layout === 'changed') {
         const promoted = toAcceptedLayout(chain.snapshot, toPromotedLayout({ a: ['c'], c: ['a', 'r'], r: ['c'] }), 'a');
         origin.groups.accept('room', promoted.snapshot);
         origin.acceptOverlay(promoted.overlay);
-        await advanceUntil(() => readRepairCopies(origin, missing).c > repairsBefore + 1, 1_000, AL_OUTBOUND_WORK_LEASE_MS / 1_000 + 10);
+    }
+    await advanceUntil(() => readHintReruns() > 0, 1_000, AL_OUTBOUND_WORK_LEASE_MS / 1_000 + 10);
+    if (layout === 'changed') {
+        await drainUntil(() => readRepairCopies(origin, missing).c > copiesBefore + 1);
+    }
 
-        const repairCopies = origin.channels.c!.sent.filter((copy) => copy.id.msgId === missing.id.msgId).slice(1);
-        expect(repairCopies.map((copy) => copy.diagnostics?.visitedPeerIds)).toEqual([['a', 'r', 'c'], ['a', 'c']]);
-        expect(await readRepairAttempts(origin, missing, 'c')).toBe(2);
-    });
-});
+    const repairCopies = origin.channels.c!.sent.filter((copy) => copy.id.msgId === missing.id.msgId).slice(copiesBefore);
+    return {
+        repairRoutes: repairCopies.map((copy) => copy.diagnostics?.visitedPeerIds),
+        attempts: await readRepairAttempts(origin, missing, 'c'),
+        reruns: readHintReruns()
+    };
+}
 
 /** The member's gap NACK for seq 2 revealed by seq 3: its own, or the relay's copy carrying the member's signature. */
 async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route, requesterPeerId, gapRequestNumber }: GapReport): Promise<string> {
@@ -228,20 +278,27 @@ async function requestRetransmit(origin: RtcOriginOverlayFixture, message: ALMes
 
 /**
  * The origin's work queue loses the first release that names a repair hint, as an owner that committed the hint's
- * dispatch and died before its release does: the row stays reserved until its lease expires.
+ * dispatch and died before its release does: the row stays reserved until its lease expires. Returns a reader of the
+ * releases that named a hint since, one per later execution of a hint.
  */
-function dropFirstRepairHintRelease(origin: RtcOriginOverlayFixture): void {
+function dropFirstRepairHintRelease(origin: RtcOriginOverlayFixture): () => number {
     const { workQueue } = origin.resources;
     const release = workQueue.releaseEntries.bind(workQueue);
     let dropped = false;
+    let reruns = 0;
     vi.spyOn(workQueue, 'releaseEntries').mockImplementation(async (releases) => {
         const isHint = (candidate: (typeof releases)[number]) => JSON.stringify(candidate.entry.key).includes('repair-hint');
-        if (dropped || !releases.some(isHint)) {
+        if (!releases.some(isHint)) {
+            return await release(releases);
+        }
+        if (dropped) {
+            reruns++;
             return await release(releases);
         }
         dropped = true;
         return await release(releases.filter((candidate) => !isHint(candidate)));
     });
+    return () => reruns;
 }
 
 /** The origin's seq 2 and 3 of a room broadcast that asks for no receipt and froze no audience. */
