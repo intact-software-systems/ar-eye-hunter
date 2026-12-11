@@ -1,17 +1,20 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import {
-    resolveALMessageExpireAtMs,
-    type ALDedupAlgo,
-    type ALDedupOptions,
-    type ALEffectiveAlgorithm
+import type {
+    ALDedupAlgo,
+    ALDedupOptions,
+    ALEffectiveAlgorithm,
+    ALQosEffectivePolicy
 } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundBufferedReleaseReadDto,
-    ALInboundMessageReadDto
+    ALInboundMessageReadDto,
+    ALInboundUndeliveredOwnerMutation
 } from '../al-inbound-admission-store.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
+import { computeALInboundLiveIdMarkerExpiryMs } from '../lane/al-inbound-live-id-marker.ts';
 import { toALInboundRecordedCopyMutation } from './al-inbound-buffered-copy-carriers.ts';
 import { isALInboundDeliveringPlan } from './al-inbound-not-subscribed-plan.ts';
 
@@ -70,13 +73,39 @@ export function toALInboundAdmittedMessageMutations(
     return mutations;
 }
 
-export function computeALInboundMessageOwnerExpiryMs(
+function computeALInboundMessageOwnerExpiryMs(
     read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto,
     deadlineAtMs: number
 ): number {
     return read.durability === 'volatile'
         ? computeALReceiptRetentionExpiryMs(deadlineAtMs)
         : read.nowMs + read.retention.msgOwnerTtlMs;
+}
+
+/** The owner row a buffered message's release writes lasts its message, and at least the owner row's own lifetime. */
+export function computeALInboundReleasedOwnerExpiryMs(
+    read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto,
+    msg: ALMessage,
+    effective: ALQosEffectivePolicy
+): number {
+    const deadlineAtMs = resolveALMessageExpireAtMs(msg, effective) ?? read.nowMs + read.retention.durableEffectTtlMs;
+    return Math.max(computeALInboundMessageOwnerExpiryMs(read, deadlineAtMs), deadlineAtMs);
+}
+
+/** A buffered message that ends without its release: its owner row restated by the release's rule. */
+export function toALInboundUndeliveredOwnerMutation(
+    read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto,
+    msg: ALMessage,
+    effective: ALQosEffectivePolicy
+): ALInboundUndeliveredOwnerMutation {
+    const expireAtTimestamp = computeALInboundReleasedOwnerExpiryMs(read, msg, effective);
+    return {
+        kind: 'mark-msg-owner-undelivered',
+        msgId: msg.id.msgId,
+        senderId: msg.id.senderId,
+        expireAtTimestamp,
+        liveIdMarkerExpireAtTimestamp: computeALInboundLiveIdMarkerExpiryMs(read, effective, expireAtTimestamp)
+    };
 }
 
 /**
@@ -121,7 +150,10 @@ export function toALInboundDeliveryMutations(
                 buffered.plan.supersedence.key === plan.supersedence.key &&
                 isNewerMessage(read.msg, buffered.msg)
             ) {
-                mutations.push({ kind: 'delete-buffered', trackKey: buffered.trackKey, seq: buffered.seq });
+                mutations.push(
+                    { kind: 'delete-buffered', trackKey: buffered.trackKey, seq: buffered.seq },
+                    toALInboundUndeliveredOwnerMutation(read, buffered.msg, buffered.plan.effective)
+                );
             }
         }
     }

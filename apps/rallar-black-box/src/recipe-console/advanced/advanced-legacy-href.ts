@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { buildDiagnosticBridgeReturnHref } from '../../app/diagnostic-bridge-return-href.ts';
 import {
     DIAGNOSTIC_BRIDGE_PROVIDERS,
@@ -132,7 +134,7 @@ function appendAllowed<const Value extends string>(
 function appendBounded(
     params: URLSearchParams,
     field: string,
-    value: unknown
+    value: string | undefined
 ): void {
     const normalized = boundedContextValue(value);
     if (normalized !== undefined) {
@@ -147,20 +149,20 @@ function appendIfQueryFits(
 ): void {
     const candidate = new URLSearchParams(params);
     candidate.set(field, value);
-    if (utf8Bytes(candidate.toString()) <= ADVANCED_DIAGNOSTIC_QUERY_MAX_BYTES) {
+    if (computeUtf8ByteLength(candidate.toString()) <= ADVANCED_DIAGNOSTIC_QUERY_MAX_BYTES) {
         params.set(field, value);
     }
 }
 
-function boundedContextValue(value: unknown): string | undefined {
-    if (typeof value !== 'string') {
+function boundedContextValue(value: string | undefined): string | undefined {
+    if (value === undefined) {
         return undefined;
     }
     const normalized = value.trim();
     if (
         !normalized ||
         /[\u0000-\u001f\u007f-\u009f]/u.test(normalized) ||
-        utf8Bytes(normalized) > ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES
+        computeUtf8ByteLength(normalized) > ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES
     ) {
         return undefined;
     }
@@ -184,18 +186,14 @@ function singleAllowedParam<const Value extends string>(
 }
 
 function allowedValue<const Value extends string>(
-    value: unknown,
+    value: string | undefined,
     allowed: readonly Value[]
 ): Value | undefined {
-    if (typeof value !== 'string') {
+    if (value === undefined) {
         return undefined;
     }
     const normalized = value.trim();
     return (allowed as readonly string[]).includes(normalized)
         ? normalized as Value
         : undefined;
-}
-
-function utf8Bytes(value: string): number {
-    return new TextEncoder().encode(value).byteLength;
 }

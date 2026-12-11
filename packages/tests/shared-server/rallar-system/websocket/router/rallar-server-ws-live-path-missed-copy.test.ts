@@ -9,6 +9,7 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 
 import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
+import { UNREACHED_TRACK_RATE_CAPACITY_LIMITS } from '../../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import {
     advanceLiveRoomClock,
     confirmLiveRoomSends,
@@ -241,7 +242,12 @@ describe('a room send on an undeclared topic, live-only across two instances', (
     // P6. No ruling turns it: ruling M8 (option 1) keeps hop order on an undeclared topic a stated limit. Pins the
     // refusal of a recipient's gap NACK for a live-path message, which has no outbound row to repair from.
     it('refuses a recipient\'s gap NACK for a hop-ordered send on a default topic', async () => {
-        const fixture = await createLiveRoomClusterFixture({ room: new LiveRoom(LIVE_ROOM_SESSION_IDS), volatileInbound: false, livePublication: true });
+        const fixture = await createLiveRoomClusterFixture({
+            room: new LiveRoom(LIVE_ROOM_SESSION_IDS),
+            volatileInbound: false,
+            livePublication: true,
+            capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+        });
         const { a, b } = fixture.instances;
         await connectLiveRoomSession(a, LIVE_ROOM_ORIGIN, undefined);
         await connectLiveRoomSession(a, 'r1', undefined);

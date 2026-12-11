@@ -1,7 +1,7 @@
 import {
     byteLengthOfRallarCrdtJson,
+    decodeRallarCrdtUpdateEnvelope,
     hashRallarCrdtUpdateEnvelope,
-    validateRallarCrdtUpdateEnvelope,
     type RallarCrdtDocumentMetadata,
     type RallarCrdtTrustedAppendMetadata
 } from '@shared/crdt/mod.ts';
@@ -68,8 +68,7 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
     if (command.operation !== 'append') {
         throw new TypeError('CRDT append computation requires an append command');
     }
-    const validation = validateRallarCrdtUpdateEnvelope(command.update);
-    if (!validation.valid) {
+    if (decodeRallarCrdtUpdateEnvelope(command.update).left !== undefined) {
         return computeCrdtRejectedOutcome({ command, read, code: 'invalid-update', serviceId, traceId });
     }
     const candidateHash = hashRallarCrdtUpdateEnvelope(command.update);

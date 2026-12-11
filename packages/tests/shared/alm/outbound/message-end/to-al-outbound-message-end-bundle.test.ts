@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '@shared/alm/outbound/first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALOutboundMessageEndBundle } from '@shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts';
@@ -34,6 +34,7 @@ const STORED: ALStoredOutboundMessage = {
         fallbackCarrier: null
     },
     creationExpiry: 'creation-expiry',
+    sendEffectIds: [],
     ended: false
 };
 
@@ -47,7 +48,8 @@ const OPEN_RECEIPT: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,
-    deadlineAtMs: 4_000
+    deadlineAtMs: 4_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 const FIRST_HOP_WAIT: ALOutboundFirstHopWaitSnapshot = {

@@ -85,7 +85,7 @@ const HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER = {
 const MEMBERSHIP_FENCE_KEYS_BY_CARRIER = {
     ws: ['fenced-delivery', 'fenced-catch-up', 'fenced-rejection'],
     rtc: ['fenced-delivery', 'fenced-catch-up'],
-    'rtc-with-ws-fallback': []
+    'rtc-with-ws-fallback': ['fenced-catch-up']
 } as const;
 
 /** The leader cells run on the three agents, the receiver appointed the room's director; the list refusal only over ws. */
@@ -442,6 +442,8 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'checkpoint-recovery',
         'checkpoint-lag',
         'ordering-resync',
+        'ordering-gap-repair',
+        'repair-exhausted',
         'edge-order-stream',
         'edge-order-loss-stream',
         'edge-order-reload',
@@ -457,9 +459,10 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'hand-over-ws-leg-reorder',
         'hand-over-track-order',
         'hand-over-reload',
+        'hand-over-reload-checkpoint',
         'ws-unicast-receipt',
         'unicast-fallback',
-        'server-command-refused-at-call',
+        'server-command',
         'capacity',
         'capacity-age',
         'capacity-tracks',
@@ -582,7 +585,7 @@ describe('alm-conformance recipe family', () => {
                     : [
                         'ws-unicast-receipt',
                         'unicast-fallback',
-                        'server-command-refused-at-call',
+                        'server-command',
                         ...VOLATILE_BOUND_KEYS,
                         ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback']
                     ]
@@ -1008,6 +1011,8 @@ describe('alm-conformance recipe family', () => {
             'checkpoint-recovery',
             'checkpoint-lag',
             'ordering-resync',
+            'ordering-gap-repair',
+            'repair-exhausted',
             'edge-order-stream',
             'edge-order-loss-stream',
             'edge-order-reload',
@@ -1021,9 +1026,10 @@ describe('alm-conformance recipe family', () => {
             'no-fallback-after-deadline',
             'hand-over-ws-leg-reorder',
             'hand-over-track-order',
+            'hand-over-reload-checkpoint',
             'ws-unicast-receipt',
             'unicast-fallback',
-            'server-command-refused-at-call',
+            'server-command',
             ...VOLATILE_BOUND_KEYS,
             'ordered-track-rate',
             ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
@@ -1035,6 +1041,7 @@ describe('alm-conformance recipe family', () => {
             'receipted-audience',
             'receipted-audience',
             'receipted-audience',
+            'fenced-catch-up',
             'hand-over-left-out',
             'hand-over-late-joiner',
             'hand-over-frozen-unsubscribed',
@@ -1976,6 +1983,10 @@ describe('alm-conformance recipe family', () => {
             ...RELAYED_GAP_RENEWAL_KEYS.flatMap((key) => ['sender', 'receiver'].map((role) => `rtc ${key} ${role} alm-rtc-${key}-${role}-hold-rtc`)),
             'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-rtc',
             'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-ws',
+            'rtc-with-ws-fallback ordering-gap-repair sender alm-rtc-with-ws-fallback-ordering-gap-repair-sender-hold-rtc',
+            'rtc-with-ws-fallback ordering-gap-repair sender alm-rtc-with-ws-fallback-ordering-gap-repair-sender-hold-ws',
+            // The exhausted repair's fallback half holds send 2 on its RTC leg alone, once both recipients cued send 1.
+            'rtc-with-ws-fallback repair-exhausted sender alm-rtc-with-ws-fallback-repair-exhausted-sender-hold-2-rtc',
             // The WS-leg reorder holds send 2 on both legs, then send 3 on its RTC leg alone.
             ...['hold-rtc', 'hold-ws', 'hold-3-rtc'].map((hold) =>
                 `rtc-with-ws-fallback hand-over-ws-leg-reorder sender alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder-sender-${hold}`

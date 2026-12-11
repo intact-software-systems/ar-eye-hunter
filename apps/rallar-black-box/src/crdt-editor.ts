@@ -42,9 +42,9 @@ export type CrdtEditorEntity = Readonly<{
 export type CrdtEditorValue = Readonly<{
     columns?: readonly CrdtEditorColumn[];
     entities?: readonly CrdtEditorEntity[];
-    tags?: readonly unknown[];
-    counters?: Readonly<Record<string, unknown>>;
-    records?: Readonly<Record<string, unknown>>;
+    tags?: readonly RallarCrdtJsonValue[];
+    counters?: Readonly<Record<string, RallarCrdtJsonValue>>;
+    records?: Readonly<Record<string, RallarCrdtJsonValue>>;
 }>;
 
 const BOARD_COLUMNS_PATH = ['columns'] as const;

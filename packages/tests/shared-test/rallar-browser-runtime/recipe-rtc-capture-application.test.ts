@@ -23,7 +23,7 @@ import type { RallarMessageSelectorInput } from '@shared-web/browser/messages/ra
 
 import * as snapshots from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
 import * as auth from '@shared/api/auth.ts';
-import { isRallarCrdtDocumentRef, type RallarCrdtMetricEvent } from '@shared/crdt/mod.ts';
+import { decodeRallarCrdtDocumentRef, type RallarCrdtMetricEvent } from '@shared/crdt/mod.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
@@ -982,8 +982,8 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             expect(completion.captureOwnershipFailure()).toBeUndefined();
             expect(facade.isConnected()).toBe(true);
             const subscribe = facade.messages.ws.onMessage;
-            vi.spyOn(facade.messages.ws, 'onMessage').mockImplementation((selector, handler) => {
-                const unsubscribe = subscribe(selector, handler);
+            vi.spyOn(facade.messages.ws, 'onMessage').mockImplementation((selector, listener) => {
+                const unsubscribe = subscribe(selector, listener);
                 subscriptions.push({ selector, ownershipFailure: completion.captureOwnershipFailure() });
                 unsubscribes.push(unsubscribe);
                 return unsubscribe;
@@ -1243,14 +1243,17 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
                 expect(url).toBe('https://test.invalid/api/crdt/catch-up');
                 expect(init.method).toBe('POST');
                 const request: unknown = JSON.parse(String(init.body));
+                const document = typeof request === 'object' && request !== null && 'document' in request
+                    ? decodeRallarCrdtDocumentRef(request.document).right
+                    : undefined;
                 if (
                     typeof request !== 'object' || request === null ||
                     !('requestId' in request) || typeof request.requestId !== 'string' ||
-                    !('document' in request) || !isRallarCrdtDocumentRef(request.document)
+                    document === undefined
                 ) {
                     throw new TypeError('Expected a complete HTTP catch-up request.');
                 }
-                return Response.json({ ok: true, result: createHttpCatchUpResponse({ requestId: request.requestId, document: request.document }) });
+                return Response.json({ ok: true, result: createHttpCatchUpResponse({ requestId: request.requestId, document }) });
             });
             const opened = await page.crdt.open({
                 name: 'http-capture-control',

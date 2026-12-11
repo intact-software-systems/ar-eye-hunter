@@ -69,7 +69,7 @@ import {
     type ALOutboundControlAdmissionResult,
     type ALOutboundRecipientAuthentication
 } from './read-al-outbound-recipient-proof.ts';
-import { writeALOutboundTimeoutCompletions } from './write-al-outbound-timeout-completions.ts';
+import { writeALOutboundWorkCompletions } from './write-al-outbound-work-completions.ts';
 
 export interface ALOutboundPendingControl {
     readonly kind: 'admit-control';
@@ -97,6 +97,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly hopPeerIds: readonly string[] | undefined;
     /** How this owner knows who spoke a recipient's control; a refused proof rejects the control. */
     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+    /** This owner's own peer when it relays others' copies; undefined when it never relays. */
+    readonly relayPeerId: string | undefined;
 }
 
 /**
@@ -122,6 +124,7 @@ export class ALOutboundControlAdmission<TPrepared> {
     private readonly carrier: ALDeliveryCarrier;
     private readonly hopPeerIds: readonly string[] | undefined;
     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+    private readonly relayPeerId: string | undefined;
 
     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
         this.clock = input.clock;
@@ -137,6 +140,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.carrier = input.carrier;
         this.hopPeerIds = input.hopPeerIds;
         this.recipientAuthentication = input.recipientAuthentication;
+        this.relayPeerId = input.relayPeerId;
     }
 
     /**
@@ -216,7 +220,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 if (!await this.hasCurrentControlFence(tx, computed)) {
                     throw new ALAdmissionBackendConflictError('AL control message moved before its commit');
                 }
-                if ((await this.effectStore.validateObservedWork(tx, effects)).length > 0) {
+                if ((await this.effectStore.readObservedWorkIssues(tx, effects)).length > 0) {
                     throw new ALAdmissionBackendConflictError('AL control work moved before its commit');
                 }
                 this.effectStore.writeEffects(tx, effects);
@@ -280,7 +284,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 if (current?.version !== schedule.expectedVersion) {
                     throw new ALAdmissionBackendConflictError('AL retry sender version moved before its commit');
                 }
-                if ((await this.effectStore.validateObservedWork(tx, candidates)).length > 0) {
+                if ((await this.effectStore.readObservedWorkIssues(tx, candidates)).length > 0) {
                     throw new ALAdmissionBackendConflictError('AL retry work moved before its commit');
                 }
                 if (expireAt <= this.clock.nowMs()) {
@@ -358,6 +362,7 @@ export class ALOutboundControlAdmission<TPrepared> {
                 source,
                 carrier: this.carrier,
                 hopPeerIds: this.hopPeerIds,
+                relayPeerId: this.relayPeerId,
                 targetMsgId,
                 nowMs,
                 owner,
@@ -446,7 +451,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         if (candidate.removeFirstHopWait) {
             await tx.remove(toALOutboundFirstHopWaitKey(this.namespace, read.targetMsgId));
         }
-        await writeALOutboundTimeoutCompletions(tx, this.namespace, candidate.endedTimeoutEffectIds);
+        await writeALOutboundWorkCompletions(tx, this.namespace, candidate.endedTimeoutEffectIds);
         await this.mutations.writeMessageVersion(tx, candidate.messageFence!, read.nowMs);
     }
 

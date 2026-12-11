@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { RtcBenchmarkNativeChannel } from '../native-rtc/rtc-benchmark-native-channel.ts';
 import { createRtcBenchmarkPeerConnection } from '../native-rtc/rtc-benchmark-native-peer.ts';
 
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { QRtcDataChannel, type RtcDataChannelPayload } from '@shared/webrtc/qrtc-data-channel.ts';
 
@@ -353,7 +354,6 @@ function validateResult(depth: RtcDataChannelDrainDepth, result: RtcDataChannelD
 }
 
 function createDefaultDependencies(): RtcDataChannelDrainDependencies {
-    const encoder = new TextEncoder();
     return {
         nativeChannel: new RtcDataChannelDrainFakeNativeChannel(),
         clock: {
@@ -362,7 +362,7 @@ function createDefaultDependencies(): RtcDataChannelDrainDependencies {
         },
         payload: {
             create: createRtcDataChannelDrainPayload,
-            byteLength: (value) => encoder.encode(value).byteLength
+            byteLength: computeUtf8ByteLength
         }
     };
 }

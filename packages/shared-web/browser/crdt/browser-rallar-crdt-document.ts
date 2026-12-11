@@ -31,6 +31,7 @@ import {
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtEncryptionKeyring,
     type RallarCrdtFailedPendingUpdate,
+    type RallarCrdtJsonValue,
     type RallarCrdtMetricsSink,
     type RallarCrdtOperationBatch,
     type RallarCrdtPath,
@@ -51,7 +52,7 @@ export namespace BrowserRallarCrdtDocument {
         readFailure(): Error | undefined;
     }
 
-    export interface Options<TValue, TPayload extends RallarCrdtOperationBatch> {
+    export interface Options<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> {
         readonly ref: RallarCrdtDocumentRef;
         readonly documentKey: string;
         readonly replicaId: string;
@@ -77,7 +78,7 @@ export namespace BrowserRallarCrdtDocument {
     }
 }
 
-export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch>
+export class BrowserRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch>
     implements RallarCrdtDocument<TValue, TPayload> {
     public readonly ref: RallarCrdtDocumentRef;
 

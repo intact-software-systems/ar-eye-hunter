@@ -10,10 +10,10 @@ import {
 
 import { applyLocalCrdtEdit } from './apply-local-crdt-edit.ts';
 
-interface TitleDocument {
-    readonly title?: string;
-    readonly summary?: string;
-}
+type TitleDocument = Readonly<{
+    title?: string;
+    summary?: string;
+}>;
 
 const DOCUMENT_REF: RallarCrdtDocumentRef = {
     applicationId: 'rallar-test',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALAckPayload } from '@shared/al-contracts/al-control.ts';
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import {
     resolveWsQueueBoxServerHeadAbsentAck,
     type WsQueueBoxServerHeadAbsentAck
@@ -24,7 +24,8 @@ const PENDING: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 0,
-    deadlineAtMs: NOW + 2_000
+    deadlineAtMs: NOW + 2_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 const OWN: WsQueueBoxServerOwnPendingReceipt = {
     message: {

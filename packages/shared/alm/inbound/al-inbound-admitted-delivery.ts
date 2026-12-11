@@ -330,11 +330,11 @@ export class ALInboundAdmittedDelivery {
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
         if (plan.dropReason) {
             this.recordDispatchDecision(effect, observed.msg, 'plan-dropped');
-            return await this.orderedDelivery.complete(msg);
+            return await this.orderedDelivery.complete(msg, 'undelivered');
         }
         if (!plan.localDelivery.enabled) {
             this.recordDispatchDecision(effect, observed.msg, 'local-disabled');
-            return await this.orderedDelivery.complete(msg);
+            return await this.orderedDelivery.complete(msg, 'undelivered');
         }
         return await this.dispatchInOrder(observed, effect, entry);
     }
@@ -376,7 +376,7 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.recordDispatchDecision(effect, observed.msg, 'port-returned');
-        return await this.orderedDelivery.complete(msg);
+        return await this.orderedDelivery.complete(msg, 'delivered');
     }
 
     private requireDispatchTime(

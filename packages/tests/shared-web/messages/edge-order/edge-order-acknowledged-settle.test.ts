@@ -11,7 +11,7 @@ import {
 interface SettlePages {
     readonly alice: EdgeOrderPage;
     readonly bob: EdgeOrderPage;
-    /** The moves Bob's handlers were given, in order. */
+    /** The moves Bob's listeners were given, in order. */
     readonly seen: number[];
 }
 
@@ -52,7 +52,7 @@ describe('edge order: a message its recipient has acknowledged and not yet sorte
     it('is waited for, and handed over first, when a later message overtakes it over the other carrier', async () => {
         const pages = createSettlePages();
         await pages.bob.deliver('ws', await sendAcknowledged(pages.alice, 'ws', 4));
-        // Bob admitted message 5 over WS and acknowledged it; it still waits in his WS lane behind a slow handler.
+        // Bob admitted message 5 over WS and acknowledged it; it still waits in his WS lane behind a slow listener.
         const fifth = await sendAcknowledged(pages.alice, 'ws', 5);
         await vi.advanceTimersByTimeAsync(100);
         const sixth = await sendAcknowledged(pages.alice, 'rtc', 6);

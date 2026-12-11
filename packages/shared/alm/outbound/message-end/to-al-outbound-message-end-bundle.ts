@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALOutboundPendingAckRef } from '../admission/al-outbound-admission-keys.ts';
 import {
     toALOutboundMessageFence,
@@ -8,7 +8,7 @@ import {
     type ALOutboundRepairReadDto
 } from '../admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
-import { toALOutboundEndedTimeoutEffectIds } from '../control/write-al-outbound-timeout-completions.ts';
+import { toALOutboundEndedTimeoutEffectIds } from '../control/write-al-outbound-work-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 
 export interface ALOutboundMessageEndInput {
@@ -50,7 +50,8 @@ export function toALOutboundMessageEndBundle<TPrepared>(
             ...(firstHopWait === undefined ? [] : [{ kind: 'delete-first-hop-wait', msgId } as const])
         ],
         durableEffects: [],
-        endedTimeoutEffectIds: toALOutboundEndedTimeoutEffectIds(openReceipt, firstHopWait)
+        endedTimeoutEffectIds: toALOutboundEndedTimeoutEffectIds(openReceipt, firstHopWait),
+        endedSends: []
     };
 }
 

@@ -140,6 +140,15 @@ export function toALSequenceMintTrackKey(msg: ALMessage): string | undefined {
     return toTrackKey(orderingKey, msg);
 }
 
+/**
+ * The track a message's sequence is or will be minted on, whether it states the sequence or the outbound owning the
+ * track mints it; none for a message naming no ordering key.
+ */
+export function toALSequenceTrackKey(msg: ALMessage): string | undefined {
+    const orderingKey = msg.ordering?.orderingKey;
+    return orderingKey === undefined ? undefined : toTrackKey(orderingKey, msg);
+}
+
 function toTrackKey(orderingKey: string, msg: ALMessage): string {
     return `${orderingKey}:${msg.id.senderId}:${msg.ordering?.epoch ?? 0}`;
 }

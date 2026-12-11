@@ -252,7 +252,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
                     return await commitDeliveryCompletion(completion);
                 });
 
-                const completing = createInboundTestOrderedDelivery(store).complete(createOrderedMessage(2));
+                const completing = createInboundTestOrderedDelivery(store).complete(createOrderedMessage(2), 'delivered');
 
                 await expect(completing).rejects.toBeInstanceOf(NonRetryableException);
                 await expect(completing).rejects.toThrow('Inbound buffered message is missing without durable completion evidence');
@@ -377,7 +377,7 @@ async function seedTrack(store: ALInboundAdmissionStore, messages: readonly ALMe
     for (const message of messages) {
         expect(await store.commitBundle(await readInboundTestAdmission(store, message))).toBe('committed');
         if (message === messages[0]) {
-            expect(await createInboundTestOrderedDelivery(store).complete(message)).toMatchObject({ kind: 'completed' });
+            expect(await createInboundTestOrderedDelivery(store).complete(message, 'delivered')).toMatchObject({ kind: 'completed' });
         }
     }
 }
@@ -497,6 +497,7 @@ function toCompletion(pair: SeededTrackPair, read: ALInboundBufferedReleaseReadD
         trackKey: pair.trackKey,
         seq: pair.shortSeq,
         observedSlot: read.snapshot,
-        observedProgress: read.observations.deliveryProgress!.value!
+        observedProgress: read.observations.deliveryProgress!.value!,
+        undeliveredOwner: null
     };
 }

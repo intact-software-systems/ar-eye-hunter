@@ -26,8 +26,8 @@ import { toNestedCommands } from './to-nested-commands.ts';
  * `not-yet-in-sync` is withheld from `ws`: its first hop must be RTC.
  * `cross-carrier-duplicate` needs both transports, in rtc-then-ws only (D760).
  * The fallback family (D56) needs the fallback cell.
- * The addressed family runs on two agents: server-command over ws only, unicast-fallback on the fallback cell, and
- * the server command refused at its call over the two carriers that lead with RTC.
+ * The addressed family runs on two agents: server-command over ws and the fallback cell, which routes it to WS,
+ * unicast-fallback on the fallback cell, and the server command refused at its call over rtc alone.
  * The server's group-state deltas and client-state events reach a page over ws only, so server-originated and
  * server-ordered-entry run there.
  * The membership fence runs where one hop judges the roster, its rejection only where the WS server does.
@@ -215,6 +215,8 @@ const CARRIER_SCENARIO_IDS = {
         'checkpoint-recovery',
         'checkpoint-lag',
         'ordering-resync',
+        'ordering-gap-repair',
+        'repair-exhausted',
         'edge-order-stream',
         'edge-order-loss-stream',
         'edge-order-reload',
@@ -230,9 +232,10 @@ const CARRIER_SCENARIO_IDS = {
         'hand-over-ws-leg-reorder',
         'hand-over-track-order',
         'hand-over-reload',
+        'hand-over-reload-checkpoint',
         'ws-unicast-receipt',
         'unicast-fallback',
-        'server-command-refused-at-call',
+        'server-command',
         'capacity',
         'capacity-age',
         'capacity-tracks',
@@ -253,6 +256,7 @@ const CARRIER_SCENARIO_IDS = {
         'room-scoped-send-without-room',
         'backpressure-hands-over',
         ...Array.from({ length: 5 }, () => 'receipted-audience' as const),
+        'fenced-catch-up',
         'hand-over-mid-stream',
         'hand-over-left-out',
         'hand-over-late-joiner',

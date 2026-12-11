@@ -37,7 +37,7 @@ describe('API-v1 debounce causal prerequisite', () => {
         const http = createDebounceHttpPort();
         const pending = runRecipeSegment({
             recipe: 'api-v1-debounced-replanning',
-            start: 'replacingSessions',
+            start: 'noChangeCountedBeforeTheBurst',
             end: undefined,
             outputs: AUTH_OUTPUTS,
             fetch: http.fetch
@@ -50,6 +50,23 @@ describe('API-v1 debounce causal prerequisite', () => {
         expect(http.requests.filter(({ method }) => method === 'PUT').map(({ atEpochMs }) => atEpochMs)).toEqual([0, 500, 1000, 1500]);
         expect(http.requests.filter(({ path }) => path === GROUP_PATH).map(({ atEpochMs }) => atEpochMs)).toEqual([2000, 2250, 2250, 2400]);
         expect(http.requests.filter(({ path }) => path.endsWith('/formation')).at(-1)?.atEpochMs).toBeGreaterThanOrEqual(2400);
+    });
+
+    it('reads each churn again until the formation view counts its own change', async () => {
+        const http = createDebounceHttpPort('', [1, 2, 2, 3, 4]);
+        const pending = runRecipeSegment({
+            recipe: 'api-v1-debounced-replanning',
+            start: 'noChangeCountedBeforeTheBurst',
+            end: undefined,
+            outputs: AUTH_OUTPUTS,
+            fetch: http.fetch
+        });
+        await vi.runAllTimersAsync();
+        const report = await pending;
+
+        expect(report.summary.failure).toBe(0);
+        expect([1, 2, 3, 4].map((churn) => report.outputs[`generationAfterChurn${churn}`])).toEqual([1, 2, 3, 4]);
+        expect(http.requests.filter(({ method }) => method === 'PUT')).toHaveLength(4);
     });
 
     it.each([
@@ -74,7 +91,7 @@ describe('API-v1 debounce causal prerequisite', () => {
         const http = createDebounceHttpPort(invalid);
         const pending = runRecipeSegment({
             recipe: 'api-v1-debounced-replanning',
-            start: 'replacingSessions',
+            start: 'noChangeCountedBeforeTheBurst',
             end: undefined,
             outputs: AUTH_OUTPUTS,
             fetch: http.fetch
@@ -91,7 +108,8 @@ describe('API-v1 debounce causal prerequisite', () => {
     });
 });
 
-function createDebounceHttpPort(invalid = ''): RecipeHttpPort {
+/** `generations` are the pending generations the formation view answers, one per read; after them nothing pends. */
+function createDebounceHttpPort(invalid = '', generations: readonly number[] = [1, 2, 3, 4]): RecipeHttpPort {
     let logins = 0;
     let puts = 0;
     let formations = 0;
@@ -106,10 +124,10 @@ function createDebounceHttpPort(invalid = ''): RecipeHttpPort {
             return Response.json(toGroupSnapshot(8, [3, 3, 4, 5][puts++], sessions.slice(0, 5)));
         }
         if (path.endsWith('/formation')) {
-            const index = formations++;
+            const generation = generations[formations++];
             return Response.json({
                 lifecycleState: 'active',
-                pending: index < 4 ? { reconfigureQueued: true, generation: index + 1, dueAtEpochMs: index === 0 ? 4000 : 4500 } : null
+                pending: generation === undefined ? null : { reconfigureQueued: true, generation, dueAtEpochMs: generation === 1 ? 4000 : 4500 }
             });
         }
         if (path === GROUP_PATH) {

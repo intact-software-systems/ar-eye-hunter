@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import {
     canonicalRallarCrdtJson,
     createRallarCrdtDocument,
+    decodeRallarCrdtDocumentRef,
+    decodeRallarCrdtOperationBatch,
+    decodeRallarCrdtSyncRequestEnvelope,
+    decodeRallarCrdtSyncResponseEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
     decryptRallarCrdtSnapshotEnvelope,
     decryptRallarCrdtUpdateEnvelope,
     describeRallarCrdtEncryptionKeyring,
@@ -22,11 +27,6 @@ import {
     revokeRallarCrdtEncryptionKey,
     rotateRallarCrdtEncryptionKeyring,
     toRallarCrdtDocumentKey,
-    validateRallarCrdtDocumentRef,
-    validateRallarCrdtOperationBatch,
-    validateRallarCrdtSyncRequestEnvelope,
-    validateRallarCrdtSyncResponseEnvelope,
-    validateRallarCrdtUpdateEnvelope,
     type RallarCrdtDocumentRef,
     type RallarCrdtJsonValue,
     type RallarCrdtUpdateEnvelope
@@ -74,7 +74,7 @@ describe('Rallar CRDT contracts', () => {
     });
 
     it('rejects invalid document scopes and mismatched room refs', () => {
-        const result = validateRallarCrdtDocumentRef({
+        const result = decodeRallarCrdtDocumentRef({
             ...documentRef,
             roomRef: {
                 ...roomRef,
@@ -82,14 +82,14 @@ describe('Rallar CRDT contracts', () => {
             }
         });
 
-        expect(result.valid).toBe(false);
-        expect(result.issues.map((issue) => issue.code)).toContain(
+        expect(result.right).toBeUndefined();
+        expect(result.left?.map((issue) => issue.code)).toContain(
             'room-application-mismatch'
         );
     });
 
     it('rejects raw binary and undefined values inside operations', () => {
-        const result = validateRallarCrdtOperationBatch(
+        const result = decodeRallarCrdtOperationBatch(
             rallarCrdtBatch([
                 {
                     kind: 'map.set',
@@ -106,8 +106,8 @@ describe('Rallar CRDT contracts', () => {
             ])
         );
 
-        expect(result.valid).toBe(false);
-        expect(result.issues.map((issue) => issue.code)).toEqual(
+        expect(result.right).toBeUndefined();
+        expect(result.left?.map((issue) => issue.code)).toEqual(
             expect.arrayContaining([
                 'unsupported-json-object',
                 'undefined-json-value'
@@ -125,7 +125,7 @@ describe('Rallar CRDT contracts', () => {
                 'delta.state'
             ]
         ) {
-            const result = validateRallarCrdtOperationBatch({
+            const result = decodeRallarCrdtOperationBatch({
                 kind: 'batch',
                 operations: [
                     {
@@ -135,8 +135,8 @@ describe('Rallar CRDT contracts', () => {
                 ]
             });
 
-            expect(result.valid).toBe(false);
-            expect(result.issues.map((issue) => issue.code)).toContain(
+            expect(result.right).toBeUndefined();
+            expect(result.left?.map((issue) => issue.code)).toContain(
                 'invalid-operation-kind'
             );
         }
@@ -151,10 +151,10 @@ describe('Rallar CRDT contracts', () => {
             operationVersion: 99
         };
 
-        const result = validateRallarCrdtUpdateEnvelope(update);
+        const result = decodeRallarCrdtUpdateEnvelope(update);
 
-        expect(result.valid).toBe(false);
-        expect(result.issues.map((issue) => issue.code)).toEqual(
+        expect(result.right).toBeUndefined();
+        expect(result.left?.map((issue) => issue.code)).toEqual(
             expect.arrayContaining([
                 'unknown-protocol-version',
                 'unknown-operation-version'
@@ -180,9 +180,9 @@ describe('Rallar CRDT contracts', () => {
             hash: hashRallarCrdtUpdateEnvelope(update)
         };
 
-        expect(validateRallarCrdtUpdateEnvelope(signed).valid).toBe(true);
+        expect(decodeRallarCrdtUpdateEnvelope(signed).left).toBeUndefined();
         expect(
-            validateRallarCrdtUpdateEnvelope({
+            decodeRallarCrdtUpdateEnvelope({
                 ...signed,
                 payload: rallarCrdtBatch([
                     {
@@ -192,7 +192,7 @@ describe('Rallar CRDT contracts', () => {
                         value: 'Tampered'
                     }
                 ])
-            }).issues.map((issue) => issue.code)
+            }).left?.map((issue) => issue.code)
         ).toContain('hash-mismatch');
     });
 
@@ -289,7 +289,7 @@ describe('Rallar CRDT contracts', () => {
     });
 
     it('validates numeric operations and strict numeric path ownership', () => {
-        const valid = validateRallarCrdtOperationBatch(
+        const valid = decodeRallarCrdtOperationBatch(
             rallarCrdtBatch([
                 rallarCrdtAddCounterOperation(['votes'], 1),
                 rallarCrdtNumberMinOperation(['latency'], 12)
@@ -311,36 +311,35 @@ describe('Rallar CRDT contracts', () => {
                 }
             }
         );
-        expect(valid.valid).toBe(true);
+        expect(valid.left).toBeUndefined();
 
-        const invalid = validateRallarCrdtOperationBatch(
-            rallarCrdtBatch([
-                {
-                    kind: 'counter.add',
-                    path: ['latency'],
-                    delta: Number.POSITIVE_INFINITY
-                }
-            ]),
+        const latencyIsNumber = {
+            pathSchema: { mode: 'strict', paths: [{ path: ['latency'], kind: 'number' }] }
+        } as const;
+        const invalid = decodeRallarCrdtOperationBatch(
+            rallarCrdtBatch([{ kind: 'counter.add', path: ['latency'], delta: 'many' as never }]),
             '$',
-            {
-                pathSchema: {
-                    mode: 'strict',
-                    paths: [
-                        {
-                            path: ['latency'],
-                            kind: 'number'
-                        }
-                    ]
-                }
-            }
+            latencyIsNumber
         );
-        expect(invalid.valid).toBe(false);
-        expect(invalid.issues.map((issue) => issue.code)).toEqual(
+        expect(invalid.right).toBeUndefined();
+        expect(invalid.left?.map((issue) => issue.code)).toEqual(
             expect.arrayContaining([
                 'invalid-finite-number',
                 'crdt-path-kind-mismatch'
             ])
         );
+
+        // A non-finite number is not JSON, so the batch is refused as JSON before its fields are read.
+        const nonFinite = decodeRallarCrdtOperationBatch(
+            rallarCrdtBatch([{ kind: 'counter.add', path: ['latency'], delta: Number.POSITIVE_INFINITY }]),
+            '$',
+            latencyIsNumber
+        );
+        expect(nonFinite.left).toEqual([{
+            path: '$.operations[0].delta',
+            code: 'non-finite-number',
+            message: 'CRDT JSON values must not contain non-finite numbers.'
+        }]);
     });
 
     it('requires CRDT-state snapshots before destructive compaction is considered safe', () => {
@@ -399,7 +398,7 @@ describe('Rallar CRDT contracts', () => {
         const update = createUpdateEnvelope();
 
         expect(
-            validateRallarCrdtSyncRequestEnvelope({
+            decodeRallarCrdtSyncRequestEnvelope({
                 protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
                 document: documentRef,
                 requestId: 'sync-request-1',
@@ -408,11 +407,11 @@ describe('Rallar CRDT contracts', () => {
                 knownUpdateIds: [],
                 missingUpdateIds: [update.updateId],
                 maxUpdateCount: 100
-            }).valid
-        ).toBe(true);
+            }).left
+        ).toBeUndefined();
 
         expect(
-            validateRallarCrdtSyncResponseEnvelope({
+            decodeRallarCrdtSyncResponseEnvelope({
                 protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
                 document: documentRef,
                 requestId: 'sync-request-1',
@@ -421,10 +420,10 @@ describe('Rallar CRDT contracts', () => {
                 createdAtEpochMs: 1_001,
                 updates: [update],
                 hasMore: false
-            }).valid
-        ).toBe(true);
+            }).left
+        ).toBeUndefined();
 
-        const invalid = validateRallarCrdtSyncResponseEnvelope({
+        const invalid = decodeRallarCrdtSyncResponseEnvelope({
             protocolVersion: 99,
             document: documentRef,
             requestId: '',
@@ -434,8 +433,8 @@ describe('Rallar CRDT contracts', () => {
             updates: [{}]
         });
 
-        expect(invalid.valid).toBe(false);
-        expect(invalid.issues.map((issue) => issue.code)).toEqual(
+        expect(invalid.right).toBeUndefined();
+        expect(invalid.left?.map((issue) => issue.code)).toEqual(
             expect.arrayContaining([
                 'unknown-protocol-version',
                 'invalid-non-empty-string',
@@ -482,9 +481,7 @@ describe('Rallar CRDT contracts', () => {
         expect(JSON.stringify(encryptedUpdate)).not.toContain(
             'Encrypted title'
         );
-        expect(validateRallarCrdtUpdateEnvelope(encryptedUpdate).valid).toBe(
-            true
-        );
+        expect(decodeRallarCrdtUpdateEnvelope(encryptedUpdate).left).toBeUndefined();
 
         const decryptedUpdate = await decryptRallarCrdtUpdateEnvelope(
             encryptedUpdate,

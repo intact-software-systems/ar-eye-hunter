@@ -1,10 +1,16 @@
 import type {
     ControlFleetReportBundle,
     ControlFleetReportFilter,
-    ControlFleetReportsResponse,
-    ControlFleetRunReport
+    ControlFleetReportsResponse
 } from '@shared-test/rallar-bb-test/control-snapshots.ts';
-import type { Either } from '@shared/resilience/Either.ts';
+import {
+    decodeControlFleetReportBundle,
+    decodeControlFleetReportsResponse,
+    toControlFleetReportRefusalText,
+    type ControlFleetReportValidationSummary
+} from '@shared-test/rallar-bb-test/fleet-report-validation.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import {
     toAuthorizationHeaders,
     toNormalizedBaseUrl,
@@ -30,19 +36,7 @@ export async function readFleetReports(
     const response = await input.fetchFn(url, {
         headers: toAuthorizationHeaders(input.token)
     });
-    return readJsonReply<ControlFleetReportsResponse>(response);
-}
-
-export async function readFleetReport(
-    input: ControlDistributedRunRequest
-): Promise<Either<ControlRequestFailure, ControlFleetRunReport>> {
-    const response = await input.fetchFn(
-        new URL(`/fleet/reports/${encodeURIComponent(input.distributedRunId)}`, toNormalizedBaseUrl(input.baseUrl)),
-        {
-            headers: toAuthorizationHeaders(input.token)
-        }
-    );
-    return readJsonReply<ControlFleetRunReport>(response);
+    return readFleetReportsReply(response);
 }
 
 export async function readFleetReportBundle(
@@ -57,7 +51,11 @@ export async function readFleetReportBundle(
             headers: toAuthorizationHeaders(input.token)
         }
     );
-    return readJsonReply<ControlFleetReportBundle>(response);
+    return readDecodedFleetReply(
+        response,
+        'Invalid Fleet report bundle',
+        (value) => decodeControlFleetReportBundle(value, input.distributedRunId)
+    );
 }
 
 export async function readFleetReportBundleBytes(
@@ -88,7 +86,30 @@ export async function rebuildFleetReports(
             headers: toAuthorizationHeaders(input.token)
         }
     );
-    return readJsonReply<ControlFleetReportsResponse>(response);
+    return readFleetReportsReply(response);
+}
+
+function readFleetReportsReply(
+    response: Response
+): Promise<Either<ControlRequestFailure, ControlFleetReportsResponse>> {
+    return readDecodedFleetReply(response, 'Invalid Fleet reports response', decodeControlFleetReportsResponse);
+}
+
+/** A reply that parses as JSON but does not decode to the Fleet contract is refused as undecodable. */
+async function readDecodedFleetReply<Value>(
+    response: Response,
+    refusalTitle: string,
+    decodeReply: (value: ApiJsonValue) => Either<ControlFleetReportValidationSummary, Value>
+): Promise<Either<ControlRequestFailure, Value>> {
+    const reply = await readJsonReply<ApiJsonValue>(response);
+    return reply.flatMap(
+        (failure) => Either.ofLeft(failure),
+        (value) =>
+            decodeReply(value).mapLeft((refusal) => ({
+                kind: 'undecodable-reply',
+                message: `${refusalTitle}: ${toControlFleetReportRefusalText(refusal)}`
+            }))
+    );
 }
 
 function setFleetReportFilter(url: URL, filter: ControlFleetReportFilter): void {

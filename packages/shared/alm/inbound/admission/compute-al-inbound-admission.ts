@@ -1,8 +1,9 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALAckStatus } from '../../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
-import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
+import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import {
@@ -49,7 +50,7 @@ import {
 } from '../transition-al-pending-ack.ts';
 import { toALInboundCopyCarrierReleaseAcks } from './al-inbound-buffered-copy-carriers.ts';
 import {
-    computeALInboundMessageOwnerExpiryMs,
+    computeALInboundReleasedOwnerExpiryMs,
     toALInboundAdmittedMessageMutations,
     toALInboundDeliveryMutations,
     toALInboundSupersedenceMutations
@@ -239,8 +240,6 @@ export function computeALInboundBufferedRelease(
         })[0]
             ?.payload
         : undefined;
-    const expiresAtMs = resolveALMessageExpireAtMs(read.snapshot.msg, plan.effective);
-    const expireAtTimestamp = expiresAtMs ?? read.nowMs + read.retention.durableEffectTtlMs;
     const localDelivery = intent?.kind === 'dispatch-local' ? intent : undefined;
     const bundle = prepareALInboundCommitBundle({
         read,
@@ -253,12 +252,9 @@ export function computeALInboundBufferedRelease(
                     senderId: read.snapshot.msg.id.senderId,
                     source: read.source,
                     supersedenceKey: read.snapshot.plan.supersedence.key ?? null,
-                    deliveredLocally: isALInboundDeliveringPlan(plan)
+                    deliveredLocally: deliverable
                 },
-                expireAtTimestamp: Math.max(
-                    computeALInboundMessageOwnerExpiryMs(read, expireAtTimestamp),
-                    expireAtTimestamp
-                )
+                expireAtTimestamp: computeALInboundReleasedOwnerExpiryMs(read, read.snapshot.msg, plan.effective)
             },
             ...(deliverable
                 ? toALInboundSupersedenceMutations(supersedenceAcceptance, {

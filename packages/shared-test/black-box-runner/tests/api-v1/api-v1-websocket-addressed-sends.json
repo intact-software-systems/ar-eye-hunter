@@ -250,6 +250,27 @@
       "request": { "url": "{bobWsUrl}", "timeoutMs": 10000 }
     },
     {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsAliceAndBobBeforeAliceSends"
+      }
+    },
+    {
       "name": "receiverUnicastToBobIsAdmittedForBobAlone",
       "type": "ws.send",
       "connection": "wsAlice",

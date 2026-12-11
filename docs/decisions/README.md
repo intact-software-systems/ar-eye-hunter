@@ -1,0 +1,127 @@
+# Decision Records
+
+The repository's architecture, contract and design decisions, one index per area. Code, tests and
+documents cite a decision by its id; the record says what was decided, when, why where the source
+says why, and where it is carried out.
+
+| Area                                       | Index            | Entries                     | Ids                       |
+| ------------------------------------------ | ---------------- | --------------------------- | ------------------------- |
+| ALM, the application-level multicast layer | [alm.md](alm.md) | [`alm/`](alm/), by id range | `D1` onwards, bare `D<n>` |
+
+## Looking a decision up
+
+Every entry is a level-3 heading that is its id alone, so one search finds it, whichever file of
+the area holds it. The heading's anchor is the id in lower case, and the area's index links each id
+to its file:
+
+```sh
+grep -rn '^### D515$' docs/decisions/          # the entry
+grep -rnw 'D515' docs/decisions/                 # the entry, and later entries that name it
+grep -rnw 'D515' packages apps tests             # where the code cites it
+```
+
+The index (`alm.md`) gives every id a one-line title and its status. From a question rather than
+an id, search the text: `grep -rni 'hop order' docs/decisions/alm/`. The "Code and tests" lines
+lead from an entry to the code only for ids the code cites or the entry names; the other way, from
+a file to its decisions, is a search for the ids the file cites.
+
+Read the entry's status before relying on it. When it is amended, read the amending entries too;
+when it is superseded, the replacing entry is the decision. A status can be incomplete: it lists
+the changes that the later entries state in words that were read for it. Before relying on an
+entry, `grep -rnw 'D515' docs/decisions/` also finds later entries that name it.
+
+Short ids from other lists (the live resend's design, the WS caps, two recipes, the schema guide)
+appear in some files as `D1` to `D16`. The ALM index maps them under "Other numberings in the code".
+
+## Entry format
+
+```markdown
+### D<n>
+
+- Date: the day it was decided
+- Status: In force | In force; amended by D<x>, D<y> | Superseded by D<x>
+- Other entries: amends D<x>; confirms D<y>; supersedes D<z> (only on an entry that does so)
+- Question: what was asked
+- Options: the options, where the source records them, or "not recorded"
+- Decision: the answer, with the maintainer's words quoted verbatim where the source quotes them
+- Reason, as the question or the chosen option gives it: the reason the source gives, or "Reason not recorded"
+- Code and tests: paths that carry the decision out
+- Source: the pull request, or the plan and section it came from
+```
+
+- **Status.** `In force` is a decision no later decision changes. `amended by` names later
+  entries that change, narrow, extend or retire a part of it, or that order such a change (the
+  later entry says which); the rest stands. `Superseded by` names the decision that replaced it
+  whole. `confirmed by` names a later ruling that states the decision stands, as built or as
+  amended: a decision taken on the maintainer's behalf that the maintainer then confirmed, or a
+  ruling of the maintainer's own that a later question put again. An id that was never given a
+  decision keeps a heading whose status says so, and an entry that records a stated consequence
+  rather than a ruling says so in its status.
+- **Other entries.** The same relations seen from the later entry: which earlier entries it
+  amends, confirms or supersedes. An entry that lists more than twelve names them in its text
+  instead.
+- **Decision.** Only the text in quotation marks is the maintainer's own words, unless the entry
+  names another speaker for it (for example "#777 lists it as:"). The rest of the line says what
+  the answer means, from the source.
+- **Reason.** The label says whose reason it is. Most rulings were put as a question with options
+  written by the session that asked, so the reason is the one the question or the chosen option
+  gives ("Reason, as the question or the chosen option gives it"); a reason the plan states in its
+  own text is labelled "Reason, as the plan states it". Write "Reason not recorded" when the source
+  states none. Do not infer one.
+- **Code and tests.** Paths, not prose. The list can be incomplete; `grep -rnw` for the id finds
+  the rest.
+- **Record.** An entry may end with "Record, verbatim from the source:" and a quote of the source
+  lines, links rewritten to resolve from the entry's folder; `[…]` joins two passages cut from one
+  source. A ruling asked in a session and not written down in the repository quotes its question
+  and every option instead, word for word as they were put.
+
+## The rule
+
+- One index per area. A new area takes its own index, its own entries and an id prefix that no
+  other area uses, so a citation in code names one decision.
+- An id is never renumbered, reused or deleted.
+- A new decision takes the next id in its area and goes into the area's last entries file; that
+  file is split by id range when it nears 384 KiB, so GitHub still renders it. The index gains its
+  line. A decision that changes an earlier one is a new entry; the earlier entry keeps its text,
+  and its status line names the new id.
+- Carry decisions only: architecture, contracts and design. One-off process rulings (merge
+  approvals, budget raises, scheduling, rounds that ask a question again) stay in their pull
+  requests.
+- No work status. A new entry states what was decided, never what is open, planned or in flight.
+  Entries moved unchanged from an older ledger (ALM's D1 to D794) keep the notes their rows carry,
+  such as "as applied" notes and gate counts; read those as the row's history, not as current work.
+- An AppInbox ruling, a question that approves or declines a database write outside AppInbox,
+  keeps its question, options and answer word for word in
+  [the AppInbox direct-write registry](../app-inbox-direct-write-registry.md). Its entry here links
+  the registry entry instead of copying them.
+
+## How the ALM record was made
+
+- **D1 to D794** are the rows of the decision ledger in
+  [`playground/alm/alm-improvement-plan.md`](../../playground/alm/alm-improvement-plan.md) as of
+  `2bce325bb6`, moved by script with their ids and text unchanged: the table padding is stripped,
+  the table escape `\|` undone, relative links rewritten and the text wrapped. The ledger has no row
+  for D436, D437, D737 to D739, D745 to D749 and D764 to D769; those headings say so. The date is the
+  ledger header's for D1 to D16 and otherwise the day the row first reached `main`. The status
+  comes from the rows' own words (amends, narrows, replaces, overturns, supersedes, amended by,
+  superseded by, and words such as "widened by", "extended", "corrects" and "as D527 did", read by
+  hand) and from the later rulings below. The code and tests are the files under `packages/`,
+  `apps/`, `tests/` and `scripts/` that cite the id, and the paths the row names. A row states its
+  question, options and reason within its decision text where it states them at all, so these
+  entries carry one line for the three.
+- **D795 to D1016** are the rulings of 2026-11-27 to 2026-12-09 that were recorded only in the
+  active ALM plans under `plans/active/` (the 1.0 readiness plan, the fallback-continuity,
+  per-recipient fallback and adaptiveness plans, and the AppInbox direct-writes review), numbered
+  in date order.
+- **D1017 to D1067** were added after those ids were published, numbered in date order among
+  themselves: rulings of the same period that the first pass missed, and the eight item 35 rulings
+  of 2026-12-09 (D1060 to D1067). Those eight were asked in a session and not written down in the
+  repository, so each quotes its question and every option word for word, and its source is the
+  maintainer's answer in that session. D1066 and D1067 also list, by name, the rows of Slices 3 and
+  4 (PL and S4ii-R) that the maintainer confirmed or retired and that have no id of their own, each
+  with the entry that carries it and its text as its pull request lists it.
+- **D1068 to D1095** were added after those, numbered in date order among themselves: the rulings
+  of the same period on the conformance lane, the publication workload family and the caps' tests.
+- **D1096 onwards** are added one at a time, each by the pull request that records it.
+- From D795 on, each quoted answer was checked, by script, to occur word for word in the source
+  lines the entry cites, or for D1060 to D1067 to equal the answer the maintainer gave.

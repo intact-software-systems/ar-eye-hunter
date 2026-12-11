@@ -1,6 +1,6 @@
 import {
-    isRallarCrdtSnapshotEnvelope,
-    isRallarCrdtUpdateEnvelope,
+    decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
     type RallarCrdtJsonValue,
     type RallarCrdtOperationBatch,
     type RallarCrdtSnapshotEnvelope,
@@ -29,7 +29,7 @@ export function sortBrowserCrdtUpdates<TPayload extends RallarCrdtOperationBatch
 export function normalizeBrowserCrdtSnapshot(
     snapshot: RallarCrdtSnapshotEnvelope
 ): RallarCrdtSnapshotEnvelope<RallarCrdtJsonValue> {
-    if (!isRallarCrdtSnapshotEnvelope(snapshot)) {
+    if (decodeRallarCrdtSnapshotEnvelope(snapshot).left !== undefined) {
         throw new Error('CRDT transport returned an invalid snapshot envelope.');
     }
     return snapshot as RallarCrdtSnapshotEnvelope<RallarCrdtJsonValue>;
@@ -38,7 +38,7 @@ export function normalizeBrowserCrdtSnapshot(
 export function normalizeBrowserCrdtUpdate<TPayload extends RallarCrdtOperationBatch>(
     update: RallarCrdtUpdateEnvelope
 ): RallarCrdtUpdateEnvelope<TPayload> {
-    if (!isRallarCrdtUpdateEnvelope(update)) {
+    if (decodeRallarCrdtUpdateEnvelope(update).left !== undefined) {
         throw new Error('CRDT transport returned an invalid update envelope.');
     }
     return update as RallarCrdtUpdateEnvelope<TPayload>;

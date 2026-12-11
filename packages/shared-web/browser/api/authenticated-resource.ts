@@ -1,6 +1,7 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
+import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
@@ -51,15 +52,22 @@ export namespace AuthenticatedResource {
     }
 }
 
+/** A read that failed on the way, a timeout, a lost connection or an overloaded server, is read again after this wait. */
+const READ_RETRY_BACKOFF: FailureBackoff.Config = { baseMs: 1000, maxMs: 30_000 };
+
 /** Owns private HTTP view lifetime and exact command recovery across browser authentication changes. */
 export class AuthenticatedResource<View, Request> {
     private readonly dependencies: AuthenticatedResource.Dependencies;
     private readonly config: AuthenticatedResource.Config;
-    private readonly api: Pick<AuthenticatedResource.Api<View, Request>, 'read'> & Partial<Pick<AuthenticatedResource.Api<View, Request>, 'change'>>;
+    private readonly api:
+        & Pick<AuthenticatedResource.Api<View, Request>, 'read'>
+        & Partial<Pick<AuthenticatedResource.Api<View, Request>, 'change'>>;
     private readonly notifications = new SynchronousNotifications<AuthenticatedResource.State<View>>((error) =>
         console.error('Authenticated resource listener failed', error)
     );
     private reads: ThrottledFlush | null = null;
+    private readonly readRetries = new FailureBackoff(READ_RETRY_BACKOFF);
+    private cancelReadRetry: (() => void) | null = null;
     private readRevision = -1;
     private subscriptions: SubscriptionScope | null = null;
     private controller = new AbortController();
@@ -73,7 +81,8 @@ export class AuthenticatedResource<View, Request> {
     constructor(
         dependencies: AuthenticatedResource.Dependencies,
         config: AuthenticatedResource.Config,
-        api: [Request] extends [never] ? Pick<AuthenticatedResource.Api<View, Request>, 'read'> : AuthenticatedResource.Api<View, Request>
+        api: [Request] extends [never] ? Pick<AuthenticatedResource.Api<View, Request>, 'read'> :
+            AuthenticatedResource.Api<View, Request>
     ) {
         this.dependencies = dependencies;
         this.config = config;
@@ -214,6 +223,7 @@ export class AuthenticatedResource<View, Request> {
         try {
             const view = await this.api.read(attempt);
             if (this.current(attempt) && revision === this.revision) {
+                this.endReadRetries();
                 this.publish({
                     ...this.state,
                     view: this.resolveReadView(view, attempt),
@@ -225,9 +235,16 @@ export class AuthenticatedResource<View, Request> {
             if (this.current(attempt) && revision === this.revision) {
                 const failure = toError(error);
                 this.invalidateLostAuthority(failure);
-                const superseded = previousView !== this.state.view && isRetryableApiViewFailure(failure);
+                const retryable = isRetryableApiViewFailure(failure);
+                const superseded = previousView !== this.state.view && retryable;
                 this.errorFromRead = true;
                 this.publish({ ...this.state, view: superseded ? this.state.view : null, error: failure.message });
+                if (retryable) {
+                    this.scheduleReadRetry();
+                }
+                else {
+                    this.endReadRetries();
+                }
             }
         }
     }
@@ -297,7 +314,27 @@ export class AuthenticatedResource<View, Request> {
         }
     }
 
+    /** Nothing else reads a view again that failed on the way, so the resource does, backing off while it fails. */
+    private scheduleReadRetry(): void {
+        this.cancelReadRetry?.();
+        const { timers, activity } = this.dependencies;
+        const nowMs = timers.nowMs();
+        this.cancelReadRetry = timers.schedule(() => {
+            this.cancelReadRetry = null;
+            if (activity.isActive()) {
+                void this.readLatest();
+            }
+        }, this.readRetries.recordFailure(nowMs) - nowMs);
+    }
+
+    private endReadRetries(): void {
+        this.cancelReadRetry?.();
+        this.cancelReadRetry = null;
+        this.readRetries.recordSuccess();
+    }
+
     private invalidate(): void {
+        this.endReadRetries();
         this.revision++;
         this.controller.abort();
         this.controller = new AbortController();

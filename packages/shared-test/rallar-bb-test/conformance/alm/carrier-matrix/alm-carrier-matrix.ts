@@ -502,7 +502,8 @@ export const ALM_CARRIER_MATRIX = {
         }
     },
     'server-peer-unicast': {
-        statement: 'A unicast to the server peer travels WS: the server is no RTC peer.',
+        statement:
+            'A unicast to the server peer travels WS, the one carrier the server has: the fallback strategy routes it there, in a room or out of one and whatever its scope (`world` or `principal` too), under the checks `ws` applies, and `rtc`, which never leaves RTC, refuses it at the call.',
         cells: {
             ws: {
                 kind: 'stated',
@@ -517,7 +518,7 @@ export const ALM_CARRIER_MATRIX = {
                     {
                         kind: 'unit-test',
                         testFile: BROWSER_RTC_PEER_SEND_TEST,
-                        testName: 'refuses a send to the server on %s',
+                        testName: 'refuses a send to the server on rtc',
                         because:
                             'The send is admitted on neither carrier: the test reads both carriers\' admissions empty, and the refusal\'s message, which tells it from the product\'s other `$.peerId` refusals.'
                     }
@@ -525,15 +526,22 @@ export const ALM_CARRIER_MATRIX = {
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
-                outcome: { kind: 'refused', by: 'call', path: '$.peerId', code: 'unsupported' },
+                outcome: { kind: 'handed-to-ws', at: 'routing' },
                 proofs: [
-                    { kind: 'lane-cell', scenarioKey: 'server-command-refused-at-call' },
+                    { kind: 'lane-cell', scenarioKey: 'server-command' },
                     {
                         kind: 'unit-test',
                         testFile: BROWSER_RTC_PEER_SEND_TEST,
-                        testName: 'refuses a send to the server on %s',
+                        testName: 'sends it over WS alone on %s and ends on the server',
                         because:
-                            'The strategy does not route the send to WS: the test reads both carriers\' admissions empty, and the refusal\'s message, which tells it from the product\'s other `$.peerId` refusals.'
+                            'The send is admitted once, on WS, with no RTC admission and no RTC attempt, and its handle ends on the server\'s own receipt as a `ws` send to the server does.'
+                    },
+                    {
+                        kind: 'unit-test',
+                        testFile: BROWSER_RTC_PEER_SEND_TEST,
+                        testName: 'sends it over WS on %s from %s, with no room on the unicast',
+                        because:
+                            'A send from a page in no room, and a `world` send, are admitted once, on WS, as `ws` admits them: the RTC peer path\'s room and scope refusals do not reach a send to the server (ruled 2026-12-09).'
                     }
                 ]
             }
@@ -794,11 +802,7 @@ export const ALM_CARRIER_MATRIX = {
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'delivered' },
-                proofs: [{
-                    kind: 'unproven',
-                    closedBy:
-                        'a gap cell over this carrier whose track stays on RTC; a frame its sender holds is handed to WS, whose relay gates it as its own gap, until one ordering track spans the hand-over (product work)'
-                }]
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'ordering-gap-repair' }]
             }
         }
     },
@@ -845,10 +849,7 @@ export const ALM_CARRIER_MATRIX = {
                         because:
                             'The handed-over copy, held on WS too, reads `submitted` to its deadline, then `expired`.'
                     },
-                    {
-                        kind: 'unproven',
-                        closedBy: 'one lifecycle across the hand-over to WS, then a held-gap cell over this carrier'
-                    }
+                    { kind: 'lane-cell', scenarioKey: 'repair-exhausted' }
                 ]
             }
         }
@@ -1036,9 +1037,12 @@ export const ALM_CARRIER_MATRIX = {
                 proofs: [
                     ...REVOKED_PUBLICATION_DROPPED_BY_A_HOP.proofs,
                     {
-                        kind: 'unproven',
-                        closedBy:
-                            'a receipted publication over this carrier: no hop answers the frame it drops, so the receipt runs out and the send is handed to WS, where the server refuses it `no-publish-grant`; nothing pins that chain'
+                        kind: 'unit-test',
+                        testFile: 'packages/tests/shared-web/messages/browser-granted-channel.test.ts',
+                        testName:
+                            'a receipted publication under rtc-with-ws-fallback whose sender has not read its revoke runs out on RTC, hands over to WS and ends on the server\'s no-publish-grant',
+                        because:
+                            'A receipt that runs out with every recipient unconfirmed, as it does when each hop drops the frame unanswered, hands the send to WS as `receipt-exhausted`; the page still reads its `publish`, so WS admits it, and the server\'s `no-publish-grant` refusal ends it `rejected` by the trusted server. The cell\'s outcome is the frame\'s, which a hop refuses; the receipted handle\'s own end, after the hand-over, is that `rejected`, its failure `relay-rejected` by the trusted server.'
                     }
                 ]
             }
@@ -1297,10 +1301,7 @@ export const ALM_CARRIER_MATRIX = {
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'delivered' },
-                proofs: [{
-                    kind: 'unproven',
-                    closedBy: 'one lifecycle across the hand-over to WS, then `fenced-catch-up` over this carrier'
-                }]
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'fenced-catch-up' }]
             }
         }
     },

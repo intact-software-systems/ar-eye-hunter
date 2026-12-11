@@ -313,6 +313,7 @@ paths:
         The client must measure the request interval with a monotonic clock and
         retain network uncertainty; this observation is not a zero-latency time synchronization.
         Requests require no authentication and responses must not be cached.
+        The response also states the build the process was started from.
       responses:
         '200':
           description: Current server identity and millisecond epoch observation.
@@ -1240,6 +1241,39 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/StateRevisionFloorNotSatisfied'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/checkpoint:
+    get:
+      tags: [Group State]
+      summary: Read the room's latest director checkpoint
+      description: Anyone who may read the group snapshot, including a room guest through its seat, may read its checkpoint.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: The room's checkpoint, or null before its first save.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomCheckpointRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -2844,6 +2878,10 @@ paths:
       summary: Plan group lifecycle
       description: |
         Plans a layout from FORMING or refreshes the candidate in PLANNED without dialing.
+        The layout is computed after this answer, by topology work, and covers the sessions the group's activeSessions
+        lists when it is computed, not its members. A presence write answers before the group's presence summary lists
+        its session, so a caller waits until activeSessions lists every session the layout must cover before it plans;
+        GroupFormationView.pendingPresenceSummaryWorkCount counts the summary work still queued.
         The lifecycle initiator policy governs all eight group-authority commands.
         Server-auto denies principal commands. Actor identity comes from authentication.
         Policy or stage denial returns 403; malformed requests return 400.
@@ -2890,6 +2928,11 @@ paths:
         Dials exactly the named planned layout from PLANNED or RECONFIGURING. A stale formation epoch and a missing or
         superseded layout return typed 409 failures: group-connect-stale-epoch, group-connect-no-planned-layout and
         group-connect-planned-layout-superseded.
+        The layout is dialed as named: connect does not compare it with activeSessions, so a session the group lists
+        after the layout was computed has no edge in it. Under commanded replanning (the match preset) the group then
+        activates without that session and stays so: the formation view reads layoutStale true and remediation
+        awaiting-application until a lifecycle reconfigure replans over the listed sessions, a connect dials the new
+        layout, and the new layout, once connected, activates.
         The lifecycle initiator policy governs all eight group-authority commands.
         Server-auto denies principal commands. Actor identity comes from authentication.
         Policy or stage denial returns 403; malformed requests return 400.
@@ -4461,8 +4504,10 @@ paths:
       summary: Observe the retained outcome of one room topology work receipt
       description: >-
         Requires current platform admin authorization. Reads the exact retained work for the room and
-        outboxId returned by topology recompute. Pending acceptance is not completion. Completed work
-        does not prove client delivery, formation or gameplay recovery. Unknown means that retained
+        outboxId returned by topology recompute. Pending acceptance is not completion. Work whose
+        publication requested a topology promotion stays pending until that promotion lands, so
+        completed work is reflected in the room's accepted topology. Completed work does not prove
+        client delivery, formation or gameplay recovery. Unknown means that retained
         evidence is absent or expired; it does not prove that the command failed or never ran.
       security:
         - bearerAuth: []
@@ -7067,7 +7112,7 @@ components:
         the gates saw held, in this process's memory since it started. A refused frame or message is stored, delivered
         and receipted nowhere, spends no token, holds nothing in flight and charges no ledger, so a client that offers it
         again is judged afresh and counted again.
-      required: [limits, refused, refusalNacks, peaks, longestKeys, held]
+      required: [limits, refused, refusalNacks, peaks, floorless, longestKeys, held]
       properties:
         limits:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLimits'
@@ -7097,6 +7142,12 @@ components:
                 these spends a token of the connection's budget.
         peaks:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityPeaks'
+        floorless:
+          type: integer
+          minimum: 0
+          description: >-
+            Data messages admitted from the sender's shared send buckets because their stream found no floor: the
+            sender's other streams held all `limits.sender.streams` floors.
         longestKeys:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLongestKeys'
         held:
@@ -7113,8 +7164,8 @@ components:
               minimum: 0
               description: >-
                 Sender sessions (proven peer ids) with a sender gate state. A sender's state outlives its connections;
-                one that holds nothing (no live message, no ordering track the stores keep, both buckets full) is
-                evicted, at most once a minute, on a later sender gate call.
+                one that holds nothing (no live message, no ordering track the stores keep, both shared buckets full, no
+                stream floor held) is evicted, at most once a minute, on a later sender gate call.
 
     AdminOperationsAlmCapacityLimits:
       type: object
@@ -7146,8 +7197,22 @@ components:
           type: object
           description: >-
             What one sender session may make the server hold, judged on a decoded message before its admission writes
-            it: an authorized one, and a retained one whose application authorization is still pending.
-          required: [idCharacters, dataHorizonMs, signalHorizonMs, sendRate, sendBytes, liveMessages, liveBytes, tracks]
+            it: an authorized one, and a retained one whose application authorization is still pending. A data message
+            spends its stream's floor (`streamSendRate` and `streamSendBytes`) when the floor holds it, else the
+            sender's shared `sendRate` and `sendBytes`; a stream is the message's topic and type.
+          required:
+            - idCharacters
+            - dataHorizonMs
+            - signalHorizonMs
+            - sendRate
+            - sendBytes
+            - streamSendRate
+            - streamSendBytes
+            - streams
+            - trackSendRate
+            - liveMessages
+            - liveBytes
+            - tracks
           properties:
             idCharacters:
               type: integer
@@ -7164,6 +7229,18 @@ components:
             sendRate:
               $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
             sendBytes:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            streamSendRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            streamSendBytes:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
+            streams:
+              type: integer
+              minimum: 1
+              description: >-
+                Streams of one sender that hold a floor at once. A stream holds its floor from its first spend until
+                the floor has refilled; a stream past the bound draws from the shared buckets only.
+            trackSendRate:
               $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
             liveMessages:
               type: integer
@@ -7206,6 +7283,7 @@ components:
         - bytesInFlight
         - sendRate
         - sendBytes
+        - trackRate
         - liveMessages
         - liveBytes
         - tracks
@@ -7231,11 +7309,18 @@ components:
         sendRate:
           type: integer
           minimum: 0
-          description: Data messages past the sender's send bucket.
+          description: Data messages past both the stream's floor and the sender's shared send bucket.
         sendBytes:
           type: integer
           minimum: 0
-          description: Data messages past the sender's byte bucket.
+          description: Data messages past both the stream's floor and the sender's shared byte bucket.
+        trackRate:
+          type: integer
+          minimum: 0
+          description: >-
+            Ordered data messages past their track's bucket, `limits.sender.trackSendRate`: one bucket per sender, room
+            and ordering key, as the browser's own check keys it. A copy of a message id already charged to the same
+            track spends nothing again until the deadline it was charged with.
         liveMessages:
           type: integer
           minimum: 0
@@ -7262,7 +7347,15 @@ components:
       description: >-
         The highest each gate held for one connection or one sender, over all of them, read after each admitted spend.
         A refusal holds nothing, so it raises no peak.
-      required: [framesInFlight, bytesInFlight, liveMessages, liveBytes, tracks, deepestDraws, farthestDeadlineAheadMs]
+      required:
+        - framesInFlight
+        - bytesInFlight
+        - liveMessages
+        - liveBytes
+        - tracks
+        - streams
+        - deepestDraws
+        - farthestDeadlineAheadMs
       properties:
         framesInFlight:
           type: integer
@@ -7284,9 +7377,15 @@ components:
           type: integer
           minimum: 0
           description: Ordering tracks one sender held.
+        streams:
+          type: integer
+          minimum: 0
+          description: Stream floors one sender held, of either kind.
         deepestDraws:
           type: object
-          description: The most tokens each bucket had spent below its burst; fractional while a bucket refills.
+          description: >-
+            The most tokens each bucket had spent below its burst; fractional while a bucket refills. A stream floor's
+            spends are not counted here.
           required: [frameRate, frameBytes, sendRate, sendBytes]
           properties:
             frameRate:
@@ -7300,11 +7399,11 @@ components:
             sendRate:
               type: number
               minimum: 0
-              description: Messages of one sender's send bucket.
+              description: Messages of one sender's shared send bucket.
             sendBytes:
               type: number
               minimum: 0
-              description: Envelope bytes of one sender's byte bucket.
+              description: Envelope bytes of one sender's shared byte bucket.
         farthestDeadlineAheadMs:
           type: object
           description: >-
@@ -8232,7 +8331,7 @@ components:
     ServerTimeResponse:
       type: object
       additionalProperties: false
-      required: [serverPeerId, serverNowEpochMs]
+      required: [serverPeerId, serverNowEpochMs, build]
       properties:
         serverPeerId:
           type: string
@@ -8243,6 +8342,28 @@ components:
           minimum: 0
           maximum: 9007199254740991
           description: Server epoch milliseconds captured for this response.
+        build:
+          description: |
+            The build the process was started from, or null when it was started without one.
+            The socket clock reply states the same value.
+          oneOf:
+            - $ref: '#/components/schemas/PlatformBuild'
+            - type: 'null'
+
+    PlatformBuild:
+      type: object
+      additionalProperties: false
+      required: [id, committedAtEpochMs]
+      properties:
+        id:
+          type: string
+          pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
+          description: The full commit id.
+        committedAtEpochMs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: The commit's committer time, which orders two builds whose ids differ.
 
     ApiConfig:
       type: object
@@ -9070,6 +9191,26 @@ components:
           $ref: '#/components/schemas/StateEventCursor'
         hasMore:
           type: boolean
+
+    RoomCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [revision, value]
+      description: The latest application save the room's appointed director confirmed.
+      properties:
+        revision: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        value: { type: object, additionalProperties: true }
+
+    RoomCheckpointRead:
+      type: object
+      additionalProperties: false
+      required: [checkpoint]
+      properties:
+        checkpoint:
+          description: Null until the room's first accepted save.
+          oneOf:
+            - $ref: '#/components/schemas/RoomCheckpoint'
+            - type: 'null'
 
     RoomDeadline:
       type: object
@@ -10839,6 +10980,11 @@ components:
       description: Lowercase hexadecimal SHA-256 digest of a random invitation secret.
     UpdateGroupRequest:
       type: object
+      if:
+        required: [roomCheckpoint]
+      then:
+        propertyNames:
+          enum: [roomCheckpoint, actorPrincipalId, actorSessionId, reason]
       properties:
         guestInvitationVerifier:
           description: Owner-only operation that issues or replaces a room invitation for 15 minutes.
@@ -10988,6 +11134,15 @@ components:
                 then:
                   not:
                     required: [successor]
+        roomCheckpoint:
+          type: object
+          additionalProperties: false
+          required: [expectedDirectorEpoch, expectedRevision, value]
+          description: The active room director saves up to 64 KiB of JSON in a standalone update. Only actorPrincipalId, actorSessionId and reason may accompany roomCheckpoint. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409. The group snapshot does not carry the save; read it back from GET .../groups/{groupId}/checkpoint.
+          properties:
+            expectedDirectorEpoch: { type: integer, minimum: 1 }
+            expectedRevision: { type: integer, minimum: 0, maximum: 9007199254740990 }
+            value: { type: object, additionalProperties: true }
         roomDeadline:
           type: object
           additionalProperties: false

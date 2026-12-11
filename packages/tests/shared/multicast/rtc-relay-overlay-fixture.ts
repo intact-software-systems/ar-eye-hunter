@@ -17,8 +17,9 @@ import {
     InMemoryAdmissionBackend,
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createVolatileALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type {
     ALInboundMessageRuntime,
@@ -152,6 +153,8 @@ export interface RtcRelayOverlayFixture {
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     /** Every diagnostic event the relay's own outbound runtime, which carries its forwards, emitted, in order. */
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    /** Every settlement the relay's own outbound runtime stated for the copies it forwarded, in order. */
+    readonly outboundSettlements: readonly ALDeliverySettlement[];
     /** The store the relay's outbound runtime commits its forwards' admissions to. */
     readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
     /** The relay's outbound row for a message it forwarded; absent when none is kept. */
@@ -180,6 +183,7 @@ interface RtcRelayOverlayResources {
     readonly overlayIds: readonly string[];
     readonly outboundResources: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>;
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly multicast: shared.WebRtcOverlayMulticastManager;
     readonly selfPeerId: string;
     readonly replacedLayoutOverlapMs: number;
@@ -200,12 +204,14 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     readonly delivered: ALMessage[] = [];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    readonly outboundSettlements: readonly ALDeliverySettlement[];
     readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
 
     constructor(dependencies: RtcRelayOverlaySession.Dependencies, neighbourPeerIds: readonly string[]) {
         this.dependencies = dependencies;
         this.diagnostics = dependencies.diagnostics;
         this.outboundDiagnostics = dependencies.outboundDiagnostics;
+        this.outboundSettlements = dependencies.outboundSettlements;
         this.outboundAdmissionStore = dependencies.outboundResources.admissionStore;
         const { connection, service } = dependencies;
         service.setRttReportingPeerIds([]);
@@ -440,6 +446,7 @@ function createDefaultRelayOverlayResources(
     const outboundResources = createDefaultALOutboundRuntimeResources({ decodePrepared: decodeALOutboundTransportMessage });
     const replacedLayoutOverlapMs = input.replacedLayoutOverlapMs ?? SERVED_REPLACED_LAYOUT_OVERLAP_MS;
     const outboundDiagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+    const outboundSettlements: ALDeliverySettlement[] = [];
     const multicast = new shared.WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
         timers: createDefaultTimers(),
@@ -453,7 +460,7 @@ function createDefaultRelayOverlayResources(
         multicasterFactory: (overlayId) => new shared.WebRtcOverlayMulticastService(overlayId, connection.service),
         qosProvider: toALCarrierQosInputProvider(AL_RTC_OVERLAY_CAPABILITIES, input.qosProvider),
         outboundDiagnostics: (event) => outboundDiagnostics.push(event),
-        outboundSettlements: undefined,
+        outboundSettlements: (settlement) => outboundSettlements.push(settlement),
         outboundRuntime: outboundResources,
         circuitBreaker: toCircuitBreaker(),
         rateLimiter: toRateLimiter(),
@@ -476,6 +483,7 @@ function createDefaultRelayOverlayResources(
         overlayIds,
         outboundResources,
         outboundDiagnostics,
+        outboundSettlements,
         multicast,
         selfPeerId: input.selfPeerId,
         replacedLayoutOverlapMs

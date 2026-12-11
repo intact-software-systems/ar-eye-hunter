@@ -321,7 +321,7 @@ without a subscription is NACKed `no-leader`, and a room unicast to an
 unsubscribed session `unauthorized`. The browser room facade exposes each
 member's effective `topicGrants`, the session's `topicRole(topicId)` and the
 owner and admin workflows `rooms.grantTopic` and `rooms.revokeTopic`; a granted
-channel's `subscribe(handler)` returns a `RallarTopicSubscription` token
+channel's `subscribe(listener)` returns a `RallarTopicSubscription` token
 (`pending`, `active`, `refused`, `lapsed`), counted per tab, room and topic,
 renewed on the heartbeat cadence, re-asserted under the new generation when the
 socket reopens and released at session end (D490, D509). Since #785 the
@@ -524,7 +524,9 @@ per session is shared by both carriers (D20, D54), so the second copy meets its 
 every member of the frozen audience, relay or leaf, sends its own ACK again over WS: the receipt the WS
 leg needs (R-S3b-1, R-S3b-21). Limits:
 `ws-then-rtc` falls back at admission only, and a durable RTC message resumed after a reload has no handle
-and never hands over (D64). A message that handed over before the reload is ended on the carrier it left, so
+(D64); since T1 slice 4 (#1122) a resumed `local-outbox` one hands over and states its end by the
+`resumed-send-outcome` diagnostic, and since T1 slice 5c (#1142, D1096) a resumed `local-checkpoint` one
+does too. A message that handed over before the reload is ended on the carrier it left, so
 that carrier resumes nothing for it (D752).
 
 **CURRENT — #566, RTC authority gaps and redial:** a gap in the room authority an RTC send needs (no room
@@ -664,7 +666,7 @@ channel's room multicast, listed or principal send and peer send ride RTC under
 granted message over WS, a send RTC cannot
 carry settles `rejected` `refused`/`unsupported` under `sendRtc` and
 `strategy: 'rtc'` and goes over WS under `rtc-with-ws-fallback`, and calling
-`onRtc` throws, since RTC copies reach `subscribe(handler)` only. Before any
+`onRtc` throws, since RTC copies reach `subscribe(listener)` only. Before any
 carrier, the dispatch reads the room's
 cached snapshot through `resolveGroupPublicationPermissions` and settles a send
 without effective `publish` `rejected` `refused`/`no-publish-grant`; with no
@@ -1220,7 +1222,7 @@ identity survives fallback and repair, and so does trace identity (I1b-i).
   reply is dropped as late. `rallar.messages.readUsage()` reports
   `repliesHeld` and `replyWaitsOpen`, which reach the growth proof.
 - A message whose `actions.replyToMsgId` is set is a reply and reaches only the
-  reply matcher, a WS inbox handler, never an `onMessage` subscriber of its
+  reply matcher, a WS inbox subscriber, never an `onMessage` subscriber of its
   type. The matcher admits it as `matched`, or drops it as `wrong-responder`
   (the request was a unicast to another peer) or `late`, with the typed
   inbound diagnostics `reply-wrong-responder` and `reply-late` (cause `replied`,
@@ -1655,7 +1657,7 @@ by release.
    **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   scope is required (D702). Not evidenced: 7 proofs of the carrier matrix are `unproven`
+   scope is required (D702). Not evidenced: 3 proofs of the carrier matrix are `unproven`, each for a sender that left before it sent
    (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`),
    and the `full` scope gates only `ws` (D794); over `rtc` and
    `rtc-with-ws-fallback` it is an observation (D702).
@@ -1743,10 +1745,12 @@ by release.
    repair, restart, and every carrier attempt.
 
    **Partial.** Evidenced: one envelope, identity, deadline and trace across a fallback (S3b,
-   #604; I1b-i), and reply correlation on the handle (I1a). Not evidenced: a durable RTC
-   message resumed after a reload has no handle and never hands over (D64); a handed-over
-   message leaves its ordering and supersedence track on the first carrier ("Transport
-   selection and parity", above); and replies travel over WS only (D441 to D446).
+   #604; I1b-i), and reply correlation on the handle (I1a). Since T1, a handed-over message keeps
+   one ordering and supersedence track across both carriers (#1006), and a resumed `local-outbox`
+   message with a WS fallback hands over after a reload (#1122), as does a resumed
+   `local-checkpoint` one (#1142). Not evidenced: a recipient the WS dequeue drops from a
+   handed-over send reads a gap, as read from the code (T1 slice 5b); and replies travel over WS
+   only (D441 to D446).
 10. Runtime disposal, multi-tab claims, quota/eviction, blocked upgrades, and
     restart are deterministic and externally observable. Recovery reports its
     outcome and freshness, and no tier degrades without a typed outcome or a

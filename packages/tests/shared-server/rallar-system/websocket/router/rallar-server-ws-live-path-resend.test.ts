@@ -8,6 +8,7 @@ import { AL_CONTROL_NACK_TYPE_ID, isALControlTypeId } from '@shared/al-contracts
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
+import { UNREACHED_TRACK_RATE_CAPACITY_LIMITS } from '../../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import {
     advanceLiveRoomClock,
     confirmLiveRoomSends,
@@ -204,7 +205,13 @@ describe('the publishing server sends a receipted live-path room message again',
 /** The origin and r1 on instance a, r2 on instance b losing the copies `r2Loss` names, in a room of all three. */
 async function createResendCase(r2Loss: LiveRoomCopyLoss | undefined): Promise<LiveRoomResendCase> {
     const room = new LiveRoom(LIVE_ROOM_SESSION_IDS);
-    const fixture = await createLiveRoomClusterFixture({ room, volatileInbound: false, livePublication: true });
+    // The ordered cases send three of one track at one instant, past the track rate's burst of 2.
+    const fixture = await createLiveRoomClusterFixture({
+        room,
+        volatileInbound: false,
+        livePublication: true,
+        capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
+    });
     const { a, b } = fixture.instances;
     return {
         fixture,

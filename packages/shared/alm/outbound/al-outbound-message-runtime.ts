@@ -87,11 +87,14 @@ export interface ALOutboundDequeueAuthority {
     readonly principalTargetId?: string;
 }
 
-/** Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. */
+/**
+ * Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. `expired`: the
+ * row's sent admission expired with its message before the read, so nothing remains to send.
+ */
 export type ALOutboundDequeueAuthorityReader = (
     message: ALMessage,
     entry: ResourceEntry
-) => Promise<ALOutboundDequeueAuthority | undefined>;
+) => Promise<ALOutboundDequeueAuthority | 'expired' | undefined>;
 
 /** The delay a carrier names on a `not-ready` submission, on both carriers: a full channel or socket may drain within it. */
 export const AL_SUBMISSION_NOT_READY_RETRY_MS = 50;
@@ -253,6 +256,12 @@ export interface ALOutboundDispatchPlan<TPrepared> {
      * sequence in its commit. Stated only by a planner that finalizes the audience; absent, nothing is recorded.
      */
     readonly recordsSentPositions?: readonly string[];
+    /**
+     * The recipients each prepared copy serves, one entry per entry of `preparedMessages`: its first hop and every
+     * recipient that hop relays to. Stated by the RTC planner, whose copies each go to one first hop; absent, each copy
+     * serves every recipient the message's row records, as a WS copy to the server does.
+     */
+    readonly servedRecipientPeerIds?: readonly (readonly string[])[];
     /**
      * The audience a server admitted the message to, carried beside the message rather than on the wire,
      * where a large room would exceed the collection limit. The owner keeps it with the captured policy and
@@ -618,6 +627,15 @@ export namespace ALOutboundMessageRuntime {
         readonly attemptIdentity: string;
     }
 
+    /**
+     * How an owner relays others' copies: a row another sender owns is its forward record (its end and its children's
+     * answers are the relay's, addressed to `peerId`), and `planRetry` is its forward retry narrowed to child hops.
+     */
+    export interface RelayForward<TPrepared> {
+        readonly peerId: string;
+        planRetry(msg: ALMessage, toPeerIds: readonly string[]): Promise<ALOutboundDispatchPlan<TPrepared> | undefined>;
+    }
+
     export type PendingAdmissionAuthority =
         | Readonly<{ status: 'authorized'; }>
         | Readonly<{ status: 'rejected'; reason: string; }>
@@ -675,14 +693,17 @@ export namespace ALOutboundMessageRuntime {
          * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
          */
         readonly sharesDurableWork: boolean;
-        /** Set for a browser RTC runtime: its durable lane claims nothing until `watchResumedFallbacks` has run (P4). */
+        /**
+         * Set for a browser RTC runtime: until `watchResumedFallbacks` has run (P4), its durable lane claims nothing,
+         * and its checkpoint lane starts no batch while the page owns the durable work.
+         */
         readonly holdsResumedFallbacks: boolean;
     }
 
     /** What a committed dequeue hands its after-admission beside the row. */
     export interface DequeuedAdmission {
-        /** The captured policy the row's own commit wrote; absent when the commit wrote none. */
-        readonly committedPolicy: ALOutboundCapturedPolicy | undefined;
+        /** The captured policy the row's own commit wrote with its sent admission. */
+        readonly committedPolicy: ALOutboundCapturedPolicy;
         /** The authority this attempt's dequeue read planned from, when the plan applied it; absent otherwise. */
         readonly dequeueAuthority: ALOutboundDequeueAuthority | undefined;
     }
@@ -706,11 +727,8 @@ export namespace ALOutboundMessageRuntime {
             msg: ALMessage,
             preparedMessages: readonly TPrepared[]
         ) => Promise<PendingAdmissionAuthority>;
-        /**
-         * Whether a retained admission's prepared copies are a relay's forward, whose end a replay states in the relay
-         * forward family. Absent, the owner never relays (WS client and server): every retained admission is its own send.
-         */
-        readonly isRelayForward?: (preparedMessages: readonly TPrepared[]) => boolean;
+        /** Absent, the owner never relays (WS client and server): every row is its own send. */
+        readonly relayForward?: RelayForward<TPrepared>;
         /** Read before a dequeued message plans, with the sequences its batch claimed beside it. */
         readonly readDequeuedAdmissionAuthority?: (
             msg: ALMessage,
@@ -808,13 +826,12 @@ export class ALOutboundMessageRuntime<TPrepared> {
         this.resumedFallbacks = new ALOutboundResumedFallbackWatch({
             ownership: dependencies.durableWorkOwnership,
             holdsLane: dependencies.holdsResumedFallbacks,
-            readResumedFallbacks: () => dependencies.admissionStore.readResumedFallbacks(),
             nowMs: () => dependencies.clock.nowMs(),
             diagnose: (event) => writeALOutboundRuntimeDiagnostic(dependencies.diagnostics, event)
         });
         const lanes = createALOutboundStoreLanes({
             dependencies,
-            durableWorkOwnership: this.resumedFallbacks.laneOwnership,
+            resumedFallbacks: this.resumedFallbacks,
             sendControls: this.sendControls,
             settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
@@ -870,7 +887,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
 
     /** Hands `watch` the resumed sends that hand over to WS (P4), as `ALOutboundResumedFallbackWatch` describes. */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
-        const runtime = { sendSignal: this.sendSignal, durable: this.durable, isDisposed: () => this.disposed };
+        const lanes = this.checkpoint === undefined ? [this.durable] : [this.durable, this.checkpoint];
+        const runtime = { sendSignal: this.sendSignal, lanes, isDisposed: () => this.disposed };
         await this.resumedFallbacks.watch(runtime, watch);
     }
 

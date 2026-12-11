@@ -1,5 +1,5 @@
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../../alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../../alm/al-runtime-state-snapshots.ts';
 import { isALOutsideAudienceNackReason } from '../../../alm/delivery/is-al-outside-audience-nack-reason.ts';
 import type { ALReceiptRecord } from '../../../alm/receipt-record/al-receipt-record.ts';
 import type { ALReceiptRecordConfirmationDto } from '../../../alm/receipt-record/validate-al-receipt-record-confirmation.ts';

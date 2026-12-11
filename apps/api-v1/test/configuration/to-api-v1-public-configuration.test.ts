@@ -9,7 +9,8 @@ test('public configuration projection returns exactly the browser contract', () 
     const publicApi: ApiV1PublicApiConfiguration = {
         apiBaseUrl: 'https://api.example.test',
         wsBaseUrl: 'wss://api.example.test',
-        rtcReplacedLayoutOverlapMs: 7_000
+        rtcReplacedLayoutOverlapMs: 7_000,
+        build: null
     };
     const projected: ApiConfig = toApiV1PublicConfiguration(publicApi);
 
@@ -29,6 +30,7 @@ test('public configuration projection input cannot contain a secret field', () =
         apiBaseUrl: 'https://api.example.test',
         wsBaseUrl: 'wss://api.example.test',
         rtcReplacedLayoutOverlapMs: 15_000,
+        build: null,
         // @ts-expect-error Secrets are not part of the projection input contract.
         credentialSecret: 'must-not-compile-as-public-input'
     };

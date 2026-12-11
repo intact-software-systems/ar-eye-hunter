@@ -144,9 +144,9 @@ describe('state-write overdue fixture lifecycle', () => {
                 });
                 expect(retry?.audit).toEqual(original?.audit);
                 expect(retry?.key).toEqual(COMPLETED_ENTRY.key);
-                const cutoff = Date.now() - 30_000;
+                const staleDueThresholdMs = 30_000;
                 const [eligibility] = await sql<readonly { due: boolean; live: boolean; }[]>`
-                    select next_ts <= ${new Date(cutoff)} as due,
+                    select next_ts <= (now() - (${staleDueThresholdMs} * interval '1 millisecond')) at time zone 'UTC' as due,
                            expire_ts > (now() at time zone 'UTC') as live
                     from resource_inbox where ri_resource_id = ${COMPLETED_ENTRY.key.resourceId}
                       and fk_ext_bank_id = ${COMPLETED_ENTRY.key.contextId}
@@ -156,7 +156,7 @@ describe('state-write overdue fixture lifecycle', () => {
                 expect(eligibility?.live).toBe(true);
                 const selected = [...(await queue.reserveOverdueRetryEntries(
                     new Set(['APP_INBOX']),
-                    cutoff,
+                    staleDueThresholdMs,
                     { maxToReserve: 1, maxToScan: 1, maxAttempts: 5 }
                 )).values()][0];
                 expect(selected?.selectedDueTs).toEqual(retry?.dequeueAudit.nextTs);

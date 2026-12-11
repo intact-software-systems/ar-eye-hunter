@@ -93,7 +93,8 @@ const OVERLAY_TOP_LEVEL_KEYS = new Set([
 const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> = {
     profile: new Set(['productionHardening']),
     http: new Set(['hostname', 'port', 'replicaCount', 'corsOrigins', 'preflightMaxAgeSeconds', 'shutdownDeadlineMs']),
-    publicApi: new Set(['apiBaseUrl', 'wsBaseUrl', 'clockPeerId', 'rtcReplacedLayoutOverlapMs']),
+    publicApi: new Set(['apiBaseUrl', 'wsBaseUrl', 'clockPeerId', 'rtcReplacedLayoutOverlapMs', 'build']),
+    'publicApi.build': new Set(['id', 'committedAtEpochMs']),
     database: new Set([
         'mode',
         'dataDirectory',
@@ -235,6 +236,8 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'publicApi.apiBaseUrl': 'RALLAR_API_BASE_URL',
     'publicApi.clockPeerId': 'RALLAR_SERVER_CLOCK_PEER_ID',
     'publicApi.wsBaseUrl': 'RALLAR_WS_BASE_URL',
+    'publicApi.build.id': 'RALLAR_BUILD_ID',
+    'publicApi.build.committedAtEpochMs': 'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS',
     'database.mode': 'RALLAR_SQL_BACKEND',
     'database.dataDirectory': 'RALLAR_PGLITE_DATA_DIR',
     'database.schemaInitialization': 'RALLAR_PGLITE_SCHEMA_INIT',
@@ -248,6 +251,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'authentication.rateLimits.registrationUsername': 'RALLAR_REGISTRATION_USER_RATE_LIMIT',
     'clientSessions.disconnectedRetentionMs': 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
     'stateApi.strictReadAuthorization': 'RALLAR_STATE_STRICT_READ_AUTH',
+    'group.temporaryRoomPoliciesByApplication': 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
     'group.roomOwnedAppDataBindings': 'RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON',
     'group.eventHandoverWindowMs': 'RALLAR_EVENT_HANDOVER_WINDOW_MS',
     'group.defaultMaxMembers': 'RALLAR_GROUP_DEFAULT_MAX_MEMBERS',

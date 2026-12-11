@@ -505,9 +505,15 @@ describe('a sender that applied both promotions, and a receiver that applied onl
 
             expect(observed.copiesIntoReceiver).toEqual(['c>d', 'g>d']);
             expect(observed.verdicts).toEqual(['c authorized -', `g pending ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}`]);
-            expect(observed.admissionReasons).toEqual(['admitted', AWAITED]);
+            // An at-least-once relay `g` re-sends at each of its receipt's three retry deadlines while `d` holds L3 only
+            // planned; a best-effort copy keeps no receipt.
+            expect(observed.admissionReasons).toEqual(
+                reliability === 'at-least-once' ? ['admitted', AWAITED, AWAITED, AWAITED, AWAITED] : ['admitted', AWAITED]
+            );
             expect(observed.deliveredCopies).toBe(1);
-            expect(observed.receiverAnswers).toEqual(reliability === 'at-least-once' ? ['c ack', 'g nack'] : ['g nack']);
+            expect(observed.receiverAnswers).toEqual(
+                reliability === 'at-least-once' ? ['c ack', 'g nack', 'g nack', 'g nack', 'g nack'] : ['g nack']
+            );
             expect(observed.roomRefreshReasons).toEqual([]);
         }
     );

@@ -4,7 +4,7 @@ import type {
     RallarFacade,
     RallarMessage,
     RallarMessageHandle,
-    RallarMessageHandler,
+    RallarMessageListener,
     RallarMessageSelectorInput,
     RallarStartResult,
     RallarSubscriptionScope,
@@ -56,7 +56,7 @@ export interface DirectRallarWsSendInput {
     readonly minSnapshotVersion?: number;
 }
 
-export interface DirectRallarMessageHandler {
+export interface DirectRallarMessageListener {
     (
         message: RallarMessage<RallarMessagePayload>
     ): void | Promise<void>;
@@ -66,7 +66,7 @@ export interface DirectRallarWsMessagesFacade {
     send<T extends RallarMessagePayload>(input: RallarWsSendInput<T>): Promise<RallarMessageHandle>;
     onMessage(
         selector: RallarMessageSelectorInput,
-        handler: RallarMessageHandler<RallarMessagePayload>
+        listener: RallarMessageListener<RallarMessagePayload>
     ): RallarUnsubscribe;
 }
 
@@ -741,7 +741,7 @@ export interface DirectRallarWsSubscribeInput {
     readonly subscriptions?: RallarSubscriptionScope;
     readonly context: DirectRallarOperationContext;
     readonly selector: RallarMessageSelectorInput;
-    readonly handler: DirectRallarMessageHandler;
+    readonly listener: DirectRallarMessageListener;
     /** Absent when the caller accepts the app's own lazy facade import. */
     readonly readFacade?: DirectRallarFacadeReader;
 }
@@ -882,7 +882,7 @@ function startDirectRallarWsDelivery(
     const owned = new SubscriptionScope();
     owned.add(facade.messages.ws.onMessage(input.selector, (message) => {
         if (!input.signal?.aborted) {
-            return input.handler({ ...message });
+            return input.listener({ ...message });
         }
     }));
     const stopDelivery: RallarUnsubscribe = () => {

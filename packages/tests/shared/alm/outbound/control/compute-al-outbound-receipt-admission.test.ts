@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { computeALOutboundReceiptAdmission } from '@shared/alm/outbound/control/compute-al-outbound-receipt-admission.ts';
 
 const ROW: ALOutboundPendingAckSnapshot = {
@@ -13,7 +13,8 @@ const ROW: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,
-    deadlineAtMs: 30_000
+    deadlineAtMs: 30_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 describe('a server receipt against a receipt row that holds refusals', () => {

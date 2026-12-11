@@ -4,7 +4,7 @@ import {
     type ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
-import { resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALOwnWord, type ALReceiptControl } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import { isALRecipientConfirmationAck } from '../../delivery/is-al-recipient-confirmation-ack.ts';
@@ -51,9 +51,11 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * in on, whatever its next hops and whether or not it holds a relay row: the first ACK went out on the
  * carrier the sender left (R-S3b-1), and a relay's forwarded ACKs stay on that first carrier (R-S3b-21). A peer
  * that answered `not-subscribed` ends its hop with an ACK that confirms nobody, and answers with that NACK again.
- * No own ACK goes out again while the track holds the copy's sequence buffered behind a gap, on either carrier: the
- * peer delivered nothing yet, and an early one would complete its statement upstream, which then refuses every renewal
- * of the gap. The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier there.
+ * No own ACK goes out again while the track holds the copy's sequence buffered behind a gap, nor after the gap closed
+ * while the slot that held it is still stored, until the release's completion deletes it, on either carrier: before the
+ * release it may deliver nothing, and an early answer would complete its statement upstream, which then refuses every
+ * renewal of the gap. The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier
+ * recorded before it commits; a copy after the release's commit waits for a retry after the completion.
  */
 export function computeALInboundDuplicateChanges(
     read: ALInboundMessageReadDto,
@@ -151,10 +153,16 @@ function isOwnWordReforward(effect: ALInboundEffectIntent): boolean {
     return effect.payload.kind === 'forward-control' && isALOwnWord(effect.payload.control.payload);
 }
 
-/** The track still holds this sequence buffered behind a gap: this peer has delivered nothing of it yet. */
+/**
+ * The message is still held: the track holds its sequence buffered behind a gap, or the gap closed and the slot that
+ * held it is stored until its release's completion; a copy after the release's commit waits for a retry.
+ */
 function isHeldBuffered(read: ALInboundMessageReadDto): boolean {
     const seq = read.msg.ordering?.seq;
-    return seq !== undefined && read.orderingSnapshot?.bufferedSeqs.includes(seq) === true;
+    return seq !== undefined && (
+        read.orderingSnapshot?.bufferedSeqs.includes(seq) === true ||
+        read.bufferedSnapshots.some((slot) => slot.seq === seq && slot.plan.localDelivery.deferred)
+    );
 }
 
 /** A retried hop copy names this peer as its one next hop (D25). */
@@ -303,21 +311,21 @@ function toReparentedRowMutation(
 
 /**
  * A peer outside the frozen audience, or not subscribed, delivered nothing: its ACK only ends its own empty subtree.
- * A frozen recipient whose first admission delivered nothing never confirms itself on a later copy either, whatever
- * the carrier it arrives on plans: the copy is a duplicate, so it is not delivered now.
+ * A frozen recipient or the unicast addressee whose message this receiver did not hand its application never confirms
+ * itself on a later copy either, whatever the carrier it arrives on plans: the copy is a duplicate, so it is not
+ * delivered now.
  */
 function toOwnAckStatus(read: ALInboundMessageReadDto, selfPeerId: string): ALAckStatus {
     if (isALInboundNotSubscribedPlan(read.plan)) {
         return 'subtree-complete-not-subscribed';
     }
-    const frozen = resolveALFrozenMulticastAudience(read.msg.targets);
-    if (frozen === undefined) {
-        return 'delivered';
-    }
-    if (!frozen.recipientPeerIds.includes(selfPeerId)) {
+    const { targets } = read.msg;
+    const frozen = resolveALFrozenMulticastAudience(targets);
+    if (frozen !== undefined && !frozen.recipientPeerIds.includes(selfPeerId)) {
         return 'subtree-complete';
     }
-    return toALInboundFirstAdmission(read.observations)?.deliveredLocally === false
+    const addressed = frozen !== undefined || (targets?.mode === 'unicast' && targets.toPeerId === selfPeerId);
+    return addressed && toALInboundFirstAdmission(read.observations)?.deliveredLocally === false
         ? 'subtree-complete-not-subscribed'
         : 'delivered';
 }

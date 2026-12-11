@@ -1,6 +1,7 @@
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { DistributedRunAnalysisGroup } from '../distributed-artifact-analysis.ts';
+import type { RallarBlackBoxTestRecord } from '../rallar-black-box-test-contracts.ts';
 import { isJsonRecordValue } from '../schema/json-schema-validation.ts';
 import {
     decodeArrayItems,
@@ -63,8 +64,6 @@ export interface DistributedRunFleetFailureSignature {
     readonly nextAction?: string;
     readonly affectedAgents: readonly string[];
     readonly affectedRegions: readonly string[];
-    /** Absent when the signature names no command. */
-    readonly commandId?: string;
     /** Absent when the signature names no recipe. */
     readonly recipeId?: string;
 }
@@ -158,7 +157,7 @@ export function decodeAnalysisGroup(value: unknown): DistributedRunAnalysisGroup
     };
 }
 
-function toFleetReportEvidence(value: Readonly<Record<string, unknown>>): DistributedRunFleetReportEvidence {
+function toFleetReportEvidence(value: RallarBlackBoxTestRecord): DistributedRunFleetReportEvidence {
     const summary = isJsonRecordValue(value.summary) ? value.summary : undefined;
     const timing = isJsonRecordValue(value.timing) ? value.timing : undefined;
     const runTiming = isJsonRecordValue(timing?.run) ? timing.run : undefined;
@@ -192,7 +191,6 @@ function decodeFleetFailureSignature(value: unknown): DistributedRunFleetFailure
         nextAction: decodeText(value.nextAction),
         affectedAgents: decodeTexts(value.affectedAgents),
         affectedRegions: decodeTexts(value.affectedRegions),
-        commandId: decodeText(value.commandId),
         recipeId: decodeText(value.recipeId)
     };
 }

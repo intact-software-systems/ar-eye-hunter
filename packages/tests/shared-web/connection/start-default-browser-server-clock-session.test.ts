@@ -15,7 +15,7 @@ class ClockSocket extends EventTarget {
 
     send(text: string): void {
         this.requests.push(text);
-        const data = replyToSocketClockRequest(text, 'server', () => Date.now());
+        const data = replyToSocketClockRequest(text, { serverPeerId: 'server', build: null }, () => Date.now());
         this.dispatchEvent(new MessageEvent('message', { data }));
     }
 }

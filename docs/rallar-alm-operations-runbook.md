@@ -225,7 +225,9 @@ publication and at each resend.
 
 The WS server's capacity limits are ruled: per connection, 200 frames a second (burst 400),
 1 MiB a second of frames (burst 2 MiB), 400 frames and 4 MiB in flight; per sender session,
-20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), 1,000 live messages, 4 MiB live,
+20 sends a second (burst 40), 256 KiB a second (burst 512 KiB), shared by its streams behind a floor
+per stream (topic and message type) of 2 sends a second (burst 4) and 16 KiB a second (burst 32 KiB)
+for at most 16 streams, 1,000 live messages, 4 MiB live,
 256 tracks, 128-character ids, and deadlines at most 30 minutes 30 s ahead for data and 60 s for a
 signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
 [`ws-queue-box-server-capacity-limits.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts),
@@ -269,15 +271,25 @@ process started; nothing resets them:
 
 - `limits`: the figures the gates judge by.
 - `refused`: one count per refusal answered, under `frameRate`, `frameBytes`, `framesInFlight`,
-  `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
-  `deadlineHorizon` or `idLength`.
+  `bytesInFlight`, `sendRate`, `sendBytes`, `trackRate`, `liveMessages`, `liveBytes`, `tracks`,
+  `deadlineHorizon` or `idLength`. A send is refused `sendRate` or `sendBytes` only when neither its
+  stream's floor nor the session's shared buckets hold it. `trackRate` counts hop-ordered sends past
+  their track's rate (`sender.trackSendRate`, 2 a second as the browser's, with a burst of 4 to the
+  browser's 2), keyed by sender, room and ordering key as the browser keys a track. A browser
+  refuses a send past its own 2 a second, burst 2, at its offer, and the server's larger burst
+  absorbs frames of one track that arrive up to 1 s more bunched than they were offered, so a
+  count above 0 names a client that skipped that check, a track whose frames bunched by more than
+  1 s (a send queue held and flushed, for example), or a raised figure that is not the server's.
+- `floorless`: admitted sends of a stream past the session's 16th, which hold no floor and draw
+  from the shared buckets alone.
 - `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:
   written to the sender's socket. `withheld`: held back by the connection's NACK budget.
   `unaddressed`: not sendable (a control or an undecodable frame, a frame claiming another sender,
   a closed connection, no open socket of the sender on this instance, or a NACK the control limits
   refuse to build); none of these spends a token of the budget.
 - `peaks`: the most held for one connection or sender (frames and bytes in flight, live messages
-  and bytes, tracks), each bucket's `deepestDraws`, and `farthestDeadlineAheadMs` for data and for
+  and bytes, tracks, `streams` with a floor), each bucket's `deepestDraws` (the sender's are its
+  shared buckets), and `farthestDeadlineAheadMs` for data and for
   an exempt signal.
 - `longestKeys`: the longest message id, ordering key, semantic key, supersedence key and replaced
   message id seen, in characters.
@@ -290,6 +302,20 @@ What to watch:
   ACKs are dropped, which reads as unconfirmed recipients, live resends and `timed-out` receipts.
   Compare with `peaks.deepestDraws.frameRate`; raise `connection.frameRate` (and
   `framesInFlight` with its burst) if the traffic is legitimate.
+- `refused.sendRate` with `peaks.streams` low: one busy stream has spent its floor and the shared
+  buckets; the session's other streams still send on their floors. A rising `floorless` means a
+  session sends more than 16 streams at once, and its streams past the 16th compete for the shared
+  buckets alone. Since the floors, the shared buckets can refuse sends they would have admitted
+  without them while admitting others they would have refused; by send rate the floors never admit
+  fewer in total (fuzzed, 9,000 single-stream sequences). Such refusals at a bucket edge, of sends
+  the shared buckets alone would have admitted, are not by themselves a regression.
+- `refused.sendBytes` after a deploy of the stream floors: a byte-bound sender can admit fewer,
+  larger sends.
+- `refused.liveMessages` or `refused.liveBytes` after a deploy of the stream floors: a floor send
+  charges the session ledger too, so a sender with long deadlines reaches 1,000 live messages or
+  4 MiB sooner than before, and a sender whose floor sends fill the ledger with long deadlines can
+  admit fewer in total than before. Compare `peaks.liveMessages` with the limit; the AR Eye director
+  peaked at 156 in the measured runs.
 - `refused.sendRate`: first-hop copies and repair re-offers each spend a send token, so a retry
   storm can refuse first offers.
 - `refused.idLength`: after a deploy, open tabs loaded before #1008 are refused on every
@@ -534,10 +560,9 @@ failed or threw (their `attempt-settled` facts with `willRetry`). The WS server'
 
 Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API deploy together.
 
-Keep every API host's clock in sync with the PostgreSQL host: a queue retry's due time is written
-from the API process's clock and compared with the database's, so each retry comes early or late by
-the drift between them ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats);
-ruled to change, plan item 30).
+A queue retry's due time is written and compared on the PostgreSQL host's clock, so drift between an
+API host's clock and the database's does not move a retry ([limits page, Closed](rallar-alm-limits.md#closed);
+#1121).
 
 Every API process's outbox worker claims every `WS_OUTBOX` row in its database, whatever store
 namespace wrote it. Never point two deployments or two test runs at one database

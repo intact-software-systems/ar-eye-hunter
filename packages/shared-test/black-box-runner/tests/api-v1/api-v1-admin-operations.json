@@ -320,6 +320,10 @@
                   "signalHorizonMs": 60000,
                   "sendRate": { "perSecond": 20, "burst": 40 },
                   "sendBytes": { "perSecond": 262144, "burst": 524288 },
+                  "streamSendRate": { "perSecond": 2, "burst": 4 },
+                  "streamSendBytes": { "perSecond": 16384, "burst": 32768 },
+                  "streams": 16,
+                  "trackSendRate": { "perSecond": 2, "burst": 4 },
                   "liveMessages": 1000,
                   "liveBytes": 4194304,
                   "tracks": 256
@@ -332,6 +336,7 @@
                 "bytesInFlight": "integer",
                 "sendRate": "integer",
                 "sendBytes": "integer",
+                "trackRate": "integer",
                 "liveMessages": "integer",
                 "liveBytes": "integer",
                 "tracks": "integer",
@@ -349,6 +354,7 @@
                 "liveMessages": "integer",
                 "liveBytes": "integer",
                 "tracks": "integer",
+                "streams": "integer",
                 "deepestDraws": {
                   "frameRate": "any",
                   "frameBytes": "any",
@@ -360,6 +366,7 @@
                   "signal": "integer"
                 }
               },
+              "floorless": "integer",
               "longestKeys": {
                 "messageId": "integer",
                 "orderingKey": "integer",

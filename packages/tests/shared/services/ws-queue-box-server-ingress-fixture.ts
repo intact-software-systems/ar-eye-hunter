@@ -14,7 +14,10 @@ import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } fr
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
-import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import {
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -33,6 +36,18 @@ export interface ServerIngressFixture {
     /** The parks the service loses; no inbound diagnostics sink is composed beside it. */
     readonly parkLosses: ALInboundParkLosses;
 }
+
+/**
+ * The ruled defaults with an ordered track rate no test sends reach, 1,000 a second (burst 1,000), the figure the
+ * harness raises the browser's own check to: for a test that sends one track's messages back to back.
+ */
+export const UNREACHED_TRACK_RATE_CAPACITY_LIMITS: WsQueueBoxServerCapacityLimits = {
+    ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    sender: {
+        ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+        trackSendRate: { perSecond: 1_000, burst: 1_000 }
+    }
+};
 
 /** What a test may give the server beyond its authorizer and its one session. */
 export interface ServerIngressFixtureOptions {

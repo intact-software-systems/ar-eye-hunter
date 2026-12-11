@@ -8,13 +8,14 @@ import {
     requireOptionalPersistedALStringArray,
     requirePersistedALNonEmptyString
 } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
-import { resolveALMessageExpireAtMs } from '../../al-contracts/al-policy.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import {
     decodeALAdmissionArray,
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
-    decodeALAdmissionSeqRanges
+    decodeALAdmissionSeqRanges,
+    decodeALAdmissionString
 } from '../al-admission-value-validation.ts';
 import { toALMessageWithoutTransport } from '../delivery/to-al-message-without-transport.ts';
 import type {
@@ -38,6 +39,7 @@ import {
     type ALOutboundSendEffectIdentity
 } from './to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-fingerprint.ts';
+import { validateALOutboundPlannedServedRecipients } from './validate-al-outbound-dispatch.ts';
 
 export interface ALOutboundPreparedRead<TPrepared> {
     readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
@@ -95,6 +97,7 @@ export function decodeALOutboundEffectPayload<TPrepared>(
         'attemptIdentity',
         'phase',
         'sentPositions',
+        'servedRecipientPeerIds',
         'entry',
         'replaceExisting',
         'msgId',
@@ -190,7 +193,13 @@ function decodeALOutboundPendingAdmission<TPrepared>(
     effectId: string,
     read: ALOutboundPreparedRead<TPrepared>
 ): ALOutboundPendingAdmission<TPrepared> {
-    const pending = decodeALAdmissionRecord(value, ['kind', 'message', 'policy', 'preparedMessages']);
+    const pending = decodeALAdmissionRecord(value, [
+        'kind',
+        'message',
+        'policy',
+        'preparedMessages',
+        'servedRecipientPeerIds'
+    ]);
     const message = decodeALOutboundMessageReference(pending.message);
     const canonical = read.message;
     if (
@@ -200,15 +209,38 @@ function decodeALOutboundPendingAdmission<TPrepared>(
     ) {
         throw new TypeError('Pending admission requires its exact canonical message');
     }
+    const preparedMessages = decodeALAdmissionArray(
+        pending.preparedMessages,
+        (prepared) => read.decodePrepared(prepared, canonical, message.key)
+    );
     return {
         kind: 'admit-message',
         message,
         policy: decodeALOutboundCapturedPolicy(pending.policy),
-        preparedMessages: decodeALAdmissionArray(
-            pending.preparedMessages,
-            (prepared) => read.decodePrepared(prepared, canonical, message.key)
+        preparedMessages,
+        servedRecipientPeerIds: decodeALOutboundPendingServedRecipientPeerIds(
+            pending.servedRecipientPeerIds,
+            preparedMessages
         )
     };
+}
+
+/** The recipients each copy of a pending admission serves, as its plan stated them: one set per copy, or none. */
+function decodeALOutboundPendingServedRecipientPeerIds<TPrepared>(
+    value: unknown,
+    preparedMessages: readonly TPrepared[]
+): readonly (readonly string[])[] | null {
+    const servedRecipientPeerIds = value === null
+        ? null
+        : decodeALAdmissionArray(value, decodeALOutboundServedRecipientPeerIds);
+    const [rejection] = validateALOutboundPlannedServedRecipients({
+        preparedMessages,
+        servedRecipientPeerIds: servedRecipientPeerIds ?? undefined
+    });
+    if (rejection) {
+        throw new TypeError(rejection.message);
+    }
+    return servedRecipientPeerIds;
 }
 
 function decodeALOutboundSendEffect<TPrepared>(
@@ -222,7 +254,8 @@ function decodeALOutboundSendEffect<TPrepared>(
         'prepared',
         'preparedFingerprint',
         'attemptIdentity',
-        'phase'
+        'phase',
+        'servedRecipientPeerIds'
     ], ['sentPositions']);
     const message = decodeALOutboundMessageReference(payload.message);
     const sentPositions = decodeALOutboundSentPositionRecord(payload.sentPositions);
@@ -250,8 +283,20 @@ function decodeALOutboundSendEffect<TPrepared>(
         prepared: preparedRead.decodePrepared(payload.prepared, msg, message.key),
         preparedFingerprint: payload.preparedFingerprint,
         ...attempt,
-        sentPositions
+        sentPositions,
+        servedRecipientPeerIds: payload.servedRecipientPeerIds === null
+            ? null
+            : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds)
     };
+}
+
+/** The recipients a send serves: at most the collection bound, each once. */
+function decodeALOutboundServedRecipientPeerIds(value: unknown): readonly string[] {
+    const peerIds = decodeALAdmissionArray(value, decodeALAdmissionString);
+    if (new Set(peerIds).size !== peerIds.length) {
+        throw new TypeError('Stored served recipients contain duplicates');
+    }
+    return peerIds;
 }
 
 function requireALOutboundNotYetInSyncRetryEffectIdentity(

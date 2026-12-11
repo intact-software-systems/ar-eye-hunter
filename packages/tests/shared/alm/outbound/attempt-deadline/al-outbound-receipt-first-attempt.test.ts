@@ -5,7 +5,8 @@ import { createTestALOutboundControlAdmission } from '@shared-test/shared/create
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type {
@@ -218,15 +219,28 @@ describe('a receipt waits for its first frame', () => {
         expect(terminalFactsOf(fixture)).toEqual([['receipt-exhausted', 'hop-refused']]);
     });
 
-    it('a receipt row that names no first attempt is charged at every deadline', async () => {
-        const fixture = await createHeldSendFixture('memory', { hold: 'all' });
-        await commitReceiptRowWithoutFirstAttempt(fixture);
+    it.each(STORES)(
+        'on %s, a timed receipt row that names no first attempt is a corrupt record: the work that reads it ends, charging and sending nothing',
+        async (store) => {
+            const corrupt = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const fixture = await createHeldSendFixture(store, { hold: 'all' });
+            await commitReceiptRowWithoutFirstAttempt(fixture);
 
-        await advanceTo(fixture, 2_000);
+            await advanceTo(fixture, 2_000);
 
-        expect(await readReceiptRow(fixture)).toMatchObject({ attempts: 1 });
-        expect(await pendingWorkOf(fixture)).toEqual(['ack-timeout', 'send-prepared', 'send-prepared']);
-    });
+            await expect(readReceiptRow(fixture)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+            for (const work of ['/ack-timeout', '/send']) {
+                expect(corrupt).toHaveBeenCalledWith(
+                    'ALM work ended on a corrupt record',
+                    expect.stringContaining(work),
+                    expect.any(ALAdmissionCorruptionError)
+                );
+            }
+            expect(await pendingWorkOf(fixture)).toEqual([]);
+            expect(framesOf(fixture)).toEqual([]);
+            expect(terminalFactsOf(fixture)).toEqual([]);
+        }
+    );
 });
 
 async function createHeldSendFixture(
@@ -342,7 +356,10 @@ function toRefusalForGood(fixture: HeldSendFixture): ALMessage {
     );
 }
 
-/** Commits the receipt row again without the attempt it names, fenced on the sender version a repair read sees. */
+/**
+ * Commits the receipt row again without the attempt it names, as a build before the receipt named it wrote it, fenced
+ * on the sender version a repair read sees.
+ */
 async function commitReceiptRowWithoutFirstAttempt(fixture: HeldSendFixture): Promise<void> {
     const { admissionStore } = fixture.stores;
     const read = await admissionStore.readRepairMessage(fixture.message.id.msgId, SEND_PLANNER);
@@ -354,11 +371,13 @@ async function commitReceiptRowWithoutFirstAttempt(fixture: HeldSendFixture): Pr
             mutations: [{
                 kind: 'set-pending-ack',
                 originPeerId: fixture.message.id.senderId,
-                snapshot: unnamed,
+                // A previous build's shape, which this build's row type no longer admits.
+                snapshot: unnamed as ALOutboundPendingAckSnapshot,
                 expireAtTimestamp: read.storedMessage!.reference.expiresAtMs
             }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })
     ).toBe('committed');
 }

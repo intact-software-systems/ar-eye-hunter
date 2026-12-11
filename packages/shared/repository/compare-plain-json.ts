@@ -40,7 +40,7 @@ export function arePlainJsonValuesEqual(left: PlainJsonValue, right: PlainJsonVa
     return arePlainJsonRecordsEqual(left, right);
 }
 
-function isPlainJsonArray(value: PlainJsonValue): value is readonly PlainJsonValue[] {
+export function isPlainJsonArray(value: PlainJsonValue): value is readonly PlainJsonValue[] {
     return Array.isArray(value);
 }
 

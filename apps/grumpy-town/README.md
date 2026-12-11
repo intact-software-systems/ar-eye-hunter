@@ -76,13 +76,8 @@ creatures, eight additional residents, civic/shop/house facades and street furni
 
 [Play Grumpy Town](https://grumpy-town.intact-software-systems.workers.dev). Cloudflare serves the static app and handles navigation to `/guest`. The standard Rallar API on Hetzner handles sign-in, guest invitations, presence and signaling. A player hosts each match.
 
-From the repository root, build for the public API and deploy the assets using the Cloudflare CLI.
-
-```sh
-cd apps/grumpy-town
-VITE_RALLAR_API_BASE_URL=https://api.rallar.intactss.com npm run build
-cf deploy ./dist
-```
+**Deploy Web + API** deploys it from `main` after the Release Gate passes; see
+[`docs/production-deployment.md`](../../docs/production-deployment.md).
 
 Verify a release by opening an invitation in a separate browser session, readying both players, and confirming each sees the other move after the host starts the round.
 

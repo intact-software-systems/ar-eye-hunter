@@ -102,7 +102,7 @@ export interface ApiV1RouteInstallerTopology {
     readonly groupStateRepository:
         & Pick<
             ApiV1TopologyServices['groupStateRepository'],
-            'findLobbyCommitmentEntry' | 'readLobbyOccupancy' | 'isTemporaryGroupAvailable'
+            'findLobbyCommitmentEntry' | 'readLobbyOccupancy' | 'isTemporaryGroupAvailable' | 'findGroupCheckpointEntry'
         >
         & Readonly<{
             readLifecyclePolicy: graphTopologyRoutes.GraphTopologyRouteDependencies['readLifecyclePolicy'];
@@ -147,6 +147,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
     readonly operatorToken: ApiV1OperatorTokenConfiguration;
     readonly publicConfiguration: configRoutes.ConfigRouteDependencies['publicConfiguration'];
+    readonly build: configRoutes.ConfigRouteDependencies['build'];
     readonly ice: ApiV1IceConfiguration;
     readonly guestTransferWindowMsByApplication: ApiV1GroupConfiguration['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication: ApiV1GroupConfiguration['guestBookingByApplication'];
@@ -314,6 +315,7 @@ function createApiV1SnapshotReadRouteRegistrars<
         isTemporaryGroupAvailable: (group, now) =>
             input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now),
         readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
+        findGroupCheckpointEntry: (ref) => input.topology.groupStateRepository.findGroupCheckpointEntry(ref),
         requireApiAuthSession: operations.requireApiAuthSession
     }, {
         guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,
@@ -343,6 +345,7 @@ function createApiV1WsRouteInstaller<
         });
         wsRoutes.registerWsRoutes(app, {
             serverPeerId: input.publicConfiguration.clockPeerId ?? input.publicConfiguration.serverPeerId,
+            build: input.build,
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
@@ -379,6 +382,7 @@ function registerApiV1StateRoutes<
         authentication: input.authentication,
         operatorToken: input.operatorToken,
         publicConfiguration: input.publicConfiguration,
+        build: input.build,
         getWsTopicPolicy: () => ws.getTopicPolicy()
     });
     iceRoutes.registerIceRoutes(app, {

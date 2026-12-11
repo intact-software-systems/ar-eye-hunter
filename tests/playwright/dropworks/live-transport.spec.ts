@@ -1,0 +1,98 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    readBoundingBox,
+    readCanvasHasInk,
+    readTextContent
+} from './board-browser.ts';
+import {
+    installLiveRtcFault,
+    installLiveRtcRecorder,
+    type LivePacketNumbers
+} from './live-rtc-trial.ts';
+import { workshopTest, type OpenWorkshopPlayer } from './workshop-test.ts';
+import { decodeWorkshopFrame } from './workshop-wire.ts';
+
+interface LivePlayer {
+    readonly page: Page;
+    /** Live packets the page received on its WebSocket. */
+    readonly ws: LivePacketNumbers;
+}
+
+// Observe received packets at the browser transport boundary. A blocked player can still signal and use
+// WebSocket, but cannot form an ICE pair without a TURN server.
+async function openLivePlayer(player: OpenWorkshopPlayer, url: string, blocked: boolean): Promise<LivePlayer> {
+    const ws: LivePacketNumbers = { preview: [], motion: [] };
+    const page = await player(url, async (page) => {
+        await page.evaluate(installLiveRtcFault, blocked);
+        await page.evaluate(installLiveRtcRecorder);
+        page.on('websocket', (socket) =>
+            socket.on('framereceived', ({ payload }) => {
+                const packet = decodeWorkshopFrame(payload);
+                if (packet?.type === 'preview' || packet?.type === 'motion') {
+                    ws[packet.type].push(packet.number);
+                }
+            }));
+    });
+    return { page, ws };
+}
+
+function readReceivedRtc(page: Page): Promise<LivePacketNumbers> {
+    return page.evaluate(() => window.__dropworksLiveRtcReceived);
+}
+
+// Every player opens at the config's desktop viewport rather than the workshop players' smaller default.
+workshopTest.use({ playerViewport: { width: 1200, height: 900 } });
+
+workshopTest(
+    'one drop streams to an RTC guest and falls back to WebSocket for a guest without ICE connectivity',
+    async ({ player }) => {
+        test.setTimeout(90000);
+        const host = await openLivePlayer(player, '/', false);
+        const invite = await host.page.locator('#invite').inputValue();
+        const rtc = await openLivePlayer(player, invite, false);
+        const fallback = await openLivePlayer(player, invite, true);
+        await expect(host.page.locator('#room-status')).toContainText('3/4');
+        const board = await readBoundingBox(host.page.locator('#drawing'));
+        const x = board.x + board.width * .4;
+        const y = board.y + board.height * .25;
+        await host.page.mouse.move(x, y);
+        await host.page.mouse.down();
+        let move = 0;
+        await expect.poll(async () => {
+            await host.page.mouse.move(x + 25 + (move++ % 2) * 15, y + 12);
+            const seen = (await readReceivedRtc(rtc.page)).preview;
+            return seen.some((number) => fallback.ws.preview.includes(number));
+        }, { timeout: 25000 }).toBe(true);
+        for (const guest of [rtc, fallback]) {
+            await expect.poll(() => readCanvasHasInk(guest.page.locator('#drawing'))).toBe(true);
+        }
+        await host.page.mouse.up();
+        for (const seat of [host, rtc, fallback]) {
+            await seat.page.locator('#drop').click();
+        }
+        await expect.poll(async () => {
+            const frames = (await readReceivedRtc(rtc.page)).motion;
+            return frames.some((number) => fallback.ws.motion.includes(number));
+        }).toBe(true);
+        const lastRtcFrame = await rtc.page.evaluate(() => {
+            window.__dropworksLiveRtcFault.block();
+            return Math.max(...window.__dropworksLiveRtcReceived.motion);
+        });
+        await expect.poll(() => rtc.ws.motion.some((number) => number > lastRtcFrame)).toBe(true);
+        for (const seat of [host, rtc, fallback]) {
+            await expect(seat.page.locator('#outcome')).toBeVisible({ timeout: 30000 });
+        }
+        const result = await readTextContent(host.page.locator('#outcome'));
+        for (const guest of [rtc, fallback]) {
+            await expect(guest.page.locator('#outcome')).toHaveText(result);
+        }
+        const frames = (await readReceivedRtc(rtc.page)).motion;
+        expect(rtc.ws.motion.filter((number) => frames.includes(number))).toEqual([]);
+        expect((await readReceivedRtc(fallback.page)).motion).toEqual([]);
+    }
+);

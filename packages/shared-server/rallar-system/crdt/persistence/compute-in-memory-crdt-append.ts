@@ -6,6 +6,7 @@ import {
     type RallarCrdtAppendUpdateInput,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtDurableUpdateRecord,
+    type RallarCrdtJsonValue,
     type RallarCrdtNonRetryableAppendRejectionCode,
     type RallarCrdtOperationBatch
 } from '@shared/crdt/mod.ts';
@@ -19,7 +20,10 @@ interface InMemoryCrdtAppendIdentity {
     readonly serverId: string;
 }
 
-export interface ComputeInMemoryCrdtAppendInput<TPayload extends RallarCrdtOperationBatch, TValue> {
+export interface ComputeInMemoryCrdtAppendInput<
+    TPayload extends RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue,
+> {
     readonly appendInput: RallarCrdtAppendUpdateInput<TPayload>;
     readonly state: InMemoryCrdtDocumentState<TPayload, TValue>;
     readonly identity: InMemoryCrdtAppendIdentity;
@@ -27,7 +31,7 @@ export interface ComputeInMemoryCrdtAppendInput<TPayload extends RallarCrdtOpera
     readonly nowEpochMs: number;
 }
 
-export type InMemoryCrdtAppendDecision<TPayload extends RallarCrdtOperationBatch, TValue> =
+export type InMemoryCrdtAppendDecision<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> =
     | Readonly<{
         kind: 'complete';
         result: RallarCrdtAppendResult<TPayload>;
@@ -41,18 +45,27 @@ export type InMemoryCrdtAppendDecision<TPayload extends RallarCrdtOperationBatch
         updateBytes: number;
     }>;
 
-export interface ComputeAcceptedInMemoryCrdtAppendInput<TPayload extends RallarCrdtOperationBatch, TValue> {
+export interface ComputeAcceptedInMemoryCrdtAppendInput<
+    TPayload extends RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue,
+> {
     readonly decision: Extract<InMemoryCrdtAppendDecision<TPayload, TValue>, { kind: 'append'; }>;
     readonly acceptedAtEpochMs: number;
 }
 
-export interface InMemoryCrdtAcceptedAppend<TPayload extends RallarCrdtOperationBatch, TValue> {
+export interface InMemoryCrdtAcceptedAppend<
+    TPayload extends RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue,
+> {
     readonly result: RallarCrdtAppendResult<TPayload>;
     readonly nextState: InMemoryCrdtDocumentState<TPayload, TValue>;
     readonly record: RallarCrdtDurableUpdateRecord<TPayload>;
 }
 
-export function computeInMemoryCrdtAppend<TPayload extends RallarCrdtOperationBatch, TValue>(
+export function computeInMemoryCrdtAppend<
+    TPayload extends RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue,
+>(
     input: ComputeInMemoryCrdtAppendInput<TPayload, TValue>
 ): InMemoryCrdtAppendDecision<TPayload, TValue> {
     const policyDecision = evaluateRallarCrdtFeaturePolicy({
@@ -104,7 +117,7 @@ export function computeInMemoryCrdtAppend<TPayload extends RallarCrdtOperationBa
     };
 }
 
-function toExistingUpdateDecision<TPayload extends RallarCrdtOperationBatch, TValue>(
+function toExistingUpdateDecision<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue>(
     input: ComputeInMemoryCrdtAppendInput<TPayload, TValue>,
     acceptedUpdateHash: string
 ): InMemoryCrdtAppendDecision<TPayload, TValue> | undefined {
@@ -132,7 +145,10 @@ function toExistingUpdateDecision<TPayload extends RallarCrdtOperationBatch, TVa
     );
 }
 
-export function computeAcceptedInMemoryCrdtAppend<TPayload extends RallarCrdtOperationBatch, TValue>(
+export function computeAcceptedInMemoryCrdtAppend<
+    TPayload extends RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue,
+>(
     input: ComputeAcceptedInMemoryCrdtAppendInput<TPayload, TValue>
 ): InMemoryCrdtAcceptedAppend<TPayload, TValue> {
     const appendSequence = input.decision.state.metadata.lastAppendSequence + 1;
@@ -178,7 +194,7 @@ export function computeAcceptedInMemoryCrdtAppend<TPayload extends RallarCrdtOpe
     };
 }
 
-function toLifecycleRejection<TPayload extends RallarCrdtOperationBatch, TValue>(
+function toLifecycleRejection<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue>(
     input: ComputeInMemoryCrdtAppendInput<TPayload, TValue>
 ): InMemoryCrdtAppendDecision<TPayload, TValue> | undefined {
     switch (input.state.metadata.lifecycle) {
@@ -205,7 +221,7 @@ function toLifecycleRejection<TPayload extends RallarCrdtOperationBatch, TValue>
     }
 }
 
-function toQuotaRejection<TPayload extends RallarCrdtOperationBatch, TValue>(
+function toQuotaRejection<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue>(
     input: ComputeInMemoryCrdtAppendInput<TPayload, TValue>,
     updateBytes: number
 ): InMemoryCrdtAppendDecision<TPayload, TValue> | undefined {
@@ -235,7 +251,7 @@ function toQuotaRejection<TPayload extends RallarCrdtOperationBatch, TValue>(
     return undefined;
 }
 
-function isRateLimited<TPayload extends RallarCrdtOperationBatch, TValue>(
+function isRateLimited<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue>(
     input: ComputeInMemoryCrdtAppendInput<TPayload, TValue>
 ): boolean {
     const maxUpdates = input.state.metadata.quota?.maxUpdatesPerMinutePerActor;
@@ -251,7 +267,7 @@ function isRateLimited<TPayload extends RallarCrdtOperationBatch, TValue>(
     return count >= maxUpdates;
 }
 
-function rejected<TPayload extends RallarCrdtOperationBatch, TValue>(
+function rejected<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue>(
     input: ComputeInMemoryCrdtAppendInput<TPayload, TValue>,
     code: RallarCrdtNonRetryableAppendRejectionCode,
     reason: string

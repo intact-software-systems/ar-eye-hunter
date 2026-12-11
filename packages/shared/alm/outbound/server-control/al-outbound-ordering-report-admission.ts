@@ -126,6 +126,7 @@ function toOrderingReportCommitBundle<TPrepared>(
         message: toALOutboundMessageFence(report, read.messageVersion, read.stored?.reference.expiresAtMs),
         mutations: commit.mutations,
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     };
 }

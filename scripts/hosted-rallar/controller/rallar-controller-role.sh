@@ -43,7 +43,7 @@ RALLAR_AR_EYE_ENV_FILE_DEFAULT="/etc/rallar/ar-eye-hunter-server-v1.env"
 RALLAR_AR_EYE_STORE_FAILURE_FILE_DEFAULT="/etc/rallar/ar-eye-hunter-server-v1.store-failure"
 RALLAR_AR_EYE_APP_DIR_DEFAULT="apps/ar-eye-hunter-server-v1"
 
-RALLAR_GAME_CORS_ORIGINS_DEFAULT="https://ar-eye-hunter.pages.dev,https://relic-hunters-v1.intact-software-systems.workers.dev"
+RALLAR_GAME_CORS_ORIGINS_DEFAULT="https://ar-eye-hunter.intact-software-systems.workers.dev,https://relic-hunters-v1.intact-software-systems.workers.dev"
 
 # The api role's replica units, one per line: the units the role installs and every reader of their journals.
 rallar_api_replica_services() {
@@ -145,10 +145,12 @@ rallar_controller_role_url_origin() {
 # Writes the api role's api-v1 replica systemd units and removes those the list no longer names.
 # Every replica learns the replica count, so it enforces its share of each per-client limit the env file names.
 # Each replica binds its own loopback port (from RALLAR_API_REPLICA_PORTS) and shares the one Postgres
-# store in the env file.
+# store in the env file. Each states the checkout's commit and its commit time as its build on every clock answer.
 write_rallar_api_replica_units() {
-	local api_replica_index=0 api_replica_port
+	local api_replica_index=0 api_replica_port build_id build_committed_at_seconds
 	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+	build_id="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse HEAD)"
+	build_committed_at_seconds="$(git -C "${RALLAR_CHECKOUT_DIR}" show -s --format=%ct HEAD)"
 	for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		api_replica_port="${RALLAR_API_REPLICA_PORTS[${api_replica_index}]}"
 		cat >"${unit_dir}/${api_replica_service}" <<EOF
@@ -167,6 +169,8 @@ EnvironmentFile=/etc/rallar/api-v1.env
 EnvironmentFile=-/etc/rallar/api-v1.secrets.env
 Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_API_REPLICA_HOSTNAME}
 Environment=RALLAR_API_REPLICA_COUNT=${#RALLAR_ROLE_APP_SERVICES[@]}
+Environment=RALLAR_BUILD_ID=${build_id}
+Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=$((build_committed_at_seconds * 1000))
 ExecStart=/usr/bin/env PORT=${api_replica_port} /usr/local/bin/bun run src/main.ts
 SyslogIdentifier=${api_replica_service%.service}
 Restart=always

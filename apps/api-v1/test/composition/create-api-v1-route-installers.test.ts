@@ -1,6 +1,7 @@
 import { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
+import { WSContext, type WSEvents } from 'hono/ws';
 import assert from 'node:assert/strict';
 
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
@@ -9,12 +10,15 @@ import type { ToAuthorisedWsClientConnectEnqueueInput } from '@shared-server/ral
 import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/in-memory-crdt-log-repository.ts';
 import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
+import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../../../packages/tests/shared-server/rallar-system/client-state/connection-holder/test-support/test-ws-connection-holder.ts';
 import { NO_DECLARATIONS } from '../../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
+import { TestWebSocket } from '../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import {
     constructApiV1RouteInstallers,
     type ApiV1RouteInstallerOperations,
@@ -22,6 +26,7 @@ import {
     type ApiV1RouteInstallerTopology,
     type CreateApiV1RouteInstallersInput
 } from '../../src/composition/create-api-v1-route-installers.ts';
+import { releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
 import { createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
@@ -46,6 +51,7 @@ test('route installers mount representative API and websocket behavior in order'
         serverPeerId: 'default-qbox-server',
         wsTopicPolicy: NO_DECLARATIONS
     });
+    assert.deepEqual((await (await app.request('/api/time')).json()).build, INSTALLED_BUILD);
     assert.equal((await app.request('/api/webrtc/ice')).status, 401);
     assert.equal(
         (await app.request('/api/state/apps/app/workspaces/workspace/clients/alice')).status,
@@ -175,7 +181,52 @@ test('the installed websocket route waits for the runtime readiness and names th
     assert.deepEqual(enqueued.map((connect) => connect.holderId), [INSTALLED_HOLDER_ID]);
 });
 
+test('the installed websocket route answers a socket clock request with the installed build', async () => {
+    const input = createInput();
+    const upgrades: WSEvents<ConnectionContext.Socket>[] = [];
+    const runtime: ApiV1RouteInstallerRuntime = {
+        ...input.runtime,
+        rtcTopologyDelivery: { publisherStreamId: INSTALLED_HOLDER_ID },
+        appClientInboxService: {
+            ...input.runtime.appClientInboxService,
+            writeAuthorisedWsClientConnect: async () => Either.ofRight({ status: 'ok', result: { snapshot: createClientSnapshot('player'), event: null } })
+        }
+    };
+    const app = createTracedApiTestApp();
+    constructApiV1RouteInstallers({ ...input, runtime }, {
+        ...TICKETED_WS_OPERATIONS,
+        upgradeWebSocket: async (_context, events) => {
+            upgrades.push(events);
+            return new Response(null);
+        }
+    }).webSocket(app);
+    const response = await app.request('http://localhost/api/ws/session-1?ticket=ticket-1', {
+        headers: { upgrade: 'websocket' }
+    });
+    const socket = new TestWebSocket('ws://player');
+    const ws = new WSContext({
+        raw: socket,
+        readyState: TestWebSocket.OPEN,
+        send: (data) => socket.send(data),
+        close: (code, reason) => socket.close(code, reason)
+    });
+    const nonce = crypto.randomUUID();
+
+    socket.open();
+    upgrades[0]?.onOpen?.(new Event('open'), ws);
+    await upgrades[0]?.onMessage?.(new MessageEvent('message', { data: socketClockRequest(nonce) }), ws);
+
+    assert.equal(response.status, 101);
+    const prefix = SOCKET_CLOCK_REPLY_PREFIX + nonce + ' ';
+    const reply = socket.sent.find((frame) => frame.startsWith(prefix));
+    assert.deepEqual(JSON.parse(reply?.slice(prefix.length) ?? 'null')?.build, INSTALLED_BUILD);
+    const connection = runtime.wsQBoxServerService.socket.connections.get('session-1');
+    assert.ok(connection);
+    releaseAuthorisedWsCloseFacts({ ...connection, sessionId: connection.id, disconnectedAtEpochMs: 2, reason: 'test-finished' });
+});
+
 const INSTALLED_HOLDER_ID = '00000000-0000-4000-8000-0000000000b2';
+const INSTALLED_BUILD: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 1_800_000_000_000 };
 
 const TEST_OPERATIONS: ApiV1RouteInstallerOperations<ApiV1RouteInstallerRuntime> = {
     requireApiAuthSession: rejectUnauthenticated,
@@ -225,6 +276,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             rtcReplacedLayoutOverlapMs: 7_000,
             serverPeerId: 'default-qbox-server'
         },
+        build: INSTALLED_BUILD,
         ice: {
             mode: 'local',
             cacheTtlMs: 300_000,
@@ -446,6 +498,7 @@ function createTopology(): ApiV1RouteInstallerTopology {
         groupStateRepository: {
             isTemporaryGroupAvailable: rejectUnusedOperation,
             readLobbyOccupancy: rejectUnusedOperation,
+            findGroupCheckpointEntry: rejectUnusedOperation,
             findLobbyCommitmentEntry: async () => undefined,
             readLifecyclePolicy: () => Promise.resolve({ status: 'absent' as const })
         }

@@ -206,7 +206,7 @@ describe('InMemoryQueueBox value ownership', () => {
                     reserved = firstValue(
                         await queue.reserveOverdueRetryEntries(
                             new Set([entry.typeId]),
-                            staleTime.epochMilliseconds,
+                            0,
                             1
                         )
                     ).entry;

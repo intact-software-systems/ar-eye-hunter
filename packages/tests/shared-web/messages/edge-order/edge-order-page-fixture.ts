@@ -9,7 +9,7 @@ import { BrowserPublicationStages } from '@shared-web/browser/messages/publicati
 import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
-import type { BrowserWebSocketInboxHandler } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
+import type { BrowserWebSocketInboxSubscriber } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import {
     newALBroadcastMessage,
     newALMulticastMessage,
@@ -80,6 +80,12 @@ export interface EdgeOrderPage {
     detach(): void;
     /** Each call to connect waits for the next resolver a test queued here; with none queued it resolves at once. */
     readonly heldConnects: Array<Promise<void>>;
+    /** The page's current room, none until a test sets one; a test may change it while a connect is held. */
+    readonly currentRoom: { ref: GroupRef | undefined; };
+    /** The page's default room, none until a test sets one; a test may change it while a connect is held. */
+    readonly defaultRoom: { ref: string | GroupRef | undefined; };
+    /** Room ids the page cannot yet resolve to a reference; a test may change them while a connect is held. */
+    readonly unresolvedRoomIds: Set<string>;
 }
 
 export interface EdgeOrderPageInput {
@@ -109,7 +115,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         rtcCallbacks.set(typeId, callback);
         return context.middleware.rtcRxStreamer;
     });
-    const wsHandlers = new Map<string, BrowserWebSocketInboxHandler>();
+    const wsSubscribers = new Map<string, BrowserWebSocketInboxSubscriber>();
     const deliveries = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -127,6 +133,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
     const settlementEpoch = feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const heldConnects: Array<Promise<void>> = [];
+    const currentRoom: EdgeOrderPage['currentRoom'] = { ref: undefined };
+    const defaultRoom: EdgeOrderPage['defaultRoom'] = { ref: undefined };
+    const unresolvedRoomIds = new Set<string>();
     const controller = new BrowserRallarMessagesController({
         creation: {
             createUnicast: newALUnicastMessage,
@@ -142,9 +151,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         timers: createDefaultTimers(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
         wsInbox: {
-            subscribe: (handler) => {
-                wsHandlers.set(handler.id, handler);
-                return () => wsHandlers.delete(handler.id);
+            subscribe: (subscriber) => {
+                wsSubscribers.set(subscriber.id, subscriber);
+                return () => wsSubscribers.delete(subscriber.id);
             },
             attach: () => {},
             detach: () => {},
@@ -166,10 +175,10 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         readMiddleware: () => context,
         requireMiddleware: () => context,
         requireSession: () => context.session,
-        resolveDefaultRoom: () => undefined,
-        resolveCurrentRoomRef: () => undefined,
+        resolveDefaultRoom: () => defaultRoom.ref,
+        resolveCurrentRoomRef: () => currentRoom.ref,
         toRoomId: (room) => typeof room === 'string' ? room : room?.groupId,
-        resolveRoomRef: (room) => typeof room === 'string' ? { ...EDGE_ORDER_TEST_ROOM, groupId: room } : room,
+        resolveRoomRef: (room) => typeof room !== 'string' ? room : unresolvedRoomIds.has(room) ? undefined : { ...EDGE_ORDER_TEST_ROOM, groupId: room },
         resolveRoomSendFence: (_room, explicit) => ({ minSnapshotVersion: explicit, rosterVersion: undefined }),
         readMessageMaxPayloadBytes: () => input.maxPayloadBytes ?? 64 * 1024,
         readPublicationPermissions: () => undefined,
@@ -180,6 +189,9 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         sent,
         diagnostics,
         heldConnects,
+        currentRoom,
+        defaultRoom,
+        unresolvedRoomIds,
         deliver: async (carrier, message) => {
             if (carrier === 'rtc') {
                 await rtcCallbacks.get(message.payload.typeId)?.onMessage(
@@ -188,8 +200,8 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 );
                 return;
             }
-            for (const handler of wsHandlers.values()) {
-                await handler.onMessage(message);
+            for (const subscriber of wsSubscribers.values()) {
+                await subscriber.onMessage(message);
             }
         },
         acknowledge: (carrier, message) =>

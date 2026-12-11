@@ -30,7 +30,7 @@ import {
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
-import { InMemoryPublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
+import { createPagePublicationKeyStore, InMemoryDurablePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 
@@ -96,7 +96,7 @@ describe('browser runtime construction', () => {
     });
 
     it('composes the foundation from the platform inputs it is given, not from the page', () => {
-        const publicationKeyStore = new InMemoryPublicationKeyStore();
+        const publicationKeyStore = createPagePublicationKeyStore();
 
         const foundation = createBrowserRuntimeFoundation({ subtle: undefined, publicationKeyStore });
 
@@ -112,7 +112,8 @@ describe('browser runtime construction', () => {
     it('connects the participant core with the foundation, key store and session QoS inputs it is given, reading no session while composing', async () => {
         const { createBrowserParticipantCore } = await import('@shared-web/browser/composition/create-browser-participant-core.ts');
         const { browserDeliveryComposition } = await import('@shared-web/browser/composition/browser-delivery-composition.ts');
-        const publicationKeyStore = new InMemoryPublicationKeyStore();
+        const durable = new InMemoryDurablePublicationKeyStore();
+        const publicationKeyStore = createPagePublicationKeyStore({ durable });
         const foundation = createBrowserRuntimeFoundation({ subtle: globalThis.crypto.subtle, publicationKeyStore });
         const qosProvider: ALQosInputProvider = {};
         const volatileLimits: ALVolatileSessionLimits = { ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3 };
@@ -155,7 +156,7 @@ describe('browser runtime construction', () => {
         expect(recorded[0][1]).toBe(volatileLimits);
         expect(recorded[0][2]).toBe(stageLimits);
         expect(recorded[0][3]).toBe(trackRateLimits);
-        expect(recorded[0][4]).toBe(publicationKeyStore.pairs.get(runtime.middleware.session.sessionId)?.keyId);
+        expect(recorded[0][4]).toBe(durable.pairs.get(runtime.middleware.session.sessionId)?.keyId);
         const health = runtime.middleware.middleware.webSocketQueueBox.readHealth();
         expect(core.realtime.wsController.facade.status()).toMatchObject({
             connectState: foundation.connectionRuntime.readConnectState(),

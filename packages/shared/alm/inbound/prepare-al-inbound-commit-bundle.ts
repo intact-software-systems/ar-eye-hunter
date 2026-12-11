@@ -5,8 +5,9 @@ import {
     newALNackControlMessage,
     newALRepairControlMessage
 } from '../../al-contracts/al-control.ts';
-import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation, ALSeqRange } from '../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { computeALInboundWitnessedCompletedThrough } from './admission/al-inbound-delivery-progress.ts';
 import type {
@@ -21,6 +22,7 @@ import type { ALInboundOrderedDeliverySnapshot } from './al-inbound-ordering-val
 import { computeALInboundWorkEntry, type ALInboundDurableEffectWrite } from './al-inbound-work-entry.ts';
 import { toALForwardedReceiptControlMessage } from './control/to-al-forwarded-receipt-control-message.ts';
 import { isALInboundMessageRetainingWork } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { computeALInboundLiveIdMarkerExpiryMs } from './lane/al-inbound-live-id-marker.ts';
 import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
@@ -166,19 +168,20 @@ function toProvenanceMutations(
             ...mutation,
             expireAtTimestamp: Math.max(mutation.expireAtTimestamp, ...ownedWorkExpiries)
         };
-        // The marker keeps the owner row's own lifetime, the deadline plus the receipt grace, within the owner TTL.
-        return read.durability === 'volatile' && effective.ack.algo === 'none'
-            ? [owner, {
+        const liveIdMarkerExpireAtTimestamp = computeALInboundLiveIdMarkerExpiryMs(
+            read,
+            effective,
+            mutation.expireAtTimestamp
+        );
+        return liveIdMarkerExpireAtTimestamp === null
+            ? [owner]
+            : [owner, {
                 kind: 'mark-terminal-volatile-msg-owner',
                 msgId: owner.value.msgId,
                 senderId: owner.value.senderId,
                 liveIdMarker: { deliveredLocally: owner.value.deliveredLocally },
-                liveIdMarkerExpireAtTimestamp: Math.min(
-                    mutation.expireAtTimestamp,
-                    read.nowMs + read.retention.msgOwnerTtlMs
-                )
-            }]
-            : [owner];
+                liveIdMarkerExpireAtTimestamp
+            }];
     });
 }
 

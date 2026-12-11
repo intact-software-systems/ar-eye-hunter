@@ -134,10 +134,14 @@ describe('GitHub Actions runtime governance', () => {
             if: '${{ inputs.bun == \'true\' }}'
         });
         expect(setup.inputs['bun-version'].default).toBe('1.4.4');
-        // No runtime is cached directly; npm handles its own cache through setup-node. The only cache is the
-        // Playwright apt archive pair, pinned below.
+        // node_modules, the Playwright apt archives, and the Playwright Chromium browser each cache through a
+        // restore/save pair, in that install order. Nothing else is cached by the shared action.
         expect(setup.runs.steps.flatMap((step) => step.uses?.startsWith('actions/cache') ? [step.uses] : [])).toEqual([
             'actions/cache/restore@v6',
+            'actions/cache/save@v6',
+            'actions/cache/restore@v6',
+            'actions/cache/restore@v6',
+            'actions/cache/save@v6',
             'actions/cache/save@v6'
         ]);
         expect(bunLanes.length).toBeGreaterThan(0);
@@ -170,7 +174,8 @@ describe('GitHub Actions runtime governance', () => {
         expect(installIndex).toBeGreaterThan(offerIndex);
         expect(collectIndex).toBeGreaterThan(installIndex);
         expect(saveIndex).toBeGreaterThan(collectIndex);
-        expect(steps[installIndex]?.run).toBe('npx playwright install --with-deps chromium');
+        // The install's own behavior is pinned in release-gate-setup-playwright-install.test.ts.
+        expect(steps[installIndex]?.run).toContain('npx playwright install --with-deps chromium');
         expect(steps[installIndex]?.['continue-on-error']).toBeUndefined();
         expect(steps[restoreIndex]?.uses).toBe('actions/cache/restore@v6');
         expect(steps[restoreIndex]?.env).toEqual({ SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1' });
@@ -191,6 +196,59 @@ describe('GitHub Actions runtime governance', () => {
         for (const step of cacheSteps) {
             expect(step?.if).toContain('inputs.playwright == \'true\'');
             expect(step?.['continue-on-error']).toBe(true);
+        }
+    });
+
+    it('caches node_modules and the Playwright Chromium browser around their install steps', async () => {
+        const setup = await readYaml<ActionDocument>('.github/actions/release-gate-setup/action.yml');
+        const steps = setup.runs.steps;
+        const indexOf = (name: string): number => steps.findIndex((step) => step.name === name);
+        const nodeModulesRestore = indexOf('Restore node_modules');
+        const installDependencies = indexOf('Install dependencies');
+        const nodeModulesSave = indexOf('Save node_modules');
+        const browserRestore = indexOf('Restore the Playwright Chromium browser');
+        const installChromium = indexOf('Install Playwright Chromium');
+        const browserSave = indexOf('Save the Playwright Chromium browser');
+        const nodeModulesMiss = 'steps.node-modules-cache.outputs.cache-hit != \'true\'';
+        const browserMiss = 'steps.playwright-browser-cache.outputs.cache-hit != \'true\'';
+        const nodeModulesKeyLine = steps[indexOf('Resolve the node_modules cache key')]?.run?.split('\n').find((line) => line.includes('key='));
+
+        expect(nodeModulesRestore).toBeGreaterThan(-1);
+        expect(installDependencies).toBeGreaterThan(nodeModulesRestore);
+        expect(nodeModulesSave).toBeGreaterThan(installDependencies);
+        expect(steps[installDependencies]?.if).toContain(nodeModulesMiss);
+        expect(steps[nodeModulesSave]?.if).toContain(nodeModulesMiss);
+        expect(steps[nodeModulesSave]?.uses).toBe('actions/cache/save@v6');
+        expect(nodeModulesKeyLine).toContain('node-modules-');
+        expect(nodeModulesKeyLine).toContain('lock_sha');
+
+        expect(browserRestore).toBeGreaterThan(-1);
+        expect(installChromium).toBeGreaterThan(browserRestore);
+        expect(browserSave).toBeGreaterThan(installChromium);
+        expect(steps[browserRestore]?.with?.['path']).toBe('~/.cache/ms-playwright');
+        expect(steps[browserRestore]?.env).toEqual({ SEGMENT_DOWNLOAD_TIMEOUT_MINS: '3' });
+        expect(steps[browserSave]?.uses).toBe('actions/cache/save@v6');
+        expect(steps[browserSave]?.if).toContain(browserMiss);
+    });
+
+    it('caches every node_modules folder that npm ci installs, so a hit restores the whole tree', async () => {
+        const setup = await readYaml<ActionDocument>('.github/actions/release-gate-setup/action.yml');
+        const pathOf = (name: string): readonly string[] =>
+            (setup.runs.steps.find((step) => step.name === name)?.with?.['path'] ?? '').split('\n').filter(Boolean);
+        const lock = JSON.parse(await readFile(path.join(process.cwd(), 'package-lock.json'), 'utf8')) as {
+            readonly packages: Readonly<Record<string, object>>;
+        };
+        const installedFolders = new Set(
+            Object.keys(lock.packages)
+                .filter((key) => key.includes('node_modules/'))
+                .map((key) => key.slice(0, key.indexOf('node_modules/') + 'node_modules'.length))
+        );
+        const cached = pathOf('Restore node_modules');
+
+        expect([...installedFolders]).toEqual(expect.arrayContaining(['node_modules', 'apps/api-v1/node_modules']));
+        expect(pathOf('Save node_modules')).toEqual(cached);
+        for (const folder of installedFolders) {
+            expect(cached.some((pattern) => path.matchesGlob(folder, pattern)), folder).toBe(true);
         }
     });
 

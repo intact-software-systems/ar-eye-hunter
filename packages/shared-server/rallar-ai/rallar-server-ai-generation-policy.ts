@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import {
     providerCanRunOnTarget,
     RallarAiError,
@@ -40,19 +41,19 @@ export function toRallarServerAiRequestLimitError(
     request: RallarServerAiJsonRequest,
     limits: RallarServerAiLimits
 ): RallarAiError | undefined {
-    if (byteLength({ ...request, signal: undefined }) > limits.maxRequestBytes) {
+    if (computeSerializedByteLength({ ...request, signal: undefined }) > limits.maxRequestBytes) {
         return new RallarAiError(
             'request-too-large',
             `RallarAI request exceeded ${limits.maxRequestBytes} bytes.`
         );
     }
-    if (byteLength(request.prompt) > limits.maxPromptBytes) {
+    if (computeSerializedByteLength(request.prompt) > limits.maxPromptBytes) {
         return new RallarAiError(
             'request-too-large',
             `RallarAI prompt exceeded ${limits.maxPromptBytes} bytes.`
         );
     }
-    if (byteLength(request.schema) > limits.maxSchemaBytes) {
+    if (computeSerializedByteLength(request.schema) > limits.maxSchemaBytes) {
         return new RallarAiError(
             'request-too-large',
             `RallarAI schema exceeded ${limits.maxSchemaBytes} bytes.`
@@ -60,7 +61,7 @@ export function toRallarServerAiRequestLimitError(
     }
     if (
         request.context !== undefined &&
-        byteLength(request.context) > limits.maxContextBytes
+        computeSerializedByteLength(request.context) > limits.maxContextBytes
     ) {
         return new RallarAiError(
             'request-too-large',
@@ -70,8 +71,6 @@ export function toRallarServerAiRequestLimitError(
     return undefined;
 }
 
-function byteLength(value: RallarAiJsonValue | object): number {
-    return new TextEncoder().encode(
-        typeof value === 'string' ? value : JSON.stringify(value)
-    ).length;
+function computeSerializedByteLength(value: RallarAiJsonValue | object): number {
+    return computeUtf8ByteLength(typeof value === 'string' ? value : JSON.stringify(value));
 }

@@ -1,6 +1,6 @@
 import type { PersistedALRecord } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import { toALSeqRangesText } from '../../al-contracts/al-seq-range.ts';
-import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { ALOutboundRepairHint, ALOutboundSendAttemptIdentity } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundDispatchPhase } from './al-outbound-message-runtime.ts';
 import type { ALOutboundCommitDispatchOptions } from './compute-al-outbound-dispatch.ts';

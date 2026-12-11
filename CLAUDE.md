@@ -30,6 +30,10 @@ Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also pa
 | `publishing-plan-progress`                                       | Publishing a branch, draft pull request, milestone, or final remote evidence. Plan execution belongs to `adaptive-plan-execution`.    |
 | `validation`                                                     | Writing the session command catalog when a command failed, was skipped, or changed a decision, or when asked.                         |
 
+Why the code is as it is lives in the decision record, `docs/decisions/` (`AGENTS.md`, "Start
+Here"). A decision id the code cites, such as `D515`, is found with
+`grep -rn '^### D515$' docs/decisions/`; `docs/decisions/alm.md` indexes the ALM entries.
+
 ## Branch development: draft → ready → wait
 
 Keep implementation and review-fix batches in a **draft PR**. Marking ready is the handoff that
@@ -366,30 +370,32 @@ selection policy; converting back to draft cancels superseded broad work. The ma
 calls only `release-gate.yml`. For a broad ready run, the platform gate's blocking lanes run in
 parallel:
 
-| Lane                   | Runs                                                                                                                                                                                                                                                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks`               | changed style and coupling (PR only), test reachability, `typecheck`, `rallar` build, Bun checks (shared-test, api-v1, control-server)                                                                                                                                                                                 |
-| `unit`                 | `test:unit:main` (Vitest project `unit`)                                                                                                                                                                                                                                                                               |
-| `unit-tooling`         | `test:unit:tooling` (Vitest project `tooling`)                                                                                                                                                                                                                                                                         |
-| `bun`                  | `test:bun:platform` (api-v1 + control-server + shared-test)                                                                                                                                                                                                                                                            |
-| `e2e-app`              | `test:rallar`, `test:full-stack:memory`                                                                                                                                                                                                                                                                                |
-| `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                                                                          |
-| `black-box`            | API-v1 black-box recipes on Postgres: the standard profile as two balanced shards, plus the cluster profile, each on its own runner with all three servers                                                                                                                                                             |
-| `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                                                                               |
-| `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), nine API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout), Postgres full-stack smoke, presence expiry last |
-| `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                                             |
-| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over its required carrier, `ws`, on the PostgreSQL API, two runners split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                                   |
+| Lane                   | Runs                                                                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `checks`               | changed style and coupling (PR only), test reachability, `typecheck`, `rallar` build, Bun checks (shared-test, api-v1, control-server)                                                                                                                       |
+| `unit`                 | `test:unit:main` (Vitest project `unit`)                                                                                                                                                                                                                     |
+| `unit-tooling`         | `test:unit:tooling` (Vitest project `tooling`)                                                                                                                                                                                                               |
+| `bun`                  | `test:bun:platform` (api-v1 + control-server + shared-test)                                                                                                                                                                                                  |
+| `e2e-app`              | `test:rallar`, `test:full-stack:memory`                                                                                                                                                                                                                      |
+| `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                |
+| `black-box`            | API-v1 black-box recipes on Postgres: the standard profile as two balanced shards, plus the cluster profile, each on its own runner with all three servers                                                                                                   |
+| `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                     |
+| `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), presence expiry last                                                                                                                               |
+| `postgres-proofs`      | migrations, nine API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout) with the first-time guest vacancy proof after room events, Postgres full-stack smoke |
+| `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                   |
+| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over its required carrier, `ws`, on the PostgreSQL API, two runners split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path         |
 
-The games (`ar-eye-hunter-v1`, `relic-hunters-v1`, and their Bun servers) validate in
-`games-release-gate.yml`: required for broad ready-PR validation when game/shared changes select
-it, skipped in draft or when the diff is exclusively platform, and never run on the deploy path.
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, and `dropworks`)
+validate in `games-release-gate.yml`: required for broad ready-PR validation when game/shared
+changes select it, skipped in draft or when the diff is exclusively platform, and never run on the
+deploy path.
 Its lanes run in parallel:
 
-| Lane             | Runs                                                                |
-| ---------------- | ------------------------------------------------------------------- |
-| `checks-games`   | game app builds and game Bun server checks                          |
-| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1) |
-| `e2e-game-rooms` | the seven game-room browser lanes (AR Eye + Relic)                  |
+| Lane             | Runs                                                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`   | game app builds and game Bun server checks                                                                                                                       |
+| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                              |
+| `e2e-game-rooms` | the eight game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments` |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.

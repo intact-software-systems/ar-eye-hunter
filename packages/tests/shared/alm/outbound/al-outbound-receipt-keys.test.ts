@@ -11,7 +11,7 @@ import {
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import {
     createDefaultIndexedDbALOutboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores
@@ -167,7 +167,8 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
                         expireAtTimestamp: Date.now() + 30_000
                     }],
                     durableEffects: [],
-                    endedTimeoutEffectIds: []
+                    endedTimeoutEffectIds: [],
+                    endedSends: []
                 })
             ).toBe('committed');
         }
@@ -225,7 +226,8 @@ function toPendingSnapshot(obligation: ReceiptTestObligation, observedAtMs: numb
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: observedAtMs + 2_000
+        deadlineAtMs: observedAtMs + 2_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 }
 

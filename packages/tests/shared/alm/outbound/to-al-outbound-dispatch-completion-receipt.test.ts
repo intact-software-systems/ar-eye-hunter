@@ -1,5 +1,5 @@
 import type { ALAckPayload } from '@shared/al-contracts/al-control.ts';
-import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import type { ALOutboundAdmissionMutation } from '@shared/alm/outbound/admission/al-outbound-admission-mutations.ts';
 import { captureALOutboundPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundAckTrackingPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -30,7 +30,8 @@ const HOP_ROW: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,
-    deadlineAtMs: 5_000
+    deadlineAtMs: 5_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 const HOP_REPLACING: ALOutboundAckTrackingPlan = {
     enabled: true,
@@ -78,6 +79,7 @@ function toCompletingSentMessage(): ALOutboundAdmissionMutation {
         policy: captureALOutboundPolicy(toRead(HOP_REPLACING, HOP_ROW).plan),
         sentPositions: null,
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         snapshot: { msgId: MSG_ID, msg: MESSAGE, outboxKey: MESSAGE.route, supersedenceKey: null },
         ended: true
     };
@@ -154,7 +156,8 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
                     { kind: 'delete-repair-attempt', msgId: MSG_ID }
                 ],
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             },
             msg: MESSAGE,
             read: toRead(HOP_REPLACING, HOP_ROW),
@@ -175,7 +178,8 @@ describe('the receipt a re-plan completes at dispatch (S2c-ii carry)', () => {
                 message: { originPeerId: MESSAGE.id.senderId, msgId: MSG_ID, expectedVersion: 1, expiresAtMs: undefined },
                 mutations: [{ kind: 'delete-repair-attempt', msgId: MSG_ID }],
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             },
             msg: MESSAGE,
             read: toRead(HOP_REPLACING, HOP_ROW),

@@ -126,6 +126,18 @@ describe('the page\'s edge-ordered send streams: what a send\'s lifecycle tells 
         expect(next.send.stamp(NOW_MS)).toMatchObject({ position: 2, holes: [] });
     });
 
+    it('ends a send once, so a second end leaves the send that took its given-back position open', () => {
+        const streams = createStreams();
+        openObservedSend(streams);
+        const refused = openSend(streams);
+        refused.end();
+        openSend(streams);
+
+        refused.end();
+
+        expect(openSend(streams).stamp(NOW_MS)).toMatchObject({ position: 3, lowestOpenPosition: 1, holes: [] });
+    });
+
     it('counts the streams it minted and what they still keep', () => {
         const streams = createStreams();
         const first = openObservedSend(streams);

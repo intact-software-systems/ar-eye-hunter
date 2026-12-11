@@ -1,9 +1,9 @@
 import { canonicalRallarCrdtJson, hashRallarCrdtJson } from './crdt-hash.ts';
-import type { RallarCrdtDocumentRef } from './crdt-types.ts';
+import type { RallarCrdtDocumentRef, RallarCrdtJsonValue } from './crdt-types.ts';
 
 export function normalizeRallarCrdtDocumentRef(
     ref: RallarCrdtDocumentRef
-): Record<string, unknown> {
+): Readonly<Record<string, RallarCrdtJsonValue>> {
     return {
         applicationId: ref.applicationId,
         workspaceId: ref.workspaceId ?? null,
