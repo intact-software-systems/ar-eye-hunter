@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { Either } from '@shared/resilience/Either.ts';
 import { createSigningKeyPair, type SigningKeyPair } from '@shared/signature/ecdsa-p256-signature.ts';
@@ -7,6 +7,7 @@ import type { PublicationKeyStore } from '@shared/signature/publication-key-stor
 import { readOrCreatePublicationCrypto } from '@shared/signature/read-or-create-publication-crypto.ts';
 import type { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-publication-key-store.ts';
 
+import { drainUntil } from '../advance-until.ts';
 import {
     BrowserPages,
     createPagePublicationKeyStore,
@@ -188,8 +189,11 @@ describe('the session key pair the pages of one session share', () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         captureWarnings();
         const store = new BrowserPages().openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ));
+        // A failed assertion leaves the read running; stopping the page ends it, so its wait reaches no later test.
+        onTestFinished(() => store.stop(SESSION));
+        const reading = readOrCreatePublicationCrypto({ subtle, store, sessionId: SESSION });
         let crypto: PublicationCrypto | undefined;
-        void readOrCreatePublicationCrypto({ subtle, store, sessionId: SESSION }).then((read) => {
+        void reading.then((read) => {
             crypto = read;
         });
 
@@ -197,13 +201,13 @@ describe('the session key pair the pages of one session share', () => {
         expect([crypto, vi.getTimerCount()]).toStrictEqual([undefined, 1]);
         await vi.advanceTimersByTimeAsync(1);
         // Key generation runs on WebCrypto, outside the fake clock: the offer's wait starts once it answers.
-        await waitForRealTurns(() => vi.getTimerCount() === 1);
+        await drainUntil(() => vi.getTimerCount() === 1);
+        expect(vi.getTimerCount()).toBe(1);
         await vi.advanceTimersByTimeAsync(TEST_PAGE_WAIT_MS - 1);
         expect(crypto).toBeUndefined();
         await vi.advanceTimersByTimeAsync(1);
 
-        await waitForRealTurns(() => crypto !== undefined);
-        expect(crypto?.kind).toBe('available');
+        expect((await reading).kind).toBe('available');
     });
 
     it('signs with its own pair at once where the page reaches no other page', async () => {
@@ -482,13 +486,6 @@ async function createKeyPair(): Promise<SigningKeyPair> {
         },
         (keyPair) => keyPair
     );
-}
-
-async function waitForRealTurns(predicate: () => boolean): Promise<void> {
-    for (let turn = 0; turn < 1_000 && !predicate(); turn += 1) {
-        await new Promise((resolve) => setImmediate(resolve));
-    }
-    expect(predicate()).toBe(true);
 }
 
 function captureWarnings(): string[][] {
