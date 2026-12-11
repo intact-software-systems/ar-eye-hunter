@@ -244,6 +244,10 @@ Common fields:
   and a `notEquals` comparator (`tests/api-v1/api-v1-request-trace-echo.json`)
 - `expect.body`: expected response JSON
 - `expect.bodyAnyOf`: accepted response body shapes
+- `expect.comparators`: value comparators over paths inside the response body,
+  as for ASSERT steps below; on an `http.poll-until` step they are part of the
+  `expect` each attempt must pass, so a read can wait for a value to move past
+  a captured floor (`{ "path": "pending.generation", "gt": "{generationAfterChurn}" }`)
 - `expect.maxDurationMs`: fail the step when its measured `durationMs` exceeds
   the bound; a bound never masks the step's own failure, and it also applies to
   WS steps. Use it for smoke bounds only — do not put latency SLOs into
