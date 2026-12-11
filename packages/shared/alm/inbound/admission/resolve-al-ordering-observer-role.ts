@@ -79,7 +79,8 @@ export interface ALOrderingMissingSpan {
  * What a copy above the position says is missing: everything from the position up to the record's prior, or up to the
  * copy where its prior says nothing. At the WS server a WS-leg copy's carrier prior names the one sequence it is owed,
  * `0` or one at the position naming none: the sequences below it went over either carrier, and its own copy names the
- * next one down (`computeALCarrierPriorMissingSpan`).
+ * next one down (`computeALCarrierPriorMissingSpan`). A copy naming none still waits behind the copies the server holds
+ * below it.
  */
 export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpanInput): ALOrderingMissingSpan {
     const carrierPrior = input.observer === 'every-track' && input.msg.ordering?.carrierPriorSeq !== undefined;
@@ -97,13 +98,16 @@ export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpan
  * The WS send a carrier prior is owed. Where the server already buffers the send it names, the copy waits behind that
  * one, so it asks for what that one still waits for, down a chain of buffered copies each naming its own prior: a gap
  * always names a send it lacks. A chain that reaches a copy naming no prior, or one at the position, asks from the
- * position up to that copy, as a copy with no carrier prior does; the position's next sequence is never buffered.
+ * position up to that copy, as a copy with no carrier prior does; the position's next sequence is never buffered. A
+ * carrier prior naming none (`0`, or the position) says the origin awaits no lower WS send, not that the server holds
+ * none: where the server buffers copies below it, the copy follows the highest of them, so it never passes a held copy
+ * and waits with it for the gap or the bounded hold to end.
  */
 function computeALCarrierPriorMissingSpan(
     input: ComputeALOrderingMissingSpanInput,
     priorSeq: number
 ): ALOrderingMissingSpan {
-    let owedSeq = priorSeq;
+    let owedSeq = priorSeq > input.lastContiguousSeq ? priorSeq : resolveALBufferedSeqBelow(input) ?? priorSeq;
     while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
         const belowSeq = input.bufferedPriorSeqs[owedSeq];
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
@@ -112,4 +116,17 @@ function computeALCarrierPriorMissingSpan(
         owedSeq = belowSeq;
     }
     return { from: owedSeq, through: owedSeq };
+}
+
+/** The highest sequence the observer buffers below the copy; `undefined` where it buffers none there. */
+function resolveALBufferedSeqBelow(
+    input: Pick<ComputeALOrderingMissingSpanInput, 'seq' | 'snapshot'>
+): number | undefined {
+    let highest: number | undefined;
+    for (const seq of input.snapshot?.bufferedSeqs ?? []) {
+        if (seq < input.seq && (highest === undefined || seq > highest)) {
+            highest = seq;
+        }
+    }
+    return highest;
 }
