@@ -339,7 +339,7 @@ function toFirstReportRepair(
         requesterKey: toALOutboundRepairRequesterKey(hint),
         maxAttempts: REPAIR_MAX_ATTEMPTS,
         requestNumber: hint.gapRequestNumber,
-        attemptIdentity: toALOutboundRepairGapAttemptIdentity(hint, toALOrderingTrackKey(msg)!, msg.ordering!.seq)
+        attemptIdentity: toALOutboundRepairGapAttemptIdentity(hint, toALOrderingTrackKey(msg)!, missingRanges[0]!.from)
     };
 }
 
