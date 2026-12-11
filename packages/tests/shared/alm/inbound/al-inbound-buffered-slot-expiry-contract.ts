@@ -19,6 +19,7 @@ import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-de
 import {
     createInboundTestMessage,
     createInboundTestOrderedDelivery,
+    INBOUND_TEST_SELF_PEER_ID,
     readInboundTestAdmission,
     readInboundTestDecisionSurface,
     type InboundTestBackendStores
@@ -213,6 +214,31 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             expect(torn).toEqual(late);
         });
 
+        // Two released copies stand between the progress and a rewritten slot released above them. A read made after
+        // the first expired waits on the second; a torn read of the first must go on to the second too.
+        it('reads a delivery owed behind two copies, the first of which expires, as one waiting on the second', async () => {
+            const pair = await seedMessagePair(createStores, 5, (expiresAtMs) => [
+                toRecordedCopy(1, 0),
+                { ...toRecordedCopy(5, 3), constraints: { expiresAtMs } },
+                toRecordedCopy(6, 3),
+                toRecordedCopy(7, 3, 'feed'),
+                toRecordedCopy(9, 7, 'feed'),
+                toRecordedCopy(3, 1)
+            ]);
+            for (const { stores } of [pair.torn, pair.late]) {
+                expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(toRecordedCopy(3, 1), 'delivered'))
+                    .toMatchObject({ kind: 'completed' });
+            }
+            expireBeforeMessageRead(pair);
+
+            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 9);
+            pair.clock.nowMs = pair.expiresAtMs;
+            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 9);
+
+            expect(torn).toEqual({ completedThrough: 3, predecessor: { kind: 'effect' } });
+            expect(torn).toEqual(late);
+        });
+
         // Each commit that re-reads a slot, by its guard: an admission's lists its track; a release's, a resync
         // rejection's and a delivery completion's read the slot by its key. A writer that met the copy's slot and
         // message row expired deletes both between the commit's slot read and its message read. A PostgreSQL commit
@@ -349,17 +375,26 @@ async function seedTrackPair(
     shortSeq: number,
     lowerSeqs: readonly number[]
 ): Promise<SeededTrackPair> {
+    return await seedMessagePair(createStores, shortSeq, (expiresAtMs) => [
+        createOrderedMessage(1),
+        ...lowerSeqs.map(createOrderedMessage),
+        { ...createOrderedMessage(shortSeq), constraints: { expiresAtMs } },
+        createOrderedMessage(shortSeq + 1)
+    ]);
+}
+
+/** One track of `toMessages`, the first delivered, seeded alike into two stores; the copy at `shortSeq` is the short-lived one. */
+async function seedMessagePair(
+    createStores: ALInboundBufferedSlotExpiryStoresFactory,
+    shortSeq: number,
+    toMessages: (expiresAtMs: number) => readonly ALMessage[]
+): Promise<SeededTrackPair> {
     const startMs = Date.now();
     const clock: TestClock = { nowMs: startMs };
     const now = vi.spyOn(Date, 'now').mockImplementation(() => clock.nowMs);
     onTestFinished(() => now.mockRestore());
     const expiresAtMs = startMs + SHORT_LIVED_MS;
-    const messages = [
-        createOrderedMessage(1),
-        ...lowerSeqs.map(createOrderedMessage),
-        { ...createOrderedMessage(shortSeq), constraints: { expiresAtMs } },
-        createOrderedMessage(shortSeq + 1)
-    ];
+    const messages = toMessages(expiresAtMs);
     const suffix = crypto.randomUUID();
     const torn = await createStores(`buffered-slot-expiry-torn-${suffix}`);
     const late = await createStores(`buffered-slot-expiry-late-${suffix}`);
@@ -371,6 +406,12 @@ async function seedTrackPair(
 
 function createOrderedMessage(seq: number): ALMessage {
     return createInboundTestMessage({ msgId: `message-${seq}`, seq });
+}
+
+/** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
+function toRecordedCopy(seq: number, priorSeq: number, supersedenceKey?: string): ALMessage {
+    const message = createInboundTestMessage({ msgId: `message-${seq}`, seq, supersedenceKey });
+    return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
 }
 
 async function seedTrack(store: ALInboundAdmissionStore, messages: readonly ALMessage[]): Promise<void> {

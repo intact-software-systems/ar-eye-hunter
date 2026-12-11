@@ -1,13 +1,19 @@
+import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { Either } from '../../../resilience/Either.ts';
+import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundDeliveryProgress,
     ALInboundUndeliveredOwnerMutation
 } from '../al-inbound-admission-store.ts';
-import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
+import type {
+    ALInboundOrderedDeliverySnapshot,
+    ALInboundResolvedDeliverySnapshot
+} from '../al-inbound-ordering-validation.ts';
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
+import { resolveALOrderingObserverPriorSeq, type ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */
 export interface ALInboundDeliveryCompletion {
@@ -89,7 +95,7 @@ export interface ALInboundDeliveryCompletionInput {
  * complete. `undefined` while it cannot complete.
  */
 export function computeALInboundDeliveryCompletion(input: ALInboundDeliveryCompletionInput): number | undefined {
-    const predecessorSeq = computeALOrderingDeliveryPredecessorSeq(input.observation) ?? input.seq - 1;
+    const predecessorSeq = computeALInboundWaitedSeq(input.observation, input.seq);
     return input.seq > input.completedThrough && predecessorSeq <= input.completedThrough
         ? input.completesThrough
         : undefined;
@@ -101,6 +107,53 @@ export function isALInboundDeliveryReaching(
     seq: number
 ): boolean {
     return slot.seq <= seq && seq <= slot.completesThrough;
+}
+
+/** A delivery's place on its track: its sequence, and the progress its track's deliveries completed through. */
+export interface ALInboundDeliveryPosition {
+    readonly seq: number;
+    readonly completedThrough: number;
+}
+
+/**
+ * Whether the delivery at `position.seq` follows a slot's: the slot holds a delivery row, above the completed progress
+ * and below that sequence. A held slot there holds none: the track's position passed it, so nothing will deliver it.
+ */
+export function isALInboundDeliveryOwedBelow(
+    slot: Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'delivery'>,
+    position: ALInboundDeliveryPosition
+): boolean {
+    return slot.delivery !== undefined && position.completedThrough < slot.seq && slot.seq < position.seq;
+}
+
+/**
+ * Whether a slot's completed delivery steps over `seq`: the slot waits on a predecessor below `seq`, so its completion
+ * moves the progress past a sequence no delivery of its own will complete.
+ */
+export function isALInboundDeliveryPassing(
+    slot: Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'plan'>,
+    seq: number
+): boolean {
+    return computeALInboundWaitedSeq(slot.plan.orderingRuntime, slot.seq) < seq && seq < slot.seq;
+}
+
+/**
+ * The observation a slot records once the held slots `deleted` are gone: a slot that waited on a deleted one waits
+ * instead on what that one waited on, past every deleted slot in the chain, as an omission waits on its prior. A slot
+ * that waited on none of them keeps its observation.
+ */
+export function toALInboundObservationPastDeleted(
+    observation: ALOrderingObservation,
+    deleted: readonly Pick<ALInboundOrderedDeliverySnapshot, 'seq' | 'plan'>[]
+): ALOrderingObservation {
+    const waitedSeq = computeALOrderingDeliveryPredecessorSeq(observation);
+    let priorSeq = waitedSeq;
+    let passed = deleted.find((slot) => slot.seq === priorSeq);
+    while (passed !== undefined) {
+        priorSeq = computeALInboundWaitedSeq(passed.plan.orderingRuntime, passed.seq);
+        passed = deleted.find((slot) => slot.seq === priorSeq);
+    }
+    return priorSeq === waitedSeq ? observation : { ...observation, status: 'omitted', priorSeq };
 }
 
 export interface ALInboundWitnessedProgressInput {
@@ -120,22 +173,81 @@ export function computeALInboundWitnessedCompletedThrough(input: ALInboundWitnes
         : input.completedThrough;
 }
 
+/** The sequence the delivery of the copy at `seq` waits on: the one its observation records, else the one just below. */
+export function computeALInboundWaitedSeq(observation: ALOrderingObservation, seq: number): number {
+    return computeALOrderingDeliveryPredecessorSeq(observation) ?? seq - 1;
+}
+
 /**
- * The sequence a tracked copy's delivery waits on: none before an entry (`0`), the record's prior after an omission or
- * a gap that ended at it, `seq - 1` otherwise. Read from the observation its admission recorded on the copy's slot.
+ * The sequence a tracked copy's delivery waits on: none before an entry (`0`), the prior its observation waits on
+ * (`computeALOrderingWaitedPriorSeq`), `seq - 1` otherwise. Read from the observation its admission recorded on the
+ * copy's slot.
  */
 export function computeALOrderingDeliveryPredecessorSeq(observation: ALOrderingObservation): number | undefined {
-    const { status, seq, priorSeq, lastContiguousSeq } = observation;
-    if (seq === undefined) {
+    if (observation.seq === undefined) {
         return undefined;
     }
-    if (status === 'entered') {
+    if (observation.status === 'entered') {
         return 0;
     }
-    if (status === 'omitted' || (status === 'gap' && priorSeq !== undefined && priorSeq > (lastContiguousSeq ?? 0))) {
-        return priorSeq;
-    }
-    return seq - 1;
+    return computeALOrderingWaitedPriorSeq(observation) ?? observation.seq - 1;
+}
+
+/**
+ * The prior a copy's observation waits on: the one an omission names, or the one a gap ended at. A slot rewritten past a
+ * deleted one reads `omitted` with what that one waited on. `undefined` for an observation that waits on no prior.
+ */
+function computeALOrderingWaitedPriorSeq(observation: ALOrderingObservation): number | undefined {
+    const { status, priorSeq, lastContiguousSeq } = observation;
+    return status === 'omitted' || (status === 'gap' && priorSeq !== undefined && priorSeq > (lastContiguousSeq ?? 0))
+        ? priorSeq
+        : undefined;
+}
+
+/** A buffered copy as its release reads it: its message, and the observation its admission recorded on its slot. */
+export interface ALInboundBufferedCopy extends Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'msg'> {
+    readonly plan: Pick<ALMessageHandlingPlan, 'orderingRuntime'>;
+}
+
+export interface ToALInboundBufferedPriorSeqsInput {
+    readonly buffered: readonly ALInboundBufferedCopy[];
+    /** The track's buffered sequences as its snapshot holds them: one with no copy in `buffered` has lost its slot. */
+    readonly bufferedSeqs: readonly number[];
+    readonly selfPeerId: string;
+    readonly observer: ALOrderingObserver;
+    /** The track's position, no lower than which the WS server reads a carrier prior. */
+    readonly lastContiguousSeq: number;
+}
+
+/**
+ * The positions each buffered copy is released at, by its sequence: the prior it names for this receiver, the prior its
+ * slot's observation waits on, and each buffered sequence between that prior and the copy whose slot is gone. They
+ * differ for a held copy rewritten past slots a newer message of its supersedence key deleted. Its record names the top
+ * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
+ * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
+ * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
+ * snapshot still lists each. A copy with no prior is absent.
+ */
+export function toALInboundBufferedPriorSeqs(
+    input: ToALInboundBufferedPriorSeqsInput
+): Readonly<Record<number, readonly number[]>> {
+    const storedSeqs = new Set(input.buffered.map((copy) => copy.seq));
+    const vanishedSeqs = input.bufferedSeqs.filter((seq) => !storedSeqs.has(seq));
+    return Object.fromEntries(input.buffered.flatMap((copy) => {
+        const recordPriorSeq = resolveALOrderingObserverPriorSeq({
+            msg: copy.msg,
+            selfPeerId: input.selfPeerId,
+            observer: input.observer,
+            lastContiguousSeq: input.lastContiguousSeq
+        });
+        const waitedPriorSeq = computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime);
+        const passedSeqs = waitedPriorSeq === undefined
+            ? []
+            : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
+        const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
+            .filter((priorSeq) => priorSeq !== undefined);
+        return priorSeqs.length === 0 ? [] : [[copy.seq, priorSeqs]];
+    }));
 }
 
 /** The delivered markers a committed write sets, as a capped store's marker index records them. */

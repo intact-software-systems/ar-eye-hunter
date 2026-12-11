@@ -4043,6 +4043,75 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ms normally and up to 0.8 s under load. Neither closes the `connect` way in.
 > - Answer: "Keep it, document it (Recommended)".
 
+### D1102
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 17, slice C: may the approved store `alm-inbound-admission`, in the admission commit
+  of a held newer message of a supersedence key that deletes the held slot it replaces, also rewrite
+  the buffered slot row of another held message on the same ordered track that waited on that slot?
+- Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-inbound-admission`.
+- Decision: "Approve, in store entry (Recommended)". The admission commit rewrites each slot that
+  waited on a deleted one, the newer message's own included, to an `omitted` observation whose
+  `priorSeq` is what the deleted slot waited on, and the gap-closing commit writes no
+  `release-buffered` row for a deleted sequence a stored slot steps over. Recorded in the store's
+  registry entry.
+- Reason, as the question or the chosen option gives it: "One more conditional row in an existing
+  commit; no new transaction, work row or caller." The bounded hold already rewrites slots this way
+  in its own commit.
+- Code and tests: `packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-buffered-copy-carriers.ts`,
+  `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
+- Source: Maintainer answer in the session of 2026-12-09, recorded word for word in the registry
+  entry above; #1138.
+
+### D1103
+
+- Date: 2026-12-09
+- Status: In force
+- Question: Item 17, slice C, after its fifth review: on fuzzed records that contradict each other,
+  the round-5 delivery gate stops 21 silent losses at a cost of 8 more cases ending
+  `resync-required`. Keep the strict gate? Asked in the session of 2026-12-09; the question and both
+  options, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep strict gate (Recommended)". `readOrderedDelivery` waits on a delivery still owed
+  between the track's progress and a delivery's own sequence (`isALInboundDeliveryOwedBelow`), so a
+  slot released above a lower copy that can never be delivered, one that names a sequence a newer
+  message of a key already deleted, ends with that copy: both end `NON_RETRYABLE` and are sent
+  `resync-required`.
+- Reason, as the question or the chosen option gives it: "Nothing delivers past an undelivered
+  stored lower copy, as the earlier ruling says. 21 silent losses become 0; 8 contradictory cases end
+  with resync-required, which tells the app, instead of delivering." The question adds: "Consistent
+  records behave identically to before."
+- Code and tests: `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/tests/shared/alm/inbound/admission/al-inbound-delivery-progress.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-buffered-slot-expiry-contract.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
+- Source: Maintainer answer in the session of 2026-12-09 (asked at 19:44 UTC, header "#1138
+  stalls"); #1138.
+
+The question and its options, word for word as put to the maintainer on 2026-12-09:
+
+> #1138 (ALM item 17 slice C) round 5 fixed the delivery gate: a message no longer goes out ahead of
+> an older one of its ordering key that is stored but not yet delivered. On fuzzed records that
+> contradict each other (a lower copy names a sequence a newer keyed message already deleted), that
+> stops 21 cases where a message was silently lost, at a cost of 8 more cases (553 instead of 545 of
+> 5,600) where the slot above waits and ends with resync-required instead of being delivered.
+> Consistent records behave identically to before. Keep the strict gate?
+>
+> - Options:
+>   - "Keep strict gate (Recommended)": Nothing delivers past an undelivered stored lower copy, as
+>     the earlier ruling says. 21 silent losses become 0; 8 contradictory cases end with
+>     resync-required, which tells the app, instead of delivering.
+>   - "Wait only on a ready lower": Build a gate that waits only when the lower delivery itself is
+>     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
+>     did not fix the reported case, so this is another fix round with no proof yet that it works.
+> - Answer: "Keep strict gate (Recommended)".
 ### D1104
 
 - Date: 2026-12-09
