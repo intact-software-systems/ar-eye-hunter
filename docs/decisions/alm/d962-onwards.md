@@ -3990,6 +3990,49 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/tests/shared-server/integration/postgres/queuebox-retry-database-clock.test.ts`
 - Source: the T25 pull request.
 
+### D1099
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: confirms D878
+- Question: Under `rtc-with-ws-fallback` an RTC send waits up to 1 s for a pending ordering report, and
+  the documents say the report is later than that "only while the origin's WS socket is down". A
+  report was later with the socket up. What changes? Asked in the session of 2026-12-11; the question
+  and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Correct docs, keep 1 s (Recommended)". D878's wait stays 1 s. The documents state that a
+  report later than the wait has its sequence counted for every recipient whether the origin's WS
+  socket is down or the report is only slow, so a genuine late joiner then holds. Hosted runs after
+  #1167 are read for how often it still happens. No product code changes.
+- Reason, as the question or the chosen option gives it: the sentence is wrong whatever the new rate
+  is. The evidence is one recorded run: in #1144's hosted `hand-over-late-joiner` run over
+  `rtc-with-ws-fallback` (2026-12-10) the origin committed an ordering report 2,794 ms after the WS leg
+  it reports on, and admitted other WS messages from the server in between. It is one observation, not
+  a bound, and it does not show whether the server or the origin's page was slow.
+- Code and tests: `packages/shared/alm/outbound/server-control/al-outbound-ordering-report-wait.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-shared-ordering-head.test.ts`
+- Source: Maintainer answer in the session of 2026-12-11; #1169.
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> T27 (merged as #1167): under rtc-with-ws-fallback, an RTC send waits up to 1 s for the server's
+> report on who received the previous WS message. If the report is later than that, someone who just
+> joined sees a gap that isn't real and holds messages for 7 to 10 s. The docs say this happens "only
+> while the origin's WS socket is down". Hosted runs have shown reports up to about 2.8 s late with the
+> socket up, so that sentence is wrong. What should we do?
+>
+> - Options:
+>   - "Correct docs, keep 1 s (Recommended)": "Fix the sentence in the limits doc and the API reference
+>     now, keep the 1 s wait, and read hosted runs after #1167 to see how often it still happens.
+>     Differs from the PR's suggestion to re-measure before touching the docs: the sentence is wrong
+>     whatever the new rate is."
+>   - "Re-measure first": "Change nothing yet. Decide on the docs and the wait once several hosted runs
+>     after #1167 are in. The wrong sentence stays until then."
+>   - "Make reports faster": "Open a task to find out why hosted reports take up to 2.8 s and shorten
+>     that. Most work, and the cause is not known yet."
+> - Answer: "Correct docs, keep 1 s (Recommended)".
+
 ### D1100
 
 - Date: 2026-12-11

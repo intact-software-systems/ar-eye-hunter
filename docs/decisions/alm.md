@@ -933,7 +933,7 @@ sentence, or the question); its status.
 - [D875](alm/d852-d961.md#d875): What happens to the parked control's two gaps (R1b): a differing control dropped under one key, and no … Status: In force.
 - [D876](alm/d852-d961.md#d876): T1 question 1: how does the server state the audience its dequeue recorded? Status: In force; amended by D978.
 - [D877](alm/d852-d961.md#d877): T1 question 2: is the ordering report durable? Status: In force.
-- [D878](alm/d852-d961.md#d878): T1 question 3: what does an RTC frame sent while a WS-leg send's ordering report is pending do? Status: In force.
+- [D878](alm/d852-d961.md#d878): T1 question 3: what does an RTC frame sent while a WS-leg send's ordering report is pending do? Status: In force; confirmed by D1099.
 - [D879](alm/d852-d961.md#d879): T1 question 4: how is a resumed send's outcome after a reload exposed (D64)? Status: In force.
 - [D880](alm/d852-d961.md#d880): T1 question 5: how does B6 (a frozen non-subscriber handed over to WS stays expected) close? Status: In force.
 - [D881](alm/d852-d961.md#d881): T1 question 6: what is the documented end of a held hand-over (B4)? Status: In force.
@@ -1154,6 +1154,7 @@ sentence, or the question); its status.
 - [D1096](alm/d962-onwards.md#d1096): T1, ruling 18: what should happen to a `local-checkpoint` send with a WS fallback that a reload resumed? Status: In force.
 - [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.
 - [D1098](alm/d962-onwards.md#d1098): T25: a held send is claimed once and not again before its hand-over deadline: where is the defect, and what is … Status: In force.
+- [D1099](alm/d962-onwards.md#d1099): Does an RTC send still wait 1 s for a pending ordering report, when a hosted run recorded a report later than that with the socket up? Status: In force.
 - [D1100](alm/d962-onwards.md#d1100): Which sessions does a manual formation `plan` cover, and what should the contract be? Status: In force.
 - [D1101](alm/d962-onwards.md#d1101): Should a receiver send one report per gap, instead of a gap NACK and a `missing-seq` request for every later message? Status: In force.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
