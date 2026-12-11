@@ -2869,8 +2869,8 @@ retransmission. The hop reports a gap once, by one gap NACK, when an arrival
 reveals it; later arrivals behind the same gap report nothing, so a report
 lost on its way is asked again by the first renewal, about a second later
 (D1101). A later arrival reports a missing sequence again only when no
-buffered copy that reported it, over the same carrier, lives through a first
-renewal while its chain still runs: after a carrier hand-over the first
+buffered copy that reported it, over the same carrier, keeps its renewals
+running while this arrival needs them: after a carrier hand-over the first
 arrival over the new carrier
 reports it. Once the four requests went unanswered (10.5 s after the report
 at the latest), the next arrival reports the gap once more and starts a fresh

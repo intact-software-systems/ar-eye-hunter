@@ -110,6 +110,28 @@ describe('Postgres inbound gap renewal', () => {
         await new PSqlResourceInboxMaintenance(database).deleteExpired();
         expect(await readStoredTimerStatuses(database, toTimerKey(stores, second, 2))).toEqual([]);
     });
+
+    // D1101: no migration; a slot a build before the gap report wrote reads as no chain running, so the next copy reports.
+    postgresIt('reads a slot written with no gap report as one reporting nothing, so the next copy reports the gap again', async () => {
+        const database = requireSql(sql);
+        const stores = createStores(database, 'old-row');
+        const controls: ALMessage[] = [];
+        const runtime = createRuntime(stores, controls);
+        const third = createMessage('third', 3, 30_000);
+        await runtime.admitIncomingMessage(third, SCOPED_WS_SOURCE);
+        const trackKey = toALOrderingTrackKey(third)!;
+        const slotKey = `%${RUN_ID}-old-row%:buffered:${trackKey}:3`;
+        const stripped = await database`
+            update runtime_state_store set store_value = (store_value::jsonb - 'gapReport')::text
+            where store_key like ${slotKey} returning store_key`;
+        expect(stripped).toHaveLength(1);
+        const release = await stores.admissionStore.readBufferedRelease({ trackKey, seq: 3, nowMs: Date.now() });
+        expect(release?.snapshot.gapReport).toBeNull();
+
+        await runtime.admitIncomingMessage(createMessage('fourth', 4, 30_000), SCOPED_WS_SOURCE);
+
+        await expect.poll(() => readFirstGapReports(controls), { timeout: 5_000 }).toEqual([[{ from: 1, to: 2 }], [{ from: 1, to: 2 }]]);
+    });
 });
 
 function requireSql(sql: PostgresSql | undefined): PostgresSql {
@@ -213,6 +235,16 @@ async function readStoredTimerStatuses(sql: PostgresSql, key: Key): Promise<read
 }
 
 /** The number of every renewal the runtime sent, NACK and repair request alike, in send order. */
+/** The ranges of each first gap report this receiver sent, in send order. */
+function readFirstGapReports(controls: readonly ALMessage[]): readonly (readonly unknown[] | undefined)[] {
+    return controls.flatMap((message) => {
+        const control = decodeALPeerControlMessage(message).right;
+        return control?.type === 'nack' && control.payload.reason === 'gap' && control.payload.gapRequestNumber === 1
+            ? [control.payload.missingRanges]
+            : [];
+    });
+}
+
 function readRenewalNumbers(controls: readonly ALMessage[]): readonly number[] {
     return controls.flatMap((message) => {
         const control = decodeALPeerControlMessage(message).right;

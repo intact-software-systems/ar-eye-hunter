@@ -3,7 +3,6 @@ import { decodeALMessageValue, type ALMessageRejection } from '../../al-contract
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingTrackSnapshot, type ALSeqRange } from '../../al-contracts/al-runtime.ts';
-import { decodeALSeqRanges } from '../../al-contracts/al-seq-range.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALAdmissionBackend } from '../al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
@@ -12,6 +11,7 @@ import {
     decodeALAdmissionCarrier,
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
+    decodeALAdmissionSeqRanges,
     decodeALAdmissionString
 } from '../al-admission-value-validation.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
@@ -209,8 +209,8 @@ function decodeALInboundGapReport(value: unknown): ALInboundGapReport | null {
         return null;
     }
     const report = decodeALAdmissionRecord(value, ['missingRanges', 'chainEndsAtMs']);
-    const missingRanges = decodeALSeqRanges(report.missingRanges).right;
-    if (missingRanges === undefined || missingRanges.length === 0) {
+    const missingRanges = decodeALAdmissionSeqRanges(report.missingRanges);
+    if (missingRanges.length === 0) {
         throw new TypeError('A persisted gap report must name the missing ranges it reported');
     }
     return { missingRanges, chainEndsAtMs: decodeALAdmissionNumber(report.chainEndsAtMs) };

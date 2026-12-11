@@ -42,9 +42,11 @@ export interface ToALInboundGapRenewalEffectsInput {
  * The missing ranges this arrival reports and arms a renewal for (D1101): every missing sequence no buffered copy
  * vouches for. A copy vouches for the ranges its own arrival reported while the renewal chain that arrival armed may
  * still ask for them: it arrived on this arrival's carrier, whose lane runs its timers; its chain has not yet asked
- * for the last time; and, since its timers expire with it, it lives as long as this arrival does or through a first
- * renewal from now. Once no copy vouches, as after an unanswered chain, the next arrival reports again and arms a fresh
- * chain, so at most one chain asks for a sequence at a time.
+ * for the last time; and its timers, which end with it or a durable-effect retention after its report where it has no
+ * deadline, last until that chain's end or until this arrival's own timers would end, whichever is first. Once no copy
+ * vouches, as after an unanswered chain, the next arrival reports again and arms a fresh chain. A copy that a newer
+ * copy of its key supersedes takes its report with its slot while its chain still runs, so the next arrival reports
+ * again and two chains can ask for one sequence until the older one ends.
  */
 function computeALInboundUnvouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const observation = read.plan.orderingRuntime;
@@ -78,21 +80,33 @@ export function toALInboundGapReport(
 /** The ranges buffered copies reported whose chains still ask for them, as long as this arrival needs. */
 function toALInboundVouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const carrier = toALDeliveryCarrier(read.source);
-    const ownExpireAtMs = resolveALMessageExpireAtMs(read.msg, read.plan.effective) ?? Number.POSITIVE_INFINITY;
-    const neededUntilMs = Math.min(ownExpireAtMs, read.nowMs + AL_GAP_FIRST_RENEWAL_LATEST_MS);
+    const { durableEffectTtlMs } = read.retention;
+    const ownTimersEndAtMs = computeALGapTimersEndAtMs(
+        { msg: read.msg, plan: read.plan },
+        read.nowMs,
+        durableEffectTtlMs
+    );
     return read.bufferedSnapshots.flatMap((copy) => {
         const report = copy.gapReport;
-        const expireAtMs = resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) ?? Number.POSITIVE_INFINITY;
-        const vouches = report !== null && copy.carrier === carrier && report.chainEndsAtMs > read.nowMs &&
-            expireAtMs > read.nowMs && expireAtMs >= neededUntilMs;
-        return vouches ? report.missingRanges : [];
+        if (report === null || copy.carrier !== carrier || report.chainEndsAtMs <= read.nowMs) {
+            return [];
+        }
+        const reportedAtMs = report.chainEndsAtMs - AL_GAP_RENEWAL_CHAIN_LATEST_MS;
+        const timersEndAtMs = computeALGapTimersEndAtMs(copy, reportedAtMs, durableEffectTtlMs);
+        return timersEndAtMs >= Math.min(report.chainEndsAtMs, ownTimersEndAtMs) ? report.missingRanges : [];
     });
 }
 
-const { gapRenewalIntervalsMs, gapRenewalMaxStretch } = AL_MESSAGE_RESOURCE_LIMITS;
+/** When the gap timers a copy armed at `reportedAtMs` expire: with the copy, or a durable-effect retention later. */
+function computeALGapTimersEndAtMs(
+    copy: Pick<ALInboundMessageReadDto, 'msg' | 'plan'>,
+    reportedAtMs: number,
+    durableEffectTtlMs: number
+): number {
+    return resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) ?? reportedAtMs + durableEffectTtlMs;
+}
 
-/** The latest a first renewal comes after its gap is reported: the first interval, stretched the most it may be. */
-const AL_GAP_FIRST_RENEWAL_LATEST_MS = gapRenewalIntervalsMs[0] * gapRenewalMaxStretch;
+const { gapRenewalIntervalsMs, gapRenewalMaxStretch } = AL_MESSAGE_RESOURCE_LIMITS;
 
 /** The latest a chain's last renewal comes after its report: every interval, stretched the most they may be (10.5 s). */
 const AL_GAP_RENEWAL_CHAIN_LATEST_MS = gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0) *
@@ -154,8 +168,8 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): intent 
 }
 
 /**
- * One timer per range an admitted gap reports with no buffered copy vouching for it, toward the peer its gap NACK goes to and expiring with that NACK. The
- * timer of a held start range lives at least as long as the track's ordering snapshot does from the reveal, whatever
+ * One timer per range an admitted gap reports with no buffered copy vouching for it, toward the peer its gap NACK goes
+ * to and expiring with that NACK. The timer of a held start range lives at least as long as the track's ordering snapshot does from the reveal, whatever
  * the copy's own lifetime, so its last timer runs however late it is claimed and the bounded hold always ends; it
  * names the copy without retaining it.
  */

@@ -4047,7 +4047,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 
 - Date: 2026-12-11
 - Status: In force
-- Other entries: amends D679; amends D680; amends D712 at the WS server
+- Other entries: amends D679; amends D680
 - Question: Should a receiver send one report per gap, instead of reporting the gap again, by a gap NACK
   and a `missing-seq` repair request, for every later message that arrives while the gap stands? Asked in
   the session of 2026-12-11; the question and every option, word for word, are below.
@@ -4057,8 +4057,9 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   arrival reports, and arms a renewal for, every missing sequence no buffered copy vouches for;
   `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
   ranges its own arrival reported while the renewal chain that arrival armed may still ask for them: it arrived
-  over the arrival's carrier, its chain has not yet reached its last renewal, and it lives as long as the arrival
-  does or at least until a first renewal from now (1.5 s), since its renewals expire with it. So a later arrival
+  over the arrival's carrier, its chain has not yet reached its last renewal, and its renewals, which expire with it
+  (or, for a copy with no deadline, a durable-effect retention after its report), last until that chain's end or
+  until the arrival's own would end, whichever is first. So a later arrival
   behind a gap that stands reports nothing, a lost first report is renewed even when the copy that revealed it
   lives less than the first renewal's delay, a copy that reveals a sequence below every copy that reported one (a
   WS server's `every-track` observer, through the carrier prior) reports and arms it, and after a carrier
@@ -4078,26 +4079,30 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   receipt below a revealing copy that asked for one.
 - Amended the same day, rulings "Next arrival restarts (Recommended)" and "Add a field to the row
   (Recommended)": once a gap's chain has asked for the last time unanswered, the next arrival reports the gap
-  once more and arms a fresh chain, and at most one chain asks for a sequence at a time. Each buffered slot
+  once more and arms a fresh chain. One chain asks for a sequence at a time, except where a newer copy of a
+  supersedence key replaces the copy that reported it: that copy's chain keeps asking with its own timers, but the
+  report leaves with its slot, so the next arrival reports again and two chains ask until the older one ends.
+  Carrying the report to the newer slot would also need the older copy's timer end recorded. Each buffered slot
   records the gap its own arrival reported, the ranges it armed renewals for and when that chain asks for the
   last time at the latest (`gapReport`: `missingRanges` and `chainEndsAtMs`, 10.5 s after the report, the
   intervals at their longest stretch), or null when it reported none. A slot written before the record holds no
   field and reads as null, a copy whose chain runs no more: no migration and no backfill. The slot is the same
   JSON state row on every store (memory, IndexedDB and PostgreSQL), so no schema changes. A restart can come up
   to 3.5 s after a chain stretched less than the most actually ended.
-- Amended the same day, ruling "In #1172, test first (Recommended)": at the WS server a latest-wins copy owes the
-  track's start like any other (`isALOrderingTrackStartOwed`), and every range a copy that owes the start reveals on a
-  track still at position 0 holds it (`isALOrderingHeldStartRange`): the WS send its carrier prior names, the next one
-  down a buffered copy names, or the sends from the position where that walk reaches a buffered copy whose prior went
-  with its superseded slot. So the bounded hold ends 7 to 10.5 s after the last round, whichever copy revealed it. The origin never names a
-  superseded send as a carrier prior: its walk reads each send's supersedence and names only one it may still write,
-  again at each send (`readCarrierPriorWalk`, `isALOutboundCarrierSendAwaited`), so the latest-wins exclusion guarded
-  nothing there. A session keeps D712's exclusion, since its record fixes RTC sequences when the copy is minted; the
-  WS server's carrier-prior start (#1006) had reused it with no ruling of its own on that server. Before,
-  a latest-wins copy that revealed a lower round armed a timer that held no start, and the track waited for good after
-  its fourth request; a latest-wins first copy entered at once and dropped as stale the WS send it named; and a range
-  that began below the revealing copy's carrier prior held no start, so a round asked past a superseded slot or down
-  a chain of buffered copies did not end the hold either.
+- Amended the same day, ruling "In #1172, test first (Recommended)", as corrected by ruling "Restore the exclusion
+  (Recommended)": every range a copy that owes the start reveals on a track still at position 0 holds it at the WS
+  server (`isALOrderingHeldStartRange`): the WS send its carrier prior names, one further down that a buffered copy
+  names, or the sends from the position where that chain of buffered copies reaches one naming no prior. So the
+  bounded hold ends 7 to 10.5 s after the last round, whichever such copy revealed it. Before, a range that began
+  below the revealing copy's carrier prior held no start, so a round asked down a chain of buffered copies did not
+  end the hold. A latest-wins copy still owes no start, at a session or at the WS server (D712,
+  `isALOrderingTrackStartOwed`). Round 2 removed that exclusion at the WS server on the claim that the origin never
+  names a superseded send as a carrier prior, so the exclusion guarded nothing there. The re-review disproved it: a
+  send can be superseded, or end, after its frame leaves, so a latest-wins copy can follow a send the origin no
+  longer owes. Without the exclusion the server held that copy for a send that never comes, delivered only part of
+  what main delivers, and could write a corrupt record; against main, 32 fuzz cases main handles cleanly stalled or
+  resynchronised. The stall the exclusion leaves stays on main and is a stated limit: at the WS server, a lower WS
+  send that a latest-wins copy reveals holds no start, so the track waits after that range's fourth request.
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
@@ -4118,7 +4123,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`,
   `packages/tests/shared/alm/inbound/compute-al-inbound-admission.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
-  `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`
+  `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-gap-renewal.test.ts`
 - Source: Maintainer answers in the session of 2026-12-11.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
@@ -4211,6 +4217,27 @@ The question on the latest-wins stall (header "Defect 1"), asked after round 1, 
 >   - "Own PR now": "Starts at once beside #1172, but both change the same gap-renewal files, so whichever merges
 >     second must resolve the conflict and re-validate."
 > - Answer: "In #1172, test first (Recommended)".
+
+The question after the re-review of that change, and its options, word for word:
+
+> #1172 round 2 removed the WS server's latest-wins exclusion, on my claim that it looked unneeded. The re-review
+> disproved that. A message can be replaced after its frame leaves, so a latest-wins first message now reaches a
+> case that writes a corrupt record. In the fuzz against main, 32 cases that main handles cleanly now stall or
+> resync, while 69 cases that fail on main are fixed. #1175 removes the corruption but not the stalls. How should
+> #1172 proceed?
+>
+> - Options:
+>   - "Restore the exclusion (Recommended)": "#1172 puts back main's latest-wins exclusion at the WS server and keeps
+>     the rest only where the fuzz against main shows no new stall. The latest-wins stall stays on main, stated on
+>     the limits page, and becomes its own PR once #1175 and #1138 have landed and their combined effect is
+>     measured against main. D1101 and the README are corrected. Lowest risk, and #1172 can land soon."
+>   - "Land #1175 and #1138 first": "Keep the round-2 change, but hold #1172 until #1175 and #1138 merge. Then pin
+>     the corrupt-record case and one stall case in #1172 and fix whatever remains there. Keeps one PR, but #1172
+>     waits, and the 32 regressions are not yet shown to disappear with #1138."
+>   - "Fix the stalls in #1172": "Keep the change and fix the new stalls inside #1172. The cause is replaced slots
+>     in the server's buffer, the same family as the 55 stalls. That likely needs a replaced slot's prior to outlive
+>     the slot, which may change a stored row and would come back to you as its own question. #1172 grows a lot."
+> - Answer: "Restore the exclusion (Recommended)".
 
 ### D1102
 

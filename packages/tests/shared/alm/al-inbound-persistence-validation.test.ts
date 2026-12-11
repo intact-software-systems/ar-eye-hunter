@@ -144,8 +144,8 @@ function createBufferedSnapshot(): ALStoredInboundBufferedSnapshot {
 }
 
 /** The release read of a buffered slot stored as `slot` at seq 2, beside its message and owner rows. */
-async function readStoredBufferedSlot(slot: object) {
-    const { backend, store } = createFixture();
+async function readStoredBufferedSlot(slot: object, storage: 'memory' | 'indexeddb' = 'memory') {
+    const { backend, store } = storage === 'memory' ? createFixture() : toIndexedDbFixture();
     const trackKey = toALOrderingTrackKey(message)!;
     await backend.write(async (transaction) => {
         await writeCanonicalMessage(transaction);
@@ -160,6 +160,16 @@ async function readStoredBufferedSlot(slot: object) {
         });
     });
     return store.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });
+}
+
+/** An IndexedDB backend and its admission store, in the namespace the memory fixture's rows use. */
+function toIndexedDbFixture(): Pick<InboundPersistenceFixture, 'backend' | 'store'> {
+    const { backend, stores } = createInboundTestBackendStores({
+        namespace: 'inbound',
+        storage: 'indexeddb',
+        observer: createCountingIndexedDbOperationObserver()
+    });
+    return { backend, store: stores.admissionStore };
 }
 
 function toMessageReference(candidate: ALMessage): ALInboundMessageReference {
@@ -621,31 +631,23 @@ describe('inbound admission persisted values', () => {
     });
 
     // D1101, ruling "Add a field to the row (Recommended)": no migration; an older slot reads as no chain running.
-    it.each<[string, Partial<Pick<ALStoredInboundBufferedSnapshot, 'gapReport'>>, ALStoredInboundBufferedSnapshot['gapReport']]>([
-        ['a slot written before the gap report was recorded', {}, null],
-        ['a slot whose arrival reported nothing', { gapReport: null }, null],
-        [
-            'a slot whose arrival reported a gap',
-            { gapReport: { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 } },
-            { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 }
-        ]
-    ])('reads %s with the gap report it holds', async (_name, report, expected) => {
-        const { backend, store } = createFixture();
+    it.each<[string, 'memory' | 'indexeddb', Partial<Pick<ALStoredInboundBufferedSnapshot, 'gapReport'>>, ALStoredInboundBufferedSnapshot['gapReport']]>(
+        (['memory', 'indexeddb'] as const).flatMap((storage) =>
+            [
+                ['a slot written before the gap report was recorded', storage, {}, null],
+                ['a slot whose arrival reported nothing', storage, { gapReport: null }, null],
+                [
+                    'a slot whose arrival reported a gap',
+                    storage,
+                    { gapReport: { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 } },
+                    { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 }
+                ]
+            ] as const
+        )
+    )('reads %s, on %s, with the gap report it holds', async (_name, storage, report, expected) => {
         const { gapReport: _gapReport, ...unreported } = createBufferedSnapshot();
-        await backend.write(async (transaction) => {
-            await writeCanonicalMessage(transaction);
-            await transaction.set(`inbound:delivered:${unreported.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
-            await transaction.set(`inbound:buffered:${unreported.trackKey}:2`, { ...unreported, ...report });
-            await transaction.set('inbound:msg-owner:message:sender%3Awith%3Adelimiter', {
-                msgId: message.id.msgId,
-                senderId: message.id.senderId,
-                source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-                supersedenceKey: null,
-                deliveredLocally: true
-            });
-        });
 
-        const read = await store.readBufferedRelease({ trackKey: unreported.trackKey, seq: 2, nowMs: Date.now() });
+        const read = await readStoredBufferedSlot({ ...unreported, ...report }, storage);
 
         expect(read?.snapshot.gapReport).toEqual(expected);
     });

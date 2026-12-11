@@ -1036,9 +1036,9 @@ An admission reports, and arms a renewal timer for, every missing sequence no bu
 what its own arrival reported (`gapReport`: the ranges it armed timers for and `chainEndsAtMs`, when that chain asks
 for the last time at the latest, 10.5 s after the report), or null when it reported nothing; a slot written before the
 record holds no field and reads as null. A buffered copy vouches for the ranges it reported while its chain may still
-ask for them: it arrived over this arrival's carrier, whose lane runs its timers, its chain has not ended, and it lives
-as long as this arrival does or at least until a first renewal from now (1.5 s), since its timers expire with it. A
-later copy behind a gap that stands therefore reports nothing, and a lost report is asked again by a timer about a
+ask for them: it arrived over this arrival's carrier, whose lane runs its timers, its chain has not ended, and its
+timers, which expire with it (or, with no deadline of its own, a durable-effect retention after its report), last until
+that chain's end or until this arrival's own would end, whichever is first. A later copy behind a gap that stands therefore reports nothing, and a lost report is asked again by a timer about a
 second later. A copy that reveals a
 missing sequence below every copy that reported one, as a WS server's `every-track` observer finds through a copy's
 carrier prior, reports that sequence and arms its timer. After a carrier hand-over the first copy over the new
@@ -1049,7 +1049,11 @@ sends the unsigned `missing-seq` request in its place, which its origin admits f
 and every renewal does the same ([`signALInboundReceiptControls`](./receipt-proof/sign-al-inbound-receipt-controls.ts)):
 the missing send may have asked for no receipt, so no receipt timer of the origin's retries it. Once a chain has asked
 for the last time unanswered, the next arrival reports the gap once more and arms a fresh chain, so a route that
-dropped every request still gets one more after a reshape, and at most one chain asks for a sequence at a time.
+dropped every request still gets one more after a reshape. One chain asks for a sequence at a time, except where a newer
+copy of a supersedence key replaces the copy that reported it: that copy's chain keeps asking with its own timers, but
+the report leaves with its slot, so the next arrival reports again and two chains ask until the older one ends. A
+previous build that reads a slot this one wrote refuses its unknown `gapReport` key as corrupt, so that track stalls
+until the slot goes; a rollback across this change costs those tracks, not the store.
 
 A receiver asks again while a gap stands. The admission that reports a range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
@@ -1154,13 +1158,14 @@ over to it after admission enters there, unless the client states a carrier prio
 that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
 buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
 server's receipt already answered for them or the origin can no longer write them again, under the same repair-plan
-and eviction rules and the same bounded hold. A latest-wins copy owes it too: the origin never names a superseded send
-as a carrier prior, so the send it names is one the origin may still write (D1101). Every range a copy that owes the
-start reveals on a track still at `0` holds the start
-([`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)): the WS send its carrier prior
-names, the next one down a buffered copy names, or the sends from the position where that walk reaches a buffered copy
-whose prior went with its superseded slot. So the hold ends 7 to 10.5 s after the last round, however many rounds the
-start walks down. The WS send it waits for follows its own carrier prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
+and eviction rules and the same bounded hold. A latest-wins copy owes it no start, here as at a session (D712): a send
+can be superseded, or end, after its frame leaves, so the send a latest-wins copy's carrier prior names may be one the
+origin will never write again (D1101). Every range a copy that owes the start reveals on a track still at `0` holds the
+start ([`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)): the WS send its carrier prior
+names, one further down that a buffered copy names, or the sends from the position where that chain of buffered copies
+reaches one naming no prior. So the hold ends 7 to 10.5 s after the last round, however many rounds the start walks
+down. A lower WS send that a latest-wins copy reveals holds no start, so the track waits after that range's fourth
+request, a stated limit. The WS send it waits for follows its own carrier prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
 alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
 named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
 pending admission keeps the first copy's `carrierPriorSeq` in that row

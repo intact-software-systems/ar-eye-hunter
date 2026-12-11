@@ -466,6 +466,69 @@ describe('a receiver whose ordered track has a gap', () => {
         await advanceTo(fixture, 29_000);
         expect(renewedRanges(fixture, 2)).toEqual([]);
     });
+
+    // D1101: a copy vouches for its report only while its gap timers can still ask as long as this arrival's would.
+    it('reports the gap again at once from a later copy when the copy that reported it dies before its chain asks again', async () => {
+        const fixture = createRenewalFixture('memory');
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: 5_000 }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_000, 3_000, 3_200]);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
+
+        await advanceThrough(fixture, [3_200, 4_200, 6_200, 10_200, 29_000]);
+
+        expect(gapRequests(fixture)).toEqual([
+            ['3', 1, [{ from: 1, to: 2 }]],
+            ['3', 2, [{ from: 1, to: 2 }]],
+            ['3', 3, [{ from: 1, to: 2 }]],
+            ['4', 1, [{ from: 1, to: 2 }]],
+            ['4', 2, [{ from: 1, to: 2 }]],
+            ['4', 3, [{ from: 1, to: 2 }]],
+            ['4', 4, [{ from: 1, to: 2 }]]
+        ]);
+    });
+
+    it('reports the gap again at once from a later copy when the reporter, with no deadline, keeps its timers only for the durable-effect retention', async () => {
+        const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 4_000 } });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_000, 3_000, 3_200]);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
+
+        await advanceTo(fixture, 3_200);
+
+        expect(gapRequests(fixture).at(-1)).toEqual(['4', 1, [{ from: 1, to: 2 }]]);
+    });
+
+    // D1101: the superseded copy's chain keeps asking with its own timers, but its report leaves with its slot.
+    it('runs two chains for one sequence when a latest-wins copy supersedes the copy that reported it', async () => {
+        const fixture = createRenewalFixture('memory');
+        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { supersedenceKey: 'k' }), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { supersedenceKey: 'k' }), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
+
+        await advanceThrough(fixture, [0, 1_000, 3_000, 7_000, 29_000]);
+
+        expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
+            ['2', 1],
+            ['4', 1],
+            ['2', 2],
+            ['4', 2],
+            ['2', 3],
+            ['4', 3],
+            ['2', 4],
+            ['4', 4]
+        ]);
+    });
+
+    it('reports nothing from a later copy while the reporter, with no deadline, keeps its timers through its chain', async () => {
+        const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 60_000 } });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_000, 3_000, 3_200]);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
+
+        await advanceThrough(fixture, [3_200, 7_000]);
+
+        expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([['3', 1], ['3', 2], ['3', 3], ['3', 4]]);
+    });
 });
 
 describe('a renewal of a gap whose upstream peer has changed since it was first reported (6d)', () => {
@@ -1265,6 +1328,13 @@ function skippingMessage(seq: number, priorSeq: number, input: OrderedMessageInp
 function recordedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage {
     const message = orderedMessage(seq, input);
     return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: {} } };
+}
+
+/** Every gap request this receiver sent, in send order: the message that names it, its number and its ranges. */
+function gapRequests(fixture: InboundTestRuntime): readonly (readonly [string, number | undefined, readonly ALSeqRange[] | undefined])[] {
+    return gapControls(fixture).filter((control) => control.type === 'nack').map((control) =>
+        [control.msgId, control.gapRequestNumber, control.missingRanges] as const
+    );
 }
 
 /** The reasons of every NACK this receiver sent about the message `msgId`, in send order. */
