@@ -6,13 +6,15 @@ import type {
     RallarTypedMessageChannelDefinition,
     RallarTypedMessageSendStrategy
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import type { ALAckMode } from '@shared/al-contracts/al-contract.ts';
+import type { ALAckMode, ALMessage, ALPrincipalBroadcastTarget } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo, ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
+import { toALPrincipalBroadcastTargets } from '@shared/al-contracts/read-al-principal-broadcast-target.ts';
 import {
     resolveALChannelSendDefaults,
     type ALChannelPurpose
 } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 
 /** A typed channel's send policy, copied once from its validated definition when the channel is created. */
 export interface BrowserTypedChannelPolicy {
@@ -67,6 +69,40 @@ export function isBrowserWsOnlySend(input: BrowserWsOnlySendInput): boolean {
 export function isRallarRoomNarrowedAudience(audience: Omit<RallarRoomAudienceInput, 'scope'>): boolean {
     return audience.exceptPeerIds !== undefined || audience.principalId !== undefined ||
         audience.recipientPeerIds !== undefined;
+}
+
+/**
+ * The room send both carriers take: a multicast, or the room broadcast that names its exclusions or its fixed
+ * list, or the principal broadcast in the room. The RTC leg freezes a principal or listed broadcast as a room
+ * multicast; a leg that cannot freeze it hands it to WS as it is.
+ */
+export function toRoomFallbackMessage(message: ALMessage, audience: Omit<RallarRoomAudienceInput, 'scope'>): ALMessage {
+    if (message.targets?.mode !== 'multicast' || !isRallarRoomNarrowedAudience(audience)) {
+        return message;
+    }
+    const { exceptPeerIds, principalId, recipientPeerIds } = audience;
+    const { groupRef, minSnapshotVersion, rosterVersion } = message.targets;
+    const room = { groupRef, minSnapshotVersion, rosterVersion, exceptPeerIds: exceptPeerIds && [...exceptPeerIds] };
+    return {
+        ...message,
+        targets: principalId === undefined
+            ? { mode: 'broadcast', scope: 'room', ...room, recipientPeerIds: recipientPeerIds && [...recipientPeerIds] }
+            : toALPrincipalBroadcastTargets(toPrincipalTarget(groupRef, principalId), room)
+    };
+}
+
+/** The principal broadcast's target in its room; the validator has already refused a principal send without either. */
+export function toPrincipalTarget(
+    roomRef: GroupRef | undefined,
+    principalId: string | undefined
+): ALPrincipalBroadcastTarget {
+    if (roomRef === undefined || principalId === undefined) {
+        throw new Error('A validated principal send names its room and its principal.');
+    }
+    return {
+        groupRef: roomRef,
+        principalRef: { applicationId: roomRef.applicationId, workspaceId: roomRef.workspaceId, principalId }
+    };
 }
 
 /** A lane send names no channel, so every active member of its room may publish it. */

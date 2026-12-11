@@ -1,11 +1,8 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
 import { MESSAGE_CONTROL_TIMEOUT_MS, NON_EXPIRING_SEND_TIMEOUT_MS, toBudgetMs } from '../../alm-conformance-budgets.ts';
-import {
-    toResultAssertion,
-    toVerdictCommands,
-    type AlmConformanceVerdictFact
-} from '../../alm-conformance-message-commands.ts';
+import { toResultAssertion, type AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
+import { toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import type { AlmCellResettle, AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toRoomRef } from '../../alm-conformance-step-identities.ts';
 
