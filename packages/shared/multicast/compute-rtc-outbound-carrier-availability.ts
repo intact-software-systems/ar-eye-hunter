@@ -12,6 +12,11 @@ import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout
 import type { OverlayMulticasterContext } from './overlay-multicast-contracts.ts';
 import type { RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
 import {
+    resolveRtcRoomOwnDepartureDenial,
+    toRtcRoomSessionObservation,
+    type RtcRoomAuthorityDenial
+} from './room-authority/resolve-rtc-room-peer-denial.ts';
+import {
     computeRtcRoomSnapshotAdmission,
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
@@ -27,6 +32,8 @@ export interface ComputeRtcOutboundCarrierAvailabilityInput {
     readonly message: ALMessage;
     readonly observation: RtcOutboundObservation;
     readonly selfPeerId: string;
+    /** The page's principal, whose own member row says whether it has left the room it sends to. */
+    readonly selfPrincipalId: string;
 }
 
 /**
@@ -58,6 +65,10 @@ export function computeRtcOutboundCarrierAvailability(
             reason: 'RTC selected topology is explicitly inactive or foreign'
         };
     }
+    const departure = resolveOriginDepartureDenial(input);
+    if (departure) {
+        return departure;
+    }
     const admission = computeRtcRoomSnapshotAdmission({
         message,
         snapshot: observation.room,
@@ -80,6 +91,23 @@ export function computeRtcOutboundCarrierAvailability(
         return { kind: 'unavailable', reason: gap, admission };
     }
     return admission.kind === 'pending' ? admission : { kind: 'available', admission, context };
+}
+
+/**
+ * A page that read its own leave refuses its own room send before it goes out, carrier gap or not: the refusal is its
+ * own, so no fallback carrier takes the send (D1104).
+ */
+function resolveOriginDepartureDenial(
+    input: ComputeRtcOutboundCarrierAvailabilityInput
+): RtcRoomAuthorityDenial | undefined {
+    const { message, observation } = input;
+    const groupRef = readALTargetGroupRef(message);
+    return groupRef && observation.room && message.id.senderId === input.selfPeerId
+        ? resolveRtcRoomOwnDepartureDenial(
+            toRtcRoomSessionObservation(groupRef, observation.room, observation.nowMs),
+            input.selfPrincipalId
+        )
+        : undefined;
 }
 
 /** The room and the layout `selfPeerId` routes over (`isRoutedRoomLayoutOverlay`); undefined while it holds none. */

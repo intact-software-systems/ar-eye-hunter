@@ -40,21 +40,20 @@ const STRATEGIES = ['rtc', 'rtc-with-ws-fallback'] as const satisfies readonly S
 const SENDS = (['receiptless', 'receipted'] as const).flatMap((receipt) => STRATEGIES.map((strategy) => [receipt, strategy] as const));
 
 /**
- * T6 step 1: what the RTC origin of a room send states when its sender `a` has left the room. These pin `main` as it
- * is; none states the end T6 asks for. The page's room cache decides which of two paths the send takes: the room as the
- * page read it after its own leave, or the room as it held it before.
+ * T6: what the RTC origin of a room send states when its sender `a` has left the room. The page's room cache decides
+ * which of two paths the send takes: the room as the page read it from its own leave's answer, or the room as it held
+ * it before (D1104).
  */
-describe('a left member\'s room send at its RTC origin (T6 characterisation)', () => {
+describe('a left member\'s room send at its RTC origin (T6)', () => {
     useFakeClock();
 
     /**
-     * The room snapshot holds no live session of `a` (an authoritative snapshot lists live sessions of active members
-     * only), so the origin's room authority answers `pending` and the plan drops `not-yet-in-sync`. The `deferred`
-     * verdict retains nothing: no retained admission asks the authority again, no attempt starts, and neither strategy
-     * hands the send to WS. Only the handle's own deadline ends it.
+     * The room snapshot holds `a`'s own member `left` and no live session of it, so the origin's room authority refuses
+     * its own send at its first admission: `rejected`, `unauthorized`, before anything goes out. The refusal is the
+     * origin's own, so neither strategy hands the send to WS.
      */
     it.each(SENDS)(
-        'holds a %s send pending-authority under %s once the page read its own leave, and ends it expired at the deadline',
+        'refuses a %s send under %s once the page read its own leave: rejected unauthorized before anything goes out',
         async (receipt, strategy) => {
             const fixture = createLeftSenderFixture(toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a'));
             const message = createRoomSend(`after-leave-${receipt}-${strategy}`, receipt);
@@ -62,19 +61,15 @@ describe('a left member\'s room send at its RTC origin (T6 characterisation)', (
             const handle = fixture.send(message, strategy);
             await vi.advanceTimersByTimeAsync(0);
 
-            expect(handle.lifecycle()).toMatchObject({ state: 'pending-authority', evidence: { attempts: [] } });
+            expect(handle.lifecycle()).toMatchObject({
+                state: 'rejected',
+                evidence: { attempts: [], failure: { kind: 'refused', reason: 'unauthorized' } }
+            });
             expect(await fixture.origin.resources.workQueue.getAllKeys()).toEqual([]);
 
             await vi.advanceTimersByTimeAsync(TTL_MS);
 
-            expect(handle.lifecycle()).toMatchObject({
-                state: 'expired',
-                evidence: {
-                    attempts: [],
-                    failure: { kind: 'expired' },
-                    reason: 'The deadline elapsed before a terminal settlement.'
-                }
-            });
+            expect(handle.lifecycle().state).toBe('rejected');
             expect(fixture.origin.settlements).toEqual([]);
             expect(fixture.wsAdmissions).toEqual([]);
             expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);

@@ -16,7 +16,8 @@ import type { RtcFreezingOrigin } from '@shared/multicast/web-rtc-overlay-frozen
 import {
     createOriginOverlay,
     createOriginSnapshot,
-    ORIGIN_ROOM
+    ORIGIN_ROOM,
+    toOriginSnapshotAfterLeave
 } from './rtc-origin-overlay-fixture.ts';
 
 const NOW_MS = Date.parse('2026-01-01T00:00:00Z');
@@ -122,6 +123,24 @@ describe('computeRtcOutboundCarrierAvailability', () => {
             .toMatchObject({ kind: 'pending' });
     });
 
+    it.each([
+        ['on its exact overlay', createOriginOverlay(['b'])],
+        ['in a carrier gap', undefined]
+    ])('refuses the own send of an origin whose room holds its own member left, %s', (_case, overlay) => {
+        expect(computeFor({ room: toOriginSnapshotAfterLeave(createRoom(), 'a'), overlay })).toEqual({
+            kind: 'unauthorized',
+            cause: 'authority-rejected',
+            reason: 'Room sender has left the room'
+        });
+    });
+
+    it('leaves another sender\'s copy to the room authority when the origin\'s own member left', () => {
+        const message = { ...createRoomMulticast(), id: { ...createRoomMulticast().id, senderId: 'b' } };
+
+        expect(computeFor({ room: toOriginSnapshotAfterLeave(createRoom(), 'a'), overlay: createOriginOverlay(['b']), message }))
+            .toMatchObject({ kind: 'pending' });
+    });
+
     it('passes a message without a room through as available without an overlay context', () => {
         const message = newALUntargetedMessage(
             {
@@ -204,7 +223,8 @@ function computeFor(input: ComputeForInput) {
             connectedPeerIds: ['b', 'c'],
             nowMs: NOW_MS
         },
-        selfPeerId: 'a'
+        selfPeerId: 'a',
+        selfPrincipalId: 'a'
     });
 }
 

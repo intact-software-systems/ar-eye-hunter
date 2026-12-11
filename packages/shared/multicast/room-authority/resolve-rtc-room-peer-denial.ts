@@ -2,10 +2,13 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { isSameGroupRef } from '../../api/api-type-utils.ts';
 import type {
     GroupMember,
+    GroupMemberStatus,
     GroupPresenceSession,
     GroupRef,
     GroupSnapshot
 } from '../../api/group-types.ts';
+
+const DEPARTED_MEMBER_STATUSES: ReadonlySet<GroupMemberStatus> = new Set(['left', 'removed', 'banned']);
 
 export type RtcRoomAuthorityDenial =
     | {
@@ -68,6 +71,22 @@ export function resolveRtcRoomPeerDenial(
         cause: 'authority-rejected',
         reason: 'Room member authority is inactive or in another scope'
     };
+}
+
+/**
+ * An origin judges its own send by its own member row as well. A room snapshot holds no session of a member that left,
+ * was removed or was banned, so its session alone reads as awaited; the member row says the page departed, which it
+ * reads from its own leave's answer (D1104). A receiver never asks this: it fences a sender on the roster it stamped.
+ */
+export function resolveRtcRoomOwnDepartureDenial(
+    observation: RtcRoomSessionObservation,
+    selfPrincipalId: string
+): RtcRoomAuthorityDenial | undefined {
+    const member = observation.members.get(selfPrincipalId);
+    return member !== undefined && isSameGroupRef(member, observation.roomRef) &&
+            DEPARTED_MEMBER_STATUSES.has(member.status)
+        ? { kind: 'unauthorized', cause: 'authority-rejected', reason: 'Room sender has left the room' }
+        : undefined;
 }
 
 export function resolveRtcRoomRosterPosition(message: ALMessage, snapshot: GroupSnapshot): RtcRoomRosterPosition {
