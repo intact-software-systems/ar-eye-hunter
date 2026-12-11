@@ -14,6 +14,7 @@ import {
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
+import { resolveALOrderingReleasableSeq } from './inbound/admission/resolve-al-ordering-releasable-seq.ts';
 
 export interface ComputeALOrderingObservationInput {
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
@@ -163,15 +164,24 @@ function computeContiguousOrdering(
 ): ALOrderingAcceptance {
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
     const releasableSeqs: number[] = [];
+    const { observer, bufferedPriorSeqs, liveBufferedSeqs } = track.input;
     let lastContiguousSeq = track.seq;
-    let released = resolveReleasableSeq(track, buffered, lastContiguousSeq);
-    while (released !== undefined) {
+    for (;;) {
+        const released = resolveALOrderingReleasableSeq({
+            observer,
+            buffered,
+            lastContiguousSeq,
+            bufferedPriorSeqs,
+            liveBufferedSeqs
+        });
+        if (released === undefined) {
+            break;
+        }
         lastContiguousSeq = released;
         buffered.delete(released);
         releasableSeqs.push(released);
-        released = resolveReleasableSeq(track, buffered, lastContiguousSeq);
     }
-    const live = new Set(track.input.liveBufferedSeqs);
+    const live = new Set(liveBufferedSeqs);
     const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq || live.has(seq)).sort((a, b) => a - b);
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
     return {
@@ -189,36 +199,6 @@ function computeContiguousOrdering(
             ? { lastContiguousSeq, bufferedSeqs: remainingSeqs, updatedAtMs: track.input.nowMs }
             : track.snapshot
     };
-}
-
-/**
- * The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy whose own prior it is. At the WS
- * server a copy's prior is the WS send it follows, so only the lowest live copy above the position is released, once
- * the position reaches that send: the sequences between went over RTC, and a live copy is never passed.
- */
-function resolveReleasableSeq(
-    track: ALOrderingTrackInput,
-    buffered: ReadonlySet<number>,
-    lastContiguousSeq: number
-): number | undefined {
-    if (lastContiguousSeq < Number.MAX_SAFE_INTEGER && buffered.has(lastContiguousSeq + 1)) {
-        return lastContiguousSeq + 1;
-    }
-    const { bufferedPriorSeqs } = track.input;
-    if (track.input.observer === 'every-track') {
-        const lowest = Math.min(
-            ...track.input.liveBufferedSeqs.filter((seq) => seq > lastContiguousSeq && buffered.has(seq))
-        );
-        const priorSeq = bufferedPriorSeqs[lowest];
-        return priorSeq !== undefined && priorSeq <= lastContiguousSeq ? lowest : undefined;
-    }
-    let releasable: number | undefined;
-    for (const seq of buffered) {
-        if (bufferedPriorSeqs[seq] === lastContiguousSeq && (releasable === undefined || seq < releasable)) {
-            releasable = seq;
-        }
-    }
-    return releasable;
 }
 
 function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMissingSpan): ALOrderingAcceptance {
