@@ -2811,7 +2811,9 @@ no NACK and stays unconfirmed, repaired by nothing; under `rtc-with-ws-fallback`
 a recipient the WS server left out of a WS-leg send still reads a gap the RTC
 origin cannot serve, and holds until its bounded hold ends or resync, where no
 report reaches the origin in time: a report still pending past the RTC send's
-1 s wait, which happens only while the origin's WS socket is down; a report
+1 s wait, whether the origin's WS socket is down or the report is only slow with
+the socket up (one hosted run recorded a report about 2.8 s after its WS send;
+an observation, not a bound, D1099); a report
 lost to a socket that closed before it landed, whose sequence stays pending
 until its message expires; an audience, its origin left out, of more than 256
 sessions, which gets no report; in a cluster, a recipient an instance other
