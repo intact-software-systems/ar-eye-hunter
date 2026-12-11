@@ -33,25 +33,37 @@ export function resolveALOrderingObserverRole(input: ResolveALOrderingObserverRo
     return isALFrozenMulticastRecipient(input.msg.targets, input.selfPeerId) ? 'witness' : 'none';
 }
 
-/** A copy at one observer, and the position that observer holds on the copy's track (`0` for none). */
+/** A copy at one observer, the position that observer holds on the copy's track (`0` for none), and its live copies. */
 export interface ResolveALOrderingObserverPriorSeqInput {
     readonly msg: ALMessage;
     readonly selfPeerId: string;
     readonly observer: ALOrderingObserver;
     readonly lastContiguousSeq: number;
+    /** The sequences the observer buffers on the track whose copies are still stored; an expired one is not among them. */
+    readonly liveBufferedSeqs: readonly number[];
 }
 
 /**
  * The prior a copy names for its observer. A session reads the copy's record (`resolveALOrderingPriorSeq`). The WS
  * server orders only the sequences a browser origin sent it, the others having gone over RTC, so it reads the carrier
  * prior that origin's WS-leg copy states, no lower than its own position: a WS send the origin no longer lists is one
- * the server already holds. A copy that states no carrier prior is read by its record there too.
+ * the server already holds. A carrier prior naming none (`0`, or one at the position) says the origin awaits no lower WS
+ * send, not that the server holds none. On a track that has delivered nothing, the copy follows the highest stored copy
+ * the server buffers below it, so it never passes a held start, and the bounded hold ends the wait. On a track that
+ * delivered something it is read at the position: a mid-track wait has no bound, and the lower send may have ended at
+ * the origin, so the copy is delivered and the release lets go of the held copies below it. A copy that states no
+ * carrier prior is read by its record there too.
  */
 export function resolveALOrderingObserverPriorSeq(input: ResolveALOrderingObserverPriorSeqInput): number | undefined {
     const carrierPriorSeq = input.msg.ordering?.carrierPriorSeq;
-    return input.observer === 'every-track' && carrierPriorSeq !== undefined
-        ? Math.max(carrierPriorSeq, input.lastContiguousSeq)
-        : resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
+    if (input.observer !== 'every-track' || carrierPriorSeq === undefined) {
+        return resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
+    }
+    if (carrierPriorSeq > input.lastContiguousSeq || input.lastContiguousSeq > 0) {
+        return Math.max(carrierPriorSeq, input.lastContiguousSeq);
+    }
+    const seq = input.msg.ordering?.seq ?? 0;
+    return Math.max(0, ...input.liveBufferedSeqs.filter((buffered) => buffered < seq));
 }
 
 /** A copy above an observer's position, the prior it names there, and the sequence that position expects next. */
@@ -65,7 +77,7 @@ export interface ComputeALOrderingMissingSpanInput {
     readonly expectedSeq: number;
     /** The track as the observer holds it, its buffered sequences above the position; `undefined` for none. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
-    /** The positions each buffered copy is released at, by its sequence; a copy without one is absent. */
+    /** The positions each stored buffered copy is released at, by its sequence; a copy without one has none. */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
 }
 
@@ -94,9 +106,10 @@ export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpan
 }
 
 /**
- * The WS send a carrier prior is owed. Where the server already buffers the send it names, the copy waits behind that
- * one, so it asks for what that one still waits for, down a chain of buffered copies each followed at the lowest prior
- * it is released at, the one it waits on first: a gap always names a send it lacks. A chain that reaches a copy naming
+ * The WS send a carrier prior is owed. Where the server already buffers the send it names, or the copy follows a live
+ * copy it holds, the copy waits behind that one, so it asks for what that one still waits for, down a chain of buffered
+ * copies each followed at the lowest prior it is released at, the one it waits on first: a gap always names a send it
+ * lacks. A chain that reaches a copy naming
  * no prior, or one at the position, asks from the position up to that copy, as a copy with no carrier prior does; the
  * position's next sequence is never buffered.
  */
@@ -107,11 +120,45 @@ function computeALCarrierPriorMissingSpan(
     let owedSeq = priorSeq;
     while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
         const priorSeqs = input.bufferedPriorSeqs[owedSeq];
-        const belowSeq = priorSeqs === undefined ? undefined : Math.min(...priorSeqs);
+        const belowSeq = priorSeqs === undefined || priorSeqs.length === 0 ? undefined : Math.min(...priorSeqs);
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
             return { from: input.expectedSeq, through: owedSeq - 1 };
         }
         owedSeq = belowSeq;
     }
     return { from: owedSeq, through: owedSeq };
+}
+
+/** A track's buffered copies, as a release reads them after its position moved to `lastContiguousSeq`. */
+export interface ResolveALOrderingReleasableSeqInput {
+    readonly observer: ALOrderingObserver;
+    /** The sequences still buffered, those whose slots expired or were deleted included. */
+    readonly buffered: ReadonlySet<number>;
+    readonly lastContiguousSeq: number;
+    /** The positions each stored buffered copy is released at, by its sequence: its key set is the stored copies. */
+    readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
+}
+
+/**
+ * The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy released at it. At the WS server a
+ * copy's prior is the WS send it follows, so only the lowest stored copy above the position is released, once the
+ * position reaches that send: the sequences between went over RTC, and a stored copy is never passed.
+ */
+export function resolveALOrderingReleasableSeq(input: ResolveALOrderingReleasableSeqInput): number | undefined {
+    const { buffered, lastContiguousSeq, bufferedPriorSeqs } = input;
+    if (lastContiguousSeq < Number.MAX_SAFE_INTEGER && buffered.has(lastContiguousSeq + 1)) {
+        return lastContiguousSeq + 1;
+    }
+    if (input.observer === 'every-track') {
+        const storedSeqs = Object.keys(bufferedPriorSeqs).map(Number);
+        const lowest = Math.min(...storedSeqs.filter((seq) => seq > lastContiguousSeq && buffered.has(seq)));
+        return bufferedPriorSeqs[lowest]?.some((priorSeq) => priorSeq <= lastContiguousSeq) ? lowest : undefined;
+    }
+    let releasable: number | undefined;
+    for (const seq of buffered) {
+        if (bufferedPriorSeqs[seq]?.includes(lastContiguousSeq) && (releasable === undefined || seq < releasable)) {
+            releasable = seq;
+        }
+    }
+    return releasable;
 }

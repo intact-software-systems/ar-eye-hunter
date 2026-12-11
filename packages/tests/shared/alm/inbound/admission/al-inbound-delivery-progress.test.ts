@@ -114,8 +114,9 @@ describe('toALInboundBufferedPriorSeqs', () => {
         expect(readPriorSeqs([held])).toEqual({ 5: [3] });
     });
 
-    it('leaves out a copy with no record and an observation that names no prior', () => {
-        expect(readPriorSeqs([toBufferedCopy(5, {}, { status: 'gap' })])).toEqual({});
+    it('names no position for a stored copy with no record and an observation that names no prior, but keeps it', () => {
+        // The entry says the copy is still stored, which the WS server's prior read follows.
+        expect(readPriorSeqs([toBufferedCopy(5, {}, { status: 'gap' })])).toEqual({ 5: [] });
     });
 
     it('offers a copy with no record at the prior its rewrite set', () => {

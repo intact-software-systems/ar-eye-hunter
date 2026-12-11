@@ -4155,3 +4155,70 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
+
+### D1105
+
+- Date: 2026-12-11
+- Status: In force
+- Question: At the WS server, a browser origin's WS-leg copy whose carrier prior names no lower WS
+  send (`0`, or one at the position) was delivered as an omission even where the server still
+  buffered copies of the track below it: the position moved past them and they stayed buffered, a
+  snapshot the store's own read refuses ("Persisted buffered sequences must be unique and above the
+  contiguous sequence"), so every later admission and gap timer on the track failed as corrupt
+  (`ALAdmissionCorruptionError`) until the snapshot's TTL (`orderingTrackTtlMs`, 60 minutes by
+  default), and the held copies were never delivered. It came in with #1006 and no stated limit
+  covered it. Asked in the session of 2026-12-11 how to take the fix; the answer is below.
+- Options: not recorded in this entry; the answer, word for word, is below.
+- Decision: "Own PR now, test first (Recommended)". On a track that has delivered nothing, the
+  WS server's prior read (`resolveALOrderingObserverPriorSeq`) takes such a copy's prior as the
+  highest copy the server still stores below it, or `0` where it stores none, and reads every
+  buffered copy's prior, the bounded hold's entry included, the same way. The stored copies are
+  those with an entry in the release positions (`toALInboundBufferedPriorSeqs`, which now gives
+  every stored copy one, empty when it names no position), so no input gains a member. The copy
+  waits behind that one and asks for what it waits for, down the existing chain of buffered
+  carrier priors (`computeALCarrierPriorMissingSpan`), and the copies are released in order when
+  the awaited send arrives or when the bounded hold ends (D713). On a track that delivered
+  something the prior is read at the position, as on `main`: a mid-track wait has no bound, and
+  the awaited send may have ended at the origin, so the copy is delivered at once and the track
+  lets go of the held copies below it (#1138's let-go). Holding there instead held every later copy
+  behind a copy that could never follow its gap, until each expired; a real-path run showed `main`
+  delivering those copies and the held version not. A release at the WS server
+  (`resolveALOrderingReleasableSeq`) takes only the lowest stored copy above the position, once
+  the position has reached one of the positions it is released at, so a release never passes a
+  stored copy and passes the expired or deleted sequences below the copies it releases. That also
+  releases the higher of two held copies that name one carrier prior, which `main`'s exact match
+  left held until a later send let it go ("family (b)" of the supersession-stall investigation).
+  A session's release rule is unchanged. The commit's mutation validation
+  (`validateALInboundAdmissionMutation`) refuses a track position that the read's decoder
+  (`decodeALInboundOrderingSnapshot`) refuses. With #1138's let-go of buffered sequences at or
+  below the position, no path is known to reach it, and scenario E's corrupt-snapshot refusal no
+  longer occurs on `main` either; the guard stays as a check that an invalid position fails its
+  own commit. No stored row, wire value or public type changes, and nothing is written outside
+  AppInbox. Left open: at a held start, a copy that follows a held copy which expires before the
+  awaited send arrives (only with lifetimes that differ inside the stream) is not delivered when
+  that send arrives, since its delivery still waits on the expired copy; it waits until it
+  expires. `main` delivers that copy at once and loses the held start instead.
+- Reason: the documents already settle what the held copies need. The outbound README ("Sent
+  positions", the carrier-prior walk) calls naming `0` over a buffered confirmed send "not safe"
+  because the server "would read `0` as a prior at its own position and deliver the new copy ahead of
+  those buffered copies"; the inbound README's **Limits:** paragraph and the limits page say a start
+  the origin cannot serve "holds the later copies until the bounded hold ends". A carrier prior of `0`
+  says the origin awaits no lower WS send, not that the server holds none: the origin stops naming a
+  receipted copy once its `admitted` receipt confirms it, and an unreceipted one once it ends, while
+  the server may still hold it. Delivering the held copies at once instead would rewrite their slots
+  in the admission's commit, which no document calls for; dropping them would lose live copies the
+  server holds.
+- Code and tests: `packages/shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts`,
+  `packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts`,
+  `packages/shared/alm/compute-al-ordering-observation.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/shared/alm/inbound/README.md`,
+  `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
+  `packages/tests/shared/alm/inbound/validate-al-inbound-admission-mutation.test.ts`,
+  `packages/tests/shared/alm/inbound/admission/al-inbound-delivery-progress.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ws-leg-held-start.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ws-leg-expired-wait.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-gap-renewal.test.ts`
+- Source: Maintainer answer in the session of 2026-12-11; #1175.

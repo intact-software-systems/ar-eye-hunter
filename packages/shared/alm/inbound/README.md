@@ -266,7 +266,9 @@ of deleted slots), so its delivery completes once that predecessor has and moves
 sequence. The admission's release and the bounded hold read where each buffered copy is released from one owner
 ([`toALInboundBufferedPriorSeqs`](./admission/al-inbound-delivery-progress.ts)): at the prior its record names for
 this receiver, at the prior its slot's observation waits on, and at each buffered sequence between that prior and the
-copy whose slot is gone. A rewritten slot is released at any of them. Its record names the top deleted sequence. Its
+copy whose slot is gone. Every stored copy has an entry, empty when it names none, so the entries also name the
+copies still stored. A rewritten slot is released at any of them; at the WS server only the lowest stored copy above
+the position is released, once the position has reached one of them (D1105). Its record names the top deleted sequence. Its
 rewrite names what the lowest deleted slot waited on, which the copy that closes the gap reaches, or the bounded hold
 enters at. The rewrite keeps none of the deleted sequences of the chain, and the next-sequence rule can carry the
 position onto any of them: from the gap-closing copy itself when the lowest deleted sequence is the one just above
@@ -1135,13 +1137,30 @@ differs from it by the origin's word alone as the same message, and replays the 
 WS send the server may still be waiting for states `0`, and a server that lost the track
 (a restart, another instance) enters at it; one that names a send takes one gap round per lower WS send the origin can
 still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
-hold. A copy of a client's own WS send carries no
+hold. A carrier prior that names none (`0`, or one at the position) says the origin awaits no lower WS send, not that
+the server holds none below the copy: the origin stops naming a held copy once its `admitted` receipt confirms it or it
+ends, and a held copy's WS send may end at the origin while its slot here still lives. On a track that has delivered
+nothing, the server therefore reads such a copy's prior as the highest copy it still stores below it, or `0` when it
+stores none (`resolveALOrderingObserverPriorSeq`, which reads every buffered copy's prior the same way, the bounded
+hold's entry included): the copy waits behind that one and asks for what it waits for, down the chain above, and the
+copies are released in order when the awaited send arrives or when the bounded hold ends. On a track that delivered
+something it reads the prior at its position, as before: a mid-track wait has no bound and the awaited send may have
+ended at the origin, so the copy is delivered at once and the track lets go of the held copies below it, which are
+lost. A release at the server (`resolveALOrderingReleasableSeq`) takes only the lowest stored copy above the position,
+once the position has reached a position that copy is released at, so a release never passes a stored copy; it passes
+the buffered sequences whose slots expired or were deleted below the copies it releases (D1105). Delivering the copy as
+an omission at a held start instead let go of the held start, or, before #1138, kept it buffered below the position, a
+snapshot the store's own read refuses. One path stays open: at a held start, a copy that follows a held copy which
+expires before the awaited send arrives is not delivered when it does, since its delivery still waits on the expired
+copy; it waits until it expires.
+A copy of a client's own WS send carries no
 frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
 unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
 frozen multicast verbatim, so a WS client that audience names takes the rule on the server's copy, with the server's
 own record for it. Any
 other recipient with no snapshot enters a recorded track at its copy (`entered`); one whose position `L` the copy's
-prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
+prior meets, with the sequence past `L + 1`, delivers it `omitted` (the WS server, on a track that
+has delivered nothing, only where it stores no copy below it, above); a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a
 record reads the rule above. `entered` and `omitted` deliver as `in-order` does, a buffered copy whose own prior
 equals `L` is released as its successor, and delivery progress jumps to a delivered sequence once its predecessor
@@ -1425,7 +1444,9 @@ checks the bundle as a whole — its limits, effect writes, provenance lifetimes
 canonical messages — and
 [`validateALInboundAdmissionMutation`](./admission/validate-al-inbound-admission-mutation.ts)
 reports every reason one mutation may not be committed, including whether it writes
-outside the original observations the read captured.
+outside the original observations the read captured. A track position it writes must pass the decoder its read uses
+(`decodeALInboundOrderingSnapshot`: buffered sequences unique and above the position), so a position the read would
+refuse fails its commit at once instead of every later admission on the track (D1105).
 
 [`ALInboundAdmissionStore`](./al-inbound-admission-store.ts) owns persisted
 observations and conditional admission; its private provider-backed implementation

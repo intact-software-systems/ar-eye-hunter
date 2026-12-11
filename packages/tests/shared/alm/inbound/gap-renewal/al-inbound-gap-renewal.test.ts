@@ -68,6 +68,8 @@ const LATE_CLAIM_MS = 100;
 const COPY_EXPIRING_AT_END_TTL_MS = 7_050;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
 const STORAGE_TURNS_PER_STEP = 100;
+/** Instants the renewal schedule's timers fall due through, past every chain a gap may arm, so the work drains. */
+const DRAIN_INSTANTS_MS: readonly number[] = [1_000, 3_000, 7_000, 10_000, 15_000, 20_000, 29_000];
 const RENEWAL_NAMESPACE = 'gap-renewal';
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
@@ -526,6 +528,133 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
+
+    it.each(STORAGES)(
+        'on %s, holds a copy that names no WS send behind the copy it already holds, and delivers them in order at the hold\'s end',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+            await advanceTo(fixture, 1_000);
+            // Every lower WS send ended at the origin, so its next copy names none; the server still holds 3.
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 4), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, [3_000, 6_999]);
+            expect(fixture.deliveredMessages).toEqual([]);
+
+            await advanceTo(fixture, 7_000);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 4, 5]);
+            await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
+
+    it.each(STORAGES)('on %s, enters at a copy that names no WS send once the copy it waits behind expired, at the hold\'s end', async (storage) => {
+        const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 6_000]);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 0), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([4]);
+
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 4), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([4, 5]);
+        await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    it.each(STORAGES)(
+        'on %s, releases a copy that names no WS send, held behind a lower copy with a sequence between, when that copy is released',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            // 3 waits for the WS send 2; 4 went over RTC, so 5 follows 3 with a sequence between.
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(2, 0), INBOUND_TEST_SOURCE);
+            await advanceTo(fixture, 0);
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3, 5]);
+
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(6, 0), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3, 5, 6]);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
+
+    it.each(STORAGES)(
+        'on %s, releases a copy that names no WS send behind the lowest copy, a sequence between, at the hold\'s end',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 0), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, [1_000, 3_000, 6_999]);
+            expect(fixture.deliveredMessages).toEqual([]);
+
+            await advanceTo(fixture, 7_000);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5]);
+            await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
+
+    it.each(STORAGES)(
+        'on %s, delivers mid-track a copy that names no WS send at once, letting go of the copy held below it',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 3), INBOUND_TEST_SOURCE);
+            // A mid-track wait has no bound, and the WS send 4 waits for may have ended at the origin.
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(6, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 1), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1, 6]);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
+
+    it.each(STORAGES)(
+        'on %s, releases in order two copies that name the same WS send, a receipted copy between them',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 3), INBOUND_TEST_SOURCE);
+            // 5's receipt confirmed it at the origin, so 7 still names 3; 4 and 6 went over RTC.
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(7, 3), INBOUND_TEST_SOURCE);
+            await advanceTo(fixture, 0);
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
+
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 1), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1, 3, 5, 7]);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
+
+    it.each(STORAGES)(
+        'on %s, passes a buffered copy that expired below a copy its arrival releases, and keeps admitting the track',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(6, 0), INBOUND_TEST_SOURCE);
+            // 11 and 12 both wait for the WS send 8; 11 expires while it waits.
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(11, 8, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(12, 8), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, [1_000, 3_000, 6_000]);
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([6]);
+
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(8, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(13, 12), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, DRAIN_INSTANTS_MS);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([6, 8, 12, 13]);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
 
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });

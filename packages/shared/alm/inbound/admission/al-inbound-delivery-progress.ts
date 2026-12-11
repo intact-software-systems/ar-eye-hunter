@@ -226,19 +226,21 @@ export interface ToALInboundBufferedPriorSeqsInput {
  * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
  * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
  * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
- * snapshot still lists each. A copy with no prior is absent.
+ * snapshot still lists each. Every stored copy has an entry, empty for a copy with no prior, so the entries name the
+ * copies still stored, which the WS server's prior read follows.
  */
 export function toALInboundBufferedPriorSeqs(
     input: ToALInboundBufferedPriorSeqsInput
 ): Readonly<Record<number, readonly number[]>> {
     const storedSeqs = new Set(input.buffered.map((copy) => copy.seq));
     const vanishedSeqs = input.bufferedSeqs.filter((seq) => !storedSeqs.has(seq));
-    return Object.fromEntries(input.buffered.flatMap((copy) => {
+    return Object.fromEntries(input.buffered.map((copy) => {
         const recordPriorSeq = resolveALOrderingObserverPriorSeq({
             msg: copy.msg,
             selfPeerId: input.selfPeerId,
             observer: input.observer,
-            lastContiguousSeq: input.lastContiguousSeq
+            lastContiguousSeq: input.lastContiguousSeq,
+            liveBufferedSeqs: [...storedSeqs]
         });
         const waitedPriorSeq = computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime);
         const passedSeqs = waitedPriorSeq === undefined
@@ -246,7 +248,7 @@ export function toALInboundBufferedPriorSeqs(
             : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
         const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
             .filter((priorSeq) => priorSeq !== undefined);
-        return priorSeqs.length === 0 ? [] : [[copy.seq, priorSeqs]];
+        return [copy.seq, priorSeqs];
     }));
 }
 

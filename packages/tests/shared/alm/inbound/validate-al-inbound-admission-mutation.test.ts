@@ -212,6 +212,18 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
             .toEqual(['Inbound admission candidate writes outside its original observations']);
     });
 
+    it('refuses a track position that keeps a buffered sequence at or below it, as its read would', () => {
+        const toPosition = (bufferedSeqs: readonly number[]): ALInboundAdmissionMutation => ({
+            kind: 'set-ordering',
+            trackKey,
+            snapshot: { lastContiguousSeq: 5, bufferedSeqs, updatedAtMs: 1 }
+        });
+
+        expect(validateALInboundAdmissionMutation(toPosition([7]), toMovingBundle([toPosition([7])]))).toEqual([]);
+        expect(validateALInboundAdmissionMutation(toPosition([3, 7]), toMovingBundle([toPosition([3, 7])])))
+            .toEqual(['Inbound admission candidate has an invalid ordering snapshot']);
+    });
+
     it('refuses a buffered slot whose completion reaches below its own sequence', () => {
         const msg = newALMulticastMessage({
             createdAtEpochMs: Date.now(),

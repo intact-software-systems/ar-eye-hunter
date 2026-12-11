@@ -11,6 +11,7 @@ import { isALOrderingTrackStartOwed } from './inbound/admission/is-al-ordering-t
 import {
     computeALOrderingMissingSpan,
     resolveALOrderingObserverPriorSeq,
+    resolveALOrderingReleasableSeq,
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
@@ -28,7 +29,8 @@ export interface ComputeALOrderingObservationInput {
     /**
      * The positions each buffered copy is released at besides its next sequence's, by its sequence: its own prior for
      * this receiver, the one a rewrite past deleted slots set, and each deleted sequence that rewrite walked past
-     * (`toALInboundBufferedPriorSeqs`); a copy with none is absent.
+     * (`toALInboundBufferedPriorSeqs`). Every stored copy has an entry, empty for a copy with none; a buffered sequence
+     * whose slot expired or was deleted has none, and the WS server's copies never follow it.
      */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
@@ -126,7 +128,8 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
             msg: input.msg,
             selfPeerId: input.selfPeerId,
             observer: input.observer,
-            lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0
+            lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0,
+            liveBufferedSeqs: Object.keys(input.bufferedPriorSeqs).map(Number)
         })
     };
 }
@@ -160,12 +163,15 @@ function computeContiguousOrdering(
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
     const releasableSeqs: number[] = [];
     let lastContiguousSeq = track.seq;
-    let released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
-    while (released !== undefined) {
+    const { observer, bufferedPriorSeqs } = track.input;
+    for (;;) {
+        const released = resolveALOrderingReleasableSeq({ observer, buffered, lastContiguousSeq, bufferedPriorSeqs });
+        if (released === undefined) {
+            break;
+        }
         lastContiguousSeq = released;
         buffered.delete(released);
         releasableSeqs.push(released);
-        released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
     }
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
     // A copy released through a prior below the sequence just under it steps over the buffered sequences between, which
@@ -189,24 +195,6 @@ function computeContiguousOrdering(
             ? { lastContiguousSeq, bufferedSeqs: remainingSeqs, updatedAtMs: track.input.nowMs }
             : track.snapshot
     };
-}
-
-/** The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy released at it. */
-function resolveReleasableSeq(
-    buffered: ReadonlySet<number>,
-    lastContiguousSeq: number,
-    bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>
-): number | undefined {
-    if (lastContiguousSeq < Number.MAX_SAFE_INTEGER && buffered.has(lastContiguousSeq + 1)) {
-        return lastContiguousSeq + 1;
-    }
-    let releasable: number | undefined;
-    for (const seq of buffered) {
-        if (bufferedPriorSeqs[seq]?.includes(lastContiguousSeq) && (releasable === undefined || seq < releasable)) {
-            releasable = seq;
-        }
-    }
-    return releasable;
 }
 
 function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMissingSpan): ALOrderingAcceptance {
