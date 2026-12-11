@@ -111,8 +111,10 @@ const MANAGED_POLICY: GroupLifecyclePolicy = {
 
 /**
  * The floor equals the success rate, which is how this preset asks for
- * all-or-nothing: a session that is not fully connected does not start rather
- * than starting degraded. `strictConfirmation` stays false because the per-edge
+ * all-or-nothing: a planned edge that never reports holds the room back rather
+ * than letting it start degraded. Only sessions in the planned layout have edges,
+ * so a listed session the layout leaves out does not hold it back (D1100).
+ * `strictConfirmation` stays false because the per-edge
  * confirmation ledger is not implemented; setting it true is rejected. Every
  * boundary is application-commanded: manual triggers, `commanded` replanning
  * and a `hold` landing.

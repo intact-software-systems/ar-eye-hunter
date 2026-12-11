@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import {
     DIAGNOSTIC_BRIDGE_LEGACY_SURFACE_IDS,
     DIAGNOSTIC_BRIDGE_PROVIDERS,
@@ -85,9 +87,9 @@ function appendAllowed(
 function appendBounded(
     params: URLSearchParams,
     field: string,
-    value: unknown
+    value: string | undefined
 ): void {
-    if (typeof value !== 'string' || !safeValue(value)) {
+    if (value === undefined || !safeValue(value)) {
         return;
     }
     appendIfQueryFits(params, field, value);
@@ -100,14 +102,14 @@ function appendIfQueryFits(
 ): void {
     const candidate = new URLSearchParams(params);
     candidate.set(field, value);
-    if (utf8Bytes(candidate.toString()) <= DIAGNOSTIC_BRIDGE_URL_QUERY_MAX_BYTES) {
+    if (computeUtf8ByteLength(candidate.toString()) <= DIAGNOSTIC_BRIDGE_URL_QUERY_MAX_BYTES) {
         params.set(field, value);
     }
 }
 
 function safeValue(value: string): boolean {
     return value.length > 0 &&
-        utf8Bytes(value) <= DIAGNOSTIC_BRIDGE_URL_STRING_MAX_BYTES &&
+        computeUtf8ByteLength(value) <= DIAGNOSTIC_BRIDGE_URL_STRING_MAX_BYTES &&
         !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
 }
 
@@ -116,8 +118,4 @@ function includes<const Value extends string>(
     value: string
 ): value is Value {
     return (values as readonly string[]).includes(value);
-}
-
-function utf8Bytes(value: string): number {
-    return new TextEncoder().encode(value).byteLength;
 }

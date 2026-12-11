@@ -22,7 +22,7 @@ import type {
     ALOutboundNotYetInSyncRetrySnapshot,
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot
-} from '../../al-runtime-state-stores.ts';
+} from '../../al-runtime-state-snapshots.ts';
 import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reason.ts';
 import { decodeALOutboundMessageReference, type ALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';

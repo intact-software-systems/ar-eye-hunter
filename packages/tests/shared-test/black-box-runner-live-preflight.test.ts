@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { describe, expect, it } from 'vitest';
 import {
     runBlackBoxRunnerLivePreflight,
@@ -5,17 +6,19 @@ import {
     type BlackBoxRunnerLivePreflightInput
 } from '../../shared-test/black-box-runner/preflight/live-preflight.ts';
 
+type FakeSocketEvent = Readonly<{ type: 'open' | 'error' | 'close'; }>;
+
 type FetchCall = Readonly<{
     url: string;
     method: string;
     headers: Record<string, string>;
-    body?: unknown;
+    body?: ApiJsonValue;
 }>;
 
 class OpeningWebSocket {
-    onopen: ((event: unknown) => void) | null = null;
-    onerror: ((event: unknown) => void) | null = null;
-    onclose: ((event: unknown) => void) | null = null;
+    onopen: ((event: FakeSocketEvent) => void) | null = null;
+    onerror: ((event: FakeSocketEvent) => void) | null = null;
+    onclose: ((event: FakeSocketEvent) => void) | null = null;
 
     readonly url: string;
 
@@ -30,9 +33,9 @@ class OpeningWebSocket {
 }
 
 class FailingWebSocket {
-    onopen: ((event: unknown) => void) | null = null;
-    onerror: ((event: unknown) => void) | null = null;
-    onclose: ((event: unknown) => void) | null = null;
+    onopen: ((event: FakeSocketEvent) => void) | null = null;
+    onerror: ((event: FakeSocketEvent) => void) | null = null;
+    onclose: ((event: FakeSocketEvent) => void) | null = null;
 
     readonly url: string;
 
@@ -54,7 +57,7 @@ function headersFrom(init?: RequestInit): Record<string, string> {
     return output;
 }
 
-function jsonResponse(value: unknown, init: ResponseInit = {}): Response {
+function jsonResponse(value: ApiJsonValue, init: ResponseInit = {}): Response {
     return new Response(JSON.stringify(value), {
         status: init.status ?? 200,
         headers: {
@@ -383,6 +386,38 @@ describe('black-box runner live preflight', () => {
         expect(JSON.stringify(report)).not.toContain('secret');
         expect(JSON.stringify(report)).not.toContain('alice-token');
         expect(JSON.stringify(report)).not.toContain('super-secret-ticket');
+    });
+
+    it('upgrades the WebSocket under the API base path and reports only the redacted URL', async () => {
+        const openedUrls: string[] = [];
+        class RecordingWebSocket extends OpeningWebSocket {
+            constructor(url: string) {
+                super(url);
+                openedUrls.push(url);
+            }
+        }
+        const input = standardConfig();
+        const report = await runBlackBoxRunnerLivePreflight({
+            ...input,
+            environment: { ...input.environment, RALLAR_API_BASE_URL: 'https://rallar.test/edge/' },
+            webSocketImplementation: RecordingWebSocket,
+            fetchImplementation: async (url) => {
+                const pathname = new URL(String(url)).pathname;
+                if (pathname.startsWith('/edge/api/auth/login/requests/')) {
+                    return jsonResponse({ clientId: 'alice-client', sessionId: 'alice/session', accessToken: 'alice-token' });
+                }
+                if (pathname.startsWith('/edge/api/auth/ws-ticket/requests/')) {
+                    return jsonResponse({ ticket: 'super-secret-ticket', sessionId: 'alice/session', expiresAtEpochMs: 123 });
+                }
+                throw new Error(`unexpected fetch ${String(url)}`);
+            }
+        });
+
+        expect(report.checks.find((check) => check.id === 'ws-upgrade')).toMatchObject({
+            status: 'passed',
+            target: 'wss://rallar.test/edge/api/ws/alice%2Fsession?ticket=%3Credacted%3AwsTicket%3E'
+        });
+        expect(openedUrls).toEqual(['wss://rallar.test/edge/api/ws/alice%2Fsession?ticket=super-secret-ticket']);
     });
 
     it('detects recipes that need live preflight', () => {

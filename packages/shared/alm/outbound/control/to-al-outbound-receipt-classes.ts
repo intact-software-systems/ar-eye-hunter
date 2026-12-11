@@ -1,4 +1,4 @@
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALDeliveryReceiptRefusal } from '../../delivery/al-delivery-failure.ts';
 
 /** Every expected peer of a receipt row in exactly one class; together they are its expected peers. */

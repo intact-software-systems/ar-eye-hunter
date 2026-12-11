@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { ControlHttpRejection } from './control-http-responses.ts';
@@ -80,7 +81,7 @@ export async function decodeControlMessageText(
 ): Promise<Either<ControlHttpRejection, string>> {
     try {
         if (typeof frame === 'string') {
-            const byteLength = new TextEncoder().encode(frame).byteLength;
+            const byteLength = computeUtf8ByteLength(frame);
             return byteLength > maxRequestBytes
                 ? Either.ofLeft(toPayloadTooLarge(byteLength, maxRequestBytes))
                 : Either.ofRight(frame);

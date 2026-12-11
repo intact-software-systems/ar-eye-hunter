@@ -13,7 +13,7 @@ import {
     decodeALAdmissionRecord,
     decodeALAdmissionString
 } from '../al-admission-value-validation.ts';
-import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-stores.ts';
+import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import { isALInboundDeliveryReaching } from './admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundCommitBundle,

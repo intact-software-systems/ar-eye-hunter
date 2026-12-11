@@ -1,4 +1,5 @@
 import type { ControlFleetReportBundle, ControlFleetReportFiles } from '@shared-test/rallar-bb-test/fleet-report.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 
 export const FLEET_ARTIFACT_FILE_NAMES = [
     'fleet-report.json',
@@ -22,13 +23,12 @@ export type FleetArtifactModel = Readonly<{
 export function deriveFleetArtifactModel(
     bundle: ControlFleetReportBundle
 ): FleetArtifactModel {
-    const encoder = new TextEncoder();
     const files = FLEET_ARTIFACT_FILE_NAMES.map((name) => {
         const content = bundle.files[name];
         return {
             name,
             content,
-            utf8Bytes: encoder.encode(content).byteLength
+            utf8Bytes: computeUtf8ByteLength(content)
         } as const;
     });
     return {
