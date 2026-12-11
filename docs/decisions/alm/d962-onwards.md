@@ -3972,7 +3972,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   or a wait for callers to handle.
 - Code and tests: `apps/api-v1/resources/api-v1-openapi.yaml`, `docs/rallar-api-reference.md`,
   `docs/rallar-quickstart-and-recipes.md`, `docs/rallar-group-formation-architecture.md`
-- Source: Maintainer answer in the session of 2026-12-11; #PRNUM.
+- Source: Maintainer answer in the session of 2026-12-11; #1171.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
 
