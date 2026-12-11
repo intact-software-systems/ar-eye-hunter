@@ -475,6 +475,13 @@ describe('fenced-rejection', () => {
     });
 });
 
+/** What a refused send's observation reads, as the left sender's assertions read it. */
+interface ObservedRefusal {
+    readonly state: string;
+    readonly attempts: number;
+    readonly failure: Readonly<{ kind: string; reason: string; }>;
+}
+
 describe('left-sender-own-refusal', () => {
     it('runs over both RTC strategies, where the left sender\'s own origin refuses its send', () => {
         expect(
@@ -545,7 +552,7 @@ describe('left-sender-own-refusal', () => {
         const { sender } = findScenario(toConformanceInput('rtc-with-ws-fallback'), 'left-sender-own-refusal');
         const from = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-observe-rejected-1`);
         const to = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-send-2`);
-        const readTail = async (observed: Readonly<Record<string, unknown>>) => {
+        const readTail = async (observed: ObservedRefusal) => {
             const runtime = createDefaultRallarBlackBoxTestRuntime({
                 commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: observed } : undefined
             });

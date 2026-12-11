@@ -12,11 +12,16 @@ export interface BlackBoxRallarRoomLeaveDiagnostics {
     readonly memberStatus: GroupMemberStatus | null;
 }
 
+/** A leave that names the room it leaves. */
+export interface BlackBoxRallarRoomLeaveOptions extends RallarLeaveRoomOptions {
+    readonly roomId: string;
+}
+
 /** The leave of the room a connection names, current room cleared, under the connection's own timeout. */
 export function toBlackBoxRallarRoomLeaveOptions(
     config: BlackBoxRallarConnectionConfig,
     roomId: string
-): RallarLeaveRoomOptions & Readonly<{ roomId: string; }> {
+): BlackBoxRallarRoomLeaveOptions {
     return {
         roomId,
         roomRef: blackBoxRallarRoomRefOf(config),
