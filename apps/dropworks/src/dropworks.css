@@ -102,6 +102,25 @@ select { border: 1px solid #bcbba9; border-radius: 9px; min-height: 42px; backgr
 .view-controls { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 6px; }
 .view-controls button { background: #fff9eefa; box-shadow: 0 1px 3px #183a3d26; }
 
+.board-space { display: contents; }
+
+@media (min-width: 960px) and (min-height: 551px) and (orientation: landscape) {
+    main { display: flex; flex-direction: column; height: 100dvh; max-width: 177.7778dvh; padding-bottom: 8px; }
+    header { padding-block: 6px; }
+    .heading { padding-block: 8px; }
+    h1 { font-size: clamp(32px, 4dvh, 56px); }
+    .toolbar { padding-block: 6px; }
+    .workshop { padding-block: 6px; }
+    #play-area:not(.expanded), #play-area:not(.expanded) .play-view { display: contents; }
+    #play-area:not(.expanded) .board-space {
+        display: grid;
+        place-items: center;
+        container-type: size;
+        flex: 1 0 180px;
+    }
+    #play-area:not(.expanded) .board { width: min(100cqw, calc(100cqh * 16 / 9)); }
+}
+
 body:has(#play-area.expanded) { overflow: hidden; }
 #play-area.expanded { position: fixed; inset: 0; z-index: 10; background: #233e3d; overflow: hidden; }
 .expanded .play-view { position: absolute; inset: 0; display: grid; place-items: center; }
