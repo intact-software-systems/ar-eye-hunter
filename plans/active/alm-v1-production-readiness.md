@@ -842,7 +842,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R23 | The WS server's bounded hold covered only the first carrier-prior round          | #1006, D1101, #1172                   | Closed  |
-| R24 | At the WS server a lower WS send a latest-wins copy reveals holds no start       | D712, #1006, D1101                    | Should  |
+| R25 | At the WS server a lower WS send a latest-wins copy reveals holds no start       | D712, #1006, D1101                    | Should  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1377,9 +1377,9 @@ Notes on the rows that need them:
   track still at its start holds it, a round below the copy's carrier prior or down a chain of
   buffered copies included. Against `main` with #1138, the realistic-prior fuzz (seeds 1 and 2, 240
   cases each) faults no case `main` handles cleanly and fixes 48 `every-track` cases. Left open: the
-  latest-wins case, R24, and a stall after the hold where a supersession leaves a later copy waiting
+  latest-wins case, R25, and a stall after the hold where a supersession leaves a later copy waiting
   (20 `every-track` fuzz runs, 14 of them on `main` too).
-- **R24.** [Reproduced: `al-inbound-gap-renewal.test.ts` pins it, 2026-12-11.] #1172 round 2 let a
+- **R25.** [Reproduced: `al-inbound-gap-renewal.test.ts` pins it, 2026-12-11.] #1172 round 2 let a
   latest-wins copy owe the start at the WS server; the re-review showed a send can be superseded, or
   end, after its frame leaves, so that change held tracks for sends that never come and could write a
   corrupt record. Ruling "Restore the exclusion (Recommended)" put `main`'s exclusion back (D712,
