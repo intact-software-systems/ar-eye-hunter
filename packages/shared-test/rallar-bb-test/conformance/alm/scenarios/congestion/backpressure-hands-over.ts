@@ -1,6 +1,7 @@
 import { ASSERT_TIMEOUT_MS, toBudgetMs } from '../../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_FALLBACK_CARRIERS } from '../../alm-conformance-carriers.ts';
-import { toVerdictCommands, type AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
+import type { AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
+import { toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import { toAdmissionOutcomeWait, toSingleArrivalReceiverCommands } from '../../alm-conformance-receiver-commands.ts';
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import {

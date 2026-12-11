@@ -76,8 +76,8 @@ export class EdgeOrderSendStreams {
 
     /**
      * Takes the next position of the stream of the send's channel, room and audience; absent for a channel that
-     * declares no order and for a live channel's value. Called once the send's options passed validation and before
-     * the send awaits anything.
+     * declares no order and for a live channel's value. Called before the send awaits anything, once every check the
+     * call itself can make has passed; a send refused by a check that waits for the connect ends its position.
      */
     openSend(send: EdgeOrderSendStreams.ChannelSend): EdgeOrderOpenSend | undefined {
         const { roomRef } = send;
@@ -160,6 +160,7 @@ export class EdgeOrderOpenSend {
     private readonly stream: EdgeOrderSender;
     private readonly position: number;
     private readonly supersedenceKey: string | undefined;
+    private ended = false;
 
     constructor(stream: EdgeOrderSender, position: number, supersedenceKey: string | undefined) {
         this.stream = stream;
@@ -190,8 +191,15 @@ export class EdgeOrderOpenSend {
         });
     }
 
-    /** Nothing of the send set out: it threw before it had a handle, or its handle was refused at once. */
+    /**
+     * Nothing of the send set out: it threw before it had a handle, or its handle was refused at once. A send ends
+     * once: the stream may give its position to the next send, which a second end must not close.
+     */
     end(): void {
+        if (this.ended) {
+            return;
+        }
+        this.ended = true;
         this.stream.endSend(this.position);
     }
 }

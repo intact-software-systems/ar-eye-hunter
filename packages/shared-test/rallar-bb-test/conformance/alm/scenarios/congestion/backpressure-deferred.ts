@@ -2,9 +2,9 @@ import { ALM_CONFORMANCE_SINGLE_HOP_CARRIERS } from '../../alm-conformance-carri
 import {
     toReceiptsCommand,
     toResultAssertion,
-    toVerdictCommands,
     type AlmConformanceVerdictFact
 } from '../../alm-conformance-message-commands.ts';
+import { toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import {
