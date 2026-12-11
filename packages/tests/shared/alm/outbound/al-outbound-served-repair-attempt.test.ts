@@ -12,10 +12,10 @@ import type {
     ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
+    isALOutboundRepairDispatchServed,
     toALOutboundRepairDispatchInput,
     type ALOutboundCommitRepairInput
 } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
-import { isALOutboundRepairDispatchServed } from '@shared/alm/outbound/is-al-outbound-repair-dispatch-served.ts';
 import {
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairRequesterKey

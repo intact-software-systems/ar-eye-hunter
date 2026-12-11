@@ -120,7 +120,7 @@ later frame's report of the same gap, which repeats its number, charges nothing,
 writes a frame; a hint without a track or ranges keeps its own identity. A repair dispatch whose every planned copy
 the message's stored row already names in `sendEffectIds` is served: the hint still reads the sequence's message and
 plans its repair, but skips the dispatch's own read and its commit
-([`isALOutboundRepairDispatchServed`](./is-al-outbound-repair-dispatch-served.ts)). A send that tracks a receipt or a
+([`isALOutboundRepairDispatchServed`](./al-outbound-repair-retransmission.ts)). A send that tracks a receipt or a
 supersedence key still dispatches, since that commit also moves the receipt's deadline or the key's last use. Each requester has its own count in the
 message's one repair-attempt row (`attemptsByRequester`), keyed by
 [`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that
