@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -1054,7 +1055,7 @@ function toOversizeFrameBytes(frame: string, maxFrameBytes: number): number | un
     if (frame.length * 3 <= maxFrameBytes) {
         return undefined;
     }
-    const frameBytes = new TextEncoder().encode(frame).byteLength;
+    const frameBytes = computeUtf8ByteLength(frame);
     return frameBytes > maxFrameBytes ? frameBytes : undefined;
 }
 

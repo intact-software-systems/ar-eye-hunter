@@ -7,6 +7,7 @@ import type {
     AdminSupportTimelineItem,
     AdminSupportWarning
 } from '@shared/api/admin-support/admin-support-types.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { AdminSupportQueueEntryRead } from '../admin-support-contracts.ts';
@@ -230,7 +231,7 @@ function queueSuggestedActions(
 }
 
 function readPayloadMetadata(payload: string): AdminSupportJsonObject {
-    const byteLength = new TextEncoder().encode(payload).length;
+    const byteLength = computeUtf8ByteLength(payload);
     try {
         const parsed = decodeJsonWireValue(JSON.parse(payload), 'QueueBox payload');
         if (Array.isArray(parsed)) {

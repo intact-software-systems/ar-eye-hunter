@@ -1,4 +1,4 @@
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALOutboundRepairReadDto } from '../admission/al-outbound-admission-store.ts';
 import { toALOutboundReceiptClasses } from '../control/to-al-outbound-receipt-classes.ts';
 

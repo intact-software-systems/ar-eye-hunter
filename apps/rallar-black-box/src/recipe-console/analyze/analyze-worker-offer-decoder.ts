@@ -1,4 +1,6 @@
-import { validateControlExecutionArtifactBundle } from '../control/control-execution-validation.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
+import { decodeControlExecutionArtifactBundle } from '../control/control-execution-validation.ts';
 import {
     ANALYZE_ARTIFACT_MAX_FILE_BYTES,
     ANALYZE_ARTIFACT_MAX_FILE_COUNT,
@@ -66,10 +68,11 @@ function decodeControlEnvelope(
     if (bytes.byteLength > ANALYZE_CONTROL_ENVELOPE_MAX_BYTES) {
         throw new Error('control-envelope-too-large');
     }
-    const value: unknown = JSON.parse(
+    const value = decodeControlExecutionArtifactBundle(JSON.parse(
         new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    );
-    validateControlExecutionArtifactBundle(value);
+    )).fold((error) => {
+        throw error;
+    }, (bundle) => bundle);
     const entries = Object.entries(value.files);
     const totalBytes = validateDecodedFileEntries(entries);
     return {
@@ -89,12 +92,11 @@ function validateDecodedFileEntries(
         throw new Error('too-many-control-files');
     }
     let totalBytes = 0;
-    const encoder = new TextEncoder();
     for (const [name, text] of entries) {
         if (!name) {
             throw new Error('invalid-control-file');
         }
-        const size = encoder.encode(text).byteLength;
+        const size = computeUtf8ByteLength(text);
         if (size > ANALYZE_ARTIFACT_MAX_FILE_BYTES) {
             throw new Error('control-file-too-large');
         }

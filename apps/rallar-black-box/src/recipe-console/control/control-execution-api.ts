@@ -6,6 +6,7 @@ import type {
     RallarBlackBoxDistributedRunManifest,
     RallarBlackBoxDistributedTargetResolution
 } from '@shared-test/rallar-bb-test/distributed-run.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import {
     cancelDistributedRun,
     createDistributedRun,
@@ -15,14 +16,15 @@ import {
     stageDistributedRun,
     startDistributedRun
 } from '../../control-run-manager/control-distributed-run-endpoints.ts';
+import type { ControlRequestFailure } from '../../control-run-manager/control-request-failure.ts';
 import type {
     ControlAuthorizedOperation,
     ControlAuthorizedTransport
 } from './control-authorized-transport.ts';
 import {
-    validateControlExecutionArtifactBundle,
-    validateControlExecutionRun,
-    validateControlExecutionTargetResolution
+    decodeControlExecutionArtifactBundle,
+    decodeControlExecutionRun,
+    decodeControlExecutionTargetResolution
 } from './control-execution-validation.ts';
 
 type ExecutionSignal = Readonly<{ signal?: AbortSignal; }>;
@@ -82,10 +84,7 @@ export function createRecipeConsoleControlExecutionApi(
                         token,
                         fetchFn
                     });
-                    return resolution.mapRight((value) => {
-                        validateControlExecutionTargetResolution(value);
-                        return value;
-                    });
+                    return decodeControlReply(resolution, decodeControlExecutionTargetResolution);
                 },
                 writeAuthorization,
                 request.signal
@@ -150,10 +149,7 @@ export function createRecipeConsoleControlExecutionApi(
                         token,
                         fetchFn
                     });
-                    return bundle.mapRight((value) => {
-                        validateControlExecutionArtifactBundle(value);
-                        return value;
-                    });
+                    return decodeControlReply(bundle, decodeControlExecutionArtifactBundle);
                 },
                 artifactAuthorization,
                 request.signal
@@ -187,14 +183,27 @@ export function createRecipeConsoleControlExecutionApi(
         const result = await input.transport.response(
             async (token, fetchFn) => {
                 const distributedRun = await operation(token, fetchFn);
-                return distributedRun.mapRight((value) => {
-                    validateControlExecutionRun(value);
-                    return value;
-                });
+                return decodeControlReply(distributedRun, decodeControlExecutionRun);
             },
             writeAuthorization,
             signal
         );
         return result.value;
     }
+}
+
+/** A refused request passes through; a reply that parsed is decoded into the document it promises. */
+function decodeControlReply<Reply, Value>(
+    reply: Either<ControlRequestFailure, Reply>,
+    decode: (value: Reply) => Either<Error, Value>
+): Either<ControlRequestFailure, Value> {
+    return reply.flatMap<ControlRequestFailure, Value>(
+        Either.ofLeft,
+        (value) => decode(value).mapLeft(toUndecodableReply)
+    );
+}
+
+/** A reply that parsed but is not the document the control server promises. */
+function toUndecodableReply(error: Error): ControlRequestFailure {
+    return { kind: 'undecodable-reply', message: error.message };
 }

@@ -1,6 +1,7 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-contracts/al-message-resource-limits.ts';
+import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { fnv1a64 } from '../queuebox/AppQueueIdentity.ts';
 import { Either } from '../resilience/Either.ts';
 import { AppTopics } from './api-config.ts';
@@ -97,7 +98,7 @@ export function computeStateSnapshotPages(
         return rejectSnapshotPage('oversized', 'Snapshot exceeds the page budget');
     }
     const checksum = fnv1a64(publication.resource);
-    const totalBytes = new TextEncoder().encode(publication.resource).length;
+    const totalBytes = computeUtf8ByteLength(publication.resource);
     const pages = chunks.map((chunk, index): StateSnapshotPage => ({
         kind: 'state-snapshot-page',
         scope: { ...publication.scope },
@@ -128,7 +129,7 @@ function validateSnapshotPublication(publication: StateSnapshotPublication): ALM
     if (!Number.isSafeInteger(expiry) || expiry! <= publication.envelope.id.ts || !publication.revision) {
         return { code: 'malformed', message: 'Snapshot publication revision or expiry is invalid' };
     }
-    if (new TextEncoder().encode(publication.resource).length > STATE_SNAPSHOT_LIMITS.snapshotBytes) {
+    if (computeUtf8ByteLength(publication.resource) > STATE_SNAPSHOT_LIMITS.snapshotBytes) {
         return { code: 'oversized', message: 'Snapshot exceeds the byte budget' };
     }
     try {
@@ -276,7 +277,7 @@ function isSnapshotPage(value: unknown): value is StateSnapshotPage {
     }
     if (
         typeof page.chunk !== 'string' ||
-        new TextEncoder().encode(JSON.stringify(page.chunk)).length > STATE_SNAPSHOT_LIMITS.chunkBytes + 2
+        computeUtf8ByteLength(JSON.stringify(page.chunk)) > STATE_SNAPSHOT_LIMITS.chunkBytes + 2
     ) {
         return false;
     }

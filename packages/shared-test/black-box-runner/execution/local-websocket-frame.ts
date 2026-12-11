@@ -23,6 +23,7 @@ import {
     type StateSnapshotPage
 } from '@shared/api/state-snapshot-page.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { StateSnapshotAssembly } from '@shared/services/state-snapshot-assembly.ts';
 
@@ -137,7 +138,7 @@ export interface LocalWsFrameInput {
 
 function measureWsFrameBytes(value: string | Blob | ArrayBuffer, maxBytes: number): number {
     if (typeof value === 'string') {
-        return value.length > maxBytes ? maxBytes + 1 : new TextEncoder().encode(value).byteLength;
+        return value.length > maxBytes ? maxBytes + 1 : computeUtf8ByteLength(value);
     }
     return value instanceof Blob ? value.size : value.byteLength;
 }

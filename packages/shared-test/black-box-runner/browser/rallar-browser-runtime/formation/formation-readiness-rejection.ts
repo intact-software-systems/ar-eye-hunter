@@ -1,5 +1,6 @@
 import type { RallarRtcRoomTransportStatus } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { describeRtcRoomTransport } from '@shared-web/browser/rtc/rtc-room-transport-status.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 
 export interface FormationReadinessCapturedFacts {
     readonly returnedRoomReason: string | null;
@@ -102,7 +103,7 @@ function appendCapturedPeerIdentities(
     for (const identity of candidates.slice(0, 10)) {
         retained.push(identity);
         // This caps the facts payload, not its recorder envelope or unrelated metadata.
-        if (new TextEncoder().encode(JSON.stringify(facts)).byteLength > 8_192) {
+        if (computeUtf8ByteLength(JSON.stringify(facts)) > 8_192) {
             retained.pop();
             return true;
         }
