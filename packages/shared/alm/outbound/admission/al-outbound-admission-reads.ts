@@ -1140,7 +1140,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
         };
     }
 
-    /** Whether a send of the attempt is already a work row; the one commit that wrote one wrote them all. */
+    /**
+     * Whether a send of the attempt is already a work row; the one commit that wrote one wrote them all. Any one is the
+     * charge's answer: a later plan of the attempt that adds a copy is charged nothing more, while the repair served
+     * check (`isALOutboundRepairDispatchServed`) asks for every copy, so that copy is still written.
+     */
     private async readRepairAttemptCommitted(
         session: ALAdmissionReadSession,
         attempt: ALOutboundSendAttemptIdentity,
