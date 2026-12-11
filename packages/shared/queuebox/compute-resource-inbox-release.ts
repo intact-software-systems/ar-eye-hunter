@@ -78,8 +78,7 @@ export function validateResourceInboxReleaseDisposition(
         status === EntityStatus.RETRY &&
         typeof delayMs === 'number' &&
         Number.isSafeInteger(delayMs) &&
-        delayMs >= 1 &&
-        (reason === undefined || reason === 'not-ready')
+        (reason === 'not-ready' || (reason === undefined && delayMs >= 1))
     ) {
         return Either.ofRight(reason === 'not-ready' ? { status, delayMs, reason } : { status, delayMs });
     }

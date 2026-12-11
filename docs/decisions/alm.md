@@ -726,7 +726,7 @@ sentence, or the question); its status.
 - [D668](alm/d477-d681.md#d668): Two harness reads for fault proofs, under D642. Status: In force; confirmed by D921.
 - [D669](alm/d477-d681.md#d669): Three fault proofs that hold, under D642 (part A of receipt truth). Status: In force.
 - [D670](alm/d477-d681.md#d670): Finding: an ordered receipted stream does not reliably recover from a seeded loss, on `ws` or on `rtc`; no … Status: In force; amended by D674.
-- [D671](alm/d477-d681.md#d671): The shared queue hands out work in the order it comes due, on every store (recovery under loss, part one … Status: In force.
+- [D671](alm/d477-d681.md#d671): The shared queue hands out work in the order it comes due, on every store (recovery under loss, part one … Status: In force; amended by D1098.
 - [D672](alm/d477-d681.md#d672): The maintainer's rulings of 2026-11-18 not yet recorded. Status: In force.
 - [D673](alm/d477-d681.md#d673): Finding: after the due order, a stream recovers from a seeded loss over `rtc` but not reliably over `ws`; the … Status: In force.
 - [D674](alm/d477-d681.md#d674): The PostgreSQL `due` page gets its own index, three queue reads move onto it, and a send that names no `ack` … Status: In force.
@@ -1153,4 +1153,5 @@ sentence, or the question); its status.
 - [D1095](alm/d962-onwards.md#d1095): Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`? Status: In force.
 - [D1096](alm/d962-onwards.md#d1096): T1, ruling 18: what should happen to a `local-checkpoint` send with a WS fallback that a reload resumed? Status: In force.
 - [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.
+- [D1098](alm/d962-onwards.md#d1098): T25: a held send is claimed once and not again before its hand-over deadline: where is the defect, and what is … Status: In force.
 - [D1100](alm/d962-onwards.md#d1100): Which sessions does a manual formation `plan` cover, and what should the contract be? Status: In force.

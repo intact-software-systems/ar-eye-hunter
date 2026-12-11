@@ -3946,6 +3946,50 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "End it in the replacing commit"
 > - Answer: "Keep rows, timers write nothing (Recommended)".
 
+### D1098
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D671.
+- Question: T25: `hand-over-mid-stream` over `rtc-with-ws-fallback` stalls (`received-10` or the sender's
+  `acknowledged-4`): a send held on RTC is claimed once and not again before the cell's deadline, so it never reaches
+  the third `not-ready` attempt that hands it to WS (D56). Where is the defect, and what is the rule?
+- Options: release each claim when it ends instead of at its batch's end (the alternative D786 names as not
+  tried); keep a `not-ready` release's readiness instant in due order. Neither was put to the maintainer.
+- Decision: taken by the implementer under the maintainer's standing overnight instruction ("choose recommended option
+  through the night"): **a `not-ready` release keeps the instant its claim said the row would be ready.** A work loop
+  releases its batch's claims when the batch ends (`flushReleases`), and the ALM work port turned a `not-ready`
+  outcome into a delay of at least 1 ms from that release, so a row whose readiness instant passed while its batch ran
+  fell due at the batch's end, behind every row that came due during the batch. The port now passes the delay from the
+  release to the readiness instant as it is, zero or less once the instant has passed, and the shared queue's release
+  accepts such a delay for a `not-ready` release only; a release after a processing attempt still waits at least
+  1 ms. Every store computes the due time as before (`releasedAt + delay`; PostgreSQL `now() + delay`), so the row
+  ranks by its readiness instant on the queue's own clock and D671's order holds for it. No row shape, index or
+  schema changes.
+- Reason, as the implementer gives it: shown in the two failing runs with artifacts (#1144 job 148965437856, #1124
+  job 148986031682): each copy of sends 5 and 6 ran once, in a batch of 8.9 s and 7.3 s, answered `not-ready`, and
+  did not run again before the cell's deadline. The next batch claimed a full page of 16 and ended `aborted`; at least
+  12 (#1124) to 14 (#1144) rows ran in it ahead of the held sends, among them ACK timers whose effect ids name due
+  instants after the sends' readiness (`ack-timeout` of sends 9 and 10, and send 5's own second timer). The drain
+  record lists only the claims that ran, so it does not show whether the held copies were outside that page or in its
+  unreached tail (#1124's four unlisted claims equal the four held copies in number). Reproduced on both browser
+  stores by `outbound-work-readiness-starvation.test.ts`. Releasing at claim end would also shorten the wait to the
+  batch's end, but costs a queue write per claim and changes the work loop's one-write-per-batch rule; it is not
+  needed for the order and is not done here.
+  Limits: the fix removes one proven cause of the stall; it does not by itself close T25.
+
+  - Releases still wait for their batch's end. Read from #1144, send 5's third attempt would run at about +36.5 s and
+    arrive at about +37.8 s against the recipients' failure at +39.43 s, about 1.7 s of margin; about 2 s in #1124.
+  - The 7 to 9 s batches are unexplained: the #1144 batch ran 774 ms of work in 8,949 ms, most of the rest between
+    claims. A batch about two seconds longer fails the cell again. This is a named follow-up.
+  - A hosted proof at the fix is owed: the ready-time observation run covers `rtc-with-ws-fallback` once, and further
+    hosted runs wait for the maintainer.
+- Code and tests: `packages/shared/alm/work/al-work-queue-port.ts`,
+  `packages/shared/queuebox/compute-resource-inbox-release.ts`, `packages/shared/queuebox/queue-box-types.ts`,
+  `packages/tests/shared/alm/outbound-work-readiness-starvation.test.ts`,
+  `packages/tests/shared-server/integration/postgres/queuebox-retry-database-clock.test.ts`
+- Source: the T25 pull request.
+
 ### D1100
 
 - Date: 2026-12-11
