@@ -26,9 +26,9 @@ export interface ComputeALOrderingObservationInput {
     readonly observer: ALOrderingObserver;
     readonly selfPeerId: string;
     /**
-     * The positions each buffered copy is released at besides its next sequence's, by its sequence: its own prior for
-     * this receiver, the one a rewrite past deleted slots set, and each deleted sequence that rewrite walked past
-     * (`toALInboundBufferedPriorSeqs`); a copy with none is absent.
+     * The positions each buffered copy is released at besides its next sequence's, by its sequence, at the WS server
+     * also any position past them: its own prior for this receiver, the one a rewrite past deleted slots set, and each
+     * deleted sequence that rewrite walked past (`toALInboundBufferedPriorSeqs`); a copy with none is absent.
      */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
@@ -160,18 +160,19 @@ function computeContiguousOrdering(
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
     const releasableSeqs: number[] = [];
     let lastContiguousSeq = track.seq;
-    let released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
+    let released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input);
     while (released !== undefined) {
         lastContiguousSeq = released;
         buffered.delete(released);
         releasableSeqs.push(released);
-        released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
+        released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input);
     }
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
     // A copy released through a prior below the sequence just under it steps over the buffered sequences between, which
-    // nothing releases now. On a consistent record each is a slot a newer message of its supersedence key deleted. A
-    // record that contradicts itself can leave stored copies there too, several in one step: letting them go loses each
-    // such copy, where keeping one below the position writes a snapshot the next read refuses, stopping every later
+    // nothing releases now. On a consistent record each is a slot a newer message of its supersedence key deleted, or,
+    // at the WS server, a stored copy that waits on a WS send that ended, which the releasing copy's carrier prior passed.
+    // A record that contradicts itself can leave stored copies there too, several in one step: letting them go loses
+    // each such copy, where keeping one below the position writes a snapshot the next read refuses, stopping every later
     // admission on the track.
     const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq).sort((a, b) => a - b);
     return {
@@ -191,18 +192,25 @@ function computeContiguousOrdering(
     };
 }
 
-/** The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy released at it. */
+/**
+ * The buffered copy that follows `lastContiguousSeq`: its next sequence, or the lowest copy released there. A session
+ * releases a copy at a prior it names exactly. The WS server releases one at any position at or past one of its priors,
+ * as it reads an arriving copy's carrier prior and a buffered copy in its missing span (`computeALOrderingMissingSpan`).
+ */
 function resolveReleasableSeq(
     buffered: ReadonlySet<number>,
     lastContiguousSeq: number,
-    bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>
+    input: Pick<ComputeALOrderingObservationInput, 'observer' | 'bufferedPriorSeqs'>
 ): number | undefined {
     if (lastContiguousSeq < Number.MAX_SAFE_INTEGER && buffered.has(lastContiguousSeq + 1)) {
         return lastContiguousSeq + 1;
     }
+    const isReleasedAt = input.observer === 'every-track'
+        ? (priorSeq: number) => priorSeq <= lastContiguousSeq
+        : (priorSeq: number) => priorSeq === lastContiguousSeq;
     let releasable: number | undefined;
     for (const seq of buffered) {
-        if (bufferedPriorSeqs[seq]?.includes(lastContiguousSeq) && (releasable === undefined || seq < releasable)) {
+        if (input.bufferedPriorSeqs[seq]?.some(isReleasedAt) && (releasable === undefined || seq < releasable)) {
             releasable = seq;
         }
     }
