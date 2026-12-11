@@ -602,20 +602,17 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
     );
 
     it.each(STORAGES)(
-        'on %s, releases a copy that names no WS send mid-track behind the copy it waits behind, a sequence between',
+        'on %s, delivers mid-track a copy that names no WS send at once, letting go of the copy held below it',
         async (storage) => {
             const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
             await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
             await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 3), INBOUND_TEST_SOURCE);
-            // 5 went over RTC; the origin awaits no lower WS send, but the server holds 4.
+            // A mid-track wait has no bound, and the WS send 4 waits for may have ended at the origin.
             await fixture.runtime.admitIncomingMessage(wsLegMessage(6, 0), INBOUND_TEST_SOURCE);
-            await advanceTo(fixture, 0);
-            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
-
             await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 1), INBOUND_TEST_SOURCE);
             await advanceThrough(fixture, DRAIN_INSTANTS_MS);
 
-            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1, 3, 4, 6]);
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1, 6]);
             expect(await readPendingInboundWork(fixture)).toEqual([]);
         }
     );

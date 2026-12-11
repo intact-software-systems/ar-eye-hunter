@@ -56,3 +56,23 @@ describe('the WS server holding two copies of a browser origin\'s track for one 
         expect(readWsLegChatCopies(server.peer)).toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-6']);
     }, 30_000);
 });
+
+describe('the WS server holding a copy mid-track for a lower WS send that ended at the origin', () => {
+    it('delivers the origin\'s next copies at once when they name no WS send, and lets the held copy go', async () => {
+        const server = await createWsLegServer();
+        const origin = createWsLegOrigin(server, (msgId) => msgId === 'chat-2' ? 'lost' : 'delivered');
+        await sendWsLegCopy(origin, createWsLegChatMessage(1, LONG_TTL_MS, 'receiver'));
+        await sendWsLegCopy(origin, createWsLegChatMessage(2, VANISHING_TTL_MS));
+        // The server's receipt confirms 3, and 2 ends at the origin, so the origin's next copy names no WS send.
+        await sendWsLegCopy(origin, createWsLegChatMessage(3, LONG_TTL_MS, 'receiver'));
+        await stepWsLegClockTo(server, origin, START_MS + VANISHING_TTL_MS + 1_000);
+        await sendWsLegCopy(origin, createWsLegChatMessage(4, LONG_TTL_MS));
+        await stepWsLegClockTo(server, origin, START_MS + VANISHING_TTL_MS + 2_000);
+        await sendWsLegCopy(origin, createWsLegChatMessage(5, LONG_TTL_MS));
+        await stepWsLegClockTo(server, origin, START_MS + VANISHING_TTL_MS + 3_000);
+
+        expect(readWsLegCarrierPriors(server)).toEqual([['chat-1', 0], ['chat-3', 2], ['chat-4', 0], ['chat-5', 4]]);
+        // 3 can never follow 2 in order; holding 4 and 5 behind it would hold every later copy until 3 expired.
+        expect(readWsLegChatCopies(server.peer)).toEqual(['chat-1', 'chat-4', 'chat-5']);
+    }, 30_000);
+});

@@ -77,13 +77,14 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(3);
     });
 
-    it('holds a copy that names no WS send behind a copy buffered above its position, as behind a held start', () => {
+    it('delivers mid-track a copy that names no WS send at once, letting go of the copy buffered below it', () => {
         const snapshot = { ...positionAt(5), bufferedSeqs: [7] };
 
         const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 7: [6] });
 
-        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 6, to: 6 }] });
-        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [7, 8] });
+        // A mid-track wait has no bound, and the WS send 7 waits for may have ended at the origin.
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 8, priorSeq: 5 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 8, bufferedSeqs: [] });
     });
 
     it('holds a copy that names no WS send behind the held copy below it with a sequence between, and waits on it', () => {
@@ -95,15 +96,6 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [3, 5] });
         // 4 went over RTC: the copy's delivery waits on the held copy it follows, not on 4.
         expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(3);
-    });
-
-    it('holds a copy that names no WS send mid-track behind the copy buffered below it, and waits on that copy', () => {
-        const snapshot = { ...positionAt(1), bufferedSeqs: [4] };
-
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 0), { 4: [3] });
-
-        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }], priorSeq: 4 });
-        expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(4);
     });
 
     it('delivers a copy that names no WS send past a buffered copy that expired below it: nothing live waits there', () => {
