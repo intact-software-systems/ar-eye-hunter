@@ -74,13 +74,13 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
     showRoomEntered(board, session.roomRef.groupId);
     await connection.start();
     if (admission.inviteUrl !== undefined && connection.isConnected()) {
-        const url = new URL(admission.inviteUrl);
-        const invitation = new URLSearchParams(url.hash.slice(1));
-        invitation.set('board', board.boardKey);
-        url.hash = invitation.toString();
-        board.page.invite.value = url.href;
-        const qr = renderSVG(url.href, { border: 4 });
-        board.page.inviteQr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr);
+        const inviteUrl = admission.inviteUrl;
+        updateInvitation(board, inviteUrl);
+        board.page.invitePanel.addEventListener('beforetoggle', (event) => {
+            if (event.newState === 'open') {
+                updateInvitation(board, inviteUrl);
+            }
+        }, { signal });
         if (localOnly) {
             board.page.scanInvite.textContent =
                 'This room is on this computer only. To invite a phone, start a workshop from a shared HTTPS address.';
@@ -89,6 +89,18 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
         if (creating) {
             board.page.invitePanel.showPopover();
         }
+    }
+}
+
+function updateInvitation(board: DropworksBoard, inviteUrl: string): void {
+    const url = new URL(inviteUrl);
+    const invitation = new URLSearchParams(url.hash.slice(1));
+    invitation.set('board', board.boardKey);
+    url.hash = invitation.toString();
+    if (board.page.invite.value !== url.href) {
+        board.page.invite.value = url.href;
+        const qr = renderSVG(url.href, { border: 4 });
+        board.page.inviteQr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr);
     }
 }
 

@@ -134,3 +134,23 @@ test('sixteen full-length strokes survive initial activation, freeze, retry and 
     await expect(page.locator('#count')).toHaveText('16 shapes', { timeout: 20000 });
     await expect(page.locator('#phase')).toHaveText('Drawing');
 });
+
+test('a hard workshop keeps a failed line confirmation visible', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#challenge').selectOption('observatory');
+    await page.locator('#difficulty').selectOption('hard');
+    await page.getByRole('button', { name: 'Play with friends' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    await page.getByRole('button', { name: 'Hide QR code' }).click();
+    await expect(page.locator('#status')).toContainText('Your turn with the pen');
+    await page.route('**/groups/*/requests/*', async (route) => {
+        if (readSavedDrawing(route.request()) !== undefined) {
+            await route.abort('failed');
+        }
+        else {
+            await route.continue();
+        }
+    });
+    await page.locator('#drawing').click();
+    await expect(page.locator('#status')).toContainText('Shape not confirmed');
+});

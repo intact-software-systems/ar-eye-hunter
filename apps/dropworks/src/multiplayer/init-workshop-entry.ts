@@ -21,6 +21,12 @@ const SEAT_UNAVAILABLE_STATUSES: readonly number[] = [403, 409];
 /** The room panel: it starts or joins a shared workshop, which loads only once the player asks for it. */
 export function initWorkshopEntry(input: InitWorkshopEntryInput): void {
     const { board: { page }, signal } = input;
+    // Pasting an invitation into an open game changes only the fragment. Start the new room's page lifetime.
+    window.addEventListener('hashchange', () => {
+        if (new URLSearchParams(location.hash.slice(1)).has('room')) {
+            location.reload();
+        }
+    }, { signal });
     const invitation = new URLSearchParams(location.hash.slice(1));
     const invited = invitation.has('room');
     const localOnly = LOOPBACK_HOSTS.includes(location.hostname);

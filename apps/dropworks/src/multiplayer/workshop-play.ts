@@ -1,5 +1,5 @@
-import { isOneLine, penHolder } from '../challenges/one-line.ts';
 import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
+import { isOneLine, penHolder } from '../challenges/one-line.ts';
 
 import type { DrawingInput } from '../board/drawing-input.ts';
 import type { DropworksBoard } from '../board/dropworks-board.ts';
@@ -27,7 +27,10 @@ export namespace WorkshopPlay {
             | 'sendPreview'
             | 'advance'
         >;
-        readonly view: Pick<WorkshopView, 'isWaiting' | 'clearProblem' | 'showDrawingStatus' | 'confirmStroke'>;
+        readonly view: Pick<
+            WorkshopView,
+            'isWaiting' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus' | 'confirmStroke'
+        >;
     }
 }
 
@@ -51,14 +54,20 @@ export class WorkshopPlay implements DropworksBoard.Play {
         const action = this.connection.input.pending?.kind;
         const own = this.connection.own;
         return !this.view.isWaiting() && (action === undefined || isStrokeOrdered(action)) &&
-            state?.mode === 'drawing' && (!isOneLine(state.board) || penHolder(state.players, state.epoch) === own) && state.players.includes(own) && !state.ready.includes(own);
+            state?.mode === 'drawing' && (!isOneLine(state.board) || penHolder(state.players, state.epoch) === own) &&
+            state.players.includes(own) && !state.ready.includes(own);
     }
 
     beginStroke(board: DropworksBoard): DrawingInput.Reservation | undefined {
         const input = this.connection.input;
         const undoing = input.pending?.kind === 'undo' ? 1 : 0;
-        if (board.getStrokes().length + board.input.pending.size - undoing >= (isOneLine(board.boardKey) ? 1 : MAX_SHAPES)) {
-            board.page.status.textContent = isOneLine(board.boardKey) ? 'One line per attempt. Undo to redraw.' : BOARD_FULL_MESSAGE;
+        if (
+            board.getStrokes().length + board.input.pending.size - undoing >=
+                (isOneLine(board.boardKey) ? 1 : MAX_SHAPES)
+        ) {
+            board.page.status.textContent = isOneLine(board.boardKey)
+                ? 'One line per attempt. Undo to redraw.'
+                : BOARD_FULL_MESSAGE;
             return undefined;
         }
         this.view.clearProblem();
@@ -138,19 +147,22 @@ export class WorkshopPlay implements DropworksBoard.Play {
         page.drop.textContent = editing
             ? (ready ? 'Keep drawing' : 'Ready to drop')
             : (isHost ? (isOneLine(board.boardKey) ? 'Retry' : 'Edit & retry') : 'Waiting for host');
-        page.drop.disabled = this.view.isWaiting() || state === undefined || !state.players.includes(own) || busy ||
-            (editing ? !ready && board.getStrokes().length === 0 : !isHost);
-        if (editing && state && !ready && isOneLine(state.board) && !busy) {
-            page.status.textContent = state.strokes.length ? 'Team line ready. Everyone can vote to drop.'
-                : penHolder(state.players, state.epoch) === own ? 'Your turn with the pen. Draw one continuous line.'
+        const canAct = !this.view.isWaiting() && !busy && state !== undefined && state.players.includes(own);
+        page.drop.disabled = !canAct || (editing ? !ready && board.getStrokes().length === 0 : !isHost);
+        if (editing && state && !ready && isOneLine(state.board) && !busy && this.view.canShowDrawingHint()) {
+            page.status.textContent = state.strokes.length
+                ? 'Team line ready. Everyone can vote to drop.'
+                : penHolder(state.players, state.epoch) === own
+                ? 'Your turn with the pen. Draw one continuous line.'
                 : 'Your teammate has the pen this attempt.';
         }
-        if (editing && ready && state && !this.view.isWaiting()) {
+        if (editing && ready && state && this.view.canShowDrawingHint()) {
             const waiting = state.players.length - state.ready.length;
-            page.status.textContent = 'You’re ready. Waiting for ' + waiting + (waiting === 1 ? ' player.' : ' players.');
+            page.status.textContent = 'You’re ready. Waiting for ' + waiting +
+                (waiting === 1 ? ' player.' : ' players.');
         }
-        page.undo.disabled = !this.canDraw() || busy ||
-            !(state?.strokes.some((stroke) => stroke.owner === connection.principalId) ?? false);
+        page.undo.disabled = !canAct || !editing || ready ||
+            !state.strokes.some((stroke) => stroke.owner === connection.principalId);
         page.drawing.setAttribute('aria-busy', String(connection.input.pending !== null));
     }
 

@@ -3,6 +3,36 @@ import { expect, test } from '@playwright/test';
 import { drawBoardPath } from './board-browser.ts';
 import { workshopTest } from './workshop-test.ts';
 
+workshopTest('a returning pen holder leaves the author able to undo the team line', async ({ player }) => {
+    workshopTest.setTimeout(65000);
+    const host = await player('/');
+    const invite = await host.locator('#invite').inputValue();
+    const guest = await player(invite);
+    await host.locator('#challenge').selectOption('observatory');
+    await host.getByLabel('Difficulty').selectOption('hard');
+    await expect(guest.getByLabel('Difficulty')).toHaveValue('hard');
+    await expect(host.locator('#room-status')).toContainText('2/4');
+    if ((await guest.locator('#status').innerText()).includes('teammate has the pen')) {
+        await host.locator('#challenge').selectOption('pancake');
+        await expect(guest.locator('h1')).toHaveText('The Emergency Pancake');
+    }
+    await expect(guest.locator('#status')).toContainText('Your turn with the pen');
+    const guestContext = guest.context();
+    await guest.close();
+    await expect(host.locator('#room-status')).toContainText('1/4', { timeout: 25000 });
+    await drawBoardPath(host, [[1, 1], [2, 1]], 4);
+    await expect(host.locator('#count')).toHaveText('1 shape');
+    const returningGuest = await guestContext.newPage();
+    await returningGuest.goto(invite);
+    await returningGuest.getByRole('button', { name: 'Join game' }).click();
+    await expect(returningGuest.locator('#count')).toHaveText('1 shape');
+    await expect(host.locator('#room-status')).toContainText('2/4');
+    await expect(host.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    await host.getByRole('button', { name: 'Undo' }).click();
+    await expect(returningGuest.locator('#count')).toHaveText('0 shapes');
+    await expect(returningGuest.locator('#status')).toContainText('Your turn with the pen');
+});
+
 test('one-line hard allows a redraw before drop and clears only hard attempts on retry', async ({ page }) => {
     await page.goto('/');
     await page.locator('#challenge').selectOption('observatory');

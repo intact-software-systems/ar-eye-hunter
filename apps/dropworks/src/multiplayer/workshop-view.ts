@@ -41,6 +41,10 @@ export class WorkshopView implements WorkshopConnection.Events {
         return this.waiting;
     }
 
+    canShowDrawingHint(): boolean {
+        return !this.waiting && this.drawingProblem === undefined && this.board.input.pending.size === 0;
+    }
+
     /** A new stroke starts without the problem the last one showed. */
     clearProblem(): void {
         this.drawingProblem = undefined;
@@ -185,6 +189,7 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.input.reset();
         board.showMotion(null);
         if (state.mode === 'drawing' || this.shownEpoch !== state.epoch) {
+            this.clearProblem();
             board.player.clear();
             board.selectChallenge(state.board);
             this.inkSignature = undefined;
