@@ -99,7 +99,7 @@ requester, ordering track and ranges, the ranges joined as `from-to` with `,`, t
 effect row ([`toALOutboundRepairHintEffectId`](./to-al-outbound-effect-id.ts)), never the control
 that reported it, so the second control is absorbed by the write-if-absent effect store rather than
 filed again. A receiver reports a gap by its gap NACK alone (D1101); a `missing-seq` request comes beside a NACK only
-from a copy the receiver refused. Both controls carry the same `gapRequestNumber`, 1 for the report an arrival causes
+from a copy the receiver refused, and in a NACK's place from a counted recipient that cannot sign it. Both controls carry the same `gapRequestNumber`, 1 for the report an arrival causes
 and one more at each renewal of a gap that stands ([inbound README](../inbound/README.md), "Ordering gaps and resynchronization"), so a
 renewal is a new hint; a hint names the number exactly when it names a missing range, and every gap NACK names one:
 the control decoder refuses a gap NACK that names no range. A relay's gap NACK for a recipient below it also names that recipient

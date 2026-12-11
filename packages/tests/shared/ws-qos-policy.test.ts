@@ -27,6 +27,9 @@ import { ALWorkBatchTestObserver } from './alm/work/al-work-batch-test-observer.
 import { signPublication } from './multicast/rtc-publication-proof-fixtures.ts';
 import { ROOM_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
 
+/** A window shorter than a gap's first renewal, which comes 1 s after its report at the earliest. */
+const QUIET_AFTER_REPORT_MS = 250;
+
 beforeEach(() =>
     onTestFinished(() => {
         vi.restoreAllMocks();
@@ -791,6 +794,8 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         expect((await readQueueEntries(outbox)).filter((entry) => entry.status !== shared.EntityStatus.COMPLETED)).toEqual([]);
 
         await expect.poll(() => socket.sentJsonStrings.length).toBe(1);
+        // The gap NACK is the gap's one report (D1101): nothing follows it before its first renewal is due at 1 s.
+        await new Promise((resolve) => setTimeout(resolve, QUIET_AFTER_REPORT_MS));
         const sentTypeIds = socket.sentJsonStrings
             .map((serialized) => decodePersistedALMessage(serialized).payload.typeId);
 

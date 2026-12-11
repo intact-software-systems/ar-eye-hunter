@@ -1,6 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
 
-import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
 import {
     AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
     AL_MESSAGE_RESOURCE_LIMITS
@@ -17,7 +16,6 @@ import type {
 } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
-import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
 import {
@@ -40,53 +38,60 @@ export interface ToALInboundGapRenewalEffectsInput {
 }
 
 /**
- * The ranges this arrival reveals missing for the first time: those above everything the track already held, since
- * every lower missing sequence was revealed by the arrival that first passed it and has its own timer.
+ * The missing ranges this arrival reports and arms a renewal for (D1101): every missing sequence no buffered copy
+ * vouches for. A copy vouches for the sequences its own arrival found missing when its timers ask for them: it arrived
+ * on this arrival's carrier, whose lane runs its timers, and its plan reported a gap. Its timers expire with it, so it
+ * vouches only while it lives as long as this arrival does or through a first renewal from now: a copy that ends sooner
+ * leaves the gap to this arrival. A silent copy vouches for what another copy vouched for at its arrival, and that one
+ * lived as long as it, or through its own first renewal, so every vouched sequence was asked again at least once.
  */
-export function computeALInboundNewlyMissingRanges(
-    previous: ALOrderingTrackSnapshot | undefined,
-    observation: ALOrderingObservation
-): readonly ALSeqRange[] {
+export function computeALInboundUnvouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
+    const observation = read.plan.orderingRuntime;
     if (observation.status !== 'gap') {
         return [];
     }
-    const heldThrough = Math.max(previous?.lastContiguousSeq ?? 0, ...(previous?.bufferedSeqs ?? []));
-    return observation.missingRanges.flatMap((range) =>
-        range.to <= heldThrough ? [] : [{ from: Math.max(range.from, heldThrough + 1), to: range.to }]
+    const vouchers = toALInboundGapVouchers(read);
+    return toALSeqRuns(
+        observation.missingRanges.flatMap((range) => toALSeqs(range)).filter((seq) =>
+            !vouchers.some((voucher) => voucher.missingRanges.some((range) => range.from <= seq && seq <= range.to))
+        )
     );
 }
 
-/**
- * Whether this arrival reports its track's gap (D1101). It does when it reveals a range missing for the first time,
- * which arms that range's renewal. Otherwise every missing sequence lies below a copy the track buffers, whose arrival
- * revealed it, reported it and armed its renewal, so a lost report is asked again by that timer; the report is repeated
- * only when some buffered copy cannot vouch for its timer: the copy is gone or past its deadline, which its timers
- * expire with, its plan reported no gap, or it is held on another carrier, whose lane runs its timers.
- */
+/** Whether this arrival reports its track's gap: some missing sequence has no buffered copy vouching for it. */
 export function isALInboundGapReported(read: ALInboundMessageReadDto): boolean {
-    const observation = read.plan.orderingRuntime;
-    if (observation.status !== 'gap') {
-        return false;
-    }
-    if (computeALInboundNewlyMissingRanges(read.orderingSnapshot, observation).length > 0) {
-        return true;
-    }
+    return computeALInboundUnvouchedRanges(read).length > 0;
+}
+
+/** The buffered copies whose renewals still ask for what their own arrivals found missing, as this arrival needs. */
+function toALInboundGapVouchers(read: ALInboundMessageReadDto): readonly ALOrderingObservation[] {
     const carrier = toALDeliveryCarrier(read.source);
-    return (read.orderingSnapshot?.bufferedSeqs ?? []).some((seq) => {
-        const copy = read.bufferedSnapshots.find((buffered) => buffered.seq === seq);
-        return copy === undefined || !isALInboundGapRenewalLive(copy, carrier, read.nowMs);
+    const ownExpireAtMs = resolveALMessageExpireAtMs(read.msg, read.plan.effective) ?? Number.POSITIVE_INFINITY;
+    const neededUntilMs = Math.min(ownExpireAtMs, read.nowMs + AL_GAP_FIRST_RENEWAL_LATEST_MS);
+    return read.bufferedSnapshots.flatMap((copy) => {
+        const expireAtMs = resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) ?? Number.POSITIVE_INFINITY;
+        const vouches = copy.carrier === carrier && copy.plan.nack.reason === 'gap' &&
+            copy.plan.orderingRuntime.status === 'gap' && expireAtMs > read.nowMs && expireAtMs >= neededUntilMs;
+        return vouches ? [copy.plan.orderingRuntime] : [];
     });
 }
 
-/** A buffered copy whose arrival reported a gap on `carrier` and whose timers, which expire with it, still stand. */
-function isALInboundGapRenewalLive(
-    copy: ALInboundResolvedDeliverySnapshot,
-    carrier: ALDeliveryCarrier,
-    nowMs: number
-): boolean {
-    const expireAtMs = resolveALMessageExpireAtMs(copy.msg, copy.plan.effective);
-    return copy.carrier === carrier && copy.plan.nack.reason === 'gap' &&
-        (expireAtMs === undefined || expireAtMs > nowMs);
+/** The latest a first renewal comes after its gap is reported: the first interval, stretched the most it may be. */
+const AL_GAP_FIRST_RENEWAL_LATEST_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs[0] *
+    AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
+
+function toALSeqs(range: ALSeqRange): readonly number[] {
+    return Array.from({ length: range.to - range.from + 1 }, (_, index) => range.from + index);
+}
+
+/** Ascending sequences as their inclusive runs. */
+function toALSeqRuns(seqs: readonly number[]): readonly ALSeqRange[] {
+    return seqs.reduce<ALSeqRange[]>((runs, seq) => {
+        const last = runs.at(-1);
+        return last !== undefined && last.to + 1 === seq
+            ? [...runs.slice(0, -1), { from: last.from, to: seq }]
+            : [...runs, { from: seq, to: seq }];
+    }, []);
 }
 
 /** The runs of `range` the track has neither passed nor buffered; none without a live track. */
@@ -131,7 +136,7 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): intent 
 }
 
 /**
- * One timer per range an admitted gap reveals, toward the peer its gap NACK goes to and expiring with that NACK. The
+ * One timer per range an admitted gap reports with no buffered copy vouching for it, toward the peer its gap NACK goes to and expiring with that NACK. The
  * timer of a held start range lives at least as long as the track's ordering snapshot does from the reveal, whatever
  * the copy's own lifetime, so its last timer runs however late it is claimed and the bounded hold always ends; it
  * names the copy without retaining it.
@@ -159,7 +164,7 @@ export function toALInboundGapRenewalEffects(
         gapNack.expireAtTimestamp ?? read.nowMs + read.retention.durableEffectTtlMs,
         read.nowMs + read.orderingTrackTtlMs
     );
-    return computeALInboundNewlyMissingRanges(read.orderingSnapshot, read.plan.orderingRuntime).map((range) => {
+    return computeALInboundUnvouchedRanges(read).map((range) => {
         const payload: ALInboundGapRenewalEffect = {
             kind: 'renew-gap',
             trackKey,

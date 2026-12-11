@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundCommitBundle,
@@ -11,7 +11,6 @@ import { computeALInboundWorkEntry, decodeALInboundWorkEntry } from '@shared/alm
 import {
     computeALGapRenewalDelayMs,
     computeALGapRenewalStretch,
-    computeALInboundNewlyMissingRanges,
     computeALInboundStillMissingRanges,
     isALInboundMessageRetainingWork
 } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -19,41 +18,6 @@ import {
 function toSnapshot(lastContiguousSeq: number, bufferedSeqs: readonly number[]): ALOrderingTrackSnapshot {
     return { lastContiguousSeq, bufferedSeqs, updatedAtMs: 0 };
 }
-
-function toGap(seq: number, expectedSeq: number, missingRanges: readonly ALSeqRange[]): ALOrderingObservation {
-    return { status: 'gap', trackKey: 'chat:sender:1', seq, expectedSeq, missingRanges, releasableSeqs: [] };
-}
-
-describe('computeALInboundNewlyMissingRanges', () => {
-    it.each([
-        {
-            name: 'no snapshot and an arrival at 3',
-            previous: undefined,
-            observation: toGap(3, 1, [{ from: 1, to: 2 }]),
-            expected: [{ from: 1, to: 2 }]
-        },
-        {
-            name: 'a buffered 2 and an arrival at 5',
-            previous: toSnapshot(0, [2]),
-            observation: toGap(5, 1, [{ from: 1, to: 1 }, { from: 3, to: 4 }]),
-            expected: [{ from: 3, to: 4 }]
-        },
-        {
-            name: 'an arrival at 4 below a buffered 5',
-            previous: toSnapshot(0, [2, 5]),
-            observation: toGap(4, 1, [{ from: 1, to: 1 }, { from: 3, to: 3 }]),
-            expected: []
-        },
-        {
-            name: 'an arrival that reveals no gap',
-            previous: toSnapshot(0, []),
-            observation: { ...toGap(1, 1, []), status: 'in-order' } satisfies ALOrderingObservation,
-            expected: []
-        }
-    ])('for $name is $expected', ({ previous, observation, expected }) => {
-        expect(computeALInboundNewlyMissingRanges(previous, observation)).toEqual(expected);
-    });
-});
 
 describe('computeALInboundStillMissingRanges', () => {
     it.each([

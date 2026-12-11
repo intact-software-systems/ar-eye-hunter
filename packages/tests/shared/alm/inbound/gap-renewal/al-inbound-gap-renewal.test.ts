@@ -377,14 +377,22 @@ describe('a receiver whose ordered track has a gap', () => {
         expect(readGapNacks(fixture).map((nack) => [nack.gapRequestNumber, nack.proof])).toEqual([[1, null], [2, null]]);
     });
 
-    // The gap NACK is the gap's one report (D1101): the origin's receipt timer retries the recipient it never counted.
-    it('a page that cannot sign leaves out a counted recipient\'s gap NACK and its renewal, and sends no request in their place', async () => {
+    // The missing send may ask for no receipt, so no receipt timer of the origin's retries it: the request is the gap's
+    // one report in the NACK's place, renewed as the NACK is.
+    it('a page that cannot sign sends a counted recipient\'s gap report and its renewal as an unsigned missing-seq request', async () => {
         const fixture = createRenewalFixture('memory', { carrier: 'rtc', receiptProofs: UNSIGNABLE });
-        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ack: 'receiver' }), RTC_SOURCE);
+        const revealing = orderedMessage(2, { ack: 'receiver' });
+        await fixture.runtime.admitIncomingMessage(revealing, RTC_SOURCE);
         await advanceTo(fixture, 1_000);
 
         expect(readGapNacks(fixture)).toEqual([]);
-        expect(gapControls(fixture)).toEqual([]);
+        expect(gapControls(fixture)).toEqual([1, 2].map((gapRequestNumber): GapControl => ({
+            type: 'repair',
+            gapRequestNumber,
+            missingRanges: [{ from: 1, to: 1 }],
+            msgId: revealing.id.msgId,
+            expectedSeq: 1
+        })));
     });
 
     it('a timer run a lease recovery repeats writes nothing twice', async () => {

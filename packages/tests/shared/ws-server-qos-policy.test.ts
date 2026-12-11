@@ -26,6 +26,9 @@ import { waitForALInboundWork } from './wait-for-al-inbound-work.ts';
 import { waitForSettledOutboundWork } from './wait-for-al-outbound-work.ts';
 import { attachTestWebSocket } from './websocket/attach-test-web-socket.ts';
 
+/** A window shorter than a gap's first renewal, which comes 1 s after its report at the earliest. */
+const QUIET_AFTER_REPORT_MS = 250;
+
 describe('WsQueueBoxServerService QoS runtime', () => {
     it.each([
         { boundary: 'before-send', offsetMs: -1 },
@@ -945,6 +948,8 @@ describe('WsQueueBoxServerService QoS runtime', () => {
 
         expect(deliveredTexts).toEqual([]);
         await expect.poll(() => socket.sent).toHaveLength(1);
+        // The gap NACK is the gap's one report (D1101): nothing follows it before its first renewal is due at 1 s.
+        await new Promise((resolve) => setTimeout(resolve, QUIET_AFTER_REPORT_MS));
         expect(socket.sent.map((entry) => entry.data.payload.typeId)).toEqual([shared.AL_CONTROL_NACK_TYPE_ID]);
         expect(socket.sent.every((entry) => entry.connectionId === 'conn-1')).toBe(true);
 

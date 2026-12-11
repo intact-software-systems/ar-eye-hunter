@@ -3957,17 +3957,27 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Options: as asked, below.
 - Decision: "One report per gap (Recommended)". The gap NACK is a gap's one report: an arrival no longer
   sends a `missing-seq` repair request beside it, and a renewal (D680) asks again by its gap NACK alone. An
-  arrival sends the report only when it reveals a range missing for the first time, the same ranges for which
-  it arms a renewal; `isALInboundGapReported` answers that from the admission's read. A later arrival behind
-  a gap that stands reports nothing, unless some buffered sequence below it has no live copy that reported
-  the gap over the arrival's carrier (gone or past its deadline, its plan reported no gap, or it arrived over
-  another carrier); then it reports the whole gap again, as every arrival did before. A copy the receiver
-  refuses while its track shows a gap still sends a `missing-seq` request beside its refusal NACK, under the
-  same rule, and arms no renewal. The gap NACK stays because every consumer reads it: the origin folds both
-  controls into one repair hint, a relay passes on only the gap NACK toward the origin, the WS server repairs
-  from it, and it alone carries the receiver's signature and `relayHopsLeft`. The request number keeps
-  D679's meaning: 1 for the report an arrival causes, one more at each renewal. The wire, the control
-  versions, the stored rows and the writes are unchanged; the decoders still accept a `missing-seq` request.
+  arrival reports, and arms a renewal for, every missing sequence no buffered copy vouches for;
+  `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
+  sequences its own arrival found missing when it arrived over the arrival's carrier, its plan reported a gap,
+  and it lives as long as the arrival does or at least until a first renewal from now (1.5 s), since its
+  renewals expire with it. So a later arrival behind a gap that stands reports nothing, a lost first report is
+  renewed even when the copy that revealed it lives less than the first renewal's delay, a copy that reveals a
+  sequence below every copy that reported one (a WS server's `every-track` observer, through the carrier prior)
+  reports and arms it, and after a carrier hand-over the first arrival over the new carrier reports the gap
+  and arms its renewals there. This amends D680, which armed only the ranges an arrival found newly missing. A
+  copy the receiver refuses while its track shows a gap still sends a `missing-seq` request beside its refusal
+  NACK, under the same rule, and arms no renewal. The gap NACK stays because every consumer reads it: the
+  origin folds both controls into one repair hint, a relay passes on only the gap NACK toward the origin, the
+  WS server repairs from it, and it alone carries the receiver's signature and `relayHopsLeft`. The request
+  number keeps D679's meaning: 1 for the report an arrival causes, one more at each renewal. The wire, the
+  control versions, the stored rows and the writes are unchanged; the decoders still accept a `missing-seq`
+  request.
+- Amended the same day, ruling "Send the unsigned request (Recommended)": a counted RTC recipient whose page
+  cannot sign its gap NACK sends the unsigned `missing-seq` request as that gap's one report, renewed as the
+  NACK is (`signALInboundReceiptControls`). Never both from one arrival or one renewal. The origin admits the
+  request from a recipient its receipt expects. Without it nothing repaired a missing send that asked for no
+  receipt below a revealing copy that asked for one.
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
@@ -3978,10 +3988,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts`,
+  `packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts`,
   `packages/tests/shared/alm/lost-repair-frame-stream.test.ts`,
   `packages/tests/shared/alm/inbound/compute-al-inbound-admission.test.ts`,
-  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`
-- Source: Maintainer answer in the session of 2026-12-11.
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`
+- Source: Maintainer answers in the session of 2026-12-11.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
 
@@ -4004,3 +4016,19 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "Leave the protocol alone": "Only the sender-side skip lands, and T25 stays open. That skip helps with
 >     repeated repairs, not with the time spent taking in reports."
 > - Answer: "One report per gap (Recommended)".
+
+The amending question and its options, word for word as put to the maintainer on 2026-12-11, one question at a
+time:
+
+> One report per gap (#1172), case 1 of 2. A receiver's page sometimes can't sign its "I am missing this"
+> report. Today it sends an unsigned "please resend it" request instead, and the sender resends. With #1172 it
+> sends nothing and waits for the sender's own receipt timer, which retries about every 2 s. One case has no
+> backup: the missing message asked for no receipt but the message after it did. Then nothing ever repairs the
+> gap. What should a page that can't sign do?
+>
+> - Options:
+>   - "Send the unsigned request (Recommended)": "The unsigned "please resend it" becomes that gap's one report,
+>     renewed like the NACK. It is still one report per gap, and no gap is left without a repair."
+>   - "Send nothing, document it": "Keep #1172 as it is: rely on the sender's receipt timer, and list the
+>     no-receipt case on the limits page as a stated gap."
+> - Answer: "Send the unsigned request (Recommended)".

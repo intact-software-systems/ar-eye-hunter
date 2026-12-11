@@ -175,26 +175,10 @@ function computeALInboundAdmissionChanges(
     read: ALInboundMessageReadDto,
     input: ComputeALInboundAdmissionInput
 ): ALInboundAdmissionChanges {
-    const controls: ALInboundControlEffectInput = {
-        msg: read.msg,
-        plan: read.plan,
-        carrier: toALDeliveryCarrier(read.source),
-        fromPeerId: read.fromPeerId
-    };
+    const controls = toALInboundControlEffectInput(read);
     const reportsGap = isALInboundGapReported(read);
     if (read.plan.dropReason) {
-        const duplicate = computeALInboundDuplicateChanges(read, {
-            selfPeerId: input.facts.selfPeerId,
-            recordedParentPresent: input.recordedParentPresent
-        });
-        return {
-            read,
-            mutations: duplicate.mutations,
-            effects: resolveALInboundBoundedRetriedEffects(
-                [...toALInboundNegativeControlEffects(controls, reportsGap), ...duplicate.effects],
-                AL_MESSAGE_RESOURCE_LIMITS.collectionEntries
-            )
-        };
+        return computeALInboundDroppedChanges(read, input, toALInboundNegativeControlEffects(controls, reportsGap));
     }
 
     const shouldForward = input.canForward && read.plan.forwarding.enabled;
@@ -221,6 +205,30 @@ function computeALInboundAdmissionChanges(
                 selfPeerId: input.facts.selfPeerId
             })
         ]
+    };
+}
+
+function toALInboundControlEffectInput(read: ALInboundMessageReadDto): ALInboundControlEffectInput {
+    return { msg: read.msg, plan: read.plan, carrier: toALDeliveryCarrier(read.source), fromPeerId: read.fromPeerId };
+}
+
+/** A copy the plan drops: its negative controls and whatever its duplicate copy still owes, bounded as one retry. */
+function computeALInboundDroppedChanges(
+    read: ALInboundMessageReadDto,
+    input: ComputeALInboundAdmissionInput,
+    negativeControls: readonly ALInboundEffectIntent[]
+): ALInboundAdmissionChanges {
+    const duplicate = computeALInboundDuplicateChanges(read, {
+        selfPeerId: input.facts.selfPeerId,
+        recordedParentPresent: input.recordedParentPresent
+    });
+    return {
+        read,
+        mutations: duplicate.mutations,
+        effects: resolveALInboundBoundedRetriedEffects(
+            [...negativeControls, ...duplicate.effects],
+            AL_MESSAGE_RESOURCE_LIMITS.collectionEntries
+        )
     };
 }
 

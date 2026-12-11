@@ -180,6 +180,34 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
     });
 
+    // The missing send asks for no receipt, so no receipt timer of the origin's retries it (D1101, amended).
+    it('a counted leaf whose signature fails reports a gap below a receipted copy by an unsigned request, and its renewal is served over a direct link', async () => {
+        const gap = await createGapChain({
+            ack: 'receiver',
+            ackBySeq: { 2: 'none' },
+            leaf: { neighbourPeerIds: ['r', 'a'], initialOverlay: createOriginOverlay(RELAYED_LEAF.c!, RELAYED_LEAF) },
+            leafSigning: 'refused'
+        });
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await drainUntil(async () => readGapRequests(await gap.leaf.readSent('r')).length > 0);
+        const firstReport = await gap.leaf.readSent('r');
+
+        promoteDirectLeafLayout(gap);
+        await advanceChainBy(gap, 2_000);
+        const toOrigin = await gap.leaf.readSent('a');
+        const outcomes = await acceptEachAtOrigin(gap, toOrigin);
+        await deliverEach(gap.chain.origin.channels.c!.sent, gap.leaf, 'a');
+        await drainUntil(() => gap.leaf.delivered.length >= gap.frames.length);
+
+        expect(readGapRequests(firstReport)).toEqual([['repair', 1, 'r']]);
+        expect(readGapRequests(toOrigin)).toEqual([['repair', 2, 'a']]);
+        expect(toOrigin.map((control) => outcomes.get(control))).toContain('committed');
+        // The receipted 1 and 3 go again only because the receipt the leaf could not sign never counted it.
+        expect(gap.chain.origin.channels.c!.sent.map((copy) => copy.ordering?.seq)).toEqual([1, 3, 2]);
+        expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
+    });
+
     it('during the overlap the old relay still routes to the leaf: the renewal goes to it and is served', async () => {
         const gap = await createReshapeOntoSecondRelay('none');
         await forwardTrack(gap, [1, 3]);
