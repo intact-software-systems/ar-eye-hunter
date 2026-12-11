@@ -83,7 +83,8 @@ export interface ReadALOutboundRecipientProofInput {
  * when it speaks for its own sender, and keyed for nobody when it speaks for another. A gap NACK a relay re-sends for
  * a send that tracks no receipt asks for a repair charged to its recipient, so it is verified against the key the room
  * registers for that recipient now; one the room no longer keys is keyed for nobody (ruling 19). A control addressed
- * to another owner than the sent row's is not judged: the admission refuses it for its address.
+ * to another owner than the sent row's is not judged: the admission refuses it for its address, unless it is a child's
+ * answer to the relay whose forward row this is, which the relay's channel to that child authenticates.
  */
 export async function readALOutboundRecipientProof(
     input: ReadALOutboundRecipientProofInput

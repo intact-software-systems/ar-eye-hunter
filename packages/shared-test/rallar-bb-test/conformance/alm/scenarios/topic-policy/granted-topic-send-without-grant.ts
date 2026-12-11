@@ -1,6 +1,7 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { toSendCommand, toVerdictCommands } from '../../alm-conformance-message-commands.ts';
+import { toSendCommand } from '../../alm-conformance-message-commands.ts';
+import { toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,

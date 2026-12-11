@@ -2,9 +2,9 @@
 
 This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T1, a 1.0 Blocker. It is a design. The seven
 questions in section 7 were ruled on 2026-11-29, each as recommended. Slices 1 to 4 are on `main` (#1006, #1030, #1114,
-#1122) and slice 5 closes the matrix's four proofs and the documents. Two slices remain, each ruled on 2026-12-09
-(rulings 17 and 18): 5b, a dequeue drop of a handed-over send, and 5c, a `local-checkpoint` send resumed after a
-reload. T1 closes after both.
+#1122) and slice 5 closes the matrix's four proofs and the documents. Rulings 17 and 18 of 2026-12-09 added two slices:
+5b, a dequeue drop of a handed-over send, and 5c, a `local-checkpoint` send resumed after a reload. Slice 5c is built
+(#1142); T1 closes after 5b.
 
 The design was read on `main` at `ba2b97dad`. It was also checked against #993 (branch `claude/alm-plan-records-evening`),
 which changes no line of T1, R5, T4 or T6.
@@ -673,7 +673,7 @@ Each question is recorded with the words it was asked in, the options offered, a
 17. 2026-12-09, the open item of slice 2: a dequeue drop of a handed-over send. Recorded word for word under "Slice 2
     as built", after the open item. Answer: "Reproduce, fix first (Recommended)". Slice 5b builds it.
 18. 2026-12-09, a `local-checkpoint` send resumed after a reload. Recorded word for word under "Slice 4 as built",
-    after its "Not closed here" note. Answer: "Reproduce, build first (Recommended)". Slice 5c builds it.
+    after its "Not closed here" note. Answer: "Reproduce, build first (Recommended)". Slice 5c built it (#1142).
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -1253,7 +1253,7 @@ Final small round (2026-12-03, on `9319bb10d`):
   receiptless resumed send that the replaced owner's running batch sends after the takeover is watched with nothing
   on this page to end it, and reads `expired` (fix round 2: reproduced by a test, stated on the limits page; closing
   it needs the new owner to learn of a send another page completed). A `local-checkpoint` send with a WS fallback that
-  a reload resumed is not listed: the listing reads the durable pair only, and no slice of this plan places it.
+  a reload resumed was not listed: the listing read the durable pair only, and no slice of this plan placed it.
   Ruled on 2026-12-09 (ruling 18). Asked (header "T1 checkpoint"): "T1, second question. T1 slice 4 made one case work:
   a durable RTC send, resumed by a reload, can hand over to WS. A `local-checkpoint` send with a WS fallback is not
   covered, because the resumed listing reads only the durable pair. So after a reload, such a send cannot hand over.
@@ -1265,8 +1265,8 @@ Final small round (2026-12-03, on `9319bb10d`):
       sends only.
     - "Queue as own item, close T1": The readiness plan gains a queue item; T1 closes without it.
   - Answer: "Reproduce, build first (Recommended)".
-  - Slice 5c builds it (section 8): a red test first, then the resumed listing reads the checkpoint pair too, with a
-    bundle measure. T1 closes after it.
+  - Slice 5c built it ("Slice 5c as built"): a red test first, then the resumed listing reads the checkpoint pair
+    too, with a bundle measure.
 - **The line backstop after the merge (fix round 2).** Merged with #1115 and #1116, the outbound runtime read 1 206
   lines after the discount and the multicast manager 1 209. The congestion deferral writer left the runtime for
   `outbound/congestion/`, and a carrier gap's handling plan left the manager for
@@ -1349,6 +1349,38 @@ each passed on `main`'s product code, since slices 1 to 4 built the product.
   while the carrier admits a send (joined to queue item 2 on 2026-12-02) is not this plan's: it is the readiness
   plan's queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
 
+### Slice 5c as built (2026-12-09)
+
+- **The red tests (ruled 2026-12-09, "Reproduce, build first").** On `main` 2bce325bb a `local-checkpoint` send with
+  a WS fallback, admitted to the checkpoint lane, checkpointed and reloaded, was handed to the resumed-send watcher as
+  an empty list, and through
+  `BrowserRallarMessageDispatch.watchResumedLegs` it never reached WS
+  (`al-outbound-resumed-checkpoint-fallbacks.test.ts`, `browser-message-resumed-checkpoint-hand-over.test.ts`). A test
+  established, before any product edit, that a restored checkpoint row keeps `policy.fallbackCarrier`: the checkpoint
+  pair's own read listed it, so no stored shape changed.
+- **One read path.** Each store lane reads its own pair (`ALOutboundStoreLane.readResumedFallbacks`): the durable
+  lane's store as before, and the checkpoint lane's after its restore, which a page that took the session's work over
+  runs at the takeover, after the lane opened. `ALOutboundResumedFallbackWatch` waits for every lane's readiness, reads
+  each lane, states every refused row as `resumed-send-refused` and hands the watcher one list. The read itself is
+  `readALOutboundResumedFallbacks`, unchanged, so a receiptless send whose frame went out is not listed (I1) and a
+  refused row is skipped alone, for both pairs.
+- **The hold for the checkpoint lane.** Red first: in a held runtime the checkpoint lane claimed a restored
+  `ack-timeout` row already due before the watch ran, both when the page owned the work from construction and when it
+  took it over. The checkpoint lane runs its work from memory in every runtime, so it cannot follow the durable lane's
+  held ownership: the hold would keep a page that does not own the work from sending its own checkpointed sends and
+  announce its memory commits to another tab. The work loop instead gained a hold (`ALWorkLoop`'s `hold`): while held,
+  no batch starts and no engine round asks for one. The watch holds the checkpoint lane while the page owns the work
+  and the first watch has not run, and its release wakes the lane. A page that does not own the work runs its live
+  checkpointed sends at once; a test pins it.
+- **The loss window stays.** A send admitted after the last completed checkpoint is not restored, so a reload loses it
+  and it is not listed; a test pins that boundary, so "resumed" means "restored by the checkpoint". No checkpoint
+  flush was added.
+- **The cell.** `hand-over-reload-checkpoint` is `hand-over-reload` with two unordered `local-checkpoint` sends over
+  `rtc-with-ws-fallback`, two-agent (a `local-checkpoint` send carries no sequence, so the receiver reads each send
+  once, `count` 2 present and 3 absent, where the durable cell reads the stream in order): the sender resets its storage counters before the stream, reads the interval's
+  checkpoint write one interval after it, then reloads, as `checkpoint-recovery` does. Full scope; withheld from hosted
+  manifests as the other hand-over cells are.
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
@@ -1421,9 +1453,10 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - Meets `packages/shared/alm/outbound/admission/`, after R7 and #1124.
 7. **Slice 5c: a `local-checkpoint` send resumed after a reload (ruling 18).**
    - A red test first: a `local-checkpoint` send with a WS fallback that a reload resumed is listed and hands over.
-   - Meets `outbound/fallback-carrier/` (the resumed listing reads the checkpoint pair too); measures both bundle
+   - Met (as built; see "Slice 5c as built"): `outbound/fallback-carrier/` (the resumed listing reads every lane),
+     `outbound/lane/` (each lane reads its own pair) and `work/al-work-loop.ts` (the hold); measured both bundle
      budgets.
-   - The pull request of the last of 5b and 5c closes T1 and deletes this file.
+   - The pull request of 5b, the last of 5b and 5c, closes T1 and deletes this file.
 
 Slices 1 and 2 both meet `packages/shared/alm/outbound/admission/`, so they run one after the other. Slices 3 and 4 touch
 disjoint files and can run beside 2 once their conflicting pull requests have merged.

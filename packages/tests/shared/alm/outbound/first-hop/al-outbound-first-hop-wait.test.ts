@@ -529,6 +529,32 @@ describe('a WS client\'s first-hop wait once its message has ended', () => {
     });
 });
 
+describe('a WS client\'s first-hop wait once a newer message superseded its own', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(START_MS);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it.each(STORE_KINDS)('on %s, leaves the wait as it is at every silent deadline: no charge, no frame, no fact', async (store) => {
+        const fixture = createFirstHopFixture(store);
+        const superseded = await sendOne(fixture, 'room broadcast', 'receiver', LATEST_WINS);
+        await sendOne(fixture, 'room broadcast', 'receiver', LATEST_WINS);
+        expect(await fixture.stores.admissionStore.readSendGuards(superseded)).toEqual({ kind: 'superseded' });
+        const before = await readFirstHopState(fixture, superseded);
+
+        for (let deadline = 0; deadline < 5; deadline += 1) {
+            await advance(fixture, 2_000);
+        }
+
+        expect(await readFirstHopState(fixture, superseded)).toEqual(before);
+    });
+});
+
 describe('a WS client\'s receipt row when the server answers admitted twice', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -831,4 +857,25 @@ function toServerUnicast(): ALMessage {
         resource: {},
         options: { groupRef: ORIGIN_ROOM, ttlMs: 30_000, reliability: 'at-least-once', ack: 'receiver' }
     });
+}
+
+const LATEST_WINS: ALQosPolicyRequest = { supersedence: { algo: 'latest-wins' } };
+
+/** What a first-hop deadline can write or state for one message: its wait, its frames and its settlements. */
+interface FirstHopState {
+    readonly wait: ALOutboundFirstHopWaitSnapshot | undefined;
+    readonly frames: number;
+    readonly settlements: readonly string[];
+}
+
+async function readFirstHopState(fixture: FirstHopFixture, msg: ALMessage): Promise<FirstHopState> {
+    return {
+        wait: await readFirstHopWait(fixture, msg),
+        frames: fixture.written.filter((frame) => frame.msgId === msg.id.msgId).length,
+        settlements: fixture.settlements.flatMap((fact) =>
+            fact.msgId === msg.id.msgId && fact.kind !== 'attempt-started' && fact.kind !== 'attempt-settled'
+                ? [`${fact.kind}${'detail' in fact ? `: ${fact.detail}` : ''}`]
+                : []
+        )
+    };
 }

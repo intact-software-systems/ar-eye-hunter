@@ -79,8 +79,8 @@ import type {
     ALOutboundMessageVersion,
     ALOutboundOrderingHead,
     ALOutboundOutgoingReadInput,
-    ALOutboundPlanner,
     ALOutboundPreparedMessageDecoder,
+    ALOutboundRepairPlanner,
     ALOutboundRepairReadDto,
     ALOutboundReportTrackPositions,
     ALOutboundSendAttemptIdentity,
@@ -348,7 +348,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
     async readRepairMessage(
         session: ALAdmissionReadSession,
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ): Promise<ALOutboundRepairReadDto<TPrepared>> {
         const owner = await this.readStoredMessage(session, msgId);
         const senderId = owner?.reference.senderId;
@@ -362,28 +362,27 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const stored = senderId ? await this.readStoredMessage(session, msgId) : undefined;
         const sentSnapshot = await this.readCanonicalSentMessage(session, msgId, stored);
         const msg = sentSnapshot?.msg;
-        const plan = msg && stored
-            ? applyALOutboundCapturedPolicy(
-                planner(msg, {
-                    admittedAudience: stored.policy.admittedAudience,
-                    audienceJudged: false,
-                    admittedConnectionGenerationIds: stored.policy.admittedConnectionGenerationIds,
-                    recipientScope: stored.policy.recipientScope,
-                    principalTargetId: stored.policy.principalTargetId,
-                    sessionInvalidation: stored.policy.sessionInvalidation,
-                    accountView: stored.policy.accountView,
-                    referenceKey: stored.reference.key
-                }),
-                stored.policy
-            )
+        const planned = msg && stored
+            ? planner(msg, {
+                admittedAudience: stored.policy.admittedAudience,
+                audienceJudged: false,
+                admittedConnectionGenerationIds: stored.policy.admittedConnectionGenerationIds,
+                recipientScope: stored.policy.recipientScope,
+                principalTargetId: stored.policy.principalTargetId,
+                sessionInvalidation: stored.policy.sessionInvalidation,
+                accountView: stored.policy.accountView,
+                referenceKey: stored.reference.key
+            })
             : undefined;
+        const plan = planned && stored ? applyALOutboundCapturedPolicy(planned, stored.policy) : undefined;
         if (msg && plan) {
             requireALOutboundPlan(msg, plan);
         }
-        const [control, nacks, firstHopWait] = await Promise.all([
+        const [control, nacks, firstHopWait, superseded] = await Promise.all([
             this.readControlTracking(session, msgId, senderId),
             this.readNacks(session, msgId),
-            this.readFirstHopWait(session, msgId)
+            this.readFirstHopWait(session, msgId),
+            msg !== undefined && this.isStoredMessageSuperseded(session, msg, stored)
         ]);
         return {
             kind: 'repair',
@@ -393,6 +392,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             messageVersion,
             storedMessage: stored,
             sentSnapshot,
+            superseded,
             ...control,
             nacks,
             firstHopWait,

@@ -14,12 +14,12 @@ import type {
 import { Either } from '@shared/resilience/Either.ts';
 
 export namespace CrdtDocumentTestDouble {
-    export interface Value {
-        readonly title: string;
-        readonly applied?: RallarCrdtOperationBatch;
-        readonly undone?: RallarCrdtUndoRedoGroupInput;
-        readonly redone?: RallarCrdtUndoRedoGroupInput;
-    }
+    export type Value = Readonly<{
+        title: string;
+        applied?: RallarCrdtOperationBatch;
+        undone?: RallarCrdtUndoRedoGroupInput;
+        redone?: RallarCrdtUndoRedoGroupInput;
+    }>;
 
     export interface Config {
         readonly documentId: string;

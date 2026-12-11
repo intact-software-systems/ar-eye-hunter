@@ -97,11 +97,11 @@ const E2E_LIVE_RECIPES_JOB_BEFORE_EXECUTE_MS = 2 * 60_000;
 const E2E_LIVE_RECIPES_JOB_SETUP_MS = E2E_LIVE_RECIPES_JOB_BEFORE_EXECUTE_MS + FULL_STACK_WEB_SERVERS_START_BOUNDED_WAITS_MS;
 
 /**
- * The Postgres integration job's work besides the view push test: every other step of the lane, none of them a
- * derived test. Release Gate runs 45224498021 and 45207491208 took 9 min 2 s and 9 min 41 s in all, the view push step
- * 13 s of it.
+ * The Postgres proofs job's work besides the view push test: every other step of the lane, none of them a derived
+ * test. Release Gate runs 45224498021 and 45207491208 took 9 min 2 s and 9 min 41 s for the one Postgres lane these
+ * steps then shared with the integration tests, the view push step 13 s of it.
  */
-const POSTGRES_INTEGRATION_JOB_SETUP_MS = 12 * 60_000;
+const POSTGRES_PROOFS_JOB_SETUP_MS = 12 * 60_000;
 
 /**
  * A B06 diagnostic leg's work besides its Playwright invocation's tests: checkout, toolchain, `npm ci`, Chromium and
@@ -227,11 +227,11 @@ describe('jobs that run tests whose timeouts are derived', () => {
             .toBeGreaterThan(E2E_LIVE_RECIPES_JOB_SETUP_MS + testsMs);
     });
 
-    it('gives the Postgres integration job room for its other steps and the view push test', () => {
+    it('gives the Postgres proofs job room for its other steps and the view push test', () => {
         const { testTimeoutMs } = computeViewPushTestDeadlines(createViewPushManifestEntry().manifest);
 
-        expect(readJobTimeoutMs('.github/workflows/release-gate.yml', 'postgres-integration'))
-            .toBeGreaterThan(POSTGRES_INTEGRATION_JOB_SETUP_MS + testTimeoutMs);
+        expect(readJobTimeoutMs('.github/workflows/release-gate.yml', 'postgres-proofs'))
+            .toBeGreaterThan(POSTGRES_PROOFS_JOB_SETUP_MS + testTimeoutMs);
     });
 });
 

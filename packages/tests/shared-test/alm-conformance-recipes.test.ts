@@ -459,9 +459,10 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'hand-over-ws-leg-reorder',
         'hand-over-track-order',
         'hand-over-reload',
+        'hand-over-reload-checkpoint',
         'ws-unicast-receipt',
         'unicast-fallback',
-        'server-command-refused-at-call',
+        'server-command',
         'capacity',
         'capacity-age',
         'capacity-tracks',
@@ -584,7 +585,7 @@ describe('alm-conformance recipe family', () => {
                     : [
                         'ws-unicast-receipt',
                         'unicast-fallback',
-                        'server-command-refused-at-call',
+                        'server-command',
                         ...VOLATILE_BOUND_KEYS,
                         ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback']
                     ]
@@ -1025,9 +1026,10 @@ describe('alm-conformance recipe family', () => {
             'no-fallback-after-deadline',
             'hand-over-ws-leg-reorder',
             'hand-over-track-order',
+            'hand-over-reload-checkpoint',
             'ws-unicast-receipt',
             'unicast-fallback',
-            'server-command-refused-at-call',
+            'server-command',
             ...VOLATILE_BOUND_KEYS,
             'ordered-track-rate',
             ...REPLY_ADDRESSED_KEYS_BY_CARRIER['rtc-with-ws-fallback'],

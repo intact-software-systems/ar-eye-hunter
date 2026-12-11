@@ -42,8 +42,8 @@ export namespace WsQueueBoxServerSenderCapacity {
 /**
  * The sender gate: one state per proven peer id, kept across that peer's connections on this server, in its memory. A
  * message it refuses spends, charges and holds nothing and is counted under its limit; its caller answers it. A sender
- * that holds nothing (an empty ledger, no track the stores still keep, both session buckets full, no stream floor held)
- * is evicted, at most once a minute, on a later call.
+ * that holds nothing (an empty ledger, no track the stores still keep, both session buckets full, no stream floor or
+ * track bucket held) is evicted, at most once a minute, on a later call.
  */
 export class WsQueueBoxServerSenderCapacity {
     readonly #limits: WsQueueBoxServerSenderCapacityLimits;
@@ -137,6 +137,7 @@ export class WsQueueBoxServerSenderCapacity {
             state.tracks.getCountAt(nowEpochMs) === 0 &&
             state.streamSendRate.getCountAt(nowEpochMs) === 0 &&
             state.streamSendBytes.getCountAt(nowEpochMs) === 0 &&
+            state.trackSendRate.getCountAt(nowEpochMs) === 0 &&
             state.sendRate.computeTokensAt(nowEpochMs) === this.#limits.sendRate.burst &&
             state.sendBytes.computeTokensAt(nowEpochMs) === this.#limits.sendBytes.burst;
     }

@@ -244,9 +244,13 @@ describe('the RTC leg of a group-leader room send', () => {
             );
             const receipt = Promise.withResolvers<ALDeliverySettlement>();
             const endpoints = sessionIds.map((sessionId) => {
+                // A relay's forward row completes its own receipt too; the origin's is the one under test.
                 const endpoint = new RtcEndpointFixture(sessionId, tree[sessionId]!, {
                     outboundSettlements: (settlement) => {
-                        if (settlement.kind === 'acknowledgement' && settlement.msgId === message.id.msgId && settlement.complete) {
+                        if (
+                            sessionId === message.id.senderId && settlement.kind === 'acknowledgement' &&
+                            settlement.msgId === message.id.msgId && settlement.complete
+                        ) {
                             receipt.resolve(settlement);
                         }
                     }
@@ -303,6 +307,7 @@ describe('the RTC leg of a group-leader room send', () => {
             }
         );
         const receipts: ALDeliverySettlement[] = [];
+        const relayReceipts: ALDeliverySettlement[] = [];
         const topology = [
             ['origin', ['relay']],
             ['relay', ['origin', 'director']],
@@ -313,8 +318,14 @@ describe('the RTC leg of a group-leader room send', () => {
         const endpoints = topology.map(([sessionId, peerIds]) => {
             const endpoint = new RtcEndpointFixture(sessionId, peerIds, {
                 outboundSettlements: (settlement) => {
-                    if (settlement.kind === 'acknowledgement' && settlement.msgId === message.id.msgId) {
+                    if (settlement.kind !== 'acknowledgement' || settlement.msgId !== message.id.msgId) {
+                        return;
+                    }
+                    if (sessionId === 'origin') {
                         receipts.push(settlement);
+                    }
+                    if (sessionId === 'relay') {
+                        relayReceipts.push(settlement);
                     }
                 }
             });
@@ -359,6 +370,10 @@ describe('the RTC leg of a group-leader room send', () => {
                 confirmedRecipientPeerIds: ['director'],
                 complete: true
             })
+        ]);
+        // The relay's forward row admits the director's ACK, so its own receipt completes rather than exhausting.
+        expect(relayReceipts.filter((receipt) => receipt.kind === 'acknowledgement' && receipt.complete)).toEqual([
+            expect.objectContaining({ mode: 'leader', expectedRecipientPeerIds: ['director'], confirmedRecipientPeerIds: ['director'] })
         ]);
         expect(readAckSenders(director, message)).toEqual(['leaf-a', 'leaf-b']);
         expect(readAckSenders(origin, message)).toEqual(['relay']);

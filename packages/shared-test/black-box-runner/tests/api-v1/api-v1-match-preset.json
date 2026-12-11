@@ -543,6 +543,27 @@
       }
     },
     {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{lobbyGroupId}",
+          "authHeader": "{bobAuthHeader}",
+          "clientId": "{bobClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsAliceAndBobBeforeBobsBlockedSend"
+      }
+    },
+    {
       "name": "blockedSendIsNackedWhileForming",
       "type": "ws.send",
       "connection": "wsBob",
@@ -579,6 +600,9 @@
             "contentType": "application/json",
             "resource": "{\"move\":\"early\",\"runId\":\"{runId}\"}"
           }
+        },
+        "outputs": {
+          "blockedNackResource": "matchedMessage.data.payload.resource"
         }
       },
       "expect": {
@@ -588,6 +612,34 @@
           "payload": {
             "typeId": "al.control.nack.v5"
           }
+        }
+      }
+    },
+    {
+      "name": "parseBlockedNack",
+      "type": "set",
+      "output": "blockedNack",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.blockedNackResource"
+        }
+      }
+    },
+    {
+      "name": "assertBlockedNackShape",
+      "description": "A forming group's blocked-until-active refusal reaches the wire as unauthorized; a sender the roster does not list yet is refused as membership-fenced instead.",
+      "type": "assert",
+      "actual": {
+        "msgId": "{blockedNack.msgId}",
+        "reason": "{blockedNack.reason}",
+        "originPeerId": "{blockedNack.originPeerId}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "body": {
+          "msgId": "match-lobby-blocked-{runId}",
+          "reason": "unauthorized",
+          "originPeerId": "{bobSessionId}"
         }
       }
     },
@@ -988,6 +1040,27 @@
       "request": {
         "url": "{danWsUrl}",
         "timeoutMs": 10000
+      }
+    },
+    {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{arenaGroupId}",
+          "authHeader": "{carolAuthHeader}",
+          "clientId": "{carolClientId}",
+          "activeSessions": [
+            {
+              "sessionId": "{carolSessionId}"
+            },
+            {
+              "sessionId": "{danSessionId}"
+            }
+          ]
+        },
+        "nameSuffix": "ListsCarolAndDanBeforeTheArenaPlan"
       }
     },
     {

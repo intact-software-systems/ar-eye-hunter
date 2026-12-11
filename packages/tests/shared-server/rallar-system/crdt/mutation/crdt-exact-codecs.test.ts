@@ -4,6 +4,7 @@ import { createCrdtMutationCommand, decodeCrdtMutationCommand } from '@shared-se
 import { decodeCrdtMutationResult } from '@shared-server/rallar-system/crdt/mutation/decode-crdt-mutation-result.ts';
 import { decodeExactDebugBundle } from '@shared-server/rallar-system/crdt/mutation/decode-exact-debug-bundle.ts';
 import { decodeExactSnapshotEnvelope } from '@shared-server/rallar-system/crdt/mutation/decoding/decode-exact-snapshot-envelope.ts';
+import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import {
     createRallarCrdtDebugBundle,
     hashRallarCrdtJson,
@@ -371,7 +372,7 @@ function compactCommand() {
 
 function withCommandHash<T extends Record<string, unknown>>(command: T): T {
     const { commandHash: _commandHash, ...stable } = command;
-    return { ...command, commandHash: hashRallarCrdtJson(stable) };
+    return { ...command, commandHash: hashRallarCrdtJson(encodeJsonWireValue(stable)) };
 }
 
 function debugBundleWithHealth(health: Record<string, unknown>) {

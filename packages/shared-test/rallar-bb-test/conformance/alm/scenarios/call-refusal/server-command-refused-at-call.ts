@@ -4,9 +4,10 @@ import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolv
 import { toCallRefusalAssertions } from './to-call-refusal-assertions.ts';
 
 /**
- * C9 at the call: a send to the WS server's peer under a strategy that leads with RTC is refused by the product's typed
+ * C9 at the call: a send to the WS server's peer under `rtc`, which never leaves RTC, is refused by the product's typed
  * send before either carrier admits it, since the server is no RTC peer, and the witnessed send returns that issue.
- * A send to the server reaches no room member however it ends, so the receiver holds no window of its own.
+ * The fallback strategy routes the same send to WS instead (`server-command`). A send to the server reaches no room
+ * member however it ends, so the receiver holds no window of its own.
  */
 export const serverCommandRefusedAtCall: AlmConformanceScenarioDefinition = {
     scenarioId: 'server-command-refused-at-call',
