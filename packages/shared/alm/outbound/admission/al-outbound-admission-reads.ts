@@ -809,13 +809,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const shared = {
             readPositions: (recipientPeerIds: readonly string[]) =>
                 this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds),
-            readRoomSentFloor: () => this.readRoomSentFloor(session, trackKey),
-            readEndedCopy: async (seq: number) => {
-                const indexed = await this.readOrderingPredecessor(session, trackKey, seq);
-                return indexed?.stored?.ended === true
-                    ? (await this.readCanonicalSentMessage(session, indexed.msgId, indexed.stored))?.msg
-                    : undefined;
-            }
+            readRoomSentFloor: () => this.readRoomSentFloor(session, trackKey)
         };
         return {
             readHead: () =>
@@ -985,9 +979,10 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
-     * The shared-head rows an ordering report moves: each recipient it says the server sent the sequence, as last named
-     * on the reported message's track, and that track's room-wide sent position. A report that names a sequence its
-     * message does not hold moves nothing, and a pair that shares no head has no other carrier to tell.
+     * The rows an ordering report moves: each recipient it says the server sent the sequence, as last named on the
+     * reported message's track, that track's room-wide sent position, and the recording carrier pair's own positions on
+     * it, with the origin record the reported copy stated. A report that names a sequence its message does not hold
+     * moves nothing, and a pair that shares no head has no other carrier to tell.
      */
     async readReportTrackPositions(
         session: ALAdmissionReadSession,
@@ -999,14 +994,24 @@ export class ALOutboundAdmissionReads<TPrepared> {
             return undefined;
         }
         const recipientPeerIds = toALOrderingReportReachedPeerIds(report);
-        const [roomFloor, positions] = await Promise.all([
+        const recording = this.recordingCarrierNamespace;
+        const [roomFloor, positions, recordedPositions, sent] = await Promise.all([
             this.readRoomSentFloor(session, trackKey),
-            this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds)
+            this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds),
+            recording === undefined ? {} : this.listTrackPositions(session, recording, trackKey),
+            recording === undefined ? undefined : this.readCanonicalSentMessage(session, report.msgId, stored)
         ]);
         const priorSeqByRecipient = Object.fromEntries(
             recipientPeerIds.map((recipientPeerId, index) => [recipientPeerId, positions[index]?.seq ?? 0])
         );
-        return { positions: { trackKey, seq: report.seq, priorSeqByRecipient }, roomFloor };
+        return {
+            positions: { trackKey, seq: report.seq, priorSeqByRecipient },
+            roomFloor,
+            recordedPositions,
+            originPriorSeqByRecipient: sent === undefined
+                ? undefined
+                : sent.msg.ordering?.originPriorSeqByRecipient ?? {}
+        };
     }
 
     /** The track's sequences whose ordering report is pending and whose message has not expired, ascending. */

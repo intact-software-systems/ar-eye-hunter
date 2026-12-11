@@ -5,7 +5,8 @@ import {
     expect,
     it,
     onTestFinished,
-    vi
+    vi,
+    type MockInstance
 } from 'vitest';
 
 import {
@@ -244,21 +245,46 @@ describe('one ordering head per session track, whichever carrier mints on it', (
 
     it('holds the track\'s next RTC send behind a handed-over send\'s pending report, then stamps the exact record (P2)', async () => {
         const handedOver = new Set<string>();
-        const { ws, origin } = createFallbackSession(handedOver);
+        const { ws, origin, stores } = createFallbackSession(handedOver);
         await sendOnRtc(origin, 'rtc-1', 1);
         const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
         await origin.manager.handOver(rtc.message.id.msgId);
         handedOver.add(rtc.message.id.msgId);
         const copy = await enqueueMinted(ws, rtc.message);
+        const pendingReads = vi.spyOn(stores.rtc.admissionStore, 'readPendingReportSeqs');
 
         const third = sendOnRtcSeq(origin, 'rtc-3', 3);
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await waitUntilReadPendingTwice(pendingReads, 2);
         expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq), 'the RTC send waits for the report of 2')
             .not.toContain(3);
         await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d']));
 
         // b's WS copy of 2 may still be in flight while the report is pending: only the landed report lets d pass it.
         expect((await third).ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+    });
+
+    it('sets back no position the pair\'s own later send moved while the report was in flight (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin, stores } = createFallbackSession(handedOver);
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', { seq: 1 }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { seq: 2 }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        const commits = holdReportCommitUntil(stores.ws, copy);
+        const report = ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d']));
+        await vi.waitFor(() => expect(commits.held).toBe(true));
+
+        // The report read d at 2; the pair's send of 3 waits its report out and records d at 3 before it commits.
+        const third = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', { seq: 3 }), 'hand-over');
+        expect(third.verdict.kind, third.reason).toBe('admitted');
+        commits.release();
+        expect(await report).toEqual({ kind: 'committed' });
+        const fourth = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-4', { seq: 4 }), 'hand-over');
+
+        expect(commits.statuses[0], 'd\'s row moved since the report read it').toBe('conflict');
+        expect([fourth.message.ordering?.seq, fourth.message.ordering?.priorSeqByRecipient]).toEqual([4, {}]);
     });
 
     it('does not stall a recipient the real WS dequeue dropped from a handed-over send on the next RTC send (ruling 17)', async () => {
@@ -522,7 +548,10 @@ describe('one ordering head per session track, whichever carrier mints on it', (
     });
 });
 
-/** The WS carrier runtime and the RTC origin of one session, minting on one head per track, sending to b, c and d. */
+/**
+ * The WS carrier runtime and the RTC origin of one session over their stores, minting on one head per track, sending
+ * to b, c and d.
+ */
 function createFallbackSession(handedOver: ReadonlySet<string> = new Set()) {
     const stores = createSessionCarrierStores();
     const origin = createRtcOriginOverlayFixture({
@@ -530,7 +559,18 @@ function createFallbackSession(handedOver: ReadonlySet<string> = new Set()) {
         nextHopPeerIds: ['b'],
         stores: stores.rtc
     });
-    return { ws: createCarrierRuntime(stores.ws, createWsClientMintingPlanner(SESSION_ID, handedOver)), origin };
+    return { ws: createCarrierRuntime(stores.ws, createWsClientMintingPlanner(SESSION_ID, handedOver)), origin, stores };
+}
+
+/** Resolves once the RTC origin's wait read `seq` pending a second time: a send it holds is waiting, not admitted. */
+async function waitUntilReadPendingTwice(
+    pendingReads: MockInstance<(trackKey: string) => Promise<readonly number[]>>,
+    seq: number
+): Promise<void> {
+    await vi.waitFor(async () => {
+        const reads = await Promise.all(pendingReads.mock.results.map((result) => result.value));
+        expect(reads.filter((pending) => pending.includes(seq)).length).toBeGreaterThanOrEqual(2);
+    });
 }
 
 /** The WS server the session's WS leg reaches, with a socket and a live connection for each of `connectedPeerIds`. */

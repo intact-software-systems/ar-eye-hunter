@@ -44,8 +44,9 @@ export interface ALOutboundOrderingReportCommit {
  * The shared-head rows a report's commit writes: each recipient the server sent the sequence, moved to it as a
  * recording admission moves its own and never back, and the room-wide floor no longer waiting on it, so the other
  * carrier pair reads those recipients at their rows and everybody else at their own. A dropped session, and one outside
- * the audience, keeps its position. The rows live as long as the message the report names, the floor as long as its
- * longest wait. A report that moves nothing writes nothing.
+ * the audience, keeps its shared position; the recording carrier pair's own row of it is set back (D1108,
+ * `toALOutboundRecordedSentPositionUnwinds`). The shared rows live as long as the message the report names, the floor as
+ * long as its longest wait. A report that moves nothing writes nothing.
  *
  * Only reports write the shared positions, as blind writes, so two reports of one track must never both commit over
  * one read of them (ruling 15). Every report that moves a position writes the floor under its guard: one whose
@@ -70,6 +71,7 @@ export function toALOutboundOrderingReportCommit(
     return {
         mutations: [
             ...positions,
+            ...toALOutboundRecordedSentPositionUnwinds(track, expireAtTimestamp),
             ...(value === undefined ? [] : [
                 {
                     kind: 'set-room-sent-floor',
@@ -82,6 +84,34 @@ export function toALOutboundOrderingReportCommit(
         ],
         fencesSender: reported === undefined
     };
+}
+
+/**
+ * A recipient the server did not send a sequence the WS leg took over is owed nothing of it: the recording carrier pair
+ * recorded it there at its own admission, so its row is set back to the sequence before it the origin record of the
+ * reported copy names, `0` for none, and the pair's next send states that prior for as long as the row lives, not only
+ * while the message does. A row that has since moved on is the pair's own later send, and is left alone. A copy no
+ * longer held sets nothing back.
+ */
+export function toALOutboundRecordedSentPositionUnwinds(
+    track: ALOutboundReportTrackPositions,
+    expireAtTimestamp: number
+): readonly ALOutboundAdmissionMutation[] {
+    const { trackKey, seq, priorSeqByRecipient: reached } = track.positions;
+    const origin = track.originPriorSeqByRecipient;
+    if (origin === undefined) {
+        return [];
+    }
+    return Object.entries(track.recordedPositions)
+        .filter(([recipientPeerId, recordedSeq]) => recordedSeq === seq && !Object.hasOwn(reached, recipientPeerId))
+        .map(([recipientPeerId]) => ({
+            kind: 'unwind-recorded-sent-position',
+            trackKey,
+            recipientPeerId,
+            observedSeq: seq,
+            seq: origin[recipientPeerId] ?? 0,
+            expireAtTimestamp
+        }));
 }
 
 /**

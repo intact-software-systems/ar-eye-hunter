@@ -79,6 +79,18 @@ export type ALOutboundAdmissionMutation =
         expireAtTimestamp: number;
     }>
     | Readonly<{
+        /**
+         * A recipient the recording carrier pair recorded at a sequence its WS leg took over, set back to the sequence
+         * before it; the commit writes only while the row still holds `observedSeq`.
+         */
+        kind: 'unwind-recorded-sent-position';
+        trackKey: string;
+        recipientPeerId: string;
+        observedSeq: number;
+        seq: number;
+        expireAtTimestamp: number;
+    }>
+    | Readonly<{
         kind: 'set-room-sent-floor';
         trackKey: string;
         /** The floor the admission read; the commit writes only while the row still holds it. */
@@ -190,6 +202,7 @@ export interface ALOutboundStateWrite {
 export type ALOutboundStateWriteGuard =
     | Readonly<{ kind: 'supersedence-latest'; expected: ALLatestSupersedenceValue | undefined; }>
     | Readonly<{ kind: 'ordering-head'; expected: ALOutboundTrackPositionRow | undefined; }>
+    | Readonly<{ kind: 'recorded-sent-position'; expected: ALOutboundTrackPositionRow; }>
     | Readonly<{ kind: 'room-sent-floor'; expected: ALOutboundRoomSentFloorRow | undefined; }>;
 
 export interface CreateALOutboundAdmissionMutationsInput {
@@ -198,6 +211,8 @@ export interface CreateALOutboundAdmissionMutationsInput {
     readonly orderingHeadNamespace: string;
     /** Where each supersedence key's latest message lives: this pair's namespace, or the one its session's pairs share. */
     readonly supersedenceNamespace: string;
+    /** The namespace of the session's carrier pair that records sent positions, beside a WS leg; undefined elsewhere. */
+    readonly recordingCarrierNamespace: string | undefined;
     readonly canonicalScope: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     readonly supersedenceTrackTtlMs: number;
@@ -271,12 +286,14 @@ export function toALOutboundSentPositionMutations(
 export class ALOutboundAdmissionMutations {
     private static readonly GUARD_CONFLICT_MESSAGES: Readonly<Record<ALOutboundStateWriteGuard['kind'], string>> = {
         'ordering-head': 'Outbound ordering head moved',
+        'recorded-sent-position': 'Recorded sent position moved',
         'room-sent-floor': 'Outbound room sent floor moved',
         'supersedence-latest': 'Outbound shared supersedence observation changed'
     };
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
     private readonly supersedenceNamespace: string;
+    private readonly recordingCarrierNamespace: string | undefined;
     private readonly canonicalScope: string;
     private readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     private readonly supersedenceTrackTtlMs: number;
@@ -286,6 +303,7 @@ export class ALOutboundAdmissionMutations {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
         this.supersedenceNamespace = input.supersedenceNamespace;
+        this.recordingCarrierNamespace = input.recordingCarrierNamespace;
         this.canonicalScope = input.canonicalScope;
         this.retention = input.retention;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -403,6 +421,7 @@ export class ALOutboundAdmissionMutations {
                 };
             case 'set-ordering-head':
             case 'set-sent-position':
+            case 'unwind-recorded-sent-position':
             case 'set-room-sent-floor':
                 return this.computeTrackPositionWrite(mutation, nowMs);
             case 'set-msg-owner':
@@ -443,13 +462,17 @@ export class ALOutboundAdmissionMutations {
      * so a durable pair continues a track across a reload or a quiet hour for as long as a receiver keeps its position.
      * The sender-version fence serializes this pair's writers, so a position is a plain set, in the shared namespace
      * too: only the WS leg's ordering reports write there, each over the floor it changes or with the sender fence. The head and the room-wide sent position are shared with the other
-     * carrier pair of the session, so each is written only over the row the admission read.
+     * carrier pair of the session, so each is written only over the row the admission read, and so is a row of the
+     * recording carrier pair a report sets back.
      */
     private computeTrackPositionWrite(
-        mutation: Extract<
-            ALOutboundAdmissionMutation,
-            { kind: 'set-ordering-head' | 'set-sent-position' | 'set-room-sent-floor'; }
-        >,
+        mutation: Extract<ALOutboundAdmissionMutation, {
+            kind:
+                | 'set-ordering-head'
+                | 'set-sent-position'
+                | 'unwind-recorded-sent-position'
+                | 'set-room-sent-floor';
+        }>,
         nowMs: number
     ): ALOutboundStateWrite {
         const expireAtTimestamp = this.computeMessageRowExpiryMs(
@@ -462,6 +485,19 @@ export class ALOutboundAdmissionMutations {
                 const namespace = mutation.namespace === 'pair' ? this.namespace : this.orderingHeadNamespace;
                 const key = toALOutboundSentPositionKey(namespace, mutation.trackKey, mutation.recipientPeerId);
                 return { key, value: { seq: mutation.seq }, expireAtTimestamp, guard: undefined };
+            }
+            case 'unwind-recorded-sent-position': {
+                const namespace = this.recordingCarrierNamespace;
+                if (namespace === undefined) {
+                    throw new TypeError('Only a pair beside a recording carrier sets back that carrier\'s positions');
+                }
+                const key = toALOutboundSentPositionKey(namespace, mutation.trackKey, mutation.recipientPeerId);
+                return {
+                    key,
+                    value: { seq: mutation.seq },
+                    expireAtTimestamp,
+                    guard: { kind: 'recorded-sent-position', expected: { seq: mutation.observedSeq } }
+                };
             }
             case 'set-room-sent-floor':
                 return {
@@ -643,8 +679,9 @@ export class ALOutboundAdmissionMutations {
 /**
  * A bundle writes the rows of its own message, which that message's version fences, and rows its sender's other
  * messages share -- a track's head, sent positions and room floor, a supersedence key's rows -- only with its sender
- * fence, or, for an ordering report, over the room floor it changes. A row of another message, or a shared row outside
- * both, would be written unfenced.
+ * fence, or, for an ordering report, over the room floor it changes. A row another pair's writers own, which a report
+ * sets back, is written only over the value the report read. A row of another message, or a shared row outside these,
+ * would be written unfenced.
  */
 export function assertALOutboundBundleRows(
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender' | 'mutations'>
@@ -671,8 +708,11 @@ interface ALOutboundMessageRow {
     readonly originPeerId: string | undefined;
 }
 
-/** The message whose row a mutation writes; `shared` for a row the sender's messages share. */
-function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutboundMessageRow | 'shared' {
+/**
+ * The message whose row a mutation writes; `shared` for a row the sender's messages share, `guarded` for one written
+ * only over the value its admission read.
+ */
+function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutboundMessageRow | 'shared' | 'guarded' {
     switch (mutation.kind) {
         case 'set-msg-owner':
             return { msgId: mutation.msgId, originPeerId: mutation.senderId };
@@ -698,14 +738,22 @@ function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutbo
         case 'set-supersedence-latest':
         case 'set-supersedence-replacement':
             return 'shared';
+        case 'unwind-recorded-sent-position':
+            return 'guarded';
     }
 }
 
-/** A shared row is fenced by the sender version the bundle names, a message's row by that message's version. */
+/**
+ * A shared row is fenced by the sender version the bundle names, a message's row by that message's version, and a
+ * guarded row by its own guard.
+ */
 function isALOutboundRowFenced(
-    row: ALOutboundMessageRow | 'shared',
+    row: ALOutboundMessageRow | 'shared' | 'guarded',
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender'>
 ): boolean {
+    if (row === 'guarded') {
+        return true;
+    }
     if (row === 'shared') {
         return bundle.fencesSender;
     }
@@ -721,6 +769,7 @@ async function readALOutboundGuardedValue(
 ): Promise<ALOutboundTrackPositionRow | ALOutboundRoomSentFloorRow | ALLatestSupersedenceValue | undefined> {
     switch (guard.kind) {
         case 'ordering-head':
+        case 'recorded-sent-position':
             return await transaction.read(key, decodeALOutboundTrackPositionRow);
         case 'room-sent-floor':
             return await transaction.read(key, decodeALOutboundRoomSentFloorRow);

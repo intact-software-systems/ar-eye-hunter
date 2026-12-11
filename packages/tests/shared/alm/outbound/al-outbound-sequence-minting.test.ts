@@ -323,6 +323,7 @@ describe('a browser room send that asks its outbound for a sequence', () => {
             namespace: 'outbound-test',
             orderingHeadNamespace: 'outbound-test',
             supersedenceNamespace: 'outbound-test',
+            recordingCarrierNamespace: undefined,
             canonicalScope: 'outbound-test',
             retention: normalizeALRuntimeStoreRetention({ sentMessageTtlMs: 60_000 }),
             supersedenceTrackTtlMs: 60_000,

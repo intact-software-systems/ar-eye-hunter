@@ -1,4 +1,3 @@
-import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
 import type { ALOutboundMessageReadDto } from '../al-outbound-admission-store.ts';
 import type { ALOutboundTrackPositionRow } from '../decode-al-outbound-track-position-row.ts';
@@ -22,8 +21,6 @@ export interface ALOutboundSharedTrackRowReads {
         recipientPeerIds: readonly string[]
     ) => Promise<readonly (ALOutboundTrackPositionRow | undefined)[]>;
     readonly readRoomSentFloor: () => Promise<ALOutboundRoomSentFloorRow | undefined>;
-    /** This pair's copy of a sequence on the track once its sent row ended; undefined for one not ended or not held. */
-    readonly readEndedCopy: (seq: number) => Promise<ALMessage | undefined>;
 }
 
 /** A first admission's mint, and the room-wide floor it read on a shared head: undefined where it read none. */

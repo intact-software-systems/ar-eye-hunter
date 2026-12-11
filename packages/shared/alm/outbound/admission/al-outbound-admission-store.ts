@@ -286,13 +286,19 @@ export interface ALOutboundSentPositions {
 export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId' | 'originPeerId'>;
 
 /**
- * The shared-head rows an ordering report answers: each recipient it says the server sent the sequence, in the
- * namespace the session's pairs share, as last sent on the reported message's track, and that track's room-wide sent
- * position.
+ * The rows an ordering report answers: each recipient it says the server sent the sequence, in the namespace the
+ * session's pairs share, as last sent on the reported message's track, and that track's room-wide sent position.
  */
 export interface ALOutboundReportTrackPositions {
     readonly positions: ALOutboundSentPositions;
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
+    /** Every recipient's own sent position of the recording carrier pair on the track; empty beside none. */
+    readonly recordedPositions: Readonly<Record<string, number>>;
+    /**
+     * The origin record the reported copy stated: each recipient's last RTC-carried sequence below it, absent for
+     * none; undefined for a copy no longer held or beside no recording carrier.
+     */
+    readonly originPriorSeqByRecipient: Readonly<Record<string, number>> | undefined;
 }
 
 export interface ALOutboundMessageReadDto<TPrepared> {
@@ -720,6 +726,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             namespace: input.namespace,
             orderingHeadNamespace,
             supersedenceNamespace,
+            recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             retention: input.retention,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,

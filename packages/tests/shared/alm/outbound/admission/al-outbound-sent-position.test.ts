@@ -27,6 +27,7 @@ import {
 
 const NAMESPACE = 'outbound';
 const SESSION_HEADS = 'session-heads';
+const RECORDING = 'recording-carrier';
 const NOW_MS = 1_700_000_000_000;
 const TRACK_KEY = 'room-1:session-a:1';
 
@@ -42,6 +43,7 @@ function createMutations(durability: ALStoreDurability): ALOutboundAdmissionMuta
         namespace: NAMESPACE,
         orderingHeadNamespace: NAMESPACE,
         supersedenceNamespace: NAMESPACE,
+        recordingCarrierNamespace: undefined,
         canonicalScope: 'scope',
         retention: normalizeALRuntimeStoreRetention(),
         supersedenceTrackTtlMs: 60_000,
@@ -174,6 +176,7 @@ describe('the sent-position mutations of one admission', () => {
             namespace: NAMESPACE,
             orderingHeadNamespace: SESSION_HEADS,
             supersedenceNamespace: SESSION_HEADS,
+            recordingCarrierNamespace: undefined,
             canonicalScope: 'scope',
             retention: normalizeALRuntimeStoreRetention(),
             supersedenceTrackTtlMs: 60_000,
@@ -225,6 +228,7 @@ describe('the sent-position mutations of one admission', () => {
             namespace: NAMESPACE,
             orderingHeadNamespace: SESSION_HEADS,
             supersedenceNamespace: SESSION_HEADS,
+            recordingCarrierNamespace: undefined,
             canonicalScope: 'scope',
             retention: normalizeALRuntimeStoreRetention(),
             supersedenceTrackTtlMs: 60_000,
@@ -246,6 +250,37 @@ describe('the sent-position mutations of one admission', () => {
                 guard: { kind: 'room-sent-floor', expected: observed }
             }
         ]);
+    });
+
+    it('sets back a recorded position in the recording carrier pair\'s namespace, over the value its report read', () => {
+        const mutations = new ALOutboundAdmissionMutations({
+            namespace: NAMESPACE,
+            orderingHeadNamespace: SESSION_HEADS,
+            supersedenceNamespace: SESSION_HEADS,
+            recordingCarrierNamespace: RECORDING,
+            canonicalScope: 'scope',
+            retention: normalizeALRuntimeStoreRetention(),
+            supersedenceTrackTtlMs: 60_000,
+            durability: 'durable'
+        });
+
+        const [write] = mutations.computeStateWrites([
+            {
+                kind: 'unwind-recorded-sent-position',
+                trackKey: TRACK_KEY,
+                recipientPeerId: 'd',
+                observedSeq: 5,
+                seq: 3,
+                expireAtTimestamp: NOW_MS + 1_000
+            }
+        ], NOW_MS);
+
+        expect(write).toEqual({
+            key: toALOutboundSentPositionKey(RECORDING, TRACK_KEY, 'd'),
+            value: { seq: 3 },
+            expireAtTimestamp: NOW_MS + DEFAULT_AL_REPOSITORY_TTL_MS,
+            guard: { kind: 'recorded-sent-position', expected: { seq: 5 } }
+        });
     });
 
     it('keeps a durable row to a deadline past the repository TTL', () => {

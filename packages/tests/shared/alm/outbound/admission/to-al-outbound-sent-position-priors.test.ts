@@ -21,7 +21,6 @@ describe('the priors one recording admission reads', () => {
             positions: [{ seq: 4 }, undefined],
             sharedPositions: noRows(2),
             roomFloor: undefined,
-            handedOverRecords: new Map(),
             nowMs: NOW_MS
         })).toEqual({ b: 4, c: 0 });
     });
@@ -32,7 +31,6 @@ describe('the priors one recording admission reads', () => {
             positions: [{ seq: 1 }, undefined, { seq: 5 }],
             sharedPositions: [undefined, { seq: 3 }, undefined],
             roomFloor: waitingOn([2, 3]),
-            handedOverRecords: new Map(),
             nowMs: NOW_MS
         })).toEqual({ b: 3, c: 3, d: 5 });
     });
@@ -43,7 +41,6 @@ describe('the priors one recording admission reads', () => {
             positions: [{ seq: 1 }],
             sharedPositions: noRows(1),
             roomFloor: waitingOn([3], NOW_MS),
-            handedOverRecords: new Map(),
             nowMs: NOW_MS
         })).toEqual({ b: 1 });
     });
@@ -54,7 +51,6 @@ describe('the priors one recording admission reads', () => {
             positions: noRows(3),
             sharedPositions: [{ seq: 3 }, { seq: 3 }, undefined],
             roomFloor: waitingOn([]),
-            handedOverRecords: new Map(),
             nowMs: NOW_MS
         })).toEqual({ a: 3, b: 3, c: 0 });
     });
@@ -65,31 +61,7 @@ describe('the priors one recording admission reads', () => {
             positions: [{ seq: 5 }, { seq: 1 }],
             sharedPositions: [{ seq: 3 }, { seq: 3 }],
             roomFloor: waitingOn([]),
-            handedOverRecords: new Map(),
             nowMs: NOW_MS
         })).toEqual({ a: 5, b: 3 });
-    });
-
-    it('reads a sequence the WS leg took over through its origin record: its report, not the RTC row, names whom it reached', () => {
-        // 2 went to b, c and d over RTC; 3 was handed over, its report reached b, and d's last RTC sequence before it was 2.
-        expect(toALOutboundSentPositionPriors({
-            recipientPeerIds: ['b', 'c', 'd'],
-            positions: [{ seq: 3 }, { seq: 3 }, { seq: 3 }],
-            sharedPositions: [{ seq: 3 }, undefined, undefined],
-            roomFloor: waitingOn([]),
-            handedOverRecords: new Map([[3, { b: 2, d: 2 }]]),
-            nowMs: NOW_MS
-        })).toEqual({ b: 3, c: 0, d: 2 });
-    });
-
-    it('reads a handed-over sequence still waiting on its report at that sequence for everybody', () => {
-        expect(toALOutboundSentPositionPriors({
-            recipientPeerIds: ['b', 'd'],
-            positions: [{ seq: 3 }, { seq: 3 }],
-            sharedPositions: noRows(2),
-            roomFloor: waitingOn([3]),
-            handedOverRecords: new Map([[3, { b: 2, d: 2 }]]),
-            nowMs: NOW_MS
-        })).toEqual({ b: 3, d: 3 });
     });
 });
