@@ -6,7 +6,7 @@ import type {
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
 import type { ALSupersedenceInput } from '../../../al-contracts/al-runtime.ts';
-import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '../../../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, toALSequenceTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { EnqueuedType } from '../../../api/api-config.ts';
 import {
@@ -791,7 +791,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         plan: ALOutboundDispatchPlan<TPrepared>,
         unadmitted: boolean
     ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'orderingHead'>> {
-        const trackKey = toALSequenceMintTrackKey(plan.msg) ?? toALOrderingTrackKey(plan.msg);
+        const trackKey = toALSequenceTrackKey(plan.msg);
         if (!plan.mintsSequence || !unadmitted || trackKey === undefined) {
             return { plan, orderingHead: undefined };
         }
