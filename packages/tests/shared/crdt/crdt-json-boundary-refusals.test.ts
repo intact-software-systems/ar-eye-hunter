@@ -40,7 +40,7 @@ function createHashedEnvelopes() {
 }
 
 /** JSON.parse reads an out-of-range literal such as 1e999 as Infinity: the one non-JSON number parsed text holds. */
-function parseWithOutOfRangeNumber(value: object, before: string): unknown {
+function parseWithOutOfRangeNumber(value: object, before: string): object {
     const text = JSON.stringify(value);
     expect(text).toContain(before);
     return JSON.parse(text.replace(before, `"junk":1e999,${before}`));

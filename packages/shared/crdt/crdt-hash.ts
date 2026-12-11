@@ -156,29 +156,25 @@ function decodeJsonNode(
     walk.ancestors.add(value);
     const issues = Array.isArray(value)
         ? value.flatMap((entry, index) => decodeJsonNode(entry, `${path}[${index}]`, walk).left ?? [])
-        : Object.entries(value).flatMap(([key, entry]) => validateJsonProperty(key, entry, path, walk));
+        : Object.entries(value).flatMap(([key, entry]) =>
+            entry === undefined
+                ? toUndefinedPropertyIssues(`${path}.${key}`, walk.undefinedProperty)
+                : decodeJsonNode(entry, `${path}.${key}`, key === 'value' ? toValueWalk(walk) : walk).left ?? []
+        );
     walk.ancestors.delete(value);
 
     return issues.length === 0 ? Either.ofRight(value as RallarCrdtJsonValue) : Either.ofLeft(issues);
 }
 
-function validateJsonProperty(
-    key: string,
-    entry: unknown,
-    path: string,
-    walk: JsonNodeWalk
-): readonly RallarCrdtValidationIssue[] {
-    if (entry === undefined) {
-        return walk.undefinedProperty === 'absent'
-            ? []
-            : [{
-                path: `${path}.${key}`,
-                code: 'undefined-json-value',
-                message: 'CRDT JSON object properties must not be undefined.'
-            }];
-    }
-    const entryWalk: JsonNodeWalk = key === 'value' ? { ...walk, undefinedProperty: 'refused' } : walk;
-    return decodeJsonNode(entry, `${path}.${key}`, entryWalk).left ?? [];
+/** Every user value in a CRDT contract is its `value` property; below it an undefined property is refused. */
+function toValueWalk(walk: JsonNodeWalk): JsonNodeWalk {
+    return { ...walk, undefinedProperty: 'refused' };
+}
+
+function toUndefinedPropertyIssues(path: string, rule: UndefinedPropertyRule): readonly RallarCrdtValidationIssue[] {
+    return rule === 'absent'
+        ? []
+        : [{ path, code: 'undefined-json-value', message: 'CRDT JSON object properties must not be undefined.' }];
 }
 
 function hasPlainObjectPrototype(value: object): boolean {
