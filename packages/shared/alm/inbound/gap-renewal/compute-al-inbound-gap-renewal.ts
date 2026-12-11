@@ -108,7 +108,7 @@ function computeALGapTimersEndAtMs(
 
 const { gapRenewalIntervalsMs, gapRenewalMaxStretch } = AL_MESSAGE_RESOURCE_LIMITS;
 
-/** The latest a chain's last renewal comes after its report: every interval, stretched the most they may be (10.5 s). */
+/** The latest a chain's last renewal comes after its report: every interval at its longest stretch (10.5 s). */
 const AL_GAP_RENEWAL_CHAIN_LATEST_MS = gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0) *
     gapRenewalMaxStretch;
 
@@ -169,9 +169,9 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): intent 
 
 /**
  * One timer per range an admitted gap reports with no buffered copy vouching for it, toward the peer its gap NACK goes
- * to and expiring with that NACK. The timer of a held start range lives at least as long as the track's ordering snapshot does from the reveal, whatever
- * the copy's own lifetime, so its last timer runs however late it is claimed and the bounded hold always ends; it
- * names the copy without retaining it.
+ * to and expiring with that NACK. The timer of a held start range lives at least as long as the track's ordering
+ * snapshot does from the reveal, whatever the copy's own lifetime, so its last timer runs however late it is claimed
+ * and the bounded hold always ends; it names the copy without retaining it.
  */
 export function toALInboundGapRenewalEffects(
     input: ToALInboundGapRenewalEffectsInput
