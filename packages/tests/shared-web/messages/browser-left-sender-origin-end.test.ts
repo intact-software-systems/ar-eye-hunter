@@ -35,6 +35,8 @@ interface LeftSenderFixture {
     /** The envelopes handed to the WS leg; the WS server, which would fence them, is not part of this fixture. */
     readonly wsAdmissions: ALMessage[];
     send(message: ALMessage, strategy: Strategy): RallarMessageHandle;
+    /** Runs `run` once, right after the RTC leg's next admission resolves and before anything is submitted. */
+    afterLegAdmitted(run: () => void): void;
 }
 
 type RoomSendOptions = NonNullable<Parameters<typeof newALMulticastMessage>[0]['options']>;
@@ -42,6 +44,16 @@ type RoomSendOptions = NonNullable<Parameters<typeof newALMulticastMessage>[0]['
 const TTL_MS = 5_000;
 const NO_GRANTED_TOPICS: RtcGrantedTopicReader = { isGrantedTopic: () => false };
 const EVERY_TOPIC_GRANTED: RtcGrantedTopicReader = { isGrantedTopic: () => true };
+const KIND_SENDS = {
+    'group-leader': { options: { ack: 'group-leader' }, grantedTopics: NO_GRANTED_TOPICS },
+    ordered: { options: { orderingKey: 'ordered' }, grantedTopics: NO_GRANTED_TOPICS },
+    exclusive: { options: { ownership: 'exclusive' }, grantedTopics: NO_GRANTED_TOPICS },
+    'checkpoint-sequenced': {
+        options: { orderingKey: 'ordered', qos: { durability: { algo: 'local-checkpoint' } } },
+        grantedTopics: NO_GRANTED_TOPICS
+    },
+    granted: { options: {}, grantedTopics: EVERY_TOPIC_GRANTED }
+} as const satisfies Record<string, { readonly options: RoomSendOptions; readonly grantedTopics: RtcGrantedTopicReader; }>;
 const STRATEGIES = ['rtc', 'rtc-with-ws-fallback'] as const satisfies readonly Strategy[];
 const RECEIPTS = ['receiptless', 'receipted'] as const satisfies readonly Receipt[];
 const SENDS = (['receiptless', 'receipted'] as const).flatMap((receipt) => STRATEGIES.map((strategy) => [receipt, strategy] as const));
@@ -245,41 +257,118 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
     });
 
     /**
+     * The origin froze the send's audience before the page read its leave and signs it after: the room no longer names
+     * the page's key, so the signature fails `key-not-registered`, which drops the send `unsupported`. The leave lands
+     * ten microtask turns after the send, inside that window. Under `rtc` that is the verdict.
+     */
+    it.each(RECEIPTS)(
+        'refuses a %s send under rtc unsupported when the page reads its leave between the freeze and the signature',
+        async (receipt) => {
+            const before = createOriginSnapshot(['a', 'b', 'c'], 4);
+            const fixture = createLeftSenderFixture(before);
+            const handle = fixture.send(createRoomSend(`signed-after-leave-${receipt}`, receipt), 'rtc');
+            await yieldTurns(10);
+
+            fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a'));
+            await vi.advanceTimersByTimeAsync(TTL_MS);
+
+            expect(handle.lifecycle()).toMatchObject({
+                state: 'rejected',
+                evidence: {
+                    attempts: [],
+                    failure: { kind: 'refused', reason: 'unsupported' },
+                    reason: expect.stringContaining('key-not-registered')
+                }
+            });
+            expect(fixture.wsAdmissions).toEqual([]);
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    );
+
+    /** Under the fallback strategy the same `unsupported` refusal hands the send to WS, which this fixture admits. */
+    it.each(RECEIPTS)(
+        'hands a %s send to WS under rtc-with-ws-fallback when the page reads its leave between the freeze and the signature',
+        async (receipt) => {
+            const before = createOriginSnapshot(['a', 'b', 'c'], 4);
+            const fixture = createLeftSenderFixture(before);
+            const message = createRoomSend(`signed-after-leave-fallback-${receipt}`, receipt);
+            fixture.send(message, 'rtc-with-ws-fallback');
+            await yieldTurns(10);
+
+            fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a'));
+            await vi.advanceTimersByTimeAsync(TTL_MS);
+
+            expect(fixture.wsAdmissions.map((admitted) => admitted.id.msgId)).toEqual([message.id.msgId]);
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    );
+
+    /**
+     * A send the origin admitted before the page read its leave, but has not yet submitted, meets the refusal at send
+     * time: its attempts end `no-targets` and the handle `failed`, not `rejected`. Whether a departure read after
+     * admission should settle the send `rejected` is the maintainer's question.
+     */
+    it.each(SENDS)(
+        'fails a %s send under %s admitted before the page read its leave and submitted after it: attempt-failed no-targets',
+        async (receipt, strategy) => {
+            const before = createOriginSnapshot(['a', 'b', 'c'], 4);
+            const fixture = createLeftSenderFixture(before);
+            fixture.afterLegAdmitted(() => fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a')));
+            const handle = fixture.send(createRoomSend(`admitted-${receipt}-${strategy}`, receipt), strategy);
+            await vi.advanceTimersByTimeAsync(TTL_MS);
+
+            expect(handle.lifecycle()).toMatchObject({
+                state: 'failed',
+                evidence: { failure: { kind: 'attempt-failed', outcome: 'no-targets' } }
+            });
+            expect(fixture.wsAdmissions).toEqual([]);
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    );
+
+    /**
      * The origin's carriage refusals run before its room authority. A `group-leader` send and an ordered send pass them
-     * and meet the departure refusal. An exclusive send, a `local-checkpoint` send that asks for a sequence, and a send
-     * on a granted topic (the left page's key is gone from the room) are refused `unsupported` first: under `rtc` that is
-     * the verdict; under the fallback strategy WS takes the send, where the server fences it.
+     * and meet the departure refusal under either strategy. An exclusive send, a `local-checkpoint` send that asks for a
+     * sequence, and a send on a granted topic (the left page's key is gone from the room) are refused `unsupported`
+     * first, which under `rtc` is the verdict.
      */
     it.each(
         [
-            ['group-leader', { ack: 'group-leader' }, NO_GRANTED_TOPICS, 'unauthorized'],
-            ['ordered', { orderingKey: 'ordered' }, NO_GRANTED_TOPICS, 'unauthorized'],
-            ['exclusive', { ownership: 'exclusive' }, NO_GRANTED_TOPICS, 'unsupported'],
-            [
-                'checkpoint-sequenced',
-                { orderingKey: 'ordered', qos: { durability: { algo: 'local-checkpoint' } } },
-                NO_GRANTED_TOPICS,
-                'unsupported'
-            ],
-            ['granted', {}, EVERY_TOPIC_GRANTED, 'unsupported']
+            ['group-leader', 'rtc', 'unauthorized'],
+            ['group-leader', 'rtc-with-ws-fallback', 'unauthorized'],
+            ['ordered', 'rtc', 'unauthorized'],
+            ['ordered', 'rtc-with-ws-fallback', 'unauthorized'],
+            ['exclusive', 'rtc', 'unsupported'],
+            ['checkpoint-sequenced', 'rtc', 'unsupported'],
+            ['granted', 'rtc', 'unsupported']
         ] as const
-    )('refuses a left page\'s %s room send under rtc as %s', async (kind, options, grantedTopics, reason) => {
-        for (const strategy of STRATEGIES) {
-            const fixture = createLeftSenderFixture(
-                toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a'),
-                grantedTopics
-            );
-            const handle = fixture.send(createRoomSendWith(`${kind}-${strategy}`, options), strategy);
+    )('refuses a left page\'s %s room send under %s: rejected %s before anything goes out', async (kind, strategy, reason) => {
+        const fixture = createLeftSenderFixture(toLeftRoom(), KIND_SENDS[kind].grantedTopics);
+        const handle = fixture.send(createRoomSendWith(`${kind}-${strategy}`, KIND_SENDS[kind].options), strategy);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(handle.lifecycle()).toMatchObject({ state: 'rejected', evidence: { failure: { kind: 'refused', reason } } });
+        expect(fixture.wsAdmissions).toEqual([]);
+        expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+    });
+
+    /**
+     * Under the fallback strategy the same `unsupported` refusal hands the send to WS, which this fixture admits; the
+     * WS server, which would fence it, is not part of the fixture.
+     */
+    it.each(['exclusive', 'checkpoint-sequenced', 'granted'] as const)(
+        'hands a left page\'s %s room send to WS under rtc-with-ws-fallback after RTC refuses it unsupported',
+        async (kind) => {
+            const fixture = createLeftSenderFixture(toLeftRoom(), KIND_SENDS[kind].grantedTopics);
+            const message = createRoomSendWith(`${kind}-fallback`, KIND_SENDS[kind].options);
+            const handle = fixture.send(message, 'rtc-with-ws-fallback');
             await vi.advanceTimersByTimeAsync(0);
 
-            const handedToWs = strategy === 'rtc-with-ws-fallback' && reason === 'unsupported';
-            expect(fixture.wsAdmissions.length).toBe(handedToWs ? 1 : 0);
-            if (!handedToWs) {
-                expect(handle.lifecycle()).toMatchObject({ state: 'rejected', evidence: { failure: { kind: 'refused', reason } } });
-            }
+            expect(fixture.wsAdmissions.map((admitted) => admitted.id.msgId)).toEqual([message.id.msgId]);
+            expect(handle.lifecycle().state).toBe('queued');
             expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
         }
-    });
+    );
 });
 
 /** Each receiver's own signed `membership-fenced` NACK of `message`, admitted at the origin in turn. */
@@ -322,11 +411,16 @@ function createLeftSenderFixture(
         onSettlement: (settlement) => feed.capture()?.settlements.rtc(settlement)
     });
     const wsAdmissions: ALMessage[] = [];
+    const legAdmitted: Array<() => void> = [];
     const context = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: 'a' },
         middleware: {
             rtcRxStreamer: {
-                enqueueOutboxIfAbsent: async (message, carrierGap) => await origin.manager.enqueueLegIfAbsent(message, carrierGap),
+                enqueueOutboxIfAbsent: async (message, carrierGap) => {
+                    const admitted = await origin.manager.enqueueLegIfAbsent(message, carrierGap);
+                    legAdmitted.splice(0).forEach((run) => run());
+                    return admitted;
+                },
                 handOverOutbox: async (msgId) => await origin.manager.handOver(msgId)
             },
             webSocketQueueBox: {
@@ -365,6 +459,7 @@ function createLeftSenderFixture(
     return {
         origin,
         wsAdmissions,
+        afterLegAdmitted: (run) => legAdmitted.push(run),
         send: (message, strategy) => {
             const handle = deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
             dispatch.send({
@@ -383,6 +478,18 @@ function createLeftSenderFixture(
             return handle;
         }
     };
+}
+
+/** Lets `count` microtask turns pass without moving the fake clock. */
+async function yieldTurns(count: number): Promise<void> {
+    for (let turn = 0; turn < count; turn += 1) {
+        await Promise.resolve();
+    }
+}
+
+/** The room after `a` left, as the page reads it from its own leave's answer. */
+function toLeftRoom(): GroupSnapshot {
+    return toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a');
 }
 
 /** A durable room send from `a`, as the `fenced-rejection` cell sends it: `receiver` when receipted, else `none`. */
