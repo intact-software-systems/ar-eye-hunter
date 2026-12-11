@@ -11,6 +11,7 @@ import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionStore,
     ALInboundCommitBundle,
@@ -115,6 +116,8 @@ interface OrderedMessageInput {
     readonly ack?: ALAckMode;
     /** Absent gives 60 s; `null` sends the message with no deadline of its own. */
     readonly ttlMs?: number | null;
+    /** Absent sends the message under no supersedence key; a later message of the key replaces it while held. */
+    readonly supersedenceKey?: string;
 }
 
 let fixtureCount = 0;
@@ -569,6 +572,75 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
+    // A newer message of a supersedence key replaced the held copy 3 and rewrote the copy that waited on it to wait past
+    // it: the hold enters at the lowest copy, treats the deleted copy as it treats an expired one, and the next copy
+    // follows in order. These hold without the rewrite too, since the hold ends the wait itself; they pin that a rewritten
+    // `omitted` slot does not upset the hold.
+    it.each([
+        { name: 'the newer message itself', keys: [undefined, 'feed', 'feed'], delivered: [2, 4] },
+        { name: 'a copy of no key between them', keys: [undefined, 'feed', undefined, 'feed'], delivered: [2, 4, 5] }
+    ])('passes a held copy a newer message of its key replaced, which $name waited on', async ({ keys, delivered }) => {
+        const fixture = createRenewalFixture('memory');
+        for (const [index, supersedenceKey] of keys.entries()) {
+            await fixture.runtime.admitIncomingMessage(recordedMessage(index + 2, { supersedenceKey }), INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual(delivered);
+
+        const next = keys.length + 2;
+        await fixture.runtime.admitIncomingMessage(recordedMessage(next), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([...delivered, next]);
+        expect(readOrderingPositions(fixture)).toMatchObject([{ status: 'entered', seq: 2 }]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    // On a track whose record skips sequences for this receiver, the replaced copy's successor was rewritten to wait on
+    // the prior the replaced copy named. The hold releases it there, as the gap-closing copy would have.
+    it.each(
+        [
+            {
+                name: 'the newer message waited on the replaced one',
+                observer: 'addressed',
+                arrivals: [[3, 1], [5, 3, 'feed'], [7, 5, 'feed']],
+                delivered: [3, 7]
+            },
+            {
+                name: 'a copy of no key waited on the replaced one',
+                observer: 'addressed',
+                arrivals: [[3, 1], [5, 3, 'feed'], [6, 5], [8, 6, 'feed']],
+                delivered: [3, 6, 8]
+            },
+            {
+                name: 'the newer message waited on the replaced one, at the WS server',
+                observer: 'every-track',
+                arrivals: [[3, 2], [5, 3, 'feed'], [7, 5, 'feed']],
+                delivered: [3, 7]
+            }
+        ] satisfies readonly {
+            name: string;
+            observer: ALOrderingObserver;
+            arrivals: readonly (readonly [seq: number, priorSeq: number, supersedenceKey?: string])[];
+            delivered: number[];
+        }[]
+    )('releases a copy rewritten past a replaced one on a track whose record skips sequences: $name', async ({ observer, arrivals, delivered }) => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: observer });
+        const toCopy = observer === 'every-track' ? wsLegMessage : skippingMessage;
+        for (const [seq, priorSeq, supersedenceKey] of arrivals) {
+            await fixture.runtime.admitIncomingMessage(toCopy(seq, priorSeq, { supersedenceKey }), INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual(delivered);
+
+        const last = delivered.at(-1)!;
+        await fixture.runtime.admitIncomingMessage(toCopy(last + 2, last), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([...delivered, last + 2]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
     it('states one entered position for the copy it enters at, after its commit, as an entered admission states its own', async () => {
         const fixture = createRenewalFixture('memory');
         const workerId = `al-inbound:gap-renewal-${fixtureCount}`;
@@ -1008,7 +1080,14 @@ function orderedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage
         groupRef: ROOM,
         typeId: 'chat.message.v1',
         resource: { text: String(seq) },
-        options: { ack: input.ack ?? 'none', reliability: 'at-least-once', ttlMs: input.ttlMs === null ? undefined : input.ttlMs ?? 60_000 }
+        options: {
+            ack: input.ack ?? 'none',
+            reliability: 'at-least-once',
+            ttlMs: input.ttlMs === null ? undefined : input.ttlMs ?? 60_000,
+            ...(input.supersedenceKey === undefined ? {} : {
+                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: input.supersedenceKey } } }
+            })
+        }
     });
     const frozen = toALFrozenMulticastMessage(
         { ...message, id: { ...message.id, msgId: String(seq) } },
@@ -1052,9 +1131,15 @@ async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehin
 
 /** The same copy as its authority recorded it: this receiver, its frozen audience, was sent every sequence below. */
 /** The sender's WS-leg copy of `seq` as the WS server receives it, naming the last sequence it sent over WS and no RTC one. */
-function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
-    const message = recordedMessage(seq);
+function wsLegMessage(seq: number, carrierPriorSeq: number, input: OrderedMessageInput = {}): ALMessage {
+    const message = recordedMessage(seq, input);
     return { ...message, ordering: { ...message.ordering!, originPriorSeqByRecipient: {}, carrierPriorSeq } };
+}
+
+/** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
+function skippingMessage(seq: number, priorSeq: number, input: OrderedMessageInput = {}): ALMessage {
+    const message = orderedMessage(seq, input);
+    return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
 }
 
 function recordedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage {

@@ -1155,3 +1155,5 @@ sentence, or the question); its status.
 - [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.
 - [D1098](alm/d962-onwards.md#d1098): T25: a held send is claimed once and not again before its hand-over deadline: where is the defect, and what is … Status: In force.
 - [D1100](alm/d962-onwards.md#d1100): Which sessions does a manual formation `plan` cover, and what should the contract be? Status: In force.
+- [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
+- [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.

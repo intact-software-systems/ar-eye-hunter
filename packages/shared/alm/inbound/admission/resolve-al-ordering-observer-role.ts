@@ -65,8 +65,8 @@ export interface ComputeALOrderingMissingSpanInput {
     readonly expectedSeq: number;
     /** The track as the observer holds it, its buffered sequences above the position; `undefined` for none. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
-    /** Each buffered copy's own prior at this observer, by its sequence; a copy without one is absent. */
-    readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
+    /** The positions each buffered copy is released at, by its sequence; a copy without one is absent. */
+    readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
 }
 
 /** The sequences a gap asks for, `from` through `through`, buffered ones aside. */
@@ -95,9 +95,10 @@ export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpan
 
 /**
  * The WS send a carrier prior is owed. Where the server already buffers the send it names, the copy waits behind that
- * one, so it asks for what that one still waits for, down a chain of buffered copies each naming its own prior: a gap
- * always names a send it lacks. A chain that reaches a copy naming no prior, or one at the position, asks from the
- * position up to that copy, as a copy with no carrier prior does; the position's next sequence is never buffered.
+ * one, so it asks for what that one still waits for, down a chain of buffered copies each followed at the lowest prior
+ * it is released at, the one it waits on first: a gap always names a send it lacks. A chain that reaches a copy naming
+ * no prior, or one at the position, asks from the position up to that copy, as a copy with no carrier prior does; the
+ * position's next sequence is never buffered.
  */
 function computeALCarrierPriorMissingSpan(
     input: ComputeALOrderingMissingSpanInput,
@@ -105,7 +106,8 @@ function computeALCarrierPriorMissingSpan(
 ): ALOrderingMissingSpan {
     let owedSeq = priorSeq;
     while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
-        const belowSeq = input.bufferedPriorSeqs[owedSeq];
+        const priorSeqs = input.bufferedPriorSeqs[owedSeq];
+        const belowSeq = priorSeqs === undefined ? undefined : Math.min(...priorSeqs);
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
             return { from: input.expectedSeq, through: owedSeq - 1 };
         }
