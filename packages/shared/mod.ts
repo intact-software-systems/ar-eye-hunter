@@ -65,7 +65,7 @@ export {
     createInMemoryALAdmissionState
 } from './alm/al-admission-backend.ts';
 export { ALAdmissionCorruptionError, type ALAdmissionDecoder } from './alm/al-admission-decoder.ts';
-export * from './alm/al-runtime-state-stores.ts';
+export * from './alm/al-runtime-state-snapshots.ts';
 export * from './alm/al-runtime-stores.ts';
 export * from './alm/ALRuntimeStoreRegistry.ts';
 export * from './alm/ALStoreRetention.ts';

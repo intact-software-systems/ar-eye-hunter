@@ -6,7 +6,7 @@ import {
 import type { ALAckAlgo, ALReceiptMode } from '../../al-contracts/al-policy.ts';
 import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
-import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
 import { isALRecipientConfirmationAck } from '../delivery/is-al-recipient-confirmation-ack.ts';
 import type {
     ALOutboundAckTrackingPlan,

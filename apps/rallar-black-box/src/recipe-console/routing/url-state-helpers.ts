@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import {
     RECIPE_CONSOLE_NON_SHAREABLE_URL_KEYS,
     RECIPE_CONSOLE_SENSITIVE_URL_KEYS,
@@ -222,9 +224,9 @@ export function readFleetLayers(
 export function setOptionalString(
     params: URLSearchParams,
     field: typeof OPTIONAL_STRING_FIELDS[number] | 'legacySurface',
-    value: unknown
+    value: string | undefined
 ): void {
-    if (typeof value === 'string') {
+    if (value !== undefined) {
         const normalized = value.trim();
         if (normalized && isRecipeConsoleUrlString(normalized)) {
             params.set(field, normalized);
@@ -232,14 +234,13 @@ export function setOptionalString(
     }
 }
 
-export function safeEpoch(value: unknown): number | undefined {
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+export function safeEpoch(value: number | undefined): number | undefined {
+    return value !== undefined && Number.isSafeInteger(value) && value >= 0
         ? value
         : undefined;
 }
 
 export function isRecipeConsoleUrlString(value: string): boolean {
     return value.length <= RECIPE_CONSOLE_URL_STRING_MAX_BYTES &&
-        new TextEncoder().encode(value).byteLength <=
-            RECIPE_CONSOLE_URL_STRING_MAX_BYTES;
+        computeUtf8ByteLength(value) <= RECIPE_CONSOLE_URL_STRING_MAX_BYTES;
 }

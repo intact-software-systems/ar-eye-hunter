@@ -26,19 +26,11 @@ and it has no status list.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
-- Four shared-mechanism consolidations the V1c audit ranked (D278) and the
+- Three shared-mechanism consolidations the V1c audit ranked (D278) and the
   V1c closure recorded, not selected (D420, D421 and D423–D426; the V1c step 2 proposal is in git history):
   the AL checkpoint writer and the reconnect hydrator keep their own trailing
   flush timers beside `ThrottledFlush`; about 11 serialized promise chains have
-  no shared primitive; and, counted on `9f6b214a6` over non-test source under
-  `packages` and `apps`, 31 lines still count UTF-8 bytes with
-  `.encode(…).length` or `.byteLength` beside `computeUtf8ByteLength`
-  (`packages/shared/encoding`), none of them in the folders S9-i swept (the
-  ALM, AL contracts, websocket, services, queue pub/sub and browser messages
-  folders, where the publication and receipt proofs keep encoders because they
-  sign the bytes); the nearest are the snapshot pages in
-  `packages/shared/api/state-snapshot-page.ts`;
-  and 27 raw `setInterval` calls remain beside `startRepeating`'s 17 call
+  no shared primitive; and 27 raw `setInterval` calls remain beside `startRepeating`'s 17 call
   lines. The queuebox-level sibling-row claim (presence summary only) and
   the control server's sliced JSON writer have no second consumer yet. Each
   primitive lands in `packages/shared` with its own tests when a slice selects
@@ -91,10 +83,6 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- `packages/shared/alm/al-runtime-state-stores.ts` holds only snapshot
-  interfaces and keeps its name (S9-i, D624): 26 importers and a `mod.ts` line
-  would change for a name alone. Rename it for what it holds, with its
-  importers, in a slice that touches them.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
@@ -103,21 +91,25 @@ and it has no status list.
   (`open-guest-match.ts`) and three api-v1 tests import the file. This is work
   outside the ALM 1.0 plan (ruled 2026-12-02, "Not an ALM 1.0 item
   (Recommended)"): no ALM mode depends on it.
-- The black-box proofs keep three raw WebSocket clients, `ClusterProofSocket`,
-  `ApiV1RtcTopologyProofSocket` and the inline `LogoutProofSocket` in
-  `api-v1-auth-logout-cluster-proof.mts` (S9-R5, D613). Their waits differ,
-  so one proof socket may be wider than a fold.
-- Three copies stay beside the shared builders (S9-i, D622, D623):
-  `black-box-runner/preflight/live-preflight.ts` keeps its API-base-path WS URL
-  builder and its own `mutationPath`, and `rallar-bb-test/browser/browser-http-requests.ts`
-  builds a ws-ticket request path by hand from an injected request id; the hosted
+- One non-test site still counts UTF-8 bytes inline beside
+  `computeUtf8ByteLength` (S9-i, D612): the payload check in
+  `packages/shared/api/rallar-validation.ts`. Its interface takes `unknown`, so
+  touching it re-reports its `boundary.unknown` findings in the changed-style
+  gate. A follow-up pull request turns it into a decoder that returns `Either`,
+  updates every caller, and converts its count (ruled 2026-12-09, "Split
+  out"); it starts after the open ALM pull requests merge. The CRDT (#1149)
+  and fleet-report (#1148, #1147) sites are converted.
+- Two copies stay beside the shared builders (S9-i, D622, D623):
+  `black-box-runner/preflight/live-preflight.ts` keeps its own `mutationPath`,
+  and `rallar-bb-test/browser/browser-http-requests.ts` builds a ws-ticket
+  request path by hand from an injected request id. The hosted
   `scripts/hosted-rallar/controller/authenticated-ws-smoke.ts` keeps its own WS
-  URL builder because it runs on the controller VM without the repository's
-  packages. The preflight and the runner copies fold once the preflight's
-  `unknown` readers are decoders (touching the file re-reports its
-  `boundary.unknown` findings in the changed-style gate) and the browser
-  request id's grammar is confirmed. The recipe builders in `rallar-bb-test`
-  (`conformance/alm/alm-conformance-session-commands.ts`,
+  URL builder: the deploy workflow and the controller README copy
+  `scripts/hosted-rallar/controller/.` alone to `~/rallar-controller` on the
+  VM, and `03-smoke-controller.sh` runs the script from there, where no
+  repository package resolves. The preflight's and the runner's mutation paths
+  fold once the browser request id's grammar is confirmed. The recipe builders
+  in `rallar-bb-test` (`conformance/alm/alm-conformance-session-commands.ts`,
   `conformance/alm/scenarios/server-ordered-entry.ts`,
   `conformance/alm/scenarios/topic-subscription/topic-subscription-commands.ts`,
   `fixtures/live-rtc-setup.ts`, `fixtures/create-view-push-recipe.ts`) write

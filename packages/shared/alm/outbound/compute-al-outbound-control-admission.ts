@@ -13,7 +13,7 @@ import type { ALReceiptProofRefusal } from '../../al-contracts/receipt-proof/al-
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type {
     ALOutboundPendingAckSnapshot
-} from '../al-runtime-state-stores.ts';
+} from '../al-runtime-state-snapshots.ts';
 import { toExpireAtTimestampFromNow, type NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
 import { isALOutsideAudienceNackReason } from '../delivery/is-al-outside-audience-nack-reason.ts';
 import { isALTerminalNackReason } from '../delivery/is-al-terminal-nack-reason.ts';

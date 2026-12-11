@@ -73,7 +73,7 @@ export class OrderingClusterScenario {
                         sockets: this.#sockets.map((socket) => ({
                             frameCount: socket.frames.length,
                             closeCodes: socket.closeCodes,
-                            readyState: socket.socket.readyState
+                            readyState: socket.readyState
                         }))
                     },
                     null,
@@ -303,7 +303,7 @@ export class OrderingClusterScenario {
     /** `x` closes after its dequeue and never acknowledges; the close commits through AppInbox. */
     async #closeReceiver(parties: Parties): Promise<void> {
         const secondary = { ...parties.c.session, apiBaseUrl: this.#input.plans[1]!.baseUrl };
-        parties.x.socket.socket.close(1000, 'ordering-proof-closed-receiver');
+        parties.x.socket.close('ordering-proof-closed-receiver');
         await waitForProofCondition(async () => {
             await new Promise((resolve) => setTimeout(resolve, 400));
             const snapshot = await this.#readClient(secondary);

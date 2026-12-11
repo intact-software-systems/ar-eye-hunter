@@ -40,8 +40,10 @@ export class TestWebSocket extends EventTarget implements WebSocket {
         this.dispatchEvent(new Event('open'));
     }
 
-    receive(text: string): void {
-        this.dispatchEvent(new MessageEvent('message', { data: text }));
+    /** Delivers one frame as the platform does: text as a string, binary in the form `binaryType` names. */
+    receive(frame: string | ArrayBuffer): void {
+        const data = typeof frame === 'string' || this.binaryType === 'arraybuffer' ? frame : new Blob([frame]);
+        this.dispatchEvent(new MessageEvent('message', { data }));
     }
 
     disconnect(code: number, reason: string): void {

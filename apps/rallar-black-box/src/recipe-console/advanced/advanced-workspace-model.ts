@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES, createAdvancedLegacyHref } from './advanced-legacy-href.ts';
 import { ADVANCED_SURFACE_CATALOG, type AdvancedSurface } from './advanced-surface-catalog.ts';
 import type {
@@ -253,15 +255,14 @@ function contextSourceLabel(
     return 'Bootstrap group context';
 }
 
-function safeContextValue(value: unknown): string | undefined {
-    if (typeof value !== 'string') {
+function safeContextValue(value: string | undefined): string | undefined {
+    if (value === undefined) {
         return undefined;
     }
     const normalized = value.trim();
     return normalized &&
             !/[\u0000-\u001f\u007f-\u009f]/u.test(normalized) &&
-            new TextEncoder().encode(normalized).byteLength <=
-                ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES
+            computeUtf8ByteLength(normalized) <= ADVANCED_DIAGNOSTIC_CONTEXT_MAX_BYTES
         ? normalized
         : undefined;
 }
