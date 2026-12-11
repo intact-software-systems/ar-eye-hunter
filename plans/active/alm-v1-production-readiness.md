@@ -1291,10 +1291,14 @@ Notes on the rows that need them:
   path; fix it through AppInbox; keep it as a stated limit. Ruled: "Fix it on the second path":
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
-  store's direct write by one field. Its own slice, designed first, is queued (section 7). #1125
-  (item 17, slice B) holds a retried copy in the window before the release. Item 17's slice A
-  (#1132) writes the field in the three commits that end a held message without a delivery, so the
-  API reference's Limits paragraph no longer names a case that confirms `delivered`.
+  store's direct write by one field. Its own slice, designed first, was queued as item 17
+  (section 7). #1125 (item 17, slice B, merged) holds a retried copy in the window before the
+  release. Item 17's slice A (#1132, merged) writes the field in the three commits that end a held
+  message without a delivery, so the API reference's Limits paragraph no longer names a case that
+  confirms `delivered`. Item 17's slice C (#1138) fixes the track stall a held message replaced by
+  a newer message of its key left once the gap closed, on a track whose record skips sequences for
+  the receiver too, whether a copy or the bounded hold ends the gap; an older message whose next
+  copy has not arrived is kept and delivered.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
   the two-instance fixture of #974.] The inbound plan forwards a unicast outside a room to the
   addressee's socket, and the router's live publication never carries it, so no notice crosses to
@@ -3504,20 +3508,58 @@ and added one row to the matrix.
     the message without a delivery, written as part of the second write path (item 13). It widens
     the inbound store's direct write by one field, so its pull request says so in the rule's
     words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
-    API reference's Limits paragraph, which names the four cases today. Designed on 2026-12-08 in
-    two slices, and its five questions ruled the same day (section 8, "Put by item 17's design").
-    Slice B, the window before the release, built in #1125: a retried copy is answered nothing,
+    API reference's Limits paragraph, which named the four cases until #1132. Designed on 2026-12-08 in
+    two slices (a third, slice C, followed slice A's review), and its five questions ruled the same day (section 8, "Put by item 17's design").
+    Slice B, the window before the release, built and merged in #1125: a retried copy is answered nothing,
     and its carrier recorded on the slot, while the slot of its held copy is still stored, and the
     release answers every recorded carrier if it delivers. A copy between the release's commit and
     its completion waits for a retry after the completion, and by the ruling "Narrow the guard
     (Recommended)" of 2026-12-08 its record no longer makes the completion lose: the completion's
-    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, built in #1132 after
+    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, built and merged in #1132 after
     the rulings of 2026-12-08 ("Approve, in store entry (Recommended)", recorded word for word in
     the store's registry entry): a held message that ends without a delivery, replaced by a newer
     message of its key, completed undelivered, or released to nothing, has its owner row read
     `deliveredLocally: false` in the commit that ends it, and a later copy is answered
     `subtree-complete-not-subscribed` by a frozen recipient or the unicast addressee. The field is
-    required; a row without it fails to decode.
+    required; a row without it fails to decode. Slice C, built in #1138, fixes the track stall
+    slice A's review found, the same on `main`: once the gap closed, the release of the held slot a
+    newer message of its key deleted found no slot and ended `NON_RETRYABLE`, the track stayed
+    below the deleted sequence, and the newer message was never delivered and was sent
+    `resync-required`. #1138's first review found the stall also when the copy between the two
+    messages arrived after the newer one, and when the deleted slot had already been released or
+    admitted in order. A newer message now replaces a slot of its key only when that slot is held
+    (no delivery row owns it) and the copy that waits on it is already stored or is the newer
+    message itself; otherwise both are delivered in order. The commit that deletes the held slot
+    rewrites each slot of the track that waited on it, the newer message's own included, to wait on
+    what the deleted slot waited on, as an omission waits on its prior, and the gap-closing
+    admission writes no release row for a deleted sequence a stored slot steps over. #1138's
+    second review found the stall, silent, on a track whose record skips sequences for the
+    receiver, where the deleted slot's own prior is below the sequence just under it: the copy
+    that closes the gap now releases a rewritten slot through the prior the rewrite set, and the
+    track lets go of the deleted sequence the release steps over. #1138's third review found the
+    same stall where the bounded hold ends the gap, and a second stall the second fix added, where
+    a stored copy below the deleted sequence carries the position onto it. One owner now states
+    where a buffered copy is released, for the admission's release and the bounded hold alike: at
+    its record's prior and at the prior its slot's observation waits on, so a rewritten slot is
+    released at either. #1138's fourth review found the stall, still silent, where two or more
+    deleted slots form a chain whose lowest is the sequence just above the copy that closes the
+    gap: the next-sequence rule carries the position onto a deleted sequence the rewritten slot
+    names nowhere. The owner now also offers a copy at each buffered sequence between the prior it
+    waits on and the copy whose slot is gone, read from the track's snapshot. #1138's fifth
+    review found that such a slot, released above a stored copy that names the same prior with a
+    sequence between them, was ready for delivery at once with that copy: when the copy's delivery
+    was handed back once, the slot was delivered ahead of it and the copy's row then read
+    completed with no dispatch. A delivery whose own predecessor completed now also waits on a
+    delivery still owed between the progress and its sequence, in the one readiness read. The
+    stall of two held WS-leg copies that name one carrier prior, the same on `main`, is not fixed
+    here: it follows from the origin's carrier-prior walk and is its own item, a trace at a running
+    WS server first (`plans/backlog.md`). On a record that contradicts itself, which no consistent sender writes, the
+    let-go can step over a stored held slot, which then waits to expire undelivered where `main`
+    stops the track with `ALAdmissionCorruptionError`. The rewrite of another message's
+    slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in store entry
+    (Recommended)"; the question and its options are recorded word for word in the store's
+    registry entry. The gap-closing commit writes one release row fewer; no new row kind, write
+    call or transaction.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox

@@ -572,7 +572,6 @@ function observeAtRecipient(message: ALMessage, selfPeerId: string, lastContiguo
         observer: 'addressed',
         selfPeerId,
         bufferedPriorSeqs: {},
-        liveBufferedSeqs: [],
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

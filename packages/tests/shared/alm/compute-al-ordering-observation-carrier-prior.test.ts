@@ -41,7 +41,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('delivers the held start\'s WS send that follows no WS send in order, and releases the copy behind it', () => {
         const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
 
-        const acceptance = observeAt('every-track', held, wsLegCopy(2, 0), { 3: 2 });
+        const acceptance = observeAt('every-track', held, wsLegCopy(2, 0), { 3: [2] });
 
         expect(acceptance.observation).toMatchObject({ lastContiguousSeq: 3, releasableSeqs: [3], missingRanges: [] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 3, bufferedSeqs: [] });
@@ -50,7 +50,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('walks a held start back one WS send at a time', () => {
         const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
 
-        const acceptance = observeAt('every-track', held, wsLegCopy(2, 1), { 3: 2 });
+        const acceptance = observeAt('every-track', held, wsLegCopy(2, 1), { 3: [2] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 1, to: 1 }] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [2, 3] });
@@ -60,7 +60,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         // 3 is held behind 2; every lower send ended at the origin, so its next copy names none.
         const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
 
-        const acceptance = observeAt('every-track', held, wsLegCopy(4, 0), { 3: 2 });
+        const acceptance = observeAt('every-track', held, wsLegCopy(4, 0), { 3: [2] });
 
         const next = acceptance.nextSnapshot!;
         expect(next.bufferedSeqs.filter((seq) => seq <= next.lastContiguousSeq)).toEqual([]);
@@ -69,7 +69,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('holds a copy that names no WS send behind the held copy below it, asking for what that copy waits for', () => {
         const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
 
-        const acceptance = observeAt('every-track', held, wsLegCopy(4, 0), { 3: 2 });
+        const acceptance = observeAt('every-track', held, wsLegCopy(4, 0), { 3: [2] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 2 }], releasableSeqs: [] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [3, 4] });
@@ -80,7 +80,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('holds a copy that names no WS send behind a copy buffered above its position, as behind a held start', () => {
         const snapshot = { ...positionAt(5), bufferedSeqs: [7] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 7: 6 });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 7: [6] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 6, to: 6 }] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [7, 8] });
@@ -89,7 +89,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('holds a copy that names no WS send behind the held copy below it with a sequence between, and waits on it', () => {
         const snapshot = { ...positionAt(0), bufferedSeqs: [3] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 0), { 3: 2 });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 0), { 3: [2] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 2 }], priorSeq: 3 });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [3, 5] });
@@ -100,7 +100,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('holds a copy that names no WS send mid-track behind the copy buffered below it, and waits on that copy', () => {
         const snapshot = { ...positionAt(1), bufferedSeqs: [4] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 0), { 4: 3 });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 0), { 4: [3] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }], priorSeq: 4 });
         expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(4);
@@ -109,7 +109,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('delivers a copy that names no WS send past a buffered copy that expired below it: nothing live waits there', () => {
         const snapshot = { ...positionAt(0), bufferedSeqs: [3] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 0), {}, { evictedTrack: false, liveBufferedSeqs: [] });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 0));
 
         expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 5, releasableSeqs: [] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
@@ -119,7 +119,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         // 11 and 12 both waited for 8; 11 expired, so only 12 is live.
         const snapshot = { ...positionAt(6), bufferedSeqs: [11, 12] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 12: 8 }, { evictedTrack: false, liveBufferedSeqs: [12] });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 12: [8] });
 
         expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 12, releasableSeqs: [12] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 12, bufferedSeqs: [] });
@@ -128,7 +128,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('never releases a copy through its carrier prior past a live buffered copy below it', () => {
         const snapshot = { ...positionAt(6), bufferedSeqs: [10, 12] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 10: 9, 12: 8 });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 10: [9], 12: [8] });
 
         expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 8, releasableSeqs: [] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 8, bufferedSeqs: [10, 12] });
@@ -141,7 +141,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     });
 
     it('releases a held copy at the WS sequence its carrier prior names', () => {
-        const acceptance = observeAt('every-track', { ...positionAt(1), bufferedSeqs: [6] }, wsLegCopy(4, 1), { 6: 4 });
+        const acceptance = observeAt('every-track', { ...positionAt(1), bufferedSeqs: [6] }, wsLegCopy(4, 1), { 6: [4] });
 
         expect(acceptance.observation).toMatchObject({ status: 'omitted', releasableSeqs: [6], lastContiguousSeq: 6 });
     });
@@ -150,7 +150,7 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         // 4 arrived first and waits for 3; 5 names 4, which the server already holds.
         const held = observeAt('every-track', positionAt(2), wsLegCopy(4, 3)).nextSnapshot;
 
-        const acceptance = observeAt('every-track', held, wsLegCopy(5, 4), { 4: 3 });
+        const acceptance = observeAt('every-track', held, wsLegCopy(5, 4), { 4: [3] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 2, bufferedSeqs: [4, 5] });
@@ -159,7 +159,16 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('follows a chain of buffered carrier priors down to the WS send none of them holds', () => {
         const snapshot = { ...positionAt(2), bufferedSeqs: [5, 7] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 7), { 5: 3, 7: 5 });
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 7), { 5: [3], 7: [5] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }] });
+    });
+
+    it('follows a buffered copy at the lowest prior it is released at, the one it waits on first', () => {
+        // 7 was rewritten past the deleted 5 to wait on what 5 waited on, 3; its carrier prior still names 5.
+        const snapshot = { ...positionAt(1), bufferedSeqs: [5, 7] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 7), { 7: [5, 3] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }] });
     });
@@ -205,8 +214,8 @@ function observeAt(
     observer: ALOrderingObserver,
     snapshot: ALOrderingTrackSnapshot | undefined,
     msg: ALMessage,
-    bufferedPriorSeqs: Readonly<Record<number, number>> = {},
-    track: ObservedTrack = { evictedTrack: false }
+    bufferedPriorSeqs: Readonly<Record<number, readonly number[]>> = {},
+    track: { readonly evictedTrack: boolean; } = { evictedTrack: false }
 ): ALOrderingAcceptance {
     return computeALOrderingObservation({
         msg,
@@ -218,8 +227,6 @@ function observeAt(
         observer,
         selfPeerId: 'server',
         bufferedPriorSeqs,
-        // Every buffered copy is live unless the case says which are.
-        liveBufferedSeqs: track.liveBufferedSeqs ?? snapshot?.bufferedSeqs ?? [],
         evictedTrack: track.evictedTrack,
         latestWins: false,
         repairsGaps: true
@@ -227,10 +234,6 @@ function observeAt(
 }
 
 /** The track's eviction, and which of its buffered copies are still live where a case says. */
-interface ObservedTrack {
-    readonly evictedTrack: boolean;
-    readonly liveBufferedSeqs?: readonly number[];
-}
 
 function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {
     return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS };

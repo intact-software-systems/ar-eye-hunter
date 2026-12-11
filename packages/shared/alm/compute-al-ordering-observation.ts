@@ -26,10 +26,13 @@ export interface ComputeALOrderingObservationInput {
     /** Which tracks the runtime observes: the WS server, observing every track, reads a WS-leg copy's carrier prior. */
     readonly observer: ALOrderingObserver;
     readonly selfPeerId: string;
-    /** Each live buffered copy's own prior for this receiver, by its sequence; a copy without a record has none. */
-    readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
-    /** The buffered sequences whose copies are still live; any other buffered sequence expired and is never delivered. */
-    readonly liveBufferedSeqs: readonly number[];
+    /**
+     * The positions each buffered copy is released at besides its next sequence's, by its sequence: its own prior for
+     * this receiver, the one a rewrite past deleted slots set, and each deleted sequence that rewrite walked past
+     * (`toALInboundBufferedPriorSeqs`). Every stored copy has an entry, empty for a copy with none; a buffered sequence
+     * whose slot expired or was deleted has none, and the WS server's copies never follow it.
+     */
+    readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
     readonly evictedTrack: boolean;
     /** Whether the copy's plan supersedes by latest-wins: a predecessor it replaced was never owed to anyone. */
@@ -126,7 +129,7 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
             selfPeerId: input.selfPeerId,
             observer: input.observer,
             lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0,
-            liveBufferedSeqs: input.liveBufferedSeqs
+            liveBufferedSeqs: Object.keys(input.bufferedPriorSeqs).map(Number)
         })
     };
 }
@@ -153,27 +156,16 @@ function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptan
     return computeContiguousOrdering(track, track.seq > track.expectedSeq ? 'omitted' : 'in-order');
 }
 
-/**
- * The copy delivered and the buffered copies it releases, in order. The new position passes every expired buffered
- * sequence below it, which no delivery will reach; a live one is never passed, since a copy follows each live copy
- * below it.
- */
 function computeContiguousOrdering(
     track: ALOrderingTrackInput,
     status: 'in-order' | 'entered' | 'omitted'
 ): ALOrderingAcceptance {
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
     const releasableSeqs: number[] = [];
-    const { observer, bufferedPriorSeqs, liveBufferedSeqs } = track.input;
     let lastContiguousSeq = track.seq;
+    const { observer, bufferedPriorSeqs } = track.input;
     for (;;) {
-        const released = resolveALOrderingReleasableSeq({
-            observer,
-            buffered,
-            lastContiguousSeq,
-            bufferedPriorSeqs,
-            liveBufferedSeqs
-        });
+        const released = resolveALOrderingReleasableSeq({ observer, buffered, lastContiguousSeq, bufferedPriorSeqs });
         if (released === undefined) {
             break;
         }
@@ -181,9 +173,13 @@ function computeContiguousOrdering(
         buffered.delete(released);
         releasableSeqs.push(released);
     }
-    const live = new Set(liveBufferedSeqs);
-    const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq || live.has(seq)).sort((a, b) => a - b);
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
+    // A copy released through a prior below the sequence just under it steps over the buffered sequences between, which
+    // nothing releases now. On a consistent record each is a slot a newer message of its supersedence key deleted. A
+    // record that contradicts itself can leave stored copies there too, several in one step: letting them go loses each
+    // such copy, where keeping one below the position writes a snapshot the next read refuses, stopping every later
+    // admission on the track.
+    const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq).sort((a, b) => a - b);
     return {
         observation: {
             status,

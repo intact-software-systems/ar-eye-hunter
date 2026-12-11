@@ -235,7 +235,6 @@ function observeAt(recipientPeerId: string, lastContiguousSeq: number, copy: ALM
         observer: 'addressed',
         selfPeerId: recipientPeerId,
         bufferedPriorSeqs: {},
-        liveBufferedSeqs: [],
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

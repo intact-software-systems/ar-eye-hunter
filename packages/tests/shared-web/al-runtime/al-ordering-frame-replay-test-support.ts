@@ -67,7 +67,6 @@ export function replayALOrderingObservation(frames: readonly SentFrame[], recipi
             observer: 'addressed',
             selfPeerId: recipientPeerId,
             bufferedPriorSeqs: {},
-            liveBufferedSeqs: snapshots.get(trackKey)?.bufferedSeqs ?? [],
             evictedTrack: false,
             latestWins: false,
             repairsGaps: true

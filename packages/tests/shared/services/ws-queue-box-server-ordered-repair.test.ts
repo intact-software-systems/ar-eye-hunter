@@ -856,7 +856,6 @@ function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousS
         observer: 'addressed',
         selfPeerId,
         bufferedPriorSeqs: {},
-        liveBufferedSeqs: [],
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true
