@@ -4169,26 +4169,35 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   default), and the held copies were never delivered. It came in with #1006 and no stated limit
   covered it. Asked in the session of 2026-12-11 how to take the fix; the answer is below.
 - Options: not recorded in this entry; the answer, word for word, is below.
-- Decision: "Own PR now, test first (Recommended)". At the WS server the prior read
-  (`resolveALOrderingObserverPriorSeq`) takes such a copy's prior as the highest live copy the
-  server buffers below it, or the position where it buffers none, and reads every buffered copy's
-  prior, the bounded hold's entry included, the same way; the live copies are those with an entry
-  in the release positions (`toALInboundBufferedPriorSeqs`, which now gives every stored copy one,
-  empty when it names no position), so no input gains a member. The copy waits behind that one and asks
-  for what it waits for, down the existing chain of buffered carrier priors
-  (`computeALCarrierPriorMissingSpan`). A release there (`resolveALOrderingReleasableSeq`) takes only the
-  lowest live buffered copy above the position, once the position reaches the WS send it follows,
-  so the position never passes a live copy; it passes the expired buffered copies below the copies
-  it releases and drops them from the track, as a bounded hold's end passes them. Held at a start,
-  the copies are released in order when the awaited send arrives or when the bounded hold ends
-  (D713); on a track that delivered something they wait for the send, with no bound but their own
-  expiry. A session's release rule is unchanged. The commit's mutation validation
+- Decision: "Own PR now, test first (Recommended)". On a track that has delivered nothing, the
+  WS server's prior read (`resolveALOrderingObserverPriorSeq`) takes such a copy's prior as the
+  highest copy the server still stores below it, or `0` where it stores none, and reads every
+  buffered copy's prior, the bounded hold's entry included, the same way. The stored copies are
+  those with an entry in the release positions (`toALInboundBufferedPriorSeqs`, which now gives
+  every stored copy one, empty when it names no position), so no input gains a member. The copy
+  waits behind that one and asks for what it waits for, down the existing chain of buffered
+  carrier priors (`computeALCarrierPriorMissingSpan`), and the copies are released in order when
+  the awaited send arrives or when the bounded hold ends (D713). On a track that delivered
+  something the prior is read at the position, as on `main`: a mid-track wait has no bound, and
+  the awaited send may have ended at the origin, so the copy is delivered at once and the track
+  lets go of the held copies below it (#1138's let-go). Holding there instead held every later copy
+  behind a copy that could never follow its gap, until each expired; a real-path run showed `main`
+  delivering those copies and the held version not. A release at the WS server
+  (`resolveALOrderingReleasableSeq`) takes only the lowest stored copy above the position, once
+  the position has reached one of the positions it is released at, so a release never passes a
+  stored copy and passes the expired or deleted sequences below the copies it releases. That also
+  releases the higher of two held copies that name one carrier prior, which `main`'s exact match
+  left held until a later send let it go ("family (b)" of the supersession-stall investigation).
+  A session's release rule is unchanged. The commit's mutation validation
   (`validateALInboundAdmissionMutation`) refuses a track position that the read's decoder
-  (`decodeALInboundOrderingSnapshot`) refuses, so any such position fails its own commit at once;
-  no path is known to reach it now. No stored row, wire value or public
-  type changes, and nothing is written outside AppInbox. Left open: a live copy whose wait names a
-  held copy that expires before the awaited send arrives is not delivered when it does, since its
-  delivery still waits on the expired copy, and it waits until it expires.
+  (`decodeALInboundOrderingSnapshot`) refuses. With #1138's let-go of buffered sequences at or
+  below the position, no path is known to reach it, and scenario E's corrupt-snapshot refusal no
+  longer occurs on `main` either; the guard stays as a check that an invalid position fails its
+  own commit. No stored row, wire value or public type changes, and nothing is written outside
+  AppInbox. Left open: at a held start, a copy that follows a held copy which expires before the
+  awaited send arrives (only with lifetimes that differ inside the stream) is not delivered when
+  that send arrives, since its delivery still waits on the expired copy; it waits until it
+  expires. `main` delivers that copy at once and loses the held start instead.
 - Reason: the documents already settle what the held copies need. The outbound README ("Sent
   positions", the carrier-prior walk) calls naming `0` over a buffered confirmed send "not safe"
   because the server "would read `0` as a prior at its own position and deliver the new copy ahead of

@@ -48,19 +48,22 @@ export interface ResolveALOrderingObserverPriorSeqInput {
  * server orders only the sequences a browser origin sent it, the others having gone over RTC, so it reads the carrier
  * prior that origin's WS-leg copy states, no lower than its own position: a WS send the origin no longer lists is one
  * the server already holds. A carrier prior naming none (`0`, or one at the position) says the origin awaits no lower WS
- * send, not that the server holds none: the copy follows the highest live copy the server buffers below it, so it never
- * passes a held copy. A copy that states no carrier prior is read by its record there too.
+ * send, not that the server holds none. On a track that has delivered nothing, the copy follows the highest stored copy
+ * the server buffers below it, so it never passes a held start, and the bounded hold ends the wait. On a track that
+ * delivered something it is read at the position: a mid-track wait has no bound, and the lower send may have ended at
+ * the origin, so the copy is delivered and the release lets go of the held copies below it. A copy that states no
+ * carrier prior is read by its record there too.
  */
 export function resolveALOrderingObserverPriorSeq(input: ResolveALOrderingObserverPriorSeqInput): number | undefined {
     const carrierPriorSeq = input.msg.ordering?.carrierPriorSeq;
     if (input.observer !== 'every-track' || carrierPriorSeq === undefined) {
         return resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
     }
-    if (carrierPriorSeq > input.lastContiguousSeq) {
-        return carrierPriorSeq;
+    if (carrierPriorSeq > input.lastContiguousSeq || input.lastContiguousSeq > 0) {
+        return Math.max(carrierPriorSeq, input.lastContiguousSeq);
     }
     const seq = input.msg.ordering?.seq ?? 0;
-    return Math.max(input.lastContiguousSeq, ...input.liveBufferedSeqs.filter((buffered) => buffered < seq));
+    return Math.max(0, ...input.liveBufferedSeqs.filter((buffered) => buffered < seq));
 }
 
 /** A copy above an observer's position, the prior it names there, and the sequence that position expects next. */

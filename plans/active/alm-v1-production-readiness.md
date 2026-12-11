@@ -1373,11 +1373,11 @@ Notes on the rows that need them:
   WS send (`0`) was delivered as an omission while the server still held copies of its track behind
   the start. The position passed them and kept them buffered, a snapshot the store's own read
   refuses, so every later admission on the track failed as corrupt until the snapshot's TTL (60
-  minutes), and the held copies were never delivered. #1175 (D1105) closes that: the copy follows
-  the highest live copy the server holds below it, a release never passes a live copy and drops the
-  expired ones below it, and a commit refuses a position its read would refuse. Open: a live copy
-  whose wait names a held copy that expires before the awaited send arrives is not delivered when
-  it does, and waits until it expires.
+  minutes), and the held copies were never delivered. #1138 replaced the corruption with a let-go
+  of the held copies. #1175 (D1105): at a held start the copy follows the highest copy the server
+  stores below it, a release never passes a stored copy, and a commit refuses a position its read
+  would refuse; mid-track the copy is delivered at once, as on `main`. Open: at a held start, a copy
+  that follows a held copy which expires before the awaited send arrives waits until it expires.
 
 ### 5.2 Security and trust
 
