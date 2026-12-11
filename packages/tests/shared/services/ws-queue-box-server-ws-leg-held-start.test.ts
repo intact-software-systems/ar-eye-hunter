@@ -18,7 +18,7 @@ import {
 const START_MS = Date.UTC(2026, 11, 11, 12);
 /** The lifetime of the origin's first two sends: both end before its third. */
 const SHORT_TTL_MS = 2_000;
-/** Past the bounded hold's last timer at the most a renewal stretch may be (10.5 s after the gap). */
+/** Past the bounded hold's last timer (7 s after the gap at the shortest stretch, which `beforeEach` pins). */
 const PAST_HOLD_MS = 11_000;
 /** How far one step of the clock moves, well inside the shortest renewal interval (1 s). */
 const STEP_MS = 250;
@@ -26,10 +26,13 @@ const STEP_MS = 250;
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(START_MS);
+    // The server draws each track's renewal stretch at random; the shortest keeps the hold's end inside the run.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
 });
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
 });
 
 describe('the WS server holding a browser origin\'s track at its start, when the origin\'s next copy names no WS send', () => {
