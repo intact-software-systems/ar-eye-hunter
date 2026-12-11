@@ -841,7 +841,7 @@ Each item has an id for later reference, its source, and a class:
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
-| R25 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
+| R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1368,7 +1368,7 @@ Notes on the rows that need them:
   nothing. The WS server README's
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
-- **R25.** [Reproduced: red unit tests and a real-path test at a running WS server, 2026-12-11.] At
+- **R26.** [Reproduced: red unit tests and a real-path test at a running WS server, 2026-12-11.] At
   the WS server (`every-track`) the release let a held copy go only at a position equal to one of
   its priors, and the buffered read takes a WS-leg copy's carrier prior no lower than the position
   at the read. Two held copies that name one carrier prior, their sequences not adjacent, therefore
@@ -3557,7 +3557,7 @@ and added one row to the matrix.
     completed with no dispatch. A delivery whose own predecessor completed now also waits on a
     delivery still owed between the progress and its sequence, in the one readiness read. The
     stall of two held WS-leg copies that name one carrier prior, the same on `main`, is not fixed
-    here: it follows from the origin's carrier-prior walk and is its own item, R25 (#1176). On a
+    here: it follows from the origin's carrier-prior walk and is its own item, R26 (#1176). On a
     record that contradicts itself, which no consistent sender writes to a session, the
     let-go can step over a stored held slot, which then waits to expire undelivered where `main`
     stops the track with `ALAdmissionCorruptionError`. The rewrite of another message's

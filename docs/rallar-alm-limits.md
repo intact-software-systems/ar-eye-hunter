@@ -224,7 +224,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 - **Stated; not ruled.** At the WS server, a held WS-leg copy of an ordered track whose carrier prior is below a stored held copy's is released at that prior and steps over the stored copy, which is never delivered; its slot stays held until it expires. A consistent origin writes it with receipted sends: the server confirms 4, which waits on 3; 3 is lost and ends; the origin's carrier-prior walk then passes the confirmed 4 and the ended 3, so 5 names 2, and when 2 arrives the release goes from 2 to 5. The peer receives 1, 2 and 5, never 4. Traced at a running WS server with a real origin.
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, at the WS server; hop-ordered tracks with receipted sends.
   - Removed by: Nothing planned.
-  - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot ("One step-over of a stored copy at the WS server"); `resolveALOutboundCarrierPriorSeq` in [`to-al-outbound-origin-ordering.ts`](../packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts); #1176, which does not change it ([D1106](decisions/alm/d962-onwards.md#d1106)). [R25]
+  - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot ("One step-over of a stored copy at the WS server"); `resolveALOutboundCarrierPriorSeq` in [`to-al-outbound-origin-ordering.ts`](../packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts); #1176, which does not change it ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
 - **Stated limit for 1.0.** A receiver confirms `delivered` for an unordered message, and for an ordered one admitted in order, when it admits it, before the application has it. If the plan at dispatch then drops it, the application never gets it and the confirmation stands.
   - Applies to: Every carrier; receipted sends that are unordered or arrive in order.
   - Removed by: Nothing planned. Correcting it would be a new write in the completion of an unordered message, asked separately.
@@ -734,7 +734,7 @@ who looks for it finds where it went.
   unchanged. Traced red at a running WS server with a real origin
   (`ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`). The entry under [Delivery and repeats](#delivery-and-repeats) on a stored copy the WS server steps over states what is left.
   Ruled 2026-12-11: "Own PR now, test first (Recommended)"
-  ([D1106](decisions/alm/d962-onwards.md#d1106)). [R25]
+  ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
 
 ## Changed by open pull requests
 

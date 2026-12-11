@@ -4199,7 +4199,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
 - Source: Maintainer answer in the session of 2026-12-11; #1176. Closes the limits entry "two held
-  WS-leg copies of one ordered track that name the same carrier prior" (R25).
+  WS-leg copies of one ordered track that name the same carrier prior" (R26).
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
 
