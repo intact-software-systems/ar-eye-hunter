@@ -113,8 +113,8 @@ import {
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
 import {
+    computeALOutboundAdmittedRoomSentFloor,
     decodeALOutboundRoomSentFloorRow,
-    toALOutboundAdmittedRoomSentFloor,
     toALOutboundLivePendingReportSeqs,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
@@ -309,7 +309,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         });
         const plan = await this.readOriginOrdering(session, recorded.plan, { recording, head: minted.orderingHead });
         const { sentPositions, endedSends } = recorded;
-        const roomSentFloor = minted.roomFloor === undefined ? undefined : toALOutboundAdmittedRoomSentFloor({
+        const roomSentFloor = minted.roomFloor === undefined ? undefined : computeALOutboundAdmittedRoomSentFloor({
             msg: plan.msg,
             recordsRecipients: plan.recordsSentPositions !== undefined,
             minted: minted.orderingHead !== undefined,

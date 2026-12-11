@@ -49,7 +49,7 @@ export interface ALOutboundOrderingReportCommit {
  * long as its longest wait. A report that moves nothing writes nothing.
  *
  * Only reports write the shared positions, as blind writes, so two reports of one track must never both commit over
- * one read of them (ruling 15). Every report that moves a position writes the floor under its guard: one whose
+ * one read of them (D980). Every report that moves a position writes the floor under its guard: one whose
  * sequence the floor waits on changes it, and one whose sequence the floor dropped (`AL_OUTBOUND_MAX_PENDING_REPORT_SEQS`)
  * writes it back unchanged. A report that changes the floor needs no sender fence: every other report of the track,
  * and every WS-leg mint on it, writes that row too. Two reports whose sequences the floor both dropped change nothing

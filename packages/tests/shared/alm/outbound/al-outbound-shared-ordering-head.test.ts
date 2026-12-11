@@ -203,7 +203,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
     });
 
-    it('does not stall a recipient the dequeue dropped from a handed-over send on the track\'s next RTC send (ruling 17)', async () => {
+    it('does not stall a recipient the dequeue dropped from a handed-over send on the track\'s next RTC send (D1108)', async () => {
         const handedOver = new Set<string>();
         const { ws, origin } = createFallbackSession(handedOver);
         await sendOnRtc(origin, 'rtc-1', 1);
@@ -287,7 +287,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect([fourth.message.ordering?.seq, fourth.message.ordering?.priorSeqByRecipient]).toEqual([4, {}]);
     });
 
-    it('does not stall a recipient the real WS dequeue dropped from a handed-over send on the next RTC send (ruling 17)', async () => {
+    it('does not stall a recipient the real WS dequeue dropped from a handed-over send on the next RTC send (D1108)', async () => {
         const handedOver = new Set<string>();
         const { ws, origin } = createFallbackSession(handedOver);
         await sendOnRtc(origin, 'rtc-1', 1);
@@ -437,7 +437,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect((await second).ordering?.seq).toBe(4);
     });
 
-    it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (ruling 11)', async () => {
+    it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (D976)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
         const jump = await enqueueMinted(ws, createRoomBroadcast('jump-300', 'none', 300));

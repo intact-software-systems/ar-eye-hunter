@@ -431,6 +431,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
   - Removed by: Nothing planned for 1.0. The cross-instance case needs one report per instance; ruled 2026-11-29, "Stated limit for 1.0 (Recommended)".
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); the outbound README's "Sent positions" and "The RTC send behind a pending report"; the outbound README's "What the hand-over leaves stated (T1)", limits 1, 2, 3, 6 and 7; #1030; for the 1 s wait kept and the slow report, ruled 2026-12-11, "Correct docs, keep 1 s (Recommended)" ([D1099](decisions/alm/d962-onwards.md#d1099)). [R5, T1]
+- **Stated; not ruled.** Under `rtc-with-ws-fallback` the hand-over can take a send RTC already sent toward a recipient: its receipt ran out after RTC attempts went out, or a later sequence of its track took it `track-order` while it still waited for its receipt. When the WS dequeue then drops that recipient, the ordering report sets the recipient back below the handed-over sequence in the RTC record (D1108), so the track's next RTC send states the earlier prior. If that send reaches the recipient before the RTC frame still in flight, the recipient delivers it as an omission past the frame and drops the frame as stale when it lands; without the set-back it would wait for the frame and deliver both. This departs from D795's rule that the RTC record never unwinds past a sequence transported to a recipient.
+  - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks whose sends ask for a receipt.
+  - Removed by: awaiting the maintainer's ruling.
+  - Source: the outbound README's "What the hand-over leaves stated (T1)", limit 8; `toALOutboundRecordedSentPositionUnwinds` in [`compute-al-outbound-ordering-report-admission.ts`](../packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts); #1179. [T1]
 - **Stated limit for 1.0.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
   - Removed by: Nothing planned for 1.0.
@@ -726,9 +730,10 @@ who looks for it finds where it went.
   handed over from RTC had already been recorded as sent by the send's RTC admission, so it read a gap
   on the track's next RTC send and held until its bounded hold ended (7 to 10.5 s) or resync. The WS
   leg's admission of the handed-over sequence now puts it on the track's room-wide floor, as a fresh
-  WS-leg send does, so the next RTC send waits for its ordering report, and the RTC record reads that
-  sequence through the report: a recipient it names dropped reads its last RTC-carried sequence.
-  Ruled 2026-12-09, "Reproduce, fix first (Recommended)"
+  WS-leg send does, so the next RTC send waits for its ordering report, and the report sets a
+  recipient it names dropped back to its last RTC-carried sequence in the RTC record's own row, which
+  outlives the message. What it leaves is stated under Carriers: a frame RTC already sent toward that
+  recipient. Ruled 2026-12-09, "Reproduce, fix first (Recommended)"
   ([D1108](decisions/alm/d962-onwards.md#d1108)). [T1]
 
 ## Changed by open pull requests

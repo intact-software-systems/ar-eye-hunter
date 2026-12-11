@@ -2486,8 +2486,10 @@ These should be closed:
     checkpoint, hands over the same way (slice 5c, #1142);
   - a recipient the WS dequeue drops from a send handed over from RTC reads an omission, not a gap,
     on the track's next RTC send: the handed-over sequence waits on its ordering report as a fresh
-    WS-leg send does, and the RTC record reads it through the report (slice 5b, #1179, D1108; ruled
-    2026-12-09, "Reproduce, fix first (Recommended)").
+    WS-leg send does, and its report sets the recipient's RTC record back to its last RTC-carried
+    sequence, in a row that outlives the message (slice 5b, #1179, D1108; ruled 2026-12-09,
+    "Reproduce, fix first (Recommended)"). That list's limit 8, a frame RTC already sent toward the
+    dropped recipient, departs from D795 and awaits a ruling.
 
   The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
   T1's: it is queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).

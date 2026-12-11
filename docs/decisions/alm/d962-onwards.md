@@ -531,7 +531,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 11, lines 516 to 539; #1006.
 
 Record, verbatim from the source:
@@ -573,7 +573,7 @@ Record, verbatim from the source:
   through the control outbox; the dequeuing instance rarely holds the origin's socket.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 12, lines 540 to 558; #1030.
 
 Record, verbatim from the source:
@@ -611,7 +611,7 @@ Record, verbatim from the source:
   be taken off it, or each RTC send on its track waits the full 1 s.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 13, lines 559 to 589; #1030.
 
 Record, verbatim from the source:
@@ -659,7 +659,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared/al-contracts/al-control.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 14, lines 590 to 610; #1030.
 
 Record, verbatim from the source:
@@ -700,7 +700,7 @@ Record, verbatim from the source:
   0 with the floor guard.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 15, lines 612 to 656; #1030.
 
 Record, verbatim from the source:
@@ -764,7 +764,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/app-inbox-direct-write-registry.md`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 16, lines 657 to 670; #1006.
 
 Record, verbatim from the source:
@@ -2620,7 +2620,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, section 7, "Rulings", 8, lines 479 to 490; #1006.
 
 Record, verbatim from the source:
@@ -2874,7 +2874,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb6/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `2bce325bb6`, the B6 slice, "The receipt end (review I2)", lines 1146 to 1150.
 
 ### D1059
@@ -3874,7 +3874,7 @@ Record, verbatim from the source:
   `packages/tests/shared/alm/work/al-work-loop-hold.test.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cf/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `affa6495cf`, "Slice 4 as built", "Not closed here", lines 1255 to 1267; #1142.
 
 Record, verbatim from the source:
@@ -4170,20 +4170,27 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   built in #1179: a sequence the RTC pair recorded and then handed over is the WS server's to state.
   The WS leg's first admission of such a sequence, which asks the ordering report, adds it to the
   track's room-wide floor as a fresh WS-leg send does, so the track's next RTC send waits for that
-  report (D878). The RTC record reads the sequence through the origin record its canonical copy
-  carries (`originPriorSeqByRecipient`): a recipient the report reached is read at the sequence from
-  its shared row, and one the report names dropped, or one outside its audience, at its last
-  RTC-carried sequence before it, so it reads an omission. No row family or stored shape changes.
+  report (D878). The report's commit then sets each recipient the RTC pair's own sent-position row
+  holds at that sequence and the report does not name reached (one it names dropped, or one outside
+  its audience) back to its last RTC-carried sequence before it, `0` for none, from the origin record
+  the reported copy carries (`originPriorSeqByRecipient`). The row outlives the message, so the
+  recipient reads an omission on the next RTC send however late that send comes. The write is a
+  compare-and-set on the value the report read, in the RTC pair's existing row family in the
+  browser's own store: no row family, key or stored shape changes, and the WS server's pair, which
+  has no recording carrier, writes none. Left stated: a frame RTC already sent toward a recipient
+  the report names dropped can reach it after the next RTC send and be read stale there (the
+  outbound README's limit 8), which departs from D795 and awaits a ruling.
 - Reason not recorded.
 - Code and tests: `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
   `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sequence-mint.ts`,
-  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sent-position-record.ts`,
-  `packages/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.ts`,
+  `packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-mutations.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-shared-ordering-head.test.ts`,
-  `packages/tests/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/al-outbound-sent-position.test.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-sequence-minting.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf/plans/active/alm-fallback-continuity.md) at
+  `plans/active/alm-fallback-continuity.md` at
   `95b78b32bf`, "Slice 2 as built", the open item and ruling 17, lines 885 to 899; #1179.
 
 Record, verbatim from the source:

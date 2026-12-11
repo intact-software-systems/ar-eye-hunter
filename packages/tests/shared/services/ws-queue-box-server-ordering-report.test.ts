@@ -202,7 +202,7 @@ describe('WS server ordering report', () => {
     });
 });
 
-describe('the WS server\'s answer to a WS-leg copy below its position (ruling 8)', () => {
+describe('the WS server\'s answer to a WS-leg copy below its position (D1048)', () => {
     const roomAudience = { recipientPeerIds: ['origin', 'peer', 'other'], snapshotVersion: 4 };
 
     it('answers a receipted copy with its terminal receipt, everybody outside, and a report naming everybody dropped', () => {
@@ -263,7 +263,7 @@ describe('the WS server\'s answer to a WS-leg copy below its position (ruling 8)
     });
 });
 
-describe('the WS server answers a stale WS-leg copy through its real ingress (ruling 8)', () => {
+describe('the WS server answers a stale WS-leg copy through its real ingress (D1048)', () => {
     it('answers the origin live with a complete receipt naming the audience outside and a report naming everybody dropped', async () => {
         const cluster = await createStaleCopyCluster();
         const nowMs = Date.now();

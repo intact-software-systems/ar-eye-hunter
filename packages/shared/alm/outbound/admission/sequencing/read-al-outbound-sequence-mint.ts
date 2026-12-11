@@ -42,7 +42,7 @@ export interface ReadALOutboundSequenceMintInput<TPrepared> {
  * and a stated one must lie above it (`computeALOutboundSequenceMint`). Only a message with no sent row reads it -- a
  * first attempt, or the replay of the request a lost commit retained -- so a re-admission keeps the sequence its row
  * holds. On a shared head a minting admission, and the WS leg's first admission of a sequence RTC fixed (a hand-over,
- * D1108), also read the track's room-wide floor, which `toALOutboundAdmittedRoomSentFloor` may add the sequence to.
+ * D1108), also read the track's room-wide floor, which `computeALOutboundAdmittedRoomSentFloor` may add the sequence to.
  */
 export async function readALOutboundSequenceMint<TPrepared>(
     reads: ALOutboundTrackRowReads,

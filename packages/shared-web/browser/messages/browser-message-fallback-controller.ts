@@ -55,7 +55,7 @@ interface BrowserMessageFallbackCause {
 /** The turn of a message on no ordering track: nothing waits behind it, so it never lets anything by. */
 const UNORDERED_TURN: KeyedSerialRuns.Turn = { holdsKey: () => true };
 
-/** A lower leg handed over because a later sequence of its track went to WS (ruling 9). */
+/** A lower leg handed over because a later sequence of its track went to WS (D927). */
 const TRACK_ORDER_FALLBACK: BrowserMessageFallbackCause = {
     reason: 'track-order',
     detail: 'A later sequence of its ordering track went to WS; this one was handed over before it.'
@@ -82,7 +82,7 @@ export namespace BrowserMessageFallbackController {
  * same envelope on WS. A durable message resumed after a reload is watched once its page owns the session's durable
  * work, with a WS re-admission rebuilt from its stored envelope (P4).
  *
- * The WS pair admits an ordering track's sequences in ascending order (ruling 9): the WS server reads a sequence
+ * The WS pair admits an ordering track's sequences in ascending order (D927): the WS server reads a sequence
  * that overtook a lower one as that one's omission and drops the lower one as stale. So the track's WS work runs one
  * task at a time (`runInTrackOrder`): a fallback send's first RTC leg with its admission-time fallback, every other WS
  * first admission, and each hand-over. Whichever of them sends a sequence to WS first takes every lower leg of the

@@ -319,7 +319,7 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly orderingHead: ALOutboundOrderingHead | undefined;
     /**
      * The session's carriers share the head and this first admission records none of its recipients: the commit adds
-     * the sequence to the track's room-wide sent position (`toALOutboundAdmittedRoomSentFloor`), so a carrier that
+     * the sequence to the track's room-wide sent position (`computeALOutboundAdmittedRoomSentFloor`), so a carrier that
      * records never states a recipient behind it until the report names whom it reached. Undefined for an admission
      * that moves no floor.
      */

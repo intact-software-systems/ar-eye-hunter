@@ -310,7 +310,7 @@ export function createDefaultInMemoryALOutboundRuntimeStores<TPrepared>(
 }
 
 /**
- * The memory a session's volatile outbound pairs are built over (ruling 10), one per session. One backend, so a
+ * The memory a session's volatile outbound pairs are built over (D928), one per session. One backend, so a
  * supersedence key's latest row under the pairs' shared `supersedenceNamespace` is one row for every carrier, as the
  * durable pairs' one database makes it; every other row stays in its pair's own namespace, heads included, since the
  * volatile lane mints no sequence (a sequenced room send runs on the durable lane). One sweep, the backend's,

@@ -218,7 +218,7 @@ export interface BrowserALVolatileOutboundStores {
 
 /**
  * Always memory, whatever the browser supports: the pairs the carriers route volatile admissions to. Built once per
- * connect, at its composition root, over one memory backend (ruling 10): a supersedence key's latest row lives under the
+ * connect, at its composition root, over one memory backend (D928): a supersedence key's latest row lives under the
  * session's ordering-head namespace and is one row for both carriers, as it is in the durable pairs' database, so a
  * send handed over to WS reads superseded there when a later one on its key stayed on RTC. They share no head: the
  * volatile lane mints no sequence, so no pair reads a floor or a shared position the other would write.

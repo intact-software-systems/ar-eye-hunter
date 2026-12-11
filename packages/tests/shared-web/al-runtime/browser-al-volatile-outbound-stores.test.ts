@@ -40,7 +40,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('a volatile latest-value send handed over to WS, then superseded by a send that stays on RTC (ruling 10)', () => {
+describe('a volatile latest-value send handed over to WS, then superseded by a send that stays on RTC (D928)', () => {
     it('reads the handed-over copy superseded on its WS leg, which settles its next attempt superseded', async () => {
         const session = createVolatileHandOverSession();
         const first = await session.admitOnRtc('position-1');

@@ -19,7 +19,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { ALOutboundAdmissionMutations } from '@shared/alm/outbound/admission/al-outbound-admission-mutations.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import { toALOutboundAdmittedRoomSentFloor } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
+import { computeALOutboundAdmittedRoomSentFloor } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundSequenceMint } from '@shared/alm/outbound/admission/sequencing/compute-al-outbound-sequence-mint.ts';
 import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
@@ -399,7 +399,7 @@ describe('the room-wide sent position a first admission moves', () => {
             floor: undefined
         }
     ])('$label', ({ message, records, minted, asksReports, floor }) => {
-        expect(toALOutboundAdmittedRoomSentFloor({ msg: message, recordsRecipients: records, minted, asksReports, observed, nowMs }))
+        expect(computeALOutboundAdmittedRoomSentFloor({ msg: message, recordsRecipients: records, minted, asksReports, observed, nowMs }))
             .toEqual(floor);
     });
 

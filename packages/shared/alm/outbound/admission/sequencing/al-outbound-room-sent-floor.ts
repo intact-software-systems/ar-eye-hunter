@@ -40,7 +40,7 @@ export const AL_OUTBOUND_MAX_PENDING_REPORT_SEQS = 64;
 
 /**
  * How long the RTC pair's own sequenced room send waits for the floor's pending reports before its admission stamps
- * the floor (ruling 3). A report lands about when the WS copy reaches its recipients, so the wait costs little; past
+ * the floor (D878). A report lands about when the WS copy reaches its recipients, so the wait costs little; past
  * it, a recipient the pending send left out holds for at most D713's bound.
  */
 export const AL_ORDERING_REPORT_WAIT_MS = 1_000;
@@ -58,7 +58,7 @@ export function decodeALOutboundRoomSentFloorRow(value: unknown): ALOutboundRoom
 }
 
 /** What a first admission on a shared head knows of the floor it may add its sequence to. */
-export interface ToALOutboundAdmittedRoomSentFloorInput {
+export interface ComputeALOutboundAdmittedRoomSentFloorInput {
     /** The copy as the admission fixed it: its sequence, its deadline and, on the WS leg, its ask for the report. */
     readonly msg: ALMessage;
     /** The plan names the recipients it records, whose positions then say whom the send went to. */
@@ -80,8 +80,8 @@ export interface ToALOutboundAdmittedRoomSentFloorInput {
  * would hold every later RTC send on the track for the full wait until its message expired. Another pair adds only a
  * sequence it minted. A message with no deadline writes no track row.
  */
-export function toALOutboundAdmittedRoomSentFloor(
-    input: ToALOutboundAdmittedRoomSentFloorInput
+export function computeALOutboundAdmittedRoomSentFloor(
+    input: ComputeALOutboundAdmittedRoomSentFloorInput
 ): ALOutboundRoomSentFloorChange | undefined {
     const seq = input.msg.ordering?.seq;
     const expiresAtMs = resolveALMessageExpireAtMs(input.msg);
@@ -135,7 +135,7 @@ export function toALOutboundRoomSentFloorExpiryMs(row: ALOutboundRoomSentFloorRo
 }
 
 /**
- * Which of a commit's rows the room floor fences instead of the sender version (ruling 15): an ordering report's shared
+ * Which of a commit's rows the room floor fences instead of the sender version (D980): an ordering report's shared
  * sent position, or the floor itself, on a track whose floor the same commit changes under its guard. Every other writer
  * of that track's shared positions writes the floor too, so it conflicts with the commit there.
  */
