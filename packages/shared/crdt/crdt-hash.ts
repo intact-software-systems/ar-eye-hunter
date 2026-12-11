@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { Either } from '../resilience/Either.ts';
 import type {
     RallarCrdtJsonValue,
@@ -86,7 +87,7 @@ export function hashRallarCrdtSnapshotEnvelope(
 }
 
 export function byteLengthOfRallarCrdtJson(value: RallarCrdtJsonValue): number {
-    return new TextEncoder().encode(canonicalRallarCrdtJson(value)).byteLength;
+    return computeUtf8ByteLength(canonicalRallarCrdtJson(value));
 }
 
 /** An object property that is undefined is absent, as an optional property of a CRDT contract is. */
