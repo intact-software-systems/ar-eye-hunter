@@ -3946,6 +3946,59 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "End it in the replacing commit"
 > - Answer: "Keep rows, timers write nothing (Recommended)".
 
+### D1100
+
+- Date: 2026-12-11
+- Status: In force
+- Question: Which sessions does a manual formation `plan` cover, and what should the contract be? A
+  manager who plans as soon as the member list shows everyone can activate a room in which a late
+  player has no connection, and the room stays that way. Asked in the session of 2026-12-11; the
+  question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep it, document it (Recommended)". A plan covers the sessions in `activeSessions`
+  when its layout is computed. The OpenAPI, the API reference, the quickstart and the group
+  formation architecture say so; they tell a caller to wait for `activeSessions`
+  (`rooms.waitForPresence`), not for members, before `plan`; they say that `connect` dials the
+  layout it names; and they say that, under `commanded` replanning, a stale layout
+  (`layoutStale: true`, `remediation: 'awaiting-application'`) means a listed session has no
+  connection until a lifecycle `reconfigure` and a `connect` of its layout. No behaviour change;
+  one code comment.
+- Reason, as the question or the chosen option gives it: planning after `activeSessions` showed
+  every player gave 0 of 20 browser rooms and 0 of 200 HTTP runs in the stuck state, against 25 of
+  50 rooms and 60 of 400 runs for a plan taken from the member list with 40 rooms planning at once;
+  no app or game in the repository calls a manual `plan`; and a `connect` of a layout planned before
+  the late player joined gives the same stuck room with nothing lagging (60 of 60 HTTP runs), so a
+  rule on `plan` alone cannot close it.
+- Code and tests: `apps/api-v1/resources/api-v1-openapi.yaml`, `docs/rallar-api-reference.md`,
+  `docs/rallar-quickstart-and-recipes.md`, `docs/rallar-group-formation-architecture.md`,
+  `packages/shared/api/group-lifecycle/group-lifecycle-policy-presets.ts`
+- Source: Maintainer answer in the session of 2026-12-11; #1171.
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> Manual `plan` (evidence done): a room manager who plans as soon as the member list shows everyone
+> can activate a room in which a late player has no connection, and it stays that way. With 40 rooms
+> planning at once, that happened in 25 of 50 browser rooms and 60 of 400 HTTP runs. Planning after
+> the room's active-player list (`activeSessions`) shows both, as the docs' `waitForPresence` does,
+> gave 0 of 20 rooms and 0 of 200 runs. No app or game in this repo calls a manual plan. Calling
+> `connect` with a layout planned before the late player joined gives the same stuck room even when
+> nothing lags (60 of 60 HTTP runs), so a rule on `plan` alone cannot close it. No doc says which
+> players a plan covers. What should the contract be?
+>
+> - Options:
+>   - "Keep it, document it (Recommended)": A plan covers the players in `activeSessions` when its
+>     layout is computed. The OpenAPI, the API reference and the quickstart say to wait for
+>     `activeSessions` (`waitForPresence`), and that a stale layout under `commanded` replanning
+>     means a listed player has no connection until `reconfigure`. Docs only.
+>   - "Connect refuses it": `connect` refuses a layout that leaves out a listed player. That matches
+>     the `match` promise that a player who isn't connected doesn't start, and covers both ways in.
+>     Untested, adds a typed refusal callers must handle, and players the list doesn't show yet would
+>     still slip through.
+>   - "Plan refuses or waits": `plan` refuses, or waits, while presence updates are pending. Refusing
+>     would have turned away 97 of 100 plans sent right after a presence answer; waiting adds 14-35
+>     ms normally and up to 0.8 s under load. Neither closes the `connect` way in.
+> - Answer: "Keep it, document it (Recommended)".
+
 ### D1102
 
 - Date: 2026-12-09
