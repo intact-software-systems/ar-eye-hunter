@@ -1,3 +1,5 @@
+import { API_CREATE_WS_PATH, toApiWsUrl } from '@shared/websocket/to-api-ws-url.ts';
+
 import { resolveVariableByEnv } from './resolve-variable-by-env.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -564,12 +566,12 @@ export async function runBlackBoxRunnerLivePreflight(
                     'ws-upgrade',
                     'ws-upgrade',
                     'WebSocket upgrade',
-                    toRedactedWsUrl(rallarApiBaseUrl, String(wsTicket.sessionId)),
+                    toPreflightWsUrl(rallarApiBaseUrl, String(wsTicket.sessionId), '<redacted:wsTicket>'),
                     now,
                     async () =>
                         await openWebSocket(
                             webSocketImplementation,
-                            toWsUrl(rallarApiBaseUrl, String(wsTicket.sessionId), String(wsTicket.ticket)),
+                            toPreflightWsUrl(rallarApiBaseUrl, String(wsTicket.sessionId), String(wsTicket.ticket)),
                             timeoutMs
                         )
                 );
@@ -1141,18 +1143,16 @@ function jsonHeaders(): Record<string, string> {
     };
 }
 
-function toWsUrl(apiBaseUrl: string, sessionId: string, ticket: string): string {
-    const url = new URL(urlJoin(apiBaseUrl, `/api/ws/${encodeURIComponent(sessionId)}`));
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.searchParams.set('ticket', ticket);
-    return url.toString();
-}
-
-function toRedactedWsUrl(apiBaseUrl: string, sessionId: string): string {
-    const url = new URL(urlJoin(apiBaseUrl, `/api/ws/${encodeURIComponent(sessionId)}`));
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.searchParams.set('ticket', '<redacted:wsTicket>');
-    return url.toString();
+/** The API's upgrade URL under the preflight's API base, which may carry a path the shared builder's base drops. */
+function toPreflightWsUrl(apiBaseUrl: string, sessionId: string, ticket: string): string {
+    const base = new URL(apiBaseUrl);
+    return toApiWsUrl({
+        wsBaseUrl: `${base.protocol === 'https:' ? 'wss:' : 'ws:'}//${base.host}`,
+        createWsPath: `${base.pathname.replace(/\/+$/, '')}${API_CREATE_WS_PATH}`,
+        sessionId,
+        ticket,
+        scope: undefined
+    });
 }
 
 function urlJoin(base: string, path: string): string {

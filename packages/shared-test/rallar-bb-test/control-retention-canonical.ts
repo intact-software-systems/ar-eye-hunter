@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 /** The bounds of one canonical JSON encoding; each owner names its own set. */
 export interface CanonicalJsonLimits {
     readonly canonicalDepth: number;
@@ -92,8 +94,7 @@ export function toCanonicalJson<Value>(value: Value, budget: CanonicalJsonBudget
         nodes: 0,
         seen: new Set<object>(),
         utf8Bytes: 0,
-        chunks: [],
-        encoder: new TextEncoder()
+        chunks: []
     };
     writeCanonicalJson(value, 0, state);
     return state.chunks.join('');
@@ -105,7 +106,6 @@ interface CanonicalState {
     seen: Set<object>;
     utf8Bytes: number;
     chunks: string[];
-    encoder: TextEncoder;
 }
 
 function writeCanonicalJson<Value>(
@@ -188,7 +188,7 @@ function writeCanonicalJson<Value>(
 }
 
 function appendCanonical(value: string, state: CanonicalState): void {
-    state.utf8Bytes += state.encoder.encode(value).byteLength;
+    state.utf8Bytes += computeUtf8ByteLength(value);
     assertWithinBudget(state.utf8Bytes, 'canonicalUtf8Bytes', state.budget);
     state.chunks.push(value);
 }

@@ -34,7 +34,7 @@ import type {
     ALOutboundPendingAckSnapshot,
     ALOutboundRepairAttemptSnapshot,
     ALOutboundSentMessageSnapshot
-} from '../../al-runtime-state-stores.ts';
+} from '../../al-runtime-state-snapshots.ts';
 import {
     acceptALSupersedenceObservation,
     computeALSupersedenceObservation,

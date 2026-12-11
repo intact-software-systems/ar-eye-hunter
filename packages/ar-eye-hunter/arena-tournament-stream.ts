@@ -7,6 +7,7 @@ import { assertValidRallarRouteId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } fr
 import type { TournamentMatchBinding } from '@shared/api/tournaments/tournament-types.ts';
 import { isServerRoomSnapshotMessage } from '@shared/api/views/server-room-snapshot.ts';
 import { decodeBase64Url, toBase64Url } from '@shared/encoding/base64url.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { decodeArenaTournamentSnapshot, type ArenaTournamentSnapshot } from './arena-tournament-snapshot.ts';
 
@@ -101,7 +102,7 @@ export function decodeArenaTournamentFrameHeader(value: unknown): ArenaTournamen
 }
 
 function assertFramePayloadSize(frame: ArenaTournamentFrame): void {
-    if (new TextEncoder().encode(JSON.stringify(frame)).byteLength > RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES) {
+    if (computeUtf8ByteLength(JSON.stringify(frame)) > RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES) {
         throw new RangeError('Arena tournament frame exceeds the application message byte limit');
     }
 }

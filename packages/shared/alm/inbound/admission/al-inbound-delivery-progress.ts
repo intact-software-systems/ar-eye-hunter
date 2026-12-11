@@ -2,7 +2,7 @@ import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { Either } from '../../../resilience/Either.ts';
-import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundDeliveryProgress,

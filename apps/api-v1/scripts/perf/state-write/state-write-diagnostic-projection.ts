@@ -1,4 +1,5 @@
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import type { ResourceInboxAttemptReleaseTelemetry } from '@shared/queuebox/resource-inbox/resource-inbox-attempt-telemetry.ts';
 import { validateResourceInboxReservationObservation } from '@shared/queuebox/resource-inbox/resource-inbox-reservation-observation.ts';
 import { isKeysEqual } from '@shared/queuebox/ResourceEntry.ts';
@@ -107,7 +108,7 @@ export function computeStateWriteDiagnosticPhase(
         boundaries: state.boundaries,
         reservationObservations: state.reservationObservations
     }) + '\n';
-    const footerBytes = new TextEncoder().encode(footer).length;
+    const footerBytes = computeUtf8ByteLength(footer);
     if (state.bytes + footerBytes > limit) {
         return { serialized: '', bytes: 0, complete: false };
     }
@@ -347,7 +348,7 @@ function appendDiagnosticRecord(
         return false;
     }
     const line = JSON.stringify(record) + '\n';
-    const bytes = new TextEncoder().encode(line).length;
+    const bytes = computeUtf8ByteLength(line);
     if (state.bytes + bytes > state.limit) {
         counts.truncated += 1;
         return false;

@@ -24,7 +24,7 @@ import {
 } from '../../al-contracts/al-policy.ts';
 import { isALWorldBroadcast } from '../../al-contracts/is-al-world-broadcast.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-snapshots.ts';
 import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALDeliverySettlementSink } from '../../alm/delivery/al-delivery-lifecycle.ts';
 import {

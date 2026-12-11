@@ -61,7 +61,7 @@ export class ViewPushClusterScenario {
                         sockets: this.#sockets.map((socket) => ({
                             frameCount: socket.frames.length,
                             closeCodes: socket.closeCodes,
-                            readyState: socket.socket.readyState
+                            readyState: socket.readyState
                         }))
                     },
                     null,
