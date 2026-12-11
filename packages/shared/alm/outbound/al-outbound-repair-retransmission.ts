@@ -20,6 +20,7 @@ import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-cla
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
+import { isALOutboundRepairAttemptServed } from './repair-budget/is-al-outbound-repair-attempt-served.ts';
 import {
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairHintEffectId,
@@ -84,7 +85,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * have left the sent cache retransmits nothing: the message the hint names is not the gap. Each paged
      * sequence is repaired under its own gap attempt identity, which names the request's number; the
      * fallback, an ack-timeout's included, keeps the hint's identity. Every repair is charged to the hint's
-     * requester.
+     * requester, and one whose attempt is already served reaches no dispatch (`isALOutboundRepairAttemptServed`).
      */
     async retransmitFromRepairHint(
         fallbackMsgId: string,
@@ -182,7 +183,10 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             console.warn(`Skipping outbound repair dispatch: ${repairedPlan.dropReason}`);
             return;
         }
-        if (!repairedPlan) {
+        if (
+            !repairedPlan || !read.storedMessage ||
+            isALOutboundRepairAttemptServed({ stored: read.storedMessage, plan: repairedPlan, attemptIdentity })
+        ) {
             return;
         }
 

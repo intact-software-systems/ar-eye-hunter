@@ -117,7 +117,11 @@ after a conflict or an expired lease finds its sends committed and charges nothi
 charged per gap -- receiver, ordering track, sequence and request number
 ([`toALOutboundRepairGapAttemptIdentity`](./to-al-outbound-effect-id.ts)), never the hop that reported it -- so a
 later frame's report of the same gap, which repeats its number, charges nothing, and a renewal is a new attempt that
-writes a frame; a hint without a track or ranges keeps its own identity. Each requester has its own count in the
+writes a frame; a hint without a track or ranges keeps its own identity. An attempt whose every planned copy the
+message's stored row already names in `sendEffectIds` is served: the hint skips its dispatch, its reads and its commit
+alike ([`isALOutboundRepairAttemptServed`](./repair-budget/is-al-outbound-repair-attempt-served.ts)). A send that
+tracks a receipt or a supersedence key still dispatches, since that commit also moves the receipt's deadline or the
+key's last use. Each requester has its own count in the
 message's one repair-attempt row (`attemptsByRequester`), keyed by
 [`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that
 carries a request earns it no second budget. The charge is
