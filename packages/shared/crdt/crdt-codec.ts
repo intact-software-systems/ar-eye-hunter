@@ -2,6 +2,7 @@ import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../api/a
 import { Either } from '../resilience/Either.ts';
 import {
     decodeCrdtObject,
+    validateCrdtObject,
     validateFiniteNumber,
     validateNonEmptyString,
     validateNonNegativeInteger,
@@ -11,7 +12,6 @@ import {
 } from './crdt-field-validation.ts';
 import {
     byteLengthOfRallarCrdtJson,
-    decodeRallarCrdtJsonValue,
     hashRallarCrdtSnapshotEnvelope,
     hashRallarCrdtUpdateEnvelope
 } from './crdt-hash.ts';
@@ -19,7 +19,6 @@ import {
     RALLAR_CRDT_OPERATION_VERSION,
     type RallarCrdtDocumentRef,
     type RallarCrdtEncryptedJsonEnvelope,
-    type RallarCrdtJsonValue,
     type RallarCrdtOperation,
     type RallarCrdtOperationBatch,
     type RallarCrdtOperationKind,
@@ -49,6 +48,14 @@ export type RallarCrdtValidationOptions = Readonly<{
     pathSchema?: RallarCrdtPathSchema;
 }>;
 
+const NOT_AN_OBJECT = {
+    documentRef: { code: 'invalid-document-ref', message: 'CRDT document ref must be an object.' },
+    operation: { code: 'invalid-operation', message: 'CRDT operation must be an object.' },
+    operationBatch: { code: 'invalid-operation-batch', message: 'CRDT operation batch must be an object.' },
+    updateEnvelope: { code: 'invalid-update-envelope', message: 'CRDT update envelope must be an object.' },
+    snapshotEnvelope: { code: 'invalid-snapshot-envelope', message: 'CRDT snapshot envelope must be an object.' }
+} as const;
+
 export function decodeRallarCrdtDocumentRef(
     value: unknown,
     path = '$',
@@ -56,7 +63,7 @@ export function decodeRallarCrdtDocumentRef(
 ): Either<readonly RallarCrdtValidationIssue[], RallarCrdtDocumentRef> {
     return decodeCrdtObject<RallarCrdtDocumentRef>(
         value,
-        { path, code: 'invalid-document-ref', message: 'CRDT document ref must be an object.' },
+        { path, ...NOT_AN_OBJECT.documentRef },
         (fields) => validateDocumentRefFields(fields, path, options)
     );
 }
@@ -68,7 +75,7 @@ export function decodeRallarCrdtOperation(
 ): Either<readonly RallarCrdtValidationIssue[], RallarCrdtOperation> {
     return decodeCrdtObject<RallarCrdtOperation>(
         value,
-        { path, code: 'invalid-operation', message: 'CRDT operation must be an object.' },
+        { path, ...NOT_AN_OBJECT.operation },
         (fields) => validateOperationFields(fields, path, options)
     );
 }
@@ -80,7 +87,7 @@ export function decodeRallarCrdtOperationBatch(
 ): Either<readonly RallarCrdtValidationIssue[], RallarCrdtOperationBatch> {
     return decodeCrdtObject<RallarCrdtOperationBatch>(
         value,
-        { path, code: 'invalid-operation-batch', message: 'CRDT operation batch must be an object.' },
+        { path, ...NOT_AN_OBJECT.operationBatch },
         (fields) => validateOperationBatchFields(fields, path, options)
     );
 }
@@ -92,7 +99,7 @@ export function decodeRallarCrdtUpdateEnvelope(
 ): Either<readonly RallarCrdtValidationIssue[], RallarCrdtUpdateEnvelope> {
     return decodeCrdtObject<RallarCrdtUpdateEnvelope>(
         value,
-        { path, code: 'invalid-update-envelope', message: 'CRDT update envelope must be an object.' },
+        { path, ...NOT_AN_OBJECT.updateEnvelope },
         (fields) => validateUpdateEnvelopeFields(fields, path, options)
     );
 }
@@ -104,7 +111,7 @@ export function decodeRallarCrdtSnapshotEnvelope(
 ): Either<readonly RallarCrdtValidationIssue[], RallarCrdtSnapshotEnvelope> {
     return decodeCrdtObject<RallarCrdtSnapshotEnvelope>(
         value,
-        { path, code: 'invalid-snapshot-envelope', message: 'CRDT snapshot envelope must be an object.' },
+        { path, ...NOT_AN_OBJECT.snapshotEnvelope },
         (fields) => validateSnapshotEnvelopeFields(fields, path, options)
     );
 }
@@ -137,6 +144,67 @@ export function formatRallarCrdtValidationIssues(issues: readonly RallarCrdtVali
     return issues
         .map((issue) => `${issue.path}: ${issue.message}`)
         .join('\n');
+}
+
+/** A document ref inside a CRDT contract already decoded, such as a catch-up envelope's. */
+export function validateRallarCrdtDocumentRef(
+    value: ApiJsonValue,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    return validateCrdtObject(
+        value,
+        { path, ...NOT_AN_OBJECT.documentRef },
+        (fields) => validateDocumentRefFields(fields, path, options)
+    );
+}
+
+function validateOperation(
+    value: ApiJsonValue,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    return validateCrdtObject(
+        value,
+        { path, ...NOT_AN_OBJECT.operation },
+        (fields) => validateOperationFields(fields, path, options)
+    );
+}
+
+function validateOperationBatch(
+    value: ApiJsonValue,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    return validateCrdtObject(
+        value,
+        { path, ...NOT_AN_OBJECT.operationBatch },
+        (fields) => validateOperationBatchFields(fields, path, options)
+    );
+}
+
+function validateUpdateEnvelope(
+    value: ApiJsonValue,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    return validateCrdtObject(
+        value,
+        { path, ...NOT_AN_OBJECT.updateEnvelope },
+        (fields) => validateUpdateEnvelopeFields(fields, path, options)
+    );
+}
+
+function validateSnapshotEnvelope(
+    value: ApiJsonValue,
+    path: string,
+    options: RallarCrdtValidationOptions
+): RallarCrdtValidationIssue[] {
+    return validateCrdtObject(
+        value,
+        { path, ...NOT_AN_OBJECT.snapshotEnvelope },
+        (fields) => validateSnapshotEnvelopeFields(fields, path, options)
+    );
 }
 
 function validateDocumentRefFields(
@@ -334,7 +402,7 @@ function validateOperationBatchFields(
     else {
         value.operations.forEach((operation, index) => {
             issues.push(
-                ...(decodeRallarCrdtOperation(operation, `${path}.operations[${index}]`, options).left ?? [])
+                ...validateOperation(operation, `${path}.operations[${index}]`, options)
             );
         });
     }
@@ -391,18 +459,12 @@ function validateUpdateEnvelopeFields(
         issues.push(...validateCausalFrontier(value.causalFrontier, `${path}.causalFrontier`));
     }
     issues.push(
-        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
-        ...(decodeRallarCrdtOperationBatch(value.payload, `${path}.payload`, options).left ?? [])
+        ...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options),
+        ...validateOperationBatch(value.payload, `${path}.payload`, options)
     );
 
     if (options.maxPayloadBytes !== undefined && issues.length === 0) {
-        issues.push(
-            ...validatePayloadBytes(
-                decodeRallarCrdtJsonValue(value.payload),
-                `${path}.payload`,
-                options.maxPayloadBytes
-            )
-        );
+        issues.push(...validatePayloadBytes(value.payload, `${path}.payload`, options.maxPayloadBytes));
     }
 
     if (typeof value.hash === 'string' && issues.length === 0) {
@@ -427,25 +489,13 @@ function validateUpdateEnvelopeFields(
 }
 
 function validatePayloadBytes(
-    decodedPayload: Either<readonly RallarCrdtValidationIssue[], RallarCrdtJsonValue>,
+    payload: ApiJsonValue,
     path: string,
     maxPayloadBytes: number
-): readonly RallarCrdtValidationIssue[] {
-    return decodedPayload.fold(
-        (payloadIssues) => [{
-            path,
-            code: 'payload-not-json',
-            message: `Value is not CRDT JSON-compatible: ${payloadIssues[0]?.message}`
-        }],
-        (payload) =>
-            byteLengthOfRallarCrdtJson(payload) > maxPayloadBytes
-                ? [{
-                    path,
-                    code: 'payload-too-large',
-                    message: `CRDT update payload exceeds ${maxPayloadBytes} bytes.`
-                }]
-                : []
-    );
+): RallarCrdtValidationIssue[] {
+    return byteLengthOfRallarCrdtJson(payload) > maxPayloadBytes
+        ? [{ path, code: 'payload-too-large', message: `CRDT update payload exceeds ${maxPayloadBytes} bytes.` }]
+        : [];
 }
 
 function validateSnapshotEnvelopeFields(
@@ -464,8 +514,8 @@ function validateSnapshotEnvelopeFields(
         ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`),
         ...validateNonNegativeInteger(value.maxLamport, `${path}.maxLamport`),
         ...validateStringArray(value.includedUpdateIds, `${path}.includedUpdateIds`),
-        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
-        ...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? [])
+        ...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options),
+        ...validateRequiredValue(value.value, `${path}.value`)
     ];
     if (isApiJsonObject(value.value) && value.value.kind === 'encrypted-json') {
         issues.push(...validateEncryptedJsonEnvelope(value.value, `${path}.value`, 'snapshot-body'));
@@ -500,7 +550,7 @@ function validateSyncRequestEnvelopeFields(
 ): RallarCrdtValidationIssue[] {
     const issues: RallarCrdtValidationIssue[] = [
         ...validateProtocolVersion(value.protocolVersion, `${path}.protocolVersion`),
-        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
+        ...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options),
         ...validateNonEmptyString(value.requestId, `${path}.requestId`),
         ...validateNonEmptyString(value.replicaId, `${path}.replicaId`),
         ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`),
@@ -521,14 +571,14 @@ function validateSyncResponseEnvelopeFields(
 ): RallarCrdtValidationIssue[] {
     const issues: RallarCrdtValidationIssue[] = [
         ...validateProtocolVersion(value.protocolVersion, `${path}.protocolVersion`),
-        ...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []),
+        ...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options),
         ...validateNonEmptyString(value.requestId, `${path}.requestId`),
         ...validateNonEmptyString(value.responseId, `${path}.responseId`),
         ...validateNonEmptyString(value.replicaId, `${path}.replicaId`),
         ...validateNonNegativeInteger(value.createdAtEpochMs, `${path}.createdAtEpochMs`)
     ];
     if (value.snapshot !== undefined) {
-        issues.push(...(decodeRallarCrdtSnapshotEnvelope(value.snapshot, `${path}.snapshot`, options).left ?? []));
+        issues.push(...validateSnapshotEnvelope(value.snapshot, `${path}.snapshot`, options));
     }
     if (!Array.isArray(value.updates)) {
         issues.push({
@@ -540,7 +590,7 @@ function validateSyncResponseEnvelopeFields(
     else {
         value.updates.forEach((update, index) => {
             issues.push(
-                ...(decodeRallarCrdtUpdateEnvelope(update, `${path}.updates[${index}]`, options).left ?? [])
+                ...validateUpdateEnvelope(update, `${path}.updates[${index}]`, options)
             );
         });
     }
@@ -608,7 +658,7 @@ function validateOrSetAddOperation(
 ): RallarCrdtValidationIssue[] {
     return [
         ...validateElementId(value.elementId, `${path}.elementId`, options),
-        ...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? [])
+        ...validateRequiredValue(value.value, `${path}.value`)
     ];
 }
 
@@ -632,7 +682,7 @@ function validateRegisterSetOperation(value: ApiJsonObject, path: string): Ralla
             message: 'CRDT register policy must be lww or multi.'
         });
     }
-    issues.push(...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? []));
+    issues.push(...validateRequiredValue(value.value, `${path}.value`));
     return issues;
 }
 
@@ -643,7 +693,7 @@ function validateMapSetOperation(
 ): RallarCrdtValidationIssue[] {
     return [
         ...validateMapKey(value.key, `${path}.key`, options),
-        ...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? [])
+        ...validateRequiredValue(value.value, `${path}.value`)
     ];
 }
 
@@ -666,7 +716,7 @@ function validateSequenceInsertOperation(
     return [
         ...validateElementId(value.elementId, `${path}.elementId`, options),
         ...validatePositionId(value.positionId, `${path}.positionId`, options),
-        ...(decodeRallarCrdtJsonValue(value.value, `${path}.value`).left ?? [])
+        ...validateRequiredValue(value.value, `${path}.value`)
     ];
 }
 
@@ -691,6 +741,13 @@ function validateSequenceMoveOperation(
         ...validatePositionId(value.positionId, `${path}.positionId`, options),
         ...validateStringArray(value.observedUpdateIds, `${path}.observedUpdateIds`)
     ];
+}
+
+/** The contract decode checked every value present; a value the contract requires is refused when missing. */
+function validateRequiredValue(value: ApiJsonValue | undefined, path: string): RallarCrdtValidationIssue[] {
+    return value === undefined
+        ? [{ path, code: 'unsupported-json-value', message: 'CRDT JSON values must not contain undefined.' }]
+        : [];
 }
 
 function validateElementId(

@@ -1,7 +1,9 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../api/api-json-value.ts';
 import { Either } from '../resilience/Either.ts';
+import { decodeRallarCrdtJsonContract } from './crdt-hash.ts';
 import { RALLAR_CRDT_PROTOCOL_VERSION, type RallarCrdtValidationIssue } from './crdt-types.ts';
 
+/** The one boundary into a CRDT contract: the whole object decodes as CRDT JSON once, then its fields are checked. */
 export function decodeCrdtObject<T>(
     value: unknown,
     notAnObject: RallarCrdtValidationIssue,
@@ -11,8 +13,17 @@ export function decodeCrdtObject<T>(
         return Either.ofLeft([notAnObject]);
     }
 
-    const issues = validateFields(value);
+    const issues = decodeRallarCrdtJsonContract(value, notAnObject.path).left ?? validateFields(value);
     return issues.length === 0 ? Either.ofRight(value as T) : Either.ofLeft(issues);
+}
+
+/** A CRDT contract inside one already decoded: its fields are checked, and it is not decoded again. */
+export function validateCrdtObject(
+    value: ApiJsonValue,
+    notAnObject: RallarCrdtValidationIssue,
+    validateFields: (fields: ApiJsonObject) => RallarCrdtValidationIssue[]
+): RallarCrdtValidationIssue[] {
+    return isApiJsonObject(value) ? validateFields(value) : [notAnObject];
 }
 
 export function validateProtocolVersion(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {

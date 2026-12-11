@@ -8,12 +8,28 @@ import type {
 
 type RallarCrdtJsonDecoding = Either<readonly RallarCrdtValidationIssue[], RallarCrdtJsonValue>;
 
-/** The one boundary into CRDT JSON: every issue of an untrusted value, or the value as CRDT JSON. */
+/** `absent` reads an undefined property as missing, as an optional contract property; `refused` refuses it. */
+type UndefinedPropertyRule = 'absent' | 'refused';
+
+/** The one boundary into a CRDT value: every issue of an untrusted value, or the value as CRDT JSON. */
 export function decodeRallarCrdtJsonValue(
     value: unknown,
     path = '$'
 ): RallarCrdtJsonDecoding {
-    return decodeJsonNode(value, path, new Set<object>());
+    return decodeJsonNode(value, path, { undefinedProperty: 'refused', ancestors: new Set<object>() });
+}
+
+/**
+ * The one boundary into a CRDT contract, such as an update or snapshot envelope, decoded whole.
+ * An undefined contract property is absent. Every user value in a CRDT contract is its `value` property,
+ * and there an undefined property is refused as in {@link decodeRallarCrdtJsonValue}: JSON drops it, so
+ * replicas would read different values.
+ */
+export function decodeRallarCrdtJsonContract(
+    value: unknown,
+    path = '$'
+): RallarCrdtJsonDecoding {
+    return decodeJsonNode(value, path, { undefinedProperty: 'absent', ancestors: new Set<object>() });
 }
 
 export function canonicalRallarCrdtJson(value: RallarCrdtJsonValue): string {
@@ -104,10 +120,15 @@ function assertFiniteJsonNumber(value: string | number | boolean | null): void {
     }
 }
 
+interface JsonNodeWalk {
+    readonly undefinedProperty: UndefinedPropertyRule;
+    readonly ancestors: Set<object>;
+}
+
 function decodeJsonNode(
     value: unknown,
     path: string,
-    ancestors: Set<object>
+    walk: JsonNodeWalk
 ): RallarCrdtJsonDecoding {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') {
         return Either.ofRight(value);
@@ -120,7 +141,7 @@ function decodeJsonNode(
     if (typeof value !== 'object') {
         return rejectJsonNode(path, 'unsupported-json-value', `CRDT JSON values must not contain ${typeof value}.`);
     }
-    if (ancestors.has(value)) {
+    if (walk.ancestors.has(value)) {
         return rejectJsonNode(path, 'cyclic-json-value', 'CRDT JSON values must not contain cycles.');
     }
     if (!Array.isArray(value) && !hasPlainObjectPrototype(value)) {
@@ -131,22 +152,32 @@ function decodeJsonNode(
         );
     }
 
-    ancestors.add(value);
-    const children = Array.isArray(value)
-        ? value.map((entry, index) => decodeJsonNode(entry, `${path}[${index}]`, ancestors))
-        : Object.entries(value).map(([key, entry]) =>
-            entry === undefined
-                ? rejectJsonNode(
-                    `${path}.${key}`,
-                    'undefined-json-value',
-                    'CRDT JSON object properties must not be undefined.'
-                )
-                : decodeJsonNode(entry, `${path}.${key}`, ancestors)
-        );
-    ancestors.delete(value);
+    walk.ancestors.add(value);
+    const issues = Array.isArray(value)
+        ? value.flatMap((entry, index) => decodeJsonNode(entry, `${path}[${index}]`, walk).left ?? [])
+        : Object.entries(value).flatMap(([key, entry]) => validateJsonProperty(key, entry, path, walk));
+    walk.ancestors.delete(value);
 
-    const issues = children.flatMap((child) => child.left ?? []);
     return issues.length === 0 ? Either.ofRight(value as RallarCrdtJsonValue) : Either.ofLeft(issues);
+}
+
+function validateJsonProperty(
+    key: string,
+    entry: unknown,
+    path: string,
+    walk: JsonNodeWalk
+): readonly RallarCrdtValidationIssue[] {
+    if (entry === undefined) {
+        return walk.undefinedProperty === 'absent'
+            ? []
+            : [{
+                path: `${path}.${key}`,
+                code: 'undefined-json-value',
+                message: 'CRDT JSON object properties must not be undefined.'
+            }];
+    }
+    const entryWalk: JsonNodeWalk = key === 'value' ? { ...walk, undefinedProperty: 'refused' } : walk;
+    return decodeJsonNode(entry, `${path}.${key}`, entryWalk).left ?? [];
 }
 
 function hasPlainObjectPrototype(value: object): boolean {

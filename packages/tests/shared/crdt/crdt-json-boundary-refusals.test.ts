@@ -1,114 +1,121 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+    createRallarCrdtDocument,
     decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtSyncResponseEnvelope,
     decodeRallarCrdtUpdateEnvelope,
     decryptRallarCrdtUpdateEnvelope,
     encryptRallarCrdtUpdateEnvelope,
-    RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
     rallarCrdtBatch,
-    type RallarCrdtSnapshotEnvelope,
-    type RallarCrdtUpdateEnvelope
+    type RallarCrdtDocumentRef
 } from '@shared/crdt/mod.ts';
 
-// Each case below was a throw inside the JSON hash before the decoder; it now arrives as a refusal value.
+// Each case reached the hash serializer undecoded and threw there; the decoder now refuses it as a value.
 
-const updateEnvelope: RallarCrdtUpdateEnvelope = {
-    protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
-    document: { applicationId: 'rallar-test', scope: 'app', documentType: 'settings', documentId: 'global' },
-    updateId: 'update-1',
-    replicaId: 'replica-a',
-    lamport: 1,
-    parents: [],
-    schemaVersion: 1,
-    operationVersion: RALLAR_CRDT_OPERATION_VERSION,
-    createdAtEpochMs: 1_000,
-    payload: rallarCrdtBatch([{ kind: 'register.set', path: ['title'], policy: 'lww', value: 'Original' }])
+const documentRef: RallarCrdtDocumentRef = {
+    applicationId: 'rallar-test',
+    scope: 'app',
+    documentType: 'settings',
+    documentId: 'global'
 };
 
-const snapshotEnvelope: RallarCrdtSnapshotEnvelope = {
-    protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
-    document: updateEnvelope.document,
-    snapshotId: 'snapshot-1',
-    schemaVersion: 1,
-    createdAtEpochMs: 2_000,
-    maxLamport: 1,
-    includedUpdateIds: ['update-1'],
-    value: { title: 'Original' },
-    metadata: { updateCount: 1 }
+const nonFiniteIssue = {
+    code: 'non-finite-number',
+    message: 'CRDT JSON values must not contain non-finite numbers.'
 };
 
 afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('CRDT boundaries that decode JSON', () => {
-    it('refuses an update payload with a non-plain prototype as payload-not-json', () => {
-        const payload = Object.assign(Object.create({ inherited: true }), updateEnvelope.payload);
+function createHashedEnvelopes() {
+    const document = createRallarCrdtDocument({ ref: documentRef, replicaId: 'replica-a', initialValue: {} });
+    const update = document.createLocalUpdate(
+        rallarCrdtBatch([{ kind: 'register.set', path: ['title'], policy: 'lww', value: 'Original' }])
+    );
+    document.applyLocalUpdate(update);
+    return { update, snapshot: document.snapshot() };
+}
 
-        const decoded = decodeRallarCrdtUpdateEnvelope({ ...updateEnvelope, payload }, '$', {
-            maxPayloadBytes: 10_000
-        });
+/** JSON.parse reads an out-of-range literal such as 1e999 as Infinity: the one non-JSON number parsed text holds. */
+function parseWithOutOfRangeNumber(value: object, before: string): unknown {
+    const text = JSON.stringify(value);
+    expect(text).toContain(before);
+    return JSON.parse(text.replace(before, `"junk":1e999,${before}`));
+}
 
-        expect(decoded.left).toEqual([{
-            path: '$.payload',
-            code: 'payload-not-json',
-            message: 'Value is not CRDT JSON-compatible: CRDT JSON values must use plain objects, arrays, and primitives.'
-        }]);
+describe('CRDT contract decoders decode the whole contract as JSON', () => {
+    it('refuses a parsed update whose payload carries 1e999, without a payload limit', () => {
+        const { update } = createHashedEnvelopes();
+
+        const decoded = decodeRallarCrdtUpdateEnvelope(parseWithOutOfRangeNumber(update, '"operations":'));
+
+        expect(decoded.left).toEqual([{ path: '$.payload.junk', ...nonFiniteIssue }]);
     });
 
-    it('refuses an update payload with an undefined property as payload-not-json', () => {
-        const payload = { ...updateEnvelope.payload, note: undefined };
+    it('refuses a parsed update whose document ref carries 1e999', () => {
+        const { update } = createHashedEnvelopes();
 
-        const decoded = decodeRallarCrdtUpdateEnvelope({ ...updateEnvelope, payload }, '$', {
-            maxPayloadBytes: 10_000
-        });
+        const decoded = decodeRallarCrdtUpdateEnvelope(parseWithOutOfRangeNumber(update, '"documentId":'));
 
-        expect(decoded.left).toEqual([{
-            path: '$.payload',
-            code: 'payload-not-json',
-            message: 'Value is not CRDT JSON-compatible: CRDT JSON object properties must not be undefined.'
-        }]);
+        expect(decoded.left).toEqual([{ path: '$.document.junk', ...nonFiniteIssue }]);
     });
 
-    it('still measures a JSON payload against the payload limit', () => {
-        const decoded = decodeRallarCrdtUpdateEnvelope(updateEnvelope, '$', { maxPayloadBytes: 8 });
+    it('refuses a parsed snapshot whose metadata carries 1e999', () => {
+        const { snapshot } = createHashedEnvelopes();
 
-        expect(decoded.left).toEqual([
-            { path: '$.payload', code: 'payload-too-large', message: 'CRDT update payload exceeds 8 bytes.' }
-        ]);
+        const decoded = decodeRallarCrdtSnapshotEnvelope(parseWithOutOfRangeNumber(snapshot, '"createdByReplicaId":'));
+
+        expect(decoded.left).toEqual([{ path: '$.metadata.junk', ...nonFiniteIssue }]);
     });
 
-    it('refuses a snapshot value that is not CRDT JSON with every decoder issue', () => {
-        const decoded = decodeRallarCrdtSnapshotEnvelope({
-            ...snapshotEnvelope,
-            value: { score: Number.NaN, nested: [Number.POSITIVE_INFINITY] }
-        });
-
-        expect(decoded.left).toEqual([
-            {
-                path: '$.value.score',
-                code: 'non-finite-number',
-                message: 'CRDT JSON values must not contain non-finite numbers.'
-            },
-            {
-                path: '$.value.nested[0]',
-                code: 'non-finite-number',
-                message: 'CRDT JSON values must not contain non-finite numbers.'
-            }
-        ]);
-    });
-
-    it('refuses decrypted plaintext that parses to a non-finite number', async () => {
-        const keyring = {
-            activeKeyId: 'key-1',
-            keys: [{ keyId: 'key-1', secret: 'rallar-crdt-refusal-secret' }]
+    it('refuses a parsed sync response whose update payload carries 1e999', () => {
+        const { update } = createHashedEnvelopes();
+        const response = {
+            protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
+            document: documentRef,
+            requestId: 'request-1',
+            responseId: 'response-1',
+            replicaId: 'replica-b',
+            createdAtEpochMs: 3_000,
+            updates: [update]
         };
-        const encrypted = await encryptRallarCrdtUpdateEnvelope(updateEnvelope, keyring);
-        // JSON.parse turns an out-of-range literal into Infinity, the one non-JSON value parsed text can hold.
+
+        const decoded = decodeRallarCrdtSyncResponseEnvelope(parseWithOutOfRangeNumber(response, '"operations":'));
+
+        expect(decoded.left).toEqual([{ path: '$.updates[0].payload.junk', ...nonFiniteIssue }]);
+    });
+
+    it('refuses a stored update whose payload carries a bigint, which structured clone keeps', () => {
+        const { update } = createHashedEnvelopes();
+
+        const decoded = decodeRallarCrdtUpdateEnvelope({ ...update, payload: { ...update.payload, note: 10n } });
+
+        expect(decoded.left).toEqual([{
+            path: '$.payload.note',
+            code: 'unsupported-json-value',
+            message: 'CRDT JSON values must not contain bigint.'
+        }]);
+    });
+
+    it('rejects a peer update parsed with 1e999 instead of throwing from apply', () => {
+        const { update } = createHashedEnvelopes();
+        const receiver = createRallarCrdtDocument({ ref: documentRef, replicaId: 'replica-b', initialValue: {} });
+
+        const result = receiver.apply(parseWithOutOfRangeNumber(update, '"operations":') as typeof update);
+
+        expect(result.status).toBe('rejected');
+        expect(result.validation?.issues).toEqual([{ path: '$.payload.junk', ...nonFiniteIssue }]);
+    });
+
+    it('names decrypted plaintext that parses to 1e999 as not CRDT JSON, before its hash is computed', async () => {
+        const { update } = createHashedEnvelopes();
+        const keyring = { activeKeyId: 'key-1', keys: [{ keyId: 'key-1', secret: 'rallar-crdt-refusal-secret' }] };
+        const encrypted = await encryptRallarCrdtUpdateEnvelope(update, keyring);
         vi.spyOn(globalThis.crypto.subtle, 'decrypt').mockResolvedValueOnce(
-            new TextEncoder().encode('{"score":1e400}').buffer
+            new TextEncoder().encode('{"score":1e999}').buffer
         );
 
         await expect(decryptRallarCrdtUpdateEnvelope(encrypted, keyring)).rejects.toThrow(

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeRallarCrdtJsonValue, type RallarCrdtValidationIssue } from '@shared/crdt/mod.ts';
+import {
+    decodeRallarCrdtJsonContract,
+    decodeRallarCrdtJsonValue,
+    decodeRallarCrdtOperation,
+    type RallarCrdtValidationIssue
+} from '@shared/crdt/mod.ts';
 
 class Point {
     public readonly x = 1;
@@ -122,6 +127,48 @@ describe('decodeRallarCrdtJsonValue', () => {
             ['$.payload.value.b[1].c', 'undefined-json-value'],
             ['$.payload.value.d', 'unsupported-json-value']
         ]);
+    });
+});
+
+describe('decodeRallarCrdtJsonContract', () => {
+    it('reads an undefined contract property as absent', () => {
+        const contract = { replicaId: 'replica-a', actorId: undefined, document: { workspaceId: undefined } };
+
+        expect(decodeRallarCrdtJsonContract(contract).right).toBe(contract);
+    });
+
+    it('refuses an undefined property inside a value, as JSON would drop it', () => {
+        const decoded = decodeRallarCrdtJsonContract({
+            actorId: undefined,
+            operations: [{ kind: 'register.set', value: { kept: 1, missing: undefined } }]
+        });
+
+        expect(decoded.left).toEqual([{
+            path: '$.operations[0].value.missing',
+            code: 'undefined-json-value',
+            message: 'CRDT JSON object properties must not be undefined.'
+        }]);
+    });
+
+    it('refuses what a value refuses everywhere else in the contract', () => {
+        const decoded = decodeRallarCrdtJsonContract({ metadata: { at: new Date(0), clock: Number.NaN } }, '$.at');
+
+        expect(decoded.left?.map((issue) => [issue.path, issue.code])).toEqual([
+            ['$.at.metadata.at', 'unsupported-json-object'],
+            ['$.at.metadata.clock', 'non-finite-number']
+        ]);
+    });
+});
+
+describe('a value that a CRDT operation requires', () => {
+    it('is refused when it is missing', () => {
+        const decoded = decodeRallarCrdtOperation({ kind: 'register.set', path: ['title'], policy: 'lww' });
+
+        expect(decoded.left).toEqual([{
+            path: '$.value',
+            code: 'unsupported-json-value',
+            message: 'CRDT JSON values must not contain undefined.'
+        }]);
     });
 });
 
