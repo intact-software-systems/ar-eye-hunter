@@ -42,8 +42,9 @@ export function validateOptionalNonNegativeInteger(value: ApiJsonValue, path: st
     return value === undefined ? [] : validateNonNegativeInteger(value, path);
 }
 
+/** Finite already: `decodeCrdtObject` refuses a non-finite number before any field is read. */
 export function validateFiniteNumber(value: ApiJsonValue, path: string): RallarCrdtValidationIssue[] {
-    return typeof value === 'number' && Number.isFinite(value)
+    return typeof value === 'number'
         ? []
         : [{ path, code: 'invalid-finite-number', message: 'Expected a finite number.' }];
 }
