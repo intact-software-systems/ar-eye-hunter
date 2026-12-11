@@ -338,7 +338,7 @@ export type RallarCrdtSequenceSnapshotEntry = Readonly<{
     createdAtEpochMs: number;
 }>;
 
-export type RallarCrdtSnapshotEnvelope<TValue = unknown> = Readonly<{
+export type RallarCrdtSnapshotEnvelope<TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue> = Readonly<{
     protocolVersion: 1;
     document: RallarCrdtDocumentRef;
     snapshotId: string;
@@ -364,7 +364,10 @@ export type RallarCrdtSyncRequestEnvelope = Readonly<{
     maxUpdateCount?: number;
 }>;
 
-export type RallarCrdtSyncResponseEnvelope<TValue = unknown, TPayload = RallarCrdtOperationBatch> = Readonly<{
+export type RallarCrdtSyncResponseEnvelope<
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+    TPayload = RallarCrdtOperationBatch,
+> = Readonly<{
     protocolVersion: 1;
     document: RallarCrdtDocumentRef;
     requestId: string;

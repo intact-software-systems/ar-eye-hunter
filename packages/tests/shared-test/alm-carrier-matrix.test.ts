@@ -281,7 +281,7 @@ const EXPECTED_OUTCOMES = {
     'server-peer-unicast': {
         ws: DELIVERED,
         rtc: toRefusedAtTheCall('$.peerId', 'unsupported'),
-        'rtc-with-ws-fallback': toRefusedAtTheCall('$.peerId', 'unsupported')
+        'rtc-with-ws-fallback': HANDED_TO_WS_AT_ROUTING
     },
     'peer-unicast': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
     'peer-unicast-to-unready-addressee': {
@@ -491,8 +491,8 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['claim-expires-reclaims', ['ws']],
     ['claim-refused-on-rtc', ['rtc']],
     ['world-routing', ['ws', 'rtc', 'rtc-with-ws-fallback']],
-    ['server-command', ['ws']],
-    ['server-command-refused-at-call', ['rtc', 'rtc-with-ws-fallback']],
+    ['server-command', ['ws', 'rtc-with-ws-fallback']],
+    ['server-command-refused-at-call', ['rtc']],
     ['ws-unicast-receipt', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['unicast-fallback', ['rtc-with-ws-fallback']],
     ['ordering-gap-repair', ['ws', 'rtc', 'rtc-with-ws-fallback']],

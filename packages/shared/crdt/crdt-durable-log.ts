@@ -1,6 +1,7 @@
 import type { ActorId, PrincipalId, SessionId } from '../api/group-types.ts';
 import type {
     RallarCrdtDocumentRef,
+    RallarCrdtJsonValue,
     RallarCrdtOperationBatch,
     RallarCrdtProtocolVersion,
     RallarCrdtSnapshotEnvelope,
@@ -186,7 +187,7 @@ export type RallarCrdtUpdatePage<TPayload = RallarCrdtOperationBatch> = Readonly
     hasMore: boolean;
 }>;
 
-export type RallarCrdtWriteSnapshotInput<TValue = unknown> = Readonly<{
+export type RallarCrdtWriteSnapshotInput<TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue> = Readonly<{
     snapshot: RallarCrdtSnapshotEnvelope<TValue>;
     appendSequence: RallarCrdtAppendSequence;
     reason?: string;
@@ -230,7 +231,10 @@ export type RallarCrdtCatchUpRequestEnvelope = Readonly<{
     includeSnapshot?: boolean;
 }>;
 
-export type RallarCrdtCatchUpResponseEnvelope<TValue = unknown, TPayload = RallarCrdtOperationBatch> = Readonly<{
+export type RallarCrdtCatchUpResponseEnvelope<
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+    TPayload = RallarCrdtOperationBatch,
+> = Readonly<{
     protocolVersion: RallarCrdtProtocolVersion;
     requestId: string;
     document: RallarCrdtDocumentRef;
@@ -249,7 +253,10 @@ export type RallarCrdtProjectionHooks<TPayload = RallarCrdtOperationBatch> = Rea
     rebuild?: (document: RallarCrdtDocumentRef) => void | Promise<void>;
 }>;
 
-export type RallarCrdtUpdateLogRepository<TPayload = RallarCrdtOperationBatch, TValue = unknown> = Readonly<{
+export type RallarCrdtUpdateLogRepository<
+    TPayload = RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+> = Readonly<{
     append(
         input: RallarCrdtAppendUpdateInput<TPayload>
     ): Promise<RallarCrdtAppendResult<TPayload>>;

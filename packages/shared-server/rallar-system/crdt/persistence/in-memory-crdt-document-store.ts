@@ -3,17 +3,21 @@ import {
     type RallarCrdtDocumentMetadata,
     type RallarCrdtDocumentRef,
     type RallarCrdtDurableUpdateRecord,
+    type RallarCrdtJsonValue,
     type RallarCrdtOperationBatch,
     type RallarCrdtSnapshotEnvelope
 } from '@shared/crdt/mod.ts';
 
-export interface InMemoryCrdtDocumentState<TPayload extends RallarCrdtOperationBatch, TValue> {
+export interface InMemoryCrdtDocumentState<
+    TPayload extends RallarCrdtOperationBatch,
+    TValue extends RallarCrdtJsonValue,
+> {
     readonly metadata: RallarCrdtDocumentMetadata;
     readonly records: readonly RallarCrdtDurableUpdateRecord<TPayload>[];
     readonly snapshot?: RallarCrdtSnapshotEnvelope<TValue>;
 }
 
-export class InMemoryCrdtDocumentStore<TPayload extends RallarCrdtOperationBatch, TValue> {
+export class InMemoryCrdtDocumentStore<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> {
     private readonly documents = new Map<string, InMemoryCrdtDocumentState<TPayload, TValue>>();
 
     get(document: RallarCrdtDocumentRef): InMemoryCrdtDocumentState<TPayload, TValue> | undefined {

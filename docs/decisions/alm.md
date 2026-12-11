@@ -741,7 +741,7 @@ sentence, or the question); its status.
 - [D683](alm/d682-d851.md#d683): The cells: `seeded-loss-stream` returns and `seeded-loss-unreceipted-stream` is new, green in nine runs, with … Status: In force.
 - [D684](alm/d682-d851.md#d684): Finding: after a terminal settlement a sender kept working for the message; three mechanisms, all predating … Status: In force.
 - [D685](alm/d682-d851.md#d685): The maintainer's ruling of 2026-11-19 on D684: "Full fix here" - in this pull request a terminal settlement … Status: In force; confirmed by D922.
-- [D686](alm/d682-d851.md#d686): Part C as built: a terminal settlement ends its message, marked on the stored message row (D685). Status: In force; amended by D751.
+- [D686](alm/d682-d851.md#d686): Part C as built: a terminal settlement ends its message, marked on the stored message row (D685). Status: In force; amended by D751, D1097.
 - [D687](alm/d682-d851.md#d687): The lane after part C: twelve cell runs green, a new statement in `repair-exhausted`, and the two-agent … Status: In force.
 - [D688](alm/d682-d851.md#d688): Finding of 2026-11-20: part C dropped a first transmission held past its receipt budget, so `delivery-reload` … Status: In force.
 - [D689](alm/d682-d851.md#d689): The maintainer's ruling of 2026-11-20 on D688: "Receipt waits for first send", and its scope, the first … Status: In force; confirmed by D922.
@@ -1152,3 +1152,4 @@ sentence, or the question); its status.
 - [D1094](alm/d962-onwards.md#d1094): Caps enforcement, decision D16 of #1029: what of the tests whose traffic passed a figure the caps now refuse? Status: In force.
 - [D1095](alm/d962-onwards.md#d1095): Should the ALM smoke cell `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`? Status: In force.
 - [D1096](alm/d962-onwards.md#d1096): T1, ruling 18: what should happen to a `local-checkpoint` send with a WS fallback that a reload resumed? Status: In force.
+- [D1097](alm/d962-onwards.md#d1097): What do a message's receipt timer and its first-hop wait do once a newer message's admission has settled it `superseded`, while its receipt row or wait is still open? Status: In force.

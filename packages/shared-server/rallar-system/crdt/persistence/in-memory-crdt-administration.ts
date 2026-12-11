@@ -3,10 +3,10 @@ import {
     createRallarCrdtAdminDocumentStatus,
     createRallarCrdtBackupBundle,
     createRallarCrdtDebugBundle,
+    decodeRallarCrdtSnapshotEnvelope,
     fromRallarCrdtAppendCursor,
     toRallarCrdtAppendCursor,
     toRallarCrdtDocumentKey,
-    validateRallarCrdtSnapshotEnvelope,
     verifyRallarCrdtDebugBundle,
     type RallarCrdtAuditEventKind,
     type RallarCrdtBackupBundle,
@@ -16,6 +16,7 @@ import {
     type RallarCrdtDocumentRef,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtIntegrityReport,
+    type RallarCrdtJsonValue,
     type RallarCrdtLifecycleInput,
     type RallarCrdtListDocumentsInput,
     type RallarCrdtListUpdatesInput,
@@ -30,7 +31,7 @@ import {
 import type { InMemoryCrdtDocumentStore } from './in-memory-crdt-document-store.ts';
 
 export namespace InMemoryCrdtAdministration {
-    export interface Dependencies<TPayload extends RallarCrdtOperationBatch, TValue> {
+    export interface Dependencies<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> {
         readonly documents: InMemoryCrdtDocumentStore<TPayload, TValue>;
         readonly recordAudit: (
             kind: RallarCrdtAuditEventKind,
@@ -60,7 +61,7 @@ export namespace InMemoryCrdtAdministration {
     }
 }
 
-export class InMemoryCrdtAdministration<TPayload extends RallarCrdtOperationBatch, TValue> {
+export class InMemoryCrdtAdministration<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> {
     private readonly documents: InMemoryCrdtDocumentStore<TPayload, TValue>;
     private readonly recordAudit: InMemoryCrdtAdministration.Dependencies<TPayload, TValue>['recordAudit'];
     private readonly config: InMemoryCrdtAdministration.Config<TPayload>;
@@ -99,8 +100,7 @@ export class InMemoryCrdtAdministration<TPayload extends RallarCrdtOperationBatc
     }
 
     async writeSnapshot(input: RallarCrdtWriteSnapshotInput<TValue>): Promise<void> {
-        const validation = validateRallarCrdtSnapshotEnvelope(input.snapshot);
-        if (!validation.valid) {
+        if (decodeRallarCrdtSnapshotEnvelope(input.snapshot).left !== undefined) {
             throw new Error('CRDT snapshot envelope failed validation.');
         }
 

@@ -116,10 +116,10 @@ interface CapturedHandler {
     deliver(payload: object): Promise<void>;
 }
 
-interface TitleDocument {
-    readonly title?: string;
-    readonly summary?: string;
-}
+type TitleDocument = Readonly<{
+    title?: string;
+    summary?: string;
+}>;
 
 /**
  * The page refuses, at the origin and on every carrier, a CRDT update over the 16 KiB the server's update topic

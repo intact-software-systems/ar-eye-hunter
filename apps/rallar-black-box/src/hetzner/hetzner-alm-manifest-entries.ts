@@ -184,6 +184,9 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'room-less-unicast-receipt', carriers: roomLessUnicastReceipt.carriers },
     // The call refusal cells' lane evidence is local and the hosted full read's; manifest 18 stays as recorded.
     { scenarioKey: 'server-command-refused-at-call', carriers: serverCommandRefusedAtCall.carriers },
+    // The fallback strategy's routed send to the server: its lane evidence is local and the hosted full read's;
+    // manifest 18 stays as recorded and keeps `server-command` over ws (T5-1, ruled 2026-12-09).
+    { scenarioKey: 'server-command', carriers: ['rtc-with-ws-fallback'] },
     // The topic-policy cells' lane evidence is local and the hosted full read's; manifest 18 stays as recorded. The
     // granted topic's cell names a principal, so no hosted manifest has it anyway.
     { scenarioKey: 'live-publication-on-outbox-topic', carriers: livePublicationOnOutboxTopic.carriers },

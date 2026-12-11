@@ -378,10 +378,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
         if (msg && plan) {
             requireALOutboundPlan(msg, plan);
         }
-        const [control, nacks, firstHopWait] = await Promise.all([
+        const [control, nacks, firstHopWait, superseded] = await Promise.all([
             this.readControlTracking(session, msgId, senderId),
             this.readNacks(session, msgId),
-            this.readFirstHopWait(session, msgId)
+            this.readFirstHopWait(session, msgId),
+            msg !== undefined && this.isStoredMessageSuperseded(session, msg, stored)
         ]);
         return {
             kind: 'repair',
@@ -391,6 +392,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             messageVersion,
             storedMessage: stored,
             sentSnapshot,
+            superseded,
             ...control,
             nacks,
             firstHopWait,

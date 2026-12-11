@@ -10,6 +10,10 @@ import {
 } from '../../json-compare/compare-json-values.ts';
 import type { ControlResultEnvelope } from '../../rallar-bb-test/control-protocol.ts';
 import { toInteractionOutputFields } from '../execution/black-box-scenario-results.ts';
+import {
+    validateAssertValueComparators,
+    type AssertComparatorIssue
+} from '../expectations/assert-value-comparators.ts';
 import type { RallarRemoteBrowserConfig } from '../remote-browser/resolve-rallar-remote-browser-config.ts';
 import { normalizeBlackBoxResponseHeaders } from './normalize-black-box-response-headers.ts';
 
@@ -44,6 +48,7 @@ interface HttpResponseExpectation {
     readonly bodyAnyOf?: JsonValue;
     readonly anyBodyOf?: JsonValue;
     readonly bodyIn?: JsonValue;
+    readonly comparators?: JsonValue;
 }
 
 interface HttpInteraction {
@@ -122,6 +127,9 @@ type HttpResponseMismatchDetails = NotCompatibleResult | {
     readonly headerComparison?: NotCompatibleResult;
     readonly bodyAnyOf?: readonly (JsonValue | undefined)[];
     readonly comparisons?: readonly ComparisonResult[];
+} | {
+    readonly comparators: JsonValue | undefined;
+    readonly failures: readonly AssertComparatorIssue[];
 };
 
 interface RemoteHttpFailureDetails {
@@ -348,5 +356,10 @@ function computeHttpBodyMismatch(input: ToHttpInteractionStatusInput): HttpRespo
             return { result: 'Expected response not the same as actual response', details: comparison };
         }
     }
-    return undefined;
+    const comparators = interaction.response?.comparators;
+    const failures = validateAssertValueComparators(actualJson, comparators);
+    return failures.length === 0 ? undefined : {
+        result: 'Response comparators failed',
+        details: { comparators, failures }
+    };
 }

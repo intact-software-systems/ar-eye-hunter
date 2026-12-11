@@ -491,6 +491,12 @@
       }
     },
     {
+      "name": "noChangeCountedBeforeTheBurst",
+      "type": "set",
+      "output": "generationAfterChurn",
+      "value": 0
+    },
+    {
       "name": "replacingSessions",
       "type": "loop",
       "count": 4,
@@ -595,7 +601,13 @@
               "pending": {
                 "reconfigureQueued": true
               }
-            }
+            },
+            "comparators": [
+              {
+                "path": "pending.generation",
+                "gt": "{generationAfterChurn}"
+              }
+            ]
           }
         },
         {

@@ -3893,3 +3893,55 @@ Record, verbatim from the source:
 >     sends only.
 >   - "Queue as own item, close T1": The readiness plan gains a queue item; T1 closes without it.
 > - Answer: "Reproduce, build first (Recommended)".
+
+### D1097
+
+- Date: 2026-12-10
+- Status: In force
+- Other entries: amends D686
+- Question: What do a message's receipt timer and its first-hop wait do once a newer message's
+  admission has settled it `superseded`, while its receipt row or wait is still open? Asked in the
+  session of 2026-12-10; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep rows, timers write nothing (Recommended)". Each timer leaves the open row as it
+  stands and writes nothing, and the row expires at the message deadline, as D686 keeps an ended
+  message's incomplete receipt row. The repair read states `superseded` by the send guards' predicate
+  (`isStoredMessageSuperseded`). `retryPendingAck` returns with no write for an incomplete receipt row
+  of a superseded message (`isALOutboundReceiptRowKept`, which also holds D686's ended-message rule),
+  and `computeALOutboundFirstHopTimeout` answers `superseded` for a live superseded message, on which
+  `ALOutboundFirstHopWait.retry` writes nothing. A complete receipt row is still cleared, and the wait
+  of a message that is no longer live keeps its orphaned cleanup. Before this, each timer kept charging
+  its windows, the resend's dispatch exited `superseded` with no frame, and the spent budget stated
+  `receipt-exhausted` and wrote the end marker after the replacing commit had stated `superseded`; a
+  receipt whose copy was still queued committed an uncharged window at every deadline to the message
+  deadline.
+- Reason, as the question or the chosen option gives it: `superseded` is a terminal delivery state,
+  which the replacing commit states (D27), and the send guards already treat a superseded message as
+  one that is never sent again; the chosen option only removes writes, so it adds no write outside
+  AppInbox. "Timer deletes the row" and "End it in the replacing commit" each add a write on a path
+  that does not write today: the second widens the replacing commit's writes in the approved transport
+  store `alm-outbound-admission` to another message's rows; each would need the AppInbox question
+  first. R7 (#1133), which ends a superseded message's waiting sends in the replacing commit, is
+  unchanged. Limits: the predicate's supersedence track lasts `supersedenceTrackTtlMs` (5 minutes by
+  default), after which the message reads current again; by then the timer chain has ended, since the
+  timer that returned early wrote no successor, unless a later dispatch opens a new timer. Every repair
+  read of a latest-wins message reads its supersedence rows.
+- Code and tests: `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/message-end/is-al-outbound-receipt-row-kept.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,
+  `packages/shared/alm/outbound/first-hop/compute-al-outbound-first-hop-wait.ts`,
+  `packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-receipt-exhaustion.test.ts`,
+  `packages/tests/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.test.ts`
+- Source: Maintainer answer in the session of 2026-12-10; #1162.
+
+The question and its options, word for word as put to the maintainer on 2026-12-10:
+
+> when a newer message replaces an older one (latest-wins), what should happen to the older message's
+> open delivery receipt and first-hop wait?
+>
+> - Options:
+>   - "Keep rows, timers write nothing (Recommended)"
+>   - "Timer deletes the row"
+>   - "End it in the replacing commit"
+> - Answer: "Keep rows, timers write nothing (Recommended)".
