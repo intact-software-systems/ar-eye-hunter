@@ -224,7 +224,8 @@ const room = rallar.rooms.session(created.group);
 const formation = room.formation;
 const stopRendering = formation.onChange((status) => renderFormation(status));
 
-// Closed admission: everyone must be in before the plan.
+// Closed admission: everyone must be in before the plan. A plan covers the players in
+// `activeSessions`, so wait for their presence, not for the member list.
 const players = await rallar.rooms.waitForPresence(created.group, {
     expect: { min: 2 },
     timeoutMs: 60_000
@@ -278,6 +279,14 @@ if (transport.rtc.state !== 'open') {
 }
 stopRendering();
 ```
+
+The plan covers the players the room's `activeSessions` lists when its layout is computed, which is
+why the example waits for presence rather than members. `connect` dials the layout it names: a player
+whose presence arrives after that layout was planned has no connection in it, and under `match` the
+room activates without them and stays that way. `formation.readView()` then shows
+`layoutStale: true` and `remediation: 'awaiting-application'`. The manager repairs it with the
+`reconfigure` and `connect` steps below, checking the view before each, because a `reconfigure`
+elects the manager again.
 
 `pause()` and `resume()` halt and restore application data without dropping a connection.
 `reconfigure({ landing: 'hold' })` publishes a new layout beside the live one; wait for it with
