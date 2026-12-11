@@ -4042,7 +4042,6 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   server holds.
 - Code and tests: `packages/shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts`,
   `packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts`,
-  `packages/shared/alm/inbound/admission/resolve-al-ordering-releasable-seq.ts`,
   `packages/shared/alm/compute-al-ordering-observation.ts`,
   `packages/shared/alm/inbound/al-inbound-planner-snapshot.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,

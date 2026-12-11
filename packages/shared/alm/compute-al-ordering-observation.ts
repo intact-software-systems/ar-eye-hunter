@@ -11,10 +11,10 @@ import { isALOrderingTrackStartOwed } from './inbound/admission/is-al-ordering-t
 import {
     computeALOrderingMissingSpan,
     resolveALOrderingObserverPriorSeq,
+    resolveALOrderingReleasableSeq,
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
-import { resolveALOrderingReleasableSeq } from './inbound/admission/resolve-al-ordering-releasable-seq.ts';
 
 export interface ComputeALOrderingObservationInput {
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
