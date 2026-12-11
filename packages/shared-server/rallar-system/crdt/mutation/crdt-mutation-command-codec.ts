@@ -1,7 +1,12 @@
 import { hashRallarCrdtJson, toRallarCrdtDocumentKey, type RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
 import { requireEpoch, requireExactKeys, requireOneOf, requireString } from '@shared/api/exact-object-decoding.ts';
-import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
+import {
+    decodeJsonWireValue,
+    encodeJsonWireValue,
+    type JsonWireObject,
+    type JsonWireValue
+} from '../../protocol/json-wire-identity.ts';
 import type {
     CrdtLifecycleFieldAction,
     CrdtMutationCommand,
@@ -20,23 +25,32 @@ export async function createCrdtMutationCommand(
     input: CreateCrdtMutationCommandInput
 ): Promise<CrdtMutationCommand> {
     const canonicalInput = input.operation === 'compact' ? toCanonicalCompactCommandInput(input) : input;
-    const stable = {
-        ...canonicalInput,
-        deliveryId: canonicalInput.deliveryId ?? canonicalInput.commandId,
-        documentKey: toRallarCrdtDocumentKey(canonicalInput.document),
-        version: 1 as const
-    };
-    return decodeCrdtMutationCommand({
+    const stable = requireCrdtJsonWireObject(
+        encodeJsonWireValue(
+            {
+                ...canonicalInput,
+                deliveryId: canonicalInput.deliveryId ?? canonicalInput.commandId,
+                documentKey: toRallarCrdtDocumentKey(canonicalInput.document),
+                version: 1
+            },
+            'CRDT mutation command'
+        ),
+        'CRDT mutation command'
+    );
+    // `stable` is wire JSON already, so the command is read without decoding it a second time.
+    return decodeCrdtMutationCommandObject({
         ...stable,
         commandHash: hashRallarCrdtJson(stable)
     });
 }
 
 export function decodeCrdtMutationCommand(value: unknown): CrdtMutationCommand {
-    const command = requireCrdtJsonWireObject(
-        decodeJsonWireValue(value, 'CRDT mutation command'),
-        'CRDT mutation command'
+    return decodeCrdtMutationCommandObject(
+        requireCrdtJsonWireObject(decodeJsonWireValue(value, 'CRDT mutation command'), 'CRDT mutation command')
     );
+}
+
+function decodeCrdtMutationCommandObject(command: JsonWireObject): CrdtMutationCommand {
     const operation = requireOneOf(
         command.operation,
         ['append', 'rebuild-projection', 'compact', 'lifecycle', 'erase'] as const,

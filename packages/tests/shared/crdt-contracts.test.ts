@@ -313,26 +313,13 @@ describe('Rallar CRDT contracts', () => {
         );
         expect(valid.left).toBeUndefined();
 
+        const latencyIsNumber = {
+            pathSchema: { mode: 'strict', paths: [{ path: ['latency'], kind: 'number' }] }
+        } as const;
         const invalid = decodeRallarCrdtOperationBatch(
-            rallarCrdtBatch([
-                {
-                    kind: 'counter.add',
-                    path: ['latency'],
-                    delta: Number.POSITIVE_INFINITY
-                }
-            ]),
+            rallarCrdtBatch([{ kind: 'counter.add', path: ['latency'], delta: 'many' as never }]),
             '$',
-            {
-                pathSchema: {
-                    mode: 'strict',
-                    paths: [
-                        {
-                            path: ['latency'],
-                            kind: 'number'
-                        }
-                    ]
-                }
-            }
+            latencyIsNumber
         );
         expect(invalid.right).toBeUndefined();
         expect(invalid.left?.map((issue) => issue.code)).toEqual(
@@ -341,6 +328,18 @@ describe('Rallar CRDT contracts', () => {
                 'crdt-path-kind-mismatch'
             ])
         );
+
+        // A non-finite number is not JSON, so the batch is refused as JSON before its fields are read.
+        const nonFinite = decodeRallarCrdtOperationBatch(
+            rallarCrdtBatch([{ kind: 'counter.add', path: ['latency'], delta: Number.POSITIVE_INFINITY }]),
+            '$',
+            latencyIsNumber
+        );
+        expect(nonFinite.left).toEqual([{
+            path: '$.operations[0].delta',
+            code: 'non-finite-number',
+            message: 'CRDT JSON values must not contain non-finite numbers.'
+        }]);
     });
 
     it('requires CRDT-state snapshots before destructive compaction is considered safe', () => {

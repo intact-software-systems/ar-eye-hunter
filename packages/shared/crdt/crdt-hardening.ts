@@ -18,6 +18,7 @@ import type {
     RallarCrdtDocumentHealth,
     RallarCrdtDocumentRef,
     RallarCrdtDocumentScope,
+    RallarCrdtJsonValue,
     RallarCrdtOperationBatch,
     RallarCrdtSnapshotEnvelope,
     RallarCrdtTransportStrategy,
@@ -307,7 +308,7 @@ export interface RallarCrdtRestoreBackupBundleOptions {
 
 export interface RallarCrdtAdminReadRepository<
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
-    TValue = RallarCrdtSnapshotEnvelope['value'],
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
 > {
     listAfter(input: RallarCrdtListUpdatesInput): Promise<RallarCrdtUpdatePage<TPayload>>;
     readSnapshot(
@@ -330,7 +331,7 @@ export interface RallarCrdtAdminReadRepository<
 
 export interface RallarCrdtAdminLogRepository<
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
-    TValue = RallarCrdtSnapshotEnvelope['value'],
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
 > extends RallarCrdtUpdateLogRepository<TPayload, TValue> {
     listDocuments(input?: RallarCrdtListDocumentsInput): Promise<RallarCrdtDocumentAdminPage>;
     exportDebugBundle(
@@ -653,7 +654,7 @@ export function createRallarCrdtDebugBundle<TPayload extends RallarCrdtOperation
 }
 
 export function createRallarCrdtCompactedSnapshot<
-    TValue = RallarCrdtSnapshotEnvelope['value'],
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 >(input: CreateRallarCrdtCompactedSnapshotInput<TPayload>): RallarCrdtSnapshotEnvelope<TValue> {
     if (input.records.some((record) => isRallarCrdtEncryptedOperationBatch(record.update.payload))) {
@@ -1087,7 +1088,7 @@ function createBundleIntegrity<TPayload extends RallarCrdtOperationBatch>(
     const sequences = bundle.records.map((record) => record.append.appendSequence);
     const integrityWithoutHash = {
         documentRefHash: hashDocumentRef(bundle.document),
-        snapshotHash: bundle.snapshot ? hashJsonSerializable(bundle.snapshot) : undefined,
+        snapshotHash: bundle.snapshot ? hashRallarCrdtJson(bundle.snapshot) : undefined,
         updateHashes: Object.fromEntries(
             bundle.records.map((record) => [
                 record.update.updateId,
@@ -1138,20 +1139,13 @@ function redactDebugRecord<TPayload extends RallarCrdtOperationBatch>(
 }
 
 function hashBundleWithoutHash(
-    bundle:
-        | RallarCrdtDebugBundle
-        | RallarCrdtBackupBundle
-        | Omit<RallarCrdtDebugBundle, 'integrity'>
-        | Omit<RallarCrdtBackupBundle, 'integrity'>
+    bundle: RallarCrdtDebugBundle | RallarCrdtBackupBundle
 ): string {
-    if ('integrity' in bundle) {
-        const { bundleHash: _bundleHash, ...integrityWithoutHash } = bundle.integrity;
-        return hashBundleWithIntegrity(bundle, integrityWithoutHash);
-    }
-
-    return hashJsonSerializable(bundle);
+    const { bundleHash: _bundleHash, ...integrityWithoutHash } = bundle.integrity;
+    return hashBundleWithIntegrity(bundle, integrityWithoutHash);
 }
 
+/** Each nested interface is copied into an object literal, the shape the CRDT JSON type admits. */
 function hashBundleWithIntegrity(
     bundle:
         | RallarCrdtDebugBundle
@@ -1160,32 +1154,16 @@ function hashBundleWithIntegrity(
         | Omit<RallarCrdtBackupBundle, 'integrity'>,
     integrityWithoutHash: Omit<RallarCrdtBundleIntegrity, 'bundleHash'>
 ): string {
-    return hashJsonSerializable({
-        ...bundle,
-        integrity: integrityWithoutHash
-    });
+    const integrity = { ...integrityWithoutHash };
+    return hashRallarCrdtJson(
+        'redaction' in bundle
+            ? { ...bundle, redaction: { ...bundle.redaction }, integrity }
+            : { ...bundle, integrity }
+    );
 }
 
 function hashDocumentRef(document: RallarCrdtDocumentRef): string {
     return hashRallarCrdtJson(canonicalRallarCrdtDocumentRef(document));
-}
-
-function hashJsonSerializable(value: unknown): string {
-    return hashRallarCrdtJson(stripUndefined(value));
-}
-
-function stripUndefined(value: unknown): unknown {
-    if (Array.isArray(value)) {
-        return value.map(stripUndefined);
-    }
-    if (value && typeof value === 'object') {
-        return Object.fromEntries(
-            Object.entries(value)
-                .filter(([, entryValue]) => entryValue !== undefined)
-                .map(([key, entryValue]) => [key, stripUndefined(entryValue)])
-        );
-    }
-    return value;
 }
 
 function findAppendSequenceGaps<TPayload extends RallarCrdtOperationBatch>(

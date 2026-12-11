@@ -25,7 +25,7 @@ import type {
 } from '@shared/crdt/mod.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 
-export type RallarCrdtSnapshotListener<TValue> = (
+export type RallarCrdtSnapshotListener<TValue extends RallarCrdtJsonValue> = (
     snapshot: RallarCrdtSnapshotEnvelope<TValue>
 ) => void | Promise<void>;
 
@@ -36,7 +36,7 @@ export type RallarCrdtOpenScope =
     | Readonly<{ kind: 'custom'; customScope: string; }>;
 
 export type RallarCrdtOpenOptions<
-    TValue = RallarCrdtJsonValue,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 > = Readonly<{
     applicationId?: string;
@@ -110,64 +110,65 @@ export interface RallarCrdtUpdateRefusal {
  * document's own local store, the tab broadcast or a metrics sink fails after the edit was applied, and then the edit
  * is applied, pending and listed failed as retryable, so the caller must not make it again.
  */
-export type RallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch> = Readonly<
-    {
-        ref: RallarCrdtDocumentRef;
-        read(): TValue;
-        subscribe(listener: RallarCrdtSnapshotListener<TValue>): RallarUnsubscribe;
-        applyLocal(
-            payload: TPayload
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        sequenceInsert(
-            input: RallarCrdtSequenceInsertInput,
-            options?: RallarCrdtSequenceMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        sequenceMove(
-            input: RallarCrdtSequenceMoveInput,
-            options?: RallarCrdtSequenceMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        sequenceDelete(
-            input: RallarCrdtSequenceDeleteInput,
-            options?: RallarCrdtSequenceMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        counterAdd(
-            input: RallarCrdtCounterAddInput,
-            options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        counterIncrement(
-            path: RallarCrdtPath,
-            options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        counterDecrement(
-            path: RallarCrdtPath,
-            options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        numberMin(
-            input: RallarCrdtNumberMergeInput,
-            options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        numberMax(
-            input: RallarCrdtNumberMergeInput,
-            options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        operationGroupUpdateIds(operationGroupId: string): readonly string[];
-        undoOperationGroup(
-            input: RallarCrdtUndoRedoGroupInput
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        redoOperationGroup(
-            input: RallarCrdtUndoRedoGroupInput
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
-        pendingUpdates(): readonly RallarCrdtUpdateEnvelope<TPayload>[];
-        failedPendingUpdates(): readonly RallarCrdtFailedPendingUpdate<TPayload>[];
-        dependencyBlockedUpdates(): readonly RallarCrdtDependencyBlockedUpdate<TPayload>[];
-        snapshot(): RallarCrdtSnapshotEnvelope<TValue>;
-        flush(): Promise<void>;
-        sync(options?: RallarCrdtSyncOptions): Promise<RallarCrdtSyncResult>;
-        close(): Promise<void>;
-        destroy(): Promise<void>;
-        health(): RallarCrdtDocumentHealth;
-    }
->;
+export type RallarCrdtDocument<
+    TValue extends RallarCrdtJsonValue,
+    TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+> = Readonly<{
+    ref: RallarCrdtDocumentRef;
+    read(): TValue;
+    subscribe(listener: RallarCrdtSnapshotListener<TValue>): RallarUnsubscribe;
+    applyLocal(
+        payload: TPayload
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    sequenceInsert(
+        input: RallarCrdtSequenceInsertInput,
+        options?: RallarCrdtSequenceMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    sequenceMove(
+        input: RallarCrdtSequenceMoveInput,
+        options?: RallarCrdtSequenceMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    sequenceDelete(
+        input: RallarCrdtSequenceDeleteInput,
+        options?: RallarCrdtSequenceMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    counterAdd(
+        input: RallarCrdtCounterAddInput,
+        options?: RallarCrdtNumericMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    counterIncrement(
+        path: RallarCrdtPath,
+        options?: RallarCrdtNumericMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    counterDecrement(
+        path: RallarCrdtPath,
+        options?: RallarCrdtNumericMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    numberMin(
+        input: RallarCrdtNumberMergeInput,
+        options?: RallarCrdtNumericMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    numberMax(
+        input: RallarCrdtNumberMergeInput,
+        options?: RallarCrdtNumericMutationOptions
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    operationGroupUpdateIds(operationGroupId: string): readonly string[];
+    undoOperationGroup(
+        input: RallarCrdtUndoRedoGroupInput
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    redoOperationGroup(
+        input: RallarCrdtUndoRedoGroupInput
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+    pendingUpdates(): readonly RallarCrdtUpdateEnvelope<TPayload>[];
+    failedPendingUpdates(): readonly RallarCrdtFailedPendingUpdate<TPayload>[];
+    dependencyBlockedUpdates(): readonly RallarCrdtDependencyBlockedUpdate<TPayload>[];
+    snapshot(): RallarCrdtSnapshotEnvelope<TValue>;
+    flush(): Promise<void>;
+    sync(options?: RallarCrdtSyncOptions): Promise<RallarCrdtSyncResult>;
+    close(): Promise<void>;
+    destroy(): Promise<void>;
+    health(): RallarCrdtDocumentHealth;
+}>;
 
 export type RallarCrdtSequenceMutationOptions = Readonly<{
     operationGroupId?: string;
@@ -214,7 +215,10 @@ export type RallarCrdtUndoRedoGroupInput = Readonly<{
 }>;
 
 export type RallarCrdtFacade = Readonly<{
-    open<TValue = RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+    open<
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+        TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+    >(
         name: string,
         options?: RallarCrdtOpenOptions<TValue, TPayload>
     ): Promise<RallarCrdtDocument<TValue, TPayload>>;

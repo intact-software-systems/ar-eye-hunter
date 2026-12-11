@@ -8,7 +8,7 @@ import {
     validateProtocolVersion
 } from '@shared/crdt/crdt-field-validation.ts';
 import {
-    decodeRallarCrdtDocumentRef,
+    validateRallarCrdtDocumentRef,
     type RallarCrdtCatchUpRequestEnvelope,
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtValidationIssue,
@@ -61,7 +61,7 @@ function validateCatchUpRequestFields(
             message: 'CRDT catch-up includeSnapshot must be boolean.'
         });
     }
-    issues.push(...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []));
+    issues.push(...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options));
     return issues;
 }
 
@@ -82,6 +82,6 @@ function validateCatchUpResponseFields(
             message: 'CRDT catch-up response page must be an object.'
         });
     }
-    issues.push(...(decodeRallarCrdtDocumentRef(value.document, `${path}.document`, options).left ?? []));
+    issues.push(...validateRallarCrdtDocumentRef(value.document, `${path}.document`, options));
     return issues;
 }

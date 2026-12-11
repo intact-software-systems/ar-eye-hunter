@@ -7,6 +7,7 @@ import {
     type RallarCrdtAppendUpdateInput,
     type RallarCrdtAuditEventKind,
     type RallarCrdtDocumentTypePolicy,
+    type RallarCrdtJsonValue,
     type RallarCrdtMetricsSink,
     type RallarCrdtOperationBatch,
     type RallarCrdtProjectionHooks,
@@ -17,7 +18,7 @@ import { computeAcceptedInMemoryCrdtAppend, computeInMemoryCrdtAppend } from './
 import type { InMemoryCrdtDocumentStore } from './in-memory-crdt-document-store.ts';
 
 export namespace InMemoryCrdtAppend {
-    export interface Dependencies<TPayload extends RallarCrdtOperationBatch, TValue> {
+    export interface Dependencies<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> {
         readonly documents: InMemoryCrdtDocumentStore<TPayload, TValue>;
         readonly recordAudit: (
             kind: RallarCrdtAuditEventKind,
@@ -36,7 +37,7 @@ export namespace InMemoryCrdtAppend {
     }
 }
 
-export class InMemoryCrdtAppend<TPayload extends RallarCrdtOperationBatch, TValue> {
+export class InMemoryCrdtAppend<TPayload extends RallarCrdtOperationBatch, TValue extends RallarCrdtJsonValue> {
     private readonly documents: InMemoryCrdtDocumentStore<TPayload, TValue>;
     private readonly recordAudit: InMemoryCrdtAppend.Dependencies<TPayload, TValue>['recordAudit'];
     private readonly config: InMemoryCrdtAppend.Config<TPayload>;

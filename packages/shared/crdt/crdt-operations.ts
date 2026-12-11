@@ -38,7 +38,7 @@ import {
 } from './crdt-types.ts';
 
 export type RallarCrdtDocument<
-    TValue = RallarCrdtJsonValue,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 > = Readonly<{
     ref: RallarCrdtDocumentRef;
@@ -65,7 +65,7 @@ export type RallarCrdtDocument<
     ): readonly string[];
 }>;
 
-export type RallarCrdtDocumentOptions<TValue = RallarCrdtJsonValue> = Readonly<{
+export type RallarCrdtDocumentOptions<TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue> = Readonly<{
     ref: RallarCrdtDocumentRef;
     replicaId?: string;
     actorId?: string;
@@ -187,7 +187,7 @@ type Model = {
 };
 
 export function createRallarCrdtDocument<
-    TValue = RallarCrdtJsonValue,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 >(
     options: RallarCrdtDocumentOptions<TValue>
@@ -357,7 +357,7 @@ export function rallarCrdtNumberMaxOperation(
     };
 }
 
-class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch>
+class OperationBackedRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch>
     implements RallarCrdtDocument<TValue, TPayload> {
     public readonly ref: RallarCrdtDocumentRef;
     public readonly replicaId: string;
@@ -397,7 +397,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             ...options.validation
         };
         this.clock = createRallarCrdtLamportClock(this.replicaId);
-        this.baseValue = toRallarCrdtJsonValue(options.initialValue ?? {});
+        this.baseValue = cloneJsonValue(options.initialValue ?? {});
     }
 
     public read(): TValue {
@@ -584,7 +584,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             );
         }
 
-        this.baseValue = toRallarCrdtJsonValue(snapshot.value);
+        this.baseValue = cloneJsonValue(snapshot.value);
         this.baseCrdtState = snapshot.metadata.crdtState;
         this.snapshotSeenUpdateIds.clear();
         for (const updateId of snapshot.includedUpdateIds) {
@@ -1724,13 +1724,8 @@ function setJsonValueAtPath(
     return root;
 }
 
-function cloneJsonValue<T>(value: T): T {
+function cloneJsonValue<T extends RallarCrdtJsonValue>(value: T): T {
     return JSON.parse(canonicalRallarCrdtJson(value)) as T;
-}
-
-/** A caller-typed value as the JSON it is stored as; a value that is not JSON throws, as canonical JSON does. */
-function toRallarCrdtJsonValue<TValue>(value: TValue): RallarCrdtJsonValue {
-    return JSON.parse(canonicalRallarCrdtJson(value)) as RallarCrdtJsonValue;
 }
 
 function isPlainRecord(value: RallarCrdtJsonValue | undefined): value is MutableJsonRecord {
