@@ -3945,3 +3945,26 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "Timer deletes the row"
 >   - "End it in the replacing commit"
 > - Answer: "Keep rows, timers write nothing (Recommended)".
+
+### D1099
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: confirms D878
+- Question: #1167 put it as: hosted report latency exceeds the 1 s bound with the socket up, and so
+  contradicts the limit's words "which happens only while the origin's WS socket is down". Is the wait
+  kept, the document corrected, or the report made faster?
+- Options: the session's exact wording is not recorded here. #1167 listed three: keep the 1 s bound and
+  measure hosted runs again before deciding; correct the document now; make reports faster.
+- Decision: "Correct docs, keep 1 s (Recommended)". D878's wait stays 1 s. The documents state that a
+  report later than the wait has its sequence counted for every recipient whether the origin's WS
+  socket is down or the report is only slow, so a genuine late joiner then holds. Hosted runs after
+  #1167 are read for how often it still happens. No product code changes.
+- Reason not recorded. What prompted the question: in #1144's hosted `hand-over-late-joiner` run over
+  `rtc-with-ws-fallback` (2026-12-10) the origin committed an ordering report 2,794 ms after the WS leg
+  it reports on, and admitted other WS messages from the server in between. It is one observation, not
+  a bound, and it does not show whether the server or the origin's page was slow.
+- Code and tests: `packages/shared/alm/outbound/server-control/al-outbound-ordering-report-wait.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-shared-ordering-head.test.ts`
+- Source: Maintainer answer in the session of 2026-12-11; #1167, "Question for the maintainer".
