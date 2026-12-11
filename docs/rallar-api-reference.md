@@ -665,8 +665,11 @@ changes the key is not a pure lease renewal, and
 it; the key leaves the snapshot with its session. A change of keys alone advances
 `presenceRevision` and sends the delta but queues no RTC topology replan. The
 server checks the shape only: a receiver recomputes the key's thumbprint before it
-trusts `keyId`. The browser keeps one key per session, shared by the session's
-pages through IndexedDB, and sends it itself.
+trusts `keyId`. The browser keeps one key per session in IndexedDB and sends it
+itself; where IndexedDB fails, the session's live pages of one origin share it
+over a `BroadcastChannel`, settling one at a time under a Web Lock where the
+browser has Web Locks, so every page of the session signs with one key except in
+the cases the ALM limits document states.
 
 A room session that relays for others asks to drain before it leaves.
 `POST .../groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}` takes

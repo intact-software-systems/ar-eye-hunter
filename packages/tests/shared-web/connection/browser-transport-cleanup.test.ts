@@ -41,7 +41,7 @@ import { JsonWebSocketClient, type WebSocketClientCallbacks } from '@shared/webs
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
-import { InMemoryPublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
+import { createPagePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
@@ -884,7 +884,7 @@ describe('Browser transport cleanup', () => {
             ...createDeliveryObservation(transportRuntime),
             onResyncRequired: () => {},
             subtle: undefined,
-            publicationKeyStore: new InMemoryPublicationKeyStore(),
+            publicationKeyStore: createPagePublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
@@ -946,7 +946,7 @@ describe('Browser transport cleanup', () => {
             ...createDeliveryObservation(transportRuntime),
             onResyncRequired: () => {},
             subtle: undefined,
-            publicationKeyStore: new InMemoryPublicationKeyStore(),
+            publicationKeyStore: createPagePublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
