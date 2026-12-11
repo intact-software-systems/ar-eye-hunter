@@ -13,7 +13,6 @@ import type { OverlayMulticasterContext } from './overlay-multicast-contracts.ts
 import type { RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
 import {
     resolveRtcRoomOwnDepartureDenial,
-    toRtcRoomSessionObservation,
     type RtcRoomAuthorityDenial
 } from './room-authority/resolve-rtc-room-peer-denial.ts';
 import {
@@ -103,10 +102,7 @@ function resolveOriginDepartureDenial(
     const { message, observation } = input;
     const groupRef = readALTargetGroupRef(message);
     return groupRef && observation.room && message.id.senderId === input.selfPeerId
-        ? resolveRtcRoomOwnDepartureDenial(
-            toRtcRoomSessionObservation(groupRef, observation.room, observation.nowMs),
-            input.selfPrincipalId
-        )
+        ? resolveRtcRoomOwnDepartureDenial(groupRef, observation.room, input.selfPrincipalId)
         : undefined;
 }
 

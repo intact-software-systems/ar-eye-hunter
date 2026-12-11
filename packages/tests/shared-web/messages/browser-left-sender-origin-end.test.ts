@@ -4,7 +4,7 @@ import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/brows
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
@@ -13,8 +13,10 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import {
+    createOriginOverlay,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
@@ -35,8 +37,13 @@ interface LeftSenderFixture {
     send(message: ALMessage, strategy: Strategy): RallarMessageHandle;
 }
 
+type RoomSendOptions = NonNullable<Parameters<typeof newALMulticastMessage>[0]['options']>;
+
 const TTL_MS = 5_000;
+const NO_GRANTED_TOPICS: RtcGrantedTopicReader = { isGrantedTopic: () => false };
+const EVERY_TOPIC_GRANTED: RtcGrantedTopicReader = { isGrantedTopic: () => true };
 const STRATEGIES = ['rtc', 'rtc-with-ws-fallback'] as const satisfies readonly Strategy[];
+const RECEIPTS = ['receiptless', 'receipted'] as const satisfies readonly Receipt[];
 const SENDS = (['receiptless', 'receipted'] as const).flatMap((receipt) => STRATEGIES.map((strategy) => [receipt, strategy] as const));
 
 /**
@@ -71,6 +78,31 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
 
             expect(handle.lifecycle().state).toBe('rejected');
             expect(fixture.origin.settlements).toEqual([]);
+            expect(fixture.wsAdmissions).toEqual([]);
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    );
+
+    /**
+     * A peer-addressed send that names the room is a room send too, the only RTC unicast the facade builds. The origin
+     * reads the same refusal before it plans the direct hop to `b`.
+     */
+    it.each(SENDS)(
+        'refuses a %s room-scoped unicast under %s once the page read its own leave: rejected unauthorized',
+        async (receipt, strategy) => {
+            const fixture = createLeftSenderFixture(toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a'));
+            const message = createRoomUnicast(`unicast-after-leave-${receipt}-${strategy}`, receipt);
+
+            const handle = fixture.send(message, strategy);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(handle.lifecycle()).toMatchObject({
+                state: 'rejected',
+                evidence: { attempts: [], failure: { kind: 'refused', reason: 'unauthorized' } }
+            });
+            await vi.advanceTimersByTimeAsync(TTL_MS);
+
+            expect(handle.lifecycle().state).toBe('rejected');
             expect(fixture.wsAdmissions).toEqual([]);
             expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
         }
@@ -139,6 +171,117 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
     );
 });
 
+/**
+ * T6: what a left member's room send ends as at its RTC origin where the origin's own refusal does not reach it: the
+ * send was held, sent or handed to WS before the page read its leave, or an earlier origin refusal answers it first.
+ */
+describe('a left member\'s room send the origin\'s own refusal does not reach (T6)', () => {
+    useFakeClock();
+
+    /**
+     * Held in a carrier gap before the leave, the send is dequeued after it. Its dispatch authority reads `rejected`,
+     * but the dequeued plan drops `unauthorized` and completes the row with no settlement: nothing goes out, and the
+     * handle ends `expired`, not `rejected`. A dequeue-time refusal that settles the handle is the maintainer's question.
+     */
+    it.each(RECEIPTS)(
+        'never sends a %s send held under rtc before the page read its leave, and ends it expired rather than rejected',
+        async (receipt) => {
+            const before = createOriginSnapshot(['a', 'b', 'c'], 4);
+            const fixture = createLeftSenderFixture(before);
+            fixture.origin.overlays.delete('room');
+            const handle = fixture.send(createRoomSend(`held-${receipt}`, receipt), 'rtc');
+            await vi.advanceTimersByTimeAsync(100);
+            expect(handle.lifecycle().state).toBe('accepted');
+            const settledBeforeLeave = fixture.origin.settlements.length;
+
+            fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a'));
+            fixture.origin.overlays.accept('room', createOriginOverlay(['b', 'c']));
+            await vi.advanceTimersByTimeAsync(1_000);
+
+            expect(handle.lifecycle().state).toBe('accepted');
+            await vi.advanceTimersByTimeAsync(TTL_MS);
+
+            expect(handle.lifecycle()).toMatchObject({ state: 'expired', evidence: { failure: { kind: 'expired' } } });
+            expect(fixture.origin.settlements.slice(settledBeforeLeave)).toEqual([]);
+            expect(fixture.wsAdmissions).toEqual([]);
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    );
+
+    /** Under the fallback strategy a carrier gap before the leave hands the send to WS at once, as on main. */
+    it.each(RECEIPTS)(
+        'hands a %s send to WS in a carrier gap before the page read its leave, and sends nothing over RTC after it',
+        async (receipt) => {
+            const before = createOriginSnapshot(['a', 'b', 'c'], 4);
+            const fixture = createLeftSenderFixture(before);
+            fixture.origin.overlays.delete('room');
+            const message = createRoomSend(`handed-${receipt}`, receipt);
+            fixture.send(message, 'rtc-with-ws-fallback');
+            await vi.advanceTimersByTimeAsync(100);
+
+            fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a'));
+            fixture.origin.overlays.accept('room', createOriginOverlay(['b', 'c']));
+            await vi.advanceTimersByTimeAsync(TTL_MS);
+
+            expect(fixture.wsAdmissions.map((admitted) => admitted.id.msgId)).toEqual([message.id.msgId]);
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    );
+
+    /** A receipted send already sent before the leave owes its receivers' answer; with none, it expires. */
+    it('keeps a receipted send sent before the page read its leave transport-accepted, and ends it expired', async () => {
+        const before = createOriginSnapshot(['a', 'b', 'c'], 4);
+        const fixture = createLeftSenderFixture(before);
+        const handle = fixture.send(createRoomSend('sent-before-leave', 'receipted'), 'rtc');
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        await vi.advanceTimersByTimeAsync(0);
+
+        fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a'));
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(handle.lifecycle().state).toBe('transport-accepted');
+
+        await vi.advanceTimersByTimeAsync(TTL_MS);
+        expect(handle.lifecycle()).toMatchObject({ state: 'expired', evidence: { failure: { kind: 'expired' } } });
+    });
+
+    /**
+     * The origin's carriage refusals run before its room authority. A `group-leader` send and an ordered send pass them
+     * and meet the departure refusal. An exclusive send, a `local-checkpoint` send that asks for a sequence, and a send
+     * on a granted topic (the left page's key is gone from the room) are refused `unsupported` first: under `rtc` that is
+     * the verdict; under the fallback strategy WS takes the send, where the server fences it.
+     */
+    it.each(
+        [
+            ['group-leader', { ack: 'group-leader' }, NO_GRANTED_TOPICS, 'unauthorized'],
+            ['ordered', { orderingKey: 'ordered' }, NO_GRANTED_TOPICS, 'unauthorized'],
+            ['exclusive', { ownership: 'exclusive' }, NO_GRANTED_TOPICS, 'unsupported'],
+            [
+                'checkpoint-sequenced',
+                { orderingKey: 'ordered', qos: { durability: { algo: 'local-checkpoint' } } },
+                NO_GRANTED_TOPICS,
+                'unsupported'
+            ],
+            ['granted', {}, EVERY_TOPIC_GRANTED, 'unsupported']
+        ] as const
+    )('refuses a left page\'s %s room send under rtc as %s', async (kind, options, grantedTopics, reason) => {
+        for (const strategy of STRATEGIES) {
+            const fixture = createLeftSenderFixture(
+                toOriginSnapshotAfterLeave(createOriginSnapshot(['a', 'b', 'c'], 4), 'a'),
+                grantedTopics
+            );
+            const handle = fixture.send(createRoomSendWith(`${kind}-${strategy}`, options), strategy);
+            await vi.advanceTimersByTimeAsync(0);
+
+            const handedToWs = strategy === 'rtc-with-ws-fallback' && reason === 'unsupported';
+            expect(fixture.wsAdmissions.length).toBe(handedToWs ? 1 : 0);
+            if (!handedToWs) {
+                expect(handle.lifecycle()).toMatchObject({ state: 'rejected', evidence: { failure: { kind: 'refused', reason } } });
+            }
+            expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
+        }
+    });
+});
+
 /** Each receiver's own signed `membership-fenced` NACK of `message`, admitted at the origin in turn. */
 async function fenceAtEveryReceiver(
     fixture: LeftSenderFixture,
@@ -167,11 +310,15 @@ async function fenceAtEveryReceiver(
  * The real browser dispatch over the real RTC origin `a`, whose settlements reach the handle through the session's
  * delivery feed as a browser session's do. The WS leg records what it is handed and admits it.
  */
-function createLeftSenderFixture(snapshot: GroupSnapshot): LeftSenderFixture {
+function createLeftSenderFixture(
+    snapshot: GroupSnapshot,
+    grantedTopics: RtcGrantedTopicReader = NO_GRANTED_TOPICS
+): LeftSenderFixture {
     const feed = new BrowserDeliverySettlements();
     const origin = createRtcOriginOverlayFixture({
         snapshot,
         nextHopPeerIds: ['b', 'c'],
+        grantedTopics,
         onSettlement: (settlement) => feed.capture()?.settlements.rtc(settlement)
     });
     const wsAdmissions: ALMessage[] = [];
@@ -240,6 +387,11 @@ function createLeftSenderFixture(snapshot: GroupSnapshot): LeftSenderFixture {
 
 /** A durable room send from `a`, as the `fenced-rejection` cell sends it: `receiver` when receipted, else `none`. */
 function createRoomSend(resourceId: string, receipt: Receipt): ALMessage {
+    return createRoomSendWith(resourceId, { ack: receipt === 'receipted' ? 'receiver' : 'none' });
+}
+
+/** A durable at-least-once room send from `a` with `options` over its defaults. */
+function createRoomSendWith(resourceId: string, options: RoomSendOptions): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -248,6 +400,26 @@ function createRoomSend(resourceId: string, receipt: Receipt): ALMessage {
         typeId: 'room.command.v1',
         resource: { action: 'ready' },
         options: {
+            reliability: 'at-least-once',
+            ack: 'none',
+            ttlMs: TTL_MS,
+            qos: { durability: { algo: 'local-outbox' } },
+            ...options
+        }
+    });
+}
+
+/** A durable peer-addressed send from `a` to `b` that names the room, as the facade's room unicast builds it. */
+function createRoomUnicast(resourceId: string, receipt: Receipt): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        toPeerId: 'b',
+        route: { topicId: 'room.command', resourceId, contextId: 'room' },
+        typeId: 'room.command.v1',
+        resource: { action: 'ready' },
+        options: {
+            groupRef: ORIGIN_ROOM,
             reliability: 'at-least-once',
             ack: receipt === 'receipted' ? 'receiver' : 'none',
             ttlMs: TTL_MS,

@@ -1,14 +1,12 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { isSameGroupRef } from '../../api/api-type-utils.ts';
-import type {
-    GroupMember,
-    GroupMemberStatus,
-    GroupPresenceSession,
-    GroupRef,
-    GroupSnapshot
+import {
+    DEPARTED_GROUP_MEMBER_STATUSES,
+    type GroupMember,
+    type GroupPresenceSession,
+    type GroupRef,
+    type GroupSnapshot
 } from '../../api/group-types.ts';
-
-const DEPARTED_MEMBER_STATUSES: ReadonlySet<GroupMemberStatus> = new Set(['left', 'removed', 'banned']);
 
 export type RtcRoomAuthorityDenial =
     | {
@@ -20,9 +18,10 @@ export type RtcRoomAuthorityDenial =
         readonly reason: string;
         /**
          * Current edge absence denies sending without declaring retained origin work permanently unroutable; a
-         * sender no longer in the roster it stamped is fenced, which the receiver tells its immediate hop.
+         * sender no longer in the roster it stamped is fenced, which the receiver tells its immediate hop. An origin
+         * whose own member row departed the room refuses its own room sends, a peer-addressed one included.
          */
-        readonly cause: 'authority-rejected' | 'edge-unavailable' | 'membership-fenced';
+        readonly cause: 'authority-rejected' | 'edge-unavailable' | 'membership-fenced' | 'sender-departed';
     };
 
 export interface RtcRoomSessionObservation {
@@ -79,13 +78,15 @@ export function resolveRtcRoomPeerDenial(
  * reads from its own leave's answer (D1104). A receiver never asks this: it fences a sender on the roster it stamped.
  */
 export function resolveRtcRoomOwnDepartureDenial(
-    observation: RtcRoomSessionObservation,
+    roomRef: GroupRef,
+    snapshot: GroupSnapshot,
     selfPrincipalId: string
 ): RtcRoomAuthorityDenial | undefined {
-    const member = observation.members.get(selfPrincipalId);
-    return member !== undefined && isSameGroupRef(member, observation.roomRef) &&
-            DEPARTED_MEMBER_STATUSES.has(member.status)
-        ? { kind: 'unauthorized', cause: 'authority-rejected', reason: 'Room sender has left the room' }
+    const member = snapshot.members.find((candidate) =>
+        candidate.principalId === selfPrincipalId && isSameGroupRef(candidate, roomRef)
+    );
+    return member !== undefined && DEPARTED_GROUP_MEMBER_STATUSES.some((status) => status === member.status)
+        ? { kind: 'unauthorized', cause: 'sender-departed', reason: 'Room sender has left the room' }
         : undefined;
 }
 

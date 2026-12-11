@@ -941,7 +941,9 @@ export class WebRtcOverlayMulticastManager {
         if (!msg.targets) {
             return toRtcUnaddressedDispatchPlan(msg, this.readOutgoingQosPolicy(msg, context).effective);
         }
-        if (msg.targets.mode === 'unicast') {
+        // A departed sender's own refusal holds for a peer-addressed room send as for any other (D1104).
+        const departed = availability.kind === 'unauthorized' && availability.cause === 'sender-departed';
+        if (msg.targets.mode === 'unicast' && !departed) {
             return this.planOutboundDispatch(msg, this.planDirectDispatch(msg));
         }
         if (availability.kind === 'unavailable') {
