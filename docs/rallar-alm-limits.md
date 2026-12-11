@@ -459,6 +459,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `ws` (after the send); `rtc` and the RTC leg of `rtc-with-ws-fallback` (never).
   - Removed by: Nothing planned; the callbacks are server code and cannot be advertised.
   - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); the callbacks' refusals in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts). [A7]
+- **Stated; not ruled.** Over RTC a room send from a member that left is refused at its origin only once the page read its own departure, which it reads from the answer of its own `rooms.leave`: `rejected`, `refused` `unauthorized`, no attempt, and the fallback strategy hands it to no carrier. A page that departed by another path (another tab's leave, a removal by another member) does not read it and still sends. A receiver that has not applied the departure yet delivers the copy; one that has fences it `membership-fenced`, so a receiptless send stays `transport-accepted` with no word, and a receipted one ends `receipt-exhausted` with cause `hop-refused` (`failed` under `rtc`; under `rtc-with-ws-fallback` it is handed to WS, which refuses it `membership-fenced`).
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; a page that did not leave through its own `rooms.leave`.
+  - Removed by: Nothing planned.
+  - Source: [API reference, Membership Fencing](rallar-api-reference.md#membership-fencing); matrix row `left-sender-send`; D1104; #1173. Ruled 2026-12-09, for a page that read its leave: "Rejected by own refusal (Recommended)". [T6]
 - **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed. The copy carries its origin's signature, so the relay vouches only for when it handed it over.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.

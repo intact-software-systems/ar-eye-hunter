@@ -3082,10 +3082,16 @@ A receiver judges a room send against the room snapshot it holds:
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own
   authority, fences a sender with no live session at once.
-- The fence applies where a copy arrives from a hop: an origin keeps its own
-  verdicts, so a removed sender's own sends wait at its origin until their
-  deadline. A fenced NACK carries no ordering hints, asks for no repair and
-  triggers no refresh.
+- The fence applies where a copy arrives from a hop. An RTC origin judges its
+  own room send by its own member row instead: once the room snapshot it holds
+  reads its own member `left`, `removed` or `banned`, it refuses the send at
+  its first admission, receipted or not and with or without a routed layout:
+  the handle reads `rejected` with `failure: { kind: 'refused', reason:
+  'unauthorized' }` and no attempt, and `rtc-with-ws-fallback` hands it to no
+  carrier (D1104). A page reads its own departure from the answer of its own
+  `rooms.leave`; a page that departed by another path does not, still sends,
+  and is fenced by its receivers as above. A fenced NACK carries no ordering
+  hints, asks for no repair and triggers no refresh.
 
 The WS server judges WS room sends at admission and again at dispatch; the
 receiving WS client trusts it, and a room publication the server originates

@@ -105,7 +105,7 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
     /**
      * A send that asked a receipt reads both fences as the end of its receipt, `receipt-exhausted` with cause
      * `hop-refused`. Under `rtc` that ends the handle `failed`. Under the fallback strategy the same settlement hands
-     * the send to WS, once: the third `unproven` proof of `left-sender-send` holds on `main` up to the WS admission.
+     * the send to WS, once, where the trusted server fences it as the `ws` cell of `left-sender-send` shows.
      */
     it.each(STRATEGIES)(
         'ends a receipted send\'s receipt hop-refused under %s when every receiver fences it before the page read its leave',
