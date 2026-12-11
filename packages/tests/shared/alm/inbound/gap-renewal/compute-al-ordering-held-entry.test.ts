@@ -145,13 +145,9 @@ describe('the timer of a held start range, as the admission that arms it decides
         expect(isHeldStartRange(overrides)).toBe(false);
     });
 
-    it.each([false, true])('holds, at the WS server, the one WS send a first WS-leg copy\'s carrier prior names (latest-wins: %s)', (latestWins) => {
-        expect(isHeldStartRange({
-            observer: 'every-track',
-            range: { from: 2, to: 2 },
-            revealing: wsLegMessage(3, 2),
-            latestWins
-        })).toBe(true);
+    it('holds, at the WS server, the one WS send a first WS-leg copy\'s carrier prior names', () => {
+        expect(isHeldStartRange({ observer: 'every-track', range: { from: 2, to: 2 }, revealing: wsLegMessage(3, 2) }))
+            .toBe(true);
     });
 
     // D1101: each is a round of the one start, so each ends at the bound.
@@ -165,7 +161,8 @@ describe('the timer of a held start range, as the admission that arms it decides
     it.each<[string, Partial<HeldStartRangeInput>]>([
         ['a copy that follows no WS send', { revealing: wsLegMessage(3, 0), range: { from: 0, to: 0 } }],
         ['a copy that states no carrier prior', { revealing: recordedMessage(3, {}) }],
-        ['a plan that repairs no gap', { repairsGaps: false }]
+        ['a plan that repairs no gap', { repairsGaps: false }],
+        ['a latest-wins plan', { latestWins: true }]
     ])('holds no start at the WS server for %s', (_name, overrides) => {
         expect(isHeldStartRange({
             observer: 'every-track',

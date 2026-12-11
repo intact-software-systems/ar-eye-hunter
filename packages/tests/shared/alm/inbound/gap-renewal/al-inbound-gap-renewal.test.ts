@@ -567,45 +567,72 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    // D1101, ruling "In #1172, test first (Recommended)": the origin names no superseded send as a carrier prior, so a
-    // latest-wins copy that reveals a lower round holds the start like any other, and the hold ends at its bound.
-    it('ends the hold at its bounded 7 s when a latest-wins copy reveals the lower WS send that never comes', async () => {
+    // D1101, ruling "Restore the exclusion (Recommended)": a send can be superseded or end after its frame leaves, so the
+    // WS server owes a latest-wins copy no start (D712). A lower WS send it reveals holds no start, a stated limit.
+    it('holds no start for the lower WS send a latest-wins copy reveals, so the track still waits after its fourth request', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
         await advanceTo(fixture, 0);
         await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(2, 1)), INBOUND_TEST_SOURCE);
-        await advanceThrough(fixture, [1_000, 3_000]);
-        expect(fixture.deliveredMessages).toEqual([]);
 
-        await advanceTo(fixture, 7_000);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000, 29_000]);
 
         expect(gapControls(fixture).filter((control) => control.type === 'nack').map((control) => [control.gapRequestNumber, control.missingRanges])).toEqual([
             [1, [{ from: 2, to: 2 }]],
             [1, [{ from: 1, to: 1 }]],
             [2, [{ from: 1, to: 1 }]],
-            [3, [{ from: 1, to: 1 }]]
+            [3, [{ from: 1, to: 1 }]],
+            [4, [{ from: 1, to: 1 }]]
         ]);
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
+        expect(fixture.deliveredMessages).toEqual([]);
+    });
+
+    it('enters a latest-wins first copy at once, owing it no start', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 2)), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
+        expect(gapControls(fixture)).toEqual([]);
+    });
+
+    it('delivers latest-wins copies that follow a WS send the origin ended after its frame left, and the copies after them', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(2, 1), 'b'), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+        // 1 ended at the origin after 2 left naming it, so 3 names no WS send.
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 0), 'a'), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 0), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000, 29_000]);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 0), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 30_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3, 4, 5]);
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    it('holds, and ends at its bounded 7 s, a track whose first copy is a latest-wins one after a WS send that never comes', async () => {
+    it('ends the hold at its bounded 7 s when a later copy asks again, below its own carrier prior, for the round a superseded latest-wins copy reported', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
-        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 2)), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 3), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(8, 7), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 1), 'pose'), INBOUND_TEST_SOURCE);
+        // 7 supersedes 3, whose report goes with it, so 10 walks down to 1 and asks for it again.
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(7, 4), 'pose'), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(10, 8), INBOUND_TEST_SOURCE);
         await advanceThrough(fixture, [0, 1_000, 3_000]);
         expect(fixture.deliveredMessages).toEqual([]);
 
-        await advanceTo(fixture, 7_000);
+        await advanceThrough(fixture, [7_000, 8_000]);
 
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([4, 7, 8, 10]);
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    it('ends the hold at its bounded 7 s when a superseded buffered copy leaves the lower round asked from the position', async () => {
+    it('ends the hold at its bounded 7 s when a latest-wins copy supersedes a buffered copy below the lowest round', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 3), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 2), 'pose'), INBOUND_TEST_SOURCE);
-        // 5 supersedes the buffered 3, whose prior goes with its slot, so 6 walks down to 3 and asks from the position.
         await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(5, 4), 'pose'), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(wsLegMessage(6, 5), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(wsLegMessage(2, 1), INBOUND_TEST_SOURCE);

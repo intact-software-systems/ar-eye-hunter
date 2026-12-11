@@ -53,8 +53,8 @@ export type ALOrderingHeldEntry =
 /**
  * Whether a gap timer holds a track's start: a range that a copy owing the peer the start revealed. At a session that is
  * `1..p`, from the track's first sequence. At the WS server it is every range such a copy reveals, each a round of the
- * one start: the WS send its carrier prior names, the next one down a buffered copy names, or the sends from the position
- * where the walk down reaches a buffered copy whose prior went with its superseded slot (D1101). Only a track that has
+ * one start: the WS send its carrier prior names, one further down that a buffered copy names, or the sends from the
+ * position where that chain of buffered copies reaches one naming no prior (D1101). Only a track that has
  * delivered nothing holds a start, which the caller reads. The admission that arms the timer decides it once and the
  * timer carries it; that timer lives for the track's ordering TTL, whatever its copy's lifetime, so the hold always ends,
  * and it retains no message.
@@ -99,7 +99,8 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         observer: input.observer,
         lastContiguousSeq: snapshot.lastContiguousSeq
     });
-    // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
+    // The timer holds a start only where its copy owed one (`isALOrderingTrackStartOwed`): a plan that repairs gaps and
+    // is not latest-wins, on a track the store did not evict.
     const { observation, nextSnapshot } = computeALOrderingEntry({
         msg: lowest.msg,
         selfPeerId: input.selfPeerId,

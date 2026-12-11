@@ -13,10 +13,7 @@ export interface ALOrderingTrackStartInput {
     readonly observer: ALOrderingObserver;
     /** Whether the store evicted the track's snapshot at its cap: a position it forgot, not one it never held. */
     readonly evictedTrack: boolean;
-    /**
-     * Whether the copy's plan supersedes by latest-wins: at a session a predecessor it replaced was never owed to anyone.
-     * The WS server does not read it, since the carrier prior never names a superseded send.
-     */
+    /** Whether the copy's plan supersedes by latest-wins: a predecessor it replaced was never owed to anyone. */
     readonly latestWins: boolean;
     /** Whether the copy's plan repairs gaps: one that repairs none plans no gap NACK, so it can never ask for a start. */
     readonly repairsGaps: boolean;
@@ -46,24 +43,21 @@ export function toALOrderingTrackStartInput(input: ToALOrderingTrackStartInput):
 /**
  * Whether a copy owes a peer with no live position the track's start: the sends before it are owed and still
  * repairable, so the peer opens the track at position 0 instead of entering at the copy. At a session the copy's
- * record speaks, and only for its frozen audience: the sends below the record's prior, which the record fixed when the
- * copy was minted, so not for a latest-wins copy, whose predecessor may have been superseded before it was ever sent.
- * At the WS server, which the record never names, a WS-leg copy's carrier prior speaks: the one WS send before it, which
- * the origin names only while it may still write it, never once superseded, so a latest-wins copy owes it too (D1101).
- * Neither is owed where the copy's plan repairs no gap, since the peer could never ask for the start, nor where the
- * store evicted the track at its cap, since its delivered past is forgotten, not absent.
+ * record speaks, and only for its frozen audience: the sends below the record's prior. At the WS server, which the
+ * record never names, a WS-leg copy's carrier prior speaks: the one WS send before it. Neither is owed where the copy's
+ * plan repairs no gap, since the peer could never ask for the start, where the store evicted the track at its cap,
+ * since its delivered past is forgotten, not absent, nor for a latest-wins copy, whose predecessor may have been
+ * superseded before it was ever sent, or, at the WS server, superseded or ended after the copy's frame left (D712,
+ * D1101).
  */
 export function isALOrderingTrackStartOwed(input: ALOrderingTrackStartInput): boolean {
     const seq = input.msg.ordering?.seq;
-    if (seq === undefined || !input.repairsGaps || input.evictedTrack) {
+    if (seq === undefined || !input.repairsGaps || input.evictedTrack || input.latestWins) {
         return false;
     }
     if (input.observer === 'every-track') {
         const carrierPriorSeq = input.msg.ordering?.carrierPriorSeq ?? 0;
         return carrierPriorSeq > 0 && carrierPriorSeq < seq;
-    }
-    if (input.latestWins) {
-        return false;
     }
     const prior = { priorSeq: resolveALOrderingPriorSeq(input.msg, input.selfPeerId), lastContiguousSeq: 0, seq };
     return isALOrderingInformativePrior(prior) && prior.priorSeq <= AL_MESSAGE_RESOURCE_LIMITS.repairWindow &&
