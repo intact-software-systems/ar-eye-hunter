@@ -4096,13 +4096,21 @@ and its options, word for word:
 >     reads per arrival. Costly under load."
 > - Answer: "Add a field to the row (Recommended)".
 
-The question on the latest-wins stall, as the coordinator relayed it (its text elided there), and its options, word
-for word:
+The question on the latest-wins stall (header "Defect 1"), asked after round 1, and its options, word for word:
 
-> Defect 1, the WS stall … Where should the latest-wins case be fixed?
+> Defect 1, the WS stall: when a WS sender has lost two messages in a row, the server asks for the second missing
+> one only once and starts no timer, so the room track can stay held for minutes. #1172 (open, one gap report per
+> gap) already fixes this when the message that exposes the gap is an ordinary one. When that message is
+> latest-wins, one rule (`isALOrderingTrackStartOwed`) refuses to treat it as a held start, so the track still
+> waits forever. The origin already leaves superseded sends out of what it says it owes, so that refusal looks
+> unneeded at the WS server. Where should the latest-wins case be fixed?
 >
 > - Options:
->   - "In #1172, test first (Recommended)"
->   - "Own PR after #1172 merges"
->   - "Own PR now"
+>   - "In #1172, test first (Recommended)": "#1172 owns this rule and file and already fixes the ordinary case.
+>     Add the failing test, fix the latest-wins case, and correct the limits page's line 73 in the same PR,
+>     before its review. One owner, one review, no conflict between two PRs."
+>   - "Own PR after #1172 merges": "Keeps #1172's scope as reviewed so far. A second PR on the same file later,
+>     and the latest-wins stall stays on main until then."
+>   - "Own PR now": "Starts at once beside #1172, but both change the same gap-renewal files, so whichever merges
+>     second must resolve the conflict and re-validate."
 > - Answer: "In #1172, test first (Recommended)".
