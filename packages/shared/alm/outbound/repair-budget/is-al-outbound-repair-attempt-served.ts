@@ -16,14 +16,13 @@ export interface ALOutboundRepairAttempt<TPrepared> {
  */
 export function isALOutboundRepairAttemptServed<TPrepared>(attempt: ALOutboundRepairAttempt<TPrepared>): boolean {
     const { stored, plan, attemptIdentity } = attempt;
-    if (plan.ackTracking !== undefined || plan.supersedenceTracking?.enabled || plan.preparedMessages.length === 0) {
+    if (plan.ackTracking !== undefined || plan.supersedenceTracking?.enabled) {
         return false;
     }
-    const written = new Set(stored.sendEffectIds);
     return toALOutboundAttemptSendEffectIds({
         msgId: stored.msgId,
         phase: 'immediate',
         attemptIdentity,
         preparedMessages: plan.preparedMessages
-    }).every((effectId) => written.has(effectId));
+    }).every((effectId) => stored.sendEffectIds.includes(effectId));
 }
