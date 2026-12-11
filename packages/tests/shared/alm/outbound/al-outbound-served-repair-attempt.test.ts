@@ -60,7 +60,7 @@ interface GapReport {
 }
 
 /** What a send asks its sender to track beside the repair. */
-type RepairedSendTracking = Pick<ALOutboundDispatchPlan<OutboundTestPayload>, 'ackTracking' | 'supersedenceTracking'>;
+type RepairedSendTracking = Pick<ALOutboundDispatchPlan<OutboundTestPayload>, 'ackTracking' | 'supersedenceTracking' | 'recordsSentPositions'>;
 
 /** How the sender's planner shapes its sends and their repairs. */
 interface ServedRepairSenderShape {
@@ -179,12 +179,43 @@ describe('a repair hint whose attempts are already served', () => {
         expect(await readLastUseAtMs() - servedUseAtMs).toBe(5_000);
         expect(sender.repairFrames).toHaveLength(1);
     });
+
+    it('still finds an earlier request number served after the next one commits', async () => {
+        const { sender, sent } = await createSenderOfTrack(11);
+        await sender.report({ revealing: sent[9]!, missingRanges: GAP });
+        await sender.report({ revealing: sent[9]!, missingRanges: GAP, gapRequestNumber: 2 });
+
+        await sender.report({ revealing: sent[10]!, missingRanges: GAP });
+
+        // The sent row keeps the first number's sends beside the second's; a commit would write no frame either way.
+        expect(sender.repairCommits).toHaveLength(2 * GAP_SEQS.length);
+    });
+});
+
+// Breaks when the repair charge asks for every send of an attempt rather than any: an attempt whose later plan adds a
+// copy commits again for that copy, and an unnumbered request would be charged a second time.
+describe('the repair charge of an attempt whose plan grows', () => {
+    it('charges the attempt once though its second commit writes a new copy', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const unnumbered = { ...toFirstReportRepair(stored, [{ from: 1, to: 1 }], ADDRESSED_REPAIRS), requestNumber: undefined };
+        const admission = createRepairDispatchAdmission(stores);
+        await admission.commit(toALOutboundRepairDispatchInput(unnumbered));
+
+        const grown = { ...unnumbered, plan: toRepairPlan(stored, [REQUESTER, 'relay'], ADDRESSED_REPAIRS) };
+        const { committed } = await admission.commit(toALOutboundRepairDispatchInput(grown));
+
+        expect(committed).toBe(true);
+        expect(await readRepairAttempts(stores, sent[0]!)).toEqual({ [unnumbered.requesterKey]: 1 });
+    });
 });
 
 // Breaks when a repair commit gains a write the served check does not know about: a dispatch the check finds served must
 // change no stored value but the versions when it commits once more, and one it does not find served must change another.
-// Either way the commit renews the retention of the message's owner and sent rows, which counts from a send; a served
-// dispatch sends nothing, so skipping it leaves that retention counted from the last send.
+// Either way the commit renews the retention of the message's owner and sent rows, which counts from the message's last
+// commit. The sender-version and message-version rows are left out: every commit moves them, so a comparison could not
+// tell a new write from that move, and a served dispatch leaves them where the last commit put them.
 describe('the served check against the commit it skips', () => {
     it.each<[string, ServedRepairSenderShape, boolean]>([
         ['plans nothing beside its copies', ADDRESSED_REPAIRS, true],
@@ -217,6 +248,25 @@ describe('the served check against the commit it skips', () => {
             valuesChanged: !served,
             renewedRows: ['msg-owner', 'sent']
         });
+    });
+
+    // A commit of such a plan would record the positions on a row that holds none, which also changes its sends'
+    // content; the check refuses to skip it rather than know which plans a repair commit records for.
+    it('finds no repair served once its plan states the sent positions it records', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const { sender, sent } = await createSenderOfTrack(2, ADDRESSED_REPAIRS, stores);
+        const missingRanges = [{ from: 1, to: 1 }];
+        await sender.report({ revealing: sent[1]!, missingRanges });
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const repair = toFirstReportRepair(stored, missingRanges, ADDRESSED_REPAIRS);
+        const { storedMessage } = await readOutgoing(stores, sent[0]!, {});
+        const isServed = (plan: ALOutboundDispatchPlan<OutboundTestPayload>) =>
+            isALOutboundRepairDispatchServed({ stored: storedMessage!, plan, attemptIdentity: repair.attemptIdentity });
+
+        expect({
+            asCommitted: isServed(repair.plan),
+            recordingPositions: isServed({ ...repair.plan, recordsSentPositions: [REQUESTER] })
+        }).toEqual({ asCommitted: true, recordingPositions: false });
     });
 });
 

@@ -16,6 +16,7 @@ import type {
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
+    ALOutboundRepairTrackingPlan,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
 import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
@@ -50,10 +51,13 @@ const AL_OUTBOUND_REPAIR_DISPATCH_PHASE: ALOutboundDispatchPhase = 'immediate';
 
 /**
  * Whether committing the repair dispatch would change no stored value but the versions: an earlier commit wrote every
- * send it plans, and its plan names nothing else `computeALOutboundDispatch` writes for a repair. A tracked receipt is
- * written again with a later deadline, and a supersedence key's last use is renewed, so a plan with either is never
- * served. The commit would also renew the retention of the message's owner and sent rows, which counts from a send; a
- * served dispatch sends nothing, so that retention stays counted from the last send.
+ * send it plans, and its plan states nothing else a repair commit can write. A plan that states a receipt, a
+ * supersedence key or the sent positions it records is never served, whether or not its commit would write them this
+ * time (a row that holds positions records none), so a write tied to one of them is never skipped. A repair commit
+ * writes no first-hop wait and mints no sequence, so a plan that states either can still be served.
+ * The skipped commit would also have renewed the sender-version and message-version rows, and the retention of the
+ * message's owner and sent rows, which counts from the message's last commit: after a served repeat, those rows keep
+ * the retention of the last commit that wrote a send. None expires before the message's deadline either way.
  * The repair charge asks for any send of the attempt (`readRepairAttemptCommitted`), this check for every one: a later
  * plan of a charged attempt that adds a copy is charged nothing more, and its dispatch still writes that copy.
  */
@@ -61,7 +65,7 @@ export function isALOutboundRepairDispatchServed<TPrepared>(
     input: ALOutboundRepairDispatchServedInput<TPrepared>
 ): boolean {
     const { stored, plan, attemptIdentity } = input;
-    if (plan.ackTracking !== undefined || plan.supersedenceTracking?.enabled) {
+    if (isALOutboundPlanWritingBeyondSends(plan)) {
         return false;
     }
     return toALOutboundAttemptSendEffectIds({
@@ -70,6 +74,23 @@ export function isALOutboundRepairDispatchServed<TPrepared>(
         attemptIdentity,
         preparedMessages: plan.preparedMessages
     }).every((effectId) => stored.sendEffectIds.includes(effectId));
+}
+
+function isALOutboundPlanWritingBeyondSends<TPrepared>(plan: ALOutboundDispatchPlan<TPrepared>): boolean {
+    return plan.ackTracking !== undefined ||
+        plan.supersedenceTracking?.enabled === true ||
+        plan.recordsSentPositions !== undefined;
+}
+
+/** A hint's repair of one stored message, read and found by the message's own plan. */
+interface ALOutboundRequestedRepairInput<TPrepared> {
+    readonly read: ALOutboundRepairReadDto<TPrepared>;
+    readonly msg: ALMessage;
+    readonly stored: ALStoredOutboundMessage;
+    /** The message's repair policy, as its own plan states it. */
+    readonly repair: ALOutboundRepairTrackingPlan | undefined;
+    readonly request: ALOutboundRepairHint;
+    readonly attemptIdentity: string;
 }
 
 export interface ALOutboundCommitRepairInput<TPrepared> {
@@ -195,8 +216,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             }
             return;
         }
-        const plan = read.plan;
-        if (!msg || !plan) {
+        const { plan, storedMessage } = read;
+        if (!msg || !plan || !storedMessage) {
             console.warn(`No cached outbound message found for repair ${msgId}`);
             return;
         }
@@ -208,23 +229,23 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             await this.retryMissingAcknowledgements(read, request, attemptIdentity);
             return;
         }
-        await this.repairRequestedCopies(read, request, attemptIdentity);
+        await this.repairRequestedCopies({
+            read,
+            msg,
+            stored: storedMessage,
+            repair: plan.repairTracking,
+            request,
+            attemptIdentity
+        });
     }
 
     /**
      * A repair the message's policy allows, planned for the hint's requester, and committed unless an earlier commit
      * already served it.
      */
-    private async repairRequestedCopies(
-        read: ALOutboundRepairReadDto<TPrepared>,
-        request: ALOutboundRepairHint,
-        attemptIdentity: string
-    ): Promise<void> {
-        const msg = read.sentSnapshot?.msg;
-        const stored = read.storedMessage;
-        const repair = read.plan?.repairTracking;
-        // The caller found the message and its plan, which is planned only from the stored row: these two only narrow.
-        if (!msg || !stored || !repair?.enabled || repair.algo === 'none') {
+    private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<void> {
+        const { read, msg, stored, repair, request, attemptIdentity } = input;
+        if (!repair?.enabled || repair.algo === 'none') {
             return;
         }
         const plan = await this.readRepairPlan(read, request);
@@ -232,9 +253,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             console.warn(`Skipping outbound repair dispatch: ${plan.dropReason}`);
             return;
         }
-        if (
-            !plan || isALOutboundRepairDispatchServed({ stored, plan, attemptIdentity })
-        ) {
+        if (!plan || isALOutboundRepairDispatchServed({ stored, plan, attemptIdentity })) {
             return;
         }
         await this.commitRepairPlan({
