@@ -53,7 +53,7 @@ export type RallarCrdtLocalCorruptArtifact = Readonly<{
 }>;
 
 export type RallarCrdtLocalDocumentState<
-    TValue = RallarCrdtJsonValue,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 > = Readonly<{
     documentKey: string;
@@ -67,10 +67,13 @@ export type RallarCrdtLocalDocumentState<
 }>;
 
 export type RallarCrdtLocalStore = Readonly<{
-    loadDocument<TValue = RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch>(
+    loadDocument<
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
+        TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+    >(
         ref: RallarCrdtDocumentRef
     ): Promise<RallarCrdtLocalDocumentState<TValue, TPayload>>;
-    writeSnapshot<TValue>(
+    writeSnapshot<TValue extends RallarCrdtJsonValue>(
         snapshot: RallarCrdtSnapshotEnvelope<TValue>
     ): Promise<void>;
     appendPendingUpdate<TPayload extends RallarCrdtOperationBatch>(
@@ -159,7 +162,7 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
     }
 
     public async loadDocument<
-        TValue = RallarCrdtJsonValue,
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
         TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
     >(
         ref: RallarCrdtDocumentRef
@@ -216,7 +219,7 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
         };
     }
 
-    public async writeSnapshot<TValue>(
+    public async writeSnapshot<TValue extends RallarCrdtJsonValue>(
         snapshot: RallarCrdtSnapshotEnvelope<TValue>
     ): Promise<void> {
         await this.stores.snapshots.set(
@@ -411,7 +414,7 @@ function toDocumentArtifactKey(
     }`;
 }
 
-function decodeSnapshotArtifact<TValue>(
+function decodeSnapshotArtifact<TValue extends RallarCrdtJsonValue>(
     snapshot: RallarCrdtSnapshotEnvelope,
     key: string
 ): Either<RallarCrdtLocalCorruptArtifact, RallarCrdtSnapshotEnvelope<TValue>> {

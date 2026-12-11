@@ -1,4 +1,4 @@
-import { isBase64UrlOfByteLength } from '@shared/encoding/base64url.ts';
+import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 import {
     readIndexedDbRequest,
     readIndexedDbTransaction,
@@ -6,16 +6,26 @@ import {
 } from '@shared/persistence/indexed-db-request.ts';
 import { IndexedDbConnection, openIndexedDbWithStores } from '@shared/persistence/open-indexed-db.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import {
-    decodeEcdsaP256PublicJwk,
-    ECDSA_P256_KEY_ID_BYTES,
-    type SigningKeyPair
-} from '@shared/signature/ecdsa-p256-signature.ts';
-import type { PublicationKeyStore, PublicationKeyStoreFailure } from '@shared/signature/publication-key-store.ts';
+import { decodeSigningKeyPair } from '@shared/signature/decode-signing-key-pair.ts';
+import type { SigningKeyPair } from '@shared/signature/ecdsa-p256-signature.ts';
+import type {
+    DurablePublicationKeyStore,
+    PublicationKeyStore,
+    PublicationKeyStoreFailure
+} from '@shared/signature/publication-key-store.ts';
+import type { SessionKeyPairChannel } from '@shared/signature/session-key-pair-channel.ts';
+import { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-publication-key-store.ts';
 
 const PUBLICATION_KEY_DB_NAME = 'rallar-publication-keys';
 const PUBLICATION_KEY_STORE_NAME = 'session-key-pairs';
+
+/**
+ * How long a page that cannot trust IndexedDB waits for its session's other live pages to answer, and then for other
+ * new pairs. A page busy for longer is not heard.
+ */
+const PUBLICATION_KEY_PAGE_WAIT_MS = 200;
 
 interface StoredPublicationKeyPair {
     readonly sessionId: string;
@@ -23,10 +33,53 @@ interface StoredPublicationKeyPair {
 }
 
 /**
+ * The browser's session key pairs: kept in IndexedDB across reloads, and settled with the session's other live pages
+ * of this origin over a `BroadcastChannel` where IndexedDB fails, so every page of the session signs with one pair.
+ */
+export function createDefaultPublicationKeyStore(): PublicationKeyStore {
+    return new TabSharedPublicationKeyStore({
+        durable: createIndexedDbPublicationKeyStore(),
+        openPort: openPublicationKeyChannelPort,
+        locks: readPublicationKeyLocks(),
+        timers: createDefaultTimers(),
+        waitMs: PUBLICATION_KEY_PAGE_WAIT_MS
+    });
+}
+
+/** The global `BroadcastChannel`, behind the same missing-API guard as the Rallar Data, CRDT and ALM channels. */
+function openPublicationKeyChannelPort(name: string): SessionKeyPairChannel.Port | undefined {
+    return typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(name);
+}
+
+/**
+ * The page's `navigator.locks`: its exclusive locks as ALM reads them, its shared holds and its query. A hold ends when
+ * its page closes; a hold the runtime refuses marks nothing, as in a runtime without Web Locks.
+ */
+function readPublicationKeyLocks(): TabSharedPublicationKeyStore.Locks | undefined {
+    const exclusive = readALBrowserLocks();
+    const locks = globalThis.navigator?.locks;
+    if (exclusive === undefined || typeof locks?.query !== 'function') {
+        return undefined;
+    }
+    return {
+        exclusive,
+        readHeld: async (name) => {
+            const { held = [] } = await locks.query();
+            return held.some((lock) => lock.name === name);
+        },
+        startSharedHold: (name) => {
+            const hold = Promise.withResolvers<void>();
+            locks.request(name, { mode: 'shared' }, async () => await hold.promise).catch(() => {});
+            return () => hold.resolve();
+        }
+    };
+}
+
+/**
  * The session key pairs every page of this origin shares, in IndexedDB, structured-cloned with their non-extractable
  * private keys. A pair outlives its session: one per session this browser held, until site data is cleared.
  */
-export function createDefaultPublicationKeyStore(): PublicationKeyStore {
+export function createIndexedDbPublicationKeyStore(): DurablePublicationKeyStore {
     const connection = new IndexedDbConnection(() =>
         openIndexedDbWithStores(PUBLICATION_KEY_DB_NAME, [{ name: PUBLICATION_KEY_STORE_NAME, keyPath: 'sessionId' }])
     );
@@ -95,9 +148,7 @@ async function writeFirstPublicationKeyPair(db: IDBDatabase, stored: StoredPubli
     await completed;
 }
 
-/**
- * The session's pair, or why there is none: no record, or a record that is not a P-256 signing pair of this session.
- */
+/** The session's pair, or why there is none: no record, or a record that is not a P-256 signing pair of this session. */
 function decodeStoredPublicationKeyPair(
     value: unknown,
     sessionId: string
@@ -106,24 +157,6 @@ function decodeStoredPublicationKeyPair(
         return Either.ofLeft('absent');
     }
     const stored = value as Partial<StoredPublicationKeyPair> | null;
-    const keyPair = stored?.keyPair as Partial<SigningKeyPair> | undefined;
-    const publicJwk = decodeEcdsaP256PublicJwk(keyPair?.publicJwk).right;
-    if (
-        stored?.sessionId !== sessionId ||
-        !isEcdsaP256SigningKey(keyPair?.privateKey) ||
-        typeof keyPair.keyId !== 'string' ||
-        !isBase64UrlOfByteLength(keyPair.keyId, ECDSA_P256_KEY_ID_BYTES) ||
-        publicJwk === undefined
-    ) {
-        return Either.ofLeft('undecodable');
-    }
-    return Either.ofRight({ privateKey: keyPair.privateKey, publicJwk, keyId: keyPair.keyId });
-}
-
-function isEcdsaP256SigningKey(key: unknown): key is CryptoKey {
-    return key instanceof CryptoKey &&
-        key.type === 'private' &&
-        key.algorithm.name === 'ECDSA' &&
-        (key.algorithm as EcKeyAlgorithm).namedCurve === 'P-256' &&
-        key.usages.includes('sign');
+    const keyPair = stored?.sessionId === sessionId ? decodeSigningKeyPair(stored.keyPair) : undefined;
+    return keyPair === undefined ? Either.ofLeft('undecodable') : Either.ofRight(keyPair);
 }

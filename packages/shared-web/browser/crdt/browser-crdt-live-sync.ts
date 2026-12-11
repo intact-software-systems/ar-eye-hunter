@@ -41,7 +41,7 @@ import {
 } from '@shared/crdt/mod.ts';
 
 export namespace BrowserCrdtLiveSync {
-    export type Options<TValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
+    export type Options<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
         ref: RallarCrdtDocumentRef;
         documentKey: string;
         engine: RallarCrdtDocument<TValue, TPayload>;
@@ -61,7 +61,7 @@ export namespace BrowserCrdtLiveSync {
 }
 
 /** Owns peer live sync and coordinates durable catch-up at transport boundaries. */
-export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBatch> {
+export class BrowserCrdtLiveSync<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> {
     private readonly options: BrowserCrdtLiveSync.Options<TValue, TPayload>;
     private readonly diagnostics: BrowserCrdtLiveDiagnostics;
     private readonly durable: BrowserCrdtDurableCatchUp<TValue, TPayload>;

@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { toALSequenceMintTrackKey } from '../../../al-contracts/al-runtime.ts';
+import { toALSequenceTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { KeyedSerialRuns } from '../../../resilience/keyed-serial-runs.ts';
 import type { Timers } from '../../../resilience/timers.ts';
@@ -79,7 +79,7 @@ export class ALOutboundOrderingReportWait {
     private toOwnSequencedTrackKeys(msgs: readonly ALMessage[]): readonly string[] {
         return [
             ...new Set(msgs.flatMap((msg) => {
-                const trackKey = toALSequenceMintTrackKey(msg);
+                const trackKey = toALSequenceTrackKey(msg);
                 return msg.id.senderId === this.#input.sessionId && trackKey !== undefined &&
                         isALOutboundSequencedRoomSend(msg)
                     ? [trackKey]

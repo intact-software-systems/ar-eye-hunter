@@ -437,6 +437,24 @@ describe('Rallar CRDT browser facade', () => {
         await pendingStore.set(`${encodeURIComponent(documentKey)}/bad`, {
             bad: true
         });
+        const failedPendingStore = await data.open<string>(
+            RALLAR_CRDT_LOCAL_STORE_NAMES.failedPendingUpdates,
+            {
+                dbName: DEFAULT_RALLAR_CRDT_DB_NAME,
+                scope: 'app',
+                sync: false
+            }
+        );
+        const dependencyBlockedStore = await data.open<object>(
+            RALLAR_CRDT_LOCAL_STORE_NAMES.dependencyBlockedUpdates,
+            {
+                dbName: DEFAULT_RALLAR_CRDT_DB_NAME,
+                scope: 'app',
+                sync: false
+            }
+        );
+        await failedPendingStore.set(`${encodeURIComponent(documentKey)}/not-a-record`, 'corrupt');
+        await dependencyBlockedStore.set(`${encodeURIComponent(documentKey)}/no-update`, { blockedAtEpochMs: 1 });
 
         const document = await createRallarCrdtFacade({
             ...UNCONNECTED_PAGE_LIMITS,
@@ -455,7 +473,7 @@ describe('Rallar CRDT browser facade', () => {
         });
 
         expect(document.health()).toMatchObject({
-            corruptLocalArtifactCount: 2,
+            corruptLocalArtifactCount: 4,
             pendingUpdateCount: 0
         });
         expect(document.read()).toEqual({});

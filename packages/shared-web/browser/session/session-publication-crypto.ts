@@ -36,4 +36,12 @@ export class SessionPublicationCrypto {
         }
         return this.#current.crypto;
     }
+
+    /** The session ended: the page stops sharing its pair, and reads the session's again should it return to it. */
+    stop(sessionId: string): void {
+        if (this.#current?.sessionId === sessionId) {
+            this.#current = undefined;
+        }
+        this.#input.store.stop(sessionId);
+    }
 }

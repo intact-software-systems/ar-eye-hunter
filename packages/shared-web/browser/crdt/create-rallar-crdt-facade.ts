@@ -27,7 +27,7 @@ export function createRallarCrdtFacade(
 
 export namespace BrowserRallarCrdtFacade {
     export interface OpenOptions<
-        TValue = RallarCrdtJsonValue,
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
         TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
     > extends RallarCrdtOpenOptions<TValue, TPayload> {
         readonly initialLiveAdmission?: BrowserRallarCrdtDocument.InitialLiveAdmission;
@@ -48,7 +48,7 @@ export class BrowserRallarCrdtFacade implements RallarCrdtFacade {
     }
 
     public async open<
-        TValue = RallarCrdtJsonValue,
+        TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
         TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
     >(
         name: string,
@@ -109,7 +109,7 @@ export class BrowserRallarCrdtFacade implements RallarCrdtFacade {
     }
 }
 
-function toDocumentRef<TValue>(
+function toDocumentRef<TValue extends RallarCrdtJsonValue>(
     name: string,
     options: RallarCrdtOpenOptions<TValue>,
     defaults: RallarCrdtFacadeDefaults | undefined

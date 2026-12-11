@@ -12,7 +12,7 @@ import { configureOverlayRepositories } from '@shared/repository/overlays-reposi
 
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
-import { InMemoryPublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
+import { createPagePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { readAuthSessionContractMocks, resetAuthSessionContractMocks } from '../session/browser-auth-session-contract-fixture.ts';
@@ -191,7 +191,7 @@ async function createOwnedSession(): Promise<RallarSessionController> {
     const { BrowserSessionDeliveries } = await import('@shared-web/browser/messages/browser-session-deliveries.ts');
     const { createRallarSessionController } = await import('@shared-web/browser/session/rallar-session-controller.ts');
     const { createDefaultBrowserSessionQosInputs } = await import('@shared-web/browser/composition/browser-session-composition.ts');
-    const foundation = createBrowserRuntimeFoundation({ subtle: undefined, publicationKeyStore: new InMemoryPublicationKeyStore() });
+    const foundation = createBrowserRuntimeFoundation({ subtle: undefined, publicationKeyStore: createPagePublicationKeyStore() });
     return createRallarSessionController({
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: new BrowserSessionDeliveries(browserDeliveryComposition.deliveries, foundation.transportRuntime, mocks.readSession),

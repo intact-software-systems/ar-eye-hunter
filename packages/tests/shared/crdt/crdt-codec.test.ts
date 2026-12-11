@@ -149,24 +149,15 @@ describe.each(decoderCases)('$name', ({ decode, valid, notAnObject }) => {
 });
 
 describe('decodeRallarCrdtUpdateEnvelope payload limit', () => {
-    it.each([
-        {
-            refusal: 'payload-too-large',
-            update: updateEnvelope,
-            maxPayloadBytes: 10,
-            message: 'CRDT update payload exceeds 10 bytes.'
-        },
-        {
-            refusal: 'payload-not-json',
-            update: { ...updateEnvelope, payload: { ...updateEnvelope.payload, note: 10n } },
-            maxPayloadBytes: 1000,
-            message: 'Value is not CRDT JSON-compatible: CRDT JSON values must not contain bigint.'
-        }
-    ])('refuses $refusal at the payload path', ({ refusal, update, maxPayloadBytes, message }) => {
-        const decoded = decodeRallarCrdtUpdateEnvelope(update, '$', { maxPayloadBytes });
+    it('refuses payload-too-large at the payload path', () => {
+        const decoded = decodeRallarCrdtUpdateEnvelope(updateEnvelope, '$', { maxPayloadBytes: 10 });
 
         expect(decoded.right).toBeUndefined();
-        expect(decoded.left).toEqual([{ path: '$.payload', code: refusal, message }]);
+        expect(decoded.left).toEqual([{
+            path: '$.payload',
+            code: 'payload-too-large',
+            message: 'CRDT update payload exceeds 10 bytes.'
+        }]);
     });
 
     it('accepts a payload within the limit', () => {

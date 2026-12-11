@@ -8,7 +8,7 @@ import {
 
 import { BrowserALDurableWorkClaim } from '@shared-web/browser/al-runtime/browser-al-durable-work-claim.ts';
 import { BrowserALSessionChannel } from '@shared-web/browser/al-runtime/browser-al-session-channel.ts';
-import type { ALBrowserLockOptions, ALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
+import type { ALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 import type { ALDurableWorkCommit, ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -18,6 +18,7 @@ import {
     createOutboundTestSession,
     createSessionOutboundTestRuntime
 } from '../../shared/alm/session-outbound-test-runtime.ts';
+import { createInMemoryALBrowserLocks } from '../../shared/alm/storage/in-memory-al-browser-locks.ts';
 
 const SCOPE: StateScope = { applicationId: 'app:one', workspaceId: 'work space' };
 const SESSION_ID = 'session-1';
@@ -26,7 +27,7 @@ const ROWS: ALWorkCommittedRows = { dueByMs: 1_000, writtenKeys: ['row-1'] };
 
 describe('BrowserALDurableWorkClaim', () => {
     it('owns the session\'s durable work from its lock\'s grant, and hands it to the next connect when released', async () => {
-        const browser = createSharedWebLocks();
+        const browser = createInMemoryALBrowserLocks();
         const first = openClaim(browser.locks);
         const second = openClaim(browser.locks);
 
@@ -40,7 +41,7 @@ describe('BrowserALDurableWorkClaim', () => {
     });
 
     it('abandons a request still waiting when its connect ends', async () => {
-        const browser = createSharedWebLocks();
+        const browser = createInMemoryALBrowserLocks();
         const first = openClaim(browser.locks);
         const second = openClaim(browser.locks);
         const third = openClaim(browser.locks);
@@ -54,7 +55,7 @@ describe('BrowserALDurableWorkClaim', () => {
     });
 
     it('keeps the work, once owned, until its connect ends and never hands ownership back', async () => {
-        const browser = createSharedWebLocks();
+        const browser = createInMemoryALBrowserLocks();
         const owner = openClaim(browser.locks);
         const accepted: (boolean | undefined)[] = [];
         owner.owned.onChangeDo((event) => {
@@ -77,7 +78,7 @@ describe('BrowserALDurableWorkClaim', () => {
     });
 
     it('hands another connect\'s commit to the listener of its work type only while it owns the work', async () => {
-        const browser = createSharedWebLocks();
+        const browser = createInMemoryALBrowserLocks();
         const first = openClaim(browser.locks);
         const second = openClaim(browser.locks);
         const heard: string[] = [];
@@ -116,7 +117,7 @@ describe('BrowserALDurableWorkClaim', () => {
 
 describe('two connects of one session over one durable store', () => {
     it('drains in the owner, and the next connect takes over on its release and sends each row once', async () => {
-        const browser = createSharedWebLocks();
+        const browser = createInMemoryALBrowserLocks();
         const session = createOutboundTestSession();
         const first = createSessionOutboundTestRuntime(session, openClaim(browser.locks));
         const second = createSessionOutboundTestRuntime(session, openClaim(browser.locks));
@@ -140,7 +141,7 @@ describe('two connects of one session over one durable store', () => {
     });
 
     it('runs a waiting connect\'s commit in the owner only, and the waiting connect never announces it again', async () => {
-        const browser = createSharedWebLocks();
+        const browser = createInMemoryALBrowserLocks();
         const session = createOutboundTestSession();
         const owner = createSessionOutboundTestRuntime(session, openClaim(browser.locks));
         const waiting = createSessionOutboundTestRuntime(session, openClaim(browser.locks));
@@ -194,33 +195,4 @@ function openClaim(locks: ALBrowserLocks | undefined): BrowserALDurableWorkClaim
     claim.request();
     onTestFinished(() => claim.release());
     return claim;
-}
-
-/**
- * One exclusive lock per name, shared by every tab of the browser, as the Web Locks API is: a request
- * waits its turn, and one its signal aborts while it waits is never granted.
- */
-function createSharedWebLocks(): { readonly locks: ALBrowserLocks; readonly requests: readonly string[]; } {
-    const tails = new Map<string, Promise<void>>();
-    const requests: string[] = [];
-    const request = async <T>(name: string, options: ALBrowserLockOptions, callback: () => Promise<T>): Promise<T> => {
-        requests.push(name);
-        const previous = tails.get(name) ?? Promise.resolve();
-        const released = Promise.withResolvers<void>();
-        tails.set(name, previous.then(() => released.promise));
-        try {
-            await waitUnlessAborted(previous, options.signal);
-            return await callback();
-        }
-        finally {
-            released.resolve();
-        }
-    };
-    return { locks: { request }, requests };
-}
-
-async function waitUnlessAborted(previous: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
-    const aborted = Promise.withResolvers<void>();
-    signal?.addEventListener('abort', () => aborted.reject(new DOMException('aborted', 'AbortError')), { once: true });
-    await Promise.race([previous, aborted.promise]);
 }
