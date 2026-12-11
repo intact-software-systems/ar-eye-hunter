@@ -4155,3 +4155,42 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
+
+### D1107
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D573.
+- Question: T17: one un-numbered `retransmit` repair request is charged twice against the outbound
+  repair budget when its hint runs again after an expired lease across a layout change (#1152's
+  characterisation). Where does the second charge come from, and what is the rule?
+- Options: not recorded; none was put to the maintainer. The maintainer's answer to starting the
+  fix, word for word: "Yes, start both".
+- Decision: taken by the implementer within that fix: a repair attempt is charged once, whatever
+  copy its plan makes. The dispatch read answers `repairAttemptCommitted` from the message's sent
+  row: a send its `sendEffectIds` names under the attempt's message, phase and identity
+  (`hasALOutboundAttemptSend`) means the commit that wrote it charged the attempt. Before this, the
+  read looked for a work row of each copy the attempt plans now, named by the copy's place and
+  fingerprint; the RTC overlay planner re-plans the copy from the current layout, so a hint run
+  again after its lease expired across a layout change found no row of its new copy, and an
+  un-numbered request, which has no number its requester's count covers, was charged again. The
+  re-planned copy is still written: the served check (`isALOutboundRepairDispatchServed`) still asks
+  for every planned copy. Numbered requests are unchanged: a number the count covers was free before
+  and still is.
+- Reason, as the implementer gives it: the sent row names every send its commits wrote and never
+  drops one, so the attempt's identity holds for the message's repairable lifetime whatever copy it
+  carries, where D573's cost if wrong was that it holds only while the first attempt's send rows
+  exist. The charge rule reads what the read already holds; a fix in the pure charge would need the
+  attempt and its sends handed down beside the flag, and one in the send's effect identity would
+  change a stored identity and stop the re-planned copy from being written. No stored row, wire name
+  or effect identity changes; the read drops one work-row read per planned copy and reads nothing
+  new. A re-executed hint no longer writes the repair-attempt row a second time, so the transport
+  admission path's writes (`alm-outbound-admission`) only shrink: nothing is written outside
+  AppInbox that was not before.
+- Code and tests: `packages/shared/alm/outbound/to-al-outbound-effect-id.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts`,
+  `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-served-repair-attempt.test.ts`
+- Source: #1152's characterisation test; the maintainer's answer in the session of 2026-12-11;
+  #1178.
