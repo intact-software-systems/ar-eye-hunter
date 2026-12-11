@@ -223,6 +223,25 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
     });
 
+    it('does not stall a recipient the dequeue dropped from a handed-over send once that send has expired (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { ttlMs: 1_500 }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+        await new Promise((resolve) => setTimeout(resolve, 1_800));
+
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        // The message and its ordering row are gone; d's position on the track is not.
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+    });
+
     it('holds the track\'s next RTC send behind a handed-over send\'s pending report, then stamps the exact record (P2)', async () => {
         const handedOver = new Set<string>();
         const { ws, origin } = createFallbackSession(handedOver);
@@ -247,7 +266,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const { ws, origin } = createFallbackSession(handedOver);
         await sendOnRtc(origin, 'rtc-1', 1);
         // A durable send, so the server queues its WS copy and the dequeue re-checks the audience it captured.
-        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', undefined, 'local-outbox'), 'hand-over');
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { durability: 'local-outbox' }), 'hand-over');
         await origin.manager.handOver(rtc.message.id.msgId);
         handedOver.add(rtc.message.id.msgId);
         const copy = await enqueueMinted(ws, rtc.message);
@@ -304,12 +323,12 @@ describe('one ordering head per session track, whichever carrier mints on it', (
 
     it('holds an RTC send that states its sequence behind a pending report as well (P2)', async () => {
         const { ws, origin } = createFallbackSession();
-        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', 1), 'hand-over');
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', { seq: 1 }), 'hand-over');
         await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
         const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none', 2));
         expect(pending.ordering?.seq).toBe(2);
 
-        const third = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', 3), 'hand-over');
+        const third = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', { seq: 3 }), 'hand-over');
         await new Promise((resolve) => setTimeout(resolve, 100));
         expect(origin.channels.b!.sent, 'the RTC send waits for the pending report').toHaveLength(1);
         await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
@@ -721,11 +740,15 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
     );
 }
 
-/**
- * The RTC room multicast of the session on the same track, asking its outbound for the sequence unless it states one;
- * absent a durability, the default one.
- */
-function createRoomMulticast(name: string, seq?: number, durability?: ALDurabilityAlgo): ALMessage {
+/** What a test multicast states beyond its name: absent, it asks for its sequence, takes the default durability and lives 30 s. */
+interface RoomMulticastOptions {
+    readonly seq?: number;
+    readonly durability?: ALDurabilityAlgo;
+    readonly ttlMs?: number;
+}
+
+/** The RTC room multicast of the session on the same track. */
+function createRoomMulticast(name: string, { seq, durability, ttlMs = 30_000 }: RoomMulticastOptions = {}): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -735,7 +758,7 @@ function createRoomMulticast(name: string, seq?: number, durability?: ALDurabili
             typeId: 'chat.message.v1',
             resource: { name },
             options: {
-                ttlMs: 30_000,
+                ttlMs,
                 orderingKey: 'chat',
                 seq,
                 ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
