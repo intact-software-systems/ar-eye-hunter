@@ -13,7 +13,7 @@ import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import type { ALOutboundSentMessageSnapshot } from '@shared/alm/al-runtime-state-stores.ts';
+import type { ALOutboundSentMessageSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,

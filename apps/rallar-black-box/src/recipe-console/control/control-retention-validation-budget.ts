@@ -3,26 +3,32 @@ import {
     ControlRetentionPlanLimitError,
     type ControlRetentionPlanLimit
 } from '@shared-test/rallar-bb-test/control-retention.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import type { PlainJsonValue } from '@shared/repository/compare-plain-json.ts';
 
 type ValidationBudget = {
     collectionItems: number;
     nodes: number;
     utf8Bytes: number;
     seen: Set<object>;
-    encoder: TextEncoder;
 };
 
-export function assertControlRetentionResponseBudget(value: unknown): void {
-    visit(value, 0, {
+export function assertControlRetentionResponseBudget(
+    value: unknown
+): asserts value is PlainJsonValue {
+    assertBudgetedJson(value, 0, {
         collectionItems: 0,
         nodes: 0,
         utf8Bytes: 0,
-        seen: new Set(),
-        encoder: new TextEncoder()
+        seen: new Set()
     });
 }
 
-function visit(value: unknown, depth: number, budget: ValidationBudget): void {
+function assertBudgetedJson(
+    value: unknown,
+    depth: number,
+    budget: ValidationBudget
+): asserts value is PlainJsonValue {
     if (depth > CONTROL_RETENTION_PLAN_LIMITS.canonicalDepth) {
         limit('canonicalDepth');
     }
@@ -59,13 +65,13 @@ function visit(value: unknown, depth: number, budget: ValidationBudget): void {
         visitArray(value, depth, budget);
     }
     else {
-        visitRecord(value as Record<string, unknown>, depth, budget);
+        visitRecord(value, depth, budget);
     }
     budget.seen.delete(value);
 }
 
 function visitArray(
-    value: readonly unknown[],
+    value: readonly PlainJsonValue[],
     depth: number,
     budget: ValidationBudget
 ): void {
@@ -83,13 +89,13 @@ function visitArray(
         if (!descriptor || !('value' in descriptor)) {
             throw new TypeError('Retention response arrays must be dense data arrays.');
         }
-        visit(descriptor.value, depth + 1, budget);
+        assertBudgetedJson(descriptor.value, depth + 1, budget);
     }
     append(']', budget);
 }
 
 function visitRecord(
-    value: Record<string, unknown>,
+    value: object,
     depth: number,
     budget: ValidationBudget
 ): void {
@@ -114,7 +120,7 @@ function visitRecord(
             append(',', budget);
         }
         append(`${JSON.stringify(key)}:`, budget);
-        visit(descriptor.value, depth + 1, budget);
+        assertBudgetedJson(descriptor.value, depth + 1, budget);
         written += 1;
     }
     append('}', budget);
@@ -127,7 +133,7 @@ function assertString(value: string): void {
 }
 
 function append(value: string, budget: ValidationBudget): void {
-    budget.utf8Bytes += budget.encoder.encode(value).byteLength;
+    budget.utf8Bytes += computeUtf8ByteLength(value);
     assertMaximum(budget.utf8Bytes, 'canonicalUtf8Bytes');
 }
 

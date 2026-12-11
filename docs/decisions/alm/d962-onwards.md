@@ -3059,7 +3059,7 @@ Question 5 of 8 and its options, word for word as put to the maintainer on 2026-
 - Decision: "Do all four now (Recommended)". One cleanup slice under item 26 takes all four; D622's
   builders fold into `toApiWsUrl` unless their stated reason holds in the code.
 - Reason, as the question or the chosen option gives it: The standing rule is no duplicated code.
-- Code and tests: `packages/shared/alm/al-runtime-state-stores.ts`
+- Code and tests: `packages/shared/alm/al-runtime-state-snapshots.ts`
 - Source: Maintainer answer in the session of 2026-12-09, question 6 of 8.
 
 Question 6 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
@@ -3946,6 +3946,50 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "End it in the replacing commit"
 > - Answer: "Keep rows, timers write nothing (Recommended)".
 
+### D1098
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D671.
+- Question: T25: `hand-over-mid-stream` over `rtc-with-ws-fallback` stalls (`received-10` or the sender's
+  `acknowledged-4`): a send held on RTC is claimed once and not again before the cell's deadline, so it never reaches
+  the third `not-ready` attempt that hands it to WS (D56). Where is the defect, and what is the rule?
+- Options: release each claim when it ends instead of at its batch's end (the alternative D786 names as not
+  tried); keep a `not-ready` release's readiness instant in due order. Neither was put to the maintainer.
+- Decision: taken by the implementer under the maintainer's standing overnight instruction ("choose recommended option
+  through the night"): **a `not-ready` release keeps the instant its claim said the row would be ready.** A work loop
+  releases its batch's claims when the batch ends (`flushReleases`), and the ALM work port turned a `not-ready`
+  outcome into a delay of at least 1 ms from that release, so a row whose readiness instant passed while its batch ran
+  fell due at the batch's end, behind every row that came due during the batch. The port now passes the delay from the
+  release to the readiness instant as it is, zero or less once the instant has passed, and the shared queue's release
+  accepts such a delay for a `not-ready` release only; a release after a processing attempt still waits at least
+  1 ms. Every store computes the due time as before (`releasedAt + delay`; PostgreSQL `now() + delay`), so the row
+  ranks by its readiness instant on the queue's own clock and D671's order holds for it. No row shape, index or
+  schema changes.
+- Reason, as the implementer gives it: shown in the two failing runs with artifacts (#1144 job 148965437856, #1124
+  job 148986031682): each copy of sends 5 and 6 ran once, in a batch of 8.9 s and 7.3 s, answered `not-ready`, and
+  did not run again before the cell's deadline. The next batch claimed a full page of 16 and ended `aborted`; at least
+  12 (#1124) to 14 (#1144) rows ran in it ahead of the held sends, among them ACK timers whose effect ids name due
+  instants after the sends' readiness (`ack-timeout` of sends 9 and 10, and send 5's own second timer). The drain
+  record lists only the claims that ran, so it does not show whether the held copies were outside that page or in its
+  unreached tail (#1124's four unlisted claims equal the four held copies in number). Reproduced on both browser
+  stores by `outbound-work-readiness-starvation.test.ts`. Releasing at claim end would also shorten the wait to the
+  batch's end, but costs a queue write per claim and changes the work loop's one-write-per-batch rule; it is not
+  needed for the order and is not done here.
+  Limits: the fix removes one proven cause of the stall; it does not by itself close T25.
+
+  - Releases still wait for their batch's end. Read from #1144, send 5's third attempt would run at about +36.5 s and
+    arrive at about +37.8 s against the recipients' failure at +39.43 s, about 1.7 s of margin; about 2 s in #1124.
+  - The 7 to 9 s batches are unexplained: the #1144 batch ran 774 ms of work in 8,949 ms, most of the rest between
+    claims. A batch about two seconds longer fails the cell again. This is a named follow-up.
+  - A hosted proof at the fix is owed: the ready-time observation run covers `rtc-with-ws-fallback` once, and further
+    hosted runs wait for the maintainer.
+- Code and tests: `packages/shared/alm/work/al-work-queue-port.ts`,
+  `packages/shared/queuebox/compute-resource-inbox-release.ts`, `packages/shared/queuebox/queue-box-types.ts`,
+  `packages/tests/shared/alm/outbound-work-readiness-starvation.test.ts`,
+  `packages/tests/shared-server/integration/postgres/queuebox-retry-database-clock.test.ts`
+- Source: the T25 pull request.
+
 ### D1099
 
 - Date: 2026-12-11
@@ -3988,3 +4032,56 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >   - "Make reports faster": "Open a task to find out why hosted reports take up to 2.8 s and shorten
 >     that. Most work, and the cause is not known yet."
 > - Answer: "Correct docs, keep 1 s (Recommended)".
+
+### D1100
+
+- Date: 2026-12-11
+- Status: In force
+- Question: Which sessions does a manual formation `plan` cover, and what should the contract be? A
+  manager who plans as soon as the member list shows everyone can activate a room in which a late
+  player has no connection, and the room stays that way. Asked in the session of 2026-12-11; the
+  question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep it, document it (Recommended)". A plan covers the sessions in `activeSessions`
+  when its layout is computed. The OpenAPI, the API reference, the quickstart and the group
+  formation architecture say so; they tell a caller to wait for `activeSessions`
+  (`rooms.waitForPresence`), not for members, before `plan`; they say that `connect` dials the
+  layout it names; and they say that, under `commanded` replanning, a stale layout
+  (`layoutStale: true`, `remediation: 'awaiting-application'`) means a listed session has no
+  connection until a lifecycle `reconfigure` and a `connect` of its layout. No behaviour change;
+  one code comment.
+- Reason, as the question or the chosen option gives it: planning after `activeSessions` showed
+  every player gave 0 of 20 browser rooms and 0 of 200 HTTP runs in the stuck state, against 25 of
+  50 rooms and 60 of 400 runs for a plan taken from the member list with 40 rooms planning at once;
+  no app or game in the repository calls a manual `plan`; and a `connect` of a layout planned before
+  the late player joined gives the same stuck room with nothing lagging (60 of 60 HTTP runs), so a
+  rule on `plan` alone cannot close it.
+- Code and tests: `apps/api-v1/resources/api-v1-openapi.yaml`, `docs/rallar-api-reference.md`,
+  `docs/rallar-quickstart-and-recipes.md`, `docs/rallar-group-formation-architecture.md`,
+  `packages/shared/api/group-lifecycle/group-lifecycle-policy-presets.ts`
+- Source: Maintainer answer in the session of 2026-12-11; #1171.
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> Manual `plan` (evidence done): a room manager who plans as soon as the member list shows everyone
+> can activate a room in which a late player has no connection, and it stays that way. With 40 rooms
+> planning at once, that happened in 25 of 50 browser rooms and 60 of 400 HTTP runs. Planning after
+> the room's active-player list (`activeSessions`) shows both, as the docs' `waitForPresence` does,
+> gave 0 of 20 rooms and 0 of 200 runs. No app or game in this repo calls a manual plan. Calling
+> `connect` with a layout planned before the late player joined gives the same stuck room even when
+> nothing lags (60 of 60 HTTP runs), so a rule on `plan` alone cannot close it. No doc says which
+> players a plan covers. What should the contract be?
+>
+> - Options:
+>   - "Keep it, document it (Recommended)": A plan covers the players in `activeSessions` when its
+>     layout is computed. The OpenAPI, the API reference and the quickstart say to wait for
+>     `activeSessions` (`waitForPresence`), and that a stale layout under `commanded` replanning
+>     means a listed player has no connection until `reconfigure`. Docs only.
+>   - "Connect refuses it": `connect` refuses a layout that leaves out a listed player. That matches
+>     the `match` promise that a player who isn't connected doesn't start, and covers both ways in.
+>     Untested, adds a typed refusal callers must handle, and players the list doesn't show yet would
+>     still slip through.
+>   - "Plan refuses or waits": `plan` refuses, or waits, while presence updates are pending. Refusing
+>     would have turned away 97 of 100 plans sent right after a presence answer; waiting adds 14-35
+>     ms normally and up to 0.8 s under load. Neither closes the `connect` way in.
+> - Answer: "Keep it, document it (Recommended)".

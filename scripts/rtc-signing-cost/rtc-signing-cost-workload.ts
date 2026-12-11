@@ -1,6 +1,7 @@
 import { newALMulticastMessage, type ALMessage } from '../../packages/shared/al-contracts/al-contract.ts';
 import { signALPublicationProof } from '../../packages/shared/al-contracts/publication-proof/al-publication-proof.ts';
 import type { GroupRef, GroupSnapshot } from '../../packages/shared/api/group-types.ts';
+import { computeUtf8ByteLength } from '../../packages/shared/encoding/compute-utf8-byte-length.ts';
 import { RtcPublicationProofVerifier } from '../../packages/shared/multicast/publication/rtc-publication-proof-verifier.ts';
 import { createSigningKeyPair, type SigningKeyPair } from '../../packages/shared/signature/ecdsa-p256-signature.ts';
 import { createGroupSnapshotFixture } from '../../packages/tests/shared-web/authoritative-group-fixtures.ts';
@@ -71,7 +72,6 @@ const SHAPES: readonly RtcSigningCostShape[] = [
     { payloadBytes: 8192, recipients: 7 },
     { payloadBytes: 96, recipients: 31 }
 ];
-const UTF8_ENCODER = new TextEncoder();
 const BATCH_SIZE = 25;
 
 export async function runRtcSigningCost(input: RtcSigningCostInput): Promise<RtcSigningCostReport> {
@@ -205,7 +205,7 @@ function createSnapshot(senderId: string, keyPair: SigningKeyPair): GroupSnapsho
 }
 
 function toFrameBytes(message: ALMessage): number {
-    return UTF8_ENCODER.encode(JSON.stringify(message)).length;
+    return computeUtf8ByteLength(JSON.stringify(message));
 }
 
 /** The first tenth of the batches is a warm-up and is not counted. */

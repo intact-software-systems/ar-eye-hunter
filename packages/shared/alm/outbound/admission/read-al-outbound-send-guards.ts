@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
 
 /**

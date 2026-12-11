@@ -121,6 +121,19 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL que
         expect(released.get(reserved.key)?.dequeueAudit.nextTs?.toString()).toBe(reserved.audit.expiryTs.toString());
         expect(released.get(reserved.key)?.dequeueAudit.attempts).toBe(reserved.dequeueAudit.attempts - 1);
     });
+
+    it('keeps a not-ready retry whose readiness passed before its release due at that instant', async () => {
+        const queue = createSkewedQueue(sql!, 0);
+        const reserved = await enqueueAndReserve(queue, 'not-ready-passed');
+
+        await queue.releaseEntries([{
+            entry: reserved,
+            disposition: { status: EntityStatus.RETRY, delayMs: -RETRY_DELAY_MS, reason: 'not-ready' }
+        }]);
+
+        expect((await readStoredRetryTiming(sql!, reserved)).endToDueUs).toBe(BigInt(-RETRY_DELAY_MS) * 1_000n);
+        expect((await reserveOfType(queue, reserved.typeId, EntityStatus.RETRY))?.key).toEqual(reserved.key);
+    });
 });
 
 /** A queue whose API clock is `skewMs` off the database's; zero reads the process clock as it is. */

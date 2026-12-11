@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../../alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../../alm/al-runtime-state-snapshots.ts';
 import type { ALReceiptRecordOpening } from '../../../alm/receipt-record/al-receipt-record-rows.ts';
 import { AL_RECEIPT_RECORD_WINDOW_MS } from '../../../alm/receipt-record/validate-al-receipt-record-opening.ts';
 import { WS_QUEUE_BOX_SERVER_NO_ROOM_SNAPSHOT_VERSION } from './to-ws-queue-box-server-receipt-audience.ts';

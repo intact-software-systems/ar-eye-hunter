@@ -8,7 +8,7 @@ import {
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALQosEffectivePolicy, ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-snapshots.ts';
 import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type {

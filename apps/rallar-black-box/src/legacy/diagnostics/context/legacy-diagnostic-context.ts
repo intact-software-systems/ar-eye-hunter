@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { buildDiagnosticBridgeReturnHref } from '../../../app/diagnostic-bridge-return-href.ts';
 import {
     DIAGNOSTIC_BRIDGE_LEGACY_SURFACE_IDS,
@@ -242,8 +244,7 @@ function readSingleValue(
     }
     const value = values[0];
     if (
-        new TextEncoder().encode(value).byteLength >
-            DIAGNOSTIC_BRIDGE_URL_STRING_MAX_BYTES
+        computeUtf8ByteLength(value) > DIAGNOSTIC_BRIDGE_URL_STRING_MAX_BYTES
     ) {
         collector.add(issue(
             field,
@@ -265,8 +266,7 @@ function readSingleValue(
 
 function isSafeValue(value: string): boolean {
     return value.length > 0 &&
-        new TextEncoder().encode(value).byteLength <=
-            DIAGNOSTIC_BRIDGE_URL_STRING_MAX_BYTES &&
+        computeUtf8ByteLength(value) <= DIAGNOSTIC_BRIDGE_URL_STRING_MAX_BYTES &&
         !/[\u0000-\u001f\u007f]/u.test(value);
 }
 

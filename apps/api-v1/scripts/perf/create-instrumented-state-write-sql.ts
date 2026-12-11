@@ -4,6 +4,7 @@ import {
     type RallarTimingEvent,
     type RallarTimingSink
 } from '@shared-server/rallar-system/observability/timing.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 export interface StateWriteSqlMetrics {
@@ -51,7 +52,7 @@ export function createInstrumentedStateWriteSql({
                 const durationMs = performance.now() - startedAt;
                 let serializedResultBytes = 0;
                 try {
-                    serializedResultBytes = new TextEncoder().encode(JSON.stringify(result)).byteLength;
+                    serializedResultBytes = computeUtf8ByteLength(JSON.stringify(result));
                 }
                 catch {
                     // Driver values that cannot serialize must still reach their caller unchanged.

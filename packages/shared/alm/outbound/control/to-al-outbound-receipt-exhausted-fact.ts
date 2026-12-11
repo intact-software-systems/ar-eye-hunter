@@ -1,5 +1,5 @@
 import type { ALPeerControlMessage } from '../../../al-contracts/al-control.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import type { ALDeliveryReceiptExhaustion, ALDeliveryReceiptRefusal } from '../../delivery/al-delivery-failure.ts';
 import type { ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundControlSource } from '../compute-al-outbound-control-admission.ts';

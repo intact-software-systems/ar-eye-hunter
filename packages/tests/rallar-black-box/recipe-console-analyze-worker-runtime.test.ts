@@ -8,13 +8,18 @@ import { createAnalyzeControlIdentityDigest } from '../../../apps/rallar-black-b
 import type {
     AnalyzeWorkerEnvelope,
     AnalyzeWorkerLocalFilesOffer,
+    AnalyzeWorkerRequest,
     AnalyzeWorkerResponse
 } from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-contract.ts';
 import {
     ANALYZE_WORKER_MAX_LABEL_BYTES,
-    ANALYZE_WORKER_MAX_REQUEST_TEXT_BYTES
+    ANALYZE_WORKER_MAX_REQUEST_TEXT_BYTES,
+    decodeAnalyzeWorkerRequest
 } from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-request-boundary.ts';
-import { createAnalyzeWorkerRuntime } from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-runtime.ts';
+import {
+    createAnalyzeWorkerRuntime,
+    type AnalyzeWorkerRuntime
+} from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-runtime.ts';
 import { createDefaultRecipeConsoleScaleFixture, createRecipeConsoleScaleFixture } from '../../../packages/shared-test/rallar-bb-test/scale-fixture.ts';
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
@@ -44,7 +49,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         }) as typeof JSON.parse;
 
         try {
-            await runtime.receiveRequest({
+            await receive(runtime, {
                 type: 'offer',
                 operationGeneration: 7,
                 artifact: {
@@ -61,7 +66,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             }]);
             expect(parseCount).toBe(0);
 
-            await runtime.receiveRequest({ type: 'start', operationGeneration: 7 });
+            await receive(runtime, { type: 'start', operationGeneration: 7 });
 
             const complete = messages(posted).find(
                 (message): message is Extract<AnalyzeWorkerResponse, { type: 'complete'; }> => message.type === 'complete'
@@ -108,7 +113,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             distributedRunId: 'recipe-console-scale-distributed-run'
         });
 
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'offer',
             operationGeneration: 4,
             artifact: {
@@ -122,7 +127,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             type: 'accepted',
             operationGeneration: 4
         }]);
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 4 });
+        await receive(harness.runtime, { type: 'start', operationGeneration: 4 });
         expect(harness.messages.at(-1)).toMatchObject({
             type: 'complete',
             projection: {
@@ -141,7 +146,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             { length: 25 },
             (_, index) => [`candidate-${index}.json`, '{}']
         ));
-        await excessive.runtime.receiveRequest({
+        await receive(excessive.runtime, {
             type: 'offer',
             operationGeneration: 5,
             artifact: {
@@ -158,7 +163,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 })).buffer as ArrayBuffer
             }
         });
-        await excessive.runtime.receiveRequest({ type: 'start', operationGeneration: 5 });
+        await receive(excessive.runtime, { type: 'start', operationGeneration: 5 });
         expect(excessive.messages.at(-1)).toMatchObject({
             type: 'failed',
             operationGeneration: 5,
@@ -166,7 +171,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         });
 
         const mismatched = runtimeHarness();
-        await mismatched.runtime.receiveRequest({
+        await receive(mismatched.runtime, {
             type: 'offer',
             operationGeneration: 6,
             artifact: {
@@ -183,7 +188,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 })).buffer as ArrayBuffer
             }
         });
-        await mismatched.runtime.receiveRequest({ type: 'start', operationGeneration: 6 });
+        await receive(mismatched.runtime, { type: 'start', operationGeneration: 6 });
         expect(mismatched.messages.at(-1)).toMatchObject({
             type: 'failed',
             operationGeneration: 6,
@@ -213,7 +218,7 @@ describe('Recipe Console Analyze worker runtime', () => {
 
         for (const [index, artifact] of invalidArtifacts.entries()) {
             const harness = runtimeHarness();
-            await harness.runtime.receiveRequest({
+            await receive(harness.runtime, {
                 type: 'offer',
                 operationGeneration: index + 1,
                 artifact: {
@@ -230,7 +235,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                     })).buffer as ArrayBuffer
                 }
             });
-            await harness.runtime.receiveRequest({
+            await receive(harness.runtime, {
                 type: 'start',
                 operationGeneration: index + 1
             });
@@ -269,7 +274,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         });
         const harness = runtimeHarness();
 
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'offer',
             operationGeneration: 1,
             artifact: {
@@ -279,7 +284,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 controlEnvelope: new TextEncoder().encode(JSON.stringify(envelope)).buffer
             }
         });
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(harness.runtime, { type: 'start', operationGeneration: 1 });
 
         const complete = harness.messages.find(
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'complete'; }> => message.type === 'complete'
@@ -292,7 +297,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         });
 
         const mismatch = runtimeHarness();
-        await mismatch.runtime.receiveRequest({
+        await receive(mismatch.runtime, {
             type: 'offer',
             operationGeneration: 1,
             artifact: {
@@ -305,7 +310,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 controlEnvelope: new TextEncoder().encode(JSON.stringify(envelope)).buffer
             }
         });
-        await mismatch.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(mismatch.runtime, { type: 'start', operationGeneration: 1 });
         expect(mismatch.messages.at(-1)).toMatchObject({
             type: 'failed',
             error: { code: 'identity-mismatch', stage: 'model', recoverable: true }
@@ -317,7 +322,7 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('classifies an unusable distributed envelope without crossing artifact payload text', async () => {
         const harness = runtimeHarness();
         const secret = 'unusable-envelope-secret';
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'offer',
             operationGeneration: 8,
             artifact: {
@@ -335,7 +340,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 ignoredFiles: []
             }
         });
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 8 });
+        await receive(harness.runtime, { type: 'start', operationGeneration: 8 });
 
         expect(harness.messages.at(-1)).toMatchObject({
             type: 'failed',
@@ -349,9 +354,9 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('rejects a regressive artifact generation and preserves the newest candidate', async () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 6, resultCount: 3 });
         const harness = runtimeHarness();
-        await harness.runtime.receiveRequest(offer(2, fixture));
-        await harness.runtime.receiveRequest(offer(1, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 2 });
+        await receive(harness.runtime, offer(2, fixture));
+        await receive(harness.runtime, offer(1, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 2 });
 
         expect(harness.messages.map((message) => message.type)).toEqual([
             'accepted',
@@ -369,13 +374,13 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('resets query/window authority for a newly accepted model generation', async () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 6, resultCount: 3 });
         const harness = runtimeHarness();
-        await harness.runtime.receiveRequest(offer(1, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
-        await harness.runtime.receiveRequest(search(1, 100, 100, fixture.needles.events.first));
+        await receive(harness.runtime, offer(1, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 1 });
+        await receive(harness.runtime, search(1, 100, 100, fixture.needles.events.first));
 
-        await harness.runtime.receiveRequest(offer(2, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 2 });
-        await harness.runtime.receiveRequest(search(2, 1, 101, fixture.needles.events.last));
+        await receive(harness.runtime, offer(2, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 2 });
+        await receive(harness.runtime, search(2, 1, 101, fixture.needles.events.last));
 
         expect(harness.messages).toContainEqual(expect.objectContaining({
             type: 'search-complete',
@@ -388,8 +393,8 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('finds first, middle, and last scale evidence and returns only bounded worker projections', async () => {
         const fixture = createDefaultRecipeConsoleScaleFixture();
         const harness = runtimeHarness();
-        await harness.runtime.receiveRequest(offer(9, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 9 });
+        await receive(harness.runtime, offer(9, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 9 });
 
         for (
             const [index, needle] of [
@@ -401,7 +406,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 fixture.needles.results.last
             ].entries()
         ) {
-            await harness.runtime.receiveRequest(search(9, index + 1, 200 + index, needle));
+            await receive(harness.runtime, search(9, index + 1, 200 + index, needle));
             const response = harness.messages.findLast((message) => message.type === 'search-complete');
             expect(response).toMatchObject({
                 type: 'search-complete',
@@ -435,14 +440,14 @@ describe('Recipe Console Analyze worker runtime', () => {
                 files: expect.any(Object)
             });
 
-        await harness.runtime.receiveRequest(search(9, 7, 299, ''));
+        await receive(harness.runtime, search(9, 7, 299, ''));
         const allEvidence = harness.messages.findLast(
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'search-complete'; }> => message.type === 'search-complete'
         );
         const initialNext = allEvidence?.window.nextCursor;
         expect(initialNext).toBeTruthy();
         if (initialNext) {
-            await harness.runtime.receiveRequest({
+            await receive(harness.runtime, {
                 type: 'window',
                 modelGeneration: 9,
                 queryGeneration: 7,
@@ -460,7 +465,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         expect(nextWindow?.window.windowSize).toBe(64);
 
         const selectedId = complete?.initialWindow.entries[0]?.id;
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'select',
             modelGeneration: 9,
             selectionGeneration: 1,
@@ -478,7 +483,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         );
         expectBoundedWorkerProjection(decodeProjectionNode(selectionComplete?.selected));
 
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'tune',
             modelGeneration: 9,
             tuneGeneration: 1,
@@ -515,7 +520,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         ]));
         expect(allNumbersFinite(decodeProjectionNode(tune?.telemetry))).toBe(true);
 
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'tune',
             modelGeneration: 9,
             tuneGeneration: 2,
@@ -547,15 +552,15 @@ describe('Recipe Console Analyze worker runtime', () => {
         };
         const harness = runtimeHarness();
 
-        await harness.runtime.receiveRequest(offer(3, hostileFixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 3 });
+        await receive(harness.runtime, offer(3, hostileFixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 3 });
         const complete = harness.messages.find(
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'complete'; }> => message.type === 'complete'
         );
         const handle = complete?.initialWindow.entries.find((entry) => entry.id.startsWith('opaque-id:'))?.id;
         expect(handle).toMatch(/^opaque-id:/);
         if (handle) {
-            await harness.runtime.receiveRequest({
+            await receive(harness.runtime, {
                 type: 'select',
                 modelGeneration: 3,
                 selectionGeneration: 1,
@@ -576,7 +581,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         const harness = runtimeHarness();
         const secret = 'Bearer should-never-cross-the-worker-boundary';
         const bytes = new TextEncoder().encode(`{${secret}`);
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'offer',
             operationGeneration: 1,
             artifact: {
@@ -587,7 +592,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 ignoredFiles: []
             }
         });
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(harness.runtime, { type: 'start', operationGeneration: 1 });
         const failed = harness.messages.find((message) => message.type === 'failed');
         expect(failed).toMatchObject({
             type: 'failed',
@@ -595,14 +600,17 @@ describe('Recipe Console Analyze worker runtime', () => {
         });
         expect(JSON.stringify(failed)).not.toContain(secret);
 
-        await harness.runtime.receiveRequest({ type: 'dispose', reason: 'clear' });
-        await harness.runtime.receiveRequest(offer(
-            2,
-            createRecipeConsoleScaleFixture({
-                eventCount: 6,
-                resultCount: 3
-            })
-        ));
+        await receive(harness.runtime, { type: 'dispose', reason: 'clear' });
+        await receive(
+            harness.runtime,
+            offer(
+                2,
+                createRecipeConsoleScaleFixture({
+                    eventCount: 6,
+                    resultCount: 3
+                })
+            )
+        );
         expect(harness.messages.at(-1)).toMatchObject({
             type: 'failed',
             error: { code: 'worker-disposed', recoverable: false }
@@ -613,7 +621,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         const harness = runtimeHarness();
         const secret = 'request-payload-secret';
 
-        await harness.runtime.receiveRequest({
+        await receive(harness.runtime, {
             type: 'not-a-worker-operation',
             payload: secret
         } as never);
@@ -633,11 +641,11 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('rejects malformed nested query and Tune fields without throwing or leaking payloads', async () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 6, resultCount: 3 });
         const harness = runtimeHarness();
-        await harness.runtime.receiveRequest(offer(1, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(harness.runtime, offer(1, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 1 });
         const secret = 'nested-wire-secret';
 
-        await expect(harness.runtime.receiveRequest({
+        await expect(receive(harness.runtime, {
             type: 'search',
             modelGeneration: 1,
             queryGeneration: 1,
@@ -645,7 +653,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             query: { query: { secret } },
             windowSize: 64
         } as never)).resolves.toBeUndefined();
-        await expect(harness.runtime.receiveRequest({
+        await expect(receive(harness.runtime, {
             type: 'tune',
             modelGeneration: 1,
             tuneGeneration: 1,
@@ -671,7 +679,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 6, resultCount: 3 });
         const offerHarness = runtimeHarness();
         const oversizedLabel = 'l'.repeat(ANALYZE_WORKER_MAX_LABEL_BYTES + 1);
-        await offerHarness.runtime.receiveRequest({
+        await receive(offerHarness.runtime, {
             ...offer(1, fixture),
             artifact: localFilesArtifact(fixture, oversizedLabel)
         });
@@ -679,7 +687,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             type: 'failed',
             error: { code: 'invalid-request', stage: 'offer', recoverable: true }
         });
-        await offerHarness.runtime.receiveRequest({
+        await receive(offerHarness.runtime, {
             ...offer(1, fixture),
             artifact: {
                 ...localFilesArtifact(fixture, 'Too many ignored files'),
@@ -697,7 +705,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         const digest = await createAnalyzeControlIdentityDigest({
             distributedRunId: 'distributed-a'
         });
-        await offerHarness.runtime.receiveRequest({
+        await receive(offerHarness.runtime, {
             type: 'offer',
             operationGeneration: 1,
             artifact: {
@@ -717,8 +725,8 @@ describe('Recipe Console Analyze worker runtime', () => {
         expect(JSON.stringify(offerHarness.messages)).not.toContain('must-not-cross');
 
         const harness = runtimeHarness();
-        await harness.runtime.receiveRequest(offer(1, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(harness.runtime, offer(1, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 1 });
         const oversized = '界'.repeat(ANALYZE_WORKER_MAX_REQUEST_TEXT_BYTES + 1);
         const requests = [
             {
@@ -755,7 +763,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             }
         ] as const;
         for (const request of requests) {
-            await harness.runtime.receiveRequest(request);
+            await receive(harness.runtime, request);
         }
 
         expect(harness.messages.slice(-requests.length)).toEqual([
@@ -785,12 +793,12 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('suppresses late search and window replies by independent generation', async () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 60, resultCount: 20 });
         const harness = runtimeHarness();
-        await harness.runtime.receiveRequest(offer(1, fixture));
-        await harness.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(harness.runtime, offer(1, fixture));
+        await receive(harness.runtime, { type: 'start', operationGeneration: 1 });
         const searchStart = harness.messages.length;
         await Promise.all([
-            harness.runtime.receiveRequest(search(1, 1, 401, fixture.needles.events.first)),
-            harness.runtime.receiveRequest(search(1, 2, 402, fixture.needles.events.last))
+            receive(harness.runtime, search(1, 1, 401, fixture.needles.events.first)),
+            receive(harness.runtime, search(1, 2, 402, fixture.needles.events.last))
         ]);
         expect(
             harness.messages.slice(searchStart).filter(
@@ -802,7 +810,7 @@ describe('Recipe Console Analyze worker runtime', () => {
             requestId: 402
         })]);
 
-        await harness.runtime.receiveRequest(search(1, 3, 403, ''));
+        await receive(harness.runtime, search(1, 3, 403, ''));
         const page = harness.messages.findLast(
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'search-complete'; }> => message.type === 'search-complete'
         );
@@ -811,7 +819,7 @@ describe('Recipe Console Analyze worker runtime', () => {
         if (cursor) {
             const windowStart = harness.messages.length;
             await Promise.all([
-                harness.runtime.receiveRequest({
+                receive(harness.runtime, {
                     type: 'window',
                     modelGeneration: 1,
                     queryGeneration: 3,
@@ -821,7 +829,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                     cursor,
                     windowSize: 64
                 }),
-                harness.runtime.receiveRequest({
+                receive(harness.runtime, {
                     type: 'window',
                     modelGeneration: 1,
                     queryGeneration: 3,
@@ -842,14 +850,17 @@ describe('Recipe Console Analyze worker runtime', () => {
                 requestId: 405
             })]);
 
-            await harness.runtime.receiveRequest(search(
-                1,
-                4,
-                406,
-                fixture.needles.events.middle
-            ));
+            await receive(
+                harness.runtime,
+                search(
+                    1,
+                    4,
+                    406,
+                    fixture.needles.events.middle
+                )
+            );
             const crossQueryStart = harness.messages.length;
-            await harness.runtime.receiveRequest({
+            await receive(harness.runtime, {
                 type: 'window',
                 modelGeneration: 1,
                 queryGeneration: 3,
@@ -871,8 +882,8 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('reimports the transferred portable envelope with equivalent identity and counts', async () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 6, resultCount: 3 });
         const source = runtimeHarness();
-        await source.runtime.receiveRequest(offer(1, fixture));
-        await source.runtime.receiveRequest({ type: 'start', operationGeneration: 1 });
+        await receive(source.runtime, offer(1, fixture));
+        await receive(source.runtime, { type: 'start', operationGeneration: 1 });
         const exported = source.messages.find(
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'complete'; }> => message.type === 'complete'
         );
@@ -880,7 +891,7 @@ describe('Recipe Console Analyze worker runtime', () => {
 
         const reimported = runtimeHarness();
         if (exported) {
-            await reimported.runtime.receiveRequest({
+            await receive(reimported.runtime, {
                 type: 'offer',
                 operationGeneration: 2,
                 artifact: {
@@ -891,7 +902,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                     ignoredFiles: []
                 }
             });
-            await reimported.runtime.receiveRequest({ type: 'start', operationGeneration: 2 });
+            await receive(reimported.runtime, { type: 'start', operationGeneration: 2 });
         }
         const complete = reimported.messages.find(
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'complete'; }> => message.type === 'complete'
@@ -906,6 +917,11 @@ describe('Recipe Console Analyze worker runtime', () => {
 });
 
 type ScaleFixture = ReturnType<typeof createRecipeConsoleScaleFixture>;
+
+/** Delivers a request the way the worker's message listener does: decoded once, then received. */
+function receive(runtime: AnalyzeWorkerRuntime, request: AnalyzeWorkerRequest): Promise<void> {
+    return runtime.receiveRequest(decodeAnalyzeWorkerRequest(request));
+}
 
 function runtimeHarness() {
     const envelopes: AnalyzeWorkerEnvelope[] = [];

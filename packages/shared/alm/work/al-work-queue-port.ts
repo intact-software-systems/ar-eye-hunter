@@ -372,7 +372,7 @@ function toReleaseDisposition(
         case 'not-ready':
             return {
                 status: EntityStatus.RETRY,
-                delayMs: Math.max(1, Math.ceil(outcome.readyAtMs - input.nowMs())),
+                delayMs: Math.ceil(outcome.readyAtMs - input.nowMs()),
                 reason: 'not-ready'
             };
         case 'retry': {
