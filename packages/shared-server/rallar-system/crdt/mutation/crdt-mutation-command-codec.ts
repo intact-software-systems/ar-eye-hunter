@@ -37,17 +37,20 @@ export async function createCrdtMutationCommand(
         ),
         'CRDT mutation command'
     );
-    return decodeCrdtMutationCommand({
+    // `stable` is wire JSON already, so the command is read without decoding it a second time.
+    return decodeCrdtMutationCommandObject({
         ...stable,
         commandHash: hashRallarCrdtJson(stable)
     });
 }
 
 export function decodeCrdtMutationCommand(value: unknown): CrdtMutationCommand {
-    const command = requireCrdtJsonWireObject(
-        decodeJsonWireValue(value, 'CRDT mutation command'),
-        'CRDT mutation command'
+    return decodeCrdtMutationCommandObject(
+        requireCrdtJsonWireObject(decodeJsonWireValue(value, 'CRDT mutation command'), 'CRDT mutation command')
     );
+}
+
+function decodeCrdtMutationCommandObject(command: JsonWireObject): CrdtMutationCommand {
     const operation = requireOneOf(
         command.operation,
         ['append', 'rebuild-projection', 'compact', 'lifecycle', 'erase'] as const,
