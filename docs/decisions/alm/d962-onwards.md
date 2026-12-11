@@ -3975,27 +3975,43 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 
 - Date: 2026-12-09
 - Status: In force
-- Question: Item 17, slice C, after its fifth review: a delivery whose own predecessor completed
-  also waits on a delivery still owed between the track's progress and its own sequence. On records
-  that contradict themselves (two copies of one track naming one prior for the receiver, which no
-  consistent sender writes) this gate turned eight cases of a 5,600-case seeded fuzz, with every
-  consumer present, from delivered into `resync-required` (553 stalls against 545). Keep the gate as
-  it is? Asked in the session of 2026-12-09; the question as put and its options are not recorded
-  in the repository or in #1138's description.
-- Options: not recorded.
-- Decision: "Keep strict gate (Recommended)". `readOrderedDelivery` waits on such an owed delivery
-  (`isALInboundDeliveryOwedBelow`), so a slot released above a lower copy that can never be
-  delivered, one that names a sequence a newer message of a key already deleted, ends with that
-  copy: both end `NON_RETRYABLE` and are sent `resync-required`.
-- Reason, as #1138's description states it: on records that contradict themselves the gate removes
-  21 silent losses of the same fuzz with a delivery handed back, and the four losses told by
-  `resync-required` are the same four cases with and without it; on consistent records it changes
-  no case.
+- Question: Item 17, slice C, after its fifth review: on fuzzed records that contradict each other,
+  the round-5 delivery gate stops 21 silent losses at a cost of 8 more cases ending
+  `resync-required`. Keep the strict gate? Asked in the session of 2026-12-09; the question and both
+  options, word for word, are below.
+- Options: as asked, below.
+- Decision: "Keep strict gate (Recommended)". `readOrderedDelivery` waits on a delivery still owed
+  between the track's progress and a delivery's own sequence (`isALInboundDeliveryOwedBelow`), so a
+  slot released above a lower copy that can never be delivered, one that names a sequence a newer
+  message of a key already deleted, ends with that copy: both end `NON_RETRYABLE` and are sent
+  `resync-required`.
+- Reason, as the question or the chosen option gives it: "Nothing delivers past an undelivered
+  stored lower copy, as the earlier ruling says. 21 silent losses become 0; 8 contradictory cases end
+  with resync-required, which tells the app, instead of delivering." The question adds: "Consistent
+  records behave identically to before."
 - Code and tests: `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
   `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
   `packages/tests/shared/alm/inbound/admission/al-inbound-delivery-progress.test.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-superseded-held-release.test.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-buffered-slot-expiry-contract.ts`,
   `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
-- Source: Maintainer answer in the session of 2026-12-09, as #1138's description quotes it: "Ruled
-  2026-12-09, word for word: "Keep strict gate (Recommended)""; #1138.
+- Source: Maintainer answer in the session of 2026-12-09 (asked at 19:44 UTC, header "#1138
+  stalls"); #1138.
+
+The question and its options, word for word as put to the maintainer on 2026-12-09:
+
+> #1138 (ALM item 17 slice C) round 5 fixed the delivery gate: a message no longer goes out ahead of
+> an older one of its ordering key that is stored but not yet delivered. On fuzzed records that
+> contradict each other (a lower copy names a sequence a newer keyed message already deleted), that
+> stops 21 cases where a message was silently lost, at a cost of 8 more cases (553 instead of 545 of
+> 5,600) where the slot above waits and ends with resync-required instead of being delivered.
+> Consistent records behave identically to before. Keep the strict gate?
+>
+> - Options:
+>   - "Keep strict gate (Recommended)": Nothing delivers past an undelivered stored lower copy, as
+>     the earlier ruling says. 21 silent losses become 0; 8 contradictory cases end with
+>     resync-required, which tells the app, instead of delivering.
+>   - "Wait only on a ready lower": Build a gate that waits only when the lower delivery itself is
+>     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
+>     did not fix the reported case, so this is another fix round with no proof yet that it works.
+> - Answer: "Keep strict gate (Recommended)".
