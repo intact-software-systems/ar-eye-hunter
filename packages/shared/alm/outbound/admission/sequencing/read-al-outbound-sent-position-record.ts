@@ -12,6 +12,9 @@ import type {
 } from '../al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 import { computeALOrderingPriorSeqRecord } from '../compute-al-ordering-prior-seq-record.ts';
+import type { ALOutboundTrackPositionRow } from '../decode-al-outbound-track-position-row.ts';
+import { toALOutboundSentPositionPriors } from '../to-al-outbound-sent-position-priors.ts';
+import type { ALOutboundSharedTrackRowReads, ALOutboundTrackRowReads } from './read-al-outbound-sequence-mint.ts';
 import {
     toALOutboundPriorsPastSuperseded,
     type ALOutboundSupersededRow,
@@ -43,11 +46,8 @@ export interface ALOutboundSentPositionRecordReads<TPrepared> {
     readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
     readonly readStoredMessage: (msgId: string) => Promise<ALStoredOutboundMessage | undefined>;
     readonly readQueueItem: (key: Key) => Promise<ResourceEntry | undefined>;
-    /** Each recipient's last sequence sent on the track, `0` for one never sent it. */
-    readonly readSentPositions: (
-        trackKey: string,
-        recipientPeerIds: readonly string[]
-    ) => Promise<Readonly<Record<string, number>>>;
+    readonly readTrackRows: (trackKey: string) => ALOutboundTrackRowReads;
+    readonly nowMs: number;
 }
 
 export interface ReadALOutboundSentPositionRecordInput<TPrepared> {
@@ -81,7 +81,11 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     const sentPositions = {
         trackKey,
         seq,
-        priorSeqByRecipient: await reads.readSentPositions(trackKey, plan.recordsSentPositions)
+        priorSeqByRecipient: await readSentPositionPriors(
+            reads.readTrackRows(trackKey),
+            plan.recordsSentPositions,
+            reads.nowMs
+        )
     };
     if (!recording.stampsCopy) {
         return { plan, sentPositions, endedSends: [] };
@@ -95,6 +99,51 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     const stamped = { ...sentPositions, priorSeqByRecipient: past.priorSeqByRecipient };
     const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(stamped) };
     return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: past.endedSends };
+}
+
+/**
+ * Each recipient's last sequence sent on the track, `0` for one never sent it: one indexed read per recipient. On a
+ * shared head, a recipient is also read at the last sequence another carrier's report named it in, and no lower than
+ * any sequence of the track's room-wide sent position no report has named the audience of; a sequence of this pair's
+ * the WS leg took over is read through its origin record.
+ */
+async function readSentPositionPriors(
+    reads: ALOutboundTrackRowReads,
+    recipientPeerIds: readonly string[],
+    nowMs: number
+): Promise<Readonly<Record<string, number>>> {
+    const { shared } = reads;
+    const [roomFloor, positions, sharedPositions] = await Promise.all([
+        shared?.readRoomSentFloor(),
+        reads.readOwnPositions(recipientPeerIds),
+        shared?.readPositions(recipientPeerIds) ?? []
+    ]);
+    const handedOverRecords = shared === undefined ? new Map() : await readHandedOverRecords(shared, positions);
+    return toALOutboundSentPositionPriors({
+        recipientPeerIds,
+        positions,
+        sharedPositions,
+        roomFloor,
+        handedOverRecords,
+        nowMs
+    });
+}
+
+/**
+ * The origin record of each sequence a recipient was last sent on this pair that the WS leg took over and asked the
+ * ordering report of (D1108): this pair ended it at the hand-over, and the canonical copy both pairs share carries the
+ * WS leg's word (`reportAudience`). One read per distinct sequence.
+ */
+async function readHandedOverRecords(
+    shared: ALOutboundSharedTrackRowReads,
+    positions: readonly (ALOutboundTrackPositionRow | undefined)[]
+): Promise<ReadonlyMap<number, Readonly<Record<string, number>>>> {
+    const seqs = [...new Set(positions.flatMap((row) => row === undefined ? [] : [row.seq]))];
+    const records = await Promise.all(seqs.map(async (seq) => {
+        const ordering = (await shared.readEndedCopy(seq))?.ordering;
+        return ordering?.reportAudience === true ? [[seq, ordering.originPriorSeqByRecipient ?? {}] as const] : [];
+    }));
+    return new Map(records.flat());
 }
 
 async function readSupersededRow<TPrepared>(

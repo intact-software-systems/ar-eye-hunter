@@ -118,12 +118,16 @@ import {
     toALOutboundLivePendingReportSeqs,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
-import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
 import {
     readALOutboundSentPositionRecord,
     toALOutboundSentPositionRecording,
     type ALOutboundSentPositionRecording
 } from './sequencing/read-al-outbound-sent-position-record.ts';
+import {
+    readALOutboundSequenceMint,
+    type ALOutboundSequenceMintRead,
+    type ALOutboundTrackRowReads
+} from './sequencing/read-al-outbound-sequence-mint.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
@@ -136,7 +140,6 @@ import {
     type ALOutboundCarrierPriorWalk,
     type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
-import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
 
@@ -185,12 +188,6 @@ export interface CreateALOutboundAdmissionReadsInput<TPrepared> {
     readonly backend: ALAdmissionWorkBackend;
     readonly supersedenceTrackTtlMs: number;
     readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
-}
-
-/** A first admission's mint, and the room-wide floor it read on a shared head: undefined where it read none. */
-interface ALOutboundSequenceMintRead<TPrepared>
-    extends Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'orderingHead'> {
-    readonly roomFloor: { readonly observed: ALOutboundRoomSentFloorRow | undefined; } | undefined;
 }
 
 /** The rows a control's admission asks of the message's owner; the admission decides whether it reads the wait. */
@@ -303,8 +300,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
             decodePrepared: this.decodePrepared,
             readStoredMessage: (msgId) => this.readStoredMessage(session, msgId),
             readQueueItem: (key) => this.readQueueItem(session, key),
-            readSentPositions: (trackKey, recipientPeerIds) =>
-                this.readSentPositions(session, trackKey, recipientPeerIds)
+            readTrackRows: (trackKey) => this.toTrackRowReads(session, trackKey),
+            nowMs
         }, {
             plan: minted.plan,
             recording,
@@ -791,40 +788,46 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
-    /**
-     * An admission whose plan owns its track reads the head it reached: a message naming no sequence takes the next
-     * one, and a stated one must lie above it (`computeALOutboundSequenceMint`). Only a message with no sent row
-     * reads it -- a first attempt, or the replay of the request a lost commit retained -- so a re-admission keeps the
-     * sequence its row holds. The commit writes the head under the sender version this session read. On a shared head
-     * a minting admission, and the WS leg's first admission of a sequence RTC fixed (a hand-over), also read the
-     * track's room-wide floor, which `toALOutboundAdmittedRoomSentFloor` may add the sequence to.
-     */
     private async readSequenceMint(
         session: ALAdmissionReadSession,
         plan: ALOutboundDispatchPlan<TPrepared>,
         unadmitted: boolean
     ): Promise<ALOutboundSequenceMintRead<TPrepared>> {
         const trackKey = toALSequenceTrackKey(plan.msg);
-        const minting = plan.mintsSequence === true;
-        const readsFloor = this.sharesOrderingHead &&
-            (minting || (this.recordingCarrierNamespace !== undefined && isALOutboundSequencedRoomSend(plan.msg)));
-        if (!unadmitted || trackKey === undefined || (!minting && !readsFloor)) {
+        if (!unadmitted || trackKey === undefined) {
             return { plan, orderingHead: undefined, roomFloor: undefined };
         }
-        const [head, roomFloor] = await Promise.all([
-            minting
-                ? this.readValue(
+        return await readALOutboundSequenceMint(this.toTrackRowReads(session, trackKey), {
+            plan,
+            trackKey,
+            asksReports: this.recordingCarrierNamespace !== undefined
+        });
+    }
+
+    /** The track's ordering rows, bound to the session; a pair whose head is its own reads no shared row. */
+    private toTrackRowReads(session: ALAdmissionReadSession, trackKey: string): ALOutboundTrackRowReads {
+        const shared = {
+            readPositions: (recipientPeerIds: readonly string[]) =>
+                this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds),
+            readRoomSentFloor: () => this.readRoomSentFloor(session, trackKey),
+            readEndedCopy: async (seq: number) => {
+                const indexed = await this.readOrderingPredecessor(session, trackKey, seq);
+                return indexed?.stored?.ended === true
+                    ? (await this.readCanonicalSentMessage(session, indexed.msgId, indexed.stored))?.msg
+                    : undefined;
+            }
+        };
+        return {
+            readHead: () =>
+                this.readValue(
                     session,
                     toALOutboundOrderingHeadKey(this.orderingHeadNamespace, trackKey),
                     decodeALOutboundTrackPositionRow
-                )
-                : undefined,
-            readsFloor ? this.readRoomSentFloor(session, trackKey).then((observed) => ({ observed })) : undefined
-        ]);
-        const mint = minting
-            ? computeALOutboundSequenceMint({ plan, trackKey, head })
-            : { plan, orderingHead: undefined };
-        return { ...mint, roomFloor };
+                ),
+            readOwnPositions: (recipientPeerIds) =>
+                this.readTrackPositions(session, this.namespace, trackKey, recipientPeerIds),
+            shared: this.sharesOrderingHead ? shared : undefined
+        };
     }
 
     /**
@@ -979,59 +982,6 @@ export class ALOutboundAdmissionReads<TPrepared> {
             }
             return [recipientPeerId, value.seq];
         }));
-    }
-
-    /**
-     * Each recipient's last sequence sent on the track, `0` for one never sent it: one indexed read per recipient. On a
-     * shared head, a recipient is also read at the last sequence another carrier's report named it in, and no lower
-     * than any sequence of the track's room-wide sent position no report has named the audience of; a sequence of this
-     * pair's the WS leg took over is read through its origin record.
-     */
-    private async readSentPositions(
-        session: ALAdmissionReadSession,
-        trackKey: string,
-        recipientPeerIds: readonly string[]
-    ): Promise<Readonly<Record<string, number>>> {
-        const [roomFloor, positions, sharedPositions] = await Promise.all([
-            this.sharesOrderingHead ? this.readRoomSentFloor(session, trackKey) : undefined,
-            this.readTrackPositions(session, this.namespace, trackKey, recipientPeerIds),
-            this.sharesOrderingHead
-                ? this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds)
-                : []
-        ]);
-        return toALOutboundSentPositionPriors({
-            recipientPeerIds,
-            positions,
-            sharedPositions,
-            roomFloor,
-            handedOverRecords: this.sharesOrderingHead
-                ? await this.readHandedOverRecords(session, trackKey, positions)
-                : new Map(),
-            nowMs: this.nowMs()
-        });
-    }
-
-    /**
-     * The origin record of each sequence a recipient was last sent on this pair that the WS leg took over and asked
-     * the ordering report of: this pair ended it at the hand-over, and the canonical copy both pairs share carries the
-     * WS leg's word (`reportAudience`). One index and one stored read per distinct sequence, and the canonical copy
-     * only for an ended one.
-     */
-    private async readHandedOverRecords(
-        session: ALAdmissionReadSession,
-        trackKey: string,
-        positions: readonly (ALOutboundTrackPositionRow | undefined)[]
-    ): Promise<ReadonlyMap<number, Readonly<Record<string, number>>>> {
-        const seqs = [...new Set(positions.flatMap((row) => row === undefined ? [] : [row.seq]))];
-        const records = await Promise.all(seqs.map(async (seq) => {
-            const indexed = await this.readOrderingPredecessor(session, trackKey, seq);
-            const sent = indexed?.stored?.ended === true
-                ? await this.readCanonicalSentMessage(session, indexed.msgId, indexed.stored)
-                : undefined;
-            const ordering = sent?.msg.ordering;
-            return ordering?.reportAudience === true ? [[seq, ordering.originPriorSeqByRecipient ?? {}] as const] : [];
-        }));
-        return new Map(records.flat());
     }
 
     /**
