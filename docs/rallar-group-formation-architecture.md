@@ -161,17 +161,18 @@ edges, so it does not hold activation back, and a layout that lists one session 
 and reads trivially ready. Under `auto` and `debounced` replanning the `active` group replans and
 adds the session. Under `commanded` replanning (the `match` preset) the automatic replan is held, so
 the session stays without an edge and the formation view reads `layoutStale: true` with
-`remediation: 'awaiting-application'`. In a layout with no relay, no automatic trigger repairs it:
-presence changes and RTT reports are automatic-origin work, which is held before it is queued, or
-frozen by the planner when it reaches it; the formation deadline acts only while the group is
-`connecting` or `reconnecting`; and a drain, the one commanded-origin follow-up a session can cause,
-replans only for a relay of the accepted layout. A relay's drain replans over the listed sessions
-that are not draining, so it can add the left-out session. The repair is a lifecycle `reconfigure`,
-which replans over the listed sessions that are not draining, then a `connect` of the layout it
-publishes. A hold-landing `reconfigure` advances the formation epoch, which elects the manager
-again, so the `connect` can be refused `forbidden-role` to the principal that sent the
-`reconfigure`; the principal the view then names in `managerPrincipalIds` sends it. That hand-over
-is the code's path; no probe has run it. The contract is ruled in D1100
+`remediation: 'awaiting-application'`. No automatic trigger repairs it: presence changes and RTT
+reports are automatic-origin work, which is held before it is queued, or frozen by the planner when
+it reaches it; the formation deadline acts only while the group is `connecting` or `reconnecting`;
+and a drain, the one commanded-origin follow-up a session can cause, replans only for a relay of the
+accepted layout. A relay's drain plans a layout over the listed sessions that are not draining,
+which includes the left-out session, but that layout is accepted only under the `apply` landing;
+under `hold` (the `match` preset) it stays a planned candidate and the room stays stale. The repair
+is a lifecycle `reconfigure`, which replans over the listed sessions that are not draining, then a
+`connect` of the layout it publishes. A hold-landing `reconfigure` advances the formation epoch,
+which elects the manager again, so the `connect` can be refused `forbidden-role` to the principal
+that sent the `reconfigure`; the principal the view then names in `managerPrincipalIds` sends it.
+That hand-over is the code's path; no probe has run it. The contract is ruled in D1100
 ([`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1100)).
 
 ### Recipes
