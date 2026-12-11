@@ -136,8 +136,9 @@ export function toALOutboundRoomSentFloorExpiryMs(row: ALOutboundRoomSentFloorRo
 
 /**
  * Which of a commit's rows the room floor fences instead of the sender version (D980): an ordering report's shared
- * sent position, or the floor itself, on a track whose floor the same commit changes under its guard. Every other writer
- * of that track's shared positions writes the floor too, so it conflicts with the commit there.
+ * sent position, its set-back of a recording carrier's position (D1108), which holds its own guard as well, or the floor
+ * itself, on a track whose floor the same commit changes under its guard. Every other writer of that track's shared
+ * positions writes the floor too, so it conflicts with the commit there.
  */
 export function toALOutboundRoomSentFloorFencedRows(
     mutations: readonly ALOutboundAdmissionMutation[]
@@ -150,7 +151,7 @@ export function toALOutboundRoomSentFloorFencedRows(
         )
     );
     return (mutation) =>
-        (mutation.kind === 'set-room-sent-floor' ||
+        (mutation.kind === 'set-room-sent-floor' || mutation.kind === 'unwind-recorded-sent-position' ||
             (mutation.kind === 'set-sent-position' && mutation.namespace === 'ordering-head')) &&
         changedTrackKeys.has(mutation.trackKey);
 }

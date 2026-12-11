@@ -679,9 +679,8 @@ export class ALOutboundAdmissionMutations {
 /**
  * A bundle writes the rows of its own message, which that message's version fences, and rows its sender's other
  * messages share -- a track's head, sent positions and room floor, a supersedence key's rows -- only with its sender
- * fence, or, for an ordering report, over the room floor it changes. A row another pair's writers own, which a report
- * sets back, is written only over the value the report read. A row of another message, or a shared row outside these,
- * would be written unfenced.
+ * fence, or, for an ordering report, over the room floor it changes; a row of the recording carrier pair a report sets
+ * back also holds its own guard. A row of another message, or a shared row outside both, would be written unfenced.
  */
 export function assertALOutboundBundleRows(
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender' | 'mutations'>
@@ -708,11 +707,8 @@ interface ALOutboundMessageRow {
     readonly originPeerId: string | undefined;
 }
 
-/**
- * The message whose row a mutation writes; `shared` for a row the sender's messages share, `guarded` for one written
- * only over the value its admission read.
- */
-function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutboundMessageRow | 'shared' | 'guarded' {
+/** The message whose row a mutation writes; `shared` for a row the sender's messages share. */
+function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutboundMessageRow | 'shared' {
     switch (mutation.kind) {
         case 'set-msg-owner':
             return { msgId: mutation.msgId, originPeerId: mutation.senderId };
@@ -737,23 +733,16 @@ function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutbo
         case 'set-room-sent-floor':
         case 'set-supersedence-latest':
         case 'set-supersedence-replacement':
-            return 'shared';
         case 'unwind-recorded-sent-position':
-            return 'guarded';
+            return 'shared';
     }
 }
 
-/**
- * A shared row is fenced by the sender version the bundle names, a message's row by that message's version, and a
- * guarded row by its own guard.
- */
+/** A shared row is fenced by the sender version the bundle names, a message's row by that message's version. */
 function isALOutboundRowFenced(
-    row: ALOutboundMessageRow | 'shared' | 'guarded',
+    row: ALOutboundMessageRow | 'shared',
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender'>
 ): boolean {
-    if (row === 'guarded') {
-        return true;
-    }
     if (row === 'shared') {
         return bundle.fencesSender;
     }
