@@ -29,6 +29,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_000,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: [],
             ...AS_RECIPIENT
         });
 
@@ -48,6 +49,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_000,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: [],
             ...AS_RECIPIENT
         });
         const outside = computeALOrderingObservation({
@@ -56,6 +58,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_000,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: [],
             ...AS_RECIPIENT
         });
 
@@ -74,6 +77,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: [3],
             ...AS_RECIPIENT
         });
 
@@ -99,6 +103,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: snapshot.bufferedSeqs,
             ...AS_RECIPIENT
         });
 
@@ -120,6 +125,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: bufferedSeqs,
             ...AS_RECIPIENT
         });
 
@@ -139,6 +145,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: snapshot.bufferedSeqs,
             ...AS_RECIPIENT
         });
         const second = computeALOrderingObservation({
@@ -147,6 +154,7 @@ describe('AL ordering repair window', () => {
             nowMs: 1_002,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: first.nextSnapshot?.bufferedSeqs ?? [],
             ...AS_RECIPIENT
         });
 
@@ -170,6 +178,7 @@ describe('AL ordering repair window', () => {
                 nowMs: 1_001,
                 trackTtlMs: 60_000,
                 apply: true,
+                liveBufferedSeqs: snapshot.bufferedSeqs,
                 ...AS_RECIPIENT
             });
             expect(result.observation.status).toBe(seq === 3 ? 'stale' : 'duplicate');
@@ -185,6 +194,7 @@ describe('AL ordering repair window', () => {
             nowMs: 61_000,
             trackTtlMs: 60_000,
             apply: true,
+            liveBufferedSeqs: [],
             ...AS_RECIPIENT
         });
 
@@ -441,7 +451,7 @@ interface ObserveInput {
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** Absent, a recipient. */
     readonly role?: ALOrderingObserverRole;
-    /** Absent, no buffered copy carries a record. */
+    /** Absent, no buffered copy carries a record. Every buffered copy is live. */
     readonly bufferedPriorSeqs?: Readonly<Record<number, number>>;
     /** Absent, the store never evicted the track at its cap. */
     readonly evictedTrack?: boolean;
@@ -462,6 +472,7 @@ function observe(input: ObserveInput): ALOrderingAcceptance {
         observer: 'addressed',
         selfPeerId: 'receiver',
         bufferedPriorSeqs: input.bufferedPriorSeqs ?? {},
+        liveBufferedSeqs: input.snapshot?.bufferedSeqs ?? [],
         evictedTrack: input.evictedTrack ?? false,
         latestWins: input.latestWins ?? false,
         repairsGaps: input.repairsGaps ?? true

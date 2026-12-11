@@ -86,6 +86,54 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [7, 8] });
     });
 
+    it('holds a copy that names no WS send behind the held copy below it with a sequence between, and waits on it', () => {
+        const snapshot = { ...positionAt(0), bufferedSeqs: [3] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 0), { 3: 2 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 2 }], priorSeq: 3 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [3, 5] });
+        // 4 went over RTC: the copy's delivery waits on the held copy it follows, not on 4.
+        expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(3);
+    });
+
+    it('holds a copy that names no WS send mid-track behind the copy buffered below it, and waits on that copy', () => {
+        const snapshot = { ...positionAt(1), bufferedSeqs: [4] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 0), { 4: 3 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }], priorSeq: 4 });
+        expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(4);
+    });
+
+    it('delivers a copy that names no WS send past a buffered copy that expired below it: nothing live waits there', () => {
+        const snapshot = { ...positionAt(0), bufferedSeqs: [3] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 0), {}, { evictedTrack: false, liveBufferedSeqs: [] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 5, releasableSeqs: [] });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
+    });
+
+    it('passes a buffered copy that expired below the copy an arrival releases through its carrier prior', () => {
+        // 11 and 12 both waited for 8; 11 expired, so only 12 is live.
+        const snapshot = { ...positionAt(6), bufferedSeqs: [11, 12] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 12: 8 }, { evictedTrack: false, liveBufferedSeqs: [12] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 12, releasableSeqs: [12] });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 12, bufferedSeqs: [] });
+    });
+
+    it('never releases a copy through its carrier prior past a live buffered copy below it', () => {
+        const snapshot = { ...positionAt(6), bufferedSeqs: [10, 12] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 10: 9, 12: 8 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', lastContiguousSeq: 8, releasableSeqs: [] });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 8, bufferedSeqs: [10, 12] });
+    });
+
     it('enters a first copy that follows a WS send on a track the store evicted: its past is forgotten', () => {
         const acceptance = observeAt('every-track', undefined, wsLegCopy(3, 2), {}, { evictedTrack: true });
 
@@ -158,7 +206,7 @@ function observeAt(
     snapshot: ALOrderingTrackSnapshot | undefined,
     msg: ALMessage,
     bufferedPriorSeqs: Readonly<Record<number, number>> = {},
-    track: { readonly evictedTrack: boolean; } = { evictedTrack: false }
+    track: ObservedTrack = { evictedTrack: false }
 ): ALOrderingAcceptance {
     return computeALOrderingObservation({
         msg,
@@ -170,10 +218,18 @@ function observeAt(
         observer,
         selfPeerId: 'server',
         bufferedPriorSeqs,
+        // Every buffered copy is live unless the case says which are.
+        liveBufferedSeqs: track.liveBufferedSeqs ?? snapshot?.bufferedSeqs ?? [],
         evictedTrack: track.evictedTrack,
         latestWins: false,
         repairsGaps: true
     });
+}
+
+/** The track's eviction, and which of its buffered copies are still live where a case says. */
+interface ObservedTrack {
+    readonly evictedTrack: boolean;
+    readonly liveBufferedSeqs?: readonly number[];
 }
 
 function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {

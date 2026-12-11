@@ -511,6 +511,7 @@ function observeAtServer(copy: ALMessage, snapshot: ALOrderingTrackSnapshot | un
         observer: 'every-track',
         selfPeerId: 'server',
         bufferedPriorSeqs: {},
+        liveBufferedSeqs: snapshot?.bufferedSeqs ?? [],
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

@@ -14,6 +14,7 @@ describe('AL admission policy transitions', () => {
             observer: 'addressed',
             selfPeerId: 'receiver',
             bufferedPriorSeqs: {},
+            liveBufferedSeqs: [2],
             evictedTrack: false,
             latestWins: false,
             repairsGaps: true,

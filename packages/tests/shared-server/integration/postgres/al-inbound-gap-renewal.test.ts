@@ -13,6 +13,7 @@ import { PSqlResourceInboxMaintenance } from '@shared-server/queuebox/postgres/r
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
@@ -38,6 +39,8 @@ import {
 import { waitUntil } from './test-support/wait-until.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
+/** The lifetime of a held copy that expires while it waits. */
+const EXPIRING_TTL_MS = 1_000;
 const RUN_ID = `al-inbound-gap-renewal-${crypto.randomUUID()}`;
 /** The server's inbound owner, as `WsQueueBoxServerService` composes it. */
 const SERVER_PEER_ID = 'server';
@@ -111,15 +114,35 @@ describe('Postgres inbound gap renewal', () => {
         expect(await readStoredTimerStatuses(database, toTimerKey(stores, second, 2))).toEqual([]);
     });
 
-    postgresIt('holds a copy that names no WS send behind the copy it already holds, so the next copy is admitted', async () => {
-        const runtime = createRuntime(createStores(requireSql(sql), 'carrier-prior-none'), []);
+    postgresIt('holds a copy that names no WS send behind the copy it already holds, and delivers them in order', async () => {
+        const delivered: string[] = [];
+        const runtime = createRuntime(createStores(requireSql(sql), 'carrier-prior-none'), [], delivered);
         const admit = async (message: ALMessage) => (await runtime.admitIncomingMessage(message, SCOPED_WS_SOURCE)).right?.kind;
         expect(await admit(createWsLegMessage('third', 3, 2))).toBe('admitted');
+        // 4 went over RTC, and the origin awaits no lower WS send, but the server still holds 3.
+        expect(await admit(createWsLegMessage('fifth', 5, 0))).toBe('admitted');
+        expect(await admit(createWsLegMessage('sixth', 6, 5))).toBe('admitted');
 
-        // Every lower WS send ended at the origin, so its next copy names none; the server still holds 3.
-        expect(await admit(createWsLegMessage('fourth', 4, 0))).toBe('admitted');
+        expect(await admit(createWsLegMessage('second', 2, 0))).toBe('admitted');
 
-        expect(await admit(createWsLegMessage('fifth', 5, 4))).toBe('admitted');
+        await expect.poll(() => delivered, { timeout: 3_000 }).toEqual(['second', 'third', 'fifth', 'sixth']);
+    });
+
+    postgresIt('passes a held copy that expired below the copy an arrival releases, and keeps admitting the track', async () => {
+        const delivered: string[] = [];
+        const runtime = createRuntime(createStores(requireSql(sql), 'carrier-prior-expired'), [], delivered);
+        const admit = async (message: ALMessage) => (await runtime.admitIncomingMessage(message, SCOPED_WS_SOURCE)).right?.kind;
+        expect(await admit(createWsLegMessage('sixth', 6, 0))).toBe('admitted');
+        // 11 and 12 both wait for the WS send 8; 11 expires while it waits.
+        const beforeMs = Date.now();
+        expect(await admit(createWsLegMessage('eleventh', 11, 8, EXPIRING_TTL_MS))).toBe('admitted');
+        expect(await admit(createWsLegMessage('twelfth', 12, 8))).toBe('admitted');
+        await waitUntil(beforeMs + EXPIRING_TTL_MS + 200);
+
+        expect(await admit(createWsLegMessage('eighth', 8, 0))).toBe('admitted');
+        expect(await admit(createWsLegMessage('thirteenth', 13, 12))).toBe('admitted');
+
+        await expect.poll(() => delivered, { timeout: 3_000 }).toEqual(['sixth', 'eighth', 'twelfth', 'thirteenth']);
     });
 });
 
@@ -139,7 +162,11 @@ function createStores(sql: PostgresSql, name: string): ALInboundRuntimeStores {
 }
 
 /** The server's inbound owner: it orders every track it admits, and its renewal stretch is drawn as 1. */
-function createRuntime(stores: ALInboundRuntimeStores, controls: ALMessage[]): ALInboundMessageRuntime {
+function createRuntime(
+    stores: ALInboundRuntimeStores,
+    controls: ALMessage[],
+    delivered: string[] = []
+): ALInboundMessageRuntime {
     const runtime = new ALInboundMessageRuntime({
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: SERVER_PEER_ID,
@@ -160,7 +187,9 @@ function createRuntime(stores: ALInboundRuntimeStores, controls: ALMessage[]): A
                 fromPeerId: source.kind === 'trusted-server' ? message.id.senderId : source.peerId,
                 ...observations
             }),
-        dispatchInboxEntry: async () => {},
+        dispatchInboxEntry: async (entry) => {
+            delivered.push(decodePersistedALMessage(entry.resource).route.resourceId);
+        },
         sendControlMessages: async (messages) => {
             controls.push(...messages);
         },
@@ -185,8 +214,8 @@ function createMessage(name: string, seq: number, ttlMs: number): ALMessage {
 }
 
 /** A browser origin's WS-leg copy at `seq`, naming the lower WS send the origin still awaits (`0`: none). */
-function createWsLegMessage(name: string, seq: number, carrierPriorSeq: number): ALMessage {
-    const message = createMessage(name, seq, 30_000);
+function createWsLegMessage(name: string, seq: number, carrierPriorSeq: number, ttlMs = 30_000): ALMessage {
+    const message = createMessage(name, seq, ttlMs);
     return {
         ...message,
         ordering: { orderingKey: 'stream', seq, priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq }
