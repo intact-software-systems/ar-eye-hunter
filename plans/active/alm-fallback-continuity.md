@@ -292,8 +292,9 @@ This is browser storage, not a server write. The resumed send's outcome surface 
    dequeuing instance's drops alone; every instance that holds the origin's socket sends that same report from the row's
    cluster notice (ruling 12). Closing it needs one report per instance, a fan-in the server does not have.
 2. **The report wait bound.** An RTC frame sent after `AL_ORDERING_REPORT_WAIT_MS` without a report stamps the floor. A
-   left-out recipient then holds for up to 10.5 s (D713). This happens only when the origin's WS socket is down at that
-   moment.
+   left-out recipient then holds for up to 10.5 s (D713), and so does a genuine late joiner. This happens when the
+   origin's WS socket is down, and also when the socket is up and the report is slow: one hosted run recorded a report
+   about 2.8 s after its WS send, an observation and not a bound (D1099).
 3. **A lost report.** The report is live (Q2). An origin whose socket closes before it lands keeps that sequence on the
    floor until its message expires (each floor entry carries its own expiry), which is today's W2 for that one
    sequence. The cost is bounded: the first RTC send on the track to wait the sequence out waits the full 1 s (limit 2)
