@@ -65,7 +65,7 @@ export function validateALInboundAdmissionMutation(
 }
 
 /** Whether the decoder the value's read uses accepts it: a row its read refuses is never written. */
-function isDecodable(value: unknown, decode: (value: unknown) => unknown): boolean {
+function isDecodable<T>(value: T, decode: (value: T) => void): boolean {
     try {
         decode(value);
         return true;
