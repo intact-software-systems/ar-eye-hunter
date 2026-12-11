@@ -7,6 +7,7 @@ import {
 } from 'node:path';
 import process from 'node:process';
 
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
@@ -175,7 +176,7 @@ export class StateWriteDiagnosticWriter {
             byteAccounting: 'phase-bytes-reserved-including-failed-writes',
             receiptReserveBytes: RECEIPT_RESERVE_BYTES
         }) + '\n';
-        const receiptBytes = new TextEncoder().encode(receipt).length;
+        const receiptBytes = computeUtf8ByteLength(receipt);
         if (this.reserved && receiptBytes <= Math.min(RECEIPT_RESERVE_BYTES, this.budget.bytesPerRun - this.bytes)) {
             if (!await this.writeExclusive(join(this.configuration.directory, 'receipt.json'), receipt)) {
                 this.recordFailure('receipt');

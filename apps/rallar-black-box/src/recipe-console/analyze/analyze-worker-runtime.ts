@@ -2,6 +2,7 @@ import {
     computeDistributedArtifactEvidenceCollections,
     searchDistributedArtifactEvidenceWindow
 } from '@shared-test/rallar-bb-test/mod.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { finalizeAnalyzeArtifactModel, prepareAnalyzeArtifactModel } from './analyze-artifact-model.ts';
 import {
     projectAnalyzeArtifactModel,
@@ -19,10 +20,10 @@ import {
 } from './analyze-worker-contract.ts';
 import { decodeAnalyzeWorkerArtifactOffer } from './analyze-worker-offer-decoder.ts';
 import {
-    analyzeWorkerRequestIdentity,
-    analyzeWorkerRequestStage,
-    invalidAnalyzeWorkerRequestStage,
-    isAnalyzeWorkerRequest
+    toAnalyzeWorkerRequestIdentity,
+    toAnalyzeWorkerRequestStage,
+    type AnalyzeWorkerRequestIdentity,
+    type AnalyzeWorkerRequestRefusal
 } from './analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRpcRuntime } from './analyze-worker-rpc-runtime.ts';
 import {
@@ -39,7 +40,8 @@ export type AnalyzeWorkerRuntimeHost = Readonly<{
 }>;
 
 export type AnalyzeWorkerRuntime = Readonly<{
-    receiveRequest(request: AnalyzeWorkerRequest): Promise<void>;
+    /** Takes a worker message as the worker's message boundary decoded it. */
+    receiveRequest(request: Either<AnalyzeWorkerRequestRefusal, AnalyzeWorkerRequest>): Promise<void>;
     dispose(): void;
 }>;
 
@@ -65,7 +67,7 @@ export function createAnalyzeWorkerRuntime(
 
     const fail = (
         error: AnalyzeWorkerErrorProjection,
-        request?: Readonly<{ operationGeneration?: number; requestId?: number; }>
+        request?: AnalyzeWorkerRequestIdentity
     ): void =>
         post({
             message: {
@@ -95,15 +97,14 @@ export function createAnalyzeWorkerRuntime(
         disposed = true;
     };
 
-    async function receiveRequest(request: AnalyzeWorkerRequest): Promise<void> {
-        if (!isAnalyzeWorkerRequest(request)) {
-            fail({
-                code: 'invalid-request',
-                stage: invalidAnalyzeWorkerRequestStage(request),
-                recoverable: true
-            });
-            return;
-        }
+    async function receiveRequest(request: Either<AnalyzeWorkerRequestRefusal, AnalyzeWorkerRequest>): Promise<void> {
+        await request.fold(
+            async (refusal) => fail({ code: 'invalid-request', stage: refusal.stage, recoverable: true }),
+            receiveDecodedRequest
+        );
+    }
+
+    async function receiveDecodedRequest(request: AnalyzeWorkerRequest): Promise<void> {
         if (request.type === 'dispose') {
             dispose();
             post({ message: { type: 'disposed' } });
@@ -113,9 +114,9 @@ export function createAnalyzeWorkerRuntime(
         if (disposed) {
             fail({
                 code: 'worker-disposed',
-                stage: analyzeWorkerRequestStage(request),
+                stage: toAnalyzeWorkerRequestStage(request.type),
                 recoverable: false
-            }, analyzeWorkerRequestIdentity(request));
+            }, toAnalyzeWorkerRequestIdentity(request));
             return;
         }
         if (request.type === 'offer') {
@@ -154,9 +155,9 @@ export function createAnalyzeWorkerRuntime(
         if (!active || request.modelGeneration !== active.generation) {
             fail({
                 code: 'stale-generation',
-                stage: analyzeWorkerRequestStage(request),
+                stage: toAnalyzeWorkerRequestStage(request.type),
                 recoverable: true
-            }, analyzeWorkerRequestIdentity(request));
+            }, toAnalyzeWorkerRequestIdentity(request));
             return;
         }
         await rpc.receiveRequest(request);

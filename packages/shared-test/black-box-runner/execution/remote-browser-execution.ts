@@ -1,3 +1,5 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 export interface ValidateRemoteDestinationInput {
     readonly request: any;
     readonly context: any;
@@ -145,5 +147,5 @@ function computePayloadByteLength(value: any): number {
     const text = typeof value === 'string'
         ? value
         : JSON.stringify(value) ?? '';
-    return new TextEncoder().encode(text).length;
+    return computeUtf8ByteLength(text);
 }

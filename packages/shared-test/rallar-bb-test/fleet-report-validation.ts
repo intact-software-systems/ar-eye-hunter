@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { RALLAR_BLACK_BOX_DISTRIBUTED_RUN_STATES, type RallarBlackBoxGeoLocation } from './distributed-run.ts';
 import {
@@ -634,7 +635,7 @@ function validateBundleFileSizes(
     const issues: ControlFleetReportValidationIssue[] = [];
     let totalBytes = 0;
     for (const [fileName, text] of texts) {
-        const fileBytes = new TextEncoder().encode(text).byteLength;
+        const fileBytes = computeUtf8ByteLength(text);
         totalBytes += fileBytes;
         if (fileBytes > RALLAR_BLACK_BOX_FLEET_REPORT_FILE_MAX_BYTES) {
             issues.push({

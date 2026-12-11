@@ -1,7 +1,7 @@
 import type { ALReceiptPayload } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
-import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type { ALOutboundAdmissionMutation } from '../admission/al-outbound-admission-mutations.ts';
 import type {

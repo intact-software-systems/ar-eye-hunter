@@ -3059,7 +3059,7 @@ Question 5 of 8 and its options, word for word as put to the maintainer on 2026-
 - Decision: "Do all four now (Recommended)". One cleanup slice under item 26 takes all four; D622's
   builders fold into `toApiWsUrl` unless their stated reason holds in the code.
 - Reason, as the question or the chosen option gives it: The standing rule is no duplicated code.
-- Code and tests: `packages/shared/alm/al-runtime-state-stores.ts`
+- Code and tests: `packages/shared/alm/al-runtime-state-snapshots.ts`
 - Source: Maintainer answer in the session of 2026-12-09, question 6 of 8.
 
 Question 6 of 8 and its options, word for word as put to the maintainer on 2026-12-09:
