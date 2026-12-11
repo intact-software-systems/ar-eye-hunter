@@ -1,3 +1,5 @@
+import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import { resolveALMessageExpireAtMs } from '../../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { jsonEquals } from '../../../../repository/state-utils.ts';
 import {
     decodeALAdmissionArray,
@@ -53,6 +55,44 @@ export function decodeALOutboundRoomSentFloorRow(value: unknown): ALOutboundRoom
         throw new TypeError('Stored outbound pending report sequences are invalid');
     }
     return { pendingReportSeqs };
+}
+
+/** What a first admission on a shared head knows of the floor it may add its sequence to. */
+export interface ToALOutboundAdmittedRoomSentFloorInput {
+    /** The copy as the admission fixed it: its sequence, its deadline and, on the WS leg, its ask for the report. */
+    readonly msg: ALMessage;
+    /** The plan names the recipients it records, whose positions then say whom the send went to. */
+    readonly recordsRecipients: boolean;
+    /** The admission minted the sequence; a hand-over carries one another carrier's admission fixed. */
+    readonly minted: boolean;
+    /** The pair is the WS leg beside the recording carrier, whose copies ask for ordering reports. */
+    readonly asksReports: boolean;
+    /** The floor the admission's read found. */
+    readonly observed: ALOutboundRoomSentFloorRow | undefined;
+    readonly nowMs: number;
+}
+
+/**
+ * On a shared head, a first admission that records none of its recipients adds its sequence to the track's room-wide
+ * floor, which waits for the sequence's ordering report until the message expires; undefined where it adds none. On
+ * the WS leg a sequence waits only while its copy asked for the report that takes it off, a sequence it minted or one
+ * handed over from RTC alike (D1108): a copy that states no origin word (a send that skips sequences) asks none, and
+ * would hold every later RTC send on the track for the full wait until its message expired. Another pair adds only a
+ * sequence it minted. A message with no deadline writes no track row.
+ */
+export function toALOutboundAdmittedRoomSentFloor(
+    input: ToALOutboundAdmittedRoomSentFloorInput
+): ALOutboundRoomSentFloorChange | undefined {
+    const seq = input.msg.ordering?.seq;
+    const expiresAtMs = resolveALMessageExpireAtMs(input.msg);
+    const waits = input.asksReports ? input.msg.ordering?.reportAudience === true : input.minted;
+    if (seq === undefined || expiresAtMs === undefined || input.recordsRecipients || !waits) {
+        return undefined;
+    }
+    return {
+        observed: input.observed,
+        value: computeALOutboundRoomSentFloorMint(input.observed, { seq, expiresAtMs }, input.nowMs)
+    };
 }
 
 /** The floor after a send that records none of its recipients takes `seq`: it waits for that send's report. */

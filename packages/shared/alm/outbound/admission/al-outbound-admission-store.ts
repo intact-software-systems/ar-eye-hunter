@@ -273,13 +273,6 @@ export interface ALOutboundOrderingHead {
     readonly trackKey: string;
     readonly seq: number;
     readonly observedSeq: number | undefined;
-    /**
-     * The session's carriers share the head and this admission records none of its recipients but asks for the
-     * ordering report: the commit also adds `seq` to the track's room-wide sent position, so a carrier that records
-     * never states a recipient behind it until the report names whom it reached. Undefined for an admission that
-     * moves no floor.
-     */
-    readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
 }
 
 /** The positions one admission read on its track: each planned recipient's prior sequence, `0` for none. */
@@ -318,6 +311,13 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly plan: ALOutboundDispatchPlan<TPrepared>;
     /** The head this read moves its owned track to: a minted sequence or a stated one above it; undefined for none. */
     readonly orderingHead: ALOutboundOrderingHead | undefined;
+    /**
+     * The session's carriers share the head and this first admission records none of its recipients: the commit adds
+     * the sequence to the track's room-wide sent position (`toALOutboundAdmittedRoomSentFloor`), so a carrier that
+     * records never states a recipient behind it until the report names whom it reached. Undefined for an admission
+     * that moves no floor.
+     */
+    readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
     /** The recipients' positions `msg` was recorded against on this read; undefined when the read recorded none. */
     readonly sentPositions: ALOutboundSentPositions | undefined;
     /** The sends of the rows this admission supersedes that no carrier has finished: its commit ends them. */

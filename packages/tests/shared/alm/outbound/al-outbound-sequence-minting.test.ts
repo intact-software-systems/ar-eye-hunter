@@ -19,6 +19,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { ALOutboundAdmissionMutations } from '@shared/alm/outbound/admission/al-outbound-admission-mutations.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import { toALOutboundAdmittedRoomSentFloor } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import { computeALOutboundSequenceMint } from '@shared/alm/outbound/admission/sequencing/compute-al-outbound-sequence-mint.ts';
 import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
@@ -353,44 +354,65 @@ describe('a browser room send that asks its outbound for a sequence', () => {
     });
 });
 
-describe('the room-wide sent position a mint moves', () => {
-    const plan: ALOutboundDispatchPlan<OutboundTestPayload> = {
-        msg: createRoomSend('room-position', { orderingKey: 'chat' }),
-        dropReasonCode: undefined,
-        lane: 'durable',
-        preparedMessages: [],
-        mintsSequence: true
-    };
+describe('the room-wide sent position a first admission moves', () => {
+    const sent = createRoomSend('room-position', { orderingKey: 'chat' });
+    const msg = { ...sent, ordering: { ...sent.ordering, seq: 5 } };
+    const asking = { ...msg, ordering: { ...msg.ordering, reportAudience: true as const } };
 
     const nowMs = Date.now();
     const observed = {
         pendingReportSeqs: [{ seq: 2, expiresAtMs: nowMs }, { seq: 4, expiresAtMs: nowMs + 60_000 }]
     };
-    const expiresAtMs = plan.msg.constraints!.expiresAtMs!;
+    const expiresAtMs = msg.constraints!.expiresAtMs!;
+    const moved = {
+        observed,
+        value: { pendingReportSeqs: [{ seq: 4, expiresAtMs: nowMs + 60_000 }, { seq: 5, expiresAtMs }] }
+    };
 
     it.each([
         {
-            label: 'a send recording no recipient, which waits for its report and drops the expired wait',
-            sharesHead: true,
+            label: 'a mint recording no recipient, waiting for its report and dropping the expired wait',
+            message: msg,
             records: false,
-            moved: {
-                observed,
-                value: { pendingReportSeqs: [{ seq: 4, expiresAtMs: nowMs + 60_000 }, { seq: 5, expiresAtMs }] }
-            }
+            minted: true,
+            asksReports: false,
+            floor: moved
         },
-        { label: 'a send recording its recipients', sharesHead: true, records: true, moved: undefined },
-        { label: 'a pair\'s own head', sharesHead: false, records: false, moved: undefined }
-    ])('is moved for $label', ({ sharesHead, records, moved }) => {
-        const minted = computeALOutboundSequenceMint({
-            plan: { ...plan, ...(records ? { recordsSentPositions: ['b'] } : {}) },
-            trackKey: 'chat',
-            head: { seq: 4 },
-            roomFloor: observed,
-            sharesHead,
-            nowMs
-        });
+        { label: 'a mint recording its recipients', message: msg, records: true, minted: true, asksReports: false, floor: undefined },
+        { label: 'a WS-leg mint that asked for its report', message: asking, records: false, minted: true, asksReports: true, floor: moved },
+        {
+            label: 'a WS-leg mint that asked for none (a send that skips sequences)',
+            message: msg,
+            records: false,
+            minted: true,
+            asksReports: true,
+            floor: undefined
+        },
+        { label: 'a WS-leg hand-over that asked for its report (D1108)', message: asking, records: false, minted: false, asksReports: true, floor: moved },
+        {
+            label: 'an admission of a sequence it did not mint, off the WS leg',
+            message: msg,
+            records: false,
+            minted: false,
+            asksReports: false,
+            floor: undefined
+        }
+    ])('$label', ({ message, records, minted, asksReports, floor }) => {
+        expect(toALOutboundAdmittedRoomSentFloor({ msg: message, recordsRecipients: records, minted, asksReports, observed, nowMs }))
+            .toEqual(floor);
+    });
 
-        expect(minted.orderingHead).toEqual({ trackKey: 'chat', seq: 5, observedSeq: 4, roomSentFloor: moved });
+    it('moves no floor in the head a mint writes', () => {
+        const plan: ALOutboundDispatchPlan<OutboundTestPayload> = {
+            msg: sent,
+            dropReasonCode: undefined,
+            lane: 'durable',
+            preparedMessages: [],
+            mintsSequence: true
+        };
+
+        expect(computeALOutboundSequenceMint({ plan, trackKey: 'chat', head: { seq: 4 } }).orderingHead)
+            .toEqual({ trackKey: 'chat', seq: 5, observedSeq: 4 });
     });
 });
 

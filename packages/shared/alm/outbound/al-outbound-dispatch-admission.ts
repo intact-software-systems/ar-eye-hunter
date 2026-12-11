@@ -638,6 +638,7 @@ export class ALOutboundDispatchAdmission<TPrepared> {
                     ...read,
                     msg: requested,
                     orderingHead: undefined,
+                    roomSentFloor: undefined,
                     sentPositions: undefined,
                     plan: {
                         msg: requested,

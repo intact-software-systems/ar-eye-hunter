@@ -223,6 +223,25 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
     });
 
+    it('holds the track\'s next RTC send behind a handed-over send\'s pending report, then stamps the exact record (P2)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+
+        const third = sendOnRtcSeq(origin, 'rtc-3', 3);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq), 'the RTC send waits for the report of 2')
+            .not.toContain(3);
+        await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d']));
+
+        // b's WS copy of 2 may still be in flight while the report is pending: only the landed report lets d pass it.
+        expect((await third).ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+    });
+
     it('does not stall a recipient the real WS dequeue dropped from a handed-over send on the next RTC send (ruling 17)', async () => {
         const handedOver = new Set<string>();
         const { ws, origin } = createFallbackSession(handedOver);

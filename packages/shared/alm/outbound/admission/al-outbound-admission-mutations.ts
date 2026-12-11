@@ -32,7 +32,6 @@ import type {
     ALOutboundCommitBundle,
     ALOutboundMessageFence,
     ALOutboundMessageReadDto,
-    ALOutboundOrderingHead,
     ALOutboundSentPositions
 } from './al-outbound-admission-store.ts';
 import {
@@ -215,7 +214,7 @@ export type ALOutboundCommitFenceIssue =
  * sent positions this read minted or recorded. A message with no track or no deadline writes none.
  */
 export function toALOutboundOrderingTrackMutations<TPrepared>(
-    read: Pick<ALOutboundMessageReadDto<TPrepared>, 'msg' | 'orderingHead' | 'sentPositions'>,
+    read: Pick<ALOutboundMessageReadDto<TPrepared>, 'msg' | 'orderingHead' | 'roomSentFloor' | 'sentPositions'>,
     expiresAtMs: number | undefined
 ): readonly ALOutboundAdmissionMutation[] {
     const trackKey = toALOrderingTrackKey(read.msg);
@@ -223,33 +222,27 @@ export function toALOutboundOrderingTrackMutations<TPrepared>(
     if (!trackKey || seq === undefined || expiresAtMs === undefined) {
         return [];
     }
+    const { orderingHead: head, roomSentFloor: floor } = read;
     return [
         { kind: 'set-ordering-message', trackKey, seq, msgId: read.msg.id.msgId, expireAtTimestamp: expiresAtMs },
-        ...toALOutboundOrderingHeadMutations(read.orderingHead, expiresAtMs),
+        ...(head === undefined ? [] : [
+            {
+                kind: 'set-ordering-head',
+                trackKey: head.trackKey,
+                seq: head.seq,
+                observedSeq: head.observedSeq,
+                expireAtTimestamp: expiresAtMs
+            } as const
+        ]),
+        ...(floor === undefined ? [] : [
+            {
+                kind: 'set-room-sent-floor',
+                trackKey,
+                expireAtTimestamp: toALOutboundRoomSentFloorExpiryMs(floor.value, expiresAtMs),
+                ...floor
+            } as const
+        ]),
         ...toALOutboundSentPositionMutations(read.sentPositions, expiresAtMs, 'pair')
-    ];
-}
-
-function toALOutboundOrderingHeadMutations(
-    head: ALOutboundOrderingHead | undefined,
-    expireAtTimestamp: number
-): readonly ALOutboundAdmissionMutation[] {
-    if (head === undefined) {
-        return [];
-    }
-    const { trackKey, seq } = head;
-    return [
-        { kind: 'set-ordering-head', trackKey, seq, observedSeq: head.observedSeq, expireAtTimestamp },
-        ...(head.roomSentFloor === undefined
-            ? []
-            : [
-                {
-                    kind: 'set-room-sent-floor',
-                    trackKey,
-                    expireAtTimestamp: toALOutboundRoomSentFloorExpiryMs(head.roomSentFloor.value, expireAtTimestamp),
-                    ...head.roomSentFloor
-                } as const
-            ])
     ];
 }
 

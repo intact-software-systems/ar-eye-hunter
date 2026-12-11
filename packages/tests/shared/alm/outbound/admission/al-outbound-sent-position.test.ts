@@ -194,10 +194,13 @@ describe('the sent-position mutations of one admission', () => {
         const trackKey = toALOrderingTrackKey(msg)!;
         const observed = { pendingReportSeqs: [{ seq: 4, expiresAtMs: NOW_MS + 1_000 }] };
         const value = { pendingReportSeqs: [{ seq: 4, expiresAtMs: NOW_MS + 1_000 }, { seq: 5, expiresAtMs: NOW_MS + 1_000 }] };
-        const head = { trackKey, seq: 5, observedSeq: 4, roomSentFloor: { observed, value } };
+        const head = { trackKey, seq: 5, observedSeq: 4 };
 
         const writes = mutations.computeStateWrites(
-            toALOutboundOrderingTrackMutations({ msg, orderingHead: head, sentPositions: undefined }, NOW_MS + 1_000),
+            toALOutboundOrderingTrackMutations(
+                { msg, orderingHead: head, roomSentFloor: { observed, value }, sentPositions: undefined },
+                NOW_MS + 1_000
+            ),
             NOW_MS
         );
 
