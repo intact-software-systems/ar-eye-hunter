@@ -88,6 +88,7 @@ export const RALLAR_BLACK_BOX_TEST_COMMAND_KINDS = [
     'director.relay.stop',
     'formation.command',
     'formation.readiness',
+    'rooms.leave',
     'health',
     'stats',
     'close',
@@ -845,6 +846,7 @@ export type RallarBlackBoxTestCloseCommand =
 
 export type RallarBlackBoxTestSimpleCommand =
     | RallarBlackBoxTestHealthCommand
+    | RallarBlackBoxTestCommandBase<'rooms.leave'>
     | RallarBlackBoxTestCommandBase<'stats'>
     | RallarBlackBoxTestCloseCommand
     | RallarBlackBoxTestCommandBase<'reset'>;

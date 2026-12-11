@@ -873,6 +873,20 @@ const COMMAND_CAPABILITIES_WITHOUT_FIELDS: readonly CommandCapabilityWithoutFiel
         }
     },
     {
+        kind: 'rooms.leave',
+        title: 'Rooms leave',
+        description:
+            'Leaves the room the connection names through the page\'s own `rallar.rooms.leave`, so the page holds its leave\'s answer, and reports the page\'s own member status in it.',
+        supportedProviderModes: ['browser-rallar'],
+        runtimeSurfaces: ['spa-local', 'control-agent'],
+        liveServiceRequirements: ['connected browser Rallar session holding the named room'],
+        artifactExpectations: ['room id', 'own member status in the leave\'s answer'],
+        example: {
+            kind: 'rooms.leave',
+            commandId: 'rooms-leave'
+        }
+    },
+    {
         kind: 'health',
         title: 'Health',
         description: 'Returns browser-agent runtime health without network side effects.',

@@ -88,6 +88,7 @@ import { BlackBoxRallarCrdtLiveConnection } from './black-box-rallar-crdt-live-c
 import { BlackBoxRallarHealthReader } from './black-box-rallar-health-reader.ts';
 import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-track-rate.ts';
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
+import { leaveBlackBoxRallarRoom } from './black-box-rallar-room-leave.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 
 export namespace BlackBoxRallarConnectionRuntime {
@@ -186,6 +187,8 @@ export class BlackBoxRallarConnectionRuntime {
             connect: this.#connectOperation.connect,
             ...this.#messagingSurface(),
             refreshRoom: async (options) => await this.#refreshRoom(options),
+            leaveRoom: async () =>
+                await leaveBlackBoxRallarRoom(rallar, requireConnectionConfig(this.#foundation.connectionState)),
             waitForRoom: async (options) => await this.#waitForRoom(options),
             readRtcMessageNacks: (messageId) => rallar.readRtcMessageNacks(messageId),
             readAlmUsage: async () =>

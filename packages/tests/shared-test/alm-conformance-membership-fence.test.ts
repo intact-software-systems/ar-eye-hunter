@@ -26,7 +26,7 @@ import { writeAlmCellStartEvents } from './write-alm-cell-start-events.ts';
 
 const OUTBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 const INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
-const FENCE_SCENARIO_IDS = ['fenced-delivery', 'fenced-catch-up', 'fenced-rejection'] as const;
+const FENCE_SCENARIO_IDS = ['fenced-delivery', 'fenced-catch-up', 'fenced-rejection', 'left-sender-own-refusal'] as const;
 const PROLOGUE = ['ensure-group', 'ensure-member', 'connect'] as const;
 const GROUP_PATH = '/api/state/apps/app/workspaces/ws/groups/room-alm';
 
@@ -104,8 +104,8 @@ describe('membership fence conformance scenarios', () => {
             carrier === 'ws'
                 ? [cell('fenced-delivery'), cell('fenced-catch-up'), cell('fenced-rejection')]
                 : carrier === 'rtc'
-                ? [cell('fenced-delivery'), cell('fenced-catch-up')]
-                : [cell('fenced-catch-up')]
+                ? [cell('fenced-delivery'), cell('fenced-catch-up'), cell('left-sender-own-refusal')]
+                : [cell('fenced-catch-up'), cell('left-sender-own-refusal')]
         );
     });
 
@@ -467,6 +467,105 @@ describe('fenced-rejection', () => {
             expect(findCommand(recipient, 'received-1')).toMatchObject({
                 kind: 'messages.received',
                 typeId: 'alm.conformance.ws.fenced-rejection',
+                count: 1,
+                absent: true,
+                windowMs: 17_000
+            });
+        }
+    });
+});
+
+describe('left-sender-own-refusal', () => {
+    it('runs over both RTC strategies, where the left sender\'s own origin refuses its send', () => {
+        expect(
+            ALM_CONFORMANCE_CARRIERS.filter((carrier) =>
+                createAlmConformanceRecipes(toConformanceInput(carrier)).some((scenario) => scenario.scenarioId === 'left-sender-own-refusal')
+            )
+        ).toEqual(['rtc', 'rtc-with-ws-fallback']);
+    });
+
+    it.each(ALM_CONFORMANCE_RTC_CARRIERS)('leaves through the %s sender\'s own page, then sends once receipted and once not', (carrier) => {
+        const scenario = findScenario(toConformanceInput(carrier), 'left-sender-own-refusal');
+        const recipientNames = [...PROLOGUE, 'received-1', 'stats'];
+        const refusal = (index: number) => [
+            `send-${index}`,
+            `observe-rejected-${index}`,
+            `assert-refused-${index}`,
+            `assert-unauthorized-${index}`,
+            `assert-no-attempt-${index}`
+        ];
+
+        expect(toCommandNames(scenario.sender)).toEqual([
+            ...PROLOGUE,
+            'storage-counters-connected',
+            'leave-room',
+            'assert-left',
+            ...refusal(1),
+            ...refusal(2),
+            'stats'
+        ]);
+        expect(toCommandNames(scenario.receiver)).toEqual(recipientNames);
+        expect(toCommandNames(requireRecipientB(scenario))).toEqual(recipientNames);
+        expect(findCommand(scenario.sender, 'leave-room')).toEqual({
+            kind: 'rooms.leave',
+            commandId: `alm-${carrier}-left-sender-own-refusal-sender-leave-room`
+        });
+        expect(findCommand(scenario.sender, 'assert-left')).toMatchObject({
+            kind: 'assert',
+            source: `resultCache.alm-${carrier}-left-sender-own-refusal-sender-leave-room.value.memberStatus`,
+            operator: 'equals',
+            expected: 'left'
+        });
+        expect(['send-1', 'send-2'].map((name) => findCommand(scenario.sender, name))).toMatchObject([
+            { kind: 'messages.send', carrier, ack: 'receiver', reliability: 'at-least-once' },
+            { kind: 'messages.send', carrier, ack: 'none', reliability: 'at-least-once' }
+        ]);
+    });
+
+    it.each(ALM_CONFORMANCE_RTC_CARRIERS)('reads each %s send rejected unauthorized with no attempt', (carrier) => {
+        const { sender } = findScenario(toConformanceInput(carrier), 'left-sender-own-refusal');
+
+        for (const index of [1, 2]) {
+            const observation = `resultCache.alm-${carrier}-left-sender-own-refusal-sender-observe-rejected-${index}.value`;
+            expect(findCommand(sender, `observe-rejected-${index}`)).toMatchObject({
+                kind: 'messages.observe',
+                handleId: `alm-${carrier}-left-sender-own-refusal-send-${index}`,
+                state: ['rejected']
+            });
+            expect(['refused', 'unauthorized', 'no-attempt'].map((name) => findCommand(sender, `assert-${name}-${index}`)))
+                .toMatchObject([
+                    { kind: 'assert', source: `${observation}.failure.kind`, operator: 'equals', expected: 'refused' },
+                    { kind: 'assert', source: `${observation}.failure.reason`, operator: 'equals', expected: 'unauthorized' },
+                    { kind: 'assert', source: `${observation}.attempts`, operator: 'equals', expected: 0 }
+                ]);
+        }
+    });
+
+    it('passes on the origin\'s own refusal and fails on a send that went out', async () => {
+        const { sender } = findScenario(toConformanceInput('rtc-with-ws-fallback'), 'left-sender-own-refusal');
+        const from = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-observe-rejected-1`);
+        const to = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-send-2`);
+        const readTail = async (observed: Readonly<Record<string, unknown>>) => {
+            const runtime = createDefaultRallarBlackBoxTestRuntime({
+                commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: observed } : undefined
+            });
+            const tail = { ...sender, commands: sender.commands.slice(from, to) };
+            return (await runtime.run({ kind: 'recipe.run', recipe: tail })).ok;
+        };
+
+        expect(await readTail({ state: 'rejected', attempts: 0, failure: { kind: 'refused', reason: 'unauthorized' } }))
+            .toBe(true);
+        expect(await readTail({ state: 'rejected', attempts: 1, failure: { kind: 'refused', reason: 'unauthorized' } }))
+            .toBe(false);
+    });
+
+    it.each(ALM_CONFORMANCE_RTC_CARRIERS)('proves at both %s recipients that neither refused send arrives', (carrier) => {
+        const scenario = findScenario(toConformanceInput(carrier), 'left-sender-own-refusal');
+
+        for (const recipient of [scenario.receiver, requireRecipientB(scenario)]) {
+            expect(findCommand(recipient, 'received-1')).toMatchObject({
+                kind: 'messages.received',
+                typeId: `alm.conformance.${carrier}.left-sender-own-refusal`,
                 count: 1,
                 absent: true,
                 windowMs: 17_000
