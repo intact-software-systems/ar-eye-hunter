@@ -133,13 +133,24 @@ describe('the timer of a held start range, as the admission that arms it decides
         expect(isHeldStartRange(overrides)).toBe(false);
     });
 
-    it('holds, at the WS server, the one WS send a first WS-leg copy\'s carrier prior names', () => {
-        expect(isHeldStartRange({ observer: 'every-track', range: { from: 2, to: 2 }, revealing: wsLegMessage(3, 2) }))
-            .toBe(true);
+    it.each([false, true])('holds, at the WS server, the one WS send a first WS-leg copy\'s carrier prior names (latest-wins: %s)', (latestWins) => {
+        expect(isHeldStartRange({
+            observer: 'every-track',
+            range: { from: 2, to: 2 },
+            revealing: wsLegMessage(3, 2),
+            latestWins
+        })).toBe(true);
+    });
+
+    // D1101: each is a round of the one start, so each ends at the bound.
+    it.each<[string, ALSeqRange]>([
+        ['the WS send a buffered copy below the carrier prior names', { from: 1, to: 1 }],
+        ['the sends from the position, past a buffered copy whose superseded slot took its prior', { from: 1, to: 2 }]
+    ])('holds, at the WS server, a range a start-owing copy reveals below its carrier prior: %s', (_name, range) => {
+        expect(isHeldStartRange({ observer: 'every-track', range, revealing: wsLegMessage(3, 2) })).toBe(true);
     });
 
     it.each<[string, Partial<HeldStartRangeInput>]>([
-        ['a range that does not start at the carrier prior', { range: { from: 1, to: 2 } }],
         ['a copy that follows no WS send', { revealing: wsLegMessage(3, 0), range: { from: 0, to: 0 } }],
         ['a copy that states no carrier prior', { revealing: recordedMessage(3, {}) }],
         ['a plan that repairs no gap', { repairsGaps: false }]

@@ -841,6 +841,7 @@ Each item has an id for later reference, its source, and a class:
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
+| R23 | The WS server's bounded hold covered only the first carrier-prior round          | #1006, D1101, #1172                   | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1363,6 +1364,12 @@ Notes on the rows that need them:
   nothing. The WS server README's
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
+- **R23.** [Reproduced: red unit tests and a WS-server path probe, 2026-12-11.] Since #1006 the WS
+  server ended a held start at its bounded 7 to 10.5 s only for the first carrier-prior round; a
+  lower round that a later copy revealed got a gap NACK and no hold, so a track whose lowest WS send
+  never came waited for good. Closed by #1172 (D1101): every unvouched round arms its own timer
+  (the unkeyed case, round 1), and a latest-wins copy holds the start at the WS server too, as
+  does every lower round a start-owing copy reveals (round 2). The limits page's bounded-hold limit now holds for every carrier-prior round.
 
 ### 5.2 Security and trust
 

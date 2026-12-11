@@ -3950,7 +3950,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 
 - Date: 2026-12-11
 - Status: In force
-- Other entries: amends D679; amends D680
+- Other entries: amends D679; amends D680; amends D712 at the WS server
 - Question: Should a receiver send one report per gap, instead of reporting the gap again, by a gap NACK
   and a `missing-seq` repair request, for every later message that arrives while the gap stands? Asked in
   the session of 2026-12-11; the question and every option, word for word, are below.
@@ -3988,6 +3988,19 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   field and reads as null, a copy whose chain runs no more: no migration and no backfill. The slot is the same
   JSON state row on every store (memory, IndexedDB and PostgreSQL), so no schema changes. A restart can come up
   to 3.5 s after a chain stretched less than the most actually ended.
+- Amended the same day, ruling "In #1172, test first (Recommended)": at the WS server a latest-wins copy owes the
+  track's start like any other (`isALOrderingTrackStartOwed`), and every range a copy that owes the start reveals on a
+  track still at position 0 holds it (`isALOrderingHeldStartRange`): the WS send its carrier prior names, the next one
+  down a buffered copy names, or the sends from the position where that walk reaches a buffered copy whose prior went
+  with its superseded slot. So the bounded hold ends 7 to 10.5 s after the last round, whichever copy revealed it. The origin never names a
+  superseded send as a carrier prior: its walk reads each send's supersedence and names only one it may still write,
+  again at each send (`readCarrierPriorWalk`, `isALOutboundCarrierSendAwaited`), so the latest-wins exclusion guarded
+  nothing there. A session keeps D712's exclusion, since its record fixes RTC sequences when the copy is minted; the
+  WS server's carrier-prior start (#1006) had reused it with no ruling of its own on that server. Before,
+  a latest-wins copy that revealed a lower round armed a timer that held no start, and the track waited for good after
+  its fourth request; a latest-wins first copy entered at once and dropped as stale the WS send it named; and a range
+  that began below the revealing copy's carrier prior held no start, so a round asked past a superseded slot or down
+  a chain of buffered copies did not end the hold either.
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
@@ -4000,7 +4013,11 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts`,
   `packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts`,
   `packages/shared/alm/inbound/al-inbound-ordering-validation.ts`,
+  `packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/tests/shared/alm/lost-repair-frame-stream.test.ts`,
+  `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
   `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`,
   `packages/tests/shared/alm/inbound/compute-al-inbound-admission.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
@@ -4078,3 +4095,14 @@ and its options, word for word:
 >   - "Read every renewal row": "No stored change: check the renewal rows of every held message, up to about 768
 >     reads per arrival. Costly under load."
 > - Answer: "Add a field to the row (Recommended)".
+
+The question on the latest-wins stall, as the coordinator relayed it (its text elided there), and its options, word
+for word:
+
+> Defect 1, the WS stall … Where should the latest-wins case be fixed?
+>
+> - Options:
+>   - "In #1172, test first (Recommended)"
+>   - "Own PR after #1172 merges"
+>   - "Own PR now"
+> - Answer: "In #1172, test first (Recommended)".

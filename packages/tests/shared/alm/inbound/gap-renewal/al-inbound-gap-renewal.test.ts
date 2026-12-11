@@ -543,6 +543,78 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
+    it('ends the hold at its bounded 7 s when the re-sent WS send names a lower WS send that never comes', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+        // The origin answers the gap NACK: its copy of 2, sent again, names the WS send below it, which never comes.
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(2, 1), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000]);
+        expect(fixture.deliveredMessages).toEqual([]);
+
+        await advanceTo(fixture, 7_000);
+
+        expect(gapControls(fixture).filter((control) => control.type === 'nack').map((control) => [control.gapRequestNumber, control.missingRanges])).toEqual([
+            [1, [{ from: 2, to: 2 }]],
+            [1, [{ from: 1, to: 1 }]],
+            [2, [{ from: 1, to: 1 }]],
+            [3, [{ from: 1, to: 1 }]]
+        ]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    // D1101, ruling "In #1172, test first (Recommended)": the origin names no superseded send as a carrier prior, so a
+    // latest-wins copy that reveals a lower round holds the start like any other, and the hold ends at its bound.
+    it('ends the hold at its bounded 7 s when a latest-wins copy reveals the lower WS send that never comes', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(2, 1)), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000]);
+        expect(fixture.deliveredMessages).toEqual([]);
+
+        await advanceTo(fixture, 7_000);
+
+        expect(gapControls(fixture).filter((control) => control.type === 'nack').map((control) => [control.gapRequestNumber, control.missingRanges])).toEqual([
+            [1, [{ from: 2, to: 2 }]],
+            [1, [{ from: 1, to: 1 }]],
+            [2, [{ from: 1, to: 1 }]],
+            [3, [{ from: 1, to: 1 }]]
+        ]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    it('holds, and ends at its bounded 7 s, a track whose first copy is a latest-wins one after a WS send that never comes', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 2)), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_000, 3_000]);
+        expect(fixture.deliveredMessages).toEqual([]);
+
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
+    it('ends the hold at its bounded 7 s when a superseded buffered copy leaves the lower round asked from the position', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 3), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(3, 2), 'pose'), INBOUND_TEST_SOURCE);
+        // 5 supersedes the buffered 3, whose prior goes with its slot, so 6 walks down to 3 and asks from the position.
+        await fixture.runtime.admitIncomingMessage(toLatestWins(wsLegMessage(5, 4), 'pose'), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(6, 5), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(2, 1), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_000, 3_000]);
+        expect(fixture.deliveredMessages).toEqual([]);
+
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 4, 5, 6]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
@@ -1071,6 +1143,11 @@ async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehin
 function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
     const message = recordedMessage(seq);
     return { ...message, ordering: { ...message.ordering!, originPriorSeqByRecipient: {}, carrierPriorSeq } };
+}
+
+/** The copy under a latest-wins plan, by default on a key no other copy the test sends shares. */
+function toLatestWins(message: ALMessage, supersedenceKey = `pose:${message.ordering?.seq}`): ALMessage {
+    return { ...message, qos: { ...message.qos, supersedence: { algo: 'latest-wins', opts: { supersedenceKey } } } };
 }
 
 function recordedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage {

@@ -70,7 +70,7 @@ Every entry states `main` as of #1011, except an entry whose source names a late
   - Applies to: Browser receivers, both carriers.
   - Removed by: Nothing planned.
   - Source: `AL_INBOUND_MAX_ORDERING_TRACKS` in [`evict-al-inbound-ordering-tracks-past-cap.ts`](../packages/shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts); [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization).
-- **Stated limit for 1.0.** A fresh receiver whose copy's prior sequence is more than 256 behind enters past the lost frames. A start the origin can no longer serve holds the later copies until the bounded hold ends (7 to 10.5 s after the gap), and the start is then lost. The application's own state read supplies the past of an entered track.
+- **Stated limit for 1.0.** A fresh receiver whose copy's prior sequence is more than 256 behind enters past the lost frames. A start the origin can no longer serve holds the later copies until the bounded hold ends (7 to 10.5 s after the gap; at the WS server, after the last carrier-prior round, whether the copy that revealed it is latest-wins or not: each round's gap is held to the same bound), and the start is then lost. The application's own state read supplies the past of an entered track.
   - Applies to: Every carrier; hop-ordered room tracks.
   - Removed by: Nothing planned.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization).

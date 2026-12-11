@@ -1063,10 +1063,14 @@ ordering hop of every track, is never in an RTC copy's frozen audience, so the R
 over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
 that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
 buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
-server's receipt already answered for them or the origin can no longer write them again
-([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
-under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
-prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
+server's receipt already answered for them or the origin can no longer write them again, under the same repair-plan
+and eviction rules and the same bounded hold. A latest-wins copy owes it too: the origin never names a superseded send
+as a carrier prior, so the send it names is one the origin may still write (D1101). Every range a copy that owes the
+start reveals on a track still at `0` holds the start
+([`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)): the WS send its carrier prior
+names, the next one down a buffered copy names, or the sends from the position where that walk reaches a buffered copy
+whose prior went with its superseded slot. So the hold ends 7 to 10.5 s after the last round, however many rounds the
+start walks down. The WS send it waits for follows its own carrier prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
 alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
 named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
 pending admission keeps the first copy's `carrierPriorSeq` in that row
@@ -1120,7 +1124,8 @@ for a pending report, and only past that bound does the record raise the joiner 
 README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
 **Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
-most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
+most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p` at a
+session, each round of the start at the WS server,
 [`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)) to live at least as long as the
 track's ordering snapshot does from the reveal (`orderingTrackTtlMs`), whatever the copy's own lifetime, so the last
 timer runs however late the engine claims it; every other gap timer still expires with its message. The admission
