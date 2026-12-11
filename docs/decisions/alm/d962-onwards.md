@@ -4010,20 +4010,43 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   own member row in its room snapshot: once that row reads `left`, `removed` or `banned`, the origin
   refuses the send at its first admission, `rejected` with `failure: { kind: 'refused', reason:
   'unauthorized' }` and no attempt, receipted or not, on an exact overlay and in a carrier gap
-  alike. The refusal is the origin's own, so `rtc-with-ws-fallback` hands the send to no carrier.
+  alike, and a peer-addressed send that names the room as well as a multicast. The refusal is the
+  origin's own, so `rtc-with-ws-fallback` hands the send to no carrier.
   The page reads its departure from the answer of its own `rooms.leave`, which it already stores in
   its room cache: no server change, no new wire value, no stored field. The second point the
   question raised, a receiptless send that is never told, is resolved by the same option, and was
   not asked separately.
-- Reason, as the question or the chosen option gives it: the refusal closes the delivery window
-  from the sender's side and ends the receiptless silence, through the authority refusal that
+- Reason, as the question or the chosen option gives it: once the page has its leave's answer, the
+  refusal closes the delivery window from the sender's side for every send it admits after that
+  answer, and ends the receiptless silence for those sends, through the authority refusal that
   already exists.
-- Limit: a page that departs by another path (another tab, a removal by another member, a request
-  the server answers to someone else) does not read its departure. It still sends, and a receiver
-  that has read the departure fences the copy as before; the limits page states it.
+- Limit: the refusal reaches only a send the origin admits after the page read its leave's answer.
+  - Sends made while the leave request is in flight still go out, and their receivers deliver or
+    fence them as before.
+  - A page that departs by another path (another tab, a removal by another member, a request the
+    server answers to someone else) does not read its departure. It still sends, and a receiver that
+    has read the departure fences the copy as before.
+  - A send the origin held in a carrier gap under `rtc` before the leave and dequeues after it is
+    never sent, but its handle ends `expired`, not `rejected`: the dispatch authority reads the
+    refusal, the dequeued plan drops the send `unauthorized`, and the row completes with no
+    settlement. Whether a refusal at dequeue settles the handle is a separate question for the
+    maintainer.
+  - A receipted send already sent before the leave stays `transport-accepted` and ends `expired` when
+    no receiver answers it. Under `rtc-with-ws-fallback`, a send handed to WS in a carrier gap before
+    the leave goes as on `main`: the WS server fences it.
+  - The origin's carriage refusals run before its room authority. An exclusive send, a
+    `local-checkpoint` send that asks for a sequence, and a send on a granted topic (the left page's
+    key is gone from the room) are refused `unsupported` first: `rejected` under `rtc`, handed to WS
+    under the fallback strategy, where the server fences them. A `group-leader` send and an ordered
+    send meet the departure refusal.
+  - A guest is refused like any member: the page's principal is its client id, which is the
+    principal of its member row.
+
+  The limits page states these.
 - Code and tests: `packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts`,
   `packages/shared/multicast/room-authority/resolve-rtc-room-peer-denial.ts`,
-  `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`;
+  `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`, and
+  `DEPARTED_GROUP_MEMBER_STATUSES` in `packages/shared/api/group-types.ts`;
   `packages/tests/shared-web/messages/browser-left-sender-origin-end.test.ts`,
   `packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts`; the lane cell
   `left-sender-own-refusal` over `rtc` and `rtc-with-ws-fallback`, which leaves through the page's

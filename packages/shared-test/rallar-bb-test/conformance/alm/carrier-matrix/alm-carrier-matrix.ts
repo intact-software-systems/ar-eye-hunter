@@ -164,10 +164,24 @@ const LEFT_SENDER_REFUSED_AT_ITS_ORIGIN = {
         },
         {
             kind: 'unit-test',
+            testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
+            testName: 'room-scoped unicast under %s once the page read its own leave: rejected unauthorized',
+            because:
+                'A peer-addressed send that names the room is a room send too: the origin reads the same refusal before it plans the direct hop.'
+        },
+        {
+            kind: 'unit-test',
             testFile: 'packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts',
             testName: 'refuses the own send of an origin whose room holds its own member left',
             because:
                 'The origin\'s room authority refuses only its own send once its room holds its own member departed, on an exact overlay and in a carrier gap alike; another sender\'s copy is left to the room authority.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: 'packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts',
+            testName: 'refuses the own send of an origin whose own member in the room reads %s',
+            because:
+                'Each departed status refuses it, `left`, `removed` and `banned`; a departed row of another room does not.'
         },
         {
             kind: 'unit-test',

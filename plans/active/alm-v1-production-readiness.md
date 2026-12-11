@@ -2609,8 +2609,11 @@ These should be closed:
   `rooms.leave` recipe command) and proves both ends over `rtc` and `rtc-with-ws-fallback`. Run on
   the same build without the origin check, the cell fails on both: over `rtc` the send ends `failed`
   `unroutable` at once, and under the fallback strategy it is not `rejected` within the cell's 3 s.
-  A page that departs by another path still sends and is fenced by its receivers, a limits-page
-  entry.
+  The refusal covers a room unicast too. It reaches only sends admitted after the leave's answer: a
+  send made while the leave is in flight, or by a page that departs by another path, still goes out
+  and is fenced by its receivers; a send held in a carrier gap before the leave and dequeued after it
+  is never sent but ends `expired`, not `rejected` (whether a dequeue-time refusal settles the handle
+  goes to the maintainer as its own question). The limits-page entry states these.
 
 ### 5.8 After 1.0
 
