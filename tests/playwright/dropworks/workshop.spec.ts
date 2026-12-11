@@ -132,3 +132,21 @@ workshopTest(
         }
     }
 );
+
+workshopTest('a host can show and hide the invitation QR while guests join the same board', async ({ player }) => {
+    const host = await player('/');
+    const show = host.getByRole('button', { name: /Players .*Invite/ });
+    const qr = host.getByRole('img', { name: 'QR code for this workshop invitation', includeHidden: true });
+    await expect(qr).toBeHidden();
+    await show.click();
+    await expect(qr).toBeVisible();
+    await expect.poll(() => qr.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await host.getByRole('button', { name: 'Hide QR code' }).click();
+    await expect(qr).toBeHidden();
+    const guest = await player(await host.locator('#invite').inputValue());
+    await expect(host.locator('#room-status')).toContainText('2/4 players');
+    await expect(guest.getByRole('button', { name: /Players .*Invite/ })).toBeHidden();
+    await show.click();
+    await host.keyboard.press('Escape');
+    await expect(qr).toBeHidden();
+});

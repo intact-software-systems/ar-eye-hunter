@@ -100,6 +100,8 @@ export class WorkshopView implements WorkshopConnection.Events {
             ? 'Restoring the shared board as host…'
             : 'Connecting to the workshop host…';
         board.page.challenge.disabled = true;
+        board.page.shuffleRelay.disabled = true;
+        board.page.previousBoard.disabled = board.page.nextBoard.disabled = board.page.difficulty.disabled = true;
         board.page.surprise.disabled = true;
         board.refresh(false);
     }
@@ -135,6 +137,8 @@ export class WorkshopView implements WorkshopConnection.Events {
         const { board } = this;
         this.waiting = true;
         board.page.challenge.disabled = true;
+        board.page.shuffleRelay.disabled = true;
+        board.page.previousBoard.disabled = board.page.nextBoard.disabled = board.page.difficulty.disabled = true;
         board.page.surprise.disabled = true;
         if (board.input.pending.size > 0) {
             this.drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
@@ -154,6 +158,8 @@ export class WorkshopView implements WorkshopConnection.Events {
     private showHostControls(): void {
         const page = this.board.page;
         page.challenge.disabled = !this.isHost;
+        page.shuffleRelay.disabled = !this.isHost;
+        page.previousBoard.disabled = page.nextBoard.disabled = page.difficulty.disabled = !this.isHost;
         page.surprise.disabled = !this.isHost;
         page.surprise.title = this.isHost ? '' : 'The host chooses the next challenge.';
     }
@@ -166,6 +172,7 @@ export class WorkshopView implements WorkshopConnection.Events {
         if (this.isHost && round.hasIncompatiblePeers) {
             note += ' · Ask the player with an older version to reload.';
         }
+        this.board.page.sharing.textContent = 'Players ' + state.players.length + '/4 · Invite';
         this.board.page.roomStatus.textContent = note;
     }
 
@@ -212,6 +219,7 @@ export class WorkshopView implements WorkshopConnection.Events {
         page.phase.textContent = PHASE_TEXT[state.mode];
         page.outcome.hidden = state.mode !== 'finished';
         if (state.mode === 'finished') {
+            this.board.showComicResult(state.result, round.finishedMotion);
             page.outcome.textContent = this.board.getChallenge().results[state.result];
             if (this.isHost) {
                 this.board.showMotion(round.finishedMotion);

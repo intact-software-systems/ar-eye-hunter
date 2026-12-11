@@ -8,7 +8,22 @@ import {
 
 /** Draws the fixed scenery behind a hand-made challenge; other boards have none. */
 export function addSetDressing(stage: THREE.Object3D, key: string): void {
-    if (key === 'pottery') {
+    if (key === 'coaster') {
+        for (const [x, height] of [[0.75, 7.12], [2.5, 5.98], [4.45, 4.34], [9.1, 3.15], [10.65, 2.31], [12, 2.54]]) {
+            addBar(stage, { x, y: 0, width: 0.13, height, color: '#9c7457', z: -0.4 });
+            addPlank(stage, {
+                points: [[x, height - 0.82], [x + 0.53, height - 0.29], [x + 0.53, height - 0.46], [x, height - 1]],
+                color: '#bb9170', z: -0.35
+            });
+        }
+    }
+    else if (key === 'mail') {
+        // A roadside letterbox marks the delivery bank behind the moving van.
+        addBar(stage, { x: 11.21, y: 3.4, width: 0.12, height: 0.92, color: '#79583d', z: -0.35 });
+        addBar(stage, { x: 10.96, y: 4.22, width: 0.65, height: 0.42, color: '#b84837', z: -0.27 });
+        addBar(stage, { x: 11.08, y: 4.48, width: 0.35, height: 0.055, color: '#493f39', z: -0.15 });
+    }
+    else if (key === 'pottery') {
         addPotterySet(stage);
     }
     else if (key === 'breakfast') {

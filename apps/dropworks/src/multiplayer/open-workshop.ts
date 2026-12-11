@@ -1,3 +1,5 @@
+import { renderSVG } from 'uqr';
+
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -30,13 +32,13 @@ export async function openWorkshop(input: OpenWorkshopInput): Promise<Either<Wor
     return await entered.fold(
         (refusal) => Promise.resolve(Either.ofLeft<WorkshopAdmission.Refusal, null>(refusal)),
         async (admission) => {
-            await startWorkshop(admission, input);
+            await startWorkshop(admission, input, !invitation.has('room'));
             return Either.ofRight<WorkshopAdmission.Refusal, null>(null);
         }
     );
 }
 
-async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopInput): Promise<void> {
+async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopInput, creating: boolean): Promise<void> {
     const { board, localOnly, signal } = input;
     const { session, own, principalId, rallar } = admission;
     board.player.pause();
@@ -62,7 +64,7 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
         // The host's silence is measured on the page's monotonic clock, which a wall-clock change cannot move.
         timers: { ...createDefaultTimers(), nowMs: () => performance.now() },
         isOnline: () => navigator.onLine,
-        initialBoard: board.page.challenge.value,
+        initialBoard: board.boardKey,
         initialInk: board.getStrokes().map((stroke) => toDrawingInk(stroke)),
         events: view,
         signal
@@ -72,12 +74,27 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
     showRoomEntered(board, session.roomRef.groupId);
     await connection.start();
     if (admission.inviteUrl !== undefined && connection.isConnected()) {
-        board.page.invite.value = admission.inviteUrl;
+        const url = new URL(admission.inviteUrl);
+        const invitation = new URLSearchParams(url.hash.slice(1));
+        invitation.set('board', board.boardKey);
+        url.hash = invitation.toString();
+        board.page.invite.value = url.href;
+        const qr = renderSVG(url.href, { border: 4 });
+        board.page.inviteQr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr);
+        if (localOnly) {
+            board.page.scanInvite.textContent =
+                'This room is on this computer only. To invite a phone, start a workshop from a shared HTTPS address.';
+        }
         board.page.sharing.hidden = false;
+        if (creating) {
+            board.page.invitePanel.showPopover();
+        }
     }
 }
 
 function showRoomEntered(board: DropworksBoard, groupId: string): void {
+    board.page.workshopEntry.close();
+    board.page.openWorkshop.hidden = true;
     board.page.multiplayer.hidden = true;
     board.page.leaveRoom.hidden = false;
     history.replaceState(null, '', '#' + new URLSearchParams({ room: groupId }));
