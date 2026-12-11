@@ -7,7 +7,7 @@ import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-co
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
-import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import type {
@@ -275,7 +275,7 @@ export class BrowserRallarMessageDispatch {
         refusal: CapturedMessageAdmission | undefined
     ): Promise<void> {
         await this.input.deliveries.runInTrackOrder(
-            refusal === undefined && isTrackOrderedLeg(delivery) ? toTrackOrderKey(delivery.message) : undefined,
+            refusal === undefined && isTrackOrderedLeg(delivery) ? toALSequenceTrackKey(delivery.message) : undefined,
             async (turn) => await this.writeTurnLeg(delivery, { lifetime, turn }, refusal)
         );
     }
@@ -629,18 +629,13 @@ function toWsMintTrackKey(
     refusal: CapturedMessageAdmission | undefined
 ): string | undefined {
     return delivery.carrier === 'ws' && !delivery.admittedCopy && refusal === undefined
-        ? toTrackOrderKey(delivery.message)
+        ? toALSequenceTrackKey(delivery.message)
         : undefined;
 }
 
 /** A fallback send's first RTC leg, or a WS first admission: the legs that can send a sequence of a track to WS first. */
 function isTrackOrderedLeg(delivery: BrowserRallarMessageDispatch.Delivery): boolean {
     return delivery.carrier === 'rtc' ? delivery.canFallback : !delivery.admittedCopy;
-}
-
-/** The ordering track a send's sequence is or will be minted on; none for a send without an ordering key. */
-function toTrackOrderKey(message: ALMessage): string | undefined {
-    return toALSequenceMintTrackKey(message) ?? toALOrderingTrackKey(message);
 }
 
 function toUnadmittedAdmission(message: ALMessage, verdict: ALDeliveryAdmissionVerdict): CapturedMessageAdmission {
