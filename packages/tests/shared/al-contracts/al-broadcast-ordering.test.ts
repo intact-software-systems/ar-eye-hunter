@@ -70,4 +70,19 @@ describe('a room broadcast that names its ordering', () => {
 
         expect(toALSequenceMintTrackKey(message)).toBe('game-1:server:0');
     });
+
+    it('names no track for a message that names no ordering key', () => {
+        const message = newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'server',
+            route: ROUTE,
+            scope: 'room',
+            typeId: 'app.event.v1',
+            resource: {},
+            options: { groupRef: ROOM }
+        });
+
+        expect(message.ordering?.orderingKey).toBeUndefined();
+        expect(toALSequenceTrackKey(message)).toBeUndefined();
+    });
 });
