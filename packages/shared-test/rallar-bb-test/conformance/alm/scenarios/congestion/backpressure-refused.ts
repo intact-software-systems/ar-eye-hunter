@@ -1,5 +1,6 @@
 import type { AlmConformanceCarrier } from '../../alm-conformance-carriers.ts';
-import { toVerdictCommands, type AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
+import type { AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
+import { toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conformance-scenario-definition.ts';
 import {

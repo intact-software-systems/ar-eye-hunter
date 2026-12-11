@@ -2,7 +2,8 @@ import { RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/c
 
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { toSendCommand, toVerdictCommands } from '../../alm-conformance-message-commands.ts';
+import { toSendCommand } from '../../alm-conformance-message-commands.ts';
+import { toVerdictCommands } from '../../alm-conformance-receipt-commands.ts';
 import {
     FULL_TAGS,
     type AlmConformanceScenarioDefinition,

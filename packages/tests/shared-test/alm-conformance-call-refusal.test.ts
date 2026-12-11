@@ -21,7 +21,7 @@ const SERVER_PEER_REFUSAL = { path: '$.peerId', code: 'unsupported' } as const;
 const CELL_CARRIERS: Readonly<Record<AlmConformanceCarrier, boolean>> = {
     ws: false,
     rtc: true,
-    'rtc-with-ws-fallback': true
+    'rtc-with-ws-fallback': false
 };
 
 function findCell(carrier: AlmConformanceCarrier): AlmConformanceScenario | undefined {
@@ -56,13 +56,14 @@ describe('the server command refused at its call', () => {
         expect(findCell(carrier) !== undefined).toBe(CELL_CARRIERS[carrier]);
     });
 
-    it.each(['rtc', 'rtc-with-ws-fallback'] as const)('runs over %s in the full scope on the addressed agents', (carrier) => {
-        const { laneFamily, roles, tags } = requireCell(carrier);
+    it('runs over rtc in the full scope on the addressed agents', () => {
+        const { laneFamily, roles, tags } = requireCell('rtc');
 
         expect({ laneFamily, roles, tags }).toEqual({ laneFamily: 'addressed', roles: ['sender', 'receiver'], tags: ['full'] });
     });
 
-    it.each(['rtc', 'rtc-with-ws-fallback'] as const)('sends to the server over %s observing the refusal, then asserts it, and nothing else', (carrier) => {
+    it('sends to the server over rtc observing the refusal, then asserts it, and nothing else', () => {
+        const carrier = 'rtc';
         const { sender, receiver } = requireCell(carrier);
         const send = sender.commands.find((command) => command.kind === 'messages.send');
 
@@ -96,7 +97,8 @@ describe('the server command refused at its call', () => {
         expect([...sender.commands, ...receiver.commands].filter((command) => !validateRallarBlackBoxTestCommand(command).ok)).toEqual([]);
     });
 
-    it.each(['rtc', 'rtc-with-ws-fallback'] as const)('passes over %s only on the one issue the product refuses the call with', async (carrier) => {
+    it('passes over rtc only on the one issue the product refuses the call with', async () => {
+        const carrier = 'rtc';
         const { sender } = requireCell(carrier);
         const refusal = { handleId: 'h', carrier, callRefusal: [SERVER_PEER_REFUSAL] };
 

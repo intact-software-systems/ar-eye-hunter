@@ -1,11 +1,12 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
 import { RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
+import type { AlmConformanceVerdictFact } from '../../alm-conformance-message-commands.ts';
 import {
+    toAudienceSendCommand,
     toVerdictCommands,
-    type AlmConformanceVerdictFact
-} from '../../alm-conformance-message-commands.ts';
-import { toAudienceSendCommand, type AlmConformanceSendClaim } from '../../alm-conformance-receipt-commands.ts';
+    type AlmConformanceSendClaim
+} from '../../alm-conformance-receipt-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
