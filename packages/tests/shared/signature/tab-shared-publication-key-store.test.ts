@@ -7,7 +7,6 @@ import type { PublicationKeyStore } from '@shared/signature/publication-key-stor
 import { readOrCreatePublicationCrypto } from '@shared/signature/read-or-create-publication-crypto.ts';
 import type { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-publication-key-store.ts';
 
-import { drainUntil } from '../advance-until.ts';
 import {
     BrowserPages,
     createPagePublicationKeyStore,
@@ -191,7 +190,16 @@ describe('the session key pair the pages of one session share', () => {
         const store = new BrowserPages().openPage(new InMemoryDurablePublicationKeyStore(FAILED_READ));
         // A failed assertion leaves the read running; stopping the page ends it, so its wait reaches no later test.
         onTestFinished(() => store.stop(SESSION));
-        const reading = readOrCreatePublicationCrypto({ subtle, store, sessionId: SESSION });
+        const created = Promise.withResolvers<void>();
+        const observedStore: PublicationKeyStore = {
+            read: async (sessionId) => await store.read(sessionId),
+            write: async (sessionId, keyPair) => {
+                created.resolve();
+                return await store.write(sessionId, keyPair);
+            },
+            stop: (sessionId) => store.stop(sessionId)
+        };
+        const reading = readOrCreatePublicationCrypto({ subtle, store: observedStore, sessionId: SESSION });
         let crypto: PublicationCrypto | undefined;
         void reading.then((read) => {
             crypto = read;
@@ -200,8 +208,10 @@ describe('the session key pair the pages of one session share', () => {
         await vi.advanceTimersByTimeAsync(TEST_PAGE_WAIT_MS - 1);
         expect([crypto, vi.getTimerCount()]).toStrictEqual([undefined, 1]);
         await vi.advanceTimersByTimeAsync(1);
-        // Key generation runs on WebCrypto, outside the fake clock: the offer's wait starts once it answers.
-        await drainUntil(() => vi.getTimerCount() === 1);
+        // Key generation runs on WebCrypto, outside the fake clock: the page writes its pair once it answers, and the
+        // offer's wait starts within that write.
+        await created.promise;
+        await vi.advanceTimersByTimeAsync(0);
         expect(vi.getTimerCount()).toBe(1);
         await vi.advanceTimersByTimeAsync(TEST_PAGE_WAIT_MS - 1);
         expect(crypto).toBeUndefined();
