@@ -4143,15 +4143,16 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   - A send the origin held in a carrier gap under `rtc` before the leave and dequeues after it is
     never sent, but its handle ends `expired`, not `rejected`: the dispatch authority reads the
     refusal, the dequeued plan drops the send `unauthorized`, and the row completes with no
-    settlement. Whether a refusal at dequeue settles the handle is a separate question for the
-    maintainer.
+    settlement.
   - A send the origin admitted before the page read its leave, but submits after it, meets the
     refusal at send time: its attempts end `no-targets` and the handle `failed` (`attempt-failed`,
-    `no-targets`), not `rejected`, under both strategies, receipted or not. Whether a departure read
-    after admission should settle the send `rejected` is the same open question.
+    `no-targets`), not `rejected`, under both strategies, receipted or not.
   - A send whose audience the origin froze before the page read its leave, but signs after it, fails
     its signature `key-not-registered` (the room no longer names the page's key) and is refused
     `unsupported`: `rejected` under `rtc`, handed to WS under the fallback strategy.
+  - These three post-admission ends are 1.0 limits, as ruled on 2026-12-11 ("State as limits now
+    (Recommended)", below). The question named the first two; the third is stated under the same
+    ruling and has the same character, since nothing goes out over RTC.
   - A receipted send already sent before the leave stays `transport-accepted` and ends `expired` when
     no receiver answers it. Under `rtc-with-ws-fallback`, a send handed to WS in a carrier gap before
     the leave is carried by WS, whose server refuses a departed member's send `membership-fenced`.
@@ -4175,7 +4176,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts`; the lane cell
   `left-sender-own-refusal` over `rtc` and `rtc-with-ws-fallback`, which leaves through the page's
   own `rooms.leave` recipe command; the carrier matrix's `left-sender-send` row.
-- Source: Maintainer answer in the session of 2026-12-09; #1173.
+- Source: Maintainer answers in the sessions of 2026-12-09 (T6-1) and 2026-12-11 (the post-admission
+  ends); #1173.
 
 The question and its options, word for word as put to the maintainer on 2026-12-09:
 
@@ -4204,3 +4206,26 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 > - Answer: "Rejected by own refusal (Recommended)".
 > - Second point (receiptless silence): resolved by option 1 — the origin refuses before sending, so
 >   no separate asking.
+
+The question on the post-admission ends and its options, word for word as put to the maintainer on
+2026-12-11:
+
+> T6 (#1173): after a page reads its own leave, a new RTC room send now ends `rejected`
+> (unauthorized) before anything goes out, as you ruled. A send admitted before the leave was read
+> ends differently. If it was waiting in a carrier gap, it is dropped when released and ends
+> `expired` at its deadline. If it was admitted but not yet sent, it ends `failed` (attempt-failed,
+> no-targets). In both cases nothing goes out, but the app sees `expired` or `failed` rather than
+> `rejected`. Should these end `rejected` too?
+>
+> - Options:
+>   1. "State as limits now (Recommended)": Keep #1173 as it is: both ends are pinned by tests and
+>      stated in D1104, the limits page and the API reference. Nothing is sent either way, so it
+>      only affects which end state the app reads. A refusal found at release time currently
+>      settles nothing for any cause, so changing it is a wider change to the outbound lane best
+>      done on its own later, if ever.
+>   2. "Fix in its own PR now": Make a refusal found after admission, at release or at send time,
+>      settle the handle `rejected` for every refusal cause, not only departure. A change to the
+>      outbound lane's dequeue settlement, test first, with its own review.
+>   3. "Fix it inside #1173": Same fix, but in T6's PR. #1173 grows into the outbound lane and needs
+>      another review round before it can land.
+> - Answer: "State as limits now (Recommended)".
