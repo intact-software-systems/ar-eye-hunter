@@ -3961,17 +3961,17 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   (`rooms.waitForPresence`), not for members, before `plan`; they say that `connect` dials the
   layout it names; and they say that, under `commanded` replanning, a stale layout
   (`layoutStale: true`, `remediation: 'awaiting-application'`) means a listed session has no
-  connection until a lifecycle `reconfigure` and a `connect` of its layout. No code, recipe or test
-  changes.
+  connection until a lifecycle `reconfigure` and a `connect` of its layout. No behaviour change;
+  one code comment.
 - Reason, as the question or the chosen option gives it: planning after `activeSessions` showed
   every player gave 0 of 20 browser rooms and 0 of 200 HTTP runs in the stuck state, against 25 of
   50 rooms and 60 of 400 runs for a plan taken from the member list with 40 rooms planning at once;
   no app or game in the repository calls a manual `plan`; and a `connect` of a layout planned before
   the late player joined gives the same stuck room with nothing lagging (60 of 60 HTTP runs), so a
-  rule on `plan` alone cannot close it. The two options not chosen would each add a typed refusal
-  or a wait for callers to handle.
+  rule on `plan` alone cannot close it.
 - Code and tests: `apps/api-v1/resources/api-v1-openapi.yaml`, `docs/rallar-api-reference.md`,
-  `docs/rallar-quickstart-and-recipes.md`, `docs/rallar-group-formation-architecture.md`
+  `docs/rallar-quickstart-and-recipes.md`, `docs/rallar-group-formation-architecture.md`,
+  `packages/shared/api/group-lifecycle/group-lifecycle-policy-presets.ts`
 - Source: Maintainer answer in the session of 2026-12-11; #1171.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:

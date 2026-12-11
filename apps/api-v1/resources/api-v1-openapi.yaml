@@ -2931,8 +2931,8 @@ paths:
         The layout is dialed as named: connect does not compare it with activeSessions, so a session the group lists
         after the layout was computed has no edge in it. Under commanded replanning (the match preset) the group then
         activates without that session and stays so: the formation view reads layoutStale true and remediation
-        awaiting-application until a lifecycle reconfigure replans over the listed sessions and a connect dials the
-        new layout.
+        awaiting-application until a lifecycle reconfigure replans over the listed sessions, a connect dials the new
+        layout, and the new layout, once connected, activates.
         The lifecycle initiator policy governs all eight group-authority commands.
         Server-auto denies principal commands. Actor identity comes from authentication.
         Policy or stage denial returns 403; malformed requests return 400.

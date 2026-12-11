@@ -298,7 +298,8 @@ and stays that way: `readView()` reports `layoutStale: true` and
 `waitForLayout({ after: receipt.causalRevision })` and `connect({ layout })`. A hold-landing
 `reconfigure()` advances the formation epoch, which elects the manager again, so `connect` from the
 page that sent it can be refused `forbidden-role`; the principal `readView()` names in
-`managerPrincipalIds` connects. The contract is ruled in D1100
+`managerPrincipalIds` connects. That hand-over is the code's path; no probe has run it. The contract
+is ruled in D1100
 ([`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1100)).
 
 `formation.status()` is the free, in-memory view: stage, epoch, attempt count, transport state,
