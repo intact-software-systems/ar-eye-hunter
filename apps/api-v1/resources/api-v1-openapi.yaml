@@ -2878,6 +2878,10 @@ paths:
       summary: Plan group lifecycle
       description: |
         Plans a layout from FORMING or refreshes the candidate in PLANNED without dialing.
+        The layout is computed after this answer, by topology work, and covers the sessions the group's activeSessions
+        lists when it is computed, not its members. A presence write answers before the group's presence summary lists
+        its session, so a caller waits until activeSessions lists every session the layout must cover before it plans;
+        GroupFormationView.pendingPresenceSummaryWorkCount counts the summary work still queued.
         The lifecycle initiator policy governs all eight group-authority commands.
         Server-auto denies principal commands. Actor identity comes from authentication.
         Policy or stage denial returns 403; malformed requests return 400.
@@ -2924,6 +2928,11 @@ paths:
         Dials exactly the named planned layout from PLANNED or RECONFIGURING. A stale formation epoch and a missing or
         superseded layout return typed 409 failures: group-connect-stale-epoch, group-connect-no-planned-layout and
         group-connect-planned-layout-superseded.
+        The layout is dialed as named: connect does not compare it with activeSessions, so a session the group lists
+        after the layout was computed has no edge in it. Under commanded replanning (the match preset) the group then
+        activates without that session and stays so: the formation view reads layoutStale true and remediation
+        awaiting-application until a lifecycle reconfigure replans over the listed sessions, a connect dials the new
+        layout, and the new layout, once connected, activates.
         The lifecycle initiator policy governs all eight group-authority commands.
         Server-auto denies principal commands. Actor identity comes from authentication.
         Policy or stage denial returns 403; malformed requests return 400.
