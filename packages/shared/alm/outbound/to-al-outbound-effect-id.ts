@@ -27,16 +27,28 @@ export function toALOutboundAttemptIdentity(options: Pick<ALOutboundCommitDispat
     return options.attemptIdentity ?? 'initial';
 }
 
+/** The message, phase and attempt identity that begin the effect id of every send of one attempt. */
+type ALOutboundAttemptOfMessage = Pick<ALOutboundSendEffectIdentity, 'msgId' | 'phase' | 'attemptIdentity'>;
+
 /** The send of one prepared copy; a re-executed attempt names the same sends, which are written once. */
 export function toALOutboundSendEffectId(identity: ALOutboundSendEffectIdentity): string {
-    return toALOutboundEffectId([
-        'send',
-        identity.msgId,
-        identity.phase,
-        identity.attemptIdentity,
-        identity.index,
-        identity.preparedFingerprint
-    ]);
+    return toALOutboundEffectId([...toAttemptSendParts(identity), identity.index, identity.preparedFingerprint]);
+}
+
+/**
+ * Whether `sendEffectIds` names a send of the attempt, whatever copy it sent: a copy re-planned from a changed layout
+ * is a send of its own, but of the same attempt. Each part is encoded, so no other attempt's send shares the prefix.
+ */
+export function hasALOutboundAttemptSend(
+    sendEffectIds: readonly string[],
+    attempt: ALOutboundAttemptOfMessage
+): boolean {
+    const prefix = `${toALOutboundEffectId(toAttemptSendParts(attempt))}:`;
+    return sendEffectIds.some((effectId) => effectId.startsWith(prefix));
+}
+
+function toAttemptSendParts(attempt: ALOutboundAttemptOfMessage): readonly string[] {
+    return ['send', attempt.msgId, attempt.phase, attempt.attemptIdentity];
 }
 
 /** One attempt of a message, with the copies the message is planned with. */

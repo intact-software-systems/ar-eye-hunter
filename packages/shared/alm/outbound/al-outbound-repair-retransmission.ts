@@ -58,8 +58,9 @@ const AL_OUTBOUND_REPAIR_DISPATCH_PHASE: ALOutboundDispatchPhase = 'immediate';
  * The skipped commit would also have renewed the sender-version and message-version rows, and the retention of the
  * message's owner and sent rows, which counts from the message's last commit: after a served repeat, those rows keep
  * the retention of the last commit that wrote a send. None expires before the message's deadline either way.
- * The repair charge asks for any send of the attempt (`readRepairAttemptCommitted`), this check for every one: a later
- * plan of a charged attempt that adds a copy is charged nothing more, and its dispatch still writes that copy.
+ * The repair charge asks for any send of the attempt (`hasALOutboundAttemptSend`), this check for every one: a later
+ * plan of a charged attempt that adds or re-plans a copy is charged nothing more, and its dispatch still writes that
+ * copy.
  */
 export function isALOutboundRepairDispatchServed<TPrepared>(
     input: ALOutboundRepairDispatchServedInput<TPrepared>

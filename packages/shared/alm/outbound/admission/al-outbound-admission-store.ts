@@ -327,9 +327,9 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly repairAttempt?: ALOutboundRepairAttemptSnapshot;
     /**
-     * A send row of the read's `repairAttempt` identity already exists: the attempt was committed, and
-     * with it the one charge it makes, so a re-executed hint charges nothing more. False when the read
-     * names no repair attempt.
+     * The message's sent row already names a send of the read's `repairAttempt` identity, whatever copy it
+     * sent: the attempt was committed, and with it the one charge it makes, so a re-executed hint charges
+     * nothing more, though it re-plans its copy. False when the read names no repair attempt.
      */
     readonly repairAttemptCommitted: boolean;
     readonly acks: readonly ALAckPayload[];

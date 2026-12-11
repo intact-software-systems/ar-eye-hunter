@@ -20,16 +20,18 @@ export interface ALOutboundRepairExhaustion {
 }
 
 /**
- * The one charge a budgeted repair makes to its requester, or the exhaustion it finds instead. The charge
- * belongs to the attempt's sends: a hint re-executed after a conflict or an expired lease finds them committed
- * and charges nothing more. A numbered request is charged once, whichever hop reported it: the requester's
- * count is the highest request number charged, so a number the count covers is the same request another hop
- * already reported and charges nothing, while its sends are still written; a higher number within the budget
- * sets the count to that number. The budget is the requester's requests numbered 1 to `maxAttempts`: a number
- * past it finds the budget spent whatever the count, so no count passes `maxAttempts`. A request without a number
- * adds one to the same count, and a numbered request the count covers is free, so per message a requester draws at
- * most `maxAttempts` numbered attempts and at most `maxAttempts` unnumbered ones, each one frame per route that
- * reports it. Each requester has its own budget; a new requester past the row's bound of requesters is refused.
+ * The one charge a budgeted repair makes to its requester, or the exhaustion it finds instead. The charge belongs to
+ * the attempt: the commit that wrote its first send charged it, so a hint re-executed after a conflict or an expired
+ * lease finds a send of its attempt in the message's sent row and charges nothing more, whatever copy it plans now;
+ * a copy re-planned from a changed layout is still written. A numbered request is charged once, whichever hop
+ * reported it: the requester's count is the highest request number charged, so a number the count covers is the same
+ * request another hop already reported and charges nothing, while its sends are still written; a higher number within
+ * the budget sets the count to that number. The budget is the requester's requests numbered 1 to `maxAttempts`: a
+ * number past it finds the budget spent whatever the count, so no count passes `maxAttempts`. A request without a
+ * number adds one to the same count, once for its attempt, and a numbered request the count covers is free, so per
+ * message a requester draws at most `maxAttempts` numbered attempts and at most `maxAttempts` unnumbered ones, each
+ * one frame per route that reports it. Each requester has its own budget; a new requester past the row's bound of
+ * requesters is refused.
  */
 export function computeALOutboundRepairAttemptCharge<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
