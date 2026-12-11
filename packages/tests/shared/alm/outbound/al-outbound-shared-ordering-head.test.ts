@@ -218,6 +218,24 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect((await third).ordering?.priorSeqByRecipient).toEqual({ d: 1 });
     });
 
+    it('holds an RTC send that states its sequence behind a pending report as well (P2)', async () => {
+        const { ws, origin } = createFallbackSession();
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', 1), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
+        const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none', 2));
+        expect(pending.ordering?.seq).toBe(2);
+
+        void origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', 3), 'hand-over');
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(origin.channels.b!.sent, 'the RTC send waits for the pending report').toHaveLength(1);
+        await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(2), { timeout: 3_000 });
+
+        const third = origin.channels.b!.sent[1]!;
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+    });
+
     it('stamps the floor once the wait for a report that never lands reaches its bound (P2, limit 2)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
@@ -575,8 +593,8 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
     );
 }
 
-/** The RTC room multicast of the session on the same track. */
-function createRoomMulticast(name: string): ALMessage {
+/** The RTC room multicast of the session on the same track, asking its outbound for the sequence unless it states one. */
+function createRoomMulticast(name: string, seq?: number): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -585,7 +603,7 @@ function createRoomMulticast(name: string): ALMessage {
             groupRef: ORIGIN_ROOM,
             typeId: 'chat.message.v1',
             resource: { name },
-            options: { ttlMs: 30_000, orderingKey: 'chat' }
+            options: { ttlMs: 30_000, orderingKey: 'chat', seq }
         }
     );
 }
