@@ -110,6 +110,17 @@ describe('Postgres inbound gap renewal', () => {
         await new PSqlResourceInboxMaintenance(database).deleteExpired();
         expect(await readStoredTimerStatuses(database, toTimerKey(stores, second, 2))).toEqual([]);
     });
+
+    postgresIt('holds a copy that names no WS send behind the copy it already holds, so the next copy is admitted', async () => {
+        const runtime = createRuntime(createStores(requireSql(sql), 'carrier-prior-none'), []);
+        const admit = async (message: ALMessage) => (await runtime.admitIncomingMessage(message, SCOPED_WS_SOURCE)).right?.kind;
+        expect(await admit(createWsLegMessage('third', 3, 2))).toBe('admitted');
+
+        // Every lower WS send ended at the origin, so its next copy names none; the server still holds 3.
+        expect(await admit(createWsLegMessage('fourth', 4, 0))).toBe('admitted');
+
+        expect(await admit(createWsLegMessage('fifth', 5, 4))).toBe('admitted');
+    });
 });
 
 function requireSql(sql: PostgresSql | undefined): PostgresSql {
@@ -171,6 +182,15 @@ function createMessage(name: string, seq: number, ttlMs: number): ALMessage {
         options: { groupRef: ROOM, ttlMs, reliability: 'at-least-once', ack: 'none', ordering: { orderingKey: 'stream' } }
     });
     return { ...message, ordering: { orderingKey: 'stream', seq } };
+}
+
+/** A browser origin's WS-leg copy at `seq`, naming the lower WS send the origin still awaits (`0`: none). */
+function createWsLegMessage(name: string, seq: number, carrierPriorSeq: number): ALMessage {
+    const message = createMessage(name, seq, 30_000);
+    return {
+        ...message,
+        ordering: { orderingKey: 'stream', seq, priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq }
+    };
 }
 
 /** The key of the timer `revealing` armed for sequence 1, numbered `requestNumber`: only the fields its id names count. */

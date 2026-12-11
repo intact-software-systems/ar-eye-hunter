@@ -56,6 +56,36 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [2, 3] });
     });
 
+    it('keeps no held copy at or below the position a copy that names no WS send moves a held start to', () => {
+        // 3 is held behind 2; every lower send ended at the origin, so its next copy names none.
+        const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
+
+        const acceptance = observeAt('every-track', held, wsLegCopy(4, 0), { 3: 2 });
+
+        const next = acceptance.nextSnapshot!;
+        expect(next.bufferedSeqs.filter((seq) => seq <= next.lastContiguousSeq)).toEqual([]);
+    });
+
+    it('holds a copy that names no WS send behind the held copy below it, asking for what that copy waits for', () => {
+        const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
+
+        const acceptance = observeAt('every-track', held, wsLegCopy(4, 0), { 3: 2 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 2 }], releasableSeqs: [] });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [3, 4] });
+        // Its delivery waits on the held copy before it, which the hold's end or the WS send it waits for releases.
+        expect(computeALOrderingDeliveryPredecessorSeq(acceptance.observation)).toBe(3);
+    });
+
+    it('holds a copy that names no WS send behind a copy buffered above its position, as behind a held start', () => {
+        const snapshot = { ...positionAt(5), bufferedSeqs: [7] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 7: 6 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 6, to: 6 }] });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [7, 8] });
+    });
+
     it('enters a first copy that follows a WS send on a track the store evicted: its past is forgotten', () => {
         const acceptance = observeAt('every-track', undefined, wsLegCopy(3, 2), {}, { evictedTrack: true });
 

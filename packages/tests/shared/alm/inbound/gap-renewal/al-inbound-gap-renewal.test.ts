@@ -524,6 +524,40 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
+    it.each(STORAGES)(
+        'on %s, holds a copy that names no WS send behind the copy it already holds, and delivers them in order at the hold\'s end',
+        async (storage) => {
+            const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+            await advanceTo(fixture, 1_000);
+            // Every lower WS send ended at the origin, so its next copy names none; the server still holds 3.
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 0), INBOUND_TEST_SOURCE);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 4), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, [3_000, 6_999]);
+            expect(fixture.deliveredMessages).toEqual([]);
+
+            await advanceTo(fixture, 7_000);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 4, 5]);
+            expect(await readPendingInboundWork(fixture)).toEqual([]);
+        }
+    );
+
+    it.each(STORAGES)('on %s, enters at a copy that names no WS send once the copy it waits behind expired, at the hold\'s end', async (storage) => {
+        const fixture = createRenewalFixture(storage, { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 6_000]);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(4, 0), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([4]);
+
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(5, 4), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([4, 5]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
@@ -1052,8 +1086,8 @@ async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehin
 
 /** The same copy as its authority recorded it: this receiver, its frozen audience, was sent every sequence below. */
 /** The sender's WS-leg copy of `seq` as the WS server receives it, naming the last sequence it sent over WS and no RTC one. */
-function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
-    const message = recordedMessage(seq);
+function wsLegMessage(seq: number, carrierPriorSeq: number, input: OrderedMessageInput = {}): ALMessage {
+    const message = recordedMessage(seq, input);
     return { ...message, ordering: { ...message.ordering!, originPriorSeqByRecipient: {}, carrierPriorSeq } };
 }
 
