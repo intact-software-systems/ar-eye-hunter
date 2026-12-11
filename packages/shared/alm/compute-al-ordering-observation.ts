@@ -193,9 +193,10 @@ function computeContiguousOrdering(
 }
 
 /**
- * The buffered copy that follows `lastContiguousSeq`: its next sequence, or the lowest copy released there. A session
- * releases a copy at a prior it names exactly. The WS server releases one at any position at or past one of its priors,
- * as it reads an arriving copy's carrier prior and a buffered copy in its missing span (`computeALOrderingMissingSpan`).
+ * The buffered copy that follows `lastContiguousSeq`: its next sequence, or the lowest copy above it released there. A
+ * session releases a copy at a prior it names exactly. The WS server releases one at any position at or past one of its
+ * priors, as it reads an arriving copy's carrier prior and a buffered copy in its missing span
+ * (`computeALOrderingMissingSpan`); a copy below the position is one the release stepped over, never released.
  */
 function resolveReleasableSeq(
     buffered: ReadonlySet<number>,
@@ -208,13 +209,10 @@ function resolveReleasableSeq(
     const isReleasedAt = input.observer === 'every-track'
         ? (priorSeq: number) => priorSeq <= lastContiguousSeq
         : (priorSeq: number) => priorSeq === lastContiguousSeq;
-    let releasable: number | undefined;
-    for (const seq of buffered) {
-        if (input.bufferedPriorSeqs[seq]?.some(isReleasedAt) && (releasable === undefined || seq < releasable)) {
-            releasable = seq;
-        }
-    }
-    return releasable;
+    const releasableSeqs = [...buffered].filter((seq) =>
+        seq > lastContiguousSeq && input.bufferedPriorSeqs[seq]?.some(isReleasedAt) === true
+    );
+    return releasableSeqs.length === 0 ? undefined : Math.min(...releasableSeqs);
 }
 
 function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMissingSpan): ALOrderingAcceptance {
