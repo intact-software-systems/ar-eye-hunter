@@ -7,9 +7,11 @@ export interface ALOutboundRepairDispatchServedInput<TPrepared> {
     /** The sent row names every send its commits wrote, and never drops one. */
     readonly stored: ALStoredOutboundMessage;
     readonly plan: ALOutboundDispatchPlan<TPrepared>;
-    readonly phase: ALOutboundDispatchPhase;
     readonly attemptIdentity: string;
 }
+
+/** The phase every requested repair dispatches in: its sends' identities, which this check compares, name it. */
+export const AL_OUTBOUND_REPAIR_DISPATCH_PHASE: ALOutboundDispatchPhase = 'immediate';
 
 /**
  * Whether committing the repair dispatch would change no stored value but the versions: an earlier commit wrote every
@@ -23,13 +25,13 @@ export interface ALOutboundRepairDispatchServedInput<TPrepared> {
 export function isALOutboundRepairDispatchServed<TPrepared>(
     input: ALOutboundRepairDispatchServedInput<TPrepared>
 ): boolean {
-    const { stored, plan, phase, attemptIdentity } = input;
+    const { stored, plan, attemptIdentity } = input;
     if (plan.ackTracking !== undefined || plan.supersedenceTracking?.enabled) {
         return false;
     }
     return toALOutboundAttemptSendEffectIds({
         msgId: stored.msgId,
-        phase,
+        phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE,
         attemptIdentity,
         preparedMessages: plan.preparedMessages
     }).every((effectId) => stored.sendEffectIds.includes(effectId));

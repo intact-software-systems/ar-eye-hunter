@@ -9,10 +9,8 @@ import type {
     ALOutboundRepairHint,
     ALOutboundRepairReadDto
 } from './admission/al-outbound-admission-store.ts';
-import type { ALStoredOutboundMessage } from './admission/al-outbound-admission-validation.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import type {
-    ALOutboundDispatchPhase,
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
@@ -20,7 +18,10 @@ import type {
 } from './al-outbound-message-runtime.ts';
 import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
-import { isALOutboundRepairDispatchServed } from './is-al-outbound-repair-dispatch-served.ts';
+import {
+    AL_OUTBOUND_REPAIR_DISPATCH_PHASE,
+    isALOutboundRepairDispatchServed
+} from './is-al-outbound-repair-dispatch-served.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import {
@@ -34,18 +35,6 @@ import {
 } from './transition-al-outbound-pending-ack.ts';
 
 interface ALOutboundRetransmitOptions {
-    readonly attemptIdentity: string;
-}
-
-/** The phase every requested repair dispatches in: its sends' identities, which the served check compares, name it. */
-const REPAIR_DISPATCH_PHASE: ALOutboundDispatchPhase = 'immediate';
-
-/** A hint's repair of one stored message, read and found repairable for its requester. */
-interface ALOutboundRequestedRepairInput<TPrepared> {
-    readonly read: ALOutboundRepairReadDto<TPrepared>;
-    readonly msg: ALMessage;
-    readonly stored: ALStoredOutboundMessage;
-    readonly request: ALOutboundRepairHint;
     readonly attemptIdentity: string;
 }
 
@@ -172,8 +161,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             }
             return;
         }
-        const { plan, storedMessage } = read;
-        if (!msg || !plan || !storedMessage) {
+        const plan = read.plan;
+        if (!msg || !plan) {
             console.warn(`No cached outbound message found for repair ${msgId}`);
             return;
         }
@@ -185,17 +174,23 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             await this.retryMissingAcknowledgements(read, request, attemptIdentity);
             return;
         }
-        await this.repairRequestedCopies({ read, msg, stored: storedMessage, request, attemptIdentity });
+        await this.repairRequestedCopies(read, request, attemptIdentity);
     }
 
     /**
      * A repair the message's policy allows, planned for the hint's requester, and committed unless an earlier commit
      * already served it.
      */
-    private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<void> {
-        const { read, msg, stored, request, attemptIdentity } = input;
+    private async repairRequestedCopies(
+        read: ALOutboundRepairReadDto<TPrepared>,
+        request: ALOutboundRepairHint,
+        attemptIdentity: string
+    ): Promise<void> {
+        const msg = read.sentSnapshot?.msg;
+        const stored = read.storedMessage;
         const repair = read.plan?.repairTracking;
-        if (!repair?.enabled || repair.algo === 'none') {
+        // The caller found the message and its plan, which is planned only from the stored row: these two only narrow.
+        if (!msg || !stored || !repair?.enabled || repair.algo === 'none') {
             return;
         }
         const plan = await this.readRepairPlan(read, request);
@@ -204,7 +199,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             return;
         }
         if (
-            !plan || isALOutboundRepairDispatchServed({ stored, plan, phase: REPAIR_DISPATCH_PHASE, attemptIdentity })
+            !plan || isALOutboundRepairDispatchServed({ stored, plan, attemptIdentity })
         ) {
             return;
         }
@@ -420,7 +415,7 @@ export function toALOutboundRepairDispatchInput<TPrepared>(
         batchPredecessorSeqs: [],
         planner: () => repair.plan,
         intent: 'repair',
-        phase: REPAIR_DISPATCH_PHASE,
+        phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE,
         origin: 'repair',
         options: {
             repairBudget: {

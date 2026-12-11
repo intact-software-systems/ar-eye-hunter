@@ -204,7 +204,6 @@ describe('the served check against the commit it skips', () => {
         const isServed = isALOutboundRepairDispatchServed({
             stored: storedMessage!,
             plan: repair.plan,
-            phase: dispatch.phase,
             attemptIdentity: repair.attemptIdentity
         });
         const rowsBefore = readRowsBesideVersions(stores.backend);
