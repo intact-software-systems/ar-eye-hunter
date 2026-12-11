@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+
+import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import {
+    createDefaultInMemoryALOutboundRuntimeStores,
+    createVolatileALOutboundMemory,
+    createVolatileALOutboundRuntimeStores
+} from '@shared/alm/al-runtime-stores.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { acceptWsQueueBoxClientControlMessage } from '@shared/services/ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
+import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+
+import {
+    createOutboundTestRuntimeFor,
+    createSharedHeadCarrierStores,
+    createWsClientMintingPlanner,
+    drainOutboundWorkDueNow
+} from '../alm/outbound-runtime-test-fixture.ts';
+import type { SimulatedWebSocket } from '../native-websocket-fixture.ts';
+import {
+    connect,
+    createBridgeBus,
+    createClusterInstance,
+    createReceiptClusterState,
+    createReceiptInstanceStores
+} from './ws-queue-box-server-receipt-fixture.ts';
+
+const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
+const ORIGIN = 'origin';
+
+describe('the WS server releases a browser origin\'s held WS-leg copy whose carrier prior the release passed', () => {
+    // A real origin and the real WS server, over a wire that only loses frames. chat-3 and chat-5 share one
+    // supersedence key, so at chat-5's send chat-3 is no longer awaited; chat-4 ended unsent. Both held copies name
+    // chat-2, which arrives on its second repair. Before the fix the release delivered chat-3 and kept chat-5, the
+    // newest value of the key, held behind a position the track had passed, for as long as the origin kept sending.
+    it('delivers the newer copy of a key after the older one when both name the WS send the gap closes on', async () => {
+        const link = await createLossyLink({ 'chat-2': 2, 'chat-4': Number.POSITIVE_INFINITY });
+        await link.send(1);
+        await link.send(2);
+        await link.send(3, { supersedenceKey: 'K' });
+        await link.send(4, { ttlMs: 300 });
+        await link.run(500);
+        await link.send(5, { supersedenceKey: 'K' });
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-3': 2, 'chat-5': 2 });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-3', 'chat-5']);
+    }, 20_000);
+});
+
+interface SendSpec {
+    readonly supersedenceKey?: string;
+    readonly ttlMs?: number;
+}
+
+interface LossyLink {
+    send(seq: number, spec?: SendSpec): Promise<void>;
+    /** Runs the origin's due work and hands it the server's controls for `ms`. */
+    run(ms: number): Promise<void>;
+    /** Each message's carrier prior as its first copy on the wire stated it. */
+    carrierPriorSeqs(): Readonly<Record<string, number | undefined>>;
+    /** Runs the link once, then the chat messages the room's other member received, in order. */
+    receivedByPeer(): Promise<readonly string[]>;
+}
+
+/** The origin's WS pair beside its RTC carrier, writing to the WS server; each named message loses that many frames. */
+async function createLossyLink(losses: Readonly<Record<string, number>>): Promise<LossyLink> {
+    const server = await createServer();
+    const remainingLosses = new Map(Object.entries(losses));
+    const carrierPriorSeqs: Record<string, number | undefined> = {};
+    const stores = createSharedHeadCarrierStores(
+        ORIGIN,
+        new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now)
+    );
+    const runtime = createOutboundTestRuntimeFor({
+        stores: stores.ws,
+        volatileStores: createVolatileALOutboundRuntimeStores(
+            { decodePrepared: decodeALOutboundTransportMessage },
+            createVolatileALOutboundMemory({}, undefined)
+        ),
+        decodePreparedMessage: decodeALOutboundTransportMessage,
+        planOutgoingMessage: createWsClientMintingPlanner(ORIGIN),
+        planRepairMessage: undefined,
+        hopPeerIds: ['server'],
+        sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
+            const copy = lifecycle.canonicalMessage;
+            carrierPriorSeqs[copy.id.msgId] ??= copy.ordering?.carrierPriorSeq;
+            const remaining = remainingLosses.get(copy.id.msgId) ?? 0;
+            remainingLosses.set(copy.id.msgId, remaining - 1);
+            if (remaining <= 0) {
+                expect(await server.instance.service.acceptIncomingMessage(copy, ORIGIN)).toMatchObject({ right: {} });
+            }
+            return { status: 'sent', submissionAttempted: true };
+        }
+    });
+    let answeredFrames = 0;
+    const runOnce = async () => {
+        for (; answeredFrames < server.originSocket.sent.length; answeredFrames += 1) {
+            const message = decodePersistedALMessage(server.originSocket.sent[answeredFrames]!);
+            if (decodeALControlMessage(message).right !== undefined) {
+                await acceptWsQueueBoxClientControlMessage(runtime, message);
+            }
+        }
+        await drainOutboundWorkDueNow(runtime, stores.ws);
+    };
+    const run = async (ms: number) => {
+        for (const until = Date.now() + ms; Date.now() < until;) {
+            await runOnce();
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+    };
+    return {
+        send: async (seq, spec = {}) => {
+            const admitted = await runtime.enqueueIfAbsent(createChatMessage(seq, spec));
+            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+            await runOnce();
+        },
+        run,
+        carrierPriorSeqs: () => carrierPriorSeqs,
+        receivedByPeer: async () => {
+            await runOnce();
+            return toReceivedChatIds(server.peer);
+        }
+    };
+}
+
+function toReceivedChatIds(peer: SimulatedWebSocket): readonly string[] {
+    const msgIds = peer.sent.map((frame) => decodePersistedALMessage(frame).id.msgId);
+    return [...new Set(msgIds.filter((msgId) => msgId.startsWith('chat-')))];
+}
+
+async function createServer() {
+    const engine = new InboxOutboxEngine();
+    const instance = await createClusterInstance({
+        name: 'server',
+        outboundStores: createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
+        ...createReceiptInstanceStores(createReceiptClusterState(Date.now), Date.now),
+        inboundVolatileStores: undefined,
+        receiptObserver: undefined,
+        roomView: { inSync: true },
+        bus: createBridgeBus(),
+        publisherId: 'server',
+        engine,
+        roomPeerIds: [ORIGIN, 'peer']
+    });
+    const originSocket = await connect(instance, ORIGIN);
+    const peer = await connect(instance, 'peer');
+    engine.start();
+    return { instance, originSocket, peer };
+}
+
+/** The origin's ordered chat send in the room, at the browser's lane-send defaults: `ack: 'none'`, 30 s. */
+function createChatMessage(seq: number, spec: SendSpec): ALMessage {
+    const { supersedenceKey } = spec;
+    const message = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: ORIGIN,
+        route: newALRoute('room.chat', ROOM.groupId, 'chat'),
+        scope: 'room',
+        typeId: 'chat.message.v1',
+        resource: { seq },
+        options: {
+            groupRef: ROOM,
+            ttlMs: spec.ttlMs ?? 30_000,
+            ack: 'none',
+            reliability: 'at-least-once',
+            ordering: { orderingKey: 'chat' },
+            ...(supersedenceKey === undefined
+                ? {}
+                : { qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey } } } })
+        }
+    });
+    return { ...message, id: { ...message.id, msgId: `chat-${seq}` } };
+}
