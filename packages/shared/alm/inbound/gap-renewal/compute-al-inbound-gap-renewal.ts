@@ -46,7 +46,7 @@ export interface ToALInboundGapRenewalEffectsInput {
  * renewal from now. Once no copy vouches, as after an unanswered chain, the next arrival reports again and arms a fresh
  * chain, so at most one chain asks for a sequence at a time.
  */
-export function computeALInboundUnvouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
+function computeALInboundUnvouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const observation = read.plan.orderingRuntime;
     if (observation.status !== 'gap') {
         return [];

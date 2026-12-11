@@ -83,22 +83,14 @@ export interface ALStoredInboundBufferedSnapshot {
     readonly delivery?: ALInboundDeliveryOwner;
 }
 
-/** The record fields of a stored buffered slot, which every reader of the row decodes. */
-export const AL_INBOUND_BUFFERED_SLOT_FIELDS = [
-    'trackKey',
-    'seq',
-    'message',
-    'plan',
-    'carrier',
-    'copyCarriers',
-    'completesThrough'
-] as const;
-
 /**
- * The record fields a stored buffered slot may lack: its gap report, which a slot written before the report was
- * recorded never held, and its delivery owner.
+ * The record fields of a stored buffered slot, which every reader of the row decodes. A slot may lack its gap report,
+ * which a slot written before the report was recorded never held, and its delivery owner.
  */
-export const AL_INBOUND_BUFFERED_SLOT_OPTIONAL_FIELDS = ['gapReport', 'delivery'] as const;
+export const AL_INBOUND_BUFFERED_SLOT_FIELDS = {
+    required: ['trackKey', 'seq', 'message', 'plan', 'carrier', 'copyCarriers', 'completesThrough'],
+    optional: ['gapReport', 'delivery']
+} as const;
 
 export interface ALInboundBufferedSlot {
     readonly trackKey: string;
@@ -165,8 +157,8 @@ export function decodeALInboundBufferedSnapshot(
 ): ALStoredInboundBufferedSnapshot {
     const snapshot = decodeALAdmissionRecord(
         value,
-        AL_INBOUND_BUFFERED_SLOT_FIELDS,
-        AL_INBOUND_BUFFERED_SLOT_OPTIONAL_FIELDS
+        AL_INBOUND_BUFFERED_SLOT_FIELDS.required,
+        AL_INBOUND_BUFFERED_SLOT_FIELDS.optional
     );
     const trackKey = decodeALAdmissionString(snapshot.trackKey);
     const seq = decodeALAdmissionNumber(snapshot.seq);

@@ -621,7 +621,7 @@ describe('inbound admission persisted values', () => {
     });
 
     // D1101, ruling "Add a field to the row (Recommended)": no migration; an older slot reads as no chain running.
-    it.each<[string, Readonly<Record<string, unknown>>, ALStoredInboundBufferedSnapshot['gapReport']]>([
+    it.each<[string, Partial<Pick<ALStoredInboundBufferedSnapshot, 'gapReport'>>, ALStoredInboundBufferedSnapshot['gapReport']]>([
         ['a slot written before the gap report was recorded', {}, null],
         ['a slot whose arrival reported nothing', { gapReport: null }, null],
         [
