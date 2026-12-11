@@ -1,6 +1,6 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
+import { toFactAssertions } from '../../alm-conformance-receipt-commands.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import {
@@ -19,16 +19,7 @@ export function toCallRefusalAssertions(
     sender: AlmConformanceStepInput,
     capabilityId: AlmCallRefusalCapabilityId
 ): readonly RallarBlackBoxTestCommand[] {
-    return toAlmCallRefusalFacts(resolveCallRefusal(sender, capabilityId)).map(([name, field, operator, expected]) =>
-        toResultAssertion({
-            step: sender,
-            name: `assert-${name}-1`,
-            resultName: 'send-1',
-            field,
-            operator,
-            expected
-        })
-    );
+    return toFactAssertions(sender, 'send-1', toAlmCallRefusalFacts(resolveCallRefusal(sender, capabilityId)));
 }
 
 /** A scenario runs only over the carriers whose cell names it, so a cell that states anything else is a wrong matrix. */

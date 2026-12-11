@@ -2459,7 +2459,7 @@ These should be closed:
 | T2 | A granted `receiver` unicast to a non-holder read `acknowledged` over RTC | D553, D789, #939         | Closed  |
 | T3 | A reply wait that cannot be answered ran to its timeout                   | D441 to D446, D787, #930 | Closed  |
 | T4 | The carrier matrix holds 3 proofs marked `unproven`                       | #922, #934, #949         | Blocker |
-| T5 | The fallback strategy refuses a send to the server peer at the call       | #922, decision 16        | Should  |
+| T5 | The fallback strategy refuses a send to the server peer at the call       | #922, decision 16        | Closed  |
 | T6 | A left member's room send is not stated rejected at its RTC origin        | #922                     | Should  |
 
 - **T1.** `rtc-with-ws-fallback` is the browser's default strategy, so one lifecycle across the
@@ -2555,16 +2555,43 @@ These should be closed:
   A call that throws leaves no handle for the lane to witness, so the server-peer and `all` cells
   rested on unit tests. #952 built a call-time refusal witness in the harness: a send command may
   declare its call refused, the browser runtime records the refusal, and the lane cell
-  `server-command-refused-at-call` is now a proof of the `server-peer-unicast` row on both RTC
-  carriers, beside its unit test. The `all` cells still rest on unit tests. It closed no `unproven`
+  `server-command-refused-at-call` is now a proof of the `server-peer-unicast` row over `rtc`,
+  beside its unit test. The `all` cells still rest on unit tests. It closed no `unproven`
   proof.
-- **T5.** `validateBrowserPeerServer` throws at the call (`$.peerId`, `unsupported`) under `rtc`
-  and under `rtc-with-ws-fallback`; the strategy does not route the send to WS
-  (`packages/tests/shared-web/messages/browser-rtc-peer-send.test.ts`, the proof of the matrix's
-  `server-peer-unicast` row). Under the same strategy an `exclusive` send and a `world` broadcast
-  go to WS at routing. Whether the refusal is intended was decision 16, ruled on 2026-11-27: under
-  `rtc-with-ws-fallback` a server-peer send is routed over WS, and the refusal stays under `rtc`.
-  Not built; it is one of the four small fixes the rulings order (section 7).
+- **T5.** Closed. `validateBrowserPeerServer` threw at the call (`$.peerId`, `unsupported`) under
+  `rtc` and under `rtc-with-ws-fallback`; the strategy did not route the send to WS. Decision 16,
+  ruled on 2026-11-27: under `rtc-with-ws-fallback` a server-peer send is routed over WS, and the
+  refusal stays under `rtc`. Built: under the strategy a peer send fixes its payload, waits for the
+  connect to name the server's peer id, and then takes one route (`sendFallbackPeer` in
+  `packages/shared-web/browser/messages/browser-rallar-message-sender.ts`): to the server it is the
+  WS send `ws` makes, under exactly the checks `ws` applies, with no RTC leg and no fallback, as an
+  `exclusive` send and a `world` broadcast already go to WS at routing; to any other peer it takes
+  the RTC peer path and its checks. The matrix's `server-peer-unicast` cell under
+  the strategy is `handed-to-ws` at `routing`, proven by the lane cell `server-command`, which
+  reads the one WS attempt, and by `browser-rtc-peer-send.test.ts`; `server-command-refused-at-call`
+  runs over `rtc` alone. The new lane cell is withheld from the hosted manifests (T5-1). A
+  room-less send and a `world` send to the server were still refused at the call under the
+  strategy, by the RTC peer path's room and scope checks; ruled 2026-12-09 (T5 roomless), both are
+  routed over WS under the checks `ws` applies, through the same one route; a send to any other
+  peer with no room or a scope beyond its room is refused as RTC refuses it. The unit test pins
+  both sends, and an in-room send to the server that carries a next hop, an overlay, a fan-out
+  limit or a `principal` scope, on `ws` and on the strategy with the same answer.
+  - The rulings, copied from the controller session's record and not reworded:
+  - **Ruling as shown, "T5-1 hosted" (2026-12-09), first asking.**
+    - Question: "T5 (sending to a server peer over WS under the RTC-with-WS-fallback strategy) adds a new lane cell, `server-command` on `rtc-with-ws-fallback`. The hosted Hetzner manifest 18 already runs `server-command` over `ws`. If the new cell is left in, the hosted builder adds a second hosted cell to manifest 18. That changes a recorded hosted manifest and adds hosted run time. Every cell added since manifest 18 was recorded has been withheld instead. What should T5 do with the new cell?"
+    - "Withhold it (Recommended)": One line in HETZNER_WITHHELD_ALM_SCENARIOS (hetzner-alm-manifest-entries.ts:136) names server-command on rtc-with-ws-fallback only, so manifest 18 stays as recorded. Cost: the hosted run does not witness the routed send; the local lane and the unit test do.
+    - "Add it to manifest 18": The manifest JSON and its test change. Cost: hosted run time and a changed recorded manifest.
+    - Answer: "Explain why we should withhold" (explained: the cell still runs in alm-conformance-observation.yml's rtc-with-ws-fallback leg on every main push; manifest 18 is a record; every cell since is withheld; Hetzner keeps server-command over ws).
+  - **Ruling as shown, "T5-1 hosted" (2026-12-09), second asking.**
+    - Question: "T5's new lane cell (`server-command` over `rtc-with-ws-fallback`): keep it out of Hetzner manifest 18, or add it there? Withheld, it still runs on every main push in the GitHub ALM observation (full scope, rtc-with-ws-fallback leg) and on the local lane. Hetzner would not exercise this routed send, though it keeps `server-command` over `ws`."
+    - "Withhold it (Recommended)": One line in HETZNER_WITHHELD_ALM_SCENARIOS names server-command on rtc-with-ws-fallback only; manifest 18 stays as recorded, as for every cell added since.
+    - "Add it to manifest 18": The manifest JSON and its test change. Cost: Hetzner run time and spend, and a changed recorded manifest.
+    - Answer: "Withhold it (Recommended)"
+  - **Ruling as shown, "T5 roomless" (2026-12-09).**
+    - Question: "T5 (#1130): a send to the server peer under the default `rtc-with-ws-fallback` strategy now goes over WS. Your Decision 16 reads \"under that strategy the send is routed over WS\". But two such sends are still refused at the call, by checks the RTC peer path runs before routing. First, a page outside any room that sends to the server with no `strategy` (RTC-worded `missing-room`). Second, a `scope: 'world'` send to the server. `strategy: 'ws'` accepts both. What should T5 do?"
+    - "Route them over WS too (Recommended)": Under the strategy, a send to the server skips the RTC peer path's room and scope checks and takes the WS checks, as strategy 'ws' does. Red tests first for both. Cost: a few more lines in the sender (it is near the style warn line) and a bundle measure.
+    - "Keep refusing, document it": No product change. Qualify the guide and reference to a room send, and add a limits-page entry naming the refusal and the workaround strategy: 'ws'. Cost: the default strategy refuses a call ws accepts.
+    - Answer: "Route them over WS too (Recommended)"
 - **T6.** Read from #922 and the matrix's `left-sender-send` row. Over WS the server refuses the
   send `membership-fenced`, and the lane asserts it (`fenced-rejection`); a `hop` or `subtree` send
   there ends `receipt-exhausted`, not `relay-rejected`. Over RTC the send is never stated as
@@ -2797,7 +2824,7 @@ triage, with its class now and where it ends:
 | A3  | Decide | Queued: item 35                                                                                                                |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
 | A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
-| T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
+| T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                               |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
 Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
@@ -2922,7 +2949,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                        |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                         |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                     |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). 3 of 16 `unproven` proofs left (T6's). Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                               |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                |
@@ -3275,8 +3302,9 @@ and added one row to the matrix.
 
    The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
    the maintainer).
-3. **The server-peer send and the left member's send (T5, T6).** T5 follows decision 16, ruled:
-   route the send over WS under `rtc-with-ws-fallback`. T6 traces
+3. **The server-peer send and the left member's send (T5, T6).** T5 is built, as decision 16
+   ruled: under `rtc-with-ws-fallback` the send is routed over WS, and the new lane cell is withheld
+   from the hosted manifests (T5-1, ruled 2026-12-09). T6 traces
    how a `pending-authority` hold ends, then states one end at the origin and adds the left-sender
    cell over the RTC carriers. Unblocked by: nothing. Meets:
    `packages/shared-web/browser/messages/create-browser-unicast-message.ts`, which holds
@@ -3400,7 +3428,7 @@ and added one row to the matrix.
     T2's other three stated as limits: #992 (T2), on `main`;
     with the two of item 1 and T5 of item 3, the four small fixes the rulings of 2026-11-27 order,
     which start as the open branches merge (ruled 2026-11-28). The two of item 1 are #998 and #999,
-    on `main` since 2026-12-02; no pull request read for the sixth reading builds T5. Unblocked by: nothing.
+    on `main` since 2026-12-02; T5 of item 3 is built. Unblocked by: nothing.
 13. **The second write path's written requirements (A10).** Done (#986). Question 1 is ruled: the
     older ALM transport stores' direct writes are a named second mutation path in the doctrine, with
     written requirements, the registry, a contract test and the guard. The path is "the transport
@@ -4203,7 +4231,8 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
     written; a unit test or a documented limit may prove a cell the lane cannot stage; and a proof
     may stay `unproven` while it names what closes it and a test pins the list.
 16. **A send to the server peer under `rtc-with-ws-fallback` (T5).** Ruled on 2026-11-27: under
-    that strategy the send is routed over WS; the refusal stays under `rtc`. Not built.
+    that strategy the send is routed over WS; the refusal stays under `rtc`. Built (T5, section
+    5.7); its lane cell is withheld from the hosted manifests, ruled 2026-12-09 (T5-1).
 17. **First-hop exhaustion under a slow `admitted` receipt (R19; #927, follow-up 7).** Ruled on
     2026-11-27: the client's first-hop rule stays as it is for 1.0, and the question is asked
     again only if one of the two unread cases shows it: one fast ordered track, for which no

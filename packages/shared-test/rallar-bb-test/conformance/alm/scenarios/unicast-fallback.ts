@@ -2,8 +2,8 @@ import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-c
 
 import { MESSAGE_CONTROL_TIMEOUT_MS, toBudgetMs } from '../alm-conformance-budgets.ts';
 import { toRtcDropFaultCommand } from '../alm-conformance-fault-commands.ts';
-import { toHandedOverAssertions, toResultAssertion } from '../alm-conformance-message-commands.ts';
-import { toAddressedSendCommands } from '../alm-conformance-receipt-commands.ts';
+import { toHandedOverAssertions } from '../alm-conformance-message-commands.ts';
+import { toAddressedSendCommands, toFactAssertions } from '../alm-conformance-receipt-commands.ts';
 import { toAdmissionOutcomeWait, toReceivedCommand } from '../alm-conformance-receiver-commands.ts';
 import {
     FULL_TAGS,
@@ -40,16 +40,7 @@ function toUnicastFallbackSenderCommands(
         toRtcDropFaultCommand(sender, 'hold-rtc', 'until-cleared'),
         ...toAddressedSendCommands(sender, 'receiver'),
         ...toHandedOverAssertions(sender, 'observe-acknowledged-1'),
-        ...toAlmCarrierOutcomeFacts(HAND_OVER).map(([name, field, operator, expected]) =>
-            toResultAssertion({
-                step: sender,
-                name: `assert-${name}-1`,
-                resultName: 'observe-acknowledged-1',
-                field,
-                operator,
-                expected
-            })
-        ),
+        ...toFactAssertions(sender, 'observe-acknowledged-1', toAlmCarrierOutcomeFacts(HAND_OVER)),
         toRtcDropFaultCommand(sender, 'release-rtc', 0)
     ];
 }
