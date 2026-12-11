@@ -225,15 +225,15 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none', 2));
         expect(pending.ordering?.seq).toBe(2);
 
-        void origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', 3), 'hand-over');
+        const third = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', 3), 'hand-over');
         await new Promise((resolve) => setTimeout(resolve, 100));
         expect(origin.channels.b!.sent, 'the RTC send waits for the pending report').toHaveLength(1);
         await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
-        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(2), { timeout: 3_000 });
+        const admitted = await third;
 
-        const third = origin.channels.b!.sent[1]!;
-        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
-        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        expect([admitted.message.ordering?.seq, admitted.message.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
+        expect(observeAtRecipient(admitted.message, 'd', 1).status).toBe('omitted');
     });
 
     it('stamps the floor once the wait for a report that never lands reaches its bound (P2, limit 2)', async () => {
