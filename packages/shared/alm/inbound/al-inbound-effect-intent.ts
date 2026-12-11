@@ -14,6 +14,7 @@ import { toALSeqRangesText } from '../../al-contracts/al-seq-range.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALReceiptControl } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALOutsideAudienceNackReason } from '../delivery/is-al-outside-audience-nack-reason.ts';
+import { isALInboundDeliveryPassing } from './admission/al-inbound-delivery-progress.ts';
 import type { ALInboundDurableEffect, ALInboundMessageReadDto } from './al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from './al-inbound-canonical-message.ts';
 import { toALDeliveryCarrier } from './al-inbound-source-validation.ts';
@@ -107,7 +108,12 @@ export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto)
         return [];
     }
     const bufferedBySequence = new Map(read.bufferedSnapshots.map((snapshot) => [snapshot.seq, snapshot]));
-    return read.orderingAcceptance.observation.releasableSeqs.map((seq) => {
+    // A slot a newer message of its supersedence key deleted is stepped over by the slot that waited on it: no row.
+    const releasableSeqs = read.orderingAcceptance.observation.releasableSeqs.filter((seq) =>
+        bufferedBySequence.has(seq) ||
+        !read.bufferedSnapshots.some((snapshot) => isALInboundDeliveryPassing(snapshot, seq))
+    );
+    return releasableSeqs.map((seq) => {
         const buffered = bufferedBySequence.get(seq);
         return {
             effectId: toALInboundReleaseEffectId(trackKey, seq),

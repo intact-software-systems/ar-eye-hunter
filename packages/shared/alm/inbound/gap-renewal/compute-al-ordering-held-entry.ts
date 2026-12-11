@@ -2,14 +2,12 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { computeALOrderingEntry } from '../../compute-al-ordering-observation.ts';
+import { toALInboundBufferedPriorSeqs, type ALInboundBufferedCopy } from '../admission/al-inbound-delivery-progress.ts';
 import {
     isALOrderingTrackStartOwed,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
-import {
-    resolveALOrderingObserverPriorSeq,
-    type ALOrderingObserver
-} from '../admission/resolve-al-ordering-observer-role.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {
@@ -27,7 +25,7 @@ export interface ComputeALOrderingHeldEntryInput {
     /** The track as the store holds it. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** The track's buffered copies whose slots are still live, in sequence order. */
-    readonly live: readonly ALMessage[];
+    readonly live: readonly ALInboundBufferedCopy[];
     readonly nowMs: number;
     readonly trackTtlMs: number;
 }
@@ -92,20 +90,30 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
             nextSnapshot: { lastContiguousSeq: passedSeq, bufferedSeqs: [], updatedAtMs: input.nowMs }
         };
     }
-    const liveSeqs = input.live.flatMap((copy) => copy.ordering?.seq ?? []);
+    const liveSeqs = input.live.map((copy) => copy.seq);
     const passed = computePassedPriorSeqs(liveSeqs, snapshot.bufferedSeqs);
+    const priorSeqs = toALInboundBufferedPriorSeqs({
+        buffered: input.live,
+        bufferedSeqs: snapshot.bufferedSeqs,
+        selfPeerId: input.selfPeerId,
+        observer: input.observer,
+        lastContiguousSeq: snapshot.lastContiguousSeq
+    });
     // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
     const { observation, nextSnapshot } = computeALOrderingEntry({
-        msg: lowest,
+        msg: lowest.msg,
         selfPeerId: input.selfPeerId,
         observer: input.observer,
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true,
-        snapshot: { ...snapshot, bufferedSeqs: successors.flatMap((copy) => copy.ordering?.seq ?? []) },
+        snapshot: { ...snapshot, bufferedSeqs: successors.map((copy) => copy.seq) },
         nowMs: input.nowMs,
         trackTtlMs: input.trackTtlMs,
-        bufferedPriorSeqs: { ...toBufferedPriorSeqs(input), ...passed },
+        bufferedPriorSeqs: {
+            ...priorSeqs,
+            ...Object.fromEntries(Object.entries(passed).map(([seq, priorSeq]) => [seq, [priorSeq]]))
+        },
         apply: true,
         role: 'recipient'
     });
@@ -117,7 +125,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     return {
         kind: 'entered',
         trackKey,
-        msg: lowest,
+        msg: lowest.msg,
         observation: {
             ...observation,
             expectedSeq: lastContiguousSeq + 1,
@@ -144,22 +152,6 @@ function computeExpiredRunEnd(
         passedThrough += 1;
     }
     return passedThrough;
-}
-
-/** Each live copy's own prior for this receiver, by its sequence, from the held position `0`; a copy may have none. */
-function toBufferedPriorSeqs(
-    input: Pick<ComputeALOrderingHeldEntryInput, 'live' | 'selfPeerId' | 'observer'>
-): Readonly<Record<number, number>> {
-    return Object.fromEntries(input.live.flatMap((copy) => {
-        const seq = copy.ordering?.seq;
-        const priorSeq = resolveALOrderingObserverPriorSeq({
-            msg: copy,
-            selfPeerId: input.selfPeerId,
-            observer: input.observer,
-            lastContiguousSeq: 0
-        });
-        return seq === undefined || priorSeq === undefined ? [] : [[seq, priorSeq]];
-    }));
 }
 
 /** Each live copy whose every sequence back to the previous live copy is buffered and expired, by that copy's prior. */

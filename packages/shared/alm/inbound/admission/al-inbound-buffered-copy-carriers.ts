@@ -26,15 +26,24 @@ export function toALInboundRecordedCopyMutation(
     return {
         kind: 'set-buffered',
         snapshot: { ...slot, copyCarriers: [...slot.copyCarriers, recorded] },
-        expireAtTimestamp: Math.min(
-            resolveExpireAtTimestampWithFallback(
-                resolveALMessageExpireAtMs(slot.msg, slot.plan.effective),
-                read.retention.bufferedMessageTtlMs,
-                read.nowMs
-            ),
-            copy.retainUntilMs
-        )
+        expireAtTimestamp: computeALInboundSlotExpiryMs(read, slot, copy.retainUntilMs)
     };
+}
+
+/** How long a slot write keeps `slot`: while its message lives, never past `retainUntilMs`. */
+export function computeALInboundSlotExpiryMs(
+    read: Pick<ALInboundMessageReadDto, 'retention' | 'nowMs'>,
+    slot: Pick<ALInboundOrderedDeliverySnapshot, 'msg' | 'plan'>,
+    retainUntilMs: number
+): number {
+    return Math.min(
+        resolveExpireAtTimestampWithFallback(
+            resolveALMessageExpireAtMs(slot.msg, slot.plan.effective),
+            read.retention.bufferedMessageTtlMs,
+            read.nowMs
+        ),
+        retainUntilMs
+    );
 }
 
 /**

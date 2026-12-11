@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
+import type { ALInboundBufferedCopy } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     computeALOrderingHeldEntry,
@@ -106,6 +107,17 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
         expect(endHold(overrides)).toBeUndefined();
     });
 
+    it('releases a successor rewritten past a deleted copy at the prior the rewrite set, though its record names that copy', () => {
+        const result = endHold({
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5, 7], updatedAtMs: 1_000 },
+            live: [recordedMessage(3, { receiver: 1 }), recordedMessage(7, { receiver: 5 })],
+            rewrittenPriorSeqs: { 7: 3 }
+        });
+
+        expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 7, releasableSeqs: [3, 7] } });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 7, bufferedSeqs: [], updatedAtMs: 1_001 });
+    });
+
     it('enters the WS server at its lowest live copy and releases a successor whose carrier prior names it', () => {
         const result = endHold({
             observer: 'every-track',
@@ -197,6 +209,8 @@ interface EndHoldInput {
     readonly heldStart: boolean;
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     readonly live: readonly ALMessage[];
+    /** Each live copy rewritten past a slot a newer message of its supersedence key deleted, by the prior it set. */
+    readonly rewrittenPriorSeqs: Readonly<Record<number, number>>;
 }
 
 /** Absent fields: a timer holding the start, copies 2 and 3 held and live. */
@@ -207,7 +221,8 @@ function endHold(input: Partial<EndHoldInput>): ALOrderingHeldEntry | undefined 
         selfPeerId: 'receiver',
         observer: input.observer ?? 'addressed',
         snapshot: 'snapshot' in input ? input.snapshot : { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000 },
-        live: input.live ?? [recordedMessage(2, {}), recordedMessage(3, {})],
+        live: (input.live ?? [recordedMessage(2, {}), recordedMessage(3, {})])
+            .map((msg) => toHeldCopy(msg, input.rewrittenPriorSeqs ?? {})),
         nowMs: 1_001,
         trackTtlMs: 60_000
     });
@@ -234,6 +249,21 @@ function recordedMessage(
 function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
     const message = recordedMessage(seq, {}, ['other']);
     return { ...message, ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq } };
+}
+
+/** The live slot of `msg`, held for the gap below, or rewritten to wait on the prior `rewrittenPriorSeqs` names for it. */
+function toHeldCopy(msg: ALMessage, rewrittenPriorSeqs: Readonly<Record<number, number>>): ALInboundBufferedCopy {
+    const seq = msg.ordering?.seq;
+    if (seq === undefined) {
+        throw new Error('A held copy is ordered');
+    }
+    const rewrittenPriorSeq = rewrittenPriorSeqs[seq];
+    const status = rewrittenPriorSeq === undefined ? 'gap' : 'omitted';
+    return {
+        seq,
+        msg,
+        plan: { orderingRuntime: { status, seq, priorSeq: rewrittenPriorSeq, missingRanges: [], releasableSeqs: [] } }
+    };
 }
 
 function orderedMessage(seq: number): ALMessage {
