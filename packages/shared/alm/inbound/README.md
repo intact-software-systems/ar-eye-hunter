@@ -284,9 +284,10 @@ still ends `NonRetryableException` while the progress has not passed it. A bound
 treats an expired one, enters at the lowest slot still stored, and releases a rewritten slot above it at the prior the
 rewrite set. Until the gap below it closes, a deleted sequence still counts toward the track's `bufferedMessages` cap.
 
-The let-go reads no slot. On a consistent record the only buffered sequence a release steps over is one a newer message
-of its key deleted. A record that contradicts itself, two copies of one track naming one prior for this receiver, can
-put stored held slots there too, several in one step: each one's sequence leaves the snapshot, its slot stays held
+The let-go reads no slot. At a session, on a consistent record, the only buffered sequence a release steps over is one
+a newer message of its key deleted. At the WS server a consistent origin can put a stored held slot there too (the open
+limit below). A record that contradicts itself, two copies of one track naming one prior for this receiver, can put
+stored held slots there too, several in one step: each one's sequence leaves the snapshot, its slot stays held
 until it expires, still counting toward the track's caps, and its message is never delivered. Before item 17 slice C
 the same input wrote a snapshot the next read refused, and every later admission on the track threw
 `ALAdmissionCorruptionError`.
@@ -309,17 +310,25 @@ delivered, because it arrived naming a sequence a newer message of a key had alr
 contradicts itself does, its delivery ends `NON_RETRYABLE` and the slot above ends with it, both sent
 `resync-required`; before, the slot above was delivered. The strict gate is D1103.
 
-One stall of the release rule is older than slice C and not changed by it. At the WS server, two stored WS-leg copies
-of a track that name one carrier prior, their sequences not adjacent, are both offered at that prior alone. The copy
-that reaches it releases the lower one; the higher still names a position the track has passed and stays held, with
-every later copy that waits on it, and no row fails and nothing asks for a resync. A later copy whose carrier prior is
-at or below the position is delivered in its turn, and the release steps over the held copy, which is then never
-delivered.
-The higher copy is delivered when it arrives after the lower one was released: its carrier prior is then read no lower
-than the position. No key is involved, and neither copy's slot is gone, so the owner offers the higher at no other
-position. An origin names one carrier prior on two copies when the server confirmed the lower, which it holds, while
-the send below it is still awaited: its walk passes a confirmed send (`resolveALOutboundCarrierPriorSeq`). The two are
-not adjacent when a sequence between them never reaches the server, one sent over RTC alone or one that ended.
+The WS server releases a held copy at any position at or past one of the positions the owner offers it at; a session
+releases one only at a position the owner names exactly
+([`computeALOrderingObservation`](../compute-al-ordering-observation.ts), D1106). Two held WS-leg copies of a track can
+name one carrier prior, their sequences not adjacent: an origin's walk passes a send the server confirmed, which it
+holds, while the send below it is still awaited (`resolveALOutboundCarrierPriorSeq`), and it passes a send a newer
+message of its supersedence key replaced; a sequence between the two never reaches the server when it was sent over RTC
+alone or ended. The copy that closes the gap releases the lower copy, and the release then passes the prior the higher
+one names, so it releases the higher one too, as the server delivers an arriving copy whose carrier prior is at or
+below its position and as its missing span reads a buffered copy whose lowest prior is at or below it. Until D1106 the
+server released the higher copy only at a position equal to that prior: it stayed held, with every later copy of the
+track behind it, until the origin went quiet past every held copy's deadline, the track buffered 256 copies, or its
+60-minute lifetime ended; no row failed and nothing asked for a resync
+([`ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`](../../../tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts)).
+
+One step-over of a stored copy at the WS server is an open limit, stated and not ruled. A copy whose carrier prior is
+below a stored held copy's is released at that prior and steps over the stored copy, which is then never delivered; its
+slot stays held until it expires. A consistent origin writes it with receipted sends: the server confirms 4, which waits
+on 3; 3 is lost on the wire and ends; the origin's walk for 5 then passes the confirmed 4 and the ended 3 and names 2. When 2 arrives the
+release goes from 2 to 5 and lets 4 go. D1106 does not change it: 4 names 3, above the position 2.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
@@ -1144,7 +1153,7 @@ other recipient with no snapshot enters a recorded track at its copy (`entered`)
 prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a
 record reads the rule above. `entered` and `omitted` deliver as `in-order` does, a buffered copy whose own prior
-equals `L` is released as its successor, and delivery progress jumps to a delivered sequence once its predecessor
+equals `L` is released as its successor (at the WS server, one whose prior is at or below `L`, D1106), and delivery progress jumps to a delivered sequence once its predecessor
 completed ([`al-inbound-delivery-progress.ts`](./admission/al-inbound-delivery-progress.ts)). A witness moves its
 position to the copy and buffers, asks and releases nothing; its progress passes the copy only when nothing below is
 pending delivery, so a session that witnessed while its own deliveries were pending, and is a recipient again,

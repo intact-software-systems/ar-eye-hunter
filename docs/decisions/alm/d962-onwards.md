@@ -4155,3 +4155,76 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
+
+### D1106
+
+- Date: 2026-12-11
+- Status: In force
+- Question: On `main`, an ordered WS stream can stall for good at the WS server's `every-track`
+  observer: its release lets a held copy go only when the delivered position equals the copy's
+  stated predecessor exactly, so a copy whose predecessor was already passed waits forever. How
+  should this be handled? Asked in the session of 2026-12-11; the question and its options, word for
+  word, are below.
+- Options: as asked, below.
+- Decision: "Own PR now, test first (Recommended)". At `every-track` the release
+  (`resolveReleasableSeq` in `compute-al-ordering-observation.ts`) lets the lowest held copy above the position go once the position reaches or passes any position the owner offers it at (`toALInboundBufferedPriorSeqs`), the next sequence still first. A held copy below the position is one the release stepped over and is never released: the trace of the receipted case below showed a first build releasing 5 at 2 and then 4, moving the position back to 4 and ending both `resync-required`. The admission's release and the bounded hold's entry share the
+  loop. A session (`addressed`: the RTC receiver and the WS client) keeps the exact rule: it admits a
+  copy whose prior is behind its position as a gap from that position, so a prior behind the
+  position says nothing it does not know. No stored row changes shape, and nothing is written outside
+  AppInbox: the release decides which `release-buffered` rows the admission's commit writes, as
+  before.
+- Reason, as the question or the chosen option gives it: the question names the cause, "it releases
+  a held message only when the delivered position equals its stated predecessor exactly, so a
+  message whose predecessor was already passed waits forever", and the fix, "release the lowest
+  held message whose predecessor is at or below the position". At the WS server it agrees with how
+  the same observer already reads an arriving copy (its carrier prior read no lower than the position,
+  `resolveALOrderingObserverPriorSeq`) and a buffered one in its missing span
+  (`computeALCarrierPriorMissingSpan`, a buffered copy whose lowest prior is at or below the
+  position waits on nothing below it), and with a delivery's readiness, which completes once its
+  predecessor is at or below the completed progress (`computeALInboundDeliveryCompletion`).
+- Evidence: red on `main` 196ad6bc1, green on #1176: the inbound runtime at the WS server's setting,
+  keyed and unkeyed, delivered `[1, 9, 10]` where `[1, 9, 10, 12]` is due; the bounded hold kept the
+  successor that names the carrier prior its entry passed; a real origin and the real WS server over
+  a wire that only loses frames delivered `chat-1` to `chat-3` and never `chat-5`, the newest value of
+  its key. The realistic-prior fuzz (seeds 1 and 2, 240 cases for each observer) has no case clean on
+  `main` that faults on #1176; `every-track` stalls above position 0 go from 7 to 0 on each leg, its
+  79 stalls at 0 are unchanged (#1172's), and `addressed` is identical. Three cases clean on both deliver a different older message of a latest-wins key, in order, the newest of every key delivered on both. A real origin's runs on #1176: the stall case delivers `chat-5`, a sender that keeps sending gets every message through `chat-40`, and the receipted step-over delivers `chat-1`, `chat-2` and `chat-5` as `main` does.
+- Not changed: a copy whose carrier prior is below a stored held copy's own prior is released at it
+  and steps over that stored copy, which is then never delivered; a consistent origin writes it with
+  receipted sends (the server confirms 4, which waits on 3; 3 ends; 5 names 2). The release reaches 2
+  and 4 names 3. It is stated on the limits page, not ruled.
+- Code and tests: `packages/shared/alm/compute-al-ordering-observation.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-carrier-prior-below-position.test.ts`,
+  `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
+- Source: Maintainer answer in the session of 2026-12-11; #1176. Closes the limits entry "two held
+  WS-leg copies of one ordered track that name the same carrier prior" (R25).
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> On main, an ordered WS stream can stall for good. In a test with a real sender and the real WS
+> server, faults were only lost or delayed frames, never reordered or replayed ones. One message was
+> lost and one expired before the stall. After that the receiver got messages 1-3 but never message
+> 5, the newest value of its key, and kept receiving nothing for 40 s while the sender kept sending.
+> The stall clears only if the sender goes quiet past every held message's deadline, or after the
+> server buffers 256 messages, or the track's 60-minute lifetime ends. The cause is in the server's
+> release step: it releases a held message only when the delivered position equals its stated
+> predecessor exactly, so a message whose predecessor was already passed waits forever. This is a
+> known 'Stated; not ruled' limit; the run is the first proof of it at a real server, and it shows a
+> cause the limits page doesn't name. The proposed fix: release the lowest held message whose
+> predecessor is at or below the position. No stored-row change, and no write outside AppInbox. How
+> should this be handled?
+>
+> - Options:
+>   - "Own PR now, test first (Recommended)": A new PR fixes the release rule at the WS server,
+>     starting from the two red tests already written (unit and real-path). It is reviewed against
+>     main and fuzzed against main for new stalls. The limits entry is closed, citing the fix. It is
+>     independent of #1172 and #1175, except that #1175 must keep main's recovery path, which its
+>     implementer is checking now.
+>   - "Fold into #1172": #1172 already changes this file family. One fewer PR, but #1172 just came
+>     back from a critical review finding and would grow again before it can land.
+>   - "Keep it as a 1.0 limit": Rule the existing limits entry as a 1.0 limit and update it with this
+>     cause and the evidence. No code change. Ordered latest-wins streams over WS keep stalling in this
+>     case.
+> - Answer: "Own PR now, test first (Recommended)".
