@@ -841,7 +841,7 @@ Each item has an id for later reference, its source, and a class:
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
-| R23 | A carrier prior of 0 over a held start wrote a corrupt ordering snapshot         | #1006, #1138, D1105, #1175            | Closed  |
+| R24 | A carrier prior of 0 over a held start wrote a corrupt ordering snapshot         | #1006, #1138, D1105, #1175            | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1364,7 +1364,7 @@ Notes on the rows that need them:
   nothing. The WS server README's
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
-- **R23.** [Reproduced through the real WS server path; red on `main` 4168697ee8.] Found by #1138's
+- **R24.** [Reproduced through the real WS server path; red on `main` 4168697ee8.] Found by #1138's
   fuzz review; it dates from #1006. At the WS server, a WS-leg copy whose carrier prior names no lower
   WS send (`0`) was delivered as an omission while the server still held copies of its track behind
   the start. The position passed them and kept them buffered, a snapshot the store's own read
