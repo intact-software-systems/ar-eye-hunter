@@ -20,6 +20,7 @@ describe('the WS server capacity counts', () => {
                 bytesInFlight: 0,
                 sendRate: 0,
                 sendBytes: 0,
+                trackRate: 0,
                 liveMessages: 0,
                 liveBytes: 0,
                 tracks: 0,

@@ -44,7 +44,7 @@ const ADDRESSED_KEYS_BY_CARRIER: Readonly<Record<AlmConformanceCarrier, readonly
     ws: ['ws-unicast-receipt', 'room-less-unicast-receipt', 'server-command', ...VOLATILE_BOUND_KEYS],
     // An RTC page cannot author the ordered world broadcast that capacity-tracks fills the track bound with (D641).
     rtc: ['ws-unicast-receipt', 'capacity', 'capacity-age'],
-    'rtc-with-ws-fallback': ['ws-unicast-receipt', 'unicast-fallback', ...VOLATILE_BOUND_KEYS]
+    'rtc-with-ws-fallback': ['ws-unicast-receipt', 'unicast-fallback', 'server-command', ...VOLATILE_BOUND_KEYS]
 };
 const ADMITTED = 'state matches ^(accepted|queued|transport-accepted|acknowledged)$';
 const REFUSED_AT_THE_BOUND = (limit: string) => [
@@ -242,6 +242,32 @@ describe('the addressed-send family (C11)', () => {
             'assert'
         ]);
         expect(assertionsOf(scenario.sender)).toEqual([ADMITTED, ...ADDRESSEE_RECEIPT]);
+        expect(bodyOf(scenario.receiver).map(shapeOf)).toEqual(['received:1:absent']);
+    });
+
+    it('addresses the server under the fallback strategy and reads one WS attempt with no hand-over (T5)', () => {
+        const scenario = scenarioOf('rtc-with-ws-fallback', 'server-command');
+
+        expect(bodyOf(scenario.sender).map(shapeOf)).toEqual([
+            'messages.send:server',
+            'messages.observe',
+            'assert',
+            'messages.observe',
+            'assert',
+            'assert',
+            'assert',
+            'assert',
+            'assert',
+            'assert',
+            'assert'
+        ]);
+        expect(assertionsOf(scenario.sender)).toEqual([
+            ADMITTED,
+            ...ADDRESSEE_RECEIPT,
+            'attempts equals 1',
+            'attemptCarriers.0 equals ws',
+            'carrierFallback exists false'
+        ]);
         expect(bodyOf(scenario.receiver).map(shapeOf)).toEqual(['received:1:absent']);
     });
 

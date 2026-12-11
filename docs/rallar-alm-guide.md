@@ -74,10 +74,10 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 
 1.0 is not yet called. Since the readiness plan's reading of 2026-11-29, #984 delivers a room
 unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
-signs every ordinary RTC room send, #1006, #1030, #1114 and #1122 build continuity across a fallback
-hand-over, and #1109 makes the `full` scope over `ws` a required gate. Still open: the limits page's
-Blockers for 1.0 (the two hand-over cases left to T1's slices 5b and 5c, the first hosted load rung,
-and the reclaim of a browser store whose schema does not match); the matrix's three `unproven`
+signs every ordinary RTC room send, #1006, #1030, #1114, #1122 and #1142 build continuity across a
+fallback hand-over, and #1109 makes the `full` scope over `ws` a required gate. Still open: the
+limits page's Blockers for 1.0 (the hand-over case left to T1's slice 5b, the first hosted load
+rung, and the reclaim of a browser store whose schema does not match); the matrix's three `unproven`
 proofs, each for a sender that left before it sent; the `full` scope as a required gate over `rtc`
 and `rtc-with-ws-fallback`; the upgrade rule's reload signal and rehearsal; and a game consumer for
 each mode.
@@ -279,9 +279,9 @@ A typed channel's `send` takes `rtc-with-ws-fallback` unless the send names anot
   receipt spent (`resolveALDeliveryFallbackTrigger` and `isALDeliveryAdmissionFallbackVerdict` in
   [`resolve-al-delivery-fallback-trigger.ts`](../packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts);
   the congestion paragraphs of [WS And RTC Messages](./rallar-api-reference.md#ws-and-rtc-messages)).
-  A `world` send or an exclusive claim goes to WS at once. A send to the server peer is refused at
-  the call, as on `rtc`; the ruling of 2026-11-27 that routes it over WS is not built. The handle
-  states a hand-over of an admitted message in `evidence.carrierFallback`.
+  A `world` send, an exclusive claim or a send to the server peer goes to WS at once, with no RTC
+  leg. A send to the server peer goes so in its room or out of one, whatever its scope (`world` or
+  `principal` too), under the checks `ws` applies (ruled 2026-12-09). The handle states a hand-over of an admitted message in `evidence.carrierFallback`.
 
 Some differences between carriers are by design. The maintainer ruled on 2026-11-27 that they are
 confirmed as written, that a unit test or a documented limit may prove a cell the lane cannot

@@ -145,7 +145,11 @@ import {
     toRtcFrozenAudienceRepairPlan,
     toRtcOriginFrozenMessage
 } from './web-rtc-overlay-frozen-audience.ts';
-import { planRtcFailedPeerRepair, toRtcRetriedCopyRetransmission } from './web-rtc-overlay-missing-recipient-repair.ts';
+import {
+    createRtcRelayForward,
+    planRtcFailedPeerRepair,
+    toRtcRetriedCopyRetransmission
+} from './web-rtc-overlay-missing-recipient-repair.ts';
 
 /** Which plan of the session's own message this is; only a new admission's plan reads backpressure (D184). */
 type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
@@ -171,7 +175,7 @@ type RtcOutboundMessageHooks = Pick<
     | 'afterDequeueAdmission'
     | 'readPendingAdmissionAuthority'
     | 'readDequeuedAdmissionAuthority'
-    | 'isRelayForward'
+    | 'relayForward'
     | 'sendPreparedMessage'
     | 'planRepairMessage'
 >;
@@ -379,8 +383,7 @@ export class WebRtcOverlayMulticastManager {
             readPendingAdmissionAuthority: async (message, prepared) =>
                 this.readPendingAdmissionAuthority(message, prepared),
             readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
-            // A forward's copies keep the hop it arrived from; the session's own sends name none.
-            isRelayForward: (prepared) => prepared.some((copy) => copy.ingressPeerId !== null),
+            relayForward: createRtcRelayForward(this, (msg, fromPeerId) => this.planForwarding(msg, fromPeerId)),
             sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                 await this.sendPreparedMessage(
                     reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage),

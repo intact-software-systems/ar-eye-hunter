@@ -1,25 +1,35 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { validateGroupPresenceMutationRequest } from '@shared-server/rallar-system/group-state/mutation/command-validation/group-mutation-request-validation.ts';
 import type { GroupPresenceSummaryComputedWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolvePublicationKey } from '@shared/api/group-presence/resolve-publication-key.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
-import type { GroupEvent, GroupPresencePublicationKey } from '@shared/api/group-types.ts';
+import type { GroupEvent, GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
+import { computeRtcPublicationAdmission } from '@shared/multicast/publication/compute-rtc-publication-admission.ts';
+import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-publication-proof-verifier.ts';
+import { signRtcPublication } from '@shared/multicast/publication/sign-rtc-publication.ts';
 import type { GroupPresenceSummaryWorkData } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
+import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
+import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 import { readOrCreatePublicationCrypto } from '@shared/signature/read-or-create-publication-crypto.ts';
 
+import { FakeBroadcastChannel } from '../../../../shared-web/data/rallar-data-test-runtime.ts';
 import {
     RFC_7517_PRIVATE_D,
     RFC_7517_PUBLICATION_KEY,
     ROTATED_PUBLICATION_KEY
 } from '../../../../shared/api/group-presence/group-presence-publication-key-fixtures.ts';
-import { InMemoryPublicationKeyStore } from '../../../../shared/signature/publication-key-store-fixtures.ts';
+import {
+    createPagePublicationKeyStore,
+    InMemoryDurablePublicationKeyStore
+} from '../../../../shared/signature/publication-key-store-fixtures.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import type { GroupStateTestService } from '../group-state-test-runtime.ts';
 import { groupRef, SCOPE } from '../mutation/group-mutation-test-runtime.ts';
@@ -99,12 +109,12 @@ describe('the publication key on the presence row', () => {
     });
 
     it('renews the lease without summary work when a second page of the session heartbeats with the stored key', async () => {
-        const store = new InMemoryPublicationKeyStore();
-        const firstPage = await readSessionPublicationKey(store);
+        const durable = new InMemoryDurablePublicationKeyStore();
+        const firstPage = await readSessionPublicationKey(createPagePublicationKeyStore({ durable }));
         const scenario = await createConnectedScenario('key-second-page', firstPage);
         await converge(scenario, 'key-second-page-converge');
 
-        const receipt = await heartbeat(scenario, await readSessionPublicationKey(store), 1);
+        const receipt = await heartbeat(scenario, await readSessionPublicationKey(createPagePublicationKeyStore({ durable })), 1);
 
         expect(firstPage).not.toBeNull();
         expect(receipt.outboxIds).toEqual([]);
@@ -170,6 +180,56 @@ describe('the publication key on the presence row', () => {
         const snapshot = await requireSnapshot(scenario.runtime, scenario.groupId);
         expect(snapshot.activeSessions.map((session) => session.sessionId)).not.toContain(BOB_SESSION);
         expect(resolvePublicationKey(snapshot, BOB_SESSION, BASE_EPOCH_MS)).toBeNull();
+    });
+});
+
+/**
+ * PL27 with a key store that fails: each heartbeat writes its page's key on the session's one presence row, so the
+ * pages must sign with one pair, which they share over their channel. A third member judges each page's ordinary RTC
+ * room send.
+ */
+describe('two pages of one session whose publication key store fails', () => {
+    afterEach(() => {
+        FakeBroadcastChannel.clear();
+    });
+
+    it.each(
+        [
+            // An IndexedDB open that rejects reaches the session key as this failed read does.
+            ['read', { read: { kind: 'storage-failed', detail: 'open rejected' } }],
+            ['write', { write: { kind: 'storage-failed', detail: 'quota exceeded' } }]
+        ] as const
+    )('delivers each page\'s room send at a third member across heartbeats when the store fails to %s', async (label, failures) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const durable = new InMemoryDurablePublicationKeyStore(failures);
+        const openPort = (name: string) => new FakeBroadcastChannel(name);
+        const pages = [
+            await readSessionPublicationCrypto(createPagePublicationKeyStore({ durable, openPort })),
+            await readSessionPublicationCrypto(createPagePublicationKeyStore({ durable, openPort }))
+        ] as const;
+        const scenario = await createConnectedScenario(`key-failing-${label}`, toGroupPresencePublicationKey(pages[0]));
+        await converge(scenario, `key-failing-${label}-converge`);
+        const rounds: RoomSendRound[] = [];
+        let inFlight: readonly ALMessage[] = [];
+
+        for (const round of [1, 2, 3, 4]) {
+            await heartbeat(scenario, toGroupPresencePublicationKey(pages[round % 2]!), round);
+            await converge(scenario, `key-failing-${label}-heartbeat-${round}`, BASE_EPOCH_MS + 1_000 + round);
+            const snapshot = await requireSnapshot(scenario.runtime, scenario.groupId);
+            const sent = await Promise.all(pages.map((crypto, page) => signRoomSend(snapshot, crypto, `${label}-${round}-${page}`)));
+            rounds.push({
+                sends: await Promise.all(sent.map((signed) => judgeRoomSend(snapshot, signed))),
+                inFlight: await Promise.all(inFlight.map((signed) => judgeRoomSend(snapshot, signed)))
+            });
+            inFlight = sent.filter((signed): signed is ALMessage => typeof signed !== 'string');
+        }
+
+        expect(rounds).toEqual([
+            { sends: ['deliver', 'deliver'], inFlight: [] },
+            { sends: ['deliver', 'deliver'], inFlight: ['deliver', 'deliver'] },
+            { sends: ['deliver', 'deliver'], inFlight: ['deliver', 'deliver'] },
+            { sends: ['deliver', 'deliver'], inFlight: ['deliver', 'deliver'] }
+        ]);
     });
 });
 
@@ -362,10 +422,69 @@ function createSummaryWork(runtime: GroupBarrierRepository, nowEpochMs: number):
 }
 
 /** The key a page of the session registers: the session's stored pair, read or created through the shared store. */
-async function readSessionPublicationKey(store: InMemoryPublicationKeyStore): Promise<GroupPresencePublicationKey | null> {
+async function readSessionPublicationKey(store: PublicationKeyStore): Promise<GroupPresencePublicationKey | null> {
     return toGroupPresencePublicationKey(
         await readOrCreatePublicationCrypto({ subtle: globalThis.crypto.subtle, store, sessionId: BOB_SESSION })
     );
+}
+
+async function readSessionPublicationCrypto(store: PublicationKeyStore): Promise<PublicationCrypto> {
+    return await readOrCreatePublicationCrypto({ subtle: globalThis.crypto.subtle, store, sessionId: BOB_SESSION });
+}
+
+/** One heartbeat's outcome: each page's room send as the receiver judges it, and the sends of the round before. */
+interface RoomSendRound {
+    readonly sends: readonly string[];
+    readonly inFlight: readonly string[];
+}
+
+const RECEIVER_SESSION = 'carol-session';
+
+/** The page's ordinary room send to the third member, signed as its origin signs it, or why its origin refused it. */
+async function signRoomSend(snapshot: GroupSnapshot, crypto: PublicationCrypto, resourceId: string): Promise<ALMessage | string> {
+    const nowEpochMs = BASE_EPOCH_MS + 1_000;
+    const room = groupRef(snapshot.group.groupId);
+    const message = newALMulticastMessage({
+        createdAtEpochMs: nowEpochMs,
+        senderId: BOB_SESSION,
+        route: { topicId: 'room.chat', resourceId, contextId: room.groupId },
+        groupRef: room,
+        typeId: 'chat.message.v1',
+        resource: { text: resourceId },
+        options: { ack: 'none', reliability: 'best-effort', ttlMs: 30_000 }
+    });
+    const frozen: ALMessage = {
+        ...message,
+        targets: { mode: 'multicast', groupRef: room, recipientPeerIds: [RECEIVER_SESSION], snapshotVersion: snapshot.group.snapshotVersion }
+    };
+    return (await signRtcPublication({ crypto, snapshot, selfSessionId: BOB_SESSION, nowEpochMs, message: frozen })).fold<ALMessage | string>(
+        (failure) => `origin ${failure.kind}`,
+        (signed) => signed
+    );
+}
+
+/** The third member's verdict on a frame, against its own snapshot of the room: delivered, or its refusal code. */
+async function judgeRoomSend(snapshot: GroupSnapshot, signed: ALMessage | string): Promise<string> {
+    if (typeof signed === 'string') {
+        return signed;
+    }
+    const clock = { nowMs: () => BASE_EPOCH_MS + 1_000 };
+    const verifier = new RtcPublicationProofVerifier({
+        crypto: toPublicationVerificationCrypto(globalThis.crypto.subtle),
+        findGroupSnapshot: () => snapshot
+    });
+    await verifier.verifyPublicationProof(signed, clock);
+    return computeRtcPublicationAdmission({
+        message: signed,
+        topicGranted: false,
+        proofRequired: true,
+        snapshot,
+        selfPrincipalId: 'carol',
+        signatureValid: verifier.getVerifiedSignature(signed),
+        ownSubscriptionActive: false,
+        frozenRecipient: true,
+        nowEpochMs: clock.nowMs()
+    }).fold<string>((refusal) => `receiver ${refusal.code}`, (admitted) => admitted.delivery);
 }
 
 function toMessages(operation: 'connectPresence' | 'heartbeatPresence', request: object): readonly string[] {

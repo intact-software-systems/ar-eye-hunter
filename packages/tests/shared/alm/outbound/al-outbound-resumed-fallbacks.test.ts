@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_ADMISSION_WORK_STORE_NAME } from '@shared/alm/open-indexed-db-admission-database.ts';
 import { toALOutboundAdmissionNamespace, toALOutboundSentMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -9,8 +9,10 @@ import { waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-requ
 import { createOutboundMessage } from '../outbound-runtime-test-fixture.ts';
 import {
     createOutboundTestSession,
+    createReceiptlessOutboundTestMessage,
     createSessionOutboundTestRuntime,
     createTestDurableWorkOwnership,
+    writeOutboundTestSentRowWithoutFallbackCarrier,
     type OutboundTestSession,
     type SessionOutboundTestRuntime,
     type TestDurableWorkOwnership
@@ -58,7 +60,7 @@ describe('the sends a reload resumed that hand over to WS (P4)', () => {
 
     it('reads no receiptless send whose frame went out before the reload', async () => {
         const session = createOutboundTestSession();
-        const sentBefore = createReceiptlessMessage('durable-receiptless-sent');
+        const sentBefore = createReceiptlessOutboundTestMessage('durable-receiptless-sent');
         const page = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(true));
         await page.runtime.enqueueAllIfAbsent([sentBefore], 'ws');
         await vi.waitFor(() => expect(page.sent).toEqual([sentBefore.route.resourceId]));
@@ -70,7 +72,7 @@ describe('the sends a reload resumed that hand over to WS (P4)', () => {
 
     it('reads a receiptless send whose frame the page before the reload never sent', async () => {
         const session = createOutboundTestSession();
-        const unsent = createReceiptlessMessage('durable-receiptless-unsent');
+        const unsent = createReceiptlessOutboundTestMessage('durable-receiptless-unsent');
         await admitBeforeReload(session, [unsent], 'ws');
         const reloaded = openReloaded(session, true);
 
@@ -80,7 +82,7 @@ describe('the sends a reload resumed that hand over to WS (P4)', () => {
     // A stated limit (docs/rallar-alm-limits.md): the listing cannot tell a batch still running elsewhere from one that died.
     it('reads a receiptless send a replaced owner\'s running batch then sends, which nothing on this page settles', async () => {
         const session = createOutboundTestSession();
-        const inFlight = createReceiptlessMessage('durable-receiptless-in-flight');
+        const inFlight = createReceiptlessOutboundTestMessage('durable-receiptless-in-flight');
         const sendGate = Promise.withResolvers<void>();
         const replaced = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(true), {
             sendGate: sendGate.promise
@@ -103,7 +105,8 @@ describe('the sends a reload resumed that hand over to WS (P4)', () => {
         const malformed = createOutboundMessage('durable-other-build');
         const good = createOutboundMessage('durable-this-build');
         await admitBeforeReload(session, [malformed, good], 'ws');
-        await writeSentRowWithoutFallbackCarrier(session, malformed.id.msgId);
+        const namespace = toALOutboundAdmissionNamespace(session.namespace);
+        await writeOutboundTestSentRowWithoutFallbackCarrier(session, namespace, malformed.id.msgId);
         const reloaded = openReloaded(session, true);
 
         const resumed = await readResumed(reloaded);
@@ -116,8 +119,8 @@ describe('the sends a reload resumed that hand over to WS (P4)', () => {
 
     it('skips and reports a work row another build wrote, and still reads every other row', async () => {
         const session = createOutboundTestSession();
-        const malformed = createReceiptlessMessage('durable-other-build-work');
-        const good = createReceiptlessMessage('durable-this-build-work');
+        const malformed = createReceiptlessOutboundTestMessage('durable-other-build-work');
+        const good = createReceiptlessOutboundTestMessage('durable-this-build-work');
         await admitBeforeReload(session, [malformed, good], 'ws');
         const rewritten = await writeWorkRowsWithoutMessageReference(session, malformed.id.msgId);
         const reloaded = openReloaded(session, true);
@@ -200,29 +203,6 @@ async function admitBeforeReload(
     await page.runtime.dispose();
 }
 
-/** Rewrites one sent row as a build before P4 stored it: its policy names no fallback carrier. */
-async function writeSentRowWithoutFallbackCarrier(session: OutboundTestSession, msgId: string): Promise<void> {
-    const key = toALOutboundSentMessageKey(toALOutboundAdmissionNamespace(session.namespace), msgId);
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(session.dbName);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
-    try {
-        const transaction = db.transaction('entries', 'readwrite');
-        const entries = transaction.objectStore('entries');
-        const read = entries.get(key);
-        read.onsuccess = () => {
-            const { fallbackCarrier: _dropped, ...policy } = read.result.value.policy;
-            entries.put({ ...read.result, value: { ...read.result.value, policy } });
-        };
-        await waitForIndexedDbTransaction(transaction);
-    }
-    finally {
-        db.close();
-    }
-}
-
 /**
  * Rewrites each work row that sends one message as no build of this pair writes it: its payload names no message.
  * Answers how many rows it rewrote.
@@ -254,17 +234,4 @@ async function writeWorkRowsWithoutMessageReference(session: OutboundTestSession
     finally {
         db.close();
     }
-}
-
-/** A send that asks for no receipt, as a lane send and a best-effort send do by default. */
-function createReceiptlessMessage(resourceId: string): ALMessage {
-    return newALUnicastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'self',
-        route: { topicId: 'chat', resourceId, contextId: 'conversation-1' },
-        toPeerId: 'peer-1',
-        typeId: 'chat.private-text.v1',
-        resource: { text: resourceId },
-        options: { ttlMs: 30_000, ack: 'none' }
-    });
 }

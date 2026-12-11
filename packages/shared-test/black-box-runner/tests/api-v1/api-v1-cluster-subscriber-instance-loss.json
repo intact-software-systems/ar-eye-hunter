@@ -690,27 +690,14 @@
       }
     },
     {
-      "name": "theRosterListsAllThreeBeforeTheCrash",
-      "type": "http.poll-until",
-      "connection": "primary",
-      "request": {
-        "method": "GET",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
-        "headers": {
-          "Authorization": "{aliceAuthHeader}",
-          "x-client-id": "{aliceClientId}"
-        },
-        "poll": {
-          "maxAttempts": 40,
-          "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
-        }
-      },
-      "expect": {
-        "status": 200,
-        "comparison": "compatible-complete",
-        "body": {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
           "activeSessions": [
             {
               "sessionId": "{aliceSessionId}"
@@ -722,7 +709,8 @@
               "sessionId": "{carolSessionId}"
             }
           ]
-        }
+        },
+        "nameSuffix": "ListsAllThreeBeforeTheCrash"
       }
     },
     {
@@ -734,27 +722,14 @@
       }
     },
     {
-      "name": "theRosterStillListsBobAfterTheCrash",
-      "type": "http.poll-until",
-      "connection": "primary",
-      "request": {
-        "method": "GET",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
-        "headers": {
-          "Authorization": "{aliceAuthHeader}",
-          "x-client-id": "{aliceClientId}"
-        },
-        "poll": {
-          "maxAttempts": 40,
-          "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
-        }
-      },
-      "expect": {
-        "status": 200,
-        "comparison": "compatible-complete",
-        "body": {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
           "activeSessions": [
             {
               "sessionId": "{aliceSessionId}"
@@ -766,7 +741,8 @@
               "sessionId": "{carolSessionId}"
             }
           ]
-        }
+        },
+        "nameSuffix": "StillListsBobAfterTheCrash"
       }
     },
     {
@@ -1366,27 +1342,14 @@
       }
     },
     {
-      "name": "theRosterListsDaveAndNotBobAfterTheRestart",
-      "type": "http.poll-until",
-      "connection": "primary",
-      "request": {
-        "method": "GET",
-        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
-        "headers": {
-          "Authorization": "{aliceAuthHeader}",
-          "x-client-id": "{aliceClientId}"
-        },
-        "poll": {
-          "maxAttempts": 40,
-          "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
-        }
-      },
-      "expect": {
-        "status": 200,
-        "comparison": "compatible-complete",
-        "body": {
+      "type": "include",
+      "include": {
+        "path": "fragments/roster-lists-sessions.json",
+        "variables": {
+          "connection": "primary",
+          "groupId": "{groupId}",
+          "authHeader": "{aliceAuthHeader}",
+          "clientId": "{aliceClientId}",
           "activeSessions": [
             {
               "sessionId": "{aliceSessionId}"
@@ -1398,7 +1361,8 @@
               "sessionId": "{daveSessionId}"
             }
           ]
-        }
+        },
+        "nameSuffix": "ListsDaveAndNotBobAfterTheRestart"
       }
     },
     {

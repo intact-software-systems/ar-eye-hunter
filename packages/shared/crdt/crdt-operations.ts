@@ -1,9 +1,9 @@
 import { createRallarCrdtLamportClock, type RallarCrdtLamportClock } from './crdt-clock.ts';
 import {
-    formatRallarCrdtValidation,
-    validateRallarCrdtOperationBatch,
-    validateRallarCrdtSnapshotEnvelope,
-    validateRallarCrdtUpdateEnvelope,
+    decodeRallarCrdtOperationBatch,
+    decodeRallarCrdtSnapshotEnvelope,
+    decodeRallarCrdtUpdateEnvelope,
+    formatRallarCrdtValidationIssues,
     type RallarCrdtValidationOptions
 } from './crdt-codec.ts';
 import { toRallarCrdtDocumentKey } from './crdt-document-key.ts';
@@ -38,7 +38,7 @@ import {
 } from './crdt-types.ts';
 
 export type RallarCrdtDocument<
-    TValue = RallarCrdtJsonValue,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 > = Readonly<{
     ref: RallarCrdtDocumentRef;
@@ -65,7 +65,7 @@ export type RallarCrdtDocument<
     ): readonly string[];
 }>;
 
-export type RallarCrdtDocumentOptions<TValue = RallarCrdtJsonValue> = Readonly<{
+export type RallarCrdtDocumentOptions<TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue> = Readonly<{
     ref: RallarCrdtDocumentRef;
     replicaId?: string;
     actorId?: string;
@@ -187,7 +187,7 @@ type Model = {
 };
 
 export function createRallarCrdtDocument<
-    TValue = RallarCrdtJsonValue,
+    TValue extends RallarCrdtJsonValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 >(
     options: RallarCrdtDocumentOptions<TValue>
@@ -357,7 +357,7 @@ export function rallarCrdtNumberMaxOperation(
     };
 }
 
-class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch>
+class OperationBackedRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch>
     implements RallarCrdtDocument<TValue, TPayload> {
     public readonly ref: RallarCrdtDocumentRef;
     public readonly replicaId: string;
@@ -397,7 +397,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             ...options.validation
         };
         this.clock = createRallarCrdtLamportClock(this.replicaId);
-        this.baseValue = toRallarCrdtJsonValue(options.initialValue ?? {});
+        this.baseValue = cloneJsonValue(options.initialValue ?? {});
     }
 
     public read(): TValue {
@@ -411,20 +411,16 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     public apply(
         update: RallarCrdtUpdateEnvelope<TPayload>
     ): RallarCrdtApplyResult {
-        const validation = validateRallarCrdtUpdateEnvelope(
-            update,
-            '$',
-            this.validation
-        );
-        if (!validation.valid) {
+        const decoded = decodeRallarCrdtUpdateEnvelope(update, '$', this.validation);
+        if (decoded.left !== undefined) {
             return {
                 status: 'rejected',
                 updateId: decodeUpdateId(update),
                 appliedUpdateIds: [],
                 releasedUpdateIds: [],
                 missingDependencyIds: [],
-                validation,
-                error: formatRallarCrdtValidation(validation)
+                validation: { valid: false, issues: decoded.left },
+                error: formatRallarCrdtValidationIssues(decoded.left)
             };
         }
 
@@ -493,13 +489,9 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     }
 
     public createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
-        const payloadValidation = validateRallarCrdtOperationBatch(
-            payload,
-            '$.payload',
-            this.validation
-        );
-        if (!payloadValidation.valid) {
-            throw new Error(formatRallarCrdtValidation(payloadValidation));
+        const decodedPayload = decodeRallarCrdtOperationBatch(payload, '$.payload', this.validation);
+        if (decodedPayload.left !== undefined) {
+            throw new Error(formatRallarCrdtValidationIssues(decodedPayload.left));
         }
 
         const clock = this.clock.computeNextTick();
@@ -581,13 +573,9 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     }
 
     public importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void {
-        const validation = validateRallarCrdtSnapshotEnvelope(
-            snapshot,
-            '$',
-            this.validation
-        );
-        if (!validation.valid) {
-            throw new Error(formatRallarCrdtValidation(validation));
+        const decoded = decodeRallarCrdtSnapshotEnvelope(snapshot, '$', this.validation);
+        if (decoded.left !== undefined) {
+            throw new Error(formatRallarCrdtValidationIssues(decoded.left));
         }
 
         if (toRallarCrdtDocumentKey(snapshot.document) !== this.documentKey) {
@@ -596,7 +584,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             );
         }
 
-        this.baseValue = toRallarCrdtJsonValue(snapshot.value);
+        this.baseValue = cloneJsonValue(snapshot.value);
         this.baseCrdtState = snapshot.metadata.crdtState;
         this.snapshotSeenUpdateIds.clear();
         for (const updateId of snapshot.includedUpdateIds) {
@@ -1736,13 +1724,8 @@ function setJsonValueAtPath(
     return root;
 }
 
-function cloneJsonValue<T>(value: T): T {
+function cloneJsonValue<T extends RallarCrdtJsonValue>(value: T): T {
     return JSON.parse(canonicalRallarCrdtJson(value)) as T;
-}
-
-/** A caller-typed value as the JSON it is stored as; a value that is not JSON throws, as canonical JSON does. */
-function toRallarCrdtJsonValue<TValue>(value: TValue): RallarCrdtJsonValue {
-    return JSON.parse(canonicalRallarCrdtJson(value)) as RallarCrdtJsonValue;
 }
 
 function isPlainRecord(value: RallarCrdtJsonValue | undefined): value is MutableJsonRecord {

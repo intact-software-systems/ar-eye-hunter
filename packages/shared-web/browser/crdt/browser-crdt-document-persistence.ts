@@ -25,7 +25,7 @@ import {
 } from '@shared/crdt/mod.ts';
 
 export namespace BrowserCrdtDocumentPersistence {
-    export type Options<TValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
+    export type Options<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
         ref: RallarCrdtDocumentRef;
         documentKey: string;
         engine: RallarCrdtDocument<TValue, TPayload>;
@@ -55,7 +55,10 @@ export namespace BrowserCrdtDocumentPersistence {
 }
 
 /** Owns local replay, encryption at rest, and durable document cleanup. */
-export class BrowserCrdtDocumentPersistence<TValue, TPayload extends RallarCrdtOperationBatch> {
+export class BrowserCrdtDocumentPersistence<
+    TValue extends RallarCrdtJsonValue,
+    TPayload extends RallarCrdtOperationBatch,
+> {
     private readonly options: BrowserCrdtDocumentPersistence.Options<TValue, TPayload>;
     private localStore: RallarCrdtLocalStore | undefined;
     private lastSnapshotAtEpochMs: number | undefined;

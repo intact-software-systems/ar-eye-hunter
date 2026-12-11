@@ -104,7 +104,7 @@ it:
    `unproven`, of the 16 it merged with (7 after #973 and #1010; T1 slice 5 closed four). Most
    differences between WS and RTC follow from what each carrier is and should stay. The ones that do
    not sit on the hand-over of `rtc-with-ws-fallback`, the default strategy (section 5.7): T1's
-   slices 1 to 5 are built, and 5b and 5c remain.
+   slices 1 to 5 and 5c are built, and 5b remains.
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
@@ -1023,7 +1023,10 @@ Notes on the rows that need them:
   maintainer ruled on 2026-11-14 that this re-send is its own slice after make-before-break (roadmap
   row D646); make-before-break is built (D645), and the slice was never queued. Read on 2026-12-02:
   `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts` last changed in #869,
-  and no commit since names the re-send. Queued since 2026-12-02 as item 27.
+  and no commit since names the re-send. Queued since 2026-12-02 as item 27. Built in #1124: a relay's
+  forward row admits its child's ACK and `not-yet-in-sync` NACK addressed to the relay, and at each
+  receipt retry deadline re-sends to a late child through the relay forward retry, bounded by the
+  receipt's attempts; the origin's planner is not asked.
 - **R7.** A receiver on a latest-wins ordered track asks a gap for a sequence its sender superseded
   before sending; the repair settles it `superseded` and sends nothing, and the track stalls until
   resync or expiry (the backlog, which names two fixes: the record names the earlier prior for a
@@ -1469,7 +1472,7 @@ Notes on the rows that need them:
 
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
-  and printed then (5.9).
+  and printed then (5.9). Printed in #1150, in the WS server README ("The memory pair's bound").
 
   A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
   builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
@@ -2030,7 +2033,7 @@ Notes on the rows that need them:
 | Id | Item                                                                | Source                       | Class   |
 | -- | ------------------------------------------------------------------- | ---------------------------- | ------- |
 | C1 | No version or upgrade policy beyond a coordinated deploy            | D8, D722 to D759, decision 5 | Blocker |
-| C2 | A mismatched browser store is refused and kept; nothing reclaims it | D663, F9, PC10               | Blocker |
+| C2 | A mismatched browser store is reclaimed; its two-tab check is unrun | D663, F9, PC10               | Blocker |
 | C3 | No ALM operations runbook                                           | #1001                        | Closed  |
 | C4 | Observability gaps an operator would hit                            | backlog                      | Should  |
 | C5 | Queue retries compare an application clock with the database's      | backlog                      | Should  |
@@ -2048,10 +2051,17 @@ Notes on the rows that need them:
   deploy together, an open tab is told to reload, the limits page lists what a skew costs, and an
   unreadable browser store is reclaimed, which is C2). Exit criterion 7 needs it, so the row is a
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
-  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab, the reclaim (C2) and the
-  rehearsal (G5) are not built, so the row stays a Blocker.
-- **C2.** The only two "Partial" rows of the matrix. Every schema-id bump strands a store until
-  the browser evicts it.
+  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab and the rehearsal (G5) are
+  not built, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
+- **C2.** The only two "Partial" rows of the matrix. Built by slice C2-a: a page's first open of a
+  database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
+  states the reason, the schema id found and the number of records deleted on the `storage` port's
+  `reset`; a document that opened it before refuses and keeps it, and a schema that cannot be read
+  is a storage failure and keeps it (ruled 2026-12-09: "Empty it, state the count (Recommended)",
+  "Same rule both ways (Recommended)"). Left: slice C2-b, the real-browser check of a tab holding
+  the old schema while a second tab reclaims it, which `fake-indexeddb` cannot stand in for, and
+  whether a browser reports `blocked` for a connection that is closing with a transaction in
+  flight.
 - **C3.** Closed by #1001: `docs/rallar-alm-operations-runbook.md` says what an operator reads
   (the admin realtime read's `almReceipts.losses`, `almInbound.losses.lostParks` and
   `wsLiveResend`, and, since #1012, the caps' counts `almCapacity.counts`), receipt-record
@@ -2453,7 +2463,7 @@ These should be closed:
 | T2 | A granted `receiver` unicast to a non-holder read `acknowledged` over RTC | D553, D789, #939         | Closed  |
 | T3 | A reply wait that cannot be answered ran to its timeout                   | D441 to D446, D787, #930 | Closed  |
 | T4 | The carrier matrix holds 3 proofs marked `unproven`                       | #922, #934, #949         | Blocker |
-| T5 | The fallback strategy refuses a send to the server peer at the call       | #922, decision 16        | Should  |
+| T5 | The fallback strategy refuses a send to the server peer at the call       | #922, decision 16        | Closed  |
 | T6 | A left member's room send is not stated rejected at its RTC origin        | #922                     | Should  |
 
 - **T1.** `rtc-with-ws-fallback` is the browser's default strategy, so one lifecycle across the
@@ -2469,14 +2479,13 @@ These should be closed:
     `resumed-send-outcome` diagnostic (slice 4, #1122);
   - the matrix cells over the strategy, which close four `unproven` proofs, and the documents,
     among them B4's documented end: `submitted` while WS is not ready and `expired` at the deadline,
-    as `ws` alone (slice 5).
+    as `ws` alone (slice 5);
+  - a `local-checkpoint` RTC send with a WS fallback, resumed after a reload from the last completed
+    checkpoint, hands over the same way (slice 5c, #1142).
 
-  Two remain, ruled on 2026-12-09, each as recommended, and T1 closes after both:
-  - slice 5b: a recipient the WS dequeue drops from a send handed over from RTC was already counted as
-    sent by the RTC admission, so it reads a gap on the next RTC send of the track ("Reproduce, fix
-    first (Recommended)");
-  - slice 5c: a `local-checkpoint` send with a WS fallback that a reload resumed is not listed, so it
-    never hands over ("Reproduce, build first (Recommended)").
+  One remains, ruled on 2026-12-09 as recommended, and T1 closes after it: slice 5b, a recipient the
+  WS dequeue drops from a send handed over from RTC was already counted as sent by the RTC admission,
+  so it reads a gap on the next RTC send of the track ("Reproduce, fix first (Recommended)").
 
   The cancel that lands while the carrier admits a send, joined to item 2 on 2026-12-02, is no longer
   T1's: it is queue item 40 (controller ruling, 2026-12-09, not put to the maintainer: its own queue item after T1 slice 5c, shown with evidence first).
@@ -2550,16 +2559,43 @@ These should be closed:
   A call that throws leaves no handle for the lane to witness, so the server-peer and `all` cells
   rested on unit tests. #952 built a call-time refusal witness in the harness: a send command may
   declare its call refused, the browser runtime records the refusal, and the lane cell
-  `server-command-refused-at-call` is now a proof of the `server-peer-unicast` row on both RTC
-  carriers, beside its unit test. The `all` cells still rest on unit tests. It closed no `unproven`
+  `server-command-refused-at-call` is now a proof of the `server-peer-unicast` row over `rtc`,
+  beside its unit test. The `all` cells still rest on unit tests. It closed no `unproven`
   proof.
-- **T5.** `validateBrowserPeerServer` throws at the call (`$.peerId`, `unsupported`) under `rtc`
-  and under `rtc-with-ws-fallback`; the strategy does not route the send to WS
-  (`packages/tests/shared-web/messages/browser-rtc-peer-send.test.ts`, the proof of the matrix's
-  `server-peer-unicast` row). Under the same strategy an `exclusive` send and a `world` broadcast
-  go to WS at routing. Whether the refusal is intended was decision 16, ruled on 2026-11-27: under
-  `rtc-with-ws-fallback` a server-peer send is routed over WS, and the refusal stays under `rtc`.
-  Not built; it is one of the four small fixes the rulings order (section 7).
+- **T5.** Closed. `validateBrowserPeerServer` threw at the call (`$.peerId`, `unsupported`) under
+  `rtc` and under `rtc-with-ws-fallback`; the strategy did not route the send to WS. Decision 16,
+  ruled on 2026-11-27: under `rtc-with-ws-fallback` a server-peer send is routed over WS, and the
+  refusal stays under `rtc`. Built: under the strategy a peer send fixes its payload, waits for the
+  connect to name the server's peer id, and then takes one route (`sendFallbackPeer` in
+  `packages/shared-web/browser/messages/browser-rallar-message-sender.ts`): to the server it is the
+  WS send `ws` makes, under exactly the checks `ws` applies, with no RTC leg and no fallback, as an
+  `exclusive` send and a `world` broadcast already go to WS at routing; to any other peer it takes
+  the RTC peer path and its checks. The matrix's `server-peer-unicast` cell under
+  the strategy is `handed-to-ws` at `routing`, proven by the lane cell `server-command`, which
+  reads the one WS attempt, and by `browser-rtc-peer-send.test.ts`; `server-command-refused-at-call`
+  runs over `rtc` alone. The new lane cell is withheld from the hosted manifests (T5-1). A
+  room-less send and a `world` send to the server were still refused at the call under the
+  strategy, by the RTC peer path's room and scope checks; ruled 2026-12-09 (T5 roomless), both are
+  routed over WS under the checks `ws` applies, through the same one route; a send to any other
+  peer with no room or a scope beyond its room is refused as RTC refuses it. The unit test pins
+  both sends, and an in-room send to the server that carries a next hop, an overlay, a fan-out
+  limit or a `principal` scope, on `ws` and on the strategy with the same answer.
+  - The rulings, copied from the controller session's record and not reworded:
+  - **Ruling as shown, "T5-1 hosted" (2026-12-09), first asking.**
+    - Question: "T5 (sending to a server peer over WS under the RTC-with-WS-fallback strategy) adds a new lane cell, `server-command` on `rtc-with-ws-fallback`. The hosted Hetzner manifest 18 already runs `server-command` over `ws`. If the new cell is left in, the hosted builder adds a second hosted cell to manifest 18. That changes a recorded hosted manifest and adds hosted run time. Every cell added since manifest 18 was recorded has been withheld instead. What should T5 do with the new cell?"
+    - "Withhold it (Recommended)": One line in HETZNER_WITHHELD_ALM_SCENARIOS (hetzner-alm-manifest-entries.ts:136) names server-command on rtc-with-ws-fallback only, so manifest 18 stays as recorded. Cost: the hosted run does not witness the routed send; the local lane and the unit test do.
+    - "Add it to manifest 18": The manifest JSON and its test change. Cost: hosted run time and a changed recorded manifest.
+    - Answer: "Explain why we should withhold" (explained: the cell still runs in alm-conformance-observation.yml's rtc-with-ws-fallback leg on every main push; manifest 18 is a record; every cell since is withheld; Hetzner keeps server-command over ws).
+  - **Ruling as shown, "T5-1 hosted" (2026-12-09), second asking.**
+    - Question: "T5's new lane cell (`server-command` over `rtc-with-ws-fallback`): keep it out of Hetzner manifest 18, or add it there? Withheld, it still runs on every main push in the GitHub ALM observation (full scope, rtc-with-ws-fallback leg) and on the local lane. Hetzner would not exercise this routed send, though it keeps `server-command` over `ws`."
+    - "Withhold it (Recommended)": One line in HETZNER_WITHHELD_ALM_SCENARIOS names server-command on rtc-with-ws-fallback only; manifest 18 stays as recorded, as for every cell added since.
+    - "Add it to manifest 18": The manifest JSON and its test change. Cost: Hetzner run time and spend, and a changed recorded manifest.
+    - Answer: "Withhold it (Recommended)"
+  - **Ruling as shown, "T5 roomless" (2026-12-09).**
+    - Question: "T5 (#1130): a send to the server peer under the default `rtc-with-ws-fallback` strategy now goes over WS. Your Decision 16 reads \"under that strategy the send is routed over WS\". But two such sends are still refused at the call, by checks the RTC peer path runs before routing. First, a page outside any room that sends to the server with no `strategy` (RTC-worded `missing-room`). Second, a `scope: 'world'` send to the server. `strategy: 'ws'` accepts both. What should T5 do?"
+    - "Route them over WS too (Recommended)": Under the strategy, a send to the server skips the RTC peer path's room and scope checks and takes the WS checks, as strategy 'ws' does. Red tests first for both. Cost: a few more lines in the sender (it is near the style warn line) and a bundle measure.
+    - "Keep refusing, document it": No product change. Qualify the guide and reference to a room send, and add a limits-page entry naming the refusal and the workaround strategy: 'ws'. Cost: the default strategy refuses a call ws accepts.
+    - Answer: "Route them over WS too (Recommended)"
 - **T6.** Read from #922 and the matrix's `left-sender-send` row. Over WS the server refuses the
   send `membership-fenced`, and the lane asserts it (`fenced-rejection`); a `hop` or `subtree` send
   there ends `receipt-exhausted`, not `relay-rejected`. Over RTC the send is never stated as
@@ -2664,7 +2700,7 @@ Product and receipt behaviour:
 | A buffered copy acknowledged at admission (`backlog`, roadmap D716)                           | read; the server-mode receipt not checked | Queued: item 11                                                     |
 | Snapshot assembly is "not one atomic snapshot" (product description)                          | read                                      | Dropped: one read transaction per decision surface                  |
 | "Legacy exports and classes remain" (product description)                                     | read                                      | Dropped: removed by #521                                            |
-| The WS server's memory pair has no budget (product description)                               | read                                      | Queued: item 10                                                     |
+| The WS server's memory pair has no budget (product description)                               | read                                      | Bound printed: item 10, #1150                                       |
 
 RTC routing and overlap:
 
@@ -2755,7 +2791,7 @@ triage, with its class now and where it ends:
 | Id  | Class  | End state                                                                                                                      |
 | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                       |
-| R6  | Should | Queued: item 27                                                                                                                |
+| R6  | Should | Built in #1124 (item 27)                                                                                                       |
 | R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a backlog entry                                        |
 | R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                              |
 | R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
@@ -2792,7 +2828,7 @@ triage, with its class now and where it ends:
 | A3  | Decide | Queued: item 35                                                                                                                |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
 | A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
-| T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
+| T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                               |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
 Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
@@ -2854,8 +2890,8 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    #992, #930). R21 and R22, found since #948, were silent losses on a cluster and for a large room
    unicast; each was ruled on 2026-11-29 a Blocker, to be fixed in its own slice, and both fixes
    are on `main`. R1 is not read closed: decision 18 makes its close a stated ceiling and a typed
-   refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 are
-   built; 5b and 5c remain (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
+   refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 and 5c
+   are built; 5b remains (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
    section 5 has a queue item, a limits-page entry or a closure, item by item in 5.9; R11, R16,
    S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1, T1 and T4, and the
    Decide and Should items whose queue items are not built.
@@ -2917,7 +2953,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                        |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                         |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                     |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). 3 of 16 `unproven` proofs left (T6's). Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                               |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                |
@@ -3270,8 +3306,9 @@ and added one row to the matrix.
 
    The cancel race joined here on 2026-12-02 is item 40 since 2026-12-09 (a controller ruling, not put to
    the maintainer).
-3. **The server-peer send and the left member's send (T5, T6).** T5 follows decision 16, ruled:
-   route the send over WS under `rtc-with-ws-fallback`. T6 traces
+3. **The server-peer send and the left member's send (T5, T6).** T5 is built, as decision 16
+   ruled: under `rtc-with-ws-fallback` the send is routed over WS, and the new lane cell is withheld
+   from the hosted manifests (T5-1, ruled 2026-12-09). T6 traces
    how a `pending-authority` hold ends, then states one end at the origin and adds the left-sender
    cell over the RTC carriers. Unblocked by: nothing. Meets:
    `packages/shared-web/browser/messages/create-browser-unicast-message.ts`, which holds
@@ -3325,6 +3362,9 @@ and added one row to the matrix.
    `docs/rallar-alm-upgrade-rule.md`); what is left is built here. Decision 5 is ruled: no wire
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
+   C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled
+   2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-tab check, is next. The lease-end
+   index that waits for the reclaim can follow C2-a.
 9. **A consumer per 1.0 mode (A4)** and the developer guide, limits page and runbook (A5, C3). The
    three documents are written (#1001): `docs/rallar-alm-guide.md`, `docs/rallar-alm-limits.md`
    and `docs/rallar-alm-operations-runbook.md`; the consumers are left.
@@ -3360,6 +3400,17 @@ and added one row to the matrix.
     (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
     52 sends and 512 KiB a second. A floor send charges the sender's ledger like any other, so
     its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #1126.
+    The per-track rate (S7) is built in #1150: counted first, and over `ws` no lane cell at the
+    browser's figure sent a track past it (34 cells, count 0); then refused as `track-rate`, counted
+    under `refused.trackRate`, its bucket keyed as the browser keys a track (sender, room and
+    ordering key), so an honest client sending one key in two rooms is not refused. Its default is
+    the browser's 2 a second with a burst of 4, which absorbs 1 s of delay that bunches one track's
+    frames between the browser's charge at offer and the server's judgement at arrival (section 8,
+    S7-T3). The lane's API runs it at 1,000 a second, burst 1,000, for the 17 cells that raise the
+    browser's own check (section 8, "Put by S7's count, ruled on 2026-12-09"). The memory pair's bound is printed in the
+    WS server README ("The memory pair's bound"): per sender session on one instance, 5,784
+    messages and 50 MiB of envelopes, and 30,400 exempt signals and 152 MiB a connection; nothing
+    bounds the sessions an instance holds.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3381,7 +3432,7 @@ and added one row to the matrix.
     T2's other three stated as limits: #992 (T2), on `main`;
     with the two of item 1 and T5 of item 3, the four small fixes the rulings of 2026-11-27 order,
     which start as the open branches merge (ruled 2026-11-28). The two of item 1 are #998 and #999,
-    on `main` since 2026-12-02; no pull request read for the sixth reading builds T5. Unblocked by: nothing.
+    on `main` since 2026-12-02; T5 of item 3 is built. Unblocked by: nothing.
 13. **The second write path's written requirements (A10).** Done (#986). Question 1 is ruled: the
     older ALM transport stores' direct writes are a named second mutation path in the doctrine, with
     written requirements, the registry, a contract test and the guard. The path is "the transport
@@ -3547,7 +3598,7 @@ and added one row to the matrix.
     states the ceiling measured on `main` as merged, about 2 a second at +5 ms; the lane cell
     `ordered-track-rate` proves it on `ws`, `rtc` and `rtc-with-ws-fallback`. R1 closes when #1002
     merges. A client that skips the browser's check is bounded by a per-track rate in the caps
-    (item 10, ruling 4).
+    (item 10, ruling 4), built in #1150.
 22. **A relay that leaves (P1), design first. Done: #1011.** Ruled on 2026-11-29: "Record it, queue a fix
     design (Recommended)", then "Keep the gate; red is the witness (Recommended)". Over `rtc`, a
     room member that relays live frames and leaves closes its lanes at once, and the members below
@@ -3602,7 +3653,7 @@ and added one row to the matrix.
       rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
       not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
       status. PostgreSQL, not measured: the first rung (item 7, P7).
-    - **Waits for C2's reclaim (item 8).** The lease-end index, a schema change on IndexedDB. Until
+    - **Waits for C2's reclaim (item 8), built by C2-a.** The lease-end index, a schema change on IndexedDB. Until
       it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
       store, and the backlog's three IndexedDB due-order differences stay there; when it lands
       they move into the queue's claim-order document.
@@ -3743,7 +3794,7 @@ and added one row to the matrix.
     (`docs/app-inbox-direct-write-registry.md:508`). (f) is a read-side refusal and writes
     nothing. The other parts change no database write on an incoming path.
     `npm run check:direct-writes` is run; it sees only the write surfaces it computes.
-27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6).** Ruled by the maintainer
+27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6). Done: #1124.** Ruled by the maintainer
     on 2026-11-14 as its own slice after make-before-break (roadmap row D646), which is built, and
     never queued until now. It removes a false `receipt-exhausted`. Unblocked by: nothing; #1011,
     which changed the same multicast folder, is on `main`. Meets:
@@ -4222,7 +4273,8 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
     written; a unit test or a documented limit may prove a cell the lane cannot stage; and a proof
     may stay `unproven` while it names what closes it and a test pins the list.
 16. **A send to the server peer under `rtc-with-ws-fallback` (T5).** Ruled on 2026-11-27: under
-    that strategy the send is routed over WS; the refusal stays under `rtc`. Not built.
+    that strategy the send is routed over WS; the refusal stays under `rtc`. Built (T5, section
+    5.7); its lane cell is withheld from the hosted manifests, ruled 2026-12-09 (T5-1).
 17. **First-hop exhaustion under a slow `admitted` receipt (R19; #927, follow-up 7).** Ruled on
     2026-11-27: the client's first-hop rule stays as it is for 1.0, and the question is asked
     again only if one of the two unread cases shows it: one fast ordered track, for which no
@@ -4613,6 +4665,41 @@ slice B (#1125) builds question 3 and states question 5's limit.
   committed, with a `released` marker written on the slot in the release's commit, a decoder change
   and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
   (slice B, #1125).
+
+### Put by S7's count, ruled on 2026-12-09
+
+Asked by the controlling session on 2026-12-09, after the WS server counted each ordered send past its
+track's rate (item 10, step 1) and a trial refusal ran the ALM lane over `ws` at full scope.
+
+- **S7-T2, the lane's raised cells.** The question, word for word: "S7 (item 10), the server's
+  per-track rate. The WS server now counts every ordered send that goes over 2 a second (burst 2)
+  on its track, and that part is built. In the 34 lane cells that run an ordinary browser over ws,
+  the count stayed at 0. But 17 lane cells deliberately raise the browser's own limit to 1,000 a
+  second, under your ruling 6 of 2026-12-02, to stress ordering, loss and jitter. When the server
+  refused over-rate sends at 2 a second, it refused 232 of those cells' sends, and 4 of the 6
+  two-agent ones failed. That would turn the required ws full-scope lane red. How should the lane
+  meet the server's refusal?" Options: "Raise it on the lane's API (Recommended)", "Pace the stress
+  cells to 2/s" and "Count only for 1.0". Answer: "Raise it on the lane's API (Recommended)". Built
+  in #1150: both `test:rallar:full-stack:*:alm` scripts start the API with
+  `RALLAR_WS_CAPACITY_LIMITS_JSON` raising `sender.trackSendRate` to 1,000 a second, burst 1,000,
+  every other figure the default, pinned by `packages/tests/repo/alm-observation-workflow.test.ts`;
+  the production default stays 2 a second (its burst raised to 4 by S7-T3).
+- **S7-T3, the server's headroom.** Put on review finding I1 of #1150 (maintainer, 2026-12-09). The
+  question, word for word: "#1150 (server-side track rate): an honest browser can be refused. The
+  browser counts each ordered send against 2/s (burst 2) when the app offers it, but the server
+  counts the same figures when the frame arrives. Network delay can bunch frames together, and then
+  the server refuses sends the browser allowed. I reproduced this on the PR's head: three sends
+  offered at 0, 0 and 500 ms that arrive at 30, 30 and 510 ms → the third is refused; five sends at
+  2/s flushed together → three refused. The docs and PR body say "an honest client is never
+  refused". What should the server do?" Options: "Server headroom (Recommended)": "The server keeps
+  2/s long-term but allows a larger burst than the browser, e.g. 4, which absorbs about 1 s of delay
+  bunching. The docs state that bound instead of "never". It still stops a modified client from
+  running faster than 2/s."; "Same figures, restate": "Keep the server at the browser's exact 2/s,
+  burst 2. The docs replace "never refused" with: an honest browser can be refused when network
+  delay bunches its frames, and it gets the overloaded NACK.". Answer: "Server headroom
+  (Recommended)". Built in #1150: `sender.trackSendRate` defaults to 2 a second, burst 4, so an
+  honest track whose frames arrive at most `(4 - 2) / 2` = 1 s more bunched than the browser offered
+  them is admitted, and a send past that is refused `track-rate` with the `overloaded` NACK.
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 

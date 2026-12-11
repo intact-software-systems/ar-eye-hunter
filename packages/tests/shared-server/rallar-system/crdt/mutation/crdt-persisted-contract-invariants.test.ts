@@ -11,6 +11,7 @@ import { createCrdtMutationCommand, decodeCrdtMutationCommand } from '@shared-se
 import { toCrdtAuditOutbox } from '@shared-server/rallar-system/crdt/mutation/create-crdt-mutation-outbox.ts';
 import { decodeCrdtMutationResult } from '@shared-server/rallar-system/crdt/mutation/decode-crdt-mutation-result.ts';
 import { installRallarCrdtWsTopics } from '@shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts';
+import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import {
     hashRallarCrdtJson,
@@ -301,5 +302,5 @@ function metadata(): RallarCrdtDocumentMetadata {
 /** Re-seals a forged command, so the decoder judges its fields rather than its stale hash. */
 function rehash<Command extends { readonly commandHash: string; }>(command: Command): Command {
     const { commandHash: _commandHash, ...stable } = command;
-    return { ...command, commandHash: hashRallarCrdtJson(stable) };
+    return { ...command, commandHash: hashRallarCrdtJson(encodeJsonWireValue(stable)) };
 }

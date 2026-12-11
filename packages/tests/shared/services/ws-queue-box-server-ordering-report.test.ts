@@ -25,6 +25,7 @@ import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-q
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { UNREACHED_TRACK_RATE_CAPACITY_LIMITS } from './ws-queue-box-server-ingress-fixture.ts';
 import {
     connect,
     countCopies,
@@ -346,6 +347,7 @@ async function createStaleCopyCluster() {
         inboundVolatileStores: undefined,
         receiptObserver: undefined,
         roomView: { inSync: true },
+        capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS,
         bus: createBridgeBus(),
         publisherId: 'server',
         engine,

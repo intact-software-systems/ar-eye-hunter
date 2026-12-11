@@ -247,6 +247,7 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
         planOutgoingMessage: lane.planner,
         planRepairMessage: undefined,
         hopPeerIds: undefined,
+        relayForward: undefined,
         settlements: () => {}
     });
     const hint: ALOutboundRepairHint = { trigger: 'repair', requestedByPeerId: 'peer-1', missingRanges: [], failedPeerIds: [] };

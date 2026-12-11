@@ -256,14 +256,16 @@ among several. The page resolves the role at send time and hands the
 product's typed send `{ peerId }` on a channel opened with purpose `command`, the
 purpose a product addresses one peer with; the recipe's own `ack` still wins. A role
 the page cannot resolve (no server id, or a roster where neither rule names one session) fails the command with
-`RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED` and opens no handle. `toPeer: 'server'` is a
-WS-only target, because the server is no RTC peer (C9): on `rtc` or
-`rtc-with-ws-fallback` the product's typed send refuses it before admission with
-a validation error of code `unsupported`, which carries no page prefix, so an
-ordinary send fails with `RALLAR_BLACK_BOX_ALM_INVALID_COMMAND_INPUT`, opens no handle and
+`RALLAR_BLACK_BOX_ALM_PEER_UNRESOLVED` and opens no handle. `toPeer: 'server'` is
+carried over WS only, because the server is no RTC peer (C9): on `ws`, and on
+`rtc-with-ws-fallback`, which sends it over WS at once under the checks `ws` applies, the
+product sends it to the server; on `rtc` the product's typed send refuses it before
+admission with a validation error of code `unsupported`, which carries no page prefix, so
+an ordinary send fails with `RALLAR_BLACK_BOX_ALM_INVALID_COMMAND_INPUT`, opens no handle and
 puts nothing on either carrier; a send that states `observe: 'call-refused'` returns that
 refusal as its value instead (below). The page resolves no role until that send and does
-not pre-check the carrier; `server-command` therefore runs on `ws` only.
+not pre-check the carrier; `server-command` runs on `ws` and `rtc-with-ws-fallback`, and
+`server-command-refused-at-call` on `rtc`.
 
 `observe: 'call-refused'` (the only value) witnesses a send the product refuses at the
 call, with the meaning `rtc.send`'s `observe: 'rejected'` has: only the product's
@@ -1233,9 +1235,11 @@ historical id: it runs over every carrier: the sender sends a `command` to `toPe
 after the run. `unicast-fallback` (`rtc-with-ws-fallback`) drops the sender's own RTC frames of the unicast until the
 third `not-ready` attempt hands it to WS; the sender reads `attemptCarriers` containing `rtc` and `ws` and
 `carrierFallback` `{ from: 'rtc', to: 'ws', reason: 'not-ready' }`, and the receiver receives the copy and reads its
-`admission-outcome` `committed`/`admitted` on carrier `ws`. `server-command` (`ws` only) sends a `command` to `toPeer:
-'server'` and observes `acknowledged` on the server's own ACK, while the receiver proves for the whole window that
-nothing reaches it. `server-command-refused-at-call` (`rtc`, `rtc-with-ws-fallback`, the carriers the matrix names; full
+`admission-outcome` `committed`/`admitted` on carrier `ws`. `server-command` (`ws` and `rtc-with-ws-fallback`, the carriers the
+matrix names) sends a `command` to `toPeer: 'server'` and observes `acknowledged` on the server's own ACK, while the
+receiver proves for the whole window that nothing reaches it; over `rtc-with-ws-fallback`, where the browser routes the
+send to WS at once, the sender also reads its one attempt, over `ws`, and no `carrierFallback`, and that carrier's cell
+is withheld from the hosted manifests. `server-command-refused-at-call` (`rtc`, the carrier the matrix names; full
 scope only, and withheld from the hosted manifests) sends a `command` to `toPeer: 'server'` with `observe:
 'call-refused'`: the product's typed send refuses it at the call (C9), and the sender asserts the returned refusal holds
 one issue, at the cell's `path` with its `code` (`$.peerId`, `unsupported`). Its receiver runs no body: a send to the

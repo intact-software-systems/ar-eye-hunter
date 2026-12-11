@@ -16,9 +16,9 @@ import { rallarCrdtBatch } from '@shared/crdt/mod.ts';
 
 import { createOversizedRefusingCrdtTransport, UNCONNECTED_PAGE_LIMITS } from './rallar-crdt-test-runtime.ts';
 
-interface AuthoredTitle {
-    readonly title: string;
-}
+type AuthoredTitle = Readonly<{
+    title: string;
+}>;
 
 describe('Rallar CRDT public caught-error boundaries', () => {
     it('refuses public open when applicationId and facade defaults are missing', async () => {

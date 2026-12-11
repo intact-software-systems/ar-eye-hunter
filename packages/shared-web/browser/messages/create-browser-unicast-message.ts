@@ -91,11 +91,12 @@ export function validateBrowserPeerServer(
     if (input.peerId === undefined) {
         return [];
     }
-    if (input.strategy !== 'ws' && input.peerId === input.serverPeerId) {
+    if (input.strategy === 'rtc' && input.peerId === input.serverPeerId) {
         return [{
             path: '$.peerId',
             code: 'unsupported',
-            message: 'The server is addressed over WS: a peer-addressed send to it takes the ws strategy.'
+            message:
+                'The server is addressed over WS: a peer-addressed send to it takes the ws or rtc-with-ws-fallback strategy.'
         }];
     }
     return input.strategy === 'rtc' || input.serverPeerId !== undefined ? [] : [{

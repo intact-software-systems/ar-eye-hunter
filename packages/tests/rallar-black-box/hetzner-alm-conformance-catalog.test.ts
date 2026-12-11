@@ -175,7 +175,7 @@ describe('Hetzner ALM conformance catalog', () => {
         for (const carrier of ['rtc', 'rtc-with-ws-fallback']) {
             expect(commandIds).toContain(`alm-${carrier}-not-yet-in-sync-expires-receiver-not-yet-in-sync-outcome`);
         }
-        // The server is no RTC peer, so only the ws block addresses it.
+        // Only the ws block addresses the server: the fallback strategy's routed send is withheld (T5-1), and `rtc` refuses it.
         expect(commandIds).toContain('alm-ws-server-command-sender-send-1');
         expect(
             commandIds.some((commandId) => /^alm-rtc(-with-ws-fallback)?-server-command-/.test(commandId))

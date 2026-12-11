@@ -665,8 +665,11 @@ changes the key is not a pure lease renewal, and
 it; the key leaves the snapshot with its session. A change of keys alone advances
 `presenceRevision` and sends the delta but queues no RTC topology replan. The
 server checks the shape only: a receiver recomputes the key's thumbprint before it
-trusts `keyId`. The browser keeps one key per session, shared by the session's
-pages through IndexedDB, and sends it itself.
+trusts `keyId`. The browser keeps one key per session in IndexedDB and sends it
+itself; where IndexedDB fails, the session's live pages of one origin share it
+over a `BroadcastChannel`, settling one at a time under a Web Lock where the
+browser has Web Locks, so every page of the session signs with one key except in
+the cases the ALM limits document states.
 
 A room session that relays for others asks to drain before it leaves.
 `POST .../groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}` takes
@@ -1722,24 +1725,37 @@ the database of earlier releases is left for the browser to evict. The
 `RallarDiagnosticsPortsInput.storage`) replaces `onStorageReset` and receives
 every `ALStorageEvent`.
 
-The canonical ALM opener creates a genuinely absent database, but refuses an existing
-store/schema mismatch or missing/different schema identity with
-`ALStorageSchemaMismatchError`, preserving its schema and rows. An unreadable or
-undecodable identity rejects with `ALStorageSchemaIdentityError` and its original
-Error cause. Acquired handles close on failure. Opening and cleanup never delete/recreate
-an incompatible database or silently rewrite its format.
+The canonical ALM opener creates a genuinely absent database. At this document's
+first open of a database of another schema (a store/index mismatch, or a missing,
+different or undecodable schema identity, older or newer), it empties the database
+and recreates the current stores and identity in one IndexedDB upgrade, in place,
+and reports a `reset` with reason `schema-mismatch`. Every record of every store is
+deleted, for every session of that scope. A document that opened the database before
+refuses another schema with `ALStorageSchemaMismatchError` and keeps it: a tab of the
+other build must reload. An identity or store schema that cannot be read is a storage
+failure (`ALStorageUnavailableError` with its original Error cause) and keeps the
+database; so does an upgrade that a connection not yet closed on `versionchange` blocks,
+an upgrade that fails, and a reclaim that another build's open made first (`open-failed`,
+which the store's readiness tries again). Acquired handles close on failure. See the
+[upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store).
 
-- `reset`: another context's reset (`ALStorageResetEvent`). The canonical
-  opener reports only recreation it observed after this document recorded
-  `versionchange`, with reason `other-context`, the database name and the
-  current schema id. A database-wide cleanup's external-reset
-  observation names the database instead of a store; cleanup does not cause a reset;
+- `reset`: the database was emptied and recreated (`ALStorageResetEvent`), with
+  the database name and the current schema id. Reason `other-context`: the opener
+  observed another context's recreation after this document recorded
+  `versionchange`. Reason `schema-mismatch`: this document's first open reclaimed a
+  database of another schema; the event adds `foundSchemaId` (the schema id it
+  held, `null` when none decoded) and `deletedRecords` (every record of every store,
+  the old identity row included). A database-wide cleanup's reset names the
+  database instead of a store; a cleanup reclaims a database of another schema as
+  any first open does;
 - `recovery`: what a durable store found when its lane started, once per store
   and connect (`ALStorageRecoveryOutcome`: `restored`, `expired-at-recovery`,
   `storage-created` or `storage-reset`). The session's inbound store is shared
   by the WS and RTC lanes and reports once per lane, as `<store id>/ws` and
   `<store id>/rtc`. A creation or reset of the database is reported by each
-  store of the connect that found it; a later connect reads the database as it is;
+  store of the connect that found it; a later connect reads the database as it is,
+  except after a cleanup's reclaim, which each store of the next connect to open
+  the database reports;
 - `health`: a store's `ALStorageHealthState` on each change of status
   (`ALStorageHealthStatus`) only, `failing` at the first storage failure and
   `healthy` at the first commit after it, with the failure as `lastFailure`; a
@@ -2077,13 +2093,24 @@ only the session that sent the command uses it (D168).
 
 The strategy picks the carrier per audience (D157):
 
-| Audience                    | `ws` | `rtc`                                              | `rtc-with-ws-fallback`                                   | `ws-then-rtc`                                 |
-| --------------------------- | ---- | -------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------- |
-| room, principal, fixed list | WS   | RTC                                                | RTC, then WS on a fallback trigger                       | WS, then RTC on an admission fallback trigger |
-| world                       | WS   | admitted on RTC, refused `unsupported`, `rejected` | WS at once: no RTC leg and no `carrierFallback` evidence | WS at once, as on the left                    |
+| Audience                    | `ws` | `rtc`                                              | `rtc-with-ws-fallback`                                   | `ws-then-rtc`                                                       |
+| --------------------------- | ---- | -------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
+| room, principal, fixed list | WS   | RTC                                                | RTC, then WS on a fallback trigger                       | WS, then RTC on an admission fallback trigger                       |
+| world                       | WS   | admitted on RTC, refused `unsupported`, `rejected` | WS at once: no RTC leg and no `carrierFallback` evidence | WS at once, as on the left                                          |
+| one peer (`peerId`)         | WS   | RTC                                                | RTC, then WS on a fallback trigger                       | refused at the call on a members channel: `$.peerId`, `unsupported` |
+| the server's peer id        | WS   | refused at the call: `$.peerId`, `unsupported`     | WS at once: no RTC leg and no `carrierFallback` evidence | refused at the call, as for one peer                                |
 
 "Carrier-unsupported" is the existing refusal `unsupported` on the carrier that
-cannot carry the audience: no new state or value. A `world` send on `rtc` is
+cannot carry the audience: no new state or value. The server is no RTC peer, and
+only the connect names its peer id (`webSocketQueueBox.serverPeerId`), so a send
+to it is told apart there: `rtc-with-ws-fallback` sends it over WS, the one
+carrier the server has, and `rtc` refuses it at the call. Under
+`rtc-with-ws-fallback` a send to the server takes exactly the checks `ws`
+applies, in its room or out of one and whatever its scope (`world` or
+`principal` too), and every peer send waits for the connect to learn whether its
+addressee is the server before it is checked; its payload is still fixed, and on
+an edge-ordered channel its position in the peer's stream taken, at the call, so
+a later `ws` or `rtc` send to that peer comes after it. A send to any other peer then takes the RTC peer checks (ruled 2026-12-09). Either route addresses the room, and the room's reference, that the page gave at the call, even if the page's rooms changed during the connect: a send to another peer called in no room is refused `missing-room`, and one whose room had no reference at the call is refused `missing-room-ref`. A `world` send on `rtc` is
 admitted on RTC, refused there, and its handle ends `rejected` with refusal
 `unsupported`. An RTC leg handed to WS keeps its audience (D80): once the RTC
 origin has frozen it, WS carries the frozen multicast verbatim; handed over

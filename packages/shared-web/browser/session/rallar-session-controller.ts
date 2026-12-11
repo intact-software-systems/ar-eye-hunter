@@ -115,7 +115,10 @@ export function createRallarSessionController(
         authRuntime: options.authRuntime,
         connectionLifecycle,
         emitState: options.emitState,
-        closeDataScopes: options.closeDataScopes
+        closeDataScopes: async (session) => {
+            publicationCrypto.stop(session.sessionId);
+            await options.closeDataScopes(session);
+        }
     });
     const connectionOperations = createRallarSessionConnectionOperations({
         connectionRuntime: options.connectionRuntime,

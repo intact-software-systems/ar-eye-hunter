@@ -38,7 +38,10 @@ export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
      * drained by one runtime of its session and a memory pair belongs to its runtime. The WS server says `true`.
      */
     readonly sharesDurableWork?: boolean;
-    /** Whether the durable lane claims nothing until the resumed sends went to their watcher; absent, it never waits. */
+    /**
+     * Whether the durable lane claims nothing, and the checkpoint lane of a page that owns the durable work starts no
+     * batch, until the resumed sends went to their watcher; absent, neither waits.
+     */
     readonly holdsResumedFallbacks?: boolean;
 }
 

@@ -1748,12 +1748,14 @@ and per owned canonical scope, and each range ends its `resourceId` with the `/`
 delimiter so a neighbouring owner whose id is a string prefix is never pulled in.
 Unrelated work is preserved.
 
-A browser database whose stores or recorded schema identity do not match is refused with
-`ALStorageSchemaMismatchError`, preserving its schema and rows. Unreadable or undecodable
-identity throws `ALStorageSchemaIdentityError` with its original cause; acquired handles
-close on failure. Genuine absence still creates the current stores. The required
-`onStorageReset` callback reports observed external `other-context` recreation after a
-recorded `versionchange`, not a destructive mismatch recovery; the details are in the
+A browser database whose stores or recorded schema identity do not match is emptied and
+recreated at this document's first open of it, and refused with
+`ALStorageSchemaMismatchError` and kept by a document that opened it before. An identity
+that cannot be read is a storage failure and keeps the database; acquired handles close
+on failure. Genuine absence still creates the current stores. The required
+`onStorageReset` callback reports that reclaim (`schema-mismatch`, with the schema id found
+and the records deleted) and observed external `other-context` recreation after a recorded
+`versionchange`; the details are in the
 [outbound navigation map](../outbound/README.md#atomic-indexeddb-work-storage).
 The outbound canonical storage cutover does not establish the roadmap's
 zero-IndexedDB volatile path for inbound work.

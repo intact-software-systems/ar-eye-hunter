@@ -218,7 +218,6 @@ describe('GitHub Actions runtime governance', () => {
         expect(nodeModulesSave).toBeGreaterThan(installDependencies);
         expect(steps[installDependencies]?.if).toContain(nodeModulesMiss);
         expect(steps[nodeModulesSave]?.if).toContain(nodeModulesMiss);
-        expect(steps[nodeModulesRestore]?.with?.['path']).toBe('node_modules');
         expect(steps[nodeModulesSave]?.uses).toBe('actions/cache/save@v6');
         expect(nodeModulesKeyLine).toContain('node-modules-');
         expect(nodeModulesKeyLine).toContain('lock_sha');
@@ -230,6 +229,27 @@ describe('GitHub Actions runtime governance', () => {
         expect(steps[browserRestore]?.env).toEqual({ SEGMENT_DOWNLOAD_TIMEOUT_MINS: '3' });
         expect(steps[browserSave]?.uses).toBe('actions/cache/save@v6');
         expect(steps[browserSave]?.if).toContain(browserMiss);
+    });
+
+    it('caches every node_modules folder that npm ci installs, so a hit restores the whole tree', async () => {
+        const setup = await readYaml<ActionDocument>('.github/actions/release-gate-setup/action.yml');
+        const pathOf = (name: string): readonly string[] =>
+            (setup.runs.steps.find((step) => step.name === name)?.with?.['path'] ?? '').split('\n').filter(Boolean);
+        const lock = JSON.parse(await readFile(path.join(process.cwd(), 'package-lock.json'), 'utf8')) as {
+            readonly packages: Readonly<Record<string, object>>;
+        };
+        const installedFolders = new Set(
+            Object.keys(lock.packages)
+                .filter((key) => key.includes('node_modules/'))
+                .map((key) => key.slice(0, key.indexOf('node_modules/') + 'node_modules'.length))
+        );
+        const cached = pathOf('Restore node_modules');
+
+        expect([...installedFolders]).toEqual(expect.arrayContaining(['node_modules', 'apps/api-v1/node_modules']));
+        expect(pathOf('Save node_modules')).toEqual(cached);
+        for (const folder of installedFolders) {
+            expect(cached.some((pattern) => path.matchesGlob(folder, pattern)), folder).toBe(true);
+        }
     });
 
     it('uses the exact merge base when the trusted base tip has diverged', async () => {

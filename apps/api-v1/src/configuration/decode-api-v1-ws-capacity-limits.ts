@@ -36,6 +36,7 @@ const FIGURE_SHAPES: WsCapacityFigureShapes = {
         streamSendRate: 'rate',
         streamSendBytes: 'rate',
         streams: 'number',
+        trackSendRate: 'rate',
         liveMessages: 'number',
         liveBytes: 'number',
         tracks: 'number'
@@ -88,6 +89,7 @@ function toMergedLimits(value: ApiJsonObject): WsQueueBoxServerCapacityLimits {
             streamSendRate: toRate(configuredSender.streamSendRate, sender.streamSendRate),
             streamSendBytes: toRate(configuredSender.streamSendBytes, sender.streamSendBytes),
             streams: toNumber(configuredSender.streams, sender.streams),
+            trackSendRate: toRate(configuredSender.trackSendRate, sender.trackSendRate),
             liveMessages: toNumber(configuredSender.liveMessages, sender.liveMessages),
             liveBytes: toNumber(configuredSender.liveBytes, sender.liveBytes),
             tracks: toNumber(configuredSender.tracks, sender.tracks)

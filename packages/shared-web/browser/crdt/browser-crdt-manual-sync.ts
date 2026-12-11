@@ -9,6 +9,7 @@ import {
 import type {
     RallarCrdtDependencyBlockedUpdate,
     RallarCrdtDocumentTypePolicy,
+    RallarCrdtJsonValue,
     RallarCrdtOperationBatch,
     RallarCrdtSyncOptions,
     RallarCrdtSyncResult,
@@ -17,7 +18,7 @@ import type {
 } from '@shared/crdt/mod.ts';
 
 export namespace BrowserCrdtManualSync {
-    export type Options<TValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
+    export type Options<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
         pending: Map<string, RallarCrdtUpdateEnvelope<TPayload>>;
         dependencyBlocked: Map<string, RallarCrdtDependencyBlockedUpdate<TPayload>>;
         transport: RallarCrdtTransportStrategy;
@@ -38,7 +39,7 @@ export namespace BrowserCrdtManualSync {
 }
 
 /** Owns the explicit document.sync transport-selection policy. */
-export class BrowserCrdtManualSync<TValue, TPayload extends RallarCrdtOperationBatch> {
+export class BrowserCrdtManualSync<TValue extends RallarCrdtJsonValue, TPayload extends RallarCrdtOperationBatch> {
     private readonly options: BrowserCrdtManualSync.Options<TValue, TPayload>;
 
     public constructor(

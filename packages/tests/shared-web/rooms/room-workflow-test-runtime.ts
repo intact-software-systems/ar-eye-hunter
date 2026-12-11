@@ -62,12 +62,15 @@ const roomWorkflowMocks = await vi.hoisted(async () => {
     };
 });
 
-// The real store under fake-indexeddb cannot stand in: its operations run on timers, so a test on fake timers
-// (join-room's recovery-read bounds) never receives the key.
+// The real store under fake-indexeddb cannot stand in: its operations, and its wait for other pages, run on timers,
+// so a test on fake timers (join-room's recovery-read bounds) never receives the key. This page reaches no other.
 vi.mock(import('@shared-web/browser/composition/create-default-publication-key-store.ts'), async () => {
-    const { InMemoryPublicationKeyStore } = await import('../../shared/signature/publication-key-store-fixtures.ts');
-    const store = new InMemoryPublicationKeyStore();
-    store.pairs.set(roomWorkflowMocks.session.sessionId, roomWorkflowMocks.publicationCrypto.keyPair);
+    const { createPagePublicationKeyStore, InMemoryDurablePublicationKeyStore } = await import(
+        '../../shared/signature/publication-key-store-fixtures.ts'
+    );
+    const durable = new InMemoryDurablePublicationKeyStore();
+    durable.pairs.set(roomWorkflowMocks.session.sessionId, roomWorkflowMocks.publicationCrypto.keyPair);
+    const store = createPagePublicationKeyStore({ durable });
     return { createDefaultPublicationKeyStore: () => store };
 });
 
