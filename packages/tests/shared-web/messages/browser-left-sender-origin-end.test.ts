@@ -193,7 +193,7 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
     /**
      * Held in a carrier gap before the leave, the send is dequeued after it. Its dispatch authority reads `rejected`,
      * but the dequeued plan drops `unauthorized` and completes the row with no settlement: nothing goes out, and the
-     * handle ends `expired`, not `rejected`. A dequeue-time refusal that settles the handle is the maintainer's question.
+     * handle ends `expired`, not `rejected`, a 1.0 limit as ruled on 2026-12-11 (D1104).
      */
     it.each(RECEIPTS)(
         'never sends a %s send held under rtc before the page read its leave, and ends it expired rather than rejected',
@@ -220,7 +220,7 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
         }
     );
 
-    /** Under the fallback strategy a carrier gap before the leave hands the send to WS at once, as on main. */
+    /** Under the fallback strategy a carrier gap before the leave hands the send to WS at once. */
     it.each(RECEIPTS)(
         'hands a %s send to WS in a carrier gap before the page read its leave, and sends nothing over RTC after it',
         async (receipt) => {
@@ -259,7 +259,8 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
     /**
      * The origin froze the send's audience before the page read its leave and signs it after: the room no longer names
      * the page's key, so the signature fails `key-not-registered`, which drops the send `unsupported`. The leave lands
-     * ten microtask turns after the send, inside that window. Under `rtc` that is the verdict.
+     * ten microtask turns after the send, inside that window. Under `rtc` that is the verdict, a 1.0 limit stated under
+     * the 2026-12-11 ruling (D1104).
      */
     it.each(RECEIPTS)(
         'refuses a %s send under rtc unsupported when the page reads its leave between the freeze and the signature',
@@ -285,28 +286,32 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
         }
     );
 
-    /** Under the fallback strategy the same `unsupported` refusal hands the send to WS, which this fixture admits. */
+    /**
+     * Under the fallback strategy the same `unsupported` refusal hands the send to WS, which this fixture admits and
+     * never answers, so the handle expires at its deadline.
+     */
     it.each(RECEIPTS)(
         'hands a %s send to WS under rtc-with-ws-fallback when the page reads its leave between the freeze and the signature',
         async (receipt) => {
             const before = createOriginSnapshot(['a', 'b', 'c'], 4);
             const fixture = createLeftSenderFixture(before);
             const message = createRoomSend(`signed-after-leave-fallback-${receipt}`, receipt);
-            fixture.send(message, 'rtc-with-ws-fallback');
+            const handle = fixture.send(message, 'rtc-with-ws-fallback');
             await yieldTurns(10);
 
             fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a'));
             await vi.advanceTimersByTimeAsync(TTL_MS);
 
             expect(fixture.wsAdmissions.map((admitted) => admitted.id.msgId)).toEqual([message.id.msgId]);
+            expect(handle.lifecycle()).toMatchObject({ state: 'expired', evidence: { failure: { kind: 'expired' } } });
             expect([...fixture.origin.channels.b!.sent, ...fixture.origin.channels.c!.sent]).toEqual([]);
         }
     );
 
     /**
      * A send the origin admitted before the page read its leave, but has not yet submitted, meets the refusal at send
-     * time: its attempts end `no-targets` and the handle `failed`, not `rejected`. Whether a departure read after
-     * admission should settle the send `rejected` is the maintainer's question.
+     * time: its attempts end `no-targets` and the handle `failed`, not `rejected`, a 1.0 limit as ruled on 2026-12-11
+     * (D1104).
      */
     it.each(SENDS)(
         'fails a %s send under %s admitted before the page read its leave and submitted after it: attempt-failed no-targets',

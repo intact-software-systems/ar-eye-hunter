@@ -160,7 +160,14 @@ const LEFT_SENDER_REFUSED_AT_ITS_ORIGIN = {
             testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
             testName: 'once the page read its own leave: rejected unauthorized before anything goes out',
             because:
-                'A page whose room cache holds its own member `left` refuses its own room send at the first admission, receipted or not: `rejected`, `unauthorized`, with no attempt, so neither strategy hands it to WS. The exception: an exclusive send, a `local-checkpoint` send that asks for a sequence and a send on a granted topic are refused `unsupported` before the departure is read, so the fallback strategy hands them to WS.'
+                'A page whose room cache holds its own member `left` refuses its own room send at the first admission, receipted or not: `rejected`, `unauthorized`, with no attempt, so neither strategy hands it to WS.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
+            testName: 'room send to WS under rtc-with-ws-fallback after RTC refuses it unsupported',
+            because:
+                'The exception: an exclusive send, a `local-checkpoint` send that asks for a sequence and a send on a granted topic are refused `unsupported` before the departure is read, so the fallback strategy hands them to WS.'
         },
         {
             kind: 'unit-test',

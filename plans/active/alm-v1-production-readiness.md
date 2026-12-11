@@ -2619,8 +2619,9 @@ These should be closed:
   is never sent but ends `expired`, not `rejected`; a send admitted before the leave but submitted
   after it ends `failed` `attempt-failed` `no-targets`; one frozen before it but signed after it is
   refused `unsupported` (`key-not-registered`). On 2026-12-11 the maintainer ruled these
-  post-admission ends 1.0 limits, "State as limits now (Recommended)" (D1104): the limits page holds
-  them as a "Stated limit for 1.0" entry, and the other ends stay "Stated; not ruled".
+  post-admission ends 1.0 limits, "State as limits now (Recommended)" (D1104): the question named the
+  first two ends, and the third, `key-not-registered`, is stated under the same ruling. The limits
+  page holds them as a "Stated limit for 1.0" entry, and the other ends stay "Stated; not ruled".
 
 ### 5.8 After 1.0
 
@@ -2846,7 +2847,7 @@ triage, with its class now and where it ends:
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
 | A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
 | T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                               |
-| T6  | Should | Built in #1173 (item 3, D1104); the new lane cell withheld from the hosted manifests; post-admission ends ruled 1.0 limits     |
+| T6  | Should | Built in #1173 (item 3, D1104); lane cell not hosted; post-admission ends ruled 1.0 limits, the third under the same ruling    |
 
 Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
 in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh closed: #1031
