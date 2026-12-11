@@ -1,36 +1,52 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
-import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import type { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
+import type { ALOutboundPlanner, ALOutboundRepairHint } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import { ALOutboundDispatchAdmission } from '@shared/alm/outbound/al-outbound-dispatch-admission.ts';
 import type {
     ALOutboundDispatchPlan,
     ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { toALOutboundRepairRequesterKey } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import {
+    toALOutboundRepairDispatchInput,
+    type ALOutboundCommitRepairInput
+} from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
+import { isALOutboundRepairDispatchServed } from '@shared/alm/outbound/is-al-outbound-repair-dispatch-served.ts';
+import {
+    toALOutboundRepairGapAttemptIdentity,
+    toALOutboundRepairRequesterKey
+} from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import '../../../setup-browser-indexeddb.ts';
 import { createOrderedRoomBroadcast } from '../lost-repair-frame-link.ts';
 import {
     createDefaultOutboundTestRuntime,
+    createDefaultOutboundTestStores,
     createIndexedDbOutboundTestStores,
     drainOutboundWorkDueNow,
     enqueueOutboundOrThrow,
-    trackOutboundTestAcks
+    trackOutboundTestAcks,
+    type OutboundTestStores
 } from '../outbound-runtime-test-fixture.ts';
-import type { OutboundTestPayload } from '../outbound-test-payload.ts';
+import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
 
 import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 
 const REQUESTER = 'peer-1';
+const REPAIR_MAX_ATTEMPTS = 4;
 /** Six missing sequences of one ordering track, reported by every frame that arrives above them. */
 const GAP: readonly ALSeqRange[] = [{ from: 2, to: 2 }, { from: 4, to: 6 }, { from: 8, to: 9 }];
 const GAP_SEQS = [2, 4, 5, 6, 8, 9];
 
 interface RepairFrame {
-    readonly toPeerId: string;
+    /** Absent when the copy is the same for every requester. */
+    readonly toPeerId: string | undefined;
     readonly seq: number | undefined;
 }
 
@@ -45,6 +61,15 @@ interface GapReport {
 
 /** What a send asks its sender to track beside the repair. */
 type RepairedSendTracking = Pick<ALOutboundDispatchPlan<OutboundTestPayload>, 'ackTracking' | 'supersedenceTracking'>;
+
+/** How the sender's planner shapes its sends and their repairs. */
+interface ServedRepairSenderShape {
+    readonly toTracking: (msg: ALMessage) => RepairedSendTracking;
+    /** A copy that names its receiver, or one with the same bytes for every requester, as the WS client re-sends. */
+    readonly repairCopy: 'addressed' | 'shared';
+}
+
+const ADDRESSED_REPAIRS: ServedRepairSenderShape = { toTracking: () => ({}), repairCopy: 'addressed' };
 
 interface ServedRepairSender {
     readonly repairFrames: readonly RepairFrame[];
@@ -77,7 +102,7 @@ describe('a repair hint whose attempts are already served', () => {
         const { stores, sender, sent } = await createSenderOfTrack(12);
         await sender.report({ revealing: sent[9]!, missingRanges: GAP });
 
-        const reloaded = createServedRepairSender(stores);
+        const reloaded = createServedRepairSender(stores, ADDRESSED_REPAIRS);
         await reloaded.report({ revealing: sent[10]!, missingRanges: GAP });
 
         expect(reloaded.repairCommits).toEqual([]);
@@ -105,14 +130,13 @@ describe('a repair hint whose attempts are already served', () => {
         expect(sender.repairFrames.map((frame) => frame.seq)).toEqual([...GAP_SEQS, 11]);
     });
 
-    it('writes another requester its own copies', async () => {
-        const { sender, sent } = await createSenderOfTrack(10);
+    it('writes another requester its own copies when every requester gets the same bytes', async () => {
+        const { sender, sent } = await createSenderOfTrack(10, { ...ADDRESSED_REPAIRS, repairCopy: 'shared' });
         await sender.report({ revealing: sent[9]!, missingRanges: GAP });
 
         await sender.report({ revealing: sent[9]!, missingRanges: GAP, requester: 'peer-2' });
 
-        expect(sender.repairFrames.slice(GAP_SEQS.length))
-            .toEqual(GAP_SEQS.map((seq) => ({ toPeerId: 'peer-2', seq })));
+        expect(sender.repairFrames.map((frame) => frame.seq)).toEqual([...GAP_SEQS, ...GAP_SEQS]);
     });
 
     it('writes the copy a later report\'s plan adds to a served attempt', async () => {
@@ -127,9 +151,7 @@ describe('a repair hint whose attempts are already served', () => {
 
     it('still moves the deadline of a receipt the repair tracks', async () => {
         useFakeDate();
-        const { stores, sender, sent } = await createSenderOfTrack(3, () => ({
-            ackTracking: trackOutboundTestAcks([REQUESTER])
-        }));
+        const { stores, sender, sent } = await createSenderOfTrack(3, { ...ADDRESSED_REPAIRS, toTracking: toReceiptTracking });
         const readDeadlineAtMs = async () =>
             (await stores.admissionStore.readPendingAck({ originPeerId: sent[0]!.id.senderId, msgId: sent[0]!.id.msgId }))!.deadlineAtMs;
         const missingRanges = [{ from: 1, to: 1 }];
@@ -145,11 +167,8 @@ describe('a repair hint whose attempts are already served', () => {
 
     it('still renews the last use of the repaired message\'s supersedence key', async () => {
         useFakeDate();
-        const toTracking = (msg: ALMessage): RepairedSendTracking => ({
-            supersedenceTracking: { enabled: true, algo: 'latest-wins', key: `key-${msg.id.msgId}` }
-        });
-        const { stores, sender, sent } = await createSenderOfTrack(3, toTracking);
-        const readLastUseAtMs = async () => (await readOutgoing(stores, sent[0]!, toTracking(sent[0]!))).supersedence.latest!.updatedAtMs;
+        const { stores, sender, sent } = await createSenderOfTrack(3, { ...ADDRESSED_REPAIRS, toTracking: toSupersedenceTracking });
+        const readLastUseAtMs = async () => (await readOutgoing(stores, sent[0]!, toSupersedenceTracking(sent[0]!))).supersedence.latest!.updatedAtMs;
         const missingRanges = [{ from: 1, to: 1 }];
         await sender.report({ revealing: sent[1]!, missingRanges });
         const servedUseAtMs = await readLastUseAtMs();
@@ -162,6 +181,46 @@ describe('a repair hint whose attempts are already served', () => {
     });
 });
 
+// Breaks when a repair commit gains a write the served check does not know about: a dispatch the check finds served must
+// change no stored value but the versions when it commits once more, and one it does not find served must change another.
+// Either way the commit renews the retention of the message's owner and sent rows, which counts from a send; a served
+// dispatch sends nothing, so skipping it leaves that retention counted from the last send.
+describe('the served check against the commit it skips', () => {
+    it.each<[string, ServedRepairSenderShape, boolean]>([
+        ['plans nothing beside its copies', ADDRESSED_REPAIRS, true],
+        ['tracks a receipt', { ...ADDRESSED_REPAIRS, toTracking: toReceiptTracking }, false],
+        ['tracks a supersedence key', { ...ADDRESSED_REPAIRS, toTracking: toSupersedenceTracking }, false]
+    ])('a served repair that %s', async (_plan, shape, served) => {
+        useFakeDate();
+        const stores = createDefaultOutboundTestStores();
+        const { sender, sent } = await createSenderOfTrack(2, shape, stores);
+        const missingRanges = [{ from: 1, to: 1 }];
+        await sender.report({ revealing: sent[1]!, missingRanges });
+        // The repair re-sends the message as its sender stored it, with what its admission stamped.
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const repair = toFirstReportRepair(stored, missingRanges, shape);
+        const dispatch = toALOutboundRepairDispatchInput(repair);
+        const { storedMessage } = await readOutgoing(stores, sent[0]!, shape.toTracking(sent[0]!));
+        const isServed = isALOutboundRepairDispatchServed({
+            stored: storedMessage!,
+            plan: repair.plan,
+            phase: dispatch.phase,
+            attemptIdentity: repair.attemptIdentity
+        });
+        const rowsBefore = readRowsBesideVersions(stores.backend);
+
+        vi.setSystemTime(Date.now() + 5_000);
+        await createRepairDispatchAdmission(stores).commit(dispatch);
+
+        const changes = toRowChanges(rowsBefore, readRowsBesideVersions(stores.backend));
+        expect({ isServed, valuesChanged: changes.values.length > 0, renewedRows: changes.renewedRows }).toEqual({
+            isServed: served,
+            valuesChanged: !served,
+            renewedRows: ['msg-owner', 'sent']
+        });
+    });
+});
+
 function useFakeDate(): void {
     vi.useFakeTimers({ toFake: ['Date'] });
     onTestFinished(() => {
@@ -169,13 +228,24 @@ function useFakeDate(): void {
     });
 }
 
+function toReceiptTracking(): RepairedSendTracking {
+    return { ackTracking: trackOutboundTestAcks([REQUESTER]) };
+}
+
+function toSupersedenceTracking(msg: ALMessage): RepairedSendTracking {
+    return { supersedenceTracking: { enabled: true, algo: 'latest-wins', key: `key-${msg.id.msgId}` } };
+}
+
 /** A sender whose track of `length` sequences left once, each frame ahead of any report. */
-async function createSenderOfTrack(length: number, toTracking: (msg: ALMessage) => RepairedSendTracking = () => ({})) {
-    const stores = createIndexedDbOutboundTestStores({
+async function createSenderOfTrack(
+    length: number,
+    shape = ADDRESSED_REPAIRS,
+    stores: ALOutboundRuntimeStores<OutboundTestPayload> = createIndexedDbOutboundTestStores({
         observer: createPassThroughIndexedDbOperationObserver(),
         namespace: 'served-repair-attempt'
-    });
-    const sender = createServedRepairSender(stores, toTracking);
+    })
+) {
+    const sender = createServedRepairSender(stores, shape);
     const sent = Array.from({ length }, (_, index): ALMessage => ({
         ...createOrderedRoomBroadcast(`track-${index + 1}`, 'none'),
         ordering: { orderingKey: 'conversation-1', epoch: 0, seq: index + 1 }
@@ -186,7 +256,7 @@ async function createSenderOfTrack(length: number, toTracking: (msg: ALMessage) 
 
 function createServedRepairSender(
     stores: ALOutboundRuntimeStores<OutboundTestPayload>,
-    toTracking: (msg: ALMessage) => RepairedSendTracking = () => ({})
+    shape: ServedRepairSenderShape
 ): ServedRepairSender {
     const repairFrames: RepairFrame[] = [];
     const repairCommits: string[] = [];
@@ -196,19 +266,13 @@ function createServedRepairSender(
         dropReasonCode: undefined,
         lane: 'durable',
         preparedMessages: [{ kind: 'send' }],
-        repairTracking: { enabled: true, algo: 'retransmit', maxAttempts: 4 },
-        ...toTracking(msg)
+        repairTracking: { enabled: true, algo: 'retransmit', maxAttempts: REPAIR_MAX_ATTEMPTS },
+        ...shape.toTracking(msg)
     });
     const runtime = createDefaultOutboundTestRuntime({
         stores,
         planOutgoingMessage,
-        planRepairMessage: async (msg, request) => ({
-            msg,
-            dropReasonCode: undefined,
-            lane: 'durable',
-            preparedMessages: [request.requestedByPeerId!, ...relayPeerIds].map((toPeerId) => ({ kind: 'repair', toPeerId })),
-            ...toTracking(msg)
-        }),
+        planRepairMessage: async (msg, request) => toRepairPlan(msg, [request.requestedByPeerId!, ...relayPeerIds], shape),
         diagnostics: (event) => {
             if (event.kind === 'commit-phases' && event.origin === 'repair' && event.commitOutcome === 'committed') {
                 repairCommits.push(event.msgId);
@@ -216,7 +280,7 @@ function createServedRepairSender(
         },
         sendPreparedMessage: async (prepared, _phase, lifecycle) => {
             if (prepared['kind'] === 'repair') {
-                repairFrames.push({ toPeerId: prepared['toPeerId']!, seq: lifecycle.canonicalMessage.ordering?.seq });
+                repairFrames.push({ toPeerId: prepared['toPeerId'], seq: lifecycle.canonicalMessage.ordering?.seq });
             }
             return { status: 'sent', submissionAttempted: true };
         }
@@ -237,6 +301,94 @@ function createServedRepairSender(
             await drainOutboundWorkDueNow(runtime, stores);
         }
     };
+}
+
+/** The repair plan for the copies to `toPeerIds`, one per receiver unless the copy is the same for every requester. */
+function toRepairPlan(
+    msg: ALMessage,
+    toPeerIds: readonly string[],
+    shape: ServedRepairSenderShape
+): ALOutboundDispatchPlan<OutboundTestPayload> {
+    return {
+        msg,
+        dropReasonCode: undefined,
+        lane: 'durable',
+        preparedMessages: shape.repairCopy === 'shared'
+            ? [{ kind: 'repair' }]
+            : toPeerIds.map((toPeerId) => ({ kind: 'repair', toPeerId })),
+        ...shape.toTracking(msg)
+    };
+}
+
+/** The repair of `msg` that the first report of `missingRanges` committed: its first page's only sequence. */
+function toFirstReportRepair(
+    msg: ALMessage,
+    missingRanges: readonly ALSeqRange[],
+    shape: ServedRepairSenderShape
+): ALOutboundCommitRepairInput<OutboundTestPayload> {
+    const hint: ALOutboundRepairHint = {
+        trigger: 'nack',
+        requestedByPeerId: REQUESTER,
+        logicalRecipientPeerId: REQUESTER,
+        failedPeerIds: [],
+        missingRanges,
+        gapRequestNumber: 1
+    };
+    return {
+        msg,
+        plan: toRepairPlan(msg, [REQUESTER], shape),
+        requesterKey: toALOutboundRepairRequesterKey(hint),
+        maxAttempts: REPAIR_MAX_ATTEMPTS,
+        requestNumber: hint.gapRequestNumber,
+        attemptIdentity: toALOutboundRepairGapAttemptIdentity(hint, toALOrderingTrackKey(msg)!, msg.ordering!.seq)
+    };
+}
+
+function createRepairDispatchAdmission(stores: OutboundTestStores): ALOutboundDispatchAdmission<OutboundTestPayload> {
+    return new ALOutboundDispatchAdmission<OutboundTestPayload>({
+        lane: 'durable',
+        admissionStore: stores.admissionStore,
+        toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
+        decodePreparedMessage: decodeOutboundTestPayload,
+        clock: { nowMs: Date.now },
+        signAdmittedMessage: undefined,
+        diagnostics: undefined,
+        settlements: () => {}
+    });
+}
+
+interface StoredRow {
+    readonly value: string;
+    readonly expireAtTimestamp: number | undefined;
+}
+
+interface RowChanges {
+    /** The keys whose stored value changed, appeared or went. */
+    readonly values: readonly string[];
+    /** The kinds of the rows whose value stayed and whose retention was renewed, as their keys name them. */
+    readonly renewedRows: readonly string[];
+}
+
+/** Every admission row and work entry as stored now, by key, except the version rows every commit moves. */
+function readRowsBesideVersions(backend: InMemoryAdmissionBackend): ReadonlyMap<string, StoredRow> {
+    const rows = new Map<string, StoredRow>();
+    for (const key of backend.peekKeys()) {
+        const row = backend.peek(key)!;
+        if (!/:(msg-)?version:/.test(key)) {
+            rows.set(key, { value: JSON.stringify(row.value), expireAtTimestamp: row.expireAtTimestamp });
+        }
+    }
+    for (const key of backend.workQueue.peekKeys()) {
+        rows.set(`work:${key}`, { value: JSON.stringify(backend.workQueue.peek(key)), expireAtTimestamp: undefined });
+    }
+    return rows;
+}
+
+function toRowChanges(before: ReadonlyMap<string, StoredRow>, after: ReadonlyMap<string, StoredRow>): RowChanges {
+    const keys = [...new Set([...before.keys(), ...after.keys()])];
+    const values = keys.filter((key) => before.get(key)?.value !== after.get(key)?.value);
+    const renewed = keys.filter((key) => !values.includes(key) && before.get(key)!.expireAtTimestamp !== after.get(key)!.expireAtTimestamp);
+    return { values, renewedRows: renewed.map((key) => key.split(':')[1]!).sort() };
 }
 
 function toGapNack({ revealing, missingRanges, requester = REQUESTER, gapRequestNumber = 1 }: GapReport): ALMessage {
