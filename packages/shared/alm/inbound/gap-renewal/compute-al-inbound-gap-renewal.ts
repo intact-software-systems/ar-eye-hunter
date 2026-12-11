@@ -4,7 +4,7 @@ import {
     AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
     AL_MESSAGE_RESOURCE_LIMITS
 } from '../../../al-contracts/al-message-resource-limits.ts';
-import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
@@ -16,6 +16,7 @@ import type {
 } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
+import type { ALInboundGapReport } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
 import {
@@ -39,21 +40,21 @@ export interface ToALInboundGapRenewalEffectsInput {
 
 /**
  * The missing ranges this arrival reports and arms a renewal for (D1101): every missing sequence no buffered copy
- * vouches for. A copy vouches for the sequences its own arrival found missing when its timers ask for them: it arrived
- * on this arrival's carrier, whose lane runs its timers, and its plan reported a gap. Its timers expire with it, so it
- * vouches only while it lives as long as this arrival does or through a first renewal from now: a copy that ends sooner
- * leaves the gap to this arrival. A silent copy vouches for what another copy vouched for at its arrival, and that one
- * lived as long as it, or through its own first renewal, so every vouched sequence was asked again at least once.
+ * vouches for. A copy vouches for the ranges its own arrival reported while the renewal chain that arrival armed may
+ * still ask for them: it arrived on this arrival's carrier, whose lane runs its timers; its chain has not yet asked
+ * for the last time; and, since its timers expire with it, it lives as long as this arrival does or through a first
+ * renewal from now. Once no copy vouches, as after an unanswered chain, the next arrival reports again and arms a fresh
+ * chain, so at most one chain asks for a sequence at a time.
  */
 export function computeALInboundUnvouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const observation = read.plan.orderingRuntime;
     if (observation.status !== 'gap') {
         return [];
     }
-    const vouchers = toALInboundGapVouchers(read);
+    const vouched = toALInboundVouchedRanges(read);
     return toALSeqRuns(
         observation.missingRanges.flatMap((range) => toALSeqs(range)).filter((seq) =>
-            !vouchers.some((voucher) => voucher.missingRanges.some((range) => range.from <= seq && seq <= range.to))
+            !vouched.some((range) => range.from <= seq && seq <= range.to)
         )
     );
 }
@@ -63,22 +64,39 @@ export function isALInboundGapReported(read: ALInboundMessageReadDto): boolean {
     return computeALInboundUnvouchedRanges(read).length > 0;
 }
 
-/** The buffered copies whose renewals still ask for what their own arrivals found missing, as this arrival needs. */
-function toALInboundGapVouchers(read: ALInboundMessageReadDto): readonly ALOrderingObservation[] {
+/** What a slot records of its arrival's report: the ranges it armed a chain for, and the latest that chain asks. */
+export function toALInboundGapReport(
+    renewals: readonly ALInboundEffectIntent[],
+    nowMs: number
+): ALInboundGapReport | null {
+    const missingRanges = renewals.flatMap((intent) =>
+        intent.payload.kind === 'renew-gap' ? [intent.payload.range] : []
+    );
+    return missingRanges.length === 0 ? null : { missingRanges, chainEndsAtMs: nowMs + AL_GAP_RENEWAL_CHAIN_LATEST_MS };
+}
+
+/** The ranges buffered copies reported whose chains still ask for them, as long as this arrival needs. */
+function toALInboundVouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const carrier = toALDeliveryCarrier(read.source);
     const ownExpireAtMs = resolveALMessageExpireAtMs(read.msg, read.plan.effective) ?? Number.POSITIVE_INFINITY;
     const neededUntilMs = Math.min(ownExpireAtMs, read.nowMs + AL_GAP_FIRST_RENEWAL_LATEST_MS);
     return read.bufferedSnapshots.flatMap((copy) => {
+        const report = copy.gapReport;
         const expireAtMs = resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) ?? Number.POSITIVE_INFINITY;
-        const vouches = copy.carrier === carrier && copy.plan.nack.reason === 'gap' &&
-            copy.plan.orderingRuntime.status === 'gap' && expireAtMs > read.nowMs && expireAtMs >= neededUntilMs;
-        return vouches ? [copy.plan.orderingRuntime] : [];
+        const vouches = report !== null && copy.carrier === carrier && report.chainEndsAtMs > read.nowMs &&
+            expireAtMs > read.nowMs && expireAtMs >= neededUntilMs;
+        return vouches ? report.missingRanges : [];
     });
 }
 
+const { gapRenewalIntervalsMs, gapRenewalMaxStretch } = AL_MESSAGE_RESOURCE_LIMITS;
+
 /** The latest a first renewal comes after its gap is reported: the first interval, stretched the most it may be. */
-const AL_GAP_FIRST_RENEWAL_LATEST_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs[0] *
-    AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
+const AL_GAP_FIRST_RENEWAL_LATEST_MS = gapRenewalIntervalsMs[0] * gapRenewalMaxStretch;
+
+/** The latest a chain's last renewal comes after its report: every interval, stretched the most they may be (10.5 s). */
+const AL_GAP_RENEWAL_CHAIN_LATEST_MS = gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0) *
+    gapRenewalMaxStretch;
 
 function toALSeqs(range: ALSeqRange): readonly number[] {
     return Array.from({ length: range.to - range.from + 1 }, (_, index) => range.from + index);

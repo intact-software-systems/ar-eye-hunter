@@ -152,6 +152,26 @@ describe('a receiver whose ordered track has a gap', () => {
         }
     );
 
+    // Ruling "Next arrival restarts (Recommended)": the slot's recorded report tells the next arrival its chain ended.
+    it.each(STORAGES)('on %s, reports again from the first copy after an unanswered chain, and asks again a second later', async (storage) => {
+        const fixture = createRenewalFixture(storage);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(2), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+        vi.setSystemTime(START_MS + 20_000);
+        const third = orderedMessage(3);
+        await fixture.runtime.admitIncomingMessage(third, INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 20_500);
+        const restarted = gapControls(fixture).slice(4);
+        await advanceTo(fixture, 21_000);
+
+        expect(restarted).toEqual([
+            { type: 'nack', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 1 }], msgId: third.id.msgId, expectedSeq: 1 }
+        ]);
+        expect(gapControls(fixture).slice(5)).toEqual([
+            { type: 'nack', gapRequestNumber: 2, missingRanges: [{ from: 1, to: 1 }], msgId: third.id.msgId, expectedSeq: 1 }
+        ]);
+    });
+
     // Breaks when nothing wakes the lane for a timer that comes due with nothing else arriving: today the rotation's
     // per-round probe keeps the engine passing, and the due time it advertises at the end of a turn is the second path.
     // Without both, only the engine's idle backoff reaches the row, near 3 s; the 2 s ceiling tells the two apart. The

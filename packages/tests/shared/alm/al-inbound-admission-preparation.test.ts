@@ -187,6 +187,7 @@ describe('inbound admission preparation boundary', () => {
                 carrier: 'ws' as const,
                 copyCarriers: [{ carrier: 'ws' as const, ackToPeerId: message.id.senderId }],
                 completesThrough: 1,
+                gapReport: null,
                 ownerRetainUntilMs: prepared.read.nowMs + prepared.read.retention.msgOwnerTtlMs
             },
             supersedence: {},
@@ -745,6 +746,7 @@ function toBufferedReleaseRead(
             carrier: 'ws',
             copyCarriers: [{ carrier: 'ws', ackToPeerId: message.id.senderId }],
             completesThrough: 1,
+            gapReport: null,
             ownerRetainUntilMs: prepared.read.nowMs + prepared.read.retention.msgOwnerTtlMs
         },
         supersedence: {},

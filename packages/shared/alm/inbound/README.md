@@ -749,6 +749,13 @@ Until the sweep runs, every admission on that ordered track, which reads every b
 `ALAdmissionCorruptionError`; other tracks and every other row are untouched. Memory pairs start empty after a reload or
 a restart, so they hold no such row. Nothing is migrated.
 
+**The gap-report field.** The buffered slot's `gapReport` (D1101, ruled 2026-12-11 "Add a field to the row
+(Recommended)") is required in the contract and nullable. A slot the previous build wrote has no such field, and every
+reader (the admission read and the volatile eviction sweep) decodes its absence as null, a copy whose renewal chain runs
+no more: the next arrival behind that gap reports it and starts a chain. The field is part of the same JSON state row on
+memory, IndexedDB and PostgreSQL stores, so no schema changes, no row is migrated or backfilled, and
+`AL_ADMISSION_SCHEMA_ID` is not bumped. A gap report naming no range fails strict decoding.
+
 **The envelope-version window.** PostgreSQL rows carry no schema identity, so the roster-fence bump
 (D147) made older browser schemas incompatible, which current opening refuses without resetting them.
 The trace bump (D447) moved the envelope from `v: 3` to `v: 4` with a required `id.traceId`. On the
@@ -935,11 +942,14 @@ or `local-disabled`) naming the message it read.
 A receiver reports a gap once (D1101, amending D679 and D680): the gap NACK is the gap's one report, sent with no
 `missing-seq` repair request beside it, since the origin folds both into one hint and a relay passes on only the NACK.
 An admission reports, and arms a renewal timer for, every missing sequence no buffered copy vouches for
-([`computeALInboundUnvouchedRanges`](./gap-renewal/compute-al-inbound-gap-renewal.ts)). A buffered copy vouches for
-the sequences its own arrival found missing while its timers still ask for them: it arrived over this arrival's
-carrier, whose lane runs its timers, its plan reported a gap, and it lives as long as this arrival does or at least
-until a first renewal from now (1.5 s), since its timers expire with it. A later copy behind a gap that stands
-therefore reports nothing, and a lost report is asked again by a timer about a second later. A copy that reveals a
+([`computeALInboundUnvouchedRanges`](./gap-renewal/compute-al-inbound-gap-renewal.ts)). Each buffered slot records
+what its own arrival reported (`gapReport`: the ranges it armed timers for and `chainEndsAtMs`, when that chain asks
+for the last time at the latest, 10.5 s after the report), or null when it reported nothing; a slot written before the
+record holds no field and reads as null. A buffered copy vouches for the ranges it reported while its chain may still
+ask for them: it arrived over this arrival's carrier, whose lane runs its timers, its chain has not ended, and it lives
+as long as this arrival does or at least until a first renewal from now (1.5 s), since its timers expire with it. A
+later copy behind a gap that stands therefore reports nothing, and a lost report is asked again by a timer about a
+second later. A copy that reveals a
 missing sequence below every copy that reported one, as a WS server's `every-track` observer finds through a copy's
 carrier prior, reports that sequence and arms its timer. After a carrier hand-over the first copy over the new
 carrier reports the gap again and arms its timers there; the copies after it on that carrier report nothing. A copy
@@ -947,9 +957,9 @@ the receiver refuses (`overloaded`, say) while its track shows a gap asks for it
 refusal NACK under the same rule, and arms no timer. A counted RTC recipient whose page cannot sign its gap NACK
 sends the unsigned `missing-seq` request in its place, which its origin admits from a recipient its receipt expects,
 and every renewal does the same ([`signALInboundReceiptControls`](./receipt-proof/sign-al-inbound-receipt-controls.ts)):
-the missing send may have asked for no receipt, so no receipt timer of the origin's retries it. Once a timer chain
-has run its three renewals, a gap every request missed is asked again only when no buffered copy vouches for it any
-more; a copy that never expires vouches for as long as it is held.
+the missing send may have asked for no receipt, so no receipt timer of the origin's retries it. Once a chain has asked
+for the last time unanswered, the next arrival reports the gap once more and arms a fresh chain, so a route that
+dropped every request still gets one more after a reshape, and at most one chain asks for a sequence at a time.
 
 A receiver asks again while a gap stands. The admission that reports a range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request

@@ -37,7 +37,8 @@ import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import {
     isALInboundGapNackIntent,
     isALInboundGapReported,
-    toALInboundGapRenewalEffects
+    toALInboundGapRenewalEffects,
+    toALInboundGapReport
 } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import {
     prepareALInboundCommitBundle,
@@ -186,11 +187,16 @@ function computeALInboundAdmissionChanges(
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
         ? toALInboundNegativeControlEffects(controls, reportsGap)
         : toALInboundLocalDeliveryEffects(controls);
+    const renewals = toALInboundGapRenewalEffects({
+        read,
+        gapNack: delivery.find(isALInboundGapNackIntent),
+        selfPeerId: input.facts.selfPeerId
+    });
     return {
         read,
         mutations: [
             ...toALInboundAdmittedMessageMutations(read),
-            ...toALInboundDeliveryMutations(read),
+            ...toALInboundDeliveryMutations(read, toALInboundGapReport(renewals, read.nowMs)),
             ...acknowledgements.mutations
         ],
         effects: [
@@ -199,11 +205,7 @@ function computeALInboundAdmissionChanges(
             ...toALInboundForwardingEffects(controls, shouldForward, reportsGap),
             ...acknowledgements.completedEffects,
             ...toALInboundBufferedReleaseEffects(read),
-            ...toALInboundGapRenewalEffects({
-                read,
-                gapNack: delivery.find(isALInboundGapNackIntent),
-                selfPeerId: input.facts.selfPeerId
-            })
+            ...renewals
         ]
     };
 }

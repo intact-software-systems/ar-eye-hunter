@@ -13,6 +13,7 @@ import type {
     ALInboundMessageReadDto,
     ALInboundUndeliveredOwnerMutation
 } from '../al-inbound-admission-store.ts';
+import type { ALInboundGapReport } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { computeALInboundLiveIdMarkerExpiryMs } from '../lane/al-inbound-live-id-marker.ts';
 import { toALInboundRecordedCopyMutation } from './al-inbound-buffered-copy-carriers.ts';
@@ -124,9 +125,13 @@ export function computeALInboundDedupExpiryMs(input: ComputeALInboundDedupExpiry
     return Math.max(windowExpiryMs, deadlineExpiryMs);
 }
 
-/** The buffered ordered-message slot, plus the older superseded slots this message replaces. */
+/**
+ * The buffered ordered-message slot, recording `gapReport`, what the arrival reported of its gap, plus the older
+ * superseded slots this message replaces.
+ */
 export function toALInboundDeliveryMutations(
-    read: ALInboundMessageReadDto
+    read: ALInboundMessageReadDto,
+    gapReport: ALInboundGapReport | null
 ): readonly ALInboundAdmissionMutation[] {
     const plan = read.plan;
     const mutations = plan.localDelivery.deferred
@@ -166,7 +171,8 @@ export function toALInboundDeliveryMutations(
         plan,
         carrier: toALDeliveryCarrier(read.source),
         copyCarriers: [],
-        completesThrough: plan.orderingRuntime.seq
+        completesThrough: plan.orderingRuntime.seq,
+        gapReport
     };
     mutations.push(
         toALInboundRecordedCopyMutation(read, slot, {

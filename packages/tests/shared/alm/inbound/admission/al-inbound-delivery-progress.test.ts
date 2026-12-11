@@ -30,6 +30,7 @@ function toSlot(status: ALOrderingObservation['status'], completesThrough: numbe
         carrier: 'rtc',
         copyCarriers: [{ carrier: 'rtc', ackToPeerId: 'sender' }],
         completesThrough,
+        gapReport: null,
         ownerRetainUntilMs: 1_000
     };
 }

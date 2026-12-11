@@ -138,7 +138,8 @@ function createBufferedSnapshot(): ALStoredInboundBufferedSnapshot {
         plan: planMessage(message),
         carrier: 'ws' as const,
         copyCarriers: [{ carrier: 'ws' as const, ackToPeerId: message.id.senderId }],
-        completesThrough: 2
+        completesThrough: 2,
+        gapReport: null
     };
 }
 
@@ -617,6 +618,49 @@ describe('inbound admission persisted values', () => {
 
         await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 3, nowMs: Date.now() })).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         await expect(readIncoming(store, message)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+
+    // D1101, ruling "Add a field to the row (Recommended)": no migration; an older slot reads as no chain running.
+    it.each<[string, Readonly<Record<string, unknown>>, ALStoredInboundBufferedSnapshot['gapReport']]>([
+        ['a slot written before the gap report was recorded', {}, null],
+        ['a slot whose arrival reported nothing', { gapReport: null }, null],
+        [
+            'a slot whose arrival reported a gap',
+            { gapReport: { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 } },
+            { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 }
+        ]
+    ])('reads %s with the gap report it holds', async (_name, report, expected) => {
+        const { backend, store } = createFixture();
+        const { gapReport: _gapReport, ...unreported } = createBufferedSnapshot();
+        await backend.write(async (transaction) => {
+            await writeCanonicalMessage(transaction);
+            await transaction.set(`inbound:delivered:${unreported.trackKey}`, { completedThrough: 1, expireAtTimestamp: Date.now() + 60_000 });
+            await transaction.set(`inbound:buffered:${unreported.trackKey}:2`, { ...unreported, ...report });
+            await transaction.set('inbound:msg-owner:message:sender%3Awith%3Adelimiter', {
+                msgId: message.id.msgId,
+                senderId: message.id.senderId,
+                source: { kind: 'ws-client', peerId: message.id.senderId, authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
+                supersedenceKey: null,
+                deliveredLocally: true
+            });
+        });
+
+        const read = await store.readBufferedRelease({ trackKey: unreported.trackKey, seq: 2, nowMs: Date.now() });
+
+        expect(read?.snapshot.gapReport).toEqual(expected);
+    });
+
+    it('rejects a buffered snapshot whose gap report names no missing range, at its own slot', async () => {
+        const { backend, store } = createFixture();
+        const snapshot = createBufferedSnapshot();
+        const key = `inbound:buffered:${snapshot.trackKey}:2`;
+        await backend.write(async (transaction) => {
+            await writeCanonicalMessage(transaction);
+            await transaction.set(key, { ...snapshot, gapReport: { missingRanges: [], chainEndsAtMs: 10_500 } });
+        });
+
+        await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 2, nowMs: Date.now() }))
+            .rejects.toMatchObject({ name: 'ALAdmissionCorruptionError', key });
     });
 
     it.each<[string, Readonly<{ completesThrough?: number; }>]>([

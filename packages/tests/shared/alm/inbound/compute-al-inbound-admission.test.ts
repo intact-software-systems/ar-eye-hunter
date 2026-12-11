@@ -246,6 +246,42 @@ describe('the arrival that reports its track\'s gap', () => {
         expect(toRenewedRanges(later)).toEqual([]);
     });
 
+    // Ruling "Next arrival restarts (Recommended)": the report's renewal chain ends 10.5 s after it at the latest.
+    it('reports nothing for a later copy while the reporting copy\'s renewal chain may still run', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+        vi.setSystemTime(Date.now() + 10_499);
+        const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    it('reports again, and arms a fresh chain, from the first copy after the reporting copy\'s chain ended (S1)', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+        vi.setSystemTime(Date.now() + 20_000);
+        const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    it('keeps one chain at a time: the copy after a restarted report reports nothing', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+        vi.setSystemTime(Date.now() + 20_000);
+        expect(
+            await store.commitBundle(
+                await computeArrival(store, withLifetime(ordered('restarts', 4), 60_000), SUBSCRIBED_LEAF)
+            )
+        ).toBe('committed');
+        vi.setSystemTime(Date.now() + 1_000);
+        const after = await computeArrival(store, withLifetime(ordered('after', 5), 60_000), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(after)).toEqual([]);
+        expect(toRenewedRanges(after)).toEqual([]);
+    });
+
     it('reports a copy that fills part of the gap by nothing: the renewal asks for what is left', async () => {
         const store = await commitArrivals([ordered('reveals', 5)]);
         const splitting = await computeArrival(store, ordered('splits', 3), SUBSCRIBED_LEAF);

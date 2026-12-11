@@ -2852,9 +2852,13 @@ reveals it; later arrivals behind the same gap report nothing, so a report
 lost on its way is asked again by the first renewal, about a second later
 (D1101). A later arrival reports a missing sequence again only when no
 buffered copy that reported it, over the same carrier, lives through a first
-renewal: after a carrier hand-over the first arrival over the new carrier
-reports it. A counted RTC recipient that cannot sign its gap NACK sends an
-unsigned `missing-seq` repair request as the report. Reports of a gap the
+renewal while its chain still runs: after a carrier hand-over the first
+arrival over the new carrier
+reports it. Once the four requests went unanswered (10.5 s after the report
+at the latest), the next arrival reports the gap once more and starts a fresh
+chain of renewals, so a gap whose requests died on an old route is repaired
+over the new one. A counted RTC recipient that cannot sign its gap NACK sends
+an unsigned `missing-seq` repair request as the report. Reports of a gap the
 sender already answered draw nothing more. A frame that is only late, by well under a second, draws no
 renewal. Renewal holds on direct links and through RTC relays alike, on a
 receipted track and on an `ack: 'none'` one: a renewal asks the peer the gap was

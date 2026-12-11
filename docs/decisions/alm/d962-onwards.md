@@ -3959,25 +3959,35 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   sends a `missing-seq` repair request beside it, and a renewal (D680) asks again by its gap NACK alone. An
   arrival reports, and arms a renewal for, every missing sequence no buffered copy vouches for;
   `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
-  sequences its own arrival found missing when it arrived over the arrival's carrier, its plan reported a gap,
-  and it lives as long as the arrival does or at least until a first renewal from now (1.5 s), since its
-  renewals expire with it. So a later arrival behind a gap that stands reports nothing, a lost first report is
-  renewed even when the copy that revealed it lives less than the first renewal's delay, a copy that reveals a
-  sequence below every copy that reported one (a WS server's `every-track` observer, through the carrier prior)
-  reports and arms it, and after a carrier hand-over the first arrival over the new carrier reports the gap
-  and arms its renewals there. This amends D680, which armed only the ranges an arrival found newly missing. A
+  ranges its own arrival reported while the renewal chain that arrival armed may still ask for them: it arrived
+  over the arrival's carrier, its chain has not yet reached its last renewal, and it lives as long as the arrival
+  does or at least until a first renewal from now (1.5 s), since its renewals expire with it. So a later arrival
+  behind a gap that stands reports nothing, a lost first report is renewed even when the copy that revealed it
+  lives less than the first renewal's delay, a copy that reveals a sequence below every copy that reported one (a
+  WS server's `every-track` observer, through the carrier prior) reports and arms it, and after a carrier
+  hand-over the first arrival over the new carrier reports the gap and arms its renewals there. This amends D680,
+  which armed only the ranges an arrival found newly missing. A
   copy the receiver refuses while its track shows a gap still sends a `missing-seq` request beside its refusal
   NACK, under the same rule, and arms no renewal. The gap NACK stays because every consumer reads it: the
   origin folds both controls into one repair hint, a relay passes on only the gap NACK toward the origin, the
   WS server repairs from it, and it alone carries the receiver's signature and `relayHopsLeft`. The request
   number keeps D679's meaning: 1 for the report an arrival causes, one more at each renewal. The wire, the
-  control versions, the stored rows and the writes are unchanged; the decoders still accept a `missing-seq`
-  request.
+  control versions and the writes are unchanged; the decoders still accept a `missing-seq` request. The
+  buffered slot gains one field, below.
 - Amended the same day, ruling "Send the unsigned request (Recommended)": a counted RTC recipient whose page
   cannot sign its gap NACK sends the unsigned `missing-seq` request as that gap's one report, renewed as the
   NACK is (`signALInboundReceiptControls`). Never both from one arrival or one renewal. The origin admits the
   request from a recipient its receipt expects. Without it nothing repaired a missing send that asked for no
   receipt below a revealing copy that asked for one.
+- Amended the same day, rulings "Next arrival restarts (Recommended)" and "Add a field to the row
+  (Recommended)": once a gap's chain has asked for the last time unanswered, the next arrival reports the gap
+  once more and arms a fresh chain, and at most one chain asks for a sequence at a time. Each buffered slot
+  records the gap its own arrival reported, the ranges it armed renewals for and when that chain asks for the
+  last time at the latest (`gapReport`: `missingRanges` and `chainEndsAtMs`, 10.5 s after the report, the
+  intervals at their longest stretch), or null when it reported none. A slot written before the record holds no
+  field and reads as null, a copy whose chain runs no more: no migration and no backfill. The slot is the same
+  JSON state row on every store (memory, IndexedDB and PostgreSQL), so no schema changes. A restart can come up
+  to 3.5 s after a chain stretched less than the most actually ended.
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
@@ -3989,7 +3999,9 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts`,
   `packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordering-validation.ts`,
   `packages/tests/shared/alm/lost-repair-frame-stream.test.ts`,
+  `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`,
   `packages/tests/shared/alm/inbound/compute-al-inbound-admission.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`
@@ -4032,3 +4044,37 @@ time:
 >   - "Send nothing, document it": "Keep #1172 as it is: rely on the sender's receipt timer, and list the
 >     no-receipt case on the limits page as a stated gap."
 > - Answer: "Send the unsigned request (Recommended)".
+>
+> One report per gap (#1172), case 2 of 2. A receiver repeats its gap report on a timer, four times over about 7
+> to 10.5 s. If all four go unanswered, #1172 stays silent about that gap until the message that revealed it
+> expires. Today every later message repeats the report, so after a route change, such as a relay leaving, the gap
+> can still be repaired over the new route. With #1172 it can't, as read from the code (not run). What should
+> happen once the renewals run out?
+>
+> - Options:
+>   - "Next arrival restarts (Recommended)": "After the fourth renewal goes unanswered, the next message that
+>     arrives reports the gap once more and starts a fresh chain of four renewals. A dead route still gets a
+>     retry, and reports stay bounded: at most one chain at a time."
+>   - "Stay silent, document it": "Keep #1172 as it is: no further report until the revealing message expires,
+>     and list it on the limits page as a stated gap."
+> - Answer: "Next arrival restarts (Recommended)".
+
+The question that followed, asked after the implementer found the ruling needs chain state the stored row lacked,
+and its options, word for word:
+
+> #1172, your ruling "Next arrival restarts": after four unanswered renewals, the next arriving message reports
+> the gap again. To do that, the receiver must know whether a renewal chain for that gap is still running. Its
+> stored data can't tell today: a held message's stored row doesn't record which message reported the gap or when
+> its chain ends. Either the stored row changes or the check costs extra reads. None of the options writes outside
+> AppInbox. Which way?
+>
+> - Options:
+>   - "Add a field to the row (Recommended)": "Each held message's stored row also records the gap ranges it
+>     reported and when its renewal chain ends (at most 10.5 s later). No extra reads. An existing row without the
+>     field reads as "no chain running", so no migration."
+>   - "Narrow an existing field": "Keep the row's shape, but its stored `nack` plan field records only what that
+>     message itself reported. The arrival then reads the reporters' pending renewal rows: at most 3 extra reads
+>     per reported range. Changes what an existing stored field means."
+>   - "Read every renewal row": "No stored change: check the renewal rows of every held message, up to about 768
+>     reads per arrival. Costly under load."
+> - Answer: "Add a field to the row (Recommended)".

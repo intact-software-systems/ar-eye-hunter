@@ -23,7 +23,7 @@ import {
     type SessionNextHops
 } from './rtc-layout-mesh-fixture.ts';
 import { createOriginOverlay } from './rtc-origin-overlay-fixture.ts';
-import { deliverEach, readOrderingPositions } from './rtc-relay-chain-test-support.ts';
+import { deliverEach, publishOrderedFromOrigin, readOrderingPositions } from './rtc-relay-chain-test-support.ts';
 import {
     acceptAtOrigin,
     acceptEachAtOrigin,
@@ -206,6 +206,36 @@ describe('a renewal of a gap below a relay after a reshape (6d)', () => {
         // The receipted 1 and 3 go again only because the receipt the leaf could not sign never counted it.
         expect(gap.chain.origin.channels.c!.sent.map((copy) => copy.ordering?.seq)).toEqual([1, 3, 2]);
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
+    });
+
+    // Ruling "Next arrival restarts (Recommended)": once the chain ended, the next arrival reports the gap again.
+    it('after the old relay dropped all four requests, the first arrival over the new route reports the gap again and it is repaired there', async () => {
+        const gap = await createGapChain({
+            ack: 'none',
+            leaf: { neighbourPeerIds: ['r', 'a'], initialOverlay: createOriginOverlay(RELAYED_LEAF.c!, RELAYED_LEAF) }
+        });
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        await readLeafControls(gap);
+        // Nothing the leaf sends `r` from here on reaches anybody: every request dies on the old route.
+        await advanceChainBy(gap, 11_000);
+        const toOldRelay = await gap.leaf.readSent('r');
+
+        promoteDirectLeafLayout(gap);
+        const next = await publishOrderedFromOrigin({ origin: gap.chain.origin, seq: 4, ack: 'none', reliability: 'at-least-once', nextHopPeerId: 'c' });
+        await gap.leaf.receive(next, 'a');
+        await drainUntil(async () => readGapRequests(await gap.leaf.readSent('a')).length > 0);
+        const toOrigin = await gap.leaf.readSent('a');
+        const outcomes = await acceptEachAtOrigin(gap, toOrigin);
+        const repairs = gap.chain.origin.channels.c!.sent.filter((copy) => copy.ordering?.seq === 2);
+        await deliverEach(repairs, gap.leaf, 'a');
+        await drainUntil(() => gap.leaf.delivered.length >= 4);
+
+        expect(readGapRequests(toOldRelay)).toEqual([['nack', 1, 'r'], ['nack', 2, 'r'], ['nack', 3, 'r'], ['nack', 4, 'r']]);
+        expect(readGapRequests(toOrigin)).toEqual([['nack', 1, 'a']]);
+        expect(toOrigin.map((control) => outcomes.get(control))).toContain('committed');
+        expect(repairs).toHaveLength(1);
+        expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3, 4]);
     });
 
     it('during the overlap the old relay still routes to the leaf: the renewal goes to it and is served', async () => {
