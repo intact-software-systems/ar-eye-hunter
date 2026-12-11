@@ -841,7 +841,7 @@ Each item has an id for later reference, its source, and a class:
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
-| R24 | A carrier prior of 0 over a held start wrote a corrupt ordering snapshot         | #1006, #1138, D1105, #1175            | Closed  |
+| R24 | A carrier prior of 0 over a held start wrote a corrupt ordering snapshot         | #1006, #1138, D1105, #1175            | Should  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1369,8 +1369,11 @@ Notes on the rows that need them:
   WS send (`0`) was delivered as an omission while the server still held copies of its track behind
   the start. The position passed them and kept them buffered, a snapshot the store's own read
   refuses, so every later admission on the track failed as corrupt until the snapshot's TTL (60
-  minutes), and the held copies were never delivered. Closed by #1175 (D1105): the copy waits behind
-  the held copies and is released after them, and a commit refuses a position its read would refuse.
+  minutes), and the held copies were never delivered. #1175 (D1105) closes that: the copy follows
+  the highest live copy the server holds below it, a release never passes a live copy and drops the
+  expired ones below it, and a commit refuses a position its read would refuse. Open: a live copy
+  whose wait names a held copy that expires before the awaited send arrives is not delivered when
+  it does, and waits until it expires.
 
 ### 5.2 Security and trust
 

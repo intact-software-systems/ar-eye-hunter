@@ -4012,16 +4012,24 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   default), and the held copies were never delivered. It came in with #1006 and no stated limit
   covered it. Asked in the session of 2026-12-11 how to take the fix; the answer is below.
 - Options: not recorded in this entry; the answer, word for word, is below.
-- Decision: "Own PR now, test first (Recommended)". The ordering rule
-  (`computeALCarrierPriorMissingSpan`) holds such a copy behind the highest copy the server buffers
-  below it and asks for what that copy waits for, down the existing chain of buffered carrier
-  priors; with no buffered copy below it, the copy is still delivered at once. The held copies and
-  the new copy are then released in order when that send arrives, or when the bounded hold ends
-  (D713; on a track that delivered something, when its gap ends), so the position never passes a
-  buffered copy. The commit's mutation validation (`validateALInboundAdmissionMutation`) now refuses
-  a track position that the read's decoder (`decodeALInboundOrderingSnapshot`) refuses, so any such
-  position fails its own commit at once. No stored row, wire value or public type changes, and
-  nothing is written outside AppInbox.
+- Decision: "Own PR now, test first (Recommended)". At the WS server the prior read
+  (`resolveALOrderingObserverPriorSeq`) takes such a copy's prior as the highest live copy the
+  server buffers below it, or the position where it buffers none, and reads every buffered copy's
+  prior, the bounded hold's entry included, the same way; the copy waits behind that one and asks
+  for what it waits for, down the existing chain of buffered carrier priors
+  (`computeALCarrierPriorMissingSpan`). A release there (`computeContiguousOrdering`) takes only the
+  lowest live buffered copy above the position, once the position reaches the WS send it follows,
+  so the position never passes a live copy; it passes the expired buffered copies below the copies
+  it releases and drops them from the track, as a bounded hold's end passes them. Held at a start,
+  the copies are released in order when the awaited send arrives or when the bounded hold ends
+  (D713); on a track that delivered something they wait for the send, with no bound but their own
+  expiry. A session's release rule is unchanged. The commit's mutation validation
+  (`validateALInboundAdmissionMutation`) refuses a track position that the read's decoder
+  (`decodeALInboundOrderingSnapshot`) refuses, so any such position fails its own commit at once;
+  after this change no WS server path is known to reach it. No stored row, wire value or public
+  type changes, and nothing is written outside AppInbox. Left open: a live copy whose wait names a
+  held copy that expires before the awaited send arrives is not delivered when it does, since its
+  delivery still waits on the expired copy, and it waits until it expires.
 - Reason: the documents already settle what the held copies need. The outbound README ("Sent
   positions", the carrier-prior walk) calls naming `0` over a buffered confirmed send "not safe"
   because the server "would read `0` as a prior at its own position and deliver the new copy ahead of
@@ -4034,10 +4042,15 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   server holds.
 - Code and tests: `packages/shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts`,
   `packages/shared/alm/inbound/admission/validate-al-inbound-admission-mutation.ts`,
+  `packages/shared/alm/compute-al-ordering-observation.ts`,
+  `packages/shared/alm/inbound/al-inbound-planner-snapshot.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/README.md`,
   `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
   `packages/tests/shared/alm/inbound/validate-al-inbound-admission-mutation.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ws-leg-held-start.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ws-leg-expired-wait.test.ts`,
   `packages/tests/shared-server/integration/postgres/al-inbound-gap-renewal.test.ts`
 - Source: Maintainer answer in the session of 2026-12-11; #1175.

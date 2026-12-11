@@ -1047,12 +1047,19 @@ WS send the server may still be waiting for states `0`, and a server that lost t
 still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
 hold. A carrier prior that names none (`0`, or one at the position) says the origin awaits no lower WS send, not that
 the server holds none below the copy: the origin stops naming a held copy once its `admitted` receipt confirms it or it
-ends, and a held copy's WS send may end at the origin while its slot here still lives. So a server that buffers copies
-of the track below such a copy never delivers it ahead of them: it holds the copy behind the highest of them and asks
-for what that one waits for, down the chain above, so the copies are released in order when that send arrives or the
-bounded hold (on a track that delivered something, its gap) ends, and the position never passes a buffered copy
-(D1105). Delivering the copy as an omission instead moved the position past the held copies and kept them buffered, a
-snapshot the store's own read refuses, so every later admission on the track failed as corrupt until the snapshot's TTL.
+ends, and a held copy's WS send may end at the origin while its slot here still lives. So the server reads such a
+copy's prior as the highest live copy it buffers below it, or its own position when it buffers none
+(`resolveALOrderingObserverPriorSeq`, which reads every buffered copy's prior the same way, the bounded hold's entry
+included): the copy waits behind that one and asks for what it waits for, down the chain above. A release at the
+server takes only the lowest live buffered copy above the position, once the position reaches the WS send that copy
+follows, so the position never passes a live copy; it passes an expired buffered copy below the copies it releases and
+drops it from the track, which no delivery will reach. Held at a start, the copies are released in order when the
+awaited send arrives or when the bounded hold ends; on a track that delivered something they wait for the send, with
+no bound but their own expiry (D1105). Delivering the copy as an omission instead moved the position past the held
+copies and kept them buffered, a snapshot the store's own read refuses, so every later admission on the track failed
+as corrupt until the snapshot's TTL. One path stays open: a live copy whose wait names a held copy that expires before
+the awaited send arrives is not delivered when it does: its delivery still waits on the expired copy, so it waits
+until it expires.
 A copy of a client's own WS send carries no
 frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
 unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
