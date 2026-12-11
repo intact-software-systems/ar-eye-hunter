@@ -1045,13 +1045,22 @@ differs from it by the origin's word alone as the same message, and replays the 
 WS send the server may still be waiting for states `0`, and a server that lost the track
 (a restart, another instance) enters at it; one that names a send takes one gap round per lower WS send the origin can
 still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
-hold. A copy of a client's own WS send carries no
+hold. A carrier prior that names none (`0`, or one at the position) says the origin awaits no lower WS send, not that
+the server holds none below the copy: the origin stops naming a held copy once its `admitted` receipt confirms it or it
+ends, and a held copy's WS send may end at the origin while its slot here still lives. So a server that buffers copies
+of the track below such a copy never delivers it ahead of them: it holds the copy behind the highest of them and asks
+for what that one waits for, down the chain above, so the copies are released in order when that send arrives or the
+bounded hold (on a track that delivered something, its gap) ends, and the position never passes a buffered copy
+(D1105). Delivering the copy as an omission instead moved the position past the held copies and kept them buffered, a
+snapshot the store's own read refuses, so every later admission on the track failed as corrupt until the snapshot's TTL.
+A copy of a client's own WS send carries no
 frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
 unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
 frozen multicast verbatim, so a WS client that audience names takes the rule on the server's copy, with the server's
 own record for it. Any
 other recipient with no snapshot enters a recorded track at its copy (`entered`); one whose position `L` the copy's
-prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
+prior meets, with the sequence past `L + 1`, delivers it `omitted` (the WS server only where it buffers no copy below
+it, above); a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a
 record reads the rule above. `entered` and `omitted` deliver as `in-order` does, a buffered copy whose own prior
 equals `L` is released as its successor, and delivery progress jumps to a delivered sequence once its predecessor
@@ -1335,7 +1344,9 @@ checks the bundle as a whole — its limits, effect writes, provenance lifetimes
 canonical messages — and
 [`validateALInboundAdmissionMutation`](./admission/validate-al-inbound-admission-mutation.ts)
 reports every reason one mutation may not be committed, including whether it writes
-outside the original observations the read captured.
+outside the original observations the read captured. A track position it writes must pass the decoder its read uses
+(`decodeALInboundOrderingSnapshot`: buffered sequences unique and above the position), so a position the read would
+refuse fails its commit at once instead of every later admission on the track (D1105).
 
 [`ALInboundAdmissionStore`](./al-inbound-admission-store.ts) owns persisted
 observations and conditional admission; its private provider-backed implementation
