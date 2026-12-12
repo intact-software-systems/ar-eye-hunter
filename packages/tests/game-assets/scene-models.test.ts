@@ -98,6 +98,24 @@ it('advances by distance across loop boundaries, crossfades poses, and consumes 
     }
 });
 
+it.each([
+    { from: 1.5, to: 4, quarter: 0.25, targetQuarter: 1 / 6 },
+    { from: 4, to: 1.5, quarter: 1 / 6, targetQuarter: 0.25 }
+])('carries a quarter stride from $from to $to metres per second, resetting after idle', async ({ from, to, quarter, targetQuarter }) => {
+    const actor = await attach(explorer, parent);
+    const reference = await attach(explorer, parent);
+    actor.update({ speed: from, elapsedSeconds: quarter });
+    actor.update({ speed: to, elapsedSeconds: 0.2 });
+    reference.update({ speed: to, elapsedSeconds: targetQuarter + 0.2 });
+    expect(thigh(actor)).toEqual(thigh(reference).map((value) => expect.closeTo(value, 5)));
+
+    const fresh = await attach(explorer, parent);
+    actor.update({ speed: 0, elapsedSeconds: 0.2 });
+    actor.update({ speed: from, elapsedSeconds: 0.3 });
+    fresh.update({ speed: from, elapsedSeconds: 0.3 });
+    expect(thigh(actor)).toEqual(thigh(fresh));
+});
+
 it('returns from culling mid-blend with the same pose as a continuously visible explorer', async () => {
     const visible = await attach(explorer, parent);
     const hidden = await attach(explorer, parent);
@@ -111,15 +129,15 @@ it('returns from culling mid-blend with the same pose as a continuously visible 
     expect(thigh(hidden)).toEqual(thigh(visible));
 });
 
-it('keeps the skinned soles near the ground throughout walk and run cycles', async () => {
-    for (const speed of [1.5, 4]) {
+it('keeps the skinned soles near the ground throughout walk and run cycles and their crossfade', async () => {
+    for (const [from, to] of [[1.5, 1.5], [4, 4], [1.5, 4]]) {
         const actor = await attach(explorer, parent);
         const body = actor.getChildMeshes().find((mesh) => mesh.skeleton);
         if (!body?.skeleton) {
             throw new Error('Missing skinned body');
         }
-        for (let i = 0; i < 24; i++) {
-            actor.update({ elapsedSeconds: 1 / 24, speed });
+        for (let i = 0; i < 60; i++) {
+            actor.update({ elapsedSeconds: 1 / 60, speed: i < 31 ? from : to });
             body.skeleton.prepare(true);
             body.refreshBoundingInfo(true, false);
             expect(Math.abs(body.getBoundingInfo().boundingBox.minimum.y)).toBeLessThan(0.015);

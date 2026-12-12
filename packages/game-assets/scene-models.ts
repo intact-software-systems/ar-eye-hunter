@@ -6,7 +6,7 @@ import { Either } from '../shared/resilience/Either.ts';
 import { SingleFlight } from '../shared/resilience/single-flight.ts';
 import { toError } from '../shared/resilience/to-error.ts';
 
-import type { ModelMotion } from './model-motion.ts';
+import type { ModelMotion, ModelMotionState } from './model-motion.ts';
 import { ModelPlayback } from './model-playback.ts';
 
 export class SceneModels {
@@ -134,6 +134,14 @@ export class SceneModel extends TransformNode {
         if (!this.isDisposed()) {
             this.playback.update(motion, poseIntervalSeconds);
         }
+    }
+
+    startMotion(state: ModelMotionState | undefined): boolean {
+        if (state) {
+            return this.playback.restore(state);
+        }
+        this.update({ elapsedSeconds: 0, speed: 0 });
+        return true;
     }
 
     /** Transfer playback and held items before disposing the previous level of detail. */

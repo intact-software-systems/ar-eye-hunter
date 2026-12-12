@@ -1,6 +1,6 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
-import { PendingModelMotion, type ModelMotion } from './model-motion.ts';
+import { computeModelMotion, type ModelMotion, type ModelMotionState } from './model-motion.ts';
 import { ProjectedModelBounds, type ModelProjection } from './model-projection.ts';
 import {
     modelProfiles,
@@ -51,7 +51,7 @@ export class ModelPlacement implements AdaptiveModel {
     private pending: AbortController | undefined;
     private motion: ModelMotion | undefined;
     private lastSpeed = 0;
-    private readonly initialMotion = new PendingModelMotion();
+    private initialMotion: ModelMotionState | undefined;
     private pixels = 0;
     model: SceneModel | undefined;
     level: number | undefined;
@@ -89,8 +89,12 @@ export class ModelPlacement implements AdaptiveModel {
             this.lastSpeed = motion.speed;
         }
         if (!this.model || this.level === undefined) {
-            if (motion && levels.length) {
-                this.initialMotion.record(motion, levels[0].clipSeconds);
+            if (levels.length && (motion || !this.initialMotion)) {
+                this.initialMotion = computeModelMotion(
+                    this.initialMotion,
+                    motion ?? { elapsedSeconds: 0, speed: 0 },
+                    levels[0].clipSeconds
+                );
             }
             return;
         }
@@ -153,18 +157,14 @@ export class ModelPlacement implements AdaptiveModel {
             next?.dispose();
             return;
         }
-        if (!next || (this.model && !next.resumeFrom(this.model))) {
+        if (!next || !(this.model ? next.resumeFrom(this.model) : next.startMotion(this.initialMotion))) {
             next?.dispose();
             this.error = result.left ?? new Error('Incompatible playback for ' + url);
             this.failures.set(level, this.error);
         }
         else {
-            if (this.model) {
-                this.model.dispose();
-            }
-            else {
-                this.initialMotion.applyTo(next);
-            }
+            this.model?.dispose();
+            this.initialMotion = undefined;
             this.model = next;
             this.level = level;
         }

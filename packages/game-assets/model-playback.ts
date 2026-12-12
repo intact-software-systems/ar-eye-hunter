@@ -3,37 +3,31 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.j
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
-import { resolveLocomotion, type ModelMotion } from './model-motion.ts';
-
-interface Clip {
-    readonly name: string;
-    readonly duration: number;
-    readonly group: AnimationGroup;
-}
+import {
+    computeModelMotion,
+    type ModelMotion,
+    type ModelMotionState
+} from './model-motion.ts';
 
 interface PoseChannel {
     readonly value: Quaternion | Vector3;
     readonly rest: Quaternion | Vector3;
     readonly tracks: Map<string, Animation>;
-    previous: Quaternion | Vector3;
 }
 
-const fadeSeconds = 0.16;
-
 export class ModelPlayback {
-    private readonly clips = new Map<string, Clip>();
+    private readonly groups = new Map<string, AnimationGroup>();
+    private readonly durations: Record<string, number> = Object.create(null);
     private readonly channels = new Map<string, PoseChannel>();
-    private current: Clip | undefined;
-    private seconds = 0;
-    private fade = 0;
-    private playingAction = false;
+    private state: ModelMotionState | undefined;
     private deferredSeconds = 0;
     private poseSamples = 0;
 
     constructor(groups: readonly AnimationGroup[]) {
         for (const group of groups) {
             const fps = group.targetedAnimations[0].animation.framePerSecond;
-            this.clips.set(group.name, { name: group.name, duration: (group.to - group.from) / fps, group });
+            this.groups.set(group.name, group);
+            this.durations[group.name] = (group.to - group.from) / fps;
             for (const { target, animation } of group.targetedAnimations) {
                 const key = target.name + '/' + animation.targetProperty;
                 const channel = this.channels.get(key) ?? createChannel(target, animation);
@@ -44,102 +38,68 @@ export class ModelPlayback {
     }
 
     get clip(): string | undefined {
-        return this.current?.name;
+        return this.state?.clip;
     }
 
     get samples(): number {
         return this.poseSamples;
     }
 
-    update({ elapsedSeconds, speed, action }: ModelMotion, interval: number): void {
-        const loop = this.clips.get('Orbit') ?? this.clips.get(resolveLocomotion(speed));
-        if (!loop) {
+    update(motion: ModelMotion, interval: number): void {
+        const previous = this.state;
+        const next = computeModelMotion(previous, motion, this.durations);
+        if (!next) {
             return;
         }
-        const oneShot = action && this.clips.get(action);
-        const visible = interval !== Infinity;
-        this.deferredSeconds += elapsedSeconds;
-        const due = visible && (this.deferredSeconds >= interval || !!oneShot);
-        if (oneShot) {
-            this.playingAction = true;
-            this.startClip(oneShot);
+        this.state = next;
+        this.deferredSeconds += motion.elapsedSeconds;
+        if (
+            interval !== Infinity && (this.deferredSeconds >= interval || next.clip !== previous?.clip || motion.action)
+        ) {
+            this.samplePose(next);
         }
-
-        if (this.playingAction && this.current) {
-            const remaining = this.current.duration - this.seconds;
-            if (elapsedSeconds < remaining) {
-                this.advance(this.current, this.seconds + elapsedSeconds, elapsedSeconds, due);
-                return;
-            }
-            this.advance(this.current, this.current.duration, remaining, false);
-            elapsedSeconds -= remaining;
-            this.playingAction = false;
-        }
-
-        const changed = loop !== this.current;
-        if (changed) {
-            this.startClip(loop);
-        }
-        const rate = loop.name === 'Walk' ? speed / 1.5 : loop.name === 'Run' ? speed / 4 : 1;
-        this.advance(
-            loop,
-            (this.seconds + elapsedSeconds * rate) % loop.duration,
-            elapsedSeconds,
-            due || (changed && visible)
-        );
     }
 
     resumeFrom(previous: ModelPlayback): boolean {
-        if (!previous.current) {
+        const state = previous.state;
+        if (!state) {
             return true;
         }
-        const clip = this.clips.get(previous.current.name);
-        if (!clip || clip.duration !== previous.current.duration) {
+        return this.restore(state, previous);
+    }
+
+    restore(state: ModelMotionState, previous?: ModelPlayback): boolean {
+        const compatible = ({ clip }: Pick<ModelMotionState, 'clip'>) =>
+            this.groups.has(clip) && (!previous || this.durations[clip] === previous.durations[clip]);
+        if (!compatible(state) || !state.samples.every(compatible)) {
             return false;
         }
-        for (const [key, channel] of this.channels) {
-            channel.previous = previous.channels.get(key)?.previous.clone() ?? channel.rest.clone();
-        }
-        this.current = clip;
-        this.playingAction = previous.playingAction;
-        this.fade = previous.fade;
-        this.poseSamples = previous.poseSamples;
-        this.advance(clip, previous.seconds, 0, true);
+        this.poseSamples = previous?.poseSamples ?? 0;
+        this.state = state;
+        this.samplePose(state);
         return true;
     }
 
-    private startClip(clip: Clip): void {
-        // A culled or throttled actor's last rendered pose can predate the transition.
-        if (this.current) {
-            this.samplePose(this.current, 'previous');
-        }
-        this.fade = this.current ? 0 : 1;
-        this.current = clip;
-        this.seconds = 0;
-    }
-
-    private advance(clip: Clip, seconds: number, elapsedSeconds: number, sample: boolean): void {
-        this.seconds = seconds;
-        this.fade = Math.min(1, this.fade + elapsedSeconds / fadeSeconds);
-        if (!sample) {
-            return;
-        }
+    private samplePose(state: ModelMotionState): void {
         this.deferredSeconds = 0;
         this.poseSamples++;
-        this.samplePose(clip, 'value');
-    }
-
-    private samplePose(clip: Clip, destination: 'previous' | 'value'): void {
-        const frame = clip.group.from + (clip.group.to - clip.group.from) * this.seconds / clip.duration;
-        for (const channel of this.channels.values()) {
-            const { previous, tracks, rest } = channel;
-            const value = channel[destination];
-            const next = tracks.get(clip.name)?.evaluate(frame) ?? rest;
-            if (value instanceof Quaternion && previous instanceof Quaternion) {
-                Quaternion.SlerpToRef(previous, next, this.fade, value);
-            }
-            else if (value instanceof Vector3 && previous instanceof Vector3) {
-                Vector3.LerpToRef(previous, next, this.fade, value);
+        let total = 0;
+        for (const { clip, phase, weight } of state.samples) {
+            const group = this.groups.get(clip)!;
+            const frame = group.from + (group.to - group.from) * phase;
+            total += weight;
+            const blend = weight / total;
+            for (const { tracks, value, rest } of this.channels.values()) {
+                const next = tracks.get(clip)?.evaluate(frame) ?? rest;
+                if (blend === 1) {
+                    value.copyFrom(next);
+                }
+                else if (value instanceof Quaternion) {
+                    Quaternion.SlerpToRef(value, next, blend, value);
+                }
+                else {
+                    Vector3.LerpToRef(value, next, blend, value);
+                }
             }
         }
     }
@@ -151,5 +111,5 @@ function createChannel(target: TransformNode, animation: Animation): PoseChannel
         : animation.targetProperty === 'scaling'
         ? target.scaling
         : target.rotationQuaternion ??= Quaternion.Identity();
-    return { value, rest: value.clone(), previous: value.clone(), tracks: new Map() };
+    return { value, rest: value.clone(), tracks: new Map() };
 }
