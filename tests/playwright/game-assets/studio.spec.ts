@@ -1,4 +1,4 @@
-import { NodeIO, type Document } from '@gltf-transform/core';
+import { Document, NodeIO } from '@gltf-transform/core';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
@@ -157,19 +157,23 @@ test('load failure can be retried and late completions never replace a new choic
     expect((await page.request.get(studio + 'ar-eye-hunter-v1/unselected.glb')).status()).toBe(404);
 });
 
-test('an empty collection disables all model and selection controls', async ({ page }) => {
-    const empty = await build({
+async function openCollection(page: Page, collection: readonly object[]) {
+    const bundle = await build({
         entryPoints: [resolve(import.meta.dirname, '../../game-asset-preview/preview.ts')],
-        define: { STUDIO_ASSETS: '[]' },
+        define: { STUDIO_ASSETS: JSON.stringify(collection) },
         bundle: true,
         format: 'esm',
         write: false
     });
     await page.route(
         '**/assets/*.js',
-        (route) => route.fulfill({ contentType: 'text/javascript', body: empty.outputFiles[0].text })
+        (route) => route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text })
     );
     await page.goto(studio);
+}
+
+test('an empty collection disables all model and selection controls', async ({ page }) => {
+    await openCollection(page, []);
     await expect(page.getByText('No assets selected by any game.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Reset view' })).toBeDisabled();
@@ -189,4 +193,70 @@ test('an empty collection disables all model and selection controls', async ({ p
     ) {
         await expect(page.getByLabel(name)).toBeDisabled();
     }
+});
+
+test(
+    'selecting each vault pillar highlights one shared model at its authored pose across view changes',
+    async ({ page }, info) => {
+        const raw = await new NodeIO().read('assets/3d/layouts/vault-bay/vault-bay.glb');
+        const anchors = raw.getRoot().listNodes().filter((node) => !node.listChildren().length);
+        const positions = new Map(anchors.map((node) => [
+            node.getName(),
+            node.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m'
+        ]));
+        const requests: string[] = [];
+        page.on('request', (request) => {
+            if (request.url().includes('/relic-hunters-v1/signal-pillar.')) {
+                requests.push(request.url());
+            }
+        });
+        await page.goto(studio);
+        const bay = page.getByRole('button', { name: 'Vault bay' });
+        await bay.click({ timeout: 3000 });
+        await expect(page.getByRole('status').first()).toContainText('2 placements');
+        const anchor = page.getByLabel('Placement');
+        await expect(anchor).toHaveValue('east');
+        await expect(page.getByText(positions.get('PillarEast')!, { exact: true })).toBeVisible();
+        const scene = page.getByLabel('Three.js model');
+        const bounds = (await scene.getAttribute('data-bounds'))!.split(',').map(Number);
+        for (const node of anchors) {
+            const [x, y, z] = node.getWorldTranslation();
+            expect(bounds[0]).toBeLessThan(x);
+            expect(bounds[3]).toBeGreaterThan(x);
+            expect(bounds[4]).toBeGreaterThan(y);
+            expect(bounds[2]).toBeLessThan(z);
+            expect(bounds[5]).toBeGreaterThan(z);
+        }
+        const east = await scene.screenshot();
+        await anchor.selectOption({ label: 'PillarWest' });
+        await expect(page.getByText(positions.get('PillarWest')!, { exact: true })).toBeVisible();
+        await expect.poll(async () => (await scene.screenshot()).equals(east)).toBe(false);
+        await page.screenshot({ path: info.outputPath('vault-bay.png') });
+        expect(requests).toHaveLength(1);
+        await page.getByRole('button', { name: 'Signal pillar' }).click();
+        await expect(page.getByText('Static', { exact: true })).toBeVisible();
+        await expect(anchor).toBeHidden();
+        await bay.click();
+        await expect.poll(async () => (await scene.screenshot()).equals(east)).toBe(true);
+    }
+);
+
+test('an asymmetric landmark faces the same way as in the Babylon vault', async ({ page }) => {
+    const source = new Document();
+    const buffer = source.createBuffer();
+    const vertices = source.createAccessor().setType('VEC3').setBuffer(buffer)
+        .setArray(new Float32Array([1, 2, 3, 2, 2, 3, 1, 3, 2]));
+    const triangle = source.createPrimitive().setAttribute('POSITION', vertices);
+    source.createScene().addChild(source.createNode().setMesh(source.createMesh().addPrimitive(triangle)));
+    const body = Buffer.from(await new NodeIO().writeBinary(source));
+    await page.route('**/marker.glb', (route) => route.fulfill({ body, contentType: 'model/gltf-binary' }));
+    await openCollection(page, [{
+        id: 'hall',
+        game: 'vault',
+        label: 'Vault',
+        files: { marker: 'marker.glb' },
+        placements: [{ id: 'one', anchor: 'Tip', model: 'marker', translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }]
+    }]);
+    // In Babylon the loaded vertices reflect X. Mirror the final Z back into Studio coordinates.
+    await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-1,5,4,1,7,6');
 });

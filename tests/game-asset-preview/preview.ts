@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import {
     modelProfiles,
@@ -9,15 +8,17 @@ import {
     resolveModelQuality
 } from '../../packages/game-assets/model-quality.ts';
 
-import { InspectedModel } from './inspected-model.ts';
+import { InspectedLayout } from './inspected-layout.ts';
+import { readStudioModel, type InspectedModel } from './inspected-model.ts';
 import { startLighting } from './start-lighting.ts';
-import type { StudioAsset } from './vite.config.ts';
+import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
-declare const STUDIO_ASSETS: readonly StudioAsset[];
+declare const STUDIO_ASSETS: readonly (StudioAsset | StudioLayout)[];
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
 const game = document.querySelector<HTMLSelectElement>('#game')!;
+const placement = document.querySelector<HTMLSelectElement>('#placement')!;
 const quality = document.querySelector<HTMLSelectElement>('#quality')!;
 const level = document.querySelector<HTMLSelectElement>('#level')!;
 const reset = document.querySelector<HTMLButtonElement>('#reset')!;
@@ -43,10 +44,11 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, .01, 120);
 const controls = new OrbitControls(camera, canvas);
 controls.maxPolarAngle = Math.PI * .91;
-const grid = new THREE.GridHelper(22, 44, 0x628692, 0x344856);
+const grid = new THREE.GridHelper(22, 22, 0x628692, 0x344856);
 scene.add(grid);
 
 let current: InspectedModel | undefined;
+let layout: InspectedLayout | undefined;
 let selection: StudioAsset | undefined;
 let request = 0;
 let playing = false;
@@ -88,11 +90,15 @@ function startStudio() {
         request++;
         observer.disconnect();
         renderer.setAnimationLoop(null);
-        current?.dispose();
+        clearModel();
         controls.dispose();
         grid.dispose();
         renderer.dispose();
     });
+}
+
+function entryKey(asset: StudioAsset | StudioLayout) {
+    return 'placements' in asset ? 'layout:' + asset.id : asset.id;
 }
 
 function showCollection() {
@@ -102,17 +108,18 @@ function showCollection() {
     quality.add(new Option('Custom', 'custom'));
     quality.options[quality.length - 1].disabled = true;
     quality.value = 'ultra';
-    const ids = new Set(STUDIO_ASSETS.map((asset) => asset.id));
-    for (const id of ids) {
+    const entries = new Map(STUDIO_ASSETS.map((asset) => [entryKey(asset), asset]));
+    for (const [id, asset] of entries) {
         const button = document.createElement('button');
-        button.textContent = toTitle(id);
+        button.textContent = toTitle(asset.id);
         button.value = id;
         button.onclick = () => selectAsset(id);
         collection.append(button);
     }
-    const initial = STUDIO_ASSETS.find((asset) => asset.attachments.length) ?? STUDIO_ASSETS[0];
+    const initial = STUDIO_ASSETS.find((asset) => 'attachments' in asset && asset.attachments.length) ??
+        STUDIO_ASSETS[0];
     if (initial) {
-        selectAsset(initial.id);
+        selectAsset(entryKey(initial));
     }
     else {
         game.disabled = quality.disabled = level.disabled = true;
@@ -121,7 +128,7 @@ function showCollection() {
 }
 
 function selectAsset(id: string) {
-    const consumers = STUDIO_ASSETS.filter((asset) => asset.id === id);
+    const consumers = STUDIO_ASSETS.filter((asset) => entryKey(asset) === id);
     const previous = game.value;
     game.replaceChildren(...consumers.map((asset) => new Option(asset.label, asset.game)));
     if (consumers.some((asset) => asset.game === previous)) {
@@ -130,7 +137,7 @@ function selectAsset(id: string) {
     for (const button of collection.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.value === id));
     }
-    document.querySelector('h1')!.textContent = toTitle(id);
+    document.querySelector('h1')!.textContent = toTitle(consumers[0].id);
     document.querySelector('#consumers')!.textContent = 'Used in ' +
         consumers.map((asset) => asset.label).join(' and ');
     if (selection?.id !== id) {
@@ -146,8 +153,14 @@ function selectAsset(id: string) {
 }
 
 function selectBuild(id: string) {
-    const asset = STUDIO_ASSETS.find((asset) => asset.id === id && asset.game === game.value);
+    const asset = STUDIO_ASSETS.find((asset) => entryKey(asset) === id && asset.game === game.value);
     if (!asset) {
+        return;
+    }
+    document.body.toggleAttribute('data-layout', 'placements' in asset);
+    if ('placements' in asset) {
+        selection = undefined;
+        void loadLayout(asset);
         return;
     }
     selection = asset;
@@ -197,8 +210,7 @@ async function loadLevel() {
     }
     status.textContent = 'Loading…';
     try {
-        const model = await new GLTFLoader().loadAsync(`./${asset.game}/${cost.file}`);
-        const loaded = new InspectedModel(model, asset.attachments);
+        const loaded = await readStudioModel(asset.game, cost.file, asset.attachments);
         if (token !== request) {
             loaded.dispose();
             return;
@@ -224,7 +236,56 @@ async function loadLevel() {
     }
 }
 
+async function loadLayout(asset: StudioLayout) {
+    const token = ++request;
+    clearModel();
+    document.querySelector('#profile')!.textContent = 'Layout · Full detail';
+    status.textContent = 'Loading…';
+    const loaded = new InspectedLayout();
+    try {
+        await loaded.load(asset);
+        if (request !== token) {
+            loaded.dispose();
+            return;
+        }
+        layout = loaded;
+        scene.add(loaded.root);
+        resetView();
+        placement.replaceChildren(...asset.placements.map((item) => new Option(item.anchor, item.id)));
+        placement.disabled = reset.disabled = light.disabled = false;
+        placement.onchange = () => showPlacement(loaded, asset);
+        showPlacement(loaded, asset);
+        status.textContent = `${loaded.instances.children.length} placements · ${asset.label}`;
+    }
+    catch (error) {
+        loaded.dispose();
+        if (token === request) {
+            status.textContent = `Cannot load ${toTitle(asset.id)}. Choose the layout to retry.`;
+            console.error(error);
+        }
+    }
+}
+
+function showPlacement(loaded: InspectedLayout, asset: StudioLayout) {
+    const index = placement.selectedIndex;
+    loaded.select(index);
+    const item = asset.placements[index];
+    const anchor = loaded.instances.children[index];
+    showMetrics(loaded.bounds, {
+        ID: item.id,
+        Model: toTitle(item.model),
+        XYZ: anchor.position.toArray().map((value) => value.toFixed(3)).join(', ') + ' m',
+        Yaw: THREE.MathUtils.radToDeg(anchor.rotation.y).toFixed(1) + '°',
+        Scale: anchor.scale.x.toFixed(3)
+    });
+}
+
 function clearModel() {
+    layout?.dispose();
+    layout = undefined;
+    placement.onchange = null;
+    placement.replaceChildren();
+    placement.disabled = true;
     current?.dispose();
     current = undefined;
     delete canvas.dataset.bounds;
@@ -248,17 +309,21 @@ function showModel(loaded: InspectedModel, cost: StudioAsset['levels'][number]) 
 
 function showMeasurements(loaded: InspectedModel, cost: StudioAsset['levels'][number]) {
     const { bounds } = loaded;
-    canvas.dataset.bounds = [...bounds.min.toArray(), ...bounds.max.toArray()].map((value) =>
-        Math.round(value * 1000) / 1000
-    ).join(',');
-    const measures = {
+    showMetrics(bounds, {
         Triangles: cost.triangles.toLocaleString('en-US'),
         Joints: loaded.skeleton.bones.length,
         GLB: toSize(cost.bytes),
         'Textures + mips': toSize(cost.textureBytes),
         'Max edge': cost.textureSize + ' px',
         Height: (bounds.max.y - bounds.min.y).toFixed(3) + ' m'
-    };
+    });
+}
+
+function showMetrics(bounds: THREE.Box3, measures: Readonly<Record<string, string | number>>) {
+    metrics.replaceChildren();
+    canvas.dataset.bounds = [...bounds.min.toArray(), ...bounds.max.toArray()].map((value) =>
+        Math.round(value * 1000) / 1000
+    ).join(',');
     for (const [label, value] of Object.entries(measures)) {
         const row = document.createElement('div');
         const term = document.createElement('dt');
@@ -343,13 +408,16 @@ function updateTimeline() {
 }
 
 function resetView() {
-    if (!current) {
+    const bounds = layout?.bounds ?? current?.bounds;
+    if (!bounds) {
         return;
     }
-    const size = current.bounds.getSize(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
     const distance = Math.max(size.y * 2.38, Math.hypot(size.x, size.z) * 2.3 / camera.aspect);
-    camera.position.set(distance * .4, size.y * .81, distance * .92);
-    controls.target.set(0, size.y * .51, 0);
+    bounds.getCenter(controls.target);
+    camera.position.set(distance * .4, distance * .21, distance * .92).add(controls.target);
+    camera.far = Math.max(120, distance * 3);
+    camera.updateProjectionMatrix();
     controls.update();
 }
 

@@ -23,8 +23,8 @@
         <section>
           <h2>Game build</h2>
           <label>Selection <select id="game"></select></label>
-          <label>Quality <select id="quality"></select></label>
-          <label>Detail <select id="level"></select></label>
+          <label class="model">Quality <select id="quality"></select></label>
+          <label class="model">Detail <select id="level"></select></label>
           <p id="profile"></p>
         </section>
         <p id="consumers"></p>
@@ -35,7 +35,7 @@
           <output id="status" role="status">Preparing collection…</output>
           <div class="gesture">Drag to orbit · Scroll or pinch to zoom</div>
         </div>
-        <footer>
+        <footer class="model">
           <button id="play">Play</button>
           <select aria-label="Animation" id="clip"></select>
           <input
@@ -49,21 +49,26 @@
           >
           <output id="time"></output>
         </footer>
+        <footer class="layout">
+          <label>Placement <select id="placement"></select></label>
+          <span>1 m grid · X red · Y green · Z blue</span>
+        </footer>
       </article>
       <aside>
         <h2>Viewport</h2>
         <label>Lighting
           <select id="light"></select>
         </label>
-        <label>Surface <select id="surface"></select></label>
-        <label><input type="checkbox" id="wire"> Wireframe</label>
-        <label><input type="checkbox" id="bones"> Skeleton</label>
-        <label><input type="checkbox" id="sockets"> Attachments</label>
+        <label class="model">Surface <select id="surface"></select></label>
+        <label class="model"><input type="checkbox" id="wire"> Wireframe</label>
+        <label class="model"><input type="checkbox" id="bones"> Skeleton</label>
+        <label class="model"><input type="checkbox" id="sockets"> Attachments</label>
         <section>
-          <h2>Model data</h2>
+          <h2 class="model">Model data</h2>
+          <h2 class="layout">Placement data</h2>
           <dl id="metrics"></dl>
         </section>
-        <section id="maps">
+        <section id="maps" class="model">
           <h2>Texture maps</h2>
           <div></div>
         </section>

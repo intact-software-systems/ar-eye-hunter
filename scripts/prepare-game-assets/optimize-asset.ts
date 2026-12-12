@@ -1,4 +1,3 @@
-/// <reference path="./gltf-validator.d.ts" />
 import {
     getBounds,
     NodeIO,
@@ -13,13 +12,13 @@ import {
     getGLPrimitiveCount,
     prune
 } from '@gltf-transform/functions';
-import { validateBytes } from 'gltf-validator';
 
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import type { AssetBudget, AssetDescription } from './asset-description.ts';
 import { checkAnimation } from './check-animation.ts';
 import { prepareTextures, type TextureCost, type TextureResize } from './prepare-textures.ts';
+import { readCoreGlb } from './read-core-glb.ts';
 import { simplifyGeometry } from './simplify-geometry.ts';
 
 export interface PreparedAssetLevel extends TextureCost, ModelMeasurements {
@@ -120,25 +119,11 @@ async function readCheckedAsset({ io, bytes, description, resize }: AssetRead): 
         return Either.ofLeft(`bytes actual ${bytes.byteLength}, expected <= ${description.budget.bytes}`);
     }
 
-    // binaryToJSON cannot fetch external references. Never pass a source path to the importer.
-    const binary = await io.binaryToJSON(bytes);
-    const { issues } = await validateBytes(bytes);
-    if (issues.numErrors) {
-        const errors = issues.messages.filter((issue) => issue.severity === 0);
-        return Either.ofLeft(`glTF actual ${issues.numErrors} errors ${JSON.stringify(errors)}, expected 0`);
+    const binary = await readCoreGlb(io, bytes);
+    if (!binary.right) {
+        return Either.ofLeft(String(binary.left));
     }
-    const { json } = binary;
-    const unsupported = [
-        ...json.extensionsUsed ?? [],
-        ...json.cameras ? ['cameras'] : []
-    ];
-    if (unsupported.length) {
-        return Either.ofLeft(
-            `unsupported features actual ${unsupported.join(', ')}, expected core glTF without cameras`
-        );
-    }
-
-    const document = await io.readJSON(binary);
+    const document = await io.readJSON(binary.right);
     const geometry = checkGeometry(document, description);
     if (!geometry.right) {
         return Either.ofLeft(String(geometry.left));

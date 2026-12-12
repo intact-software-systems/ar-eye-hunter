@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { GameLayouts } from '../../packages/game-assets/layout.ts';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import {
@@ -21,8 +22,11 @@ import {
 } from './asset-description.ts';
 import { optimizeAsset, type ModelMeasurements } from './optimize-asset.ts';
 import type { TextureCost } from './prepare-textures.ts';
+import { readAssetSource } from './read-asset-source.ts';
+import { readGameLayouts } from './read-game-layouts.ts';
 
 export interface PreparedGameAssets {
+    readonly layouts: GameLayouts;
     readonly directory: string;
     readonly index: Readonly<Record<string, readonly GameAssetFile[]>>;
 }
@@ -31,6 +35,13 @@ interface GameAssetFile extends TextureCost, ModelMeasurements {
     readonly file: string;
     readonly digest: string;
     readonly bytes: number;
+}
+
+interface AssetPublication {
+    readonly sources: string;
+    readonly selection: readonly SelectedAsset[];
+    readonly layouts: GameLayouts;
+    readonly directory: string;
 }
 
 export async function prepareGameAssets(
@@ -53,6 +64,12 @@ export async function prepareGameAssets(
             return Either.ofLeft(`${app} ${selection.left}`);
         }
 
+        const sources = join(root, 'assets/3d');
+        const layouts = await readGameLayouts(appDirectory, sources, selection.right);
+        if (!layouts.right) {
+            return Either.ofLeft(`${app} ${layouts.left}`);
+        }
+
         const artifacts = join(appDirectory, '.artifacts');
         const directory = join(artifacts, 'game-assets');
         for (const path of [artifacts, directory]) {
@@ -61,7 +78,7 @@ export async function prepareGameAssets(
                 return Either.ofLeft(`${app} output actual redirected path, expected local .artifacts/game-assets`);
             }
         }
-        return await publishGameAssets(join(root, 'assets/3d'), selection.right, directory);
+        return await publishGameAssets({ sources, selection: selection.right, layouts: layouts.right, directory });
     }
     catch (error) {
         return Either.ofLeft(
@@ -71,9 +88,7 @@ export async function prepareGameAssets(
 }
 
 async function publishGameAssets(
-    sources: string,
-    selection: readonly SelectedAsset[],
-    directory: string
+    { sources, selection, layouts, directory }: AssetPublication
 ): Promise<Either<string, PreparedGameAssets>> {
     const staging = await mkdtemp(join(directory, '.stage-'));
     try {
@@ -106,7 +121,7 @@ async function publishGameAssets(
             }
         }
         await rename(join(staging, 'index.json'), join(directory, 'index.json'));
-        return Either.ofRight({ directory, index });
+        return Either.ofRight({ directory, index, layouts });
     }
     finally {
         try {
@@ -124,19 +139,15 @@ async function writeStagedAsset(
     staging: string
 ): Promise<Either<string, GameAssetFile[]>> {
     try {
-        const descriptionPath = join(source, 'asset.json');
-        const exportPath = join(source, `${selected.id}.glb`);
-        for (const path of [descriptionPath, exportPath]) {
-            if (await realpath(path) !== path) {
-                return Either.ofLeft(`source actual redirected path, expected local ${path}`);
-            }
+        const asset = await readAssetSource(source, selected.id, 'asset.json');
+        if (!asset.right) {
+            return Either.ofLeft(String(asset.left));
         }
-        const description = decodeAssetDescription(JSON.parse(await readFile(descriptionPath, 'utf8')), selected);
+        const description = decodeAssetDescription(asset.right.metadata, selected);
         if (!description.right) {
             return Either.ofLeft(`metadata ${description.left}`);
         }
-        const raw = await readFile(exportPath);
-        const prepared = await optimizeAsset(raw, description.right, selected.budget);
+        const prepared = await optimizeAsset(asset.right.glb, description.right, selected.budget);
         if (!prepared.right) {
             return Either.ofLeft(`export ${prepared.left}`);
         }

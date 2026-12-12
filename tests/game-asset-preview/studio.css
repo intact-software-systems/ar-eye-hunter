@@ -9,6 +9,10 @@
     accent-color: var(--accent);
 }
 * { box-sizing: border-box; }
+body[data-layout] .model, body:not([data-layout]) .layout { display: none; }
+footer.layout { justify-content: space-between; }
+footer.layout label { margin: 0; }
+footer.layout span { font-size: 12px; color: var(--muted); }
 body, h1, h2, p, dl, dd { margin: 0; }
 header, footer, label, button, #metrics div { display: flex; align-items: center; gap: 10px; }
 header { height: 62px; border-bottom: 1px solid var(--line); padding: 0 22px; }

@@ -92,6 +92,35 @@ view allowed by a device profile. In a game, moving the camera away may reduce d
 Restart the studio after changing a selection or export. Stop it before the browser suite,
 which uses the same port.
 
+## Assemble a layout in Blender
+
+1. Open [Vault bay](../../assets/3d/layouts/vault-bay/vault-bay.blend) in Blender 5.3.
+   Keep the origin at floor centre with one unit per metre. Move `PillarWest` under `VaultBay`.
+   Use translation, rotation about the vertical axis and positive uniform scale. Nested groups
+   compose in parent order. Save the editable source.
+2. Select only the `VaultBay` empty and both child empties. Leave the wire bounds in
+   **Reference only - exclude from export** unselected. Use **File → Export → glTF 2.0**,
+   **glTF Binary**, **Selected Objects**, **+Y Up**. Disable animations, skinning, cameras
+   and lights. Replace [vault-bay.glb](../../assets/3d/layouts/vault-bay/vault-bay.glb).
+3. Run `npm run assets:prepare -- relic-hunters-v1`, then restart `npm run assets:studio`.
+   Choose **Vault bay** and switch **Placement** between PillarWest and PillarEast. The
+   outline follows the selected object. Check the metre grid, axes, position, yaw and scale.
+   The layout uses the game's full-detail models at rest. **Reset view** frames all placements.
+   The studio reports glTF poses. A half-turn about local Y on the displayed model compensates
+   for Babylon's X reflection when comparing the vault across the layout's mirrored Z axis.
+
+Each [layout description](../../assets/3d/layouts/vault-bay/layout.json) identifies the source
+revision, creator and rights. Map each leaf's unique Blender object name to one stable placement
+ID and a selected model. A move edits only the Blender source and GLB. For a new layout,
+add its ID to the game's [layout selection](../../apps/relic-hunters-v1/game-layouts.json).
+Omit this file for a game with no layouts. The model index still lists only model files.
+
+For example, changing the Blender name to `West` without updating the description produces
+`relic-hunters-v1 vault-bay PillarWest expected a unique leaf mapped exactly once`.
+Restore the name and export again or update the mapping while keeping the placement ID.
+Invalid layouts stop preparation before publication. Restore a known-good source, GLB,
+description and selection together to undo a broken edit.
+
 ## Review a change
 
 Open the packed [pillar](../../assets/3d/signal-pillar/README.md),

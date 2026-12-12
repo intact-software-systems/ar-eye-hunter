@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+
+export async function readStudioModel(game: string, file: string, attachments: readonly string[]) {
+    const model = await new GLTFLoader().loadAsync(`./${game}/${file}`);
+    return new InspectedModel(model, attachments);
+}
 
 interface Surface {
     readonly mesh: THREE.Mesh;

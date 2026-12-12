@@ -1,0 +1,145 @@
+import { NodeIO } from '@gltf-transform/core';
+import {
+    cpSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, expect, it } from 'vitest';
+
+import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
+
+const io = new NodeIO();
+const model = 'signal-pillar';
+const west = { id: 'west', anchor: 'West', model };
+const east = { id: 'east', anchor: 'East', model };
+const description = { id: 'hall', sourceRevision: '1', creator: 'Studio', rights: 'Original', placements: [west, east] };
+const app = 'test-game';
+let root: string;
+let selection: string;
+let sidecar: string;
+let glb: string;
+
+beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'game-layout-'));
+    const game = join(root, 'apps', app);
+    const source = join(root, 'assets/3d/layouts/hall');
+    mkdirSync(game, { recursive: true });
+    mkdirSync(source, { recursive: true });
+    selection = join(game, 'game-layouts.json');
+    sidecar = join(source, 'layout.json');
+    glb = join(source, 'hall.glb');
+    const { budget } = JSON.parse(readFileSync('assets/3d/signal-pillar/asset.json', 'utf8'));
+    cpSync('assets/3d/signal-pillar', join(root, 'assets/3d/signal-pillar'), { recursive: true });
+    writeFileSync(join(game, 'game-assets.json'), JSON.stringify([{ id: model, budget }]));
+    writeFileSync(selection, '["hall"]');
+    writeFileSync(sidecar, JSON.stringify(description));
+    writeLayout([{ name: 'East' }, { name: 'West' }]);
+    return () => rmSync(root, { recursive: true, force: true });
+});
+
+it('composes nested transforms in glTF space and shares one unchanged model index', async () => {
+    rmSync(selection);
+    const original = await readPrepared();
+    expect(original.layouts).toEqual({});
+    const index = join(original.directory, 'index.json');
+    const bytes = readFileSync(index);
+    writeFileSync(selection, '["hall"]');
+    writeLayout([
+        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1] },
+        { name: 'West', translation: [1, 0, 0], rotation: [0, -0.5, 0, Math.sqrt(0.75)], scale: [0.25, 0.25, 0.25] },
+        { name: 'East' }
+    ], [0, 2]);
+    const prepared = await readPrepared();
+    expect(prepared.layouts.hall).toEqual([
+        { ...east, translation: [0, 0, 0], yaw: 0, scale: 1 },
+        { ...west, translation: [expect.closeTo(2), 0, expect.closeTo(1)], yaw: expect.closeTo(Math.PI / 6), scale: expect.closeTo(0.5) }
+    ]);
+    expect(prepared.index).toEqual(original.index);
+    expect(await readPrepared()).toEqual(prepared);
+    expect(readFileSync(index)).toEqual(bytes);
+});
+
+it('keeps the previous index and GLBs after a simultaneous valid model edit and broken layout', async () => {
+    const prepared = await readPrepared();
+    const before = readdirSync(prepared.directory).map((file) => readFileSync(join(prepared.directory, file)));
+    const source = join(root, 'assets/3d/signal-pillar/signal-pillar.glb');
+    const asset = await io.read(source);
+    asset.getRoot().listMaterials()[0].setBaseColorFactor([0.1, 0.2, 0.3, 1]);
+    writeFileSync(source, await io.writeBinary(asset));
+    writeFileSync(sidecar, JSON.stringify({ ...description, placements: [{ ...west, anchor: 'Lost' }, east] }));
+    expect((await prepareGameAssets(root, app)).left).toMatch(/test-game.*hall.*Lost/);
+    expect(readdirSync(prepared.directory).map((file) => readFileSync(join(prepared.directory, file)))).toEqual(before);
+    writeFileSync(sidecar, JSON.stringify(description));
+    expect((await readPrepared()).index[model][0].digest).not.toEqual(prepared.index[model][0].digest);
+});
+
+it.each([
+    { other: { ...west, id: 'east' }, issue: /east/ },
+    { other: { ...west, anchor: 'East' }, issue: /East/ },
+    { other: { ...west, model: 'unselected' }, issue: /unselected/ }
+])('rejects duplicate or unresolved placement $other', async ({ other, issue }) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, placements: [other, east] }));
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it.each([
+    { nodes: [{ name: 'East' }, { name: 'East' }, { name: 'West' }], issue: /East/ },
+    { nodes: [{ name: 'East' }, { name: 'West' }, { name: 'Extra' }], issue: /Extra/ },
+    { nodes: [{ name: 'East' }, { name: 'West' }], roots: [0], issue: /unreachable|reachable/ },
+    { nodes: [{ name: 'East', children: [0] }, { name: 'West' }], issue: /glTF|cycle/ },
+    { nodes: [{ name: 'East' }, { name: 'West', scale: [-1, 1, 1] }], issue: /West.*scale/ },
+    { nodes: [{ name: 'East' }, { name: 'West', scale: [1, 2, 1] }], issue: /West.*scale/ },
+    { nodes: [{ name: 'East' }, { name: 'West', scale: [0, 0, 0] }], issue: /West.*scale/ },
+    { nodes: [{ name: 'East' }, { name: 'West', rotation: [1, 0, 0, 0] }], issue: /West.*yaw/ },
+    { nodes: [{ name: 'East' }, { name: 'West', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1] }], issue: /matrix/i }
+])('rejects malformed placement graph $nodes', async ({ nodes, roots, issue }) => {
+    writeLayout(nodes, roots);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it('rejects external data and embedded model geometry in a layout', async () => {
+    writeLayout([{ name: 'West' }], [0], { buffers: [{ byteLength: 8, uri: '../private.bin' }] });
+    expect((await prepareGameAssets(root, app)).left).toMatch(/external/);
+    cpSync('assets/3d/signal-pillar/signal-pillar.glb', glb);
+    expect((await prepareGameAssets(root, app)).left).toMatch(/meshes/);
+});
+
+it.each(['null', '["../hall"]', '["hall","hall"]'])('rejects invalid layout selection %s', async (value) => {
+    writeFileSync(selection, value);
+    expect((await prepareGameAssets(root, app)).left).toMatch(/game-layouts.json/);
+});
+
+it.each(['selection', 'folder', 'export'])('rejects redirected layout %s', async (kind) => {
+    const path = kind === 'selection' ? selection : kind === 'folder' ? join(root, 'assets/3d/layouts/hall') : glb;
+    const outside = join(root, 'outside');
+    renameSync(path, outside);
+    symlinkSync(outside, path);
+    expect((await prepareGameAssets(root, app)).left).toMatch(/redirected/);
+});
+
+async function readPrepared() {
+    const prepared = await prepareGameAssets(root, app);
+    if (!prepared.right) {
+        throw new Error(prepared.left);
+    }
+    return prepared.right;
+}
+
+// Write the JSON chunk directly so even malformed graphs reach preparation unchanged.
+function writeLayout(nodes: object[], roots = nodes.map((_, i) => i), extra = {}) {
+    const json = JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: roots }], nodes, ...extra });
+    const header = readFileSync('assets/3d/layouts/vault-bay/vault-bay.glb').subarray(0, 20);
+    const chunk = Buffer.alloc(Math.ceil(json.length / 4) * 4, ' ');
+    chunk.write(json);
+    header.writeUInt32LE(20 + chunk.length, 8);
+    header.writeUInt32LE(chunk.length, 12);
+    writeFileSync(glb, Buffer.concat([header, chunk]));
+}
