@@ -120,8 +120,8 @@ import {
     toALOutboundLivePendingReportSeqs,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
+import { readALOutboundRecordedSetBack } from './sequencing/read-al-outbound-recorded-set-back.ts';
 import {
-    readALOutboundRecordedSends,
     readALOutboundSentPositionRecord,
     toALOutboundSentPositionRecording,
     type ALOutboundObservedSentRowReads,
@@ -132,6 +132,7 @@ import {
     type ALOutboundSequenceMintRead,
     type ALOutboundTrackRowReads
 } from './sequencing/read-al-outbound-sequence-mint.ts';
+import { toALOutboundSetBackRecipientPeerIds } from './sequencing/resolve-al-outbound-recorded-set-back-seq.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
@@ -982,8 +983,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
     /**
      * The rows an ordering report moves: each recipient it says the server sent the sequence, as last named on the
      * reported message's track, that track's room-wide sent position, and the recording carrier pair's own positions on
-     * it, with the origin record the reported copy stated. A report that names a sequence its message does not hold
-     * moves nothing, and a pair that shares no head has no other carrier to tell.
+     * it, with that pair's rows of the sequences a recipient it sets back stood at
+     * (`readALOutboundRecordedSetBack`). A report that names a sequence its message does not hold moves nothing, and
+     * a pair that shares no head has no other carrier to tell.
      */
     async readReportTrackPositions(
         session: ALAdmissionReadSession,
@@ -996,11 +998,10 @@ export class ALOutboundAdmissionReads<TPrepared> {
         }
         const recipientPeerIds = toALOrderingReportReachedPeerIds(report);
         const recording = this.recordingCarrierNamespace;
-        const [roomFloor, positions, recordedPositions, sent] = await Promise.all([
+        const [roomFloor, positions, recordedPositions] = await Promise.all([
             this.readRoomSentFloor(session, trackKey),
             this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds),
-            recording === undefined ? {} : this.listTrackPositions(session, recording, trackKey),
-            recording === undefined ? undefined : this.readCanonicalSentMessage(session, report.msgId, stored)
+            recording === undefined ? {} : this.listTrackPositions(session, recording, trackKey)
         ]);
         const priorSeqByRecipient = Object.fromEntries(
             recipientPeerIds.map((recipientPeerId, index) => [recipientPeerId, positions[index]?.seq ?? 0])
@@ -1009,15 +1010,22 @@ export class ALOutboundAdmissionReads<TPrepared> {
             positions: { trackKey, seq: report.seq, priorSeqByRecipient },
             roomFloor,
             recordedPositions,
-            originPriorSeqByRecipient: sent === undefined
+            recordedSetBack: recording === undefined
                 ? undefined
-                : sent.msg.ordering?.originPriorSeqByRecipient ?? {},
-            recordedSends: recording === undefined
-                ? undefined
-                : await readALOutboundRecordedSends(
-                    this.toObservedSentRowReads(session, recording),
-                    recordedPositions,
-                    report
+                : await readALOutboundRecordedSetBack(
+                    {
+                        ...this.toObservedSentRowReads(session, recording),
+                        listRecordedSequences: () => this.listTrackSequences(session, recording, trackKey),
+                        readOwnOrderingMessageId: (seq) => this.readOrderingMessageId(session, trackKey, seq)
+                    },
+                    {
+                        report,
+                        recipientPeerIds: toALOutboundSetBackRecipientPeerIds(
+                            recordedPositions,
+                            report.seq,
+                            recipientPeerIds
+                        )
+                    }
                 )
         };
     }

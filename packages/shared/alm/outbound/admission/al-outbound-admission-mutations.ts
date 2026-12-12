@@ -81,7 +81,8 @@ export type ALOutboundAdmissionMutation =
     | Readonly<{
         /**
          * A recipient the recording carrier pair recorded at a sequence its WS leg took over, set back to the sequence
-         * before it; the commit writes only while the row still holds `observedSeq`.
+         * it stood at before, `0` for one the pair carried nothing: the commit then removes the row, which reads as no
+         * position. The commit writes only while the row still holds `observedSeq`.
          */
         kind: 'unwind-recorded-sent-position';
         trackKey: string;
@@ -494,7 +495,7 @@ export class ALOutboundAdmissionMutations {
                 const key = toALOutboundSentPositionKey(namespace, mutation.trackKey, mutation.recipientPeerId);
                 return {
                     key,
-                    value: { seq: mutation.seq },
+                    value: mutation.seq > 0 ? { seq: mutation.seq } : undefined,
                     expireAtTimestamp,
                     guard: { kind: 'recorded-sent-position', expected: { seq: mutation.observedSeq } }
                 };

@@ -118,9 +118,13 @@ function toALOutboundUnsentSends(
  * or hand-over aborted before any submission (D1108), and one of an ended message still waiting that no attempt has
  * run, which its claim finishes unsent. A send serving the recipient in any other state may: in flight under its lease,
  * or waiting while the pair has not ended the message, since its carrier still sends it. So may every send whose row
- * is gone, since whom it served cannot be read.
+ * is gone, since whom it served cannot be read, and so may a message the pair has not ended whose row names no send
+ * yet (a held row): its dispatch still writes them. An ended message with no send reached nobody.
  */
 export function mayALOutboundSendsReach(message: ALOutboundObservedMessageSends, recipientPeerId: string): boolean {
+    if (message.sends.length === 0) {
+        return !message.ended;
+    }
     return message.sends.some((send) =>
         send.observed === undefined ||
         (servesALOutboundRecipient(send, recipientPeerId) && !isALOutboundSendUnsubmitted(send.observed, message.ended))

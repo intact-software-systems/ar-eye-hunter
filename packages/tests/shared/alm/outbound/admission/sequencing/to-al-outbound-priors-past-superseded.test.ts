@@ -81,6 +81,21 @@ describe('the priors a latest-wins copy names, per recipient, past the supersede
         });
     });
 
+    it('ends a waiting send though the report named every recipient it serves sent the superseded sequence (D1108)', () => {
+        const waiting = send('send-waiting', EntityStatus.RETRY, ['b', 'd']);
+        const copy = latestWinsCopy(2, { b: 1, d: 1 });
+
+        const past = toALOutboundPriorsPastSuperseded({
+            trackKey: 'track',
+            priorSeqByRecipient: { b: 2, d: 2 },
+            reportedSeqByRecipient: { b: 2, d: 2 },
+            rows: [superseded(copy, [waiting])]
+        });
+
+        // The WS server sent both the sequence, so this pair's send owes them nothing: it is ended, and both keep 2.
+        expect(past).toEqual({ priorSeqByRecipient: { b: 2, d: 2 }, endedSends: [toEndedSend(copy, waiting)] });
+    });
+
     it('reads a send whose plan stated no served recipients as serving every recipient the row records', () => {
         const toAll = send('send-all', EntityStatus.COMPLETED, null);
 

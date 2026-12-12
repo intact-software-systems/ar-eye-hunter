@@ -16,9 +16,10 @@ import {
     type ALOutboundRoomSentFloorRow
 } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 import {
-    mayALOutboundSendsReach,
-    type ALOutboundObservedMessageSends
-} from '../admission/sequencing/to-al-outbound-priors-past-superseded.ts';
+    resolveALOutboundRecordedSetBackSeq,
+    toALOutboundSetBackRecipientPeerIds,
+    type ALOutboundRecordedSetBackRead
+} from '../admission/sequencing/resolve-al-outbound-recorded-set-back-seq.ts';
 
 /**
  * The rows an ordering report answers: each recipient it says the server sent the sequence, in the namespace the
@@ -30,16 +31,10 @@ export interface ALOutboundReportTrackPositions {
     /** Every recipient's own sent position of the recording carrier pair on the track; empty beside none. */
     readonly recordedPositions: Readonly<Record<string, number>>;
     /**
-     * The origin record the reported copy stated: each recipient's last RTC-carried sequence below it, absent for
-     * none; undefined for a copy no longer held or beside no recording carrier.
+     * What the set-back read of the recording carrier pair: its rows of the reported sequence and of the lower ones
+     * its recipients stood at (`readALOutboundRecordedSetBack`, D1108); undefined when the report sets nobody back.
      */
-    readonly originPriorSeqByRecipient: Readonly<Record<string, number>> | undefined;
-    /**
-     * The recording carrier pair's sends of the reported message, each with the recipients it serves and its status,
-     * and whether that pair ended the message (D1108); undefined when that pair recorded nobody at the reported
-     * sequence, or its row of the message is gone.
-     */
-    readonly recordedSends: ALOutboundObservedMessageSends | undefined;
+    readonly recordedSetBack: ALOutboundRecordedSetBackRead | undefined;
 }
 
 /** What one origin holds about the message an ordering report names, read in one session. */
@@ -115,36 +110,35 @@ export function toALOutboundOrderingReportCommit(
 
 /**
  * A recipient neither the server nor any RTC send reached with a sequence the WS leg took over is owed nothing of it:
- * the recording carrier pair recorded it there at its own admission, so its row is set back to the sequence before it
- * the origin record of the reported copy names, `0` for none, and the pair's next send states that prior for as long
- * as the row lives, not only while the message does. An RTC send of the message that may have reached the recipient,
- * completed or in flight, or still waits to while the pair has not ended the message, keeps it at the sequence, since
- * the record never unwinds past a sequence transported to it (R7's latest-wins rule, kept by the ruling of 2026-12-12
- * under D1108): that recipient waits for the frame. A row that has since moved on is the pair's
- * own later send, and is left alone. A copy no longer held, or a pair row of it no longer read, sets nothing back.
+ * the recording carrier pair recorded it there at its own admission, so its row is set back to the highest sequence
+ * below it the read of that pair's rows cannot rule out for the recipient
+ * (`resolveALOutboundRecordedSetBackSeq`), and the pair's next send states that prior for as long as the row lives, not
+ * only while the message does. A recipient the pair carried nothing has no position: `0`, and the commit removes its
+ * row. An RTC send of the message that may have reached the recipient, completed or in flight, or still waits to while
+ * the pair has not ended the message, keeps it at the sequence, since the record never unwinds past a sequence
+ * transported to it (R7's latest-wins rule, kept by the ruling of 2026-12-12 under D1108): that recipient waits for the
+ * frame. A row that has since moved on is the pair's own later send, and is left alone. A pair row of the message no
+ * longer read sets nothing back.
  */
 export function toALOutboundRecordedSentPositionUnwinds(
     track: ALOutboundReportTrackPositions,
     expireAtTimestamp: number
 ): readonly ALOutboundAdmissionMutation[] {
     const { trackKey, seq, priorSeqByRecipient: reached } = track.positions;
-    const { originPriorSeqByRecipient: origin, recordedSends: sends } = track;
-    if (origin === undefined || sends === undefined) {
+    const recorded = track.recordedSetBack;
+    if (recorded === undefined) {
         return [];
     }
-    return Object.entries(track.recordedPositions)
-        .filter(([recipientPeerId, recordedSeq]) =>
-            recordedSeq === seq && !Object.hasOwn(reached, recipientPeerId) &&
-            !mayALOutboundSendsReach(sends, recipientPeerId)
-        )
-        .map(([recipientPeerId]) => ({
-            kind: 'unwind-recorded-sent-position',
+    return toALOutboundSetBackRecipientPeerIds(track.recordedPositions, seq, Object.keys(reached))
+        .map((recipientPeerId) => ({
+            kind: 'unwind-recorded-sent-position' as const,
             trackKey,
             recipientPeerId,
             observedSeq: seq,
-            seq: origin[recipientPeerId] ?? 0,
+            seq: resolveALOutboundRecordedSetBackSeq(recorded, seq, recipientPeerId),
             expireAtTimestamp
-        }));
+        }))
+        .filter((mutation) => mutation.seq < seq);
 }
 
 /**
