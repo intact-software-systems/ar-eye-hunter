@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "target": "ES2024",
+    "module": "ESNext",
+    "lib": [
+      "ES2024",
+      "DOM"
+    ],
+    "strict": true,
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "types": []
+  },
+  "include": [
+    "**/*.ts",
+    "../../types/**/*.d.ts"
+  ]
+}

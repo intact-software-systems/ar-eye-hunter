@@ -1,0 +1,147 @@
+import type { Animation } from '@babylonjs/core/Animations/animation.js';
+import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.js';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+
+export interface ModelMotion {
+    readonly elapsedSeconds: number;
+    /** Accepted horizontal movement in metres per second. */
+    readonly speed: number;
+    /** Supply only on the frame that starts the action. */
+    readonly action?: 'Jump' | 'Land' | 'Interact';
+}
+
+interface Clip {
+    readonly name: string;
+    readonly duration: number;
+    readonly group: AnimationGroup;
+}
+
+interface PoseChannel {
+    readonly value: Quaternion | Vector3;
+    readonly rest: Quaternion | Vector3;
+    readonly tracks: Map<string, Animation>;
+    previous: Quaternion | Vector3;
+}
+
+const fadeSeconds = 0.16;
+
+export class ModelPlayback {
+    private readonly clips = new Map<string, Clip>();
+    private readonly channels = new Map<string, PoseChannel>();
+    private current: Clip | undefined;
+    private seconds = 0;
+    private fade = 0;
+    private playingAction = false;
+
+    constructor(groups: readonly AnimationGroup[]) {
+        for (const group of groups) {
+            const fps = group.targetedAnimations[0].animation.framePerSecond;
+            this.clips.set(group.name, { name: group.name, duration: (group.to - group.from) / fps, group });
+            for (const { target, animation } of group.targetedAnimations) {
+                const key = target.name + '/' + animation.targetProperty;
+                const channel = this.channels.get(key) ?? createChannel(target, animation);
+                channel.tracks.set(group.name, animation);
+                this.channels.set(key, channel);
+            }
+        }
+    }
+
+    get clip(): string | undefined {
+        return this.current?.name;
+    }
+
+    update({ elapsedSeconds, speed, action }: ModelMotion): void {
+        if (!this.clips.size) {
+            return;
+        }
+        const loop = this.clips.get('Orbit') ?? this.clips.get(resolveLocomotion(speed));
+        if (!loop) {
+            return;
+        }
+        const oneShot = action && this.clips.get(action);
+        if (oneShot) {
+            this.playingAction = true;
+            this.startClip(oneShot);
+        }
+
+        if (this.playingAction && this.current) {
+            const remaining = this.current.duration - this.seconds;
+            if (elapsedSeconds < remaining) {
+                this.sample(this.seconds + elapsedSeconds, elapsedSeconds);
+                return;
+            }
+            this.sample(this.current.duration, remaining);
+            elapsedSeconds -= remaining;
+            this.playingAction = false;
+        }
+
+        if (loop !== this.current) {
+            this.startClip(loop);
+        }
+        const rate = loop.name === 'Walk' ? speed / 1.5 : loop.name === 'Run' ? speed / 4 : 1;
+        this.sample((this.seconds + elapsedSeconds * rate) % loop.duration, elapsedSeconds);
+    }
+
+    resumeFrom(previous: ModelPlayback): boolean {
+        if (!previous.current) {
+            return true;
+        }
+        const clip = this.clips.get(previous.current.name);
+        if (!clip || clip.duration !== previous.current.duration) {
+            return false;
+        }
+        for (const [key, channel] of this.channels) {
+            channel.previous = previous.channels.get(key)?.previous.clone() ?? channel.rest.clone();
+        }
+        this.current = clip;
+        this.playingAction = previous.playingAction;
+        this.fade = previous.fade;
+        this.sample(previous.seconds, 0);
+        return true;
+    }
+
+    private startClip(clip: Clip): void {
+        this.fade = this.current ? 0 : 1;
+        for (const channel of this.channels.values()) {
+            channel.previous = channel.value.clone();
+        }
+        this.current = clip;
+        this.seconds = 0;
+    }
+
+    private sample(seconds: number, elapsedSeconds: number): void {
+        const clip = this.current;
+        if (!clip) {
+            return;
+        }
+        this.seconds = seconds;
+        this.fade = Math.min(1, this.fade + elapsedSeconds / fadeSeconds);
+        const frame = clip.group.from + (clip.group.to - clip.group.from) * seconds / clip.duration;
+        for (const { tracks, value, previous, rest } of this.channels.values()) {
+            const next = tracks.get(clip.name)?.evaluate(frame) ?? rest;
+            if (value instanceof Quaternion && previous instanceof Quaternion) {
+                Quaternion.SlerpToRef(previous, next, this.fade, value);
+            }
+            else if (value instanceof Vector3 && previous instanceof Vector3) {
+                Vector3.LerpToRef(previous, next, this.fade, value);
+            }
+        }
+    }
+}
+
+function resolveLocomotion(speed: number): string {
+    if (speed < 0.05) {
+        return 'Idle';
+    }
+    return speed < 2.75 ? 'Walk' : 'Run';
+}
+
+function createChannel(target: TransformNode, animation: Animation): PoseChannel {
+    const value = animation.targetProperty === 'position'
+        ? target.position
+        : animation.targetProperty === 'scaling'
+        ? target.scaling
+        : target.rotationQuaternion ??= Quaternion.Identity();
+    return { value, rest: value.clone(), previous: value.clone(), tracks: new Map() };
+}

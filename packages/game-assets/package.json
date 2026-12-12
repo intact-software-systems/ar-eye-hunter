@@ -1,0 +1,15 @@
+{
+  "name": "@ar-eye-hunter/game-assets",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.18.1",
+    "@babylonjs/loaders": "9.18.1"
+  }
+}
