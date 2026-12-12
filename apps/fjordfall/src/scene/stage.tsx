@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
 import { PlaySession } from '../controls/play-session.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
-import type { Studio, StudioView } from '../world/studio.ts';
+import type { StudioView } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
 import { FjordScene } from './fjord-scene.ts';
 
 interface StageProps {
@@ -89,7 +90,13 @@ export function Stage({ studio, view, audio }: StageProps) {
                 </div>
             )}
             {scene && mode === 'Play' && canvas.current && (
-                <PlaySession scene={scene} canvas={canvas.current} studio={studio} audio={audio} />
+                <PlaySession
+                    key={studio.room?.round}
+                    scene={scene}
+                    canvas={canvas.current}
+                    studio={studio}
+                    audio={audio}
+                />
             )}
             {scene && mode === 'Build' && (
                 <div className="view-tools">

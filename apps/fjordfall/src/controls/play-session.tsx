@@ -44,7 +44,7 @@ function computeDisplay(frame: PlayFrame, colours: ReadonlyMap<string, string>):
 function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
     const { scene, studio, canvas, audio } = props;
     const { world } = studio.snapshot();
-    const play = new SoloPlay(world);
+    const play = studio.room ? undefined : new SoloPlay(world);
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     const detach = input.bind(canvas);
     let then = performance.now();
@@ -53,8 +53,24 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     let previous = '';
     function render(now: number) {
         const elapsed = Math.max(0, (now - then) / 1000);
-        const frame = play.advance(elapsed, input.sample(driving));
         then = now;
+        const sample = input.sample(driving);
+        const frame = play ? play.advance(elapsed, sample) : studio.room?.play?.advance(elapsed, sample);
+        handle = requestAnimationFrame(render);
+        if (!frame) {
+            if (previous !== 'waiting') {
+                publish({
+                    message: 'Waiting for host…',
+                    prompt: '',
+                    speed: 0,
+                    driving: false,
+                    lit: false,
+                    glow: undefined
+                });
+                previous = 'waiting';
+            }
+            return;
+        }
 
         scene.play(frame, elapsed);
         for (const sound of frame.sounds) {
@@ -67,7 +83,6 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
             publish(display);
             previous = signature;
         }
-        handle = requestAnimationFrame(render);
     }
     handle = requestAnimationFrame(render);
     return () => {
@@ -130,10 +145,17 @@ export function PlaySession(props: SessionProps) {
     return (
         <>
             <div className="hud top">
-                <button onClick={() => studio.mode('Build')}>Edit world</button>
-                <button aria-label="Reset" onClick={() => setReset(reset + 1)}>
-                    <RotateCcw />
-                </button>
+                {studio.room && !studio.room.host ? <button onClick={() => void studio.leave()}>Leave room</button> : (
+                    <>
+                        <button onClick={() => studio.mode('Build')}>Edit world</button>
+                        <button
+                            aria-label="Reset"
+                            onClick={() => studio.room ? studio.room.setPlaying(true) : setReset(reset + 1)}
+                        >
+                            <RotateCcw />
+                        </button>
+                    </>
+                )}
                 <button
                     aria-label="Mute"
                     aria-pressed={muted}

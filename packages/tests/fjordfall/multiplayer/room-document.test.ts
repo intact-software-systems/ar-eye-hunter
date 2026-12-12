@@ -1,0 +1,168 @@
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { Either } from '@shared/resilience/Either.ts';
+
+import { RoomDocument, type Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
+import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
+import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const roomRef = { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' };
+const world = createWorld('shared');
+const crdt = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { crdt } }));
+
+interface Snapshot {
+    readonly value: { head: { revision: number; data: string; author: string; epoch: number; }; };
+}
+
+class Replica {
+    status = 'synced';
+    sendStatus = 'sent';
+    failures: { retryable: boolean; }[] = [];
+    private latest: Snapshot | undefined;
+    private listener: ((snapshot: Snapshot) => void) | undefined;
+    publish(snapshot: Snapshot) {
+        this.latest = snapshot;
+        return this.listener?.(snapshot);
+    }
+    subscribe(listener: (snapshot: Snapshot) => void) {
+        this.listener = listener;
+        if (this.latest) {
+            listener(this.latest);
+        }
+        return () => {
+            this.listener = undefined;
+        };
+    }
+    read() {
+        return this.latest?.value ?? {};
+    }
+    async sync() {
+        return { status: this.status };
+    }
+    async applyLocal() {
+        return Either.ofRight({ updateId: 'one' });
+    }
+    health() {
+        return { lastLiveSendStatus: this.sendStatus, pendingUpdateCount: 1 };
+    }
+    failedPendingUpdates() {
+        return this.failures;
+    }
+    async close() {}
+}
+
+async function openDocument() {
+    const replica = new Replica();
+    crdt.open.mockResolvedValueOnce(replica);
+    const received: Revision[] = [];
+    const document = await RoomDocument.open(roomRef, 7, (entry) => received.push(entry));
+    return { replica, document, received };
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+it('keeps an admitted pending edit and reports a subsequent permanent refusal to the room', async () => {
+    const { replica, document, received } = await openDocument();
+    expect(await document.seed(world)).toBeUndefined();
+    expect(received[0]?.world).toEqual(world);
+    expect(document.failed).toBe(false);
+    replica.failures = [{ retryable: false }];
+    expect(document.failed).toBe(true);
+    await document.close();
+});
+
+it.each(['failed', 'deferred'])('does not publish an applied edit whose send is %s', async (status) => {
+    const { replica, document, received } = await openDocument();
+    replica.sendStatus = status;
+    expect(await document.seed(world)).toBeTruthy();
+    expect(document.head).toBeUndefined();
+    expect(received).toEqual([]);
+    expect(document.failed).toBe(true);
+    await document.close();
+});
+
+it('keeps the previous head when a right result lists a permanent refusal', async () => {
+    const { replica, document } = await openDocument();
+    await document.seed(world);
+    const data = await packWorld({ ...world, name: 'Rejected' });
+    replica.applyLocal = async () => {
+        replica.failures = [{ retryable: false }];
+        return Either.ofRight({ updateId: 'two' });
+    };
+    expect(await document.propose({ id: 'edit', base: 1, data }, () => true)).toBeTruthy();
+    expect(document.head?.revision).toBe(1);
+    await document.close();
+});
+
+it.each(['failed', 'deferred'])('rejects a %s catch-up request', async (status) => {
+    const { replica, document } = await openDocument();
+    replica.status = status;
+    await expect(document.follow()).rejects.toThrow();
+    await document.close();
+});
+
+it('waits for an advertised revision and fences late arrivals after expiry', async () => {
+    const { replica, document, received } = await openDocument();
+    const data = await packWorld(world);
+    const head = { revision: 1, author: 'seed', epoch: 7, data };
+    const following = document.follow();
+    await replica.publish({ value: { head } });
+    await following;
+    expect(document.head?.world).toEqual(world);
+    vi.useFakeTimers();
+    const result = expect(document.sync(3)).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10001);
+    await result;
+    await replica.publish({ value: { head: { ...head, revision: 3 } } });
+    expect(received.map((entry) => entry.revision)).toEqual([1]);
+    await document.close();
+});
+
+it('stops further publication if the platform throws after applying an edit', async () => {
+    const { replica, document } = await openDocument();
+    replica.applyLocal = async () => {
+        replica.failures = [{ retryable: true }];
+        throw new Error('Could not finish the local edit');
+    };
+    expect(await document.seed(world)).toBeTruthy();
+    expect(document.failed).toBe(true);
+    expect(document.head).toBeUndefined();
+    await document.close();
+});
+
+it('queues the change of turn behind acceptance of an edit', async () => {
+    const { document } = await openDocument();
+    await document.seed(world);
+    const data = await packWorld({ ...world, name: 'Revised' });
+    const proposal = document.propose({ id: 'edit', base: 1, data }, () => true);
+    let playWorld = '';
+    await document.onTurn(() => {
+        playWorld = document.head?.world.name ?? '';
+    });
+    expect(await proposal).toBeUndefined();
+    expect(playWorld).toBe('Revised');
+    await document.close();
+});
+
+it('accepts a newer snapshot during catch-up and cancels a missing revision on close', async () => {
+    const { replica, document, received } = await openDocument();
+    const data = await packWorld(world);
+    const head = { revision: 1, author: 'seed', epoch: 7, data };
+    replica.publish({ value: { head } });
+    await document.follow();
+
+    const catchUp = document.sync(2);
+    await replica.publish({ value: { head: { ...head, epoch: 6, revision: 9 } } });
+    await replica.publish({ value: { head: { ...head, revision: 3 } } });
+    await catchUp;
+    expect(received.map((entry) => entry.revision)).toEqual([1, 3]);
+
+    const missing = expect(document.sync(4)).rejects.toThrow();
+    await document.close();
+    await missing;
+    await replica.publish({ value: { head: { ...head, revision: 4 } } });
+    expect(document.head?.revision).toBe(3);
+});

@@ -784,3 +784,19 @@ kbd {
     flex: none;
     min-width: 108px;
 }
+
+.together {
+    display: grid;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 14px;
+}
+
+dialog input {
+    width: 56%;
+}
+
+.together input[type=checkbox] {
+    width: 22px;
+    min-width: 22px;
+}

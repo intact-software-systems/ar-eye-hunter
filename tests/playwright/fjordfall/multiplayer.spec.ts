@@ -1,0 +1,183 @@
+import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+import { button, place, worldFile } from './studio-controls.ts';
+
+interface Player {
+    readonly page: Page;
+    readonly username: string;
+    readonly password: string;
+}
+
+async function startPlayer(page: Page): Promise<Player> {
+    await page.goto('/');
+    await expect(button(page, 'Try the trout')).toBeVisible();
+    return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
+}
+
+async function together(player: Player, code = '', register = true) {
+    const { page } = player;
+    await button(page, 'Worlds').click();
+    await button(page, 'Together').click();
+    await page.getByLabel('Create account').setChecked(register);
+    await page.getByLabel('Username').fill(player.username);
+    await page.getByLabel('Password').fill(player.password);
+    await page.getByLabel('Room code').fill(code);
+    await button(page, code ? 'Join room' : 'Share copy').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+}
+
+async function share(host: Player) {
+    await together(host);
+    await button(host.page, 'Host · 1').click();
+    const code = await host.page.getByLabel('Room code').inputValue();
+    expect(code).not.toHaveLength(0);
+    await host.page.keyboard.press('Escape');
+    return code;
+}
+
+async function leave(page: Page) {
+    await button(page, 'Worlds').click();
+    await button(page, 'Leave room').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+}
+
+async function exported(page: Page) {
+    const { world } = await worldFile(page);
+    await page.keyboard.press('Escape');
+    return world;
+}
+
+async function drawDot(page: Page, offset: number) {
+    const canvas = page.getByLabel('Drawing canvas');
+    const bounds = (await canvas.boundingBox())!;
+    await canvas.click({ position: { x: bounds.width / 2 + offset, y: bounds.height / 2 - 100 } });
+}
+
+async function simulateOutage(visitor: Page) {
+    let disconnected = false;
+    await visitor.routeWebSocket(/\/api\/ws\//, (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+            if (!disconnected) {
+                socket.send(message);
+            }
+        });
+    });
+    return (value: boolean) => {
+        disconnected = value;
+    };
+}
+
+test('independent edits converge, stay in one room and survive rejoining without replacing solo worlds', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await browser.newPage({ baseURL });
+    const dropMessages = await simulateOutage(visitor);
+    const guest = await startPlayer(visitor);
+    const other = await startPlayer(await browser.newPage({ baseURL }));
+    await drawDot(page, 0);
+    await button(guest.page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(guest.page, 'Saved')).toBeVisible();
+    const original = await exported(page);
+    const privateWorld = await exported(guest.page);
+    const code = await share(host);
+    expect(await share(other)).not.toBe(code);
+    await together(guest, code);
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await expect(button(guest.page, 'Clear')).toBeVisible();
+    await Promise.all([drawDot(page, -80), drawDot(guest.page, 80)]);
+    await expect(button(page, 'Host · 3')).toBeVisible();
+    await expect(button(guest.page, 'Guest · 3')).toBeVisible();
+    const merged = await exported(page);
+    expect(merged.sketch.grid.filter(Boolean)).toHaveLength(3);
+    expect((await exported(guest.page)).sketch).toEqual(merged.sketch);
+    await expect(button(other.page, 'Host · 1')).toBeVisible();
+    expect((await exported(other.page)).sketch.grid.some(Boolean)).toBe(false);
+    await leave(other.page);
+    dropMessages(true);
+    await expect(guest.page.getByRole('alert')).toContainText('Connection lost');
+    await drawDot(page, 150);
+    await expect(button(page, 'Host · 4')).toBeVisible();
+    dropMessages(false);
+    await leave(guest.page);
+    expect(await exported(guest.page)).toEqual(privateWorld);
+    await together(guest, code, false);
+    await expect(button(guest.page, 'Guest · 4')).toBeVisible();
+    const recovered = await exported(guest.page);
+    expect(recovered.sketch.grid.filter(Boolean)).toHaveLength(4);
+    expect(recovered.sketch).toEqual((await exported(page)).sketch);
+    await leave(page);
+    await expect(guest.page.getByRole('alert')).toContainText('Connection lost');
+    expect((await exported(guest.page)).sketch).toEqual(recovered.sketch);
+    await leave(guest.page);
+    await page.reload();
+    await guest.page.reload();
+    expect(await exported(page)).toEqual(original);
+    expect(await exported(guest.page)).toEqual(privateWorld);
+});
+
+test('simultaneous seat claims produce one driver and ending play restores the authored creation', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'Drive preset').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = await exported(page);
+    await together(guest, await share(host));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    const players = [page, guest.page];
+    for (const player of players) {
+        await expect(button(player, 'Drive Creation 1')).toBeVisible();
+    }
+    await Promise.all(players.map((player) => player.keyboard.press('e')));
+    for (const player of players) {
+        await expect(button(player, 'Drive Creation 1')).toBeHidden();
+    }
+    const drivers = await Promise.all(players.map((player) => button(player, 'Exit Creation 1').isVisible()));
+    expect(drivers.filter(Boolean)).toHaveLength(1);
+    await drive(players[drivers.indexOf(true)]);
+    await button(page, 'Reset').click();
+    await expect(button(guest.page, 'Drive Creation 1')).toBeVisible();
+    await guest.page.keyboard.press('e');
+    await expect(button(guest.page, 'Exit Creation 1')).toBeVisible();
+    await expect(button(page, 'Drive Creation 1')).toBeHidden();
+    await drive(guest.page);
+    await button(page, 'Edit world').click();
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    expect((await exported(guest.page)).objects).toEqual(original.objects);
+    await leave(guest.page);
+    await leave(page);
+});
+
+async function drive(driver: Page) {
+    await driver.keyboard.down('w');
+    await expect(driver.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+    await driver.keyboard.up('w');
+}
+
+test('four players including phone and tablet share one canvas and a fifth cannot join', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const code = await share(host);
+    const guests: Page[] = [];
+    for (const width of [390, 820, 1280]) {
+        const guest = await browser.newPage({ baseURL, viewport: { width, height: 844 }, hasTouch: true });
+        guests.push(guest);
+        await together(await startPlayer(guest), code);
+        await expect(button(guest, 'Guest · 1')).toBeVisible();
+    }
+    const extra = await browser.newPage({ baseURL });
+    await together(await startPlayer(extra), code);
+    await expect(extra.getByRole('alert')).toContainText('Cannot open room');
+    const phone = guests[0];
+    const bounds = (await phone.getByLabel('Drawing canvas').boundingBox())!;
+    await phone.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    for (const guest of guests) {
+        await expect(button(guest, 'Guest · 2')).toBeVisible();
+    }
+    await Promise.all(guests.map(leave));
+    await leave(page);
+});

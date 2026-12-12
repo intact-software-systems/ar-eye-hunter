@@ -1,0 +1,212 @@
+import type { RallarCrdtDocument } from '@shared-web/browser/rallar-crdt.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
+
+import type { FjordWorld } from '../world/fjord-world.ts';
+import { mergeWorld } from './merge-world.ts';
+import { packetLimit, packWorld, unpackWorld } from './world-packet.ts';
+
+export interface Proposal {
+    readonly base: number;
+    readonly data: string;
+    readonly id: string;
+}
+export interface Revision {
+    readonly revision: number;
+    readonly world: FjordWorld;
+    readonly author: string;
+}
+
+type Board = Partial<Record<'head', { revision: number; data: string; author: string; epoch: number; }>>;
+
+interface ExpectedHead {
+    readonly revision: number;
+    readonly ready: PromiseWithResolvers<void>;
+}
+
+export class RoomDocument {
+    private readonly timers = createDefaultTimers();
+    private readonly waiting = new Set<ExpectedHead>();
+    private interrupted = false;
+    private readonly history = new Map<number, FjordWorld>();
+    private readonly queue = new KeyedSerialRuns<string>();
+    private readonly document: RallarCrdtDocument<Board>;
+    private readonly epoch: number;
+    private current: Revision | undefined;
+    private readonly receive: (entry: Revision) => void;
+    private stop: (() => void) | undefined;
+    private closed = false;
+    private constructor(document: RallarCrdtDocument<Board>, epoch: number, receive: (entry: Revision) => void) {
+        this.document = document;
+        this.epoch = epoch;
+        this.receive = receive;
+    }
+    static async open(roomRef: GroupRef, epoch: number, receive: (entry: Revision) => void) {
+        const doc = await rallar.crdt.open<Board>('fjordfall', {
+            documentType: 'fjordfall',
+            documentId: roomRef.groupId,
+            scope: { kind: 'room', roomRef },
+            transport: 'ws',
+            initialValue: {},
+            persist: false,
+            tabSync: false
+        });
+        return new RoomDocument(doc, epoch, receive);
+    }
+    get head() {
+        return this.current;
+    }
+
+    get failed() {
+        return this.interrupted || this.document.failedPendingUpdates().some((failure) => !failure.retryable);
+    }
+
+    follow() {
+        return this.sync(1);
+    }
+
+    async sync(revision: number) {
+        const expected = { revision, ready: Promise.withResolvers<void>() };
+        this.waiting.add(expected);
+        try {
+            const result = await runWithClaimableDeadline(this.timers, 10000, () => this.catchUp(expected));
+            if (result.kind === 'expired' || this.closed || this.failed) {
+                throw new Error('Could not load the latest drawing. Leave and rejoin the room.');
+            }
+        }
+        catch (error) {
+            this.interrupted = true;
+            throw error;
+        }
+        finally {
+            this.waiting.delete(expected);
+        }
+    }
+
+    private async catchUp(expected: ExpectedHead) {
+        const result = await this.document.sync({ reason: 'fjordfall-catch-up' });
+        if (result.status !== 'synced' || this.closed || this.failed) {
+            throw new Error('Room sync failed. Leave and rejoin the room.');
+        }
+        // The sync request can finish before the reply. Subscription also delivers the current snapshot.
+        this.stop ??= this.document.subscribe((snapshot) => this.read(snapshot.value));
+        if ((this.current?.revision ?? 0) < expected.revision) {
+            await expected.ready.promise;
+        }
+    }
+
+    private async read(board: Board) {
+        if (this.closed || this.interrupted) {
+            return;
+        }
+        const head = board?.head;
+        if (
+            !head || head.epoch !== this.epoch || !Number.isSafeInteger(head.revision) ||
+            head.revision <= (this.current?.revision ?? 0) || typeof head.data !== 'string' ||
+            typeof head.author !== 'string'
+        ) {
+            return;
+        }
+        const world = (await unpackWorld(head.data)).right;
+        if (world && head.revision > (this.current?.revision ?? 0)) {
+            this.accept({ revision: head.revision, world, author: head.author });
+        }
+    }
+    private accept(entry: Revision) {
+        if (this.closed || this.failed) {
+            return;
+        }
+        this.current = entry;
+        this.history.set(entry.revision, entry.world);
+        if (this.history.size > 16) {
+            this.history.delete(this.history.keys().next().value!);
+        }
+        this.receive(entry);
+        for (const expected of this.waiting) {
+            if (entry.revision >= expected.revision) {
+                expected.ready.resolve();
+            }
+        }
+    }
+    seed(world: FjordWorld) {
+        return this.write(world, 'seed');
+    }
+    propose(proposal: Proposal, canEdit: () => boolean) {
+        return this.queue.run('edits', () => this.applyProposal(proposal, canEdit));
+    }
+
+    private async applyProposal(proposal: Proposal, canEdit: () => boolean) {
+        const base = this.history.get(proposal.base);
+        if (!base || !this.current) {
+            return 'That revision expired. Repeat the edit.';
+        }
+        const decoded = await unpackWorld(proposal.data);
+        if (!decoded.right) {
+            return decoded.left;
+        }
+        const result = mergeWorld(base, this.current.world, decoded.right);
+        if (!result.right) {
+            return result.left;
+        }
+        if (!canEdit() || this.closed || this.failed) {
+            return 'Editing is paused.';
+        }
+        return this.write(result.right, proposal.id);
+    }
+    private async write(world: FjordWorld, author: string) {
+        const data = await packWorld(world);
+        if (data.length > packetLimit) {
+            return 'Too large for a room. Simplify your drawing or export it.';
+        }
+        const revision = (this.current?.revision ?? 0) + 1;
+        if (this.closed || this.failed) {
+            return 'Editing is paused.';
+        }
+        let result;
+        try {
+            result = await this.document.applyLocal({
+                kind: 'batch',
+                operations: [{
+                    kind: 'map.set',
+                    path: [],
+                    key: 'head',
+                    value: { revision, author, data, epoch: this.epoch }
+                }]
+            });
+        }
+        catch {
+            // The platform can throw after applying the edit. Reusing its revision would fork the room.
+            return this.stopPublishing();
+        }
+        if (result.left) {
+            return 'The room refused this edit. Reduce the drawing size.';
+        }
+        // An admitted WebSocket update can remain pending after delivery. A rejected parent
+        // prevents peers applying later revisions, so the host must stop editing on refusal.
+        if (this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
+            return this.stopPublishing();
+        }
+        this.accept({ revision, world, author });
+    }
+
+    private stopPublishing() {
+        this.interrupted = true;
+        return 'The drawing could not be shared. Leave and rejoin the room.';
+    }
+
+    onTurn(change: () => void) {
+        return this.queue.run('edits', change);
+    }
+    async close() {
+        this.closed = true;
+        this.stop?.();
+        for (const expected of this.waiting) {
+            expected.ready.resolve();
+        }
+        await this.queue.whenIdle('edits');
+        await this.document.close();
+    }
+}

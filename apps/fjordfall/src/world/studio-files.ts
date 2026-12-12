@@ -1,0 +1,100 @@
+import type { FjordWorld } from './fjord-world.ts';
+import type { StudioView } from './studio-view.ts';
+import type { Studio } from './studio.ts';
+import { readWorldFile } from './world-file.ts';
+import type { WorldLibrary } from './world-library.ts';
+
+export class StudioFiles {
+    private readonly dependencies: Studio.Dependencies;
+    private readonly snapshot: () => StudioView;
+    private readonly publish: (change: Partial<StudioView>) => void;
+    private importSequence = 0;
+    private disposed = false;
+    constructor(
+        dependencies: Studio.Dependencies,
+        snapshot: () => StudioView,
+        publish: (change: Partial<StudioView>) => void
+    ) {
+        this.dependencies = dependencies;
+        this.snapshot = snapshot;
+        this.publish = publish;
+    }
+    async start() {
+        try {
+            const worlds = await this.dependencies.library.readSlots();
+            if (this.disposed) {
+                return;
+            }
+            const world = worlds[0] ?? this.snapshot().world;
+            this.publish({ worlds, world, busy: false, mode: world.objects.length ? 'Build' : 'Draw' });
+        }
+        catch {
+            this.publish({
+                status: 'Retry',
+                busy: false,
+                notice: 'Local storage unavailable. Export a file to keep your work.'
+            });
+        }
+    }
+    async dispose() {
+        this.disposed = true;
+
+        await this.dependencies.library.dispose();
+    }
+    save() {
+        const { world } = this.snapshot();
+        return this.dependencies.library.save(world, (status) => this.reportSave(world, status));
+    }
+    private reportSave(world: FjordWorld, status: WorldLibrary.Status) {
+        const worlds = status === 'Saved'
+            ? [world, ...this.snapshot().worlds.filter((item) => item.id !== world.id)]
+            : this.snapshot().worlds;
+        this.publish({
+            status,
+            worlds,
+            notice: status === 'Conflict'
+                ? 'Changed in another tab. Export your edits before reloading.'
+                : this.snapshot().notice
+        });
+    }
+    async switchWorld(destination: FjordWorld | string) {
+        if (this.snapshot().busy || this.snapshot().status !== 'Saved') {
+            return;
+        }
+        this.publish({ busy: true });
+        const world = await this.dependencies.library.openWorld(destination);
+        if (!world) {
+            this.publish({ busy: false, notice: 'Cannot open this world. Check available storage.' });
+            return;
+        }
+
+        this.publish({
+            world,
+            worlds: [world, ...this.snapshot().worlds.filter((item) => item.id !== world.id)],
+            mode: world.objects.length ? 'Build' : 'Draw',
+            busy: false,
+            selected: '',
+            pending: undefined,
+            tool: 'Orbit',
+            notice: '',
+            invalid: ''
+        });
+    }
+    newWorld() {
+        return this.switchWorld(this.dependencies.library.create());
+    }
+    async import(file: File) {
+        const sequence = ++this.importSequence;
+        const current = this.snapshot();
+        const result = await readWorldFile(file, this.dependencies.nextId());
+        if (this.disposed || sequence !== this.importSequence || this.snapshot() !== current) {
+            return;
+        }
+        if (result.right) {
+            await this.switchWorld(result.right);
+        }
+        else {
+            this.publish({ notice: result.left ?? 'Invalid world' });
+        }
+    }
+}

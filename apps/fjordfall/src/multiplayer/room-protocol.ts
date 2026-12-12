@@ -1,0 +1,94 @@
+import Ajv from 'ajv';
+import { AREA } from '../drawing/extrusion.ts';
+import type { PlayFrame } from '../play/solo-play.ts';
+import { sounds } from '../rules/object-rule.ts';
+import type { Proposal } from './room-document.ts';
+import { packetLimit } from './world-packet.ts';
+
+export type Command =
+    | { kind: 'edit'; proposal: Proposal; }
+    | { kind: 'action'; round: number; seq: number; interact: boolean; lights: boolean; honk: boolean; }
+    | { kind: 'depart'; round: number; };
+
+export type Signal =
+    | { kind: 'pulse'; revision: number; round: number; playing: boolean; }
+    | { kind: 'cursor'; object: string; cell: number; }
+    | { kind: 'move'; round: number; move: number; turn: number; strafe: number; lookX: number; lookY: number; }
+    | { kind: 'frame'; round: number; frame: PlayFrame; };
+export interface Transmission {
+    readonly epoch: number;
+    readonly recipient: string;
+    readonly seq: number;
+    readonly data: Signal;
+}
+export interface Verdict {
+    readonly id: string;
+    readonly error: string;
+    readonly revision: number;
+}
+
+export const maxGuests = 3;
+export const maxSounds = 128;
+const validator = new Ajv({ strict: true });
+function fields(properties: Record<string, object>, optional = '') {
+    return {
+        type: 'object',
+        properties,
+        required: Object.keys(properties).filter((key) => key !== optional),
+        additionalProperties: false
+    };
+}
+const id = { type: 'string', maxLength: 128 };
+const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const flag = { type: 'boolean' };
+const axis = { type: 'number', minimum: -1, maximum: 1 };
+const number = { type: 'number', minimum: -1000000, maximum: 1000000 };
+const position = { x: number, z: number, yaw: number };
+const frame = fields({
+    players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, id }) },
+    camera: fields({ ...position, y: number, pitch: number }),
+    poses: { type: 'array', maxItems: 64, items: fields({ ...position, id, y: number, lit: flag }) },
+    occupied: id,
+    prompt: id,
+    speed: number,
+    message: id,
+    sounds: { type: 'array', maxItems: maxSounds, items: { enum: sounds } }
+}, 'occupied');
+export const isTransmission = validator.compile<Transmission>(fields({
+    epoch: seq,
+    recipient: id,
+    seq,
+    data: {
+        oneOf: [
+            fields({ kind: { const: 'pulse' }, revision: seq, round: seq, playing: flag }),
+            fields({
+                kind: { const: 'cursor' },
+                object: id,
+                cell: { type: 'integer', minimum: -1, maximum: AREA - 1 }
+            }),
+            fields({
+                kind: { const: 'move' },
+                round: seq,
+                move: axis,
+                turn: axis,
+                strafe: axis,
+                lookX: number,
+                lookY: number
+            }),
+            fields({ kind: { const: 'frame' }, round: seq, frame })
+        ]
+    }
+}));
+export const isCommand = validator.compile<Command>({
+    oneOf: [
+        fields({
+            kind: { const: 'edit' },
+            proposal: fields({ base: seq, data: { type: 'string', maxLength: packetLimit }, id })
+        }),
+        fields({ kind: { const: 'action' }, round: seq, seq, interact: flag, lights: flag, honk: flag }),
+        fields({ kind: { const: 'depart' }, round: seq })
+    ]
+});
+export const isVerdict = validator.compile<Verdict>(
+    fields({ id, error: { type: 'string', maxLength: 512 }, revision: seq })
+);

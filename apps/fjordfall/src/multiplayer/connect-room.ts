@@ -1,0 +1,64 @@
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
+import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
+
+export interface Login {
+    readonly username: string;
+    readonly password: string;
+    readonly register: boolean;
+    readonly roomId: string;
+}
+export interface RoomIdentity {
+    readonly roomRef: GroupRef;
+    readonly own: string;
+    readonly director: string;
+    readonly epoch: number;
+}
+export async function connectRoom(login: Login): Promise<RoomIdentity> {
+    const { username, password, register, roomId } = login;
+    if (register) {
+        await rallar.auth.registerAndLogin({ username, password, displayName: username });
+    }
+    else {
+        await rallar.auth.login({ username, password });
+    }
+    await rallar.start({ connect: true, refreshRooms: true, refreshPeople: false });
+    const own = rallar.session()?.sessionId;
+    if (!own) {
+        throw new Error('Sign in failed.');
+    }
+    const snapshot = roomId
+        ? await rallar.rooms.join({ applicationId: 'fjordfall', workspaceId: 'default', groupId: roomId })
+        : await rallar.rooms.createAndSwitch({
+            displayName: 'Fjordfall',
+            joinMode: 'open',
+            directoryListing: 'unlisted',
+            maxMembers: 4,
+            maxSessionsPerMember: 1
+        });
+    const roomRef = toCanonicalGroupRef(snapshot.group);
+    const appointment = roomId
+        ? readRallarGroupDirectorAppointment(snapshot.group.metadata)
+        : (await rallar.director.appoint(roomRef)).appointment;
+    if (!appointment) {
+        throw new Error('The room has no host.');
+    }
+    return { roomRef, own, director: appointment.sessionId, epoch: appointment.epoch };
+}
+export async function disconnectRoom() {
+    try {
+        if (rallar.rooms.state().currentRoom) {
+            await rallar.rooms.leave();
+        }
+    }
+    finally {
+        try {
+            if (rallar.session()) {
+                await rallar.auth.logout();
+            }
+        }
+        finally {
+            await rallar.disconnect();
+        }
+    }
+}

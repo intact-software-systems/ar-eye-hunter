@@ -4,10 +4,11 @@ import { createRoot } from 'react-dom/client';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
+import { Together } from './multiplayer/together.tsx';
 import { Stage } from './scene/stage.tsx';
+import { createLocalLibrary } from './world/create-local-library.ts';
 import type { FjordWorld } from './world/fjord-world.ts';
 import { Inspector } from './world/inspector.tsx';
-import { createLocalLibrary } from './world/create-local-library.ts';
 import { Studio } from './world/studio.ts';
 import './studio.css';
 
@@ -19,9 +20,9 @@ function download(world: FjordWorld) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function LibraryMenu({ studio }: { studio: Studio; }) {
+function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }) {
     const { world, worlds, status } = studio.snapshot();
-    const menu = useRef<HTMLDialogElement>(null);
+    const room = studio.room;
     const locked = status !== 'Saved';
     return (
         <>
@@ -30,45 +31,78 @@ function LibraryMenu({ studio }: { studio: Studio; }) {
                 <span>{world.name}</span>
                 <ChevronDown />
             </button>
-            <dialog ref={menu} aria-label="Local worlds">
+            <dialog ref={menu} aria-label={room ? 'Shared world' : 'Local worlds'}>
                 <div className="row">
-                    <h2>Local worlds</h2>
+                    <h2>{room ? 'Shared world' : 'Local worlds'}</h2>
                     <button aria-label="Close" onClick={() => menu.current?.close()}>
                         <X />
                     </button>
                 </div>
-                <p>Saved in this browser, visible to anyone using this profile. Export to back up or play elsewhere.</p>
-                <WorldFiles studio={studio} close={() => menu.current?.close()} />
-                <button
-                    disabled={locked}
-                    onClick={() => {
-                        menu.current?.close();
-                        void studio.newWorld();
-                    }}
-                >
-                    New world
-                </button>
-                {worlds.map((slot, index) => (
-                    <button
-                        key={slot.id}
-                        disabled={locked || slot.id === world.id}
-                        onClick={() => {
-                            menu.current?.close();
-                            void studio.switchWorld(slot.id);
-                        }}
-                    >
-                        {slot.name} · {slot.objects.length} objects · {index + 1}
-                    </button>
-                ))}
+                {room
+                    ? (
+                        <>
+                            <p>
+                                {room.offline ? 'Connection lost. ' : ''}Export before leaving to keep the shared copy.
+                                Leaving restores your solo world.
+                            </p>
+                            <label>
+                                Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
+                            </label>
+                            <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
+                                <Download />Export
+                            </button>
+                            <button
+                                onClick={() => {
+                                    menu.current?.close();
+                                    void studio.leave();
+                                }}
+                            >
+                                Leave room
+                            </button>
+                        </>
+                    )
+                    : (
+                        <>
+                            <Together studio={studio} />
+                            <p>
+                                Saved in this browser, visible to anyone using this profile. Export to back up or play
+                                elsewhere.
+                            </p>
+                            <WorldFiles studio={studio} close={() => menu.current?.close()} />
+                            <button
+                                disabled={locked}
+                                onClick={() => {
+                                    menu.current?.close();
+                                    void studio.files.newWorld();
+                                }}
+                            >
+                                New world
+                            </button>
+                            {worlds.map((slot, index) => (
+                                <button
+                                    key={slot.id}
+                                    disabled={locked || slot.id === world.id}
+                                    onClick={() => {
+                                        menu.current?.close();
+                                        void studio.files.switchWorld(slot.id);
+                                    }}
+                                >
+                                    {slot.name} · {slot.objects.length} objects · {index + 1}
+                                </button>
+                            ))}
+                        </>
+                    )}
             </dialog>
         </>
     );
 }
 function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
+    const menu = useRef<HTMLDialogElement>(null);
+    const room = studio.room;
     const { mode, status, pending } = studio.snapshot();
     return (
-        <header>
-            <LibraryMenu studio={studio} />
+        <header onSubmitCapture={() => audio.unlock()}>
+            <LibraryMenu studio={studio} menu={menu} />
             <div className="row history">
                 <button disabled={!studio.canUndo || !!pending} aria-label="Undo" onClick={() => studio.history(false)}>
                     <Undo2 />
@@ -85,16 +119,27 @@ function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                     <Box />Build
                 </button>
             </nav>
-            <button className="save" disabled={status !== 'Retry'} onClick={() => void studio.save()}>{status}</button>
+            {room
+                ? (
+                    <button className="save" onClick={() => menu.current?.showModal()}>
+                        {room.offline ? 'Offline' : (room.host ? 'Host' : 'Guest') + ' · ' + room.head.revision}
+                    </button>
+                )
+                : (
+                    <button className="save" disabled={status !== 'Retry'} onClick={() => void studio.files.save()}>
+                        {status}
+                    </button>
+                )}
             <button
                 className="primary"
-                disabled={!!pending}
+                disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
                 onClick={() => {
                     audio.unlock();
                     studio.mode('Play');
                 }}
             >
-                <Play fill="currentColor" />Enter world
+                <Play fill="currentColor" />
+                {room && !room.host ? 'Host starts' : 'Enter world'}
             </button>
         </header>
     );
@@ -102,7 +147,7 @@ function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
 function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
     useEffect(() => {
-        void studio.start();
+        void studio.files.start();
         return () => {
             audio.dispose();
             void studio.dispose();
@@ -173,7 +218,7 @@ function WorldFiles({ studio, close }: { studio: Studio; close: () => void; }) {
                     const file = event.target.files?.[0];
                     if (file) {
                         close();
-                        void studio.import(file);
+                        void studio.files.import(file);
                     }
                     event.target.value = '';
                 }}

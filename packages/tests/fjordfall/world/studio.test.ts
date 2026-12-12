@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
+import type { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
@@ -22,7 +25,7 @@ async function openStudio() {
         })
     });
     const studio = new Studio({ library, nextId });
-    await studio.start();
+    await studio.files.start();
     studio.paint({ ...studio.sketch, grid: studio.sketch.grid.map((_, index) => Number(index === 0)) });
     return studio;
 }
@@ -64,9 +67,9 @@ it('rejects overlap, sculpts a duplicate independently and restores external lin
 });
 it('never replaces the open world after a malformed import', async () => {
     const studio = await openStudio();
-    await studio.save();
+    await studio.files.save();
     const before = studio.snapshot().world;
-    await studio.import(new File(['{}'], 'corrupt.json'));
+    await studio.files.import(new File(['{}'], 'corrupt.json'));
     expect(studio.snapshot().world).toEqual(before);
     expect(studio.snapshot().notice).toContain('Invalid world');
     await studio.dispose();
@@ -91,16 +94,58 @@ it('keeps the last safe preview when expanding hidden edits exceeds the face bud
 
 it('ignores a delayed file read after another world opens', async () => {
     const studio = await openStudio();
-    await studio.save();
+    await studio.files.save();
     const before = studio.snapshot().world;
     const read = Promise.withResolvers<string>();
     const slow = new File([], 'slow.json');
     slow.text = () => read.promise;
-    const pending = studio.import(slow);
-    await studio.newWorld();
+    const pending = studio.files.import(slow);
+    await studio.files.newWorld();
     const recent = studio.snapshot().world;
     read.resolve(JSON.stringify(before));
     await pending;
     expect(studio.snapshot().world).toBe(recent);
+    await studio.dispose();
+});
+
+it('keeps private slots locked throughout an in-flight room connection', async () => {
+    const studio = await openStudio();
+    await studio.files.save();
+    const original = studio.snapshot().world;
+    const login = Promise.withResolvers<never>();
+    const joining = studio.join(() => login.promise);
+    await studio.files.newWorld();
+    expect(studio.snapshot().world).toBe(original);
+    expect(studio.snapshot().busy).toBe(true);
+    login.reject(new Error('offline'));
+    await joining;
+    expect(studio.snapshot().busy).toBe(false);
+    expect(studio.snapshot().notice).toContain('room');
+    await studio.dispose();
+});
+
+it('ignores late edit refusals from a room after leaving', async () => {
+    const studio = await openStudio();
+    await studio.files.save();
+    const original = studio.snapshot().world;
+    const world = { ...createWorld('shared'), sketch: original.sketch };
+    let report: (change: RoomChange) => void = () => {};
+    const session = {
+        head: { world },
+        attach(listener: typeof report) {
+            report = listener;
+        },
+        close: async () => {}
+    } as RoomSession;
+    await studio.join(async () => session);
+    expect(studio.snapshot().world).toBe(world);
+    studio.beginPlacement('new');
+    const pending = studio.snapshot().pending;
+    expect(pending).toBeDefined();
+    report({ world, resetHistory: false });
+    expect(studio.snapshot().pending).toBe(pending);
+    await studio.leave();
+    report({ world, notice: 'Edit refused' });
+    expect(studio.snapshot().world).toBe(original);
     await studio.dispose();
 });

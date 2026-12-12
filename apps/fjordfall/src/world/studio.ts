@@ -1,5 +1,6 @@
-import { adjacentCell, AREA, computeVolume, type Sketch } from '../drawing/extrusion.ts';
-import type { SceneHit } from '../drawing/extrusion.ts';
+import { adjacentCell, AREA, computeVolume, type SceneHit, type Sketch } from '../drawing/extrusion.ts';
+import type { RoomChange } from '../multiplayer/room-edits.ts';
+import type { RoomSession } from '../multiplayer/room-session.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
 import {
     createObject,
@@ -11,26 +12,19 @@ import {
     type PlacementKind,
     type WorldObject
 } from './fjord-world.ts';
-import { inspectWorld, readWorldFile, validateWorld } from './world-file.ts';
+import { StudioFiles } from './studio-files.ts';
+import {
+    editView,
+    openStudioView,
+    receiveRoomView,
+    updateStudioView,
+    type BuildTool,
+    type StudioMode,
+    type StudioView
+} from './studio-view.ts';
+import { inspectWorld, validateWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
-export type StudioMode = 'Draw' | 'Build' | 'Play';
-export type BuildTool = 'Orbit' | 'Add' | 'Remove' | 'Paint' | 'Move';
-export interface StudioView {
-    readonly world: FjordWorld;
-    readonly worlds: readonly FjordWorld[];
-    readonly target: { action: RuleAction; candidate: string; } | undefined;
-    readonly selected: string;
-    readonly mode: StudioMode;
-    readonly tool: BuildTool;
-    readonly ink: number;
-    readonly notice: string;
-    readonly status: WorldLibrary.Status;
-    readonly busy: boolean;
-    readonly placement: PlacementKind;
-    readonly pending: WorldObject | undefined;
-    readonly invalid: string;
-}
 export namespace Studio {
     export interface Dependencies {
         readonly library: WorldLibrary;
@@ -41,28 +35,22 @@ export class Studio {
     private readonly dependencies: Studio.Dependencies;
     private readonly listeners = new Set<() => void>();
     private view: StudioView;
-    private readonly past: FjordWorld[] = [];
-    private readonly future: FjordWorld[] = [];
-    private importSequence = 0;
+    room?: RoomSession;
+    private solo?: { view: StudioView; past: FjordWorld[]; future: FjordWorld[]; };
+    private past: FjordWorld[] = [];
+    private future: FjordWorld[] = [];
+    readonly files: StudioFiles;
     private disposed = false;
     constructor(dependencies: Studio.Dependencies) {
         this.dependencies = dependencies;
-        const world = dependencies.library.create();
-        this.view = {
-            world,
-            worlds: [],
-            target: undefined,
-            selected: '',
-            mode: 'Draw',
-            tool: 'Orbit',
-            ink: 3,
-            notice: '',
-            status: 'Saved',
-            busy: true,
-            placement: 'new',
-            pending: undefined,
-            invalid: ''
-        };
+        this.files = new StudioFiles(dependencies, this.snapshot, (change) => {
+            if (change.world) {
+                this.past = [];
+                this.future = [];
+            }
+            this.publish(change);
+        });
+        this.view = { ...openStudioView(dependencies.library.create()), busy: true };
     }
     readonly subscribe = (listener: () => void) => {
         this.listeners.add(listener);
@@ -87,33 +75,74 @@ export class Studio {
         if (this.disposed) {
             return;
         }
-        const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;
-        this.view = { ...this.view, target: clearTarget ? undefined : this.view.target, ...change };
+        this.view = updateStudioView(this.view, change);
         for (const listener of this.listeners) {
             listener();
         }
     }
-    async start() {
+    async join(open: (world: FjordWorld) => Promise<RoomSession>) {
+        const view = this.view;
+        if (view.busy || view.status !== 'Saved' || this.room) {
+            return;
+        }
+        this.publish({ busy: true });
+        let room: RoomSession;
         try {
-            const worlds = await this.dependencies.library.readSlots();
-            if (this.disposed) {
-                return;
-            }
-            const world = worlds[0] ?? this.view.world;
-            this.publish({ worlds, world, busy: false, mode: world.objects.length ? 'Build' : 'Draw' });
+            room = await open(view.world);
         }
         catch {
             this.publish({
-                status: 'Retry',
                 busy: false,
-                notice: 'Local storage unavailable. Export a file to keep your work.'
+                notice: 'Cannot open room. Check the server, account, room code and drawing size.'
             });
+            return;
+        }
+        if (this.disposed) {
+            await room.close();
+            return;
+        }
+        this.solo = { view, past: this.past, future: this.future };
+        this.past = [];
+        this.future = [];
+        this.room = room;
+        room.attach((change) => {
+            if (this.room === room) {
+                this.receive(change);
+            }
+        });
+        this.publish(openStudioView(room.head.world, !!room.play));
+    }
+    private receive(change: RoomChange) {
+        if (change.resetHistory) {
+            this.past = [];
+            this.future = [];
+        }
+        this.publish(receiveRoomView(this.view, change));
+    }
+    async leave() {
+        if (!this.room || !this.solo) {
+            return;
+        }
+        const { view, past, future } = this.solo;
+        const room = this.room;
+        this.room = undefined;
+        this.solo = undefined;
+        this.publish({ busy: true });
+        this.past = past;
+        this.future = future;
+        try {
+            await room.close();
+            this.publish(view);
+        }
+        catch {
+            this.publish({ ...view, notice: 'Left the room locally. Server sign-out could not be confirmed.' });
         }
     }
     async dispose() {
         this.disposed = true;
         this.listeners.clear();
-        await this.dependencies.library.dispose();
+        await this.room?.close();
+        await this.files.dispose();
     }
     message(notice: string) {
         this.publish({ notice });
@@ -132,6 +161,10 @@ export class Studio {
                 return;
             }
         }
+        if (this.room && (mode === 'Play' || this.view.mode === 'Play')) {
+            this.room.setPlaying(mode === 'Play');
+            return;
+        }
         this.publish({ mode, pending: undefined, tool: 'Orbit', notice: '', invalid: '' });
     }
     ink(ink: number) {
@@ -140,29 +173,15 @@ export class Studio {
     tool(tool: BuildTool) {
         this.publish({ tool, notice: '' });
     }
-    save() {
-        const { world } = this.view;
-        return this.dependencies.library.save(world, (status) => this.reportSave(world, status));
-    }
-    private reportSave(world: FjordWorld, status: WorldLibrary.Status) {
-        const worlds = status === 'Saved'
-            ? [world, ...this.view.worlds.filter((item) => item.id !== world.id)]
-            : this.view.worlds;
-        this.publish({
-            status,
-            worlds,
-            notice: status === 'Conflict'
-                ? 'Changed in another tab. Export your edits before reloading.'
-                : this.view.notice
-        });
-    }
     private accept(world: FjordWorld) {
-        const selected = world.objects.some((item) => item.id === this.view.selected) ? this.view.selected : '';
-        this.publish({ world, selected, notice: '', pending: undefined, invalid: '' });
-        void this.save();
+        this.room?.edits.edit(world);
+        this.publish(editView(this.view, world));
+        if (!this.room) {
+            void this.files.save();
+        }
     }
     commit(world: FjordWorld) {
-        if (this.view.busy || this.view.mode === 'Play') {
+        if (this.room?.offline || this.view.busy || this.view.mode === 'Play') {
             return false;
         }
         const issues = validateWorld(world);
@@ -177,6 +196,9 @@ export class Studio {
         return true;
     }
     history(redo: boolean) {
+        if (this.room?.offline) {
+            return;
+        }
         const previous = (redo ? this.future : this.past).pop();
         if (!previous) {
             return;
@@ -236,43 +258,6 @@ export class Studio {
         const { pending } = this.view;
         if (pending && this.commit(placeObject(this.view.world, pending, this.view.placement))) {
             this.select(pending.id);
-        }
-    }
-    async switchWorld(destination: FjordWorld | string) {
-        if (this.view.busy || this.view.status !== 'Saved') {
-            return;
-        }
-        this.publish({ busy: true });
-        const world = await this.dependencies.library.openWorld(destination);
-        if (!world) {
-            this.publish({ busy: false, notice: 'Cannot open this world. Check available storage.' });
-            return;
-        }
-        this.past.length = 0;
-        this.future.length = 0;
-        this.publish({
-            world,
-            worlds: [world, ...this.view.worlds.filter((item) => item.id !== world.id)],
-            mode: world.objects.length ? 'Build' : 'Draw',
-            busy: false
-        });
-        this.select('');
-    }
-    newWorld() {
-        return this.switchWorld(this.dependencies.library.create());
-    }
-    async import(file: File) {
-        const sequence = ++this.importSequence;
-        const current = this.view;
-        const result = await readWorldFile(file, this.dependencies.nextId());
-        if (this.disposed || sequence !== this.importSequence || this.view !== current) {
-            return;
-        }
-        if (result.right) {
-            await this.switchWorld(result.right);
-        }
-        else {
-            this.message(result.left ?? 'Invalid world');
         }
     }
 }

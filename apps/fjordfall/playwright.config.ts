@@ -9,7 +9,7 @@ export default defineConfig({
     projects: [
         {
             name: 'desktop',
-            testIgnore: 'touch.spec.ts',
+            testIgnore: ['touch.spec.ts', 'multiplayer.spec.ts'],
             use: {
                 ...devices['Desktop Chrome'],
                 viewport: { width: 1366, height: 768 },
@@ -18,7 +18,7 @@ export default defineConfig({
         },
         {
             name: 'tablet',
-            testIgnore: 'desktop.spec.ts',
+            testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts'],
             use: {
                 ...devices['Desktop Chrome'],
                 viewport: { width: 820, height: 1180 },
@@ -29,7 +29,7 @@ export default defineConfig({
         {
             name: 'phone',
             grepInvert: /@chromium-touch/,
-            testIgnore: 'desktop.spec.ts',
+            testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts'],
             use: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }
         }
     ],

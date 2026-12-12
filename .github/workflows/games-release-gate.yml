@@ -103,6 +103,10 @@ jobs:
           npm --workspace fjordfall run typecheck
           npx playwright test --config apps/fjordfall/playwright.config.ts --workers=1 --trace=retain-on-failure
 
+      - name: Run Fjordfall multiplayer browser tests
+        if: ${{ matrix.lane == 'fjordfall' }}
+        run: npx playwright test --config apps/fjordfall/multiplayer.config.ts
+
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
         run: npx playwright test --config apps/dropworks/playwright.config.ts --workers=1 --trace=retain-on-failure
