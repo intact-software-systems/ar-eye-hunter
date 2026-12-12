@@ -152,7 +152,7 @@ export class ArenaSceneRuntime {
         this.linkTone = input.props.current.linkState.tone;
         this.audioLayerState = initialMusicState(this.linkTone, input.audioSettings);
 
-        const pillarFile: string | undefined = import.meta.env.GAME_ASSET_FILES?.['signal-pillar'];
+        const pillarFile: string | undefined = import.meta.env.GAME_ASSET_FILES?.['signal-pillar']?.[0];
         const placements = createArenaWorld({
             scene: this.scene,
             layout: initial.layout,

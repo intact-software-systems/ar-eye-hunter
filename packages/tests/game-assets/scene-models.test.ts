@@ -28,7 +28,7 @@ beforeAll(async () => {
         if (!result.right) {
             throw new Error(result.left);
         }
-        prepared.set(id, result.right);
+        prepared.set(id, result.right[0].bytes);
     }
 });
 
