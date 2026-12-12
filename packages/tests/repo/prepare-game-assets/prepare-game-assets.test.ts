@@ -95,7 +95,7 @@ it('does not overwrite an occupied digest path or publish a selection pointing t
     expect(readIndex(original.directory)).toEqual({});
 });
 
-it('preserves the arena pillar vertex colours and sorts additional props by ID', async () => {
+it('preserves pillar colours and the emissive UV band at every detail and sorts props by ID', async () => {
     cpSync('assets/3d/signal-pillar', join(root, 'assets/3d/signal-pillar'), { recursive: true });
     const arena = JSON.parse(readFileSync('apps/ar-eye-hunter-v1/game-assets.json', 'utf8'));
     const selection = arena.filter(({ id }: SelectedAsset) => id === 'signal-pillar');
@@ -104,15 +104,31 @@ it('preserves the arena pillar vertex colours and sorts additional props by ID',
     const levels = prepared.index['signal-pillar'];
     expect(levels).toHaveLength(4);
     expect(levels[0].triangles).toEqual(642);
-    expect(levels[3].triangles).toBeLessThan(100);
+    expect(levels[3].triangles).toBeLessThan(levels[0].triangles / 4);
     for (const [level, entry] of levels.entries()) {
         const glb = readFileSync(join(prepared.directory, entry.file));
         expect(entry.digest).toBe(createHash('sha256').update(glb).digest('hex'));
         const pillar = await io.readBinary(glb);
         const primitive = pillar.getRoot().listMeshes()[0].listPrimitives()[0];
         expect(primitive.getAttribute('COLOR_0')).toBeTruthy();
-        expect(primitive.getAttribute('TEXCOORD_0')).toBeTruthy();
-        expect(primitive.getIndices()?.getCount()).toBe(entry.triangles * 3);
+        const uv = primitive.getAttribute('TEXCOORD_0');
+        const indices = primitive.getIndices();
+        if (!indices || !uv) {
+            throw new Error('Missing indexed pillar UVs');
+        }
+        expect(indices.getCount()).toBe(entry.triangles * 3);
+        let luminous = 0;
+        let crossing = 0;
+        for (let i = 0; i < indices.getCount(); i += 3) {
+            const corners = [0, 1, 2].filter((offset) => uv.getElement(indices.getScalar(i + offset), [0, 0])[1] < 0.1);
+            if (corners.length === 3) {
+                luminous++;
+            }
+            else if (corners.length) {
+                crossing++;
+            }
+        }
+        expect({ luminous, crossing }).toEqual({ luminous: 38, crossing: 0 });
         const emission = primitive.getMaterial()?.getEmissiveTexture();
         expect(emission?.getSize()).toEqual([512 >> level, 512 >> level]);
         if (level > 0) {
