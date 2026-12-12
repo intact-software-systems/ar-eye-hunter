@@ -11,6 +11,8 @@ import {
     type ModelMotion,
     type ModelMotionState
 } from './model-motion.ts';
+import { SampledJoints } from './sampled-joints.ts';
+import { UpperBodyTargets } from './upper-body-targets.ts';
 
 interface PoseChannel {
     readonly value: Quaternion | Vector3;
@@ -24,16 +26,19 @@ export class ModelPlayback {
     private readonly channels = new Map<string, PoseChannel>();
     private readonly upperBody: PoseChannel[] = [];
     private readonly stride: DirectionalStride;
+    private readonly targets: UpperBodyTargets | undefined;
     private state: ModelMotionState | undefined;
     private deferredSeconds = 0;
     private poseSamples = 0;
 
-    constructor(groups: readonly AnimationGroup[], chest: TransformNode | undefined) {
+    constructor(groups: readonly AnimationGroup[], chest: TransformNode | undefined, actor: TransformNode) {
+        const joints = new SampledJoints();
         for (const group of groups) {
             const fps = group.targetedAnimations[0].animation.framePerSecond;
             this.groups.set(group.name, group);
             this.durations[group.name] = (group.to - group.from) / fps;
             for (const { target, animation } of group.targetedAnimations) {
+                joints.bind(target, animation);
                 const key = target.name + '/' + animation.targetProperty;
                 const channel = this.channels.get(key) ?? createChannel(target, animation);
                 channel.tracks.set(group.name, animation);
@@ -44,7 +49,10 @@ export class ModelPlayback {
             }
         }
         const pelvis = this.channels.get('Pelvis/position')?.value;
-        this.stride = new DirectionalStride(chest, groups, pelvis instanceof Vector3 ? pelvis : undefined);
+        this.stride = new DirectionalStride(chest, joints, pelvis instanceof Vector3 ? pelvis : undefined);
+        if (chest) {
+            this.targets = new UpperBodyTargets(actor, chest, joints);
+        }
     }
 
     get layered(): boolean {
@@ -121,6 +129,7 @@ export class ModelPlayback {
             const coverage = samples.reduce((sum, sample) => sum + sample.weight, 0);
             this.sampleBlend(samples, Math.max(0, 1 - coverage));
         }
+        this.targets?.apply(state);
     }
 
     private sampleBlend(samples: readonly MotionSample[], total: number): void {

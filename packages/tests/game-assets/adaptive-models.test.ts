@@ -281,7 +281,9 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
                 elapsedSeconds,
                 direction: index < 5 ? -Math.PI / 2 : Math.PI / 2,
                 action: index === 1 || index === 5 ? action : undefined,
-                ground: { left: -0.08, right: index / 60 }
+                ground: { left: -0.08, right: index / 60 },
+                reach: { x: 0.4, y: 1.1, z: 0.25 + index * 0.02 },
+                gaze: { x: -index / 10, y: 1.6, z: 2 }
             });
         }
         models.update(camera, elapsedSeconds);
@@ -292,7 +294,7 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     slow.resolve(response(0));
     await expect.poll(() => delayed.level).toBe(0);
     expect(delayed.model?.clip).toBe(action ?? 'Run');
-    for (const name of ['Grip.R', 'Foot.R']) {
+    for (const name of ['Grip.R', 'Head', 'Foot.R']) {
         const reference = visible.model!.joint(name)!.computeWorldMatrix(true);
         for (const actor of [delayed, hidden]) {
             expect(actor.model?.joint(name)?.computeWorldMatrix(true).m).toEqual(reference.m);
@@ -301,7 +303,7 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     models.setQuality('low');
     models.update(camera, 0);
     await expect.poll(() => visible.level).toBe(3);
-    for (const name of ['Grip.R', 'Foot.R']) {
+    for (const name of ['Grip.R', 'Head', 'Foot.R']) {
         expect(visible.model?.joint(name)?.computeWorldMatrix(true).m).toEqual(delayed.model!.joint(name)!.computeWorldMatrix(true).m);
     }
 });
@@ -493,7 +495,8 @@ it('shares a delayed level across room replacements and leaves only live placeme
         cache.update(camera, 0);
     }
     slow.resolve(response(0));
-    await expect.poll(() => cache.diagnostics().placements.map((item) => item.level)).toEqual([0, 0]);
+    const currentLevels = () => cache.diagnostics().placements.map((item) => item.level);
+    await expect.poll(currentLevels).toEqual([0, 0]);
     expect(redraws).toBe(2);
     expect(scene.skeletons).toHaveLength(2);
     room.dispose();
@@ -501,7 +504,7 @@ it('shares a delayed level across room replacements and leaves only live placeme
     expect(scene.skeletons).toHaveLength(1);
     cache.setQuality('low');
     cache.update(camera, 0);
-    await expect.poll(() => cache.diagnostics().placements.map((item) => item.level)).toEqual([3]);
+    await expect.poll(currentLevels).toEqual([3]);
     expect(downloads).toEqual(['/nested/art/0', '/nested/art/3']);
     scene.dispose();
     expect(scene.transformNodes).toHaveLength(0);

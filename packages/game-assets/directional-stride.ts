@@ -1,10 +1,10 @@
-import type { Animation } from '@babylonjs/core/Animations/animation.js';
-import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.js';
 import { Quaternion, type Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
+import { computeLimbBend } from './compute-limb-bend.ts';
 import { isGait, type StrideDirection } from './model-blend.ts';
 import type { ModelMotionState } from './model-motion.ts';
+import { isLimbSegment, type SampledJoints } from './sampled-joints.ts';
 
 interface Leg {
     readonly thigh: Quaternion;
@@ -29,10 +29,13 @@ export class DirectionalStride {
     private readonly pelvis: Vector3 | undefined;
     private readonly rotation = Quaternion.Identity();
 
-    constructor(chest: TransformNode | undefined, groups: readonly AnimationGroup[], pelvis: Vector3 | undefined) {
-        const rotations = resolveRotations(groups);
+    constructor(
+        chest: TransformNode | undefined,
+        { rotations, supportsStride }: SampledJoints,
+        pelvis: Vector3 | undefined
+    ) {
         if (
-            chest?.parent?.name === 'Pelvis' && rotations.get('Thigh.L')?.parent === chest.parent &&
+            supportsStride && chest?.parent?.name === 'Pelvis' && rotations.get('Thigh.L')?.parent === chest.parent &&
             rotations.get('Thigh.R')?.parent === chest.parent
         ) {
             this.left = resolveLeg(rotations, 'L');
@@ -94,9 +97,7 @@ export class DirectionalStride {
     private solveLeg({ leg, x, down, z }: SolveLegInput): void {
         const { thigh, calf, foot, upper, lower } = leg;
         const vertical = Math.hypot(x, down);
-        const cosine = (vertical * vertical + z * z - upper * upper - lower * lower) / (2 * upper * lower);
-        const knee = Math.acos(Math.min(1, Math.max(-1, cosine)));
-        const bend = Math.atan2(lower * Math.sin(knee), upper + lower * Math.cos(knee));
+        const { flexion: knee, bend } = computeLimbBend(upper, lower, vertical * vertical + z * z);
         const pitch = Math.PI - Math.atan2(z, vertical) - bend;
         const roll = Math.atan2(x, down);
 
@@ -129,47 +130,8 @@ function resolveLeg(rotations: ReadonlyMap<string, TransformNode>, suffix: strin
     if (!thigh || !calf || !foot || Math.abs(thigh.x) < 0.999 || Math.abs(calf.w) < 0.999 || Math.abs(foot.w) < 0.999) {
         return undefined;
     }
-    for (const { x, y, z } of [knee.position, ankle.position]) {
-        if (y <= 0 || Math.hypot(x, z) > 1e-5) {
-            return undefined;
-        }
+    if (!isLimbSegment(knee) || !isLimbSegment(ankle)) {
+        return undefined;
     }
     return { thigh, calf, foot, upper: knee.position.y, lower: ankle.position.y, side: Math.sign(hip.position.x) };
-}
-
-// Every body clip can contribute during a fade. Only bind when the pitch plane and
-// both segment lengths remain fixed throughout all authored tracks.
-function resolveRotations(groups: readonly AnimationGroup[]): ReadonlyMap<string, TransformNode> {
-    const rotations = new Map<string, TransformNode>();
-    for (const group of groups) {
-        for (const { target, animation } of group.targetedAnimations) {
-            if (!supportsLegTrack(target, animation)) {
-                return new Map();
-            }
-            if (animation.targetProperty === 'rotationQuaternion') {
-                rotations.set(target.name, target);
-            }
-        }
-    }
-    return rotations;
-}
-
-function supportsLegTrack(target: TransformNode, animation: Animation): boolean {
-    const property = animation.targetProperty;
-    const segment = property === 'position' ? /^(Calf|Foot)\.[LR]$/ : /^(Thigh|Calf)\.[LR]$/;
-    if (!segment.test(target.name)) {
-        return true;
-    }
-    return animation.getKeys().every(({ value, inTangent, outTangent }) => {
-        if (inTangent || outTangent) {
-            return false;
-        }
-        if (property === 'rotationQuaternion') {
-            return Math.hypot(value.y, value.z) <= 1e-5;
-        }
-        if (property === 'position') {
-            return Math.hypot(value.x, value.y - target.position.y, value.z) <= 1e-5;
-        }
-        return Math.hypot(value.x - 1, value.y - 1, value.z - 1) <= 1e-5;
-    });
 }

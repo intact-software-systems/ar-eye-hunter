@@ -11,12 +11,25 @@ import {
     type StrideDirection
 } from './model-blend.ts';
 
+export interface ModelTarget {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+}
+
 interface GroundOffsets {
     readonly left: number;
     readonly right: number;
 }
 
-export interface ModelMotion {
+interface PoseTargets {
+    /** Aim Grip.R in model-local metres (+X right, +Y up, +Z forward). Omit to clear. */
+    readonly reach?: ModelTarget;
+    /** Look toward a model-local point within 60° yaw and 36° pitch of the chest. */
+    readonly gaze?: ModelTarget;
+}
+
+export interface ModelMotion extends PoseTargets {
     readonly elapsedSeconds: number;
     /** Accepted horizontal movement in metres per second. */
     readonly speed: number;
@@ -38,7 +51,7 @@ export interface InteractionMarker {
     readonly progress: number | undefined;
 }
 
-export interface ModelMotionState extends MotionBlend {
+export interface ModelMotionState extends MotionBlend, PoseTargets {
     readonly stride: StrideDirection;
     readonly ground?: GroundOffsets;
     readonly marker: InteractionMarker;
@@ -92,7 +105,7 @@ export function computeModelMotion(
     const phase = body.clip === 'Interact' ? body.phase : interaction?.phase;
     const marker = computeInteractionMarker(previous, action, phase);
     const stride = computeStrideDirection(previous?.stride, motion.direction, motion.elapsedSeconds);
-    return { ...body, interaction, marker, stride, ground: motion.ground };
+    return { ...body, interaction, marker, stride, ground: motion.ground, reach: motion.reach, gaze: motion.gaze };
 }
 
 function computeInteractionMarker(
