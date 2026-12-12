@@ -12,7 +12,7 @@ export async function place(page: Page) {
     await button(page, 'Make 3D').click();
     await expect(page.getByText('Place Creation 1')).toBeVisible();
     await button(page, 'Place').click();
-    await expect(button(page, 'Drive preset')).toBeAttached();
+    await expect(button(page, 'Drive')).toBeAttached();
 }
 export async function worldFile(page: Page) {
     await button(page, 'Worlds').click();

@@ -1,9 +1,10 @@
 import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { AbilityEditor } from '../abilities/ability-editor.tsx';
 
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { computeSize, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
-import { RuleEditor, Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
+import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
 import { targetsObject, type WorldObject } from './fjord-world.ts';
 import type { Studio } from './studio.ts';
 
@@ -117,11 +118,28 @@ function Properties({ studio, item }: RuleFocus) {
     );
 }
 function ObjectPanel(focus: RuleFocus) {
+    const [shape, showShape] = useState(false);
+    function tab(isShape: boolean) {
+        focus.studio.tool('Orbit');
+        showShape(isShape);
+    }
+    return (
+        <>
+            <div className="row object-tabs">
+                <button aria-pressed={shape} onClick={() => tab(true)}>Shape</button>
+                <button aria-pressed={!shape} onClick={() => tab(false)}>Abilities</button>
+            </div>
+            {shape ? <Shape {...focus} /> : <AbilityEditor {...focus} />}
+        </>
+    );
+}
+function Shape(focus: RuleFocus) {
     const { studio, item } = focus;
     const { tool } = studio.snapshot();
     return (
         <>
-            <ObjectCommands {...focus} /> <Depth studio={studio} item={item} />
+            <ObjectCommands {...focus} />
+            <Depth studio={studio} item={item} />
             <div className="row">
                 {(['Orbit', 'Add', 'Paint', 'Remove'] as const).map((value) => (
                     <button
@@ -140,7 +158,6 @@ function ObjectPanel(focus: RuleFocus) {
                 </>
             )}
             <Properties {...focus} />
-            <RuleEditor {...focus} />
         </>
     );
 }
@@ -155,7 +172,7 @@ export function Inspector({ studio }: { studio: Studio; }) {
             </button>
             {!collapsed && (pending ? <Placement studio={studio} item={pending} /> : (
                 <>
-                    <div className="row">
+                    <div className="row object-heading">
                         <h2>Objects · {world.objects.length}</h2>
                         <button
                             onClick={() => {
@@ -225,7 +242,7 @@ function ObjectCommands({ studio, item }: RuleFocus) {
                 }}
             />
             <div className="row">
-                <button onClick={() => studio.beginPlacement('move')}>Move</button>
+                <button onClick={() => studio.beginPlacement('move')}>Move object</button>
                 <button aria-label="Rotate" onClick={() => studio.update({ ...item, turns: (item.turns + 1) % 4 })}>
                     <RotateCw />
                 </button>

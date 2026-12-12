@@ -122,7 +122,8 @@ test('simultaneous seat claims produce one driver and ending play restores the a
     const guest = await startPlayer(await browser.newPage({ baseURL }));
     await button(page, 'Try the trout').click();
     await place(page);
-    await button(page, 'Drive preset').click();
+    await button(page, 'Drive').click();
+    await button(page, 'Keep ability').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const original = await exported(page);
     await together(guest, await share(host));

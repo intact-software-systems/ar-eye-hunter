@@ -12,10 +12,14 @@ import {
     blocksTransition,
     computePlaySpace,
     PlayObject,
-    resolveSpawn
+    resolveExit,
+    resolveSpawn,
+    sweep
 } from './play-space.ts';
 
 export interface PlayInput {
+    readonly lift?: number;
+    readonly camera?: boolean;
     readonly aspect: number;
     readonly move: number;
     readonly turn: number;
@@ -118,6 +122,7 @@ export class SoloPlay {
             for (const player of players) {
                 player.interactWith(computePlaySpace(this.objects, this.players.values()), this.tick);
             }
+            this.moveObjects(players);
             this.timeline.beginTick(this.tick);
             for (const source of this.objects) {
                 this.evaluate(source, players);
@@ -222,6 +227,101 @@ export class SoloPlay {
                 }
         }
     }
+    private performAbility(
+        player: Participant,
+        target: PlayObject,
+        kind: 'Light up' | 'Teleport' | 'Pick up' | 'Bounce'
+    ) {
+        if (kind === 'Light up') {
+            target.lit = !target.lit;
+            return;
+        }
+        if (kind === 'Bounce') {
+            player.impulse = target.item.abilities?.strength ?? 6;
+            return;
+        }
+        if (kind === 'Pick up') {
+            if (
+                !player.driver && !player.held && !target.heldBy &&
+                ![...this.players.values()].some((p) => p.driver === target)
+            ) {
+                target.heldBy = player.id;
+                player.held = target;
+            }
+            return;
+        }
+        const destination = this.byId.get(target.item.abilities?.destination ?? '');
+        if (!destination || player.teleportUntil > this.tick || player.driver) {
+            return;
+        }
+        const exit = resolveExit(destination, computePlaySpace(this.objects, this.players.values(), player));
+        if (exit) {
+            player.pedestrian = exit;
+            player.teleportUntil = this.tick + 60;
+        }
+    }
+    private animate(target: PlayObject, name: string, play: boolean) {
+        if (play) {
+            target.animations.set(name, this.tick);
+        }
+        else {
+            target.animations.delete(name);
+        }
+    }
+    private moveObjects(players: readonly Participant[]) {
+        const space = computePlaySpace(this.objects, players);
+        for (const body of this.objects) {
+            const holder = this.players.get(body.heldBy);
+            if (holder) {
+                const range = Math.hypot(body.box.width, body.box.depth) / 2 + 0.75;
+                body.box = {
+                    ...body.box,
+                    x: holder.pedestrian.x - Math.sin(holder.yaw) * range,
+                    z: holder.pedestrian.z - Math.cos(holder.yaw) * range
+                };
+                body.altitude = 1;
+                continue;
+            }
+            if (body.heldBy) {
+                body.heldBy = '';
+                body.altitude = 0;
+            }
+            const options = body.item.abilities;
+            if (!options || space.occupied.has(body)) {
+                continue;
+            }
+            const { x, z, yaw } = body.box;
+            let to = body.box;
+            if (options.enabled.includes('Spin') && options.axis === 'y') {
+                to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
+            }
+            const follow = options.enabled.includes('Follow');
+            const goal = follow
+                ? players.map((p) => p.driver?.box ?? p.pedestrian).sort((a, b) =>
+                    Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)
+                )[0]
+                : options.enabled.includes('Move')
+                ? [...options.route, body.item][body.waypoint]
+                : undefined;
+            if (goal) {
+                const range = Math.hypot(goal.x - x, goal.z - z);
+                if (range <= (follow ? 2 : 0.05)) {
+                    body.waypoint = (body.waypoint + 1) % (options.route.length + 1);
+                    continue;
+                }
+                const fraction = Math.min(1, step * body.item.speed / range);
+                to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
+            }
+            if (to !== body.box) {
+                body.box = sweep({
+                    from: body.box,
+                    to,
+                    driver: body,
+                    space: { ...space, objects: this.objects.filter((o) => o !== body) }
+                }).box;
+            }
+        }
+    }
     private changeGate(player: Participant, target: PlayObject, open: boolean) {
         if (target.open === open) {
             return;
@@ -242,13 +342,13 @@ export class SoloPlay {
 
     private frames(players: readonly Participant[]) {
         const space = computePlaySpace(this.objects, this.players.values());
-        const poses = this.objects.map(({ box, elevation, item, flashTick }) => ({
+        const poses = this.objects.map(({ box, elevation, item, flashTick, lit }) => ({
             id: item.id,
             x: box.x,
             z: box.z,
             yaw: box.yaw,
             y: elevation,
-            lit: this.tick - flashTick < 15
+            lit: lit || this.tick - flashTick < 15
         }));
         const walkers = players.filter((player) => !player.driver).map(({ id, pedestrian, yaw }) => ({
             id,

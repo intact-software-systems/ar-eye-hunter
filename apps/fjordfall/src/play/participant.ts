@@ -5,7 +5,9 @@ import {
     nearestInteraction
 } from './nearest-interaction.ts';
 import {
+    blocked,
     blocksTransition,
+    computeDistance,
     resolveExit,
     sweep,
     walkingFootprint,
@@ -22,6 +24,11 @@ export class Participant {
     readonly near = new Set<ObjectRule>();
     readonly inventory = new Set<string>();
     team = '';
+    held?: PlayObject;
+    altitude = 0;
+    impulse = 0;
+    teleportUntil = 0;
+    thirdPerson = false;
     driver: PlayObject | undefined;
     pedestrian: Footprint;
     aspect = 1;
@@ -49,6 +56,9 @@ export class Participant {
         if (!this.interact) {
             this.aspect = input.aspect;
         }
+        if (input.camera) {
+            this.thirdPerson = !this.thirdPerson;
+        }
         this.interact ||= input.interact;
         this.honk ||= input.honk;
         this.lights ||= input.lights;
@@ -75,6 +85,11 @@ export class Participant {
         this.pendingLookY = remainingY;
 
         const driver = this.driver;
+        if (driver?.item.abilities?.enabled.includes('Fly')) {
+            driver.altitude = Math.min(256, Math.max(0, driver.altitude + (input.lift ?? 0) * 6 * step));
+        }
+        this.altitude = Math.max(0, this.altitude + this.impulse * step);
+        this.impulse = this.altitude > 0 ? this.impulse - 9.81 * step : 0;
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.drive(input, driver) : this.walk(input);
         const { box, contacts, stopped } = sweep({ from, to, driver, space });
@@ -98,8 +113,24 @@ export class Participant {
         if (!this.interact) {
             return;
         }
+        if (this.held) {
+            const target = this.held;
+            const spaceWithout = { ...space, objects: space.objects.filter((other) => other !== target) };
+            if (blocked(target.box, spaceWithout, true)) {
+                this.hint('Move to a clear spot to drop it.', tick);
+                return;
+            }
+            target.heldBy = '';
+            target.altitude = 0;
+            this.held = undefined;
+            return;
+        }
         if (!this.driver) {
             this.interaction = nearestInteraction(this.pedestrian, this, space);
+            return;
+        }
+        if (this.driver.altitude > 0.3) {
+            this.hint('Land before getting out.', tick);
             return;
         }
         const point = resolveExit(this.driver, space);
@@ -109,6 +140,7 @@ export class Participant {
         }
         this.pedestrian = point;
         this.driver = undefined;
+        this.thirdPerson = false;
         this.speed = 0;
     }
 
@@ -137,6 +169,7 @@ export class Participant {
             return;
         }
         this.driver = target;
+        this.thirdPerson = !!target.item.abilities;
         this.yaw = target.box.yaw + target.item.forward * Math.PI / 2;
         this.pitch = 0;
     }
@@ -149,11 +182,31 @@ export class Participant {
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'poses' | 'players' | 'sounds'> {
         const { x, z } = this.driver?.box ?? this.pedestrian;
         const y = this.driver ? this.driver.bounds.height + 0.35 : eyeHeight;
+        const distance = this.thirdPerson ? Math.max(3, (this.driver?.bounds.height ?? 1) * 2 + 2) : 0;
+        let offset = 0;
+        for (let d = 0.1; d <= distance; d += 0.1) {
+            const point = walkingFootprint({ x: x + Math.sin(this.yaw) * d, z: z + Math.cos(this.yaw) * d });
+            if (
+                space.objects.some((other) =>
+                    other !== this.driver && !other.open && computeDistance(point, other.box) < 0.15 &&
+                    other.elevation + other.bounds.height >= y
+                )
+            ) {
+                break;
+            }
+            offset = d;
+        }
         return {
-            camera: { x, y, z, yaw: this.yaw, pitch: this.pitch },
+            camera: {
+                x: x + Math.sin(this.yaw) * offset,
+                z: z + Math.cos(this.yaw) * offset,
+                y: y + (this.driver?.altitude ?? this.altitude) + offset * 0.35,
+                yaw: this.yaw,
+                pitch: this.pitch - (offset ? 0.45 : 0)
+            },
             occupied: this.driver?.item.id,
             speed: this.speed,
-            prompt: this.driver
+            prompt: this.held ? 'Drop ' + this.held.item.name : this.driver
                 ? 'Exit ' + this.driver.item.name
                 : computePrompt(nearestInteraction(this.pedestrian, this, space)),
             message: tick < this.messageUntil ? this.message : ''

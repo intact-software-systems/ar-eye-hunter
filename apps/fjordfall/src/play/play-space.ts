@@ -21,9 +21,14 @@ export class PlayObject {
     readonly bounds: OccupiedBounds;
     box: Footprint;
     open = false;
+    lit = false;
+    altitude = 0;
+    heldBy = '';
+    waypoint = 0;
+    readonly animations = new Map<string, number>();
     flashTick = -Infinity;
     get elevation() {
-        return this.open ? GRID_SIZE * BLOCK_SIZE + 1 : 0;
+        return this.open ? GRID_SIZE * BLOCK_SIZE + 1 : this.altitude;
     }
 
     constructor(item: WorldObject) {
@@ -94,17 +99,26 @@ export function blocksTransition(target: PlayObject, space: PlaySpace) {
     );
 }
 
-function blocked(body: Footprint, space: PlaySpace, driving: boolean) {
-    if (!onGround(body)) {
+export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { height: number; }) {
+    const driving = !!travel;
+    const height = typeof travel === 'boolean' ? 0 : travel.height;
+    if (height < 0.1 && !onGround(body)) {
         return true;
     }
     for (const walker of space.walkers) {
-        if (driving ? intersects(walker, body, true) : Math.hypot(body.x - walker.x, body.z - walker.z) < 2 * radius) {
+        if (
+            height < 1.8 &&
+            (driving
+                ? intersects(walker, body, true)
+                : Math.hypot(body.x - walker.x, body.z - walker.z) < 2 * radius)
+        ) {
             return true;
         }
     }
     return space.objects.some((object) =>
-        !object.open && (object.item.solid || space.occupied.has(object)) && intersects(body, object.box, !driving)
+        !object.open && !object.heldBy && height < object.altitude + object.bounds.height &&
+        height + 1.8 > object.altitude && (object.item.solid || space.occupied.has(object)) &&
+        intersects(body, object.box, !driving)
     );
 }
 
@@ -142,7 +156,16 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
             z: from.z + dz * i / steps,
             yaw: from.yaw + turn * i / steps
         };
-        if (blocked(candidate, space, !!driver)) {
+        const afloat = driver?.item.abilities?.enabled.includes('Float') && Math.abs(candidate.x) < 18 &&
+            candidate.z >= -22 && candidate.z <= -6;
+        if (
+            Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42 ||
+            blocked(
+                candidate,
+                space,
+                driver ? { height: afloat ? Math.max(0.1, driver.altitude) : driver.altitude } : false
+            )
+        ) {
             stopped = true;
             break;
         }

@@ -7,7 +7,16 @@ import { packetLimit } from './world-packet.ts';
 
 export type Command =
     | { kind: 'edit'; round: number; proposal: Proposal; }
-    | { kind: 'action'; round: number; aspect: number; seq: number; interact: boolean; lights: boolean; honk: boolean; }
+    | {
+        kind: 'action';
+        camera?: boolean;
+        round: number;
+        aspect: number;
+        seq: number;
+        interact: boolean;
+        lights: boolean;
+        honk: boolean;
+    }
     | { kind: 'depart'; round: number; };
 
 export type Signal =
@@ -15,6 +24,7 @@ export type Signal =
     | { kind: 'cursor'; object: string; cell: number; }
     | {
         kind: 'move';
+        lift?: number;
         round: number;
         aspect: number;
         move: number;
@@ -84,8 +94,9 @@ export const isTransmission = validator.compile<Transmission>(fields({
                 turn: axis,
                 strafe: axis,
                 lookX: number,
-                lookY: number
-            }),
+                lookY: number,
+                lift: axis
+            }, 'lift'),
             fields({ kind: { const: 'frame' }, round: seq, frame })
         ]
     }
@@ -97,7 +108,16 @@ export const isCommand = validator.compile<Command>({
             round: seq,
             proposal: fields({ base: seq, data: { type: 'string', maxLength: packetLimit }, id })
         }),
-        fields({ kind: { const: 'action' }, aspect, round: seq, seq, interact: flag, lights: flag, honk: flag }),
+        fields({
+            kind: { const: 'action' },
+            aspect,
+            round: seq,
+            seq,
+            interact: flag,
+            lights: flag,
+            honk: flag,
+            camera: flag
+        }, 'camera'),
         fields({ kind: { const: 'depart' }, round: seq })
     ]
 });

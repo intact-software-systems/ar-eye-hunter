@@ -14,7 +14,8 @@ test('touch controls and materials stay usable after rotation', async ({ page })
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: viewport.height, height: viewport.width });
     await picture(page, 'rotated');
-    await button(page, 'Drive preset').tap();
+    await button(page, 'Drive').tap();
+    await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();
     await button(page, 'Drive Creation 1').tap();
     await expect(button(page, 'Gas')).toBeVisible();
@@ -79,7 +80,8 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
     const field = page.getByLabel('Drawing canvas');
     await field.tap();
     await place(page);
-    await button(page, 'Drive preset').tap();
+    await button(page, 'Drive').tap();
+    await button(page, 'Keep ability').tap();
     await button(page, 'Draw').last().tap();
     const { width, height } = (await field.boundingBox())!;
     await field.tap({ position: { x: width * 0.1, y: height * 0.3 } });
@@ -87,7 +89,8 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
     await button(page, 'Make 3D').tap();
     await page.getByRole('spinbutton', { name: 'Z' }).fill('8.5');
     await button(page, 'Place').tap();
-    await button(page, 'Drive preset').tap();
+    await button(page, 'Drive').tap();
+    await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();
     await expect(button(page, 'Drive Creation 1')).toBeVisible();
     await button(page, 'Drive Creation 1').tap();
@@ -101,7 +104,8 @@ test('interaction follows the visible landscape when rotating during play', asyn
     await button(page, 'Make 3D').tap();
     await page.getByRole('spinbutton', { name: 'X' }).fill('1.6');
     await button(page, 'Place').tap();
-    await button(page, 'Drive preset').tap();
+    await button(page, 'Drive').tap();
+    await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();
     const drive = button(page, 'Drive Creation 1');
     await expect(drive).toBeVisible();

@@ -15,14 +15,17 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
     await picture(page, 'draw');
     await place(page);
     await picture(page, 'build');
+    await button(page, 'Shape').click();
     await button(page, 'Remove').click();
     await page.getByLabel('Fjordfall landscape').click();
     await expect(button(page, 'Reset blocks')).toBeAttached();
     await button(page, 'Undo').click();
     await expect(button(page, 'Reset blocks')).not.toBeAttached();
     await button(page, 'Redo').click();
-    await button(page, 'Drive preset').click();
-    await expect(page.getByText('Interact → Drive on Self')).toBeAttached();
+    await button(page, 'Abilities').click();
+    await button(page, 'Drive').click();
+    await button(page, 'Keep ability').click();
+    await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Creation 1').click();
@@ -44,7 +47,7 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
     await button(fresh, 'Worlds').click();
     await fresh.getByLabel('Import world').setInputFiles(file);
     await button(fresh, 'Creation 1').click();
-    await expect(fresh.getByText('Interact → Drive on Self')).toBeAttached();
+    await expect(button(fresh, 'Drive')).toHaveAttribute('aria-pressed', 'true');
     const imported = await worldFile(fresh);
     expect(imported.world.id).not.toBe(world.id);
     expect(imported.world.objects).toEqual(world.objects);

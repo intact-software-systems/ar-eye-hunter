@@ -800,3 +800,30 @@ dialog input {
     width: 22px;
     min-width: 22px;
 }
+
+.play .inspector {display:none}
+.object-tabs button {flex:1}
+.ability-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ability-grid button {position:relative;flex-direction:column;min-height:92px;background:linear-gradient(#25384a,#192836);font-size:14px;line-height:1.1}
+.ability-icon {width:42px;height:42px;filter:drop-shadow(0 4px 0 #0b121a88)}
+.ability-grid .check {position:absolute;right:4px;top:4px}
+.try-actions {position:sticky;bottom:0;background:var(--panel);padding:8px 0}
+@media(max-width:700px) and (orientation:portrait){
+.ability-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+.ability-grid button {min-height:80px;font-size:13px}
+.hud.top {font-size:12px;gap:4px;max-width:100%}
+.hud.top button {padding:6px}
+}
+.rules .sentence {color:var(--mint);padding:10px;background:#122f32;border-radius:8px}
+.rules .rule-controls {position:sticky;bottom:0;display:flex;gap:4px;background:var(--panel)}
+.hud.bottom {flex-wrap:wrap}
+
+.inspector:has(.object-tabs) .object-heading {order:2}
+.inspector:has(.object-tabs) .objects {order:3}
+@media(max-width:700px) and (orientation:portrait){
+.inspector:has(.object-tabs) {max-height:52dvh;gap:8px}
+.inspector:has(.object-tabs) .sheet {font-size:13px;min-height:44px}
+.inspector:has(.object-tabs) h2 {font-size:16px}
+}
+.target-link {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;text-anchor:middle}
+.target-link text {fill:#baffea;paint-order:stroke;stroke:#112332;stroke-width:4px;font-weight:700}

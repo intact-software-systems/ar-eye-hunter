@@ -33,3 +33,31 @@ it('rejects malformed configuration, duplicate abilities and incompatible pose o
     }
     expect(abilityConflict(setAbility(drive, 'Follow', true))).toMatch(/Drive.*Follow/);
 });
+it('flies, switches camera and returns to driving without losing the seat', () => {
+    const pilot = setAbility(drive, 'Fly', true);
+    const play = new SoloPlay({ ...world, objects: [pilot] }, pilot.id);
+    const ground = play.advance(1 / 60, idleInput);
+    expect(ground.camera.z).toBeGreaterThan(pilot.z);
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: 1 });
+    }
+    const sky = play.advance(1 / 60, { ...idleInput, camera: true });
+    expect(sky.poses[0].y).toBeGreaterThan(3);
+    expect(sky.camera.z).toBe(pilot.z);
+    for (let i = 0; i < 120; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: -1 });
+    }
+    const landed = play.advance(1 / 60, idleInput);
+    expect(landed.poses[0].y).toBe(0);
+    expect(landed.occupied).toBe(pilot.id);
+});
+it('switches a steady lamp and carries and drops a creation', () => {
+    const lamp = setAbility(setAbility(fish, 'Light up', true), 'Pick up', true);
+    const play = new SoloPlay({ ...world, objects: [lamp] });
+    const use = { ...idleInput, interact: true };
+    const held = play.advance(1 / 60, use);
+    expect(held.prompt).toContain('Drop');
+    expect(held.poses[0].lit).toBe(true);
+    const dropped = play.advance(1 / 60, use);
+    expect(dropped.prompt).not.toContain('Drop');
+});

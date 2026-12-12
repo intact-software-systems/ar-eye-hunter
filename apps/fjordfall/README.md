@@ -7,10 +7,9 @@ copy elsewhere. **Import** creates a separate slot. A failed save leaves export 
 
 ## Try the crossing
 
-Draw a shape or choose **Try the trout**, then **Make 3D → Place → Drive preset**.
+Draw a shape or choose **Try the trout**, then **Make 3D → Place → Drive → Try Drive → Keep ability**.
 Use **Draw** beside the object list for each new shape. Place a solid gate at X 0, Z 4
-and a switch at X 0, Z 6. Turn off **Solid** on the switch, add a **Touch begins**
-rule, choose the gate from the map or list, confirm and leave **Toggle open** selected.
+and a switch at X 0, Z 6. In **Shape → Properties**, turn off **Solid** on the switch. In **Abilities → Advanced rules**, add a rule for **I touch this creation**, choose **Open**, pick the gate from the map or list, then confirm and save.
 **Enter world**, press E and drive forward. H honks and F lights up. Use WASD and
 drag to look, or use the stick and pedals on touchscreens. **Edit world** restores
 the original scene. A new rule can address any creation.
@@ -43,6 +42,8 @@ including WebSocket upgrades on the same secure origin. Configure the room-scope
 document policy shown in [the local launcher](start-rallar.ts).
 
 ## Navigation
+
+[Ability editor](src/abilities/ability-editor.tsx) previews an isolated candidate through Studio. [Rule editor](src/rules/rule-editor.tsx) saves explicit drafts. [Rule timeline](src/rules/rule-timeline.ts) schedules delayed actions by simulation tick.
 
 ```repository-navigation-v1
 {

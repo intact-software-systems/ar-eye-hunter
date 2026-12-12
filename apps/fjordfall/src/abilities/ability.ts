@@ -106,8 +106,12 @@ export function abilityRules(item: WorldObject): ObjectRule[] {
                 actions: [{ kind: 'Play sound', target: SELF, sound: settings.sound }]
             });
         }
-        if (name === 'Light up') {
-            rules.push({ id: 'lamp', trigger: 'Interact', actions: [{ kind: 'Flash lights', target: SELF }] });
+        if (name === 'Light up' || name === 'Pick up' || name === 'Bounce' || name === 'Teleport') {
+            rules.push({
+                id: name,
+                trigger: name === 'Bounce' || name === 'Teleport' ? 'Touch begins' : 'Interact',
+                actions: [{ kind: name, target: SELF }]
+            });
         }
     }
     return rules;

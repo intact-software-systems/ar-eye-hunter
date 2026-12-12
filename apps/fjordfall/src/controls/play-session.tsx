@@ -17,6 +17,7 @@ interface Display {
     prompt: string;
     speed: number;
     driving: boolean;
+    occupied?: string;
     message: string;
     lit: boolean;
     glow: string | undefined;
@@ -36,6 +37,7 @@ function computeDisplay(frame: PlayFrame, colours: ReadonlyMap<string, string>):
         prompt: frame.prompt,
         message: frame.message,
         speed: Math.round(Math.abs(frame.speed) * 3.6),
+        occupied: frame.occupied,
         driving: !!frame.occupied,
         lit,
         glow
@@ -43,8 +45,9 @@ function computeDisplay(frame: PlayFrame, colours: ReadonlyMap<string, string>):
 }
 function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
     const { scene, studio, canvas, audio } = props;
-    const { world } = studio.snapshot();
-    const play = studio.room ? undefined : new SoloPlay(world);
+    const view = studio.snapshot();
+    const world = view.testing?.world ?? view.world;
+    const play = studio.room && !view.testing ? undefined : new SoloPlay(world, view.testing?.source);
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     const detach = input.bind(canvas);
     let then = performance.now();
@@ -122,6 +125,18 @@ function Stick({ input }: { input: PlayerInput; }) {
     );
 }
 export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => void; }) {
+    const trial = studio.snapshot().testing;
+    if (trial) {
+        return (
+            <>
+                <button onClick={() => studio.finishTest(false)}>Back</button>
+                <strong>Testing {trial.label}</strong>
+                <button className="primary" onClick={() => studio.finishTest(true)}>
+                    {trial.label === 'rule' ? 'Save rule' : 'Keep ability'}
+                </button>
+            </>
+        );
+    }
     if (studio.room && !studio.room.host) {
         return <button onClick={() => void studio.leave()}>Leave room</button>;
     }
@@ -187,7 +202,13 @@ export function PlaySession(props: SessionProps) {
                 {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
             </div>
             <Stick input={input} />
-            <ActionButtons input={input} hud={hud} />{' '}
+            <ActionButtons
+                input={input}
+                hud={hud}
+                fly={!!(studio.snapshot().testing?.world ?? studio.snapshot().world).objects.find((o) =>
+                    o.id === hud.occupied
+                )?.abilities?.enabled.includes('Fly')}
+            />{' '}
             {!hud.driving && (
                 <span className="key-hint">WASD move · Drag to look · Double-click to lock · Esc release</span>
             )}
@@ -195,7 +216,7 @@ export function PlaySession(props: SessionProps) {
     );
 }
 
-function ActionButtons({ input, hud }: { input: PlayerInput; hud: Display; }) {
+function ActionButtons({ input, hud, fly }: { input: PlayerInput; hud: Display; fly: boolean; }) {
     function button(code: string, label: string) {
         return (
             <button
@@ -220,6 +241,8 @@ function ActionButtons({ input, hud }: { input: PlayerInput; hud: Display; }) {
     }
     return (
         <div className="hud bottom">
+            {button('KeyC', 'Camera')}
+            {fly && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
             {hud.driving && (
                 <>
                     <strong>{hud.speed} km/h</strong>

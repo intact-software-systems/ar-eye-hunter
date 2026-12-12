@@ -50,6 +50,7 @@ class RemotePlayer implements TickInput {
             aspect: data.aspect,
             move: data.move,
             strafe: data.strafe,
+            lift: data.lift,
             turn: data.turn,
             lookX: previous.lookX + data.lookX - this.lookX,
             lookY: previous.lookY + data.lookY - this.lookY
@@ -96,7 +97,7 @@ class RemotePlayer implements TickInput {
             return movement;
         }
         const { aspect, interact, lights, honk } = action.data;
-        return { ...movement, aspect, interact, lights, honk };
+        return { ...movement, aspect, interact, lights, honk, camera: action.data.camera };
     }
 }
 
@@ -242,13 +243,24 @@ export class RoomPlay {
         const { aspect, move, turn, strafe, honk, lights, interact } = input;
         if (due) {
             void this.publish(
-                { kind: 'move', round: this.round, aspect, move, turn, strafe, lookX: this.lookX, lookY: this.lookY },
+                {
+                    kind: 'move',
+                    lift: input.lift,
+                    round: this.round,
+                    aspect,
+                    move,
+                    turn,
+                    strafe,
+                    lookX: this.lookX,
+                    lookY: this.lookY
+                },
                 this.identity.director
             );
         }
-        if (honk || lights || interact) {
+        if (honk || lights || interact || input.camera) {
             void this.sendAction({
                 kind: 'action',
+                camera: input.camera,
                 round: this.round,
                 aspect,
                 seq: ++this.seq,

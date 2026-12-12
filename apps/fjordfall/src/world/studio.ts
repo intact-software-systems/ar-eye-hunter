@@ -145,6 +145,9 @@ export class Studio {
         await this.room?.close();
         await this.files.dispose();
     }
+    nextId() {
+        return this.dependencies.nextId();
+    }
     message(notice: string) {
         this.publish({ notice });
     }

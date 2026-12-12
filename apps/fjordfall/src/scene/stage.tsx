@@ -53,8 +53,21 @@ function useScene() {
 }
 export function Stage({ studio, view, audio }: StageProps) {
     const { canvas, scene, issue, generation, retry } = useScene();
-    const { world, mode, selected, pending, invalid, target } = view;
+    const { mode, selected, pending, invalid, target } = view;
+    const world = view.testing?.world ?? view.world;
     const highlight = world.objects.find((item) => item.id === target?.candidate)?.id;
+    const overlay = useRef<SVGSVGElement>(null);
+    const from = studio.selection;
+    const to = world.objects.find((item) => item.id === highlight);
+    useEffect(() => {
+        if (scene && overlay.current && from && to) {
+            scene.link = { from, to, overlay: overlay.current };
+            scene.draw();
+            return () => {
+                scene.link = undefined;
+            };
+        }
+    }, [scene, from, to]);
     const picking = !!target;
     useEffect(() => {
         if (!scene) {
@@ -82,6 +95,13 @@ export function Stage({ studio, view, audio }: StageProps) {
     return (
         <div className="stage">
             <canvas key={generation} ref={canvas} aria-label="Fjordfall landscape" />
+            {from && to && (
+                <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
+                    <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />
+                    <text>{from.name}</text>
+                    <text>{to.name}</text>
+                </svg>
+            )}
             {issue && (
                 <div className="failure">
                     {issue}

@@ -162,7 +162,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             {view.mode === 'Draw'
                 ? <DrawingTools studio={studio} />
                 : <Stage studio={studio} view={view} audio={audio} />}
-            {view.mode === 'Build' && <Inspector studio={studio} />}
+            {(view.mode === 'Build' || view.testing) && <Inspector studio={studio} />}
             {view.notice && (
                 <button role="alert" className="notice" onClick={() => studio.message('')}>
                     {view.notice}

@@ -1,0 +1,253 @@
+import { Check, ChevronRight, X } from 'lucide-react';
+import { useState } from 'react';
+import { sounds } from '../rules/object-rule.ts';
+import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
+import { AbilityIcon } from './ability-icon.tsx';
+import {
+    abilities,
+    abilityConflict,
+    controlsMotion,
+    setAbility,
+    type Ability,
+    type AbilitySettings
+} from './ability.ts';
+
+const help: Record<Ability, string> = {
+    Drive: 'Steer your creation across the ground.',
+    Fly: 'Lift off and steer through the sky.',
+    Float: 'Sail across water.',
+    'Light up': 'Switch a coloured light on and off.',
+    'Play sound': 'Play a sound when someone uses this creation.',
+    Bounce: 'Launch players when they touch this creation.',
+    'Open and close': 'Lift this creation to let someone through.',
+    Follow: 'Follow the nearest player.',
+    Move: 'Travel between points on a path.',
+    'Pick up': 'Carry this creation and drop it somewhere safe.',
+    Teleport: 'Step here to travel to another creation.',
+    Spin: 'Turn around the centre of this creation.'
+};
+export function AbilityEditor(focus: RuleFocus) {
+    const [choice, select] = useState<{ name: Ability; item: RuleFocus['item']; }>();
+    if (choice && choice.item !== focus.item) {
+        select(undefined);
+    }
+    const name = choice?.name;
+    const [advanced, open] = useState(false);
+    const { item, studio } = focus;
+    if (advanced) {
+        return (
+            <>
+                <button
+                    onClick={() => {
+                        studio.pickTarget();
+                        open(false);
+                    }}
+                >
+                    Back to abilities
+                </button>
+                <RuleEditor {...focus} />
+            </>
+        );
+    }
+    if (name) {
+        return <Settings {...focus} name={name} close={() => select(undefined)} />;
+    }
+    return (
+        <>
+            <h2>What can {item.name} do?</h2>
+            <div className="ability-grid">
+                {abilities.map((ability) => {
+                    const active = item.abilities?.enabled.includes(ability) ?? false;
+                    return (
+                        <button
+                            key={ability}
+                            aria-label={ability}
+                            aria-pressed={active}
+                            onClick={() => select({ name: ability, item })}
+                        >
+                            <AbilityIcon name={ability} />
+                            {ability}
+                            {active && <Check className="check" />}
+                        </button>
+                    );
+                })}
+            </div>
+            <button onClick={() => open(true)}>
+                Advanced rules · {item.rules.length}
+                <ChevronRight />
+            </button>
+        </>
+    );
+}
+interface SettingsProps extends RuleFocus {
+    readonly name: Ability;
+    readonly close: () => void;
+}
+function Settings({ item, studio, name, close }: SettingsProps) {
+    const [draft, change] = useState(() => setAbility(item, name, true));
+    const settings = draft.abilities!;
+    const active = item.abilities?.enabled.includes(name);
+    function patch(values: Partial<AbilitySettings>) {
+        change({ ...draft, abilities: { ...settings, ...values } });
+    }
+    const conflict = abilityConflict(draft);
+
+    return (
+        <>
+            <div className="row">
+                <AbilityIcon name={name} />
+                <h2>{name}</h2>
+                <button autoFocus onClick={close} aria-label="Close settings">
+                    <X />
+                </button>
+            </div>
+            <p>{help[name]}</p>
+            {(controlsMotion(name) || name === 'Move' || name === 'Follow') && (
+                <label>
+                    Speed · {Math.round(draft.speed * 3.6)} km/h<input
+                        type="range"
+                        min="1"
+                        max="16"
+                        value={draft.speed}
+                        onChange={(e) => change({ ...draft, speed: Number(e.target.value) })}
+                    />
+                </label>
+            )}
+            {controlsMotion(name) && (['horn', 'lights'] as const).map((key) => (
+                <label key={key}>
+                    {key === 'horn' ? 'Horn' : 'Lights'}
+                    <input
+                        type="checkbox"
+                        checked={settings[key]}
+                        onChange={(e) => patch({ [key]: e.target.checked })}
+                    />
+                </label>
+            ))}
+            {name === 'Light up' && (
+                <label>
+                    Light colour<input
+                        type="color"
+                        value={draft.light}
+                        onChange={(e) => change({ ...draft, light: e.target.value })}
+                    />
+                </label>
+            )}
+            {name === 'Play sound' && (
+                <label>
+                    Sound<select
+                        value={settings.sound}
+                        onChange={(e) => patch({ sound: e.target.value as AbilitySettings['sound'] })}
+                    >
+                        {sounds.map((sound) => <option key={sound}>{sound}</option>)}
+                    </select>
+                </label>
+            )}
+            {name === 'Bounce' && (
+                <label>
+                    Launch speed · {settings.strength} m/s<input
+                        type="range"
+                        min="1"
+                        max="20"
+                        value={settings.strength}
+                        onChange={(e) => patch({ strength: Number(e.target.value) })}
+                    />
+                </label>
+            )}
+            {name === 'Teleport' && (
+                <label>
+                    Destination<select
+                        value={settings.destination}
+                        onChange={(e) => patch({ destination: e.target.value })}
+                    >
+                        <option value="">Choose a creation</option>
+                        {studio.snapshot().world.objects.filter((other) => other.id !== item.id).map((other) => (
+                            <option key={other.id} value={other.id}>{other.name}</option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {name === 'Spin' && (
+                <>
+                    <label>
+                        Axis<select
+                            value={settings.axis}
+                            onChange={(e) => patch({ axis: e.target.value as AbilitySettings['axis'] })}
+                        >
+                            {['x', 'y', 'z'].map((axis) => <option key={axis}>{axis}</option>)}
+                        </select>
+                    </label>
+                    <label>
+                        {settings.spin}°/s<input
+                            type="range"
+                            min="-360"
+                            max="360"
+                            value={settings.spin}
+                            onChange={(e) => patch({ spin: Number(e.target.value) })}
+                        />
+                    </label>
+                </>
+            )}
+            {name === 'Move' && (
+                <>
+                    {settings.route.map((point, index) => (
+                        <div className="row" key={index}>
+                            {(['x', 'z'] as const).map((axis) => (
+                                <label key={axis}>
+                                    {axis}
+                                    <input
+                                        type="number"
+                                        value={point[axis]}
+                                        onChange={(e) =>
+                                            patch({
+                                                route: settings.route.map((p, i) =>
+                                                    i === index ? { ...p, [axis]: Number(e.target.value) } : p
+                                                )
+                                            })}
+                                    />
+                                </label>
+                            ))}
+                            <button
+                                aria-label={'Remove point ' + (index + 1)}
+                                onClick={() => patch({ route: settings.route.filter((_, i) => i !== index) })}
+                            >
+                                <X />
+                            </button>
+                        </div>
+                    ))}
+                    <button
+                        disabled={settings.route.length >= 32}
+                        onClick={() => patch({ route: [...settings.route, { x: item.x + 3, z: item.z }] })}
+                    >
+                        Add point
+                    </button>
+                </>
+            )}
+            {conflict && <p role="alert">{conflict}</p>}
+            {active && (
+                <button
+                    onClick={() => {
+                        if (studio.update(setAbility(item, name, false))) {
+                            close();
+                        }
+                    }}
+                >
+                    Remove ability
+                </button>
+            )}
+            <div className="row try-actions">
+                <button disabled={!!conflict} onClick={() => studio.tryObject(draft, name)}>Try {name}</button>
+                <button
+                    className="primary"
+                    disabled={!!conflict}
+                    onClick={() => {
+                        if (studio.update(draft)) {
+                            close();
+                        }
+                    }}
+                >
+                    Keep ability
+                </button>
+            </div>
+        </>
+    );
+}

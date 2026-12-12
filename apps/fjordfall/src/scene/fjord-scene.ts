@@ -168,7 +168,8 @@ export class FjordScene {
                 continue;
             }
             const mesh = entry.surface.mesh;
-            mesh.visible = pose.id !== frame.occupied;
+            mesh.visible = pose.id !== frame.occupied ||
+                Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > 0.2;
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.y = pose.yaw;
             mesh.material.emissive.set(pose.lit && !this.reducedMotion.matches ? entry.light : 0);
@@ -176,9 +177,28 @@ export class FjordScene {
         this.draw();
     }
 
+    link?: { from: WorldObject; to: WorldObject; overlay: SVGSVGElement; };
+    private drawLink() {
+        if (!this.link) {
+            return;
+        }
+        const { from, to, overlay } = this.link;
+        const { clientWidth, clientHeight } = this.renderer.domElement;
+        const points = [from, to].map((item) => new THREE.Vector3(item.x, 1, item.z).project(this.camera));
+        const line = overlay.querySelector('line')!;
+        const labels = overlay.querySelectorAll('text');
+        points.forEach((point, index) => {
+            const x = (point.x + 1) * clientWidth / 2, y = (1 - point.y) * clientHeight / 2;
+            line.setAttribute('x' + (index + 1), String(x));
+            line.setAttribute('y' + (index + 1), String(y));
+            labels[index].setAttribute('x', String(Math.min(clientWidth - 50, Math.max(50, x))));
+            labels[index].setAttribute('y', String(y + (index ? -16 : 24)));
+        });
+    }
     draw() {
         if (!this.disposed) {
             this.renderer.render(this.scene, this.camera);
+            this.drawLink();
         }
     }
     dispose() {

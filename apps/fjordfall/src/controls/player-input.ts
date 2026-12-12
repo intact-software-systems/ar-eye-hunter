@@ -37,6 +37,8 @@ export class PlayerInput {
         const sideways = axis('KeyD', 'KeyA', this.stickX);
         const input = {
             aspect,
+            camera: this.edges.has('KeyC'),
+            lift: axis('KeyR', 'KeyQ', 0),
             move: axis('KeyW', 'KeyS', driving ? 0 : this.stickY),
             turn: driving ? sideways : 0,
             strafe: driving ? 0 : sideways,
