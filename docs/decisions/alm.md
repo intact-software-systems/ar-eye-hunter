@@ -850,7 +850,7 @@ sentence, or the question); its status.
 - [D792](alm/d682-d851.md#d792): As built (item 32 of the 1.0 plan, ruled 2026-12-02 with D645 and D646: "Confirm, fix the two … Status: In force.
 - [D793](alm/d682-d851.md#d793): As built (item 33, S8): a room presence connect is refused once its socket's close is recorded, where every … Status: In force.
 - [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force.
-- [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force.
+- [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force; amended by D1108.
 - [D796](alm/d682-d851.md#d796): Is every ordinary RTC room send signed in 1.0? Status: In force.
 - [D797](alm/d682-d851.md#d797): What does ALM 1.0 cover? Status: In force; confirmed by D1060.
 - [D798](alm/d682-d851.md#d798): Does 1.0 freeze the wire? Status: In force; amended by D974; confirmed by D1060.
@@ -933,7 +933,7 @@ sentence, or the question); its status.
 - [D875](alm/d852-d961.md#d875): What happens to the parked control's two gaps (R1b): a differing control dropped under one key, and no … Status: In force.
 - [D876](alm/d852-d961.md#d876): T1 question 1: how does the server state the audience its dequeue recorded? Status: In force; amended by D978.
 - [D877](alm/d852-d961.md#d877): T1 question 2: is the ordering report durable? Status: In force.
-- [D878](alm/d852-d961.md#d878): T1 question 3: what does an RTC frame sent while a WS-leg send's ordering report is pending do? Status: In force; confirmed by D1099.
+- [D878](alm/d852-d961.md#d878): T1 question 3: what does an RTC frame sent while a WS-leg send's ordering report is pending do? Status: In force; amended by D1108; confirmed by D1099.
 - [D879](alm/d852-d961.md#d879): T1 question 4: how is a resumed send's outcome after a reload exposed (D64)? Status: In force.
 - [D880](alm/d852-d961.md#d880): T1 question 5: how does B6 (a frozen non-subscriber handed over to WS stays expected) close? Status: In force.
 - [D881](alm/d852-d961.md#d881): T1 question 6: what is the documented end of a held hand-over (B4)? Status: In force.
@@ -1159,3 +1159,4 @@ sentence, or the question); its status.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
 - [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.
 - [D1104](alm/d962-onwards.md#d1104): T6-1: what should a left member's RTC room send end as? Status: In force.
+- [D1108](alm/d962-onwards.md#d1108): T1, ruling 17: a recipient the WS dequeue drops from a send handed over from RTC reads a gap on the next RTC send; what should happen to it? Status: In force.

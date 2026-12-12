@@ -3,7 +3,7 @@ import type { ALDeliveryState } from '../../delivery/al-delivery-lifecycle.ts';
 
 /**
  * The terminal state a send a reload resumed with a WS fallback reached (P4), in the page that resumed it: no handle
- * exists for such a send, so this is where its outcome is read (ruling 4).
+ * exists for such a send, so this is where its outcome is read (D879).
  */
 export interface ALOutboundResumedSendOutcomeDiagnostic extends ALMessageTrace {
     readonly kind: 'resumed-send-outcome';

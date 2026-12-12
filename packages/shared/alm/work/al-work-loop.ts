@@ -218,6 +218,7 @@ export interface ALWorkBatchDiagnostics {
     readonly workerId: string;
     readonly durationMs: number;
     readonly claimedCount: number;
+    /** Claims that finished their row, the aborted ones (`ALWorkOutcome`) among them. */
     readonly completedCount: number;
     readonly rescheduledCount: number;
     readonly rejectedCount: number;
@@ -318,7 +319,7 @@ interface ALWorkBatchEnd {
     readonly progress: ALWorkBatchReport.Progress;
     readonly run: ALWorkClaimedRun | undefined;
     readonly startedAtMs: number;
-    /** The queue key of every claim the batch completed. */
+    /** The queue key of every claim the batch completed or aborted: each finished its row. */
     readonly completedKeys: ReadonlySet<string>;
 }
 
@@ -866,6 +867,7 @@ export class ALWorkLoop<TSuccession = never> {
                 this.releaseRetainedClaim(claim, result.settled);
                 return undefined;
             case 'completed':
+            case 'aborted':
             case 'completed-with-succession':
                 progress.completedCount += 1;
                 break;
@@ -952,7 +954,7 @@ function assertALWorkExpeditedRuns(maxRuns: number): void {
 function toALWorkCompletedKeys(releases: readonly ALWorkRelease[]): ReadonlySet<string> {
     return new Set(
         releases
-            .filter((release) => release.outcome.status === 'completed')
+            .filter((release) => release.outcome.status === 'completed' || release.outcome.status === 'aborted')
             .map((release) => toKeyAsString(release.claim.entry.key))
     );
 }

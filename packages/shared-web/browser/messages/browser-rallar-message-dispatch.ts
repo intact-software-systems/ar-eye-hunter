@@ -155,7 +155,7 @@ export class BrowserRallarMessageDispatch {
      * checkpoint, once this page owns the session's durable work, in the connect's epoch: each hands over as a live leg
      * does, its WS re-admission built from the stored envelope. The carrier's durable and checkpoint lanes claim none of
      * their work before these watches exist. No caller holds a resumed send's handle, so its end is stated as a
-     * `resumed-send-outcome` diagnostic (ruling 4). A stored row the read refuses is skipped alone and stated as
+     * `resumed-send-outcome` diagnostic (D879). A stored row the read refuses is skipped alone and stated as
      * `resumed-send-refused`; a read that fails is reported and watches nothing. Never rejects.
      */
     async watchResumedLegs(context: ApiMiddleware): Promise<void> {
@@ -267,7 +267,7 @@ export class BrowserRallarMessageDispatch {
      * One carrier leg, in its track's order where it has one (`writeTurnLeg`). A leg that can send a sequence of
      * its track to WS first -- a fallback send's first RTC leg, with its admission-time fallback, and any WS first
      * admission -- runs in its track's order with the track's hand-overs, so it finds every lower leg of the track
-     * the fallback owner holds (ruling 9). A leg already refused admits nothing on either carrier, so it settles at once.
+     * the fallback owner holds (D927). A leg already refused admits nothing on either carrier, so it settles at once.
      */
     private async writeOrderedLeg(
         delivery: BrowserRallarMessageDispatch.Delivery,
@@ -539,7 +539,7 @@ function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRall
     };
 }
 
-/** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (ruling 4). */
+/** States the terminal state a resumed send's lifecycle reached, as no caller holds its handle (D879). */
 async function writeResumedSendOutcome(
     context: ApiMiddleware,
     message: ALMessage,

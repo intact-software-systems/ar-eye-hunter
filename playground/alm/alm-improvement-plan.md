@@ -2105,16 +2105,17 @@ ordering counters.
   toward the origin; a minted sequence continues across a reopened store; `readUsage().ordering` counts the position
   events; and the WS leg's `admitted` receipt narrows D525's stall to three residual windows, as the addendum's "As
   applied (S4-ii)" under Slice 4 states.
-- **T1 (D525, D64, D630; `plans/active/alm-fallback-continuity.md`).** D525's trade is closed but for stated limits and slice 5b's case, below.
+- **T1 (D525, D64, D630; closed by #1179).** D525's trade is closed but for stated limits.
   The WS server's live ordering report names each WS-leg sequence's captured audience and the sessions it sent
   nothing; the origin records each audience member it does not name dropped at that sequence, the `admitted`
   receipt's position write is deleted, the floor keeps only the sequences whose report has not landed, and an RTC
   send waits up to 1 s for a pending report (#1030). The WS leg states the origin's record of its RTC-carried sends
   (`originPriorSeqByRecipient`) and its carrier prior, and the server takes the higher of its own record and the
-  origin's, so the two records no longer differ (#1006). The stated limits are the plan's section 5: the wait bound, a
-  lost report, an audience past 256, the cross-instance drop. A recipient the dequeue drops from a send handed over
-  from RTC would still read a gap on the next RTC send, as read from the code; T1 slice 5b reproduces it, then fixes
-  it (ruled 2026-12-09).
+  origin's, so the two records no longer differ (#1006). A send handed over from RTC waits on its report the same
+  way, and its report sets the RTC record back, so a recipient the dequeue drops, and no RTC attempt reached, reads an
+  omission (#1179, D1108). The stated limits are the outbound README's "What the hand-over leaves stated (T1)": the wait
+  bound, a lost report, an audience past 256, the cross-instance drop, and a recipient an RTC attempt reached, which
+  keeps the stall (ruled 2026-12-12).
 
 ### Release 12, Slice 5 design (2026-11-07)
 

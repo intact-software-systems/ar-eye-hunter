@@ -92,7 +92,7 @@ export namespace BrowserRallarDeliveryRegistry {
 
     export interface Input {
         readonly nowMs: () => number;
-        /** What a track task's hold bound runs on (ruling 9): past it, the track's next task starts. */
+        /** What a track task's hold bound runs on (D927): past it, the track's next task starts. */
         readonly timers: Timers;
         /** Terminal entries are kept this long so a late `wait()` still reads its evidence. */
         readonly retainTerminalMs: number;
@@ -185,7 +185,7 @@ export class BrowserRallarDeliveryRegistry {
     /**
      * Runs a task of an ordering track's WS work -- a fallback send's first RTC leg, any other WS first admission, a
      * hand-over -- after every one given for the track before it, so the WS pair admits the track's sequences in
-     * ascending order (ruling 9).
+     * ascending order (D927).
      */
     async runInTrackOrder<T>(
         trackKey: string | undefined,

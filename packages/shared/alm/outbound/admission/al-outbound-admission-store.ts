@@ -97,10 +97,7 @@ import {
 import type { ALOutboundCapturedPolicyTiming } from './al-outbound-captured-policy-timing.ts';
 import { ALOutboundDecisionReadSession } from './al-outbound-decision-read-session.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
-import type {
-    ALOutboundRoomSentFloorChange,
-    ALOutboundRoomSentFloorRow
-} from './sequencing/al-outbound-room-sent-floor.ts';
+import type { ALOutboundRoomSentFloorChange } from './sequencing/al-outbound-room-sent-floor.ts';
 import type { ALOutboundEndedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export type { ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
@@ -273,13 +270,6 @@ export interface ALOutboundOrderingHead {
     readonly trackKey: string;
     readonly seq: number;
     readonly observedSeq: number | undefined;
-    /**
-     * The session's carriers share the head and this admission records none of its recipients but asks for the
-     * ordering report: the commit also adds `seq` to the track's room-wide sent position, so a carrier that records
-     * never states a recipient behind it until the report names whom it reached. Undefined for an admission that
-     * moves no floor.
-     */
-    readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
 }
 
 /** The positions one admission read on its track: each planned recipient's prior sequence, `0` for none. */
@@ -291,16 +281,6 @@ export interface ALOutboundSentPositions {
 
 /** What the origin reads for a receipt: the message and origin it names. */
 export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId' | 'originPeerId'>;
-
-/**
- * The shared-head rows an ordering report answers: each recipient it says the server sent the sequence, in the
- * namespace the session's pairs share, as last sent on the reported message's track, and that track's room-wide sent
- * position.
- */
-export interface ALOutboundReportTrackPositions {
-    readonly positions: ALOutboundSentPositions;
-    readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
-}
 
 export interface ALOutboundMessageReadDto<TPrepared> {
     readonly kind: 'outgoing';
@@ -318,6 +298,13 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly plan: ALOutboundDispatchPlan<TPrepared>;
     /** The head this read moves its owned track to: a minted sequence or a stated one above it; undefined for none. */
     readonly orderingHead: ALOutboundOrderingHead | undefined;
+    /**
+     * The session's carriers share the head and this first admission records none of its recipients: the commit adds
+     * the sequence to the track's room-wide sent position (`computeALOutboundAdmittedRoomSentFloor`), so a carrier that
+     * records never states a recipient behind it until the report names whom it reached. Undefined for an admission
+     * that moves no floor.
+     */
+    readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
     /** The recipients' positions `msg` was recorded against on this read; undefined when the read recorded none. */
     readonly sentPositions: ALOutboundSentPositions | undefined;
     /** The sends of the rows this admission supersedes that no carrier has finished: its commit ends them. */
@@ -720,6 +707,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             namespace: input.namespace,
             orderingHeadNamespace,
             supersedenceNamespace,
+            recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             retention: input.retention,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,

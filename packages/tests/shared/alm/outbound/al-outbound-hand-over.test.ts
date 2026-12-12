@@ -34,8 +34,15 @@ interface HandOverFixture {
     readonly runtime: ALOutboundMessageRuntime<OutboundTestPayload>;
 }
 
+/** The carrier a fixture sends through: absent, one that sends every copy at once. */
+type HandOverCarrier = ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['sendPreparedMessage'];
+
 /** `persist` routes the message to the durable pair or to the volatile memory pair, which ends the message in its own store. */
-function createHandOverFixture(persist: boolean, receiptTimeoutMs = 60_000): HandOverFixture {
+function createHandOverFixture(
+    persist: boolean,
+    receiptTimeoutMs = 60_000,
+    carrier?: HandOverCarrier
+): HandOverFixture {
     const durableStores = createDefaultOutboundTestStores();
     const volatileStores = createVolatileOutboundTestStores();
     const settlements: ALDeliverySettlement[] = [];
@@ -54,10 +61,10 @@ function createHandOverFixture(persist: boolean, receiptTimeoutMs = 60_000): Han
             preparedMessages: [{ message: msg.id.msgId }],
             ackTracking: { ...trackOutboundTestAcks(['peer-1']), timeoutMs: receiptTimeoutMs }
         }),
-        sendPreparedMessage: async (prepared) => {
+        sendPreparedMessage: carrier ?? (async (prepared) => {
             sent.push(JSON.stringify(prepared));
             return { status: 'sent' as const, submissionAttempted: true };
-        }
+        })
     });
     return { stores: persist ? durableStores : volatileStores, settlements, sent, runtime };
 }
@@ -173,6 +180,141 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
             .toHaveLength(1);
     });
 });
+
+describe('the status a hand-over or cancel leaves on a send row (D1108)', () => {
+    beforeEach(() =>
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        })
+    );
+
+    it.each(['hand-over', 'cancel'] as const)('stores a send it ended before any claim as aborted (%s)', async (end) => {
+        const fixture = createHandOverFixture(true);
+        const claims = holdOutboundClaims(fixture.stores);
+        const message = createOutboundMessage(`${end}-before-claim`);
+        await fixture.runtime.enqueueIfAbsent(message);
+
+        await endMessage(fixture.runtime, message, end);
+        await claims.release(fixture.runtime);
+        await runOutboundWorkTask(fixture.runtime);
+
+        expect(fixture.sent).toEqual([]);
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.ABORTED]);
+    });
+
+    it.each(
+        [
+            ['aborted', false, EntityStatus.ABORTED],
+            ['completed', true, EntityStatus.COMPLETED]
+        ] as const
+    )('stores as %s a send whose carrier the hand-over stopped, when submission was attempted: %s', async (_, submissionAttempted, status) => {
+        const carrier = createGatedCarrier(submissionAttempted);
+        const fixture = createHandOverFixture(true, 60_000, carrier.send);
+        const claims = holdOutboundClaims(fixture.stores);
+        const message = createOutboundMessage('hand-over-in-carrier');
+        await fixture.runtime.enqueueIfAbsent(message);
+        await claims.release(fixture.runtime);
+
+        const run = runOutboundWorkTask(fixture.runtime);
+        await carrier.entered;
+        await fixture.runtime.handOver(message.id.msgId);
+        carrier.open();
+        await run;
+
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([status]);
+    });
+
+    it('never aborts a send whose carrier gave up because the runtime was disposed: disposal ends no message', async () => {
+        const carrier = createGatedCarrier(false);
+        const fixture = createHandOverFixture(true, 60_000, carrier.send);
+        const claims = holdOutboundClaims(fixture.stores);
+        const message = createOutboundMessage('dispose-in-carrier');
+        await fixture.runtime.enqueueIfAbsent(message);
+        await claims.release(fixture.runtime);
+
+        const run = runOutboundWorkTask(fixture.runtime);
+        await carrier.entered;
+        const disposed = fixture.runtime.dispose();
+        carrier.open();
+        await Promise.allSettled([run, disposed]);
+
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.COMPLETED]);
+    });
+
+    it('keeps a send its carrier sent before the hand-over completed', async () => {
+        const fixture = createHandOverFixture(true);
+        const message = createOutboundMessage('hand-over-after-send');
+        await fixture.runtime.enqueueIfAbsent(message);
+        await runOutboundWorkTask(fixture.runtime);
+
+        await fixture.runtime.handOver(message.id.msgId);
+
+        expect(fixture.sent).toHaveLength(1);
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.COMPLETED]);
+    });
+
+    it('completes, not aborts, a send an earlier attempt of the row processed: that attempt may have reached someone', async () => {
+        const fixture = createHandOverFixture(true, 60_000, async () => ({
+            status: 'failed',
+            submissionAttempted: true,
+            reason: 'The channel closed mid-write.'
+        }));
+        const message = createOutboundMessage('hand-over-after-failed-attempt');
+        await fixture.runtime.enqueueIfAbsent(message);
+        await runOutboundWorkTask(fixture.runtime);
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.RETRY]);
+
+        await fixture.runtime.handOver(message.id.msgId);
+
+        await vi.waitFor(async () => {
+            await runOutboundWorkTask(fixture.runtime);
+            expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.COMPLETED]);
+        });
+    });
+});
+
+/** Ends `message` as the page does: a hand-over states nothing, a cancel states the message cancelled. */
+async function endMessage(
+    runtime: ALOutboundMessageRuntime<OutboundTestPayload>,
+    message: ReturnType<typeof createOutboundMessage>,
+    end: 'hand-over' | 'cancel'
+): Promise<void> {
+    if (end === 'hand-over') {
+        await runtime.handOver(message.id.msgId);
+        return;
+    }
+    runtime.cancel(message.id.msgId, message.id.traceId);
+}
+
+/** The work-row status of each send the stored message names. */
+async function readSendStatuses(
+    stores: ALOutboundRuntimeStores<OutboundTestPayload>,
+    msgId: string
+): Promise<readonly (EntityStatus | undefined)[]> {
+    const stored = await stores.admissionStore.readStoredMessage(msgId);
+    return await Promise.all(
+        (stored?.sendEffectIds ?? []).map(async (effectId) =>
+            (await stores.workQueue.getItem(toALOutboundWorkKey(stores.admissionStore.namespace, effectId)))?.status
+        )
+    );
+}
+
+/**
+ * A carrier that holds each attempt until opened, then gives up on one the page aborted meanwhile, stating whether it
+ * had already attempted the submission.
+ */
+function createGatedCarrier(submissionAttempted: boolean) {
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const send: HandOverCarrier = async (_prepared, _phase, lifecycle) => {
+        entered.resolve();
+        await gate.promise;
+        return lifecycle.signal.aborted
+            ? { status: 'cancelled', submissionAttempted, reason: 'The page ended the message mid-attempt.' }
+            : { status: 'sent', submissionAttempted: true };
+    };
+    return { send, entered: entered.promise, open: () => gate.resolve() };
+}
 
 describe('ALOutboundSendControls.handOver', () => {
     it('aborts the live attempt and ends the message without cancelling it', () => {

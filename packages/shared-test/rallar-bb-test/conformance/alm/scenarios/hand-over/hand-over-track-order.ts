@@ -28,7 +28,7 @@ const LIVE_SEQ = 2;
 const CONGESTED_SEQ = 3;
 
 /**
- * A track hands over to WS in order (ruling 9, track-level hand-over). Send 1 hands over, so the server is on the track
+ * A track hands over to WS in order (D927, track-level hand-over). Send 1 hands over, so the server is on the track
  * at 1. The RTC leg of send 2 is held, so send 2 stays live on RTC until its third `not-ready` attempt hands it over. The
  * RTC leg is held at its watermark before send 3, a best-effort send, so RTC refuses send 3 `congested` at admission and
  * it goes to WS at once, while send 2 is still live on RTC. The receiver reads 1, 2, 3 in order, each once, with no

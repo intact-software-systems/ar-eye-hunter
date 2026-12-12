@@ -250,7 +250,14 @@ export class ALOutboundMessageEffects<TPrepared> {
             detail: 'The message was cancelled before its carrier ran.',
             willRetry: false
         });
-        return { status: 'completed' };
+        return this.toEndedBeforeSubmission(send);
+    }
+
+    /** A disposed runtime ended no message: the row of an attempt it stopped completes as any other does. */
+    private toEndedBeforeSubmission(send: ALOutboundMessageEffects.PreparedSend<TPrepared>): ALWorkOutcome {
+        return this.dependencies.sendSignal.aborted
+            ? { status: 'completed' }
+            : toALOutboundUnsubmittedSendOutcome(send.attempts);
     }
 
     /** The carrier settled one attempt: its outcome is stated, then the deadline that may end the message. */
@@ -277,13 +284,25 @@ export class ALOutboundMessageEffects<TPrepared> {
         }
         if (disposition.expiredDetail !== undefined) {
             this.dependencies.settlements({ kind: 'expired', msgId, traceId, detail: disposition.expiredDetail });
+            return disposition.outcome;
         }
-        return disposition.outcome;
+        return settled.status === 'cancelled' && !settled.submissionAttempted
+            ? this.toEndedBeforeSubmission(send)
+            : disposition.outcome;
     }
 
     private readNowMs(): number {
         return this.dependencies.runtime.clock.nowMs();
     }
+}
+
+/**
+ * How the row of a send the page's cancel or hand-over ended before it submitted to its carrier finishes (D1108):
+ * aborted when no earlier attempt of the row ran, so its readers know no attempt of it reached a recipient, and
+ * completed when one did, since that attempt may have.
+ */
+export function toALOutboundUnsubmittedSendOutcome(attempts: number): ALWorkOutcome {
+    return attempts === 1 ? { status: 'aborted' } : { status: 'completed' };
 }
 
 interface ALOutboundSettlementTiming {

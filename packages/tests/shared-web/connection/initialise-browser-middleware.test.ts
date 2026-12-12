@@ -459,7 +459,7 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
         expect(ws.qosProvider).toBe(qosProvider);
         expect(rtc.volatileStores).toBe(input.outboundVolatileStores.rtcOverlay);
         expect(rtc.volatileStores.budget).toBe(budget);
-        // Both carriers' volatile pairs are built here, over the connect's one memory backend (ruling 10).
+        // Both carriers' volatile pairs are built here, over the connect's one memory backend (D928).
         expect(rtc.volatileStores.workQueue).toBe(ws.outboundVolatileStores.workQueue);
         expect(rtc.qosProvider).toBe(qosProvider);
         // The carriers stand in with a ledger of their own, which the session's must replace.

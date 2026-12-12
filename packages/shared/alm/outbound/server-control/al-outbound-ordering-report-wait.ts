@@ -31,7 +31,7 @@ export namespace ALOutboundOrderingReportWait {
 }
 
 /**
- * The recording carrier's wait for the WS leg's pending ordering reports (P2, ruling 3), which the RTC origin runs
+ * The recording carrier's wait for the WS leg's pending ordering reports (P2, D878), which the RTC origin runs
  * before an admission. An own sequenced room send whose track has a WS-leg sequence with its report pending reads the
  * floor until the report lands or `AL_ORDERING_REPORT_WAIT_MS` from its turn passes, so its admission stamps the exact
  * record rather than the floor. A recipient cannot deliver the send before the pending one anyway, which reaches it

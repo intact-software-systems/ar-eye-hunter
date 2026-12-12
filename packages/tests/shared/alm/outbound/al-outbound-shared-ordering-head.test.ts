@@ -4,7 +4,9 @@ import {
     describe,
     expect,
     it,
-    vi
+    onTestFinished,
+    vi,
+    type MockInstance
 } from 'vitest';
 
 import {
@@ -14,12 +16,16 @@ import {
     type ALAckMode,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
+import { toALOutboundSentMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALOutboundCommitBundle } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import {
     AL_ORDERING_REPORT_WAIT_MS,
@@ -33,9 +39,16 @@ import {
     decodeALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createInMemoryALAdmissionState } from '@shared/mod.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import '../../../setup-browser-indexeddb.ts';
 import {
@@ -44,6 +57,8 @@ import {
     ORIGIN_ROOM,
     type RtcOriginOverlayFixture
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
+import { attachTestWebSocket } from '../../websocket/attach-test-web-socket.ts';
+import { TestWebSocket } from '../../websocket/test-web-socket.ts';
 import {
     createFirstServerReceipt,
     createOutboundTestRuntimeFor,
@@ -191,6 +206,175 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
     });
 
+    it('does not stall a recipient the dequeue dropped from a handed-over send on the track\'s next RTC send (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        expect(rtc.verdict.kind, rtc.reason).toBe('admitted');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect([copy.ordering?.seq, copy.ordering?.reportAudience]).toEqual([2, true]);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
+        // d holds 1 and was never sent 2: it reads the omission and delivers 3 rather than asking for 2.
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+        expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
+    });
+
+    it.each<[string, ALAckMode | undefined]>([
+        ['after its send completed', undefined],
+        ['while it waited for its receipt', 'all-logical-recipients']
+    ])('keeps a recipient an RTC send reached at its sequence when the dequeue drops it from the handed-over copy, %s (D1108)', async (_, ack) => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { ack }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(2));
+        const sentTowardD = origin.channels.b!.sent[1]!;
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, {}]);
+        // RTC's 2 may still be on its way to d when 3 overtakes it: d waits for it, then takes it in order.
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
+        expect(observeAtRecipient(sentTowardD, 'd', 1).status).toBe('in-order');
+    });
+
+    it('reads the handed-over message\'s sent row and each of its sends in the RTC pair, which a WS-minted sequence\'s report does not (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const backend = createReadLoggingBackend(createMemoryBackend());
+        const { ws, origin, stores } = createFallbackSession(handedOver, backend);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        const minted = await enqueueMinted(ws, createRoomBroadcast('ws-3'));
+        const namespace = stores.rtc.admissionStore.namespace;
+        const sends = (await stores.rtc.admissionStore.readStoredMessage(rtc.message.id.msgId))!.sendEffectIds;
+        const positions = `L ${namespace}:sent-position:["chat:a:0",`;
+        const pairWork = toALOutboundWorkKey(namespace, '');
+        const isPairRead = (key: string) => key.includes(namespace) || key.startsWith(`W ${pairWork.topicId}/${pairWork.resourceId}/`);
+
+        const handedOverReads = await readReportKeys(stores, backend, copy);
+        const mintedReads = await readReportKeys(stores, backend, minted);
+
+        // Every report lists the pair's positions; one the pair recorded also reads its sent row and each send of it.
+        expect(handedOverReads.filter(isPairRead).sort()).toEqual([
+            positions,
+            `R ${toALOutboundSentMessageKey(namespace, rtc.message.id.msgId)}`,
+            ...sends.map((effectId) => `W ${toKeyAsString(toALOutboundWorkKey(namespace, effectId))}`)
+        ].sort());
+        expect(mintedReads.filter(isPairRead)).toEqual([positions]);
+    });
+
+    it('does not stall a recipient the dequeue dropped from a handed-over send once that send has expired (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { ttlMs: 1_500 }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+        await new Promise((resolve) => setTimeout(resolve, 1_800));
+
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        // The message and its ordering row are gone; d's position on the track is not.
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, { d: 1 }]);
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+    });
+
+    it('holds the track\'s next RTC send behind a handed-over send\'s pending report, then stamps the exact record (P2)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin, stores } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        const pendingReads = vi.spyOn(stores.rtc.admissionStore, 'readPendingReportSeqs');
+
+        const third = sendOnRtcSeq(origin, 'rtc-3', 3);
+        await waitUntilReadPendingTwice(pendingReads, 2);
+        expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq), 'the RTC send waits for the report of 2')
+            .not.toContain(3);
+        await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d']));
+
+        // b's WS copy of 2 may still be in flight while the report is pending: only the landed report lets d pass it.
+        expect((await third).ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+    });
+
+    it('sets back no position the pair\'s own later send moved while the report was in flight (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin, stores } = createFallbackSession(handedOver);
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', { seq: 1 }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { seq: 2 }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        const commits = holdReportCommitUntil(stores.ws, copy);
+        const report = ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d']));
+        await vi.waitFor(() => expect(commits.held).toBe(true));
+
+        // The report read d at 2; the pair's send of 3 waits its report out and records d at 3 before it commits.
+        const third = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', { seq: 3 }), 'hand-over');
+        expect(third.verdict.kind, third.reason).toBe('admitted');
+        commits.release();
+        expect(await report).toEqual({ kind: 'committed' });
+        const fourth = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-4', { seq: 4 }), 'hand-over');
+
+        expect(commits.statuses[0], 'd\'s row moved since the report read it').toBe('conflict');
+        expect([fourth.message.ordering?.seq, fourth.message.ordering?.priorSeqByRecipient]).toEqual([4, {}]);
+    });
+
+    it('does not stall a recipient the real WS dequeue dropped from a handed-over send on the next RTC send (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        // A durable send, so the server queues its WS copy and the dequeue re-checks the audience it captured.
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { durability: 'local-outbox' }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        // d has no live connection by the dequeue's re-check.
+        const server = createWsServer(['a', 'b', 'c']);
+        await server.service.enqueueOutboxIfAbsent(copy, {
+            admittedAudience: ['a', 'b', 'c', 'd'],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: undefined
+        });
+
+        await server.engine.runOnce();
+        const report = await vi.waitFor(() => {
+            const report = server.sockets.a!.sent
+                .map((text) => JSON.parse(text) as ALMessage)
+                .find((sent) => parseALControlMessage(sent)?.type === 'ordering-report');
+            expect(report).toBeDefined();
+            return report!;
+        });
+        expect(parseALControlMessage(report)?.payload).toMatchObject({ seq: 2, droppedPeerIds: ['d'] });
+        expect(await ws.acceptServerControl(report)).toEqual({ kind: 'committed' });
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+        expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
+    });
+
     it('stops waiting on a WS send that asked for no receipt once its report names whom it reached (W2)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
@@ -220,12 +404,12 @@ describe('one ordering head per session track, whichever carrier mints on it', (
 
     it('holds an RTC send that states its sequence behind a pending report as well (P2)', async () => {
         const { ws, origin } = createFallbackSession();
-        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', 1), 'hand-over');
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-1', { seq: 1 }), 'hand-over');
         await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
         const pending = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none', 2));
         expect(pending.ordering?.seq).toBe(2);
 
-        const third = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', 3), 'hand-over');
+        const third = origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3', { seq: 3 }), 'hand-over');
         await new Promise((resolve) => setTimeout(resolve, 100));
         expect(origin.channels.b!.sent, 'the RTC send waits for the pending report').toHaveLength(1);
         await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
@@ -308,7 +492,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect((await second).ordering?.seq).toBe(4);
     });
 
-    it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (ruling 11)', async () => {
+    it('does not hold an RTC send behind a WS send that skipped sequences and so asked for no report (D976)', async () => {
         const { ws, origin } = createFallbackSession();
         await sendOnRtc(origin, 'rtc-1', 1);
         const jump = await enqueueMinted(ws, createRoomBroadcast('jump-300', 'none', 300));
@@ -419,15 +603,72 @@ describe('one ordering head per session track, whichever carrier mints on it', (
     });
 });
 
-/** The WS carrier runtime and the RTC origin of one session, minting on one head per track, sending to b, c and d. */
-function createFallbackSession() {
-    const stores = createSessionCarrierStores();
+/**
+ * The WS carrier runtime and the RTC origin of one session over their stores, minting on one head per track, sending
+ * to b, c and d.
+ */
+function createFallbackSession(handedOver: ReadonlySet<string> = new Set(), backend = createMemoryBackend()) {
+    const stores = createSessionCarrierStores(backend);
     const origin = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(['a', 'b', 'c', 'd'], 1),
         nextHopPeerIds: ['b'],
         stores: stores.rtc
     });
-    return { ws: createCarrierRuntime(stores.ws), origin };
+    return { ws: createCarrierRuntime(stores.ws, createWsClientMintingPlanner(SESSION_ID, handedOver)), origin, stores };
+}
+
+/** Resolves once the RTC origin's wait read `seq` pending a second time: a send it holds is waiting, not admitted. */
+async function waitUntilReadPendingTwice(
+    pendingReads: MockInstance<(trackKey: string) => Promise<readonly number[]>>,
+    seq: number
+): Promise<void> {
+    await vi.waitFor(async () => {
+        const reads = await Promise.all(pendingReads.mock.results.map((result) => result.value));
+        expect(reads.filter((pending) => pending.includes(seq)).length).toBeGreaterThanOrEqual(2);
+    });
+}
+
+/** The WS server the session's WS leg reaches, with a socket and a live connection for each of `connectedPeerIds`. */
+function createWsServer(connectedPeerIds: readonly string[]) {
+    const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
+    const socket = new JsonWebSocketServer();
+    const sockets: Record<string, TestWebSocket> = {};
+    for (const peerId of connectedPeerIds) {
+        sockets[peerId] = new TestWebSocket(`ws://${peerId}`);
+        sockets[peerId].open();
+        attachTestWebSocket(socket, new ConnectionContext({ id: peerId, socket: sockets[peerId] }));
+    }
+    const live: WsCapturedRecipientEligibilityFilter = async (input) => input.candidateSessionIds.filter((sessionId) => connectedPeerIds.includes(sessionId));
+    const toRecipients = (peerIds: readonly string[]) => peerIds.map((peerId) => ({ peerId, connectionId: peerId }));
+    const engine = new InboxOutboxEngine();
+    const service = createDefaultWsQueueBoxServerService({
+        name: 'server',
+        inboundVolatileStores: undefined,
+        socket,
+        outbox: stores.workQueue,
+        outboundStores: stores,
+        queueEngine: engine,
+        targetResolver: {
+            requiresFrozenAudience: (message) => message.route.topicId === 'room.chat',
+            resolveBroadcastRecipients: () => toRecipients(connectedPeerIds)
+        },
+        readAuthenticatedConnectionScope: () => ({
+            scope: { applicationId: ORIGIN_ROOM.applicationId, workspaceId: ORIGIN_ROOM.workspaceId },
+            expiresAtEpochMs: Date.now() + 30_000
+        }),
+        capturedRecipientEligibilityFilters: { durable: live, local: live, socket: live, roomAudience: live }
+    });
+    onTestFinished(async () => {
+        await Promise.allSettled([service.dispose(), engine.stop()]);
+    });
+    return { service, engine, sockets };
+}
+
+/** The RTC origin's room multicast as its next hop b captured it, at the sequence `seq`. */
+async function sendOnRtcSeq(origin: RtcOriginOverlayFixture, name: string, seq: number): Promise<ALMessage> {
+    await origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
+    await vi.waitFor(() => expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq)).toContain(seq));
+    return origin.channels.b!.sent.find((sent) => sent.ordering?.seq === seq)!;
 }
 
 /** The RTC origin's room multicast, as the `count`th copy its next hop b captured. */
@@ -440,6 +681,43 @@ async function sendOnRtc(
     await origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
     await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(count), { timeout: timeoutMs });
     return origin.channels.b!.sent[count - 1]!;
+}
+
+/** The keys the WS pair's admission read of `message`'s ordering report reads, dropping d. */
+async function readReportKeys(
+    stores: SharedHeadCarrierStores,
+    backend: ReturnType<typeof createReadLoggingBackend>,
+    message: ALMessage
+): Promise<readonly string[]> {
+    const report = parseALControlMessage(createServerOrderingReport(message, ['b', 'c', 'd'], ['d']));
+    if (report?.type !== 'ordering-report') {
+        throw new TypeError('Expected an ordering report');
+    }
+    return await backend.logReads(() => stores.ws.admissionStore.readOrderingReportAdmission(report.payload));
+}
+
+/** A backend that names each key its read sessions read while `logReads` runs: `R` a row, `L` a prefix, `W` a work row. */
+function createReadLoggingBackend(inner: ALAdmissionWorkBackend) {
+    let logged: string[] | undefined;
+    const log = (entry: string) => logged?.push(entry);
+    const backend: ALAdmissionWorkBackend = Object.create(inner);
+    backend.readWithin = (read) =>
+        inner.readWithin((session) =>
+            read({
+                read: (key, decode) => (log(`R ${key}`), session.read(key, decode)),
+                list: (prefix, decode) => (log(`L ${prefix}`), session.list(prefix, decode)),
+                readWork: (key) => (log(`W ${toKeyAsString(key)}`), session.readWork(key))
+            })
+        );
+    return Object.assign(backend, {
+        async logReads<TResult>(run: () => Promise<TResult>): Promise<readonly string[]> {
+            logged = [];
+            await run();
+            const keys = logged;
+            logged = undefined;
+            return keys;
+        }
+    });
 }
 
 /** Holds the commit of `message`'s ordering report until released, and records the status of each of its commits. */
@@ -507,12 +785,13 @@ function createIndexedDbBackend(): ALAdmissionWorkBackend {
 }
 
 function createCarrierRuntime(
-    stores: ALOutboundRuntimeStores<ALOutboundTransportMessage>
+    stores: ALOutboundRuntimeStores<ALOutboundTransportMessage>,
+    planner = WS_CLIENT_PLANNER
 ): ALOutboundMessageRuntime<ALOutboundTransportMessage> {
     return createOutboundTestRuntimeFor({
         stores,
         decodePreparedMessage: decodeALOutboundTransportMessage,
-        planOutgoingMessage: WS_CLIENT_PLANNER,
+        planOutgoingMessage: planner,
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
 }
@@ -593,8 +872,16 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
     );
 }
 
-/** The RTC room multicast of the session on the same track, asking its outbound for the sequence unless it states one. */
-function createRoomMulticast(name: string, seq?: number): ALMessage {
+/** What a test multicast states beyond its name: absent, it asks for its sequence and no receipt, takes the default durability and lives 30 s. */
+interface RoomMulticastOptions {
+    readonly seq?: number;
+    readonly ack?: ALAckMode;
+    readonly durability?: ALDurabilityAlgo;
+    readonly ttlMs?: number;
+}
+
+/** The RTC room multicast of the session on the same track. */
+function createRoomMulticast(name: string, { seq, ack, durability, ttlMs = 30_000 }: RoomMulticastOptions = {}): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -603,7 +890,13 @@ function createRoomMulticast(name: string, seq?: number): ALMessage {
             groupRef: ORIGIN_ROOM,
             typeId: 'chat.message.v1',
             resource: { name },
-            options: { ttlMs: 30_000, orderingKey: 'chat', seq }
+            options: {
+                ttlMs,
+                orderingKey: 'chat',
+                seq,
+                ack,
+                ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
+            }
         }
     );
 }

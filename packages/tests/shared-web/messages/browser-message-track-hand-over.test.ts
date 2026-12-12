@@ -3,7 +3,6 @@ import '../../setup-browser-indexeddb.ts';
 import { AL_ORDERING_REPORT_WAIT_MS } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { UNREACHED_ORDERED_TRACK_RATE } from '@shared-test/rallar-bb-test/conformance/alm/to-ordered-track-rate-commands.ts';
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
@@ -17,6 +16,7 @@ import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { createInMemoryALAdmissionState } from '@shared/mod.ts';
@@ -327,7 +327,7 @@ function toServerOutcome(session: TrackSession): Readonly<{ statuses: readonly s
     return { statuses, lastPriorForB: copy.right!.ordering!.priorSeqByRecipient!['b'] ?? lastSeq - 1 };
 }
 
-describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)', () => {
+describe('a track\'s sequences reach the WS pair in ascending order (D927)', () => {
     it('hands over a lower sequence still live on RTC before an admission-time fallback mints the next one', async () => {
         const session = createTrackSession();
         await waitForLeg(session.send('fallback-1', REFUSED_ON_RTC));

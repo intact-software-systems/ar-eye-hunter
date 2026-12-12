@@ -40,7 +40,7 @@ import type {
     ALOutboundEffectSnapshot
 } from '../admission/al-outbound-admission-store.ts';
 import { ALOutboundDispatchAdmission } from '../al-outbound-dispatch-admission.ts';
-import { ALOutboundMessageEffects } from '../al-outbound-message-effects.ts';
+import { ALOutboundMessageEffects, toALOutboundUnsubmittedSendOutcome } from '../al-outbound-message-effects.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsSink,
@@ -676,7 +676,7 @@ export class ALOutboundStoreLane<TPrepared> {
         if (endedReason !== undefined) {
             recordALOutboundClaimTerminalReason(observed, endedReason);
             observed.evidence?.recordStage('ended');
-            return { status: 'completed' };
+            return toALOutboundEndedEffectOutcome(effect);
         }
         if (effect.expireAtTimestamp <= this.readNowMs()) {
             recordALOutboundClaimTerminalReason(observed, 'expired');
@@ -936,6 +936,13 @@ function commitsALOutboundWorkOutsideLane<TPrepared>(kind: ALOutboundDurableEffe
 }
 
 /** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */
+/** How the row of an effect whose message the page ended before its claim ran finishes: only a send can be aborted. */
+function toALOutboundEndedEffectOutcome<TPrepared>(effect: ALOutboundEffectSnapshot<TPrepared>): ALWorkAttemptResult {
+    return effect.payload.kind === 'send-prepared'
+        ? toALOutboundUnsubmittedSendOutcome(effect.attempts)
+        : { status: 'completed' };
+}
+
 function resolveALOutboundEffectMsgId<TPrepared>(
     effect: ALOutboundEffectSnapshot<TPrepared>
 ): string | undefined {

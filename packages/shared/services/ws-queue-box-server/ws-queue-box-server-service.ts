@@ -609,7 +609,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     /**
-     * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (ruling 2):
+     * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (D877):
      * after the row's dequeue published it, after a live-only room publication, and from a cluster notice on an
      * instance that holds the origin's socket. It never throws: a report that cannot be built or sent is lost, which the
      * origin's bounded wait covers, and the publication it follows stands.

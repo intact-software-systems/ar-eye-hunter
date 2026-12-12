@@ -25,6 +25,8 @@ const AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR = 4;
 
 export type ALWorkOutcome =
     | Readonly<{ status: 'completed'; }>
+    /** Finished with no attempt submitted to a carrier: the row is written `ABORTED`, which its readers can tell (D1108). */
+    | Readonly<{ status: 'aborted'; }>
     | Readonly<{ status: 'non-retryable'; }>
     | Readonly<{ status: 'retry'; }>
     | Readonly<{ status: 'not-ready'; readyAtMs: number; }>;
@@ -367,6 +369,8 @@ function toReleaseDisposition(
     switch (outcome.status) {
         case 'completed':
             return { status: EntityStatus.COMPLETED, delayMs: null };
+        case 'aborted':
+            return { status: EntityStatus.ABORTED, delayMs: null };
         case 'non-retryable':
             return { status: EntityStatus.NON_RETRYABLE, delayMs: null };
         case 'not-ready':

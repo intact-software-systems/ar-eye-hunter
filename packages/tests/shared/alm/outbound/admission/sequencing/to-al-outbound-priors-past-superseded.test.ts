@@ -7,9 +7,9 @@ import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-
 import {
     toALOutboundPriorsPastSuperseded,
     type ALOutboundEndedSend,
-    type ALOutboundPriorsPastSuperseded,
-    type ALOutboundSupersededRow,
-    type ALOutboundSupersededSend
+    type ALOutboundObservedSend,
+    type ALOutboundObservedSentRow,
+    type ALOutboundPriorsPastSuperseded
 } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -51,6 +51,15 @@ describe('the priors a latest-wins copy names, per recipient, past the supersede
 
         expect(priorsPast({ b: 2, d: 2 }, [superseded(copy, [toB, toC])]))
             .toEqual({ priorSeqByRecipient: { b: 1, d: 2 }, endedSends: [toEndedSend(copy, toB)] });
+    });
+
+    it('names a recipient past a row whose send serving it was aborted before any submission, and ends nothing more (D1108)', () => {
+        const toB = send('send-b', EntityStatus.ABORTED, ['b', 'd']);
+        const toD = send('send-d', EntityStatus.NEW, ['d']);
+        const copy = latestWinsCopy(2, { b: 1, d: 1 });
+
+        expect(priorsPast({ b: 2, d: 2 }, [superseded(copy, [toB, toD])]))
+            .toEqual({ priorSeqByRecipient: { b: 1, d: 1 }, endedSends: [toEndedSend(copy, toD)] });
     });
 
     it('reads a send whose plan stated no served recipients as serving every recipient the row records', () => {
@@ -107,16 +116,16 @@ describe('a member reading the replacement of sequence 2, which names the prior 
 
 function priorsPast(
     priorSeqByRecipient: Readonly<Record<string, number>>,
-    rows: readonly ALOutboundSupersededRow[]
+    rows: readonly ALOutboundObservedSentRow[]
 ): ALOutboundPriorsPastSuperseded {
     return toALOutboundPriorsPastSuperseded({ trackKey: 'track', priorSeqByRecipient, rows });
 }
 
 function superseded(
     copy: ALMessage,
-    sends: readonly ALOutboundSupersededSend[],
+    sends: readonly ALOutboundObservedSend[],
     trackKey = 'track'
-): ALOutboundSupersededRow {
+): ALOutboundObservedSentRow {
     const msgId = copy.id.msgId;
     const seq = copy.ordering!.seq!;
     const stored: ALStoredOutboundMessage = {
@@ -154,7 +163,7 @@ function send(
     effectId: string,
     status: EntityStatus,
     servedRecipientPeerIds: readonly string[] | null
-): ALOutboundSupersededSend {
+): ALOutboundObservedSend {
     const entry = toResourceEntryWithKey(
         { topicId: 'AL_OUTBOUND', resourceId: 'scope', contextId: effectId },
         'AL_OUTBOUND',
@@ -164,7 +173,7 @@ function send(
 }
 
 /** A waiting send as the commit ends it: named by the superseded copy it carried. */
-function toEndedSend(copy: ALMessage, sent: ALOutboundSupersededSend): ALOutboundEndedSend {
+function toEndedSend(copy: ALMessage, sent: ALOutboundObservedSend): ALOutboundEndedSend {
     return { effectId: sent.effectId, observed: sent.observed!, msgId: copy.id.msgId, traceId: copy.id.traceId };
 }
 

@@ -1,23 +1,12 @@
-import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
-import { resolveALMessageExpireAtMs } from '../../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
 import type { ALOutboundMessageReadDto, ALOutboundOrderingHead } from '../al-outbound-admission-store.ts';
 import type { ALOutboundTrackPositionRow } from '../decode-al-outbound-track-position-row.ts';
-import {
-    computeALOutboundRoomSentFloorMint,
-    type ALOutboundRoomSentFloorRow
-} from './al-outbound-room-sent-floor.ts';
 
 /** A first admission of a plan whose outbound owns its track, and the head that track has reached; absent for none. */
 export interface ALOutboundSequenceMintInput<TPrepared> {
     readonly plan: ALOutboundDispatchPlan<TPrepared>;
     readonly trackKey: string;
     readonly head: ALOutboundTrackPositionRow | undefined;
-    /** The track's room-wide sent position on a shared head; undefined for none, or a head the pair does not share. */
-    readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
-    /** Another carrier pair of the session mints on the same head. */
-    readonly sharesHead: boolean;
-    readonly nowMs: number;
 }
 
 /**
@@ -53,39 +42,9 @@ export function computeALOutboundSequenceMint<TPrepared>(
     };
 }
 
-/**
- * On the WS leg, which asks for ordering reports, a sequence waits on the floor only while its copy asked for the
- * report that takes it off: a copy that states no origin word (a send that skips sequences, ruling 11) asks none, and
- * would hold every later RTC send on the track for the full wait until its message expired.
- */
-export function toALOutboundReportedOrderingHead(
-    head: ALOutboundOrderingHead | undefined,
-    msg: ALMessage
-): ALOutboundOrderingHead | undefined {
-    return head?.roomSentFloor === undefined || msg.ordering?.reportAudience === true
-        ? head
-        : { ...head, roomSentFloor: undefined };
-}
-
-/**
- * On a shared head, a plan that records no recipient adds its sequence to the track's room-wide sent position, which
- * waits for the sequence's ordering report until the message expires. A message with no deadline writes no track row.
- */
 function toALOutboundMintedHead<TPrepared>(
     input: ALOutboundSequenceMintInput<TPrepared>,
     seq: number
 ): ALOutboundOrderingHead {
-    const { plan, roomFloor } = input;
-    const expiresAtMs = resolveALMessageExpireAtMs(plan.msg);
-    return {
-        trackKey: input.trackKey,
-        seq,
-        observedSeq: input.head?.seq,
-        roomSentFloor: input.sharesHead && plan.recordsSentPositions === undefined && expiresAtMs !== undefined
-            ? {
-                observed: roomFloor,
-                value: computeALOutboundRoomSentFloorMint(roomFloor, { seq, expiresAtMs }, input.nowMs)
-            }
-            : undefined
-    };
+    return { trackKey: input.trackKey, seq, observedSeq: input.head?.seq };
 }

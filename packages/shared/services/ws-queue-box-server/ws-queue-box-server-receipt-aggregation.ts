@@ -309,7 +309,7 @@ export class WsQueueBoxServerReceiptAggregation {
 
     /**
      * Answers live, and writes nothing, a WS-leg copy the server refused after its position on the copy's track passed
-     * its sequence (ruling 8): the origin learns that nobody was sent it, so its handle ends and its floor stops
+     * its sequence (D1048): the origin learns that nobody was sent it, so its handle ends and its floor stops
      * waiting. The copy is the origin's, so the origin's socket is here.
      */
     answerStaleCopy(input: WsQueueBoxServerReceiptAggregation.StaleCopy): void {

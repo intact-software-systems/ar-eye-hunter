@@ -37,7 +37,7 @@ const FIRST_AFTER_MID_STREAM = MID_STREAM_HAND_OVERS[MID_STREAM_HAND_OVERS.lengt
  * copy or refused entry, and every handle reads `acknowledged`.
  *
  * Whichever of 4 to 6 reaches its third attempt first hands the lower ones still watched over before it, as
- * `track-order` (ruling 9), and each leg retries on its own schedule: 4 and 5 read either reason, 1 and 6 `not-ready`.
+ * `track-order` (D927), and each leg retries on its own schedule: 4 and 5 read either reason, 1 and 6 `not-ready`.
  */
 export const handOverMidStream: AlmConformanceScenarioDefinition = {
     scenarioId: 'hand-over-mid-stream',

@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import type { ALOrderingReportPayload } from '../../../../al-contracts/al-control.ts';
 import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message-persistence-validation.ts';
 import { toALOrderingTrackKey } from '../../../../al-contracts/al-runtime.ts';
 import type { Key, ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
@@ -12,10 +13,12 @@ import type {
 } from '../al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../al-outbound-admission-validation.ts';
 import { computeALOrderingPriorSeqRecord } from '../compute-al-ordering-prior-seq-record.ts';
+import { toALOutboundSentPositionPriors } from '../to-al-outbound-sent-position-priors.ts';
+import type { ALOutboundTrackRowReads } from './read-al-outbound-sequence-mint.ts';
 import {
     toALOutboundPriorsPastSuperseded,
-    type ALOutboundSupersededRow,
-    type ALOutboundSupersededSend
+    type ALOutboundObservedSend,
+    type ALOutboundObservedSentRow
 } from './to-al-outbound-priors-past-superseded.ts';
 
 /** Whether a read records its plan's recipients' positions, and whether it also stamps the record on its copy. */
@@ -37,17 +40,18 @@ export function toALOutboundSentPositionRecording<TPrepared>(
     };
 }
 
-/** The reads of the admission's session the record needs, bound to it, with the store's namespace and decoder. */
-export interface ALOutboundSentPositionRecordReads<TPrepared> {
+/** The reads of one carrier pair's sent row and its sends in a session, bound to it, with the pair's namespace and decoder. */
+export interface ALOutboundObservedSentRowReads<TPrepared> {
     readonly namespace: string;
     readonly decodePrepared: ALOutboundPreparedMessageDecoder<TPrepared>;
     readonly readStoredMessage: (msgId: string) => Promise<ALStoredOutboundMessage | undefined>;
     readonly readQueueItem: (key: Key) => Promise<ResourceEntry | undefined>;
-    /** Each recipient's last sequence sent on the track, `0` for one never sent it. */
-    readonly readSentPositions: (
-        trackKey: string,
-        recipientPeerIds: readonly string[]
-    ) => Promise<Readonly<Record<string, number>>>;
+}
+
+/** The reads of the admission's session the record needs, bound to it, with the store's namespace and decoder. */
+export interface ALOutboundSentPositionRecordReads<TPrepared> extends ALOutboundObservedSentRowReads<TPrepared> {
+    readonly readTrackRows: (trackKey: string) => ALOutboundTrackRowReads;
+    readonly nowMs: number;
 }
 
 export interface ReadALOutboundSentPositionRecordInput<TPrepared> {
@@ -81,12 +85,16 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     const sentPositions = {
         trackKey,
         seq,
-        priorSeqByRecipient: await reads.readSentPositions(trackKey, plan.recordsSentPositions)
+        priorSeqByRecipient: await readSentPositionPriors(
+            reads.readTrackRows(trackKey),
+            plan.recordsSentPositions,
+            reads.nowMs
+        )
     };
     if (!recording.stampsCopy) {
         return { plan, sentPositions, endedSends: [] };
     }
-    const rows = await Promise.all(input.supersededMsgIds.map((msgId) => readSupersededRow(reads, msgId)));
+    const rows = await Promise.all(input.supersededMsgIds.map((msgId) => readALOutboundObservedSentRow(reads, msgId)));
     const past = toALOutboundPriorsPastSuperseded({
         trackKey,
         priorSeqByRecipient: sentPositions.priorSeqByRecipient,
@@ -97,10 +105,33 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: past.endedSends };
 }
 
-async function readSupersededRow<TPrepared>(
-    reads: ALOutboundSentPositionRecordReads<TPrepared>,
+/**
+ * Each recipient's last sequence sent on the track, `0` for one never sent it: one indexed read per recipient. On a
+ * shared head, a recipient is also read at the last sequence another carrier's report named it in, and no lower than
+ * any sequence of the track's room-wide sent position no report has named the audience of.
+ */
+async function readSentPositionPriors(
+    reads: ALOutboundTrackRowReads,
+    recipientPeerIds: readonly string[],
+    nowMs: number
+): Promise<Readonly<Record<string, number>>> {
+    const { shared } = reads;
+    const [roomFloor, positions, sharedPositions] = await Promise.all([
+        shared?.readRoomSentFloor(),
+        reads.readOwnPositions(recipientPeerIds),
+        shared?.readPositions(recipientPeerIds) ?? []
+    ]);
+    return toALOutboundSentPositionPriors({ recipientPeerIds, positions, sharedPositions, roomFloor, nowMs });
+}
+
+/**
+ * A pair's sent row of `msgId`, its canonical row, and every send its `sendEffectIds` name with the recipients each
+ * serves and its status: one read each, the sends in parallel. A row or canonical row not found reads no sends.
+ */
+async function readALOutboundObservedSentRow<TPrepared>(
+    reads: ALOutboundObservedSentRowReads<TPrepared>,
     msgId: string
-): Promise<ALOutboundSupersededRow> {
+): Promise<ALOutboundObservedSentRow> {
     const stored = await reads.readStoredMessage(msgId);
     const canonical = stored && await reads.readQueueItem(stored.reference.key);
     if (stored === undefined || canonical === undefined) {
@@ -108,16 +139,32 @@ async function readSupersededRow<TPrepared>(
     }
     const message = decodePersistedALMessageRow(canonical);
     const sends = await Promise.all(
-        stored.sendEffectIds.map((effectId) => readSupersededSend(reads, effectId, message))
+        stored.sendEffectIds.map((effectId) => readObservedSend(reads, effectId, message))
     );
     return { stored, canonical, sends };
 }
 
-async function readSupersededSend<TPrepared>(
-    reads: ALOutboundSentPositionRecordReads<TPrepared>,
+/**
+ * The sends of a message a pair recorded at the report's sequence, read as `readALOutboundObservedSentRow` reads them
+ * (D1108); undefined when the pair recorded nobody at that sequence, or its row of the message is gone.
+ */
+export async function readALOutboundRecordedSends<TPrepared>(
+    reads: ALOutboundObservedSentRowReads<TPrepared>,
+    recordedPositions: Readonly<Record<string, number>>,
+    report: Pick<ALOrderingReportPayload, 'msgId' | 'seq'>
+): Promise<readonly ALOutboundObservedSend[] | undefined> {
+    if (!Object.values(recordedPositions).includes(report.seq)) {
+        return undefined;
+    }
+    const row = await readALOutboundObservedSentRow(reads, report.msgId);
+    return row.stored === undefined || row.canonical === undefined ? undefined : row.sends;
+}
+
+async function readObservedSend<TPrepared>(
+    reads: ALOutboundObservedSentRowReads<TPrepared>,
     effectId: string,
     message: ALMessage
-): Promise<ALOutboundSupersededSend> {
+): Promise<ALOutboundObservedSend> {
     const observed = await reads.readQueueItem(toALOutboundWorkKey(reads.namespace, effectId));
     if (observed === undefined) {
         return { effectId, observed };
