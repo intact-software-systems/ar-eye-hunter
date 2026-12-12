@@ -13,7 +13,12 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { toALOutboundRepairRequesterKey } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-loop.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import {
+    INBOX_OUTBOX_ENGINE_MAX_IDLE_MS,
+    INBOX_OUTBOX_ENGINE_SCHEDULE_JITTER_RATIO
+} from '@shared/services/inbox-outbox-engine.ts';
 
 import { advanceUntil, drainUntil } from '../advance-until.ts';
 import { toAcceptedLayout, toPromotedLayout, type RoomLayout } from './rtc-layout-mesh-fixture.ts';
@@ -168,23 +173,39 @@ describe('an RTC origin whose two members each report one gap at the default rep
     });
 });
 
-/** How long a hint released for a retry waits for its next run: as long as a lost release would wait for its lease. */
+/** How long a hint released for a retry waits for its next run: as long as a lost release holds its row reserved. */
 const HINT_RETRY_DELAY_MS = AL_OUTBOUND_WORK_LEASE_MS;
-/** The fake seconds a hint released for a retry waits for its next run, with room for the run. */
-const HINT_RERUN_WAIT_SECONDS = HINT_RETRY_DELAY_MS / 1_000 + 5;
+/**
+ * The fake seconds a hint waits for its next run, at most, with room for the run. A hint released for a retry runs at
+ * the retry's delay. One whose release was lost runs once its lease has ended and an idle pass of the engine has read
+ * the queue again: the work loop's readiness answer from before the lease's end stands for
+ * `AL_WORK_READINESS_MEMORY_MS`, and the first pass past it comes within the engine's idle ceiling and its jitter.
+ */
+const HINT_RERUN_WAIT_SECONDS = Math.ceil(
+    (AL_OUTBOUND_WORK_LEASE_MS + AL_WORK_READINESS_MEMORY_MS +
+        INBOX_OUTBOX_ENGINE_MAX_IDLE_MS * (1 + INBOX_OUTBOX_ENGINE_SCHEDULE_JITTER_RATIO)) / 1_000
+) + 1;
+
+/**
+ * How a run of a hint that is to run again ends: released for a retry, as a run that committed its dispatch and then
+ * failed is, or with its release lost, as an owner that committed and died before releasing leaves it.
+ */
+type HintRunEnd = 'released for a retry' | 'release lost';
 
 /** The origin's layout promoted so `a` reaches `c` directly, and a later one that routes `a` through `r` again. */
 const PROMOTED_LAYOUT = toPromotedLayout({ a: ['c'], c: ['a', 'r'], r: ['c'] });
 const RE_ROUTED_LAYOUT: RoomLayout = { tree: { a: ['r'], r: ['a', 'c'], c: ['a', 'r'] }, version: PROMOTED_LAYOUT.version + 1 };
 
 /**
- * How a member asks for its missing message, how many of its hint's first claims fail before they dispatch, and the
- * layout the origin accepts before each later run of its hint once one has sent: `undefined` keeps the layout.
+ * How a member asks for its missing message, how many of its hint's first claims fail before they dispatch, the
+ * layout the origin accepts before each later run of its hint once one has sent (`undefined` keeps the layout), and
+ * how each run that is to run again ends.
  */
 interface HintReruns {
     readonly request: 'unnumbered retransmit' | 'numbered gap';
     readonly claimsFailingBeforeDispatch: number;
     readonly layoutsBeforeReruns: readonly (RoomLayout | undefined)[];
+    readonly runEnd: HintRunEnd;
 }
 
 /** What the member's one request left on the origin once its hint ran again. */
@@ -198,13 +219,21 @@ interface HintRerunOutcome {
 }
 
 describe('an RTC origin whose member\'s one repair request runs its hint again', () => {
-    // Breaks when a request is charged per execution of its hint rather than once (D573, D1107). A hint that runs again
-    // after a run that committed its dispatch failed (or whose owner died before releasing it, so the lease sweep claims
-    // it again) re-plans the copy from the current layout. An un-numbered `retransmit` request has no number its requester's count covers, so
-    // only a send of its attempt in the message's sent row tells the re-execution from a first one, whatever copy the
-    // new layout plans.
+    // Breaks when a request is charged per execution of its hint rather than once (D573, D1107). A hint runs again after
+    // a run that committed its dispatch failed and was released for a retry, or after its owner died before releasing
+    // it: the row stays reserved until its lease ends, and the engine's next idle pass that reads the queue claims it
+    // again through the timeout sweep. Either way it re-plans the copy from the current layout. An un-numbered
+    // `retransmit` request has no number its requester's count covers, so only a send of its attempt in the message's
+    // sent row tells the re-execution from a first one, whatever copy the new layout plans.
     it('charges an un-numbered request once, and writes the re-planned copy, across a layout change', async () => {
-        expect(await rerunRepairHint({ request: 'unnumbered retransmit', claimsFailingBeforeDispatch: 0, layoutsBeforeReruns: [PROMOTED_LAYOUT] })).toEqual({
+        expect(
+            await rerunRepairHint({
+                request: 'unnumbered retransmit',
+                claimsFailingBeforeDispatch: 0,
+                layoutsBeforeReruns: [PROMOTED_LAYOUT],
+                runEnd: 'released for a retry'
+            })
+        ).toEqual({
             repairRoutes: [['a', 'r', 'c'], ['a', 'c']],
             repairSendRows: 2,
             attempts: 1,
@@ -213,7 +242,14 @@ describe('an RTC origin whose member\'s one repair request runs its hint again',
     });
 
     it('charges an un-numbered request once, and writes no second copy, in the same layout', async () => {
-        expect(await rerunRepairHint({ request: 'unnumbered retransmit', claimsFailingBeforeDispatch: 0, layoutsBeforeReruns: [undefined] })).toEqual({
+        expect(
+            await rerunRepairHint({
+                request: 'unnumbered retransmit',
+                claimsFailingBeforeDispatch: 0,
+                layoutsBeforeReruns: [undefined],
+                runEnd: 'released for a retry'
+            })
+        ).toEqual({
             repairRoutes: [['a', 'r', 'c']],
             repairSendRows: 1,
             attempts: 1,
@@ -221,8 +257,28 @@ describe('an RTC origin whose member\'s one repair request runs its hint again',
         });
     });
 
+    // The one run through real lease recovery: no retry is scheduled, so only the lease's end and the engine's idle
+    // pass bring the second claim.
+    it('charges an un-numbered request once, and writes the re-planned copy, when its hint\'s release is lost and its lease ends', async () => {
+        expect(
+            await rerunRepairHint({
+                request: 'unnumbered retransmit',
+                claimsFailingBeforeDispatch: 0,
+                layoutsBeforeReruns: [PROMOTED_LAYOUT],
+                runEnd: 'release lost'
+            })
+        ).toEqual({ repairRoutes: [['a', 'r', 'c'], ['a', 'c']], repairSendRows: 2, attempts: 1, reruns: 1 });
+    });
+
     it('charges a numbered gap request once, and writes the re-planned copy, across a layout change', async () => {
-        expect(await rerunRepairHint({ request: 'numbered gap', claimsFailingBeforeDispatch: 0, layoutsBeforeReruns: [PROMOTED_LAYOUT] })).toEqual({
+        expect(
+            await rerunRepairHint({
+                request: 'numbered gap',
+                claimsFailingBeforeDispatch: 0,
+                layoutsBeforeReruns: [PROMOTED_LAYOUT],
+                runEnd: 'released for a retry'
+            })
+        ).toEqual({
             repairRoutes: [['a', 'r', 'c'], ['a', 'c']],
             repairSendRows: 2,
             attempts: 1,
@@ -238,23 +294,25 @@ describe('an RTC origin whose member\'s one repair request runs its hint again a
     // numbered request is capped the same way; its receiver's next number, which is charged, asks again, while an
     // un-numbered request's repeat is a duplicate, so nothing more is sent for it.
     it('writes no third distinct copy of an un-numbered request, and charges it once', async () => {
-        const layoutsBeforeReruns = [PROMOTED_LAYOUT, RE_ROUTED_LAYOUT];
-        expect(await rerunRepairHint({ request: 'unnumbered retransmit', claimsFailingBeforeDispatch: 0, layoutsBeforeReruns })).toEqual({
-            repairRoutes: [['a', 'r', 'c'], ['a', 'c']],
-            repairSendRows: 2,
-            attempts: 1,
-            reruns: 2
-        });
+        expect(
+            await rerunRepairHint({
+                request: 'unnumbered retransmit',
+                claimsFailingBeforeDispatch: 0,
+                layoutsBeforeReruns: [PROMOTED_LAYOUT, RE_ROUTED_LAYOUT],
+                runEnd: 'released for a retry'
+            })
+        ).toEqual({ repairRoutes: [['a', 'r', 'c'], ['a', 'c']], repairSendRows: 2, attempts: 1, reruns: 2 });
     });
 
     it('writes no third distinct copy of a numbered gap request, and charges it once', async () => {
-        const layoutsBeforeReruns = [PROMOTED_LAYOUT, RE_ROUTED_LAYOUT];
-        expect(await rerunRepairHint({ request: 'numbered gap', claimsFailingBeforeDispatch: 0, layoutsBeforeReruns })).toEqual({
-            repairRoutes: [['a', 'r', 'c'], ['a', 'c']],
-            repairSendRows: 2,
-            attempts: 1,
-            reruns: 2
-        });
+        expect(
+            await rerunRepairHint({
+                request: 'numbered gap',
+                claimsFailingBeforeDispatch: 0,
+                layoutsBeforeReruns: [PROMOTED_LAYOUT, RE_ROUTED_LAYOUT],
+                runEnd: 'released for a retry'
+            })
+        ).toEqual({ repairRoutes: [['a', 'r', 'c'], ['a', 'c']], repairSendRows: 2, attempts: 1, reruns: 2 });
     });
 
     // The cap counts the hint's claims, not its sends: a rerun that planned the copy already sent spends the rerun, and
@@ -264,7 +322,8 @@ describe('an RTC origin whose member\'s one repair request runs its hint again a
             await rerunRepairHint({
                 request: 'numbered gap',
                 claimsFailingBeforeDispatch: 0,
-                layoutsBeforeReruns: [undefined, PROMOTED_LAYOUT]
+                layoutsBeforeReruns: [undefined, PROMOTED_LAYOUT],
+                runEnd: 'released for a retry'
             })
         ).toEqual({ repairRoutes: [['a', 'r', 'c']], repairSendRows: 1, attempts: 1, reruns: 2 });
     });
@@ -274,14 +333,20 @@ describe('an RTC origin whose member\'s one repair request runs its hint again a
             await rerunRepairHint({
                 request: 'numbered gap',
                 claimsFailingBeforeDispatch: 1,
-                layoutsBeforeReruns: [PROMOTED_LAYOUT]
+                layoutsBeforeReruns: [PROMOTED_LAYOUT],
+                runEnd: 'released for a retry'
             })
         ).toEqual({ repairRoutes: [['a', 'r', 'c']], repairSendRows: 1, attempts: 1, reruns: 2 });
     });
 
     it('writes the first copy at the third claim after two claims that failed before they dispatched', async () => {
         expect(
-            await rerunRepairHint({ request: 'numbered gap', claimsFailingBeforeDispatch: 2, layoutsBeforeReruns: [] })
+            await rerunRepairHint({
+                request: 'numbered gap',
+                claimsFailingBeforeDispatch: 2,
+                layoutsBeforeReruns: [],
+                runEnd: 'released for a retry'
+            })
         ).toEqual({ repairRoutes: [['a', 'r', 'c']], repairSendRows: 1, attempts: 1, reruns: 2 });
     });
 });
@@ -322,7 +387,7 @@ describe('an RTC origin whose member reports one gap on two routes, and whose di
     // after a failed run across a layout change, still sends its one re-planned copy. A second re-plan of the same
     // hint is capped.
     it('sends the direct hint\'s one re-planned copy', async () => {
-        expect(await rerunDirectHintBesideRelayedRoute([PROMOTED_LAYOUT])).toEqual({
+        expect(await rerunDirectHintBesideRelayedRoute({ claimsFailingBeforeDispatch: 0, layoutsBeforeReruns: [PROMOTED_LAYOUT] })).toEqual({
             memberRoutes: [['a', 'r', 'c'], ['a', 'c']],
             relayCopies: 1,
             sendRows: 3,
@@ -331,7 +396,8 @@ describe('an RTC origin whose member reports one gap on two routes, and whose di
     });
 
     it('sends no second re-planned copy of the direct hint', async () => {
-        expect(await rerunDirectHintBesideRelayedRoute([PROMOTED_LAYOUT, RE_ROUTED_LAYOUT])).toEqual({
+        const layoutsBeforeReruns = [PROMOTED_LAYOUT, RE_ROUTED_LAYOUT];
+        expect(await rerunDirectHintBesideRelayedRoute({ claimsFailingBeforeDispatch: 0, layoutsBeforeReruns })).toEqual({
             memberRoutes: [['a', 'r', 'c'], ['a', 'c']],
             relayCopies: 1,
             sendRows: 3,
@@ -339,6 +405,37 @@ describe('an RTC origin whose member reports one gap on two routes, and whose di
         });
     });
 });
+
+describe('an RTC origin whose member reports one gap on two routes, and whose direct hint fails before it dispatches', () => {
+    // Pins a limit the maintainer ruled to state rather than remove (D1107, "State it as a limit"): the cap counts the
+    // claims of a hint's work row, and the sent row does not name the route of a send. A direct hint whose first two
+    // claims failed before they dispatched is past its sending claims at its third, and the relayed route's send is a
+    // send of its attempt, so the direct route loses its copy, with no layout change; `main` sends it. Breaks when that
+    // third claim sends, or when a hint with fewer failed claims does not.
+    it.each([0, 1])('sends the direct route its copy after %i failed claims of its hint', async (claimsFailingBeforeDispatch) => {
+        expect(await rerunDirectHintBesideRelayedRoute({ claimsFailingBeforeDispatch, layoutsBeforeReruns: [] })).toEqual({
+            memberRoutes: [['a', 'r', 'c']],
+            relayCopies: 1,
+            sendRows: 2,
+            attempts: 1
+        });
+    });
+
+    it('sends the direct route no copy at its hint\'s third claim, after two failed claims, once the relayed route has sent', async () => {
+        expect(await rerunDirectHintBesideRelayedRoute({ claimsFailingBeforeDispatch: 2, layoutsBeforeReruns: [] })).toEqual({
+            memberRoutes: [],
+            relayCopies: 1,
+            sendRows: 1,
+            attempts: 1
+        });
+    });
+});
+
+/** How many of the direct hint's first claims fail before they dispatch, and the layout the origin accepts before each later run. */
+interface DirectHintReruns {
+    readonly claimsFailingBeforeDispatch: number;
+    readonly layoutsBeforeReruns: readonly RoomLayout[];
+}
 
 /** What the member's one request, reported directly and through `r`, left on the origin once its direct hint ran again. */
 interface TwoRouteRerunOutcome {
@@ -350,11 +447,13 @@ interface TwoRouteRerunOutcome {
 }
 
 /**
- * The member `c` reports seq 2 through `r`, whose hint completes, then directly: the direct hint's run fails after it
- * dispatched once per entry of `layoutsBeforeReruns`, so the lane runs it again, each time after the origin accepts that
- * entry's layout.
+ * The member `c` reports seq 2 through `r`, whose hint completes, then directly: the direct hint's first
+ * `claimsFailingBeforeDispatch` claims fail before they read the message, and its run fails after it dispatched once per
+ * entry of `layoutsBeforeReruns`, so the lane runs it again, each time after the origin accepts that entry's layout.
  */
-async function rerunDirectHintBesideRelayedRoute(layoutsBeforeReruns: readonly RoomLayout[]): Promise<TwoRouteRerunOutcome> {
+async function rerunDirectHintBesideRelayedRoute(
+    { claimsFailingBeforeDispatch, layoutsBeforeReruns }: DirectHintReruns
+): Promise<TwoRouteRerunOutcome> {
     const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
     const { origin } = chain;
     const [missing, revealing] = await publishUnfrozenFrames(origin);
@@ -364,23 +463,24 @@ async function rerunDirectHintBesideRelayedRoute(layoutsBeforeReruns: readonly R
     await drainUntil(() => readRepairCopies(origin, missing).r > copiesBefore.r);
     await drainUntil(() => false, 20);
 
-    const readHintRuns = retryRepairHintRuns(origin, layoutsBeforeReruns.length);
+    const isEverySendRowSent = async () => {
+        const copies = readRepairCopies(origin, missing);
+        const sent = copies.c - copiesBefore.c + copies.r - copiesBefore.r;
+        return sent === await readSendRows(origin, missing) - sendRowsBefore;
+    };
+    const readHintRuns = rerunRepairHintRuns(origin, claimsFailingBeforeDispatch + layoutsBeforeReruns.length, 'released for a retry');
     expect(await reportGap(chain, revealing, { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 1 })).toBe('committed');
-    await drainUntil(() => readRepairCopies(origin, missing).c > copiesBefore.c && readHintRuns() > 0);
+    failRepairReads(origin, claimsFailingBeforeDispatch);
+    const sendingRun = claimsFailingBeforeDispatch + 1;
+    await advanceUntil(() => readHintRuns() >= sendingRun, 1_000, sendingRun * HINT_RERUN_WAIT_SECONDS);
+    await advanceUntil(isEverySendRowSent, 1_000, HINT_RERUN_WAIT_SECONDS);
+    expect(readHintRuns()).toBe(sendingRun);
     for (const [rerun, layout] of layoutsBeforeReruns.entries()) {
         const accepted = toAcceptedLayout(chain.snapshot, layout, 'a');
         origin.groups.accept('room', accepted.snapshot);
         origin.acceptOverlay(accepted.overlay);
-        await advanceUntil(() => readHintRuns() > rerun + 1, 1_000, HINT_RERUN_WAIT_SECONDS);
-        await advanceUntil(
-            async () => {
-                const copies = readRepairCopies(origin, missing);
-                const sent = copies.c - copiesBefore.c + copies.r - copiesBefore.r;
-                return sent === await readSendRows(origin, missing) - sendRowsBefore;
-            },
-            1_000,
-            HINT_RERUN_WAIT_SECONDS
-        );
+        await advanceUntil(() => readHintRuns() > sendingRun + rerun, 1_000, HINT_RERUN_WAIT_SECONDS);
+        await advanceUntil(isEverySendRowSent, 1_000, HINT_RERUN_WAIT_SECONDS);
     }
 
     const memberCopies = origin.channels.c!.sent.filter((copy) => copy.id.msgId === missing.id.msgId).slice(copiesBefore.c);
@@ -398,14 +498,14 @@ async function rerunDirectHintBesideRelayedRoute(layoutsBeforeReruns: readonly R
  * `layoutsBeforeReruns`: the lane runs the hint again, each time after the origin accepts that entry's layout.
  */
 async function rerunRepairHint(
-    { request, claimsFailingBeforeDispatch, layoutsBeforeReruns }: HintReruns
+    { request, claimsFailingBeforeDispatch, layoutsBeforeReruns, runEnd }: HintReruns
 ): Promise<HintRerunOutcome> {
     const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
     const { origin } = chain;
     const [missing, revealing] = await publishUnfrozenFrames(origin);
     const copiesBefore = readRepairCopies(origin, missing).c;
     const sendRowsBefore = await readSendRows(origin, missing);
-    const readHintRuns = retryRepairHintRuns(origin, claimsFailingBeforeDispatch + layoutsBeforeReruns.length);
+    const readHintRuns = rerunRepairHintRuns(origin, claimsFailingBeforeDispatch + layoutsBeforeReruns.length, runEnd);
 
     const outcome = request === 'unnumbered retransmit'
         ? await requestRetransmit(origin, missing)
@@ -498,13 +598,15 @@ function failRepairReads(origin: RtcOriginOverlayFixture, count: number): void {
 }
 
 /**
- * The origin's first `count` releases that name a repair hint release it for a retry, as a run that committed its
- * dispatch and then failed does: the lane claims the hint again after the retry's delay, and it runs again. Returns a reader of the
- * hint's runs so far, as the releases that named it. A lost release would also run the hint again, past its lease, but
- * only once the owner wakes: a reserved row is not advertised while the lease sweep is closed, so nothing wakes this
- * owner when the sweep reopens (`read-al-work-ready-at.ts`), and the rerun would wait on unrelated timers.
+ * The origin's first `count` releases that name a repair hint end as `runEnd` says, so the hint runs again. Released
+ * for a retry, the lane claims it again at the retry's delay, an exact instant, which the cases that count runs need.
+ * With its release lost, the row stays reserved until its lease ends. The readiness read after the hint's batch does
+ * not advertise it, since that batch spent the timeout sweep's window (`isALWorkLeaseSweepDeferred`), so no wake is
+ * armed for the lease's end: an idle pass of the engine finds the row and claims it through the timeout sweep, within
+ * `HINT_RERUN_WAIT_SECONDS`, at an instant the pass's jitter moves. Returns a reader of the hint's runs so far, as the
+ * releases that named it.
  */
-function retryRepairHintRuns(origin: RtcOriginOverlayFixture, count: number): () => number {
+function rerunRepairHintRuns(origin: RtcOriginOverlayFixture, count: number, runEnd: HintRunEnd): () => number {
     const { workQueue } = origin.resources;
     const release = workQueue.releaseEntries.bind(workQueue);
     let runs = 0;
@@ -516,6 +618,9 @@ function retryRepairHintRuns(origin: RtcOriginOverlayFixture, count: number): ()
         runs++;
         if (runs > count) {
             return await release(releases);
+        }
+        if (runEnd === 'release lost') {
+            return await release(releases.filter((candidate) => !isHint(candidate)));
         }
         return await release(
             releases.map((candidate) =>

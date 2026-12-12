@@ -233,14 +233,16 @@ describe('the repair charge of an attempt whose plan changes', () => {
 // ruling): each route's report is its own hint, whose first run sends whatever another route sent for the attempt; a
 // hint's first rerun sends what it re-plans, whatever the sends before it; a later run sends no copy the attempt has not
 // sent. The count is the hint's work-row claims, so a run that re-sent its copy, or a claim that failed before it
-// dispatched, spends one.
+// dispatched, spends one. The sent row does not name a send's route, so the check cannot tell the hint's own earlier
+// send from another route's: a hint whose first two claims failed sends nothing at its third once another route has
+// sent, the limit the maintainer ruled to state.
 describe('the cap on a repair hint\'s runs', () => {
     it.each<[string, readonly (readonly string[])[], readonly string[], number, boolean]>([
         ['a first run beside another route\'s send', [['route-1']], ['route-2'], 1, false],
         ['a rerun that re-plans two copies into one', [['route-1', 'route-2']], ['route-3'], 2, false],
         ['a rerun that re-plans its copy', [['route-1']], ['route-2'], 2, false],
         ['a run past the rerun that plans a copy its attempt has not sent', [['route-1'], ['route-2']], ['route-3'], 3, true],
-        ['a run past the rerun after one send and a re-sent copy', [['route-1']], ['route-2'], 3, true],
+        ['a third claim beside one send of its attempt, its own or another route\'s', [['route-1']], ['route-2'], 3, true],
         ['a run past the rerun whose attempt has sent nothing', [], ['route-1'], 3, false],
         ['a run past the rerun whose copies are all sent', [['route-1'], ['route-2']], ['route-2'], 3, true]
     ])('%s', async (_run, committedPlans, plannedRoutes, hintClaims, skipped) => {
