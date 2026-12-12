@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { computeModelMotion, type ModelMotionState } from '../../game-assets/model-motion.ts';
+import { computeModelMotion, computeModelTravel, type ModelMotionState } from '../../game-assets/model-motion.ts';
 
 const durations = { Idle: 1, Walk: 1, Jump: 1, Land: 1, Interact: 1 };
 
@@ -35,4 +35,11 @@ it('ignores Interact on a model without the clip', () => {
     const state = computeModelMotion(undefined, motion, { durations: { Orbit: 6 }, layered: false });
     expect(state?.marker.count).toBe(0);
     expect(state?.clip).toBe('Orbit');
+});
+
+it('measures local travel from accepted world coordinates and facing', () => {
+    const frame = { facing: Math.PI / 2, deltaX: 0, deltaZ: 0.5, elapsedSeconds: 0.25 };
+    expect(computeModelTravel(frame)).toEqual({ speed: 2, direction: -Math.PI / 2 });
+    expect(computeModelTravel({ ...frame, deltaX: 0.5, deltaZ: 0 })).toEqual({ speed: 2, direction: 0 });
+    expect(computeModelTravel({ ...frame, elapsedSeconds: 0 })).toEqual({ speed: 0, direction: undefined });
 });

@@ -4,7 +4,11 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { clamp } from '@ar-eye-hunter/arena-math.ts';
 import type { Action } from '../../../../../packages/game-assets/model-blend.ts';
-import { canStartInteraction, resolveLocomotion } from '../../../../../packages/game-assets/model-motion.ts';
+import {
+    canStartInteraction,
+    computeModelTravel,
+    resolveLocomotion
+} from '../../../../../packages/game-assets/model-motion.ts';
 import { placeExplorer } from '../../../../../packages/game-assets/place-explorer.ts';
 
 import type {
@@ -41,8 +45,12 @@ export function syncRemoteAvatars(
         const avatar = runtime.avatars.get(sessionId) ?? createPeer(runtime, sessionId, pose);
         const elapsedSeconds = Math.max(0, (now - avatar.observedAtMs) / 1000);
         const previous = avatar.root.position;
-        const distance = Math.hypot(position[0] - previous.x, position[2] - previous.z);
-        const speed = elapsedSeconds > 0 ? distance / elapsedSeconds : 0;
+        const { speed, direction } = computeModelTravel({
+            deltaX: position[0] - previous.x,
+            deltaZ: position[2] - previous.z,
+            facing: rotation[1],
+            elapsedSeconds
+        });
         const wasAirborne = previous.y > 0.06;
         const height = Math.max(0, position[1] - 1.72);
         const airborne = height > 0.06;
@@ -58,7 +66,7 @@ export function syncRemoteAvatars(
             avatar.greeted = true;
             action = 'Interact';
         }
-        avatar.explorer.update({ elapsedSeconds, speed, action });
+        avatar.explorer.update({ elapsedSeconds, speed, direction, action });
         avatar.observedAtMs = now;
         avatar.root.position.set(position[0], height, position[2]);
         avatar.root.rotation.y = rotation[1];

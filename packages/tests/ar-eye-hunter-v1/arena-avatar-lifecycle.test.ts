@@ -158,9 +158,13 @@ it.each(['ultra', 'low'] as const)('greets once on the first grounded peer strid
         expect(avatar.root.position.x).toBeCloseTo(0.15);
         expect(avatar.root.position.y).toBeCloseTo(0);
         expect(greeting).toMatchObject({ clip: 'Interact', baseClip: 'Walk', interactions: 0 });
+        const foot = avatar.explorer.model!.joint('Foot.L')!;
+        const sideSteps: number[] = [];
         for (let frame = 1; frame <= 20; frame++) {
             observe(0.6 - frame * 0.08);
+            sideSteps.push(foot.computeWorldMatrix(true).getTranslation().x - avatar.root.position.x);
         }
+        expect(Math.max(...sideSteps) - Math.min(...sideSteps)).toBeGreaterThan(0.2);
         expect(observe(-1.08)).toMatchObject({ clip: 'Walk', interactions: 1 });
         expect(scene.skeletons).toHaveLength(1);
         syncRemoteAvatars(runtime, new Map());

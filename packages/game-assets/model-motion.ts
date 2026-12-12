@@ -1,18 +1,22 @@
 import {
     advance,
     blendInteraction,
+    computeStrideDirection,
     sharesPhase,
     type Action,
     type Clip,
     type Interaction,
     type Loop,
-    type MotionBlend
+    type MotionBlend,
+    type StrideDirection
 } from './model-blend.ts';
 
 export interface ModelMotion {
     readonly elapsedSeconds: number;
     /** Accepted horizontal movement in metres per second. */
     readonly speed: number;
+    /** Signed travel radians relative to facing. Positive is right. Omit for forward. */
+    readonly direction?: number;
     /** Supply only on the frame that starts the action. */
     readonly action?: Action;
 }
@@ -24,8 +28,16 @@ export interface InteractionMarker {
 }
 
 export interface ModelMotionState extends MotionBlend {
+    readonly stride: StrideDirection;
     readonly marker: InteractionMarker;
     readonly interaction?: Interaction;
+}
+
+interface ModelDisplacement {
+    readonly deltaX: number;
+    readonly deltaZ: number;
+    readonly facing: number;
+    readonly elapsedSeconds: number;
 }
 
 interface Rig {
@@ -37,6 +49,14 @@ interface Rig {
 const phaseTolerance = 1e-12;
 const midpoint = 0.5 - phaseTolerance;
 const initialMarker: InteractionMarker = { count: 0, progress: undefined };
+
+/** Local +Z is forward in both games. Displacement and facing refer to the same accepted frame. */
+export function computeModelTravel(
+    { deltaX, deltaZ, facing, elapsedSeconds }: ModelDisplacement
+): Pick<ModelMotion, 'speed' | 'direction'> {
+    const speed = elapsedSeconds > 0 ? Math.hypot(deltaX, deltaZ) / elapsedSeconds : 0;
+    return { speed, direction: speed ? Math.atan2(deltaX, deltaZ) - facing : undefined };
+}
 
 /** Uses prepared durations during download and decoded durations after attachment. */
 export function computeModelMotion(
@@ -59,7 +79,8 @@ export function computeModelMotion(
         : undefined;
     const phase = body.clip === 'Interact' ? body.phase : interaction?.phase;
     const marker = computeInteractionMarker(previous, action, phase);
-    return { ...body, interaction, marker };
+    const stride = computeStrideDirection(previous?.stride, motion.direction, motion.elapsedSeconds);
+    return { ...body, interaction, marker, stride };
 }
 
 function computeInteractionMarker(

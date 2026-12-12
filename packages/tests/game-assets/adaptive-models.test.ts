@@ -276,7 +276,7 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     for (const [index, speed] of [0, 1.5, 4, 1.5, 4, 1.5, 4].entries()) {
         const elapsedSeconds = speed ? 0.06 : 0.2;
         for (const actor of [visible, delayed, hidden]) {
-            actor.update({ speed, elapsedSeconds, action: index === 1 || index === 5 ? action : undefined });
+            actor.update({ speed, elapsedSeconds, direction: index < 5 ? -Math.PI / 2 : Math.PI / 2, action: index === 1 || index === 5 ? action : undefined });
         }
         models.update(camera, elapsedSeconds);
         waiting.update(camera, elapsedSeconds);
@@ -285,15 +285,19 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     models.update(camera, 0);
     slow.resolve(response(0));
     await expect.poll(() => delayed.level).toBe(0);
-    const pose = visible.model?.joint('Grip.R')?.computeWorldMatrix(true).clone();
-    expect(pose).toBeDefined();
     expect(delayed.model?.clip).toBe(action ?? 'Run');
-    expect(delayed.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
-    expect(hidden.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    for (const name of ['Grip.R', 'Foot.R']) {
+        const reference = visible.model!.joint(name)!.computeWorldMatrix(true);
+        for (const actor of [delayed, hidden]) {
+            expect(actor.model?.joint(name)?.computeWorldMatrix(true).m).toEqual(reference.m);
+        }
+    }
     models.setQuality('low');
     models.update(camera, 0);
     await expect.poll(() => visible.level).toBe(3);
-    expect(visible.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    for (const name of ['Grip.R', 'Foot.R']) {
+        expect(visible.model?.joint(name)?.computeWorldMatrix(true).m).toEqual(delayed.model!.joint(name)!.computeWorldMatrix(true).m);
+    }
 });
 
 it('counts each midpoint once even when a load, cull, detail switch or skipped pose spans it', async () => {

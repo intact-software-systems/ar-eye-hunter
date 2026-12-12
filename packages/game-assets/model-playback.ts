@@ -3,6 +3,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.j
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
+import { DirectionalStride } from './directional-stride.ts';
 import type { Clip, MotionSample } from './model-blend.ts';
 import {
     computeModelMotion,
@@ -22,6 +23,7 @@ export class ModelPlayback {
     private readonly durations: Record<string, number> = Object.create(null);
     private readonly channels = new Map<string, PoseChannel>();
     private readonly upperBody: PoseChannel[] = [];
+    private readonly stride: DirectionalStride;
     private state: ModelMotionState | undefined;
     private deferredSeconds = 0;
     private poseSamples = 0;
@@ -41,6 +43,7 @@ export class ModelPlayback {
                 }
             }
         }
+        this.stride = new DirectionalStride(chest, groups);
     }
 
     get layered(): boolean {
@@ -107,6 +110,7 @@ export class ModelPlayback {
         this.deferredSeconds = 0;
         this.poseSamples++;
         this.sampleBlend(state.samples, 0);
+        this.stride.apply(state.stride, state);
         if (state.interaction) {
             const samples = state.interaction.samples;
             const coverage = samples.reduce((sum, sample) => sum + sample.weight, 0);

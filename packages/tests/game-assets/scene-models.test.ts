@@ -1,5 +1,6 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { SceneLoader } from '@babylonjs/core/Loading/sceneLoader.js';
+import { Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
@@ -378,4 +379,84 @@ it('releases decoded meshes when the cache closes between loader readiness and p
     expect(decoded.length).toBeGreaterThan(0);
     await expect.poll(() => decoded.every((mesh) => mesh.isDisposed())).toBe(true);
     expect(scene.meshes).toHaveLength(0);
+});
+
+it.each([
+    { direction: 0, right: 0, forward: 0.63 },
+    { direction: Math.PI / 2, right: 0.29, forward: 0 },
+    { direction: -Math.PI / 2, right: -0.34, forward: 0 },
+    { direction: Math.PI / 4, right: 0.20, forward: 0.44 },
+    { direction: Math.PI, right: 0, forward: -0.63 }
+])('directs a walking half-cycle at $direction radians without turning the chest or sliding across the other foot', async ({ direction, right, forward }) => {
+    const actor = await attach(explorer, parent);
+    const control = await attach(explorer, parent);
+    const root = parent.computeWorldMatrix(true).clone();
+    const foot = actor.joint('Foot.R')!;
+    actor.update({ speed: 1.5, elapsedSeconds: 1, direction });
+    const start = foot.computeWorldMatrix(true).getTranslation();
+    for (let frame = 0; frame < 30; frame++) {
+        const motion = { speed: 1.5, elapsedSeconds: 1 / 60, action: frame === 0 ? 'Interact' as const : undefined };
+        actor.update({ ...motion, direction });
+        control.update(motion);
+        expect(world(actor, 'Grip.R')).toEqual(world(control, 'Grip.R'));
+        for (const joint of ['Foot.L', 'Foot.R']) {
+            const ankle = world(actor, joint);
+            const reference = world(control, joint);
+            expect(ankle[13]).toBeCloseTo(reference[13], 5);
+            expect(ankle.slice(0, 12)).toEqual(reference.slice(0, 12).map((v) => expect.closeTo(v, 5)));
+            expect(ankle[12] * (joint === 'Foot.L' ? -1 : 1)).toBeGreaterThan(0.11);
+        }
+    }
+    const travel = foot.computeWorldMatrix(true).getTranslation().subtract(start);
+    expect(travel.x).toBeCloseTo(right, 1);
+    expect(travel.z).toBeCloseTo(forward, 1);
+    expect(parent.computeWorldMatrix(true).equals(root)).toBe(true);
+});
+
+it('blends a reversal without moving on redraw and ignores equivalent turns around the angle seam', async () => {
+    const actor = await attach(explorer, parent);
+    actor.update({ speed: 1.5, elapsedSeconds: 1 });
+    const start = world(actor, 'Foot.R');
+    actor.update({ speed: 1.5, elapsedSeconds: 0, direction: Math.PI });
+    expect(world(actor, 'Foot.R')).toEqual(start);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.001, direction: Math.PI });
+    expect(world(actor, 'Foot.R')[14]).toBeCloseTo(start[14], 1);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.999, direction: Math.PI });
+    const back = world(actor, 'Foot.R');
+    expect(back[14]).toBeGreaterThan(0.3);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.001, direction: -Math.PI });
+    expect(world(actor, 'Foot.R')[14]).toBeCloseTo(back[14], 2);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.2, action: 'Jump', direction: Math.PI });
+    const jumping = await attach(explorer, parent);
+    jumping.update({ speed: 1.5, elapsedSeconds: 0.2, action: 'Jump' });
+    expect(world(actor, 'Foot.R')).toEqual(world(jumping, 'Foot.R'));
+});
+
+it('leaves rigs without the expected pelvis and chest hierarchy on the authored stride', async () => {
+    const actor = await attach(alternate, parent);
+    const control = await attach(explorer, parent);
+    actor.update({ speed: 4, elapsedSeconds: 0.3, direction: Math.PI / 2 });
+    control.update({ speed: 4, elapsedSeconds: 0.3 });
+    expect(world(actor, 'Foot.R')).toEqual(world(control, 'Foot.R'));
+});
+
+it('keeps both legs authored if a compatible rest rig uses lateral flexion during Walk', async () => {
+    const io = new NodeIO();
+    const level = prepared.get(explorer)!;
+    const document = await io.readBinary(level.bytes);
+    const walk = document.getRoot().listAnimations().find((clip) => clip.getName() === 'Walk')!;
+    const rotation = walk.listChannels().find((channel) => channel.getTargetNode()?.getName() === 'Thigh.R' && channel.getTargetPath() === 'rotation')!;
+    const values = rotation.getSampler()!.getOutput()!.getArray()!;
+    const roll = Quaternion.RotationYawPitchRoll(0, 0, 0.35);
+    for (let index = 0; index < values.length; index += 4) {
+        values.set(roll.multiply(Quaternion.FromArray(values, index)).asArray(), index);
+    }
+    prepared.set('rolled', { ...level, bytes: await io.writeBinary(document) });
+    const actor = await attach('rolled', parent);
+    const control = await attach('rolled', parent);
+    actor.update({ speed: 1.5, elapsedSeconds: 1, direction: Math.PI / 2 });
+    control.update({ speed: 1.5, elapsedSeconds: 1 });
+    for (const foot of ['Foot.R', 'Foot.L']) {
+        expect(world(actor, foot)).toEqual(world(control, foot));
+    }
 });

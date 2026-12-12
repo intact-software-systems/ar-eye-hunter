@@ -2,6 +2,11 @@ export type Action = 'Jump' | 'Land' | 'Interact';
 export type Loop = 'Idle' | 'Walk' | 'Run' | 'Orbit';
 export type Clip = Loop | Action;
 
+export interface StrideDirection {
+    readonly right: number;
+    readonly forward: number;
+}
+
 interface MotionPhase {
     readonly clip: Clip;
     readonly phase: number;
@@ -30,6 +35,7 @@ interface InteractionStep {
     readonly duration: number;
 }
 
+const forward: StrideDirection = { right: 0, forward: 1 };
 const fadeSeconds = 0.16;
 
 export function advance(
@@ -112,6 +118,29 @@ export function sharesPhase(from: Clip, to: Clip): boolean {
     return from === to || (isGait(from) && isGait(to));
 }
 
-function isGait(clip: Clip): boolean {
+export function isGait(clip: Clip): boolean {
     return clip === 'Walk' || clip === 'Run';
+}
+
+/** Blend vectors across the angle seam. A reversal briefly shortens the step. */
+export function computeStrideDirection(
+    previous: StrideDirection | undefined,
+    direction: number | undefined,
+    elapsedSeconds: number
+): StrideDirection {
+    if (previous && elapsedSeconds === 0) {
+        return previous;
+    }
+    const target = direction ? { right: Math.sin(direction), forward: Math.cos(direction) } : forward;
+    if (!previous || previous === target) {
+        return target;
+    }
+    const x = target.right - previous.right;
+    const z = target.forward - previous.forward;
+    const distance = Math.hypot(x, z);
+    const step = 2 * elapsedSeconds / fadeSeconds;
+    if (distance <= step) {
+        return target;
+    }
+    return { right: previous.right + x * step / distance, forward: previous.forward + z * step / distance };
 }
