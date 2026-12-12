@@ -4101,13 +4101,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
   ranges its own arrival reported while the renewal chain that arrival armed may still ask for them: it arrived
   over the arrival's carrier, its chain has not yet reached its last renewal, and its renewals, which expire with it
-  (or, for a copy with no deadline, a durable-effect retention after its report), run past that chain's end, or last
-  as long as the arrival's own would, or still have a renewal due after now at its earliest and before they expire at
-  its latest (`isALInboundGapReportAskingOn`; the lane's stretch is not recorded, so a renewal is read across the
-  whole stretch range). The last clause lets a burst of copies that live as long as their reporter ride its chain,
-  as the re-review of round 3 asked: a rule that required the reporter to outlive the arrival had every copy of a
-  burst living under 10.5 s report again. Where the reporter outlives the arrival, it vouches even through a window in
-  which it asks nothing, since the arrival's own timers would end first. So a later arrival
+  (or, for a copy with no deadline, a durable-effect retention after its report), run past that chain's end, or still
+  have a renewal due after now at its earliest and before they expire at its latest (`isALInboundGapReportAskingOn`;
+  the lane's stretch is not recorded, so a renewal is read across the whole stretch range). The last clause lets a
+  burst of copies that live as long as their reporter ride its chain, as the re-review of round 3 asked: a rule that
+  required the reporter to outlive the arrival had every copy of a burst living under 10.5 s report again. A reporter
+  that only outlives the arrival vouches for nothing (re-review 4, below). So a later arrival
   behind a gap that stands reports nothing, a lost first report is renewed even when the copy that revealed it
   lives less than the first renewal's delay, a copy that reveals a sequence below every copy that reported one (a
   WS server's `every-track` observer, through the carrier prior) reports and arms it, and after a carrier
@@ -4152,6 +4151,33 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   what main delivers, and could write a corrupt record; against main, 32 fuzz cases main handles cleanly stalled or
   resynchronised. The stall the exclusion leaves stays on main and is a stated limit: at the WS server, a lower WS
   send that a latest-wins copy reveals holds no start, so the track waits after that range's fourth request.
+- Corrected 2026-12-12, after re-review 4, with no new ruling: a reporter no longer vouches because its timers last
+  as long as the arrival's own would. Round 4 added that clause to hold back reports from short-lived copies behind a
+  longer-lived reporter, and no test pinned it. A reporter of 5 s asks at 0, 1 and 3 s and its request at 7 s never
+  runs; an arrival at 3.2 s living 1.5 s then asked for nothing, ever, where `main` asks at once (the same for a
+  reporter of 9 s and an arrival at 7.1 s). Now a reporter vouches only while its chain has not ended and its timers
+  run through that end (ruling "Next arrival restarts"), or while one of its renewals is certainly still to come.
+  Measured in the runtime, a reporter then an arrival, 1,872 cells (26 reporter lifetimes, 12 arrival times, both
+  ends of the stretch, arrivals living 1.5 s, 60 s or as long as the reporter): the arrival's gap is asked for
+  nothing where `main` asks in 18 cells, all of them the ruled restart window, a reporter that outlives 10.5 s and an
+  arrival 7.1 or 10.4 s after its report. Three limits stay, each on the limits page.
+  - A copy that lives 1.5 s or less never vouches, since its first renewal is due 1 to 1.5 s after its report and
+    is not certain to run. Twenty copies 50 ms apart behind one gap send 4 to 6 gap NACKs from 2 reporters when each
+    lives 1,501 ms to 4.4 s and 3 or 4 from 1 reporter from 4.6 s up, where `main` sends 22 to 24 gap NACKs and as many repair
+    requests; living 1,001 to 1,500 ms they send 42 at the shortest stretch (each reports and renews once) and 21 at
+    the longest, against 22 and 22 on `main`. Forty copies living 1.5 s behind a reporter of 5 s that has asked for
+    the last time send 80 gap NACKs at the shortest stretch and 40 at the longest, against 40 and 40 repair requests
+    on `main`; living 2 s they send 4. The removed clause sent none of those 80, and left the last of them unasked.
+  - The rule reads a renewal's due time with no claim latency. A reporter of 4.6 s whose third request is due at
+    4.5 s vouches for an arrival at 2.9 s; claimed 100 ms late, that request never runs, on `main` as here, and here
+    the arrival asked for nothing. A margin of `m` before the reporter's expiry would move the 1.5 s floor above to
+    1.5 s + `m`, and none is applied. Measured with one patched in: at 100 ms that arrival asks, and a burst of 20
+    copies living 1,501 to 1,600 ms sends 42 gap NACKs where it sends 4; at 3 s (the engine's idle ceiling) bursts
+    living up to 4.4 s send 42 to 63 and a stream of copies living 4.4 s sends 642 in 12 s, against 242 and 242
+    repair requests on `main`, and a request claimed 3.2 s late is still vouched for and lost.
+  - The timer of a held start range outlives its copy, and the rule reads the copy's own lifetime: a recorded copy of
+    5 s on a track at its start, then a copy at 3.2 s, sends 6 gap NACKs from two chains until the hold ends, where
+    `main` sends 4 and 4 repair requests.
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen

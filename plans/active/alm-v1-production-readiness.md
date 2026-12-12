@@ -1375,9 +1375,10 @@ Notes on the rows that need them:
   never came waited for good. #1172 (D1101) closes it for copies that are not latest-wins: every
   unvouched round arms its own timer (the unkeyed case), and every range such a copy reveals on a
   track still at its start holds it, a round below the copy's carrier prior or down a chain of
-  buffered copies included. Against `main` `95b78b32bf`, the realistic-prior fuzz (seeds 1 to 4, 120
+  buffered copies included. Against `main` `7c345e1580`, the realistic-prior fuzz (seeds 1 to 4, 120
   cases per observer per seed) faults no case `main` handles cleanly, delivers no fewer messages in
-  any case, and fixes 79 `every-track` cases. Left open: the latest-wins case, R25 (every one of the
+  any case, fixes 78 `every-track` cases and changes 1 (seed 3 case 57 stalled at the start on `main`
+  and now delivers `[3,4,9,10]` and ends with superseded slot 8 left, `SLOT-LEFT`). Left open: the latest-wins case, R25 (every one of the
   120 remaining stall-at-start runs), and a stall after the hold where a supersession leaves a later
   copy waiting (44 `every-track` runs, 28 of them on `main` too; the other 16 stalled at the start
   on `main` and now deliver part of the track first).
