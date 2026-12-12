@@ -12,7 +12,7 @@ import type {
     ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
-    isALOutboundRepairDispatchServed,
+    isALOutboundRepairDispatchSkipped,
     toALOutboundRepairDispatchInput,
     type ALOutboundCommitRepairInput
 } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
@@ -194,7 +194,7 @@ describe('a repair hint whose attempts are already served', () => {
 
 // Breaks when the repair charge asks for every send of an attempt rather than any: an attempt whose later plan adds a
 // copy commits again for that copy, and an unnumbered request would be charged a second time.
-describe('the repair charge of an attempt whose plan grows', () => {
+describe('the repair charge of an attempt whose plan changes', () => {
     it('charges the attempt once though its second commit writes a new copy', async () => {
         const stores = createDefaultOutboundTestStores();
         const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
@@ -208,6 +208,64 @@ describe('the repair charge of an attempt whose plan grows', () => {
 
         expect(committed).toBe(true);
         expect(await readRepairAttempts(stores, sent[0]!)).toEqual({ [unnumbered.requesterKey]: 1 });
+    });
+
+    // Breaks when the charge asks for a send of the copies the attempt plans now rather than for any send of the
+    // attempt: a re-planned copy (a hint run again across a layout change) names a send no commit wrote (D1107).
+    it('charges the attempt once though its second commit re-plans its copy', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const unnumbered = { ...toFirstReportRepair(stored, [{ from: 1, to: 1 }], ADDRESSED_REPAIRS), requestNumber: undefined };
+        const admission = createRepairDispatchAdmission(stores);
+        await admission.commit(toALOutboundRepairDispatchInput(unnumbered));
+
+        const replannedCopy = { kind: 'repair', toPeerId: REQUESTER, route: 'relayed' };
+        const replanned = { ...unnumbered, plan: { ...unnumbered.plan, preparedMessages: [replannedCopy] } };
+        const { committed } = await admission.commit(toALOutboundRepairDispatchInput(replanned));
+
+        expect(committed).toBe(true);
+        expect(await readRepairAttempts(stores, sent[0]!)).toEqual({ [unnumbered.requesterKey]: 1 });
+    });
+});
+
+// Breaks when the cap on a hint's re-plans counts anything but the hint's own runs (D1107, the maintainer's second
+// ruling): each route's report is its own hint, whose first run sends whatever another route sent for the attempt; a
+// hint's first rerun sends what it re-plans, whatever the sends before it; a later run sends no copy the attempt has not
+// sent. The count is the hint's work-row claims, so a run that re-sent its copy, or a claim that failed before it
+// dispatched, spends one. The sent row does not name a send's route, so the check cannot tell the hint's own earlier
+// send from another route's: a hint whose first two claims failed sends nothing at its third once another route has
+// sent, the limit the maintainer ruled to state.
+describe('the cap on a repair hint\'s runs', () => {
+    it.each<[string, readonly (readonly string[])[], readonly string[], number, boolean]>([
+        ['a first run beside another route\'s send', [['route-1']], ['route-2'], 1, false],
+        ['a rerun that re-plans two copies into one', [['route-1', 'route-2']], ['route-3'], 2, false],
+        ['a rerun that re-plans its copy', [['route-1']], ['route-2'], 2, false],
+        ['a run past the rerun that plans a copy its attempt has not sent', [['route-1'], ['route-2']], ['route-3'], 3, true],
+        ['a third claim beside one send of its attempt, its own or another route\'s', [['route-1']], ['route-2'], 3, true],
+        ['a run past the rerun whose attempt has sent nothing', [], ['route-1'], 3, false],
+        ['a run past the rerun whose copies are all sent', [['route-1'], ['route-2']], ['route-2'], 3, true]
+    ])('%s', async (_run, committedPlans, plannedRoutes, hintClaims, skipped) => {
+        const stores = createDefaultOutboundTestStores();
+        const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const repair = toFirstReportRepair(stored, [{ from: 1, to: 1 }], ADDRESSED_REPAIRS);
+        const withRoutes = (routes: readonly string[]) => ({
+            ...repair.plan,
+            preparedMessages: routes.map((route) => ({ kind: 'repair', toPeerId: REQUESTER, route }))
+        });
+        const admission = createRepairDispatchAdmission(stores);
+        for (const routes of committedPlans) {
+            await admission.commit(toALOutboundRepairDispatchInput({ ...repair, plan: withRoutes(routes) }));
+        }
+        const { storedMessage } = await readOutgoing(stores, sent[0]!, {});
+
+        expect(isALOutboundRepairDispatchSkipped({
+            stored: storedMessage!,
+            plan: withRoutes(plannedRoutes),
+            attemptIdentity: repair.attemptIdentity,
+            hintClaims
+        })).toBe(skipped);
     });
 });
 
@@ -232,10 +290,11 @@ describe('the served check against the commit it skips', () => {
         const repair = toFirstReportRepair(stored, missingRanges, shape);
         const dispatch = toALOutboundRepairDispatchInput(repair);
         const { storedMessage } = await readOutgoing(stores, sent[0]!, shape.toTracking(sent[0]!));
-        const isServed = isALOutboundRepairDispatchServed({
+        const isServed = isALOutboundRepairDispatchSkipped({
             stored: storedMessage!,
             plan: repair.plan,
-            attemptIdentity: repair.attemptIdentity
+            attemptIdentity: repair.attemptIdentity,
+            hintClaims: 1
         });
         const rowsBefore = readRowsBesideVersions(stores.backend);
 
@@ -261,7 +320,12 @@ describe('the served check against the commit it skips', () => {
         const repair = toFirstReportRepair(stored, missingRanges, ADDRESSED_REPAIRS);
         const { storedMessage } = await readOutgoing(stores, sent[0]!, {});
         const isServed = (plan: ALOutboundDispatchPlan<OutboundTestPayload>) =>
-            isALOutboundRepairDispatchServed({ stored: storedMessage!, plan, attemptIdentity: repair.attemptIdentity });
+            isALOutboundRepairDispatchSkipped({
+                stored: storedMessage!,
+                plan,
+                attemptIdentity: repair.attemptIdentity,
+                hintClaims: 1
+            });
 
         expect({
             asCommitted: isServed(repair.plan),

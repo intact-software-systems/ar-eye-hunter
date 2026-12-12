@@ -4484,3 +4484,178 @@ The third question and its options, word for word as put to the maintainer on 20
 >   - "State as limits": No new write; the arrival and bounded-hold losses stay as stated 1.0 limits
 >     beside D1103.
 > - Answer: "Extend #1176 now (Recommended)".
+
+### D1107
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D573.
+- Question: T17: one un-numbered `retransmit` repair request is charged twice against the outbound
+  repair budget when its hint runs again after an expired lease across a layout change (#1152's
+  characterisation). Where does the second charge come from, and what is the rule, and what bounds
+  the uncharged resends? The three questions on the resends and their options, word for word, are
+  below.
+- Options: for the charge, not recorded; none was put to the maintainer. The maintainer's answer to
+  starting the fix, word for word: "Yes, start both". For the resends, as asked, below.
+- Decision: the charge was decided by the implementer within that fix: a repair attempt is charged
+  once, whatever copy its plan makes. The dispatch read answers `repairAttemptCommitted` from the
+  message's sent row: a send its `sendEffectIds` names under the attempt's message, phase and
+  identity (`hasALOutboundAttemptSend`) means the commit that wrote it charged the attempt. Before
+  this, the read looked for a work row of each copy the attempt plans now, named by the copy's place
+  and fingerprint; the RTC overlay planner re-plans the copy from the current layout, so a hint run
+  again after its lease expired across a layout change found no row of its new copy, and an
+  un-numbered request, which has no number its requester's count covers, was charged again.
+  Numbered requests are unchanged: a number the count covers was free before and still is.
+
+  The resends were decided by the maintainer: first "Cap free resends (Recommended)", then, once
+  that cap was found to take frames from routes that report one request, "Cap re-plans only
+  (Recommended)", which replaces it, and last, on 2026-12-12, "State it as a limit (Recommended)" for
+  the one case where the cap as built still takes a route's frame (the second limit below). Each
+  reporting route keeps its own frame, and only a rerun of the same hint is capped:
+  - Each route's report is its own hint (`toALOutboundRepairHintEffectId` names the reporting hop),
+    so one numbered request reported directly and through two relays draws a frame on each route,
+    whatever the order, as on `main` and as R10 question C's "Serve each route" has it.
+  - A hint's run knows its claim of the hint's work row: the lane passes the claim count it already
+    holds (`ALOutboundEffectSnapshot.attempts`) to `retransmitFromRepairHint`. A hint's first claim
+    and its second send what they plan. A run past the second claim sends no copy the attempt has
+    not sent, once the attempt has sent one (`isALOutboundRepairDispatchSkipped`); the skipped copy
+    writes no send row and no frame and is not charged. A run whose copies are all sent is left to
+    the served check, which the same function answers.
+  - No stored row, effect identity or wire name changes, and nothing new is read or written: the
+    claim count is the work row's own, and the sent row is the one the hint already reads.
+  - The cap holds on every executor that commits requested repairs through
+    `ALOutboundRepairRetransmission`. Each builds its lanes through `ALOutboundMessageRuntime`
+    (`create-al-outbound-store-lanes.ts`), whose `ALOutboundStoreLane` passes the claim count: the
+    RTC page (`web-rtc-overlay-multicast-manager.ts`), the WS server
+    (`ws-queue-box-server-service.ts:567`) and the WS client (`ws-queue-box-client-service.ts:267`,
+    which has no repair planner and repairs with the message's own plan).
+- Reason, as the implementer gives it for the charge: the sent row names every send its commits
+  wrote and never drops one, so the attempt's identity holds for the message's repairable lifetime
+  whatever copy it carries, where D573's cost if wrong was that it holds only while the first
+  attempt's send rows exist. The charge rule reads what the read already holds; a fix in the pure
+  charge would need the attempt and its sends handed down beside the flag, and one in the send's
+  effect identity would change a stored identity and stop the re-planned copy from being written.
+  Uncapped, a re-executed hint wrote the send row of each copy it re-planned, uncharged, bounded only
+  by the hint's executions (the work row's 20 attempts, one per 10 s lease, before the message's
+  deadline); on `main` each such copy of an un-numbered attempt was charged, so it wrote at most
+  `maxRepairs` of them before `repair-exhausted` ended the message, and a numbered attempt's
+  re-planned copies were already uncharged. These are writes on the transport admission path of the
+  approved store `alm-outbound-admission`, beyond R10 question C's count, so they were put to the
+  maintainer. The sent row cannot tell one route's sends from another's (its effect identities name
+  the attempt, the copy's place and its fingerprint, not the route), so the cap counts the hint's own
+  claims, which need no stored change.
+- Limit: the cap counts claims, not sends.
+  - A second run that re-sent its first copy still spends the rerun: a new route at the third run
+    is capped.
+  - A claim that failed before it dispatched spends a run. A hint whose first two claims failed that
+    way (a storage error, three lost write races in one claim (`AL_OUTBOUND_COMMIT_ATTEMPTS`), a
+    page reload) sends at its third only while its attempt has no send. If another route's hint
+    already sent for the attempt, it sends nothing, so that route loses its copy, with no layout
+    change; `main` sends it. The maintainer ruled to state this as a limit rather than name the
+    route in the send's stored identity (the third question below). The receiver still has the other
+    route's copy; if that is lost too, its next numbered request brings a fresh one. That request
+    comes 1, 2 or 4 s after the one before it, each interval stretched by up to 1.5
+    (`gapRenewalMaxStretch`), so up to 1.5, 3 or 6 s later. A route capped at request 4, the last of
+    the default budget, gets no further request and no copy. With one failed claim, or none, the
+    route's hint sends. How often two claims fail this way in real use is not measured.
+  - One hint sends at most two runs' copies. Each reporting route's hint does, so a request reported
+    on N routes writes at most 2N runs' copies.
+  - A run past the second claim is capped only once its read of the sent row shows a send of the
+    attempt. Runs whose claims overlap (a lease that ends while its run is still going) and that read
+    the sent row before any of them committed each send their copy, so N such runs can send N copies.
+  - A capped copy is not sent, whatever its plan tracks: a capped plan that tracks a receipt or a
+    supersedence key does not dispatch, so it moves neither the receipt's deadline nor the key's
+    last use. A plan whose copies are all sent and that tracks either still dispatches.
+  - What covers a capped copy's gap depends on the request: a numbered request's receiver asks again
+    under its next number, which is charged; an un-numbered request's repeat is a `duplicate`, so
+    nothing more is sent for it.
+- Code and tests: `packages/shared/alm/outbound/to-al-outbound-effect-id.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-retransmission.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-served-repair-attempt.test.ts`
+- Source: #1152's characterisation test; the maintainer's answer in the session of 2026-12-11; the
+  maintainer's three rulings on #1178's questions, the third on 2026-12-12; #1178.
+
+The first question on the resends and its options, word for word as put to the maintainer:
+
+> #1178 (T17) stops charging a receiver twice for one retransmit request. Side effect: when the
+> sender's repair work crashes and reruns, each rerun that picks a different route for the frame now
+> sends it again for free. Main charged each such resend and ended the message after 4. Now up to 20
+> per request until the message deadline; in practice about one per 10 s of message life. A receiver
+> cannot cause these alone (a repeated request is a duplicate); only the sender's own failures cause
+> them. Numbered requests already behaved this way on main. This writes outside AppInbox: each resend
+> writes one send row in the sender's store on the transport admission path (approved store
+> alm-outbound-admission; the WS server's PostgreSQL and the page's IndexedDB), departing from the
+> rule that every incoming database mutation goes through AppInbox, and beyond your R10 question C
+> count (4 per route). What AppInbox would cost instead: not measured. Which should #1178 do?
+>
+> - Options:
+>   1. "Cap free resends (Recommended)": A request's first plan plus one re-planned route are sent; a
+>      third distinct route is not sent, and the receiver's next renewal (charged) covers the gap.
+>      Applied to every request, numbered too, so it also bounds main's existing numbered case.
+>      Reads only rows the dispatch already holds; code, tests and a review round.
+>   2. "Keep as built": Up to 20 uncharged send rows per request before the message deadline, only
+>      after sender failures. No code change; stated as a limit.
+>   3. "Charge every k-th resend": Bounds rows at k × 4 per requester, but the receiver pays for the
+>      sender's failures again and can hit repair-exhausted, the end T17 removed, just k times less
+>      often.
+> - Answer: "Cap free resends (Recommended)".
+
+The second question and its options, word for word as put to the maintainer:
+
+> #1178: the resend cap you ruled for ("Cap free resends") turns out to apply more widely than my
+> question said. I said only the sender's own failures cause extra resends. But when one receiver
+> reports the same numbered gap over three routes (directly and through two relays), all three
+> reports share one request identity. Main sends a frame on each route; with the cap the third route
+> gets nothing, with no failure at all. In one ordering it is the receiver's own direct report that
+> gets no copy. The frame then waits for the receiver's next renewal (1, 2, 4 s); after its 4th
+> request there is none. Likewise, in a two-route layout a later re-plan gets no copy. No test pins
+> either. This writes outside AppInbox (one send row per frame in alm-outbound-admission on the
+> transport admission path), as in your earlier ruling. What AppInbox would cost instead: not
+> measured. Which should the cap do?
+>
+> - Options:
+>   1. "Cap re-plans only (Recommended)": Each reporting route keeps its own frame, as main and your
+>      question C ruling ('Serve each route') have it. Only a rerun of the same hint that picks a new
+>      route is capped at one. If this needs a stored-row change, it comes back to you. Built test
+>      first.
+>   2. "Keep cap as built": At most two plans' frames per request whatever the cause; a third
+>      reporting route waits for a renewal. Fewest send rows. Stated in D1107 and the README, pinned
+>      by a test.
+> - Answer: "Cap re-plans only (Recommended)".
+
+The third question and its options, word for word as put to the maintainer on 2026-12-12 (header
+"Route's resend"):
+
+> From "ALM task receiving", on #1178 (T17, an un-numbered resend request is counted once).
+>
+> Background: a receiver missing a message can report it over two routes, and normally each route
+> gets its own resent copy. Your ruling "Cap re-plans only" says each reporting route keeps its own
+> copy. As built, the cap counts how many times a route's repair work has run, because the stored
+> send rows don't say which route they are for. So if one route's repair fails twice before sending
+> anything (a storage error, losing a write race three times, or the page reloading twice), and the
+> other route has already sent, the failed route's third try sends nothing. Main would send it. The
+> receiver still gets the other route's copy. If that one is lost too, its next numbered request, 1,
+> 2 or 4 s later, brings a fresh copy, so the message arrives late but isn't lost while the receiver
+> keeps asking. How often this happens in real use is not measured.
+>
+> Option 2 writes outside AppInbox: it changes the stored identity (effect ids and work keys) of the
+> repair send rows in the approved transport store alm-outbound-admission, in the page's IndexedDB
+> and the WS server's PostgreSQL, written on the transport admission path. The rule it departs from
+> is "AppInbox is mandatory for every incoming database mutation". It adds no new rows or writes. The
+> cost of using AppInbox instead: not measured.
+>
+> Which should #1178 do?
+>
+> - Options:
+>   1. "State it as a limit (Recommended)": No code change. D1107, the README and the code comments
+>      say that a route whose repair failed twice before sending loses its copy when another route
+>      already sent, and a test pins it. Cost: in that rare case, that route's copy is replaced by the
+>      receiver's next request, 1 to 4 s later.
+>   2. "Name the route in the row": The repair's stored send identity includes the reporting route,
+>      so each route is counted exactly and keeps its copy through any failures. Approves the stored
+>      identity change described above. Needs code, tests and a review round.
+> - Answer: "State it as a limit (Recommended)".
