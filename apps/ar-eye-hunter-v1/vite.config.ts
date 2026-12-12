@@ -1,18 +1,21 @@
-import path from 'node:path';
-
 import react from '@vitejs/plugin-react';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 
+import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
+
+const directory = import.meta.dirname;
+
 export default defineConfig({
-    plugins: [react()],
+    plugins: [react(), process.env.VITE_ARENA_PILLARS === '1' && createGameAssetPlugin(directory)],
     envPrefix: ['VITE_', 'API_'],
     resolve: {
         alias: {
-            '@ar-eye-hunter': path.resolve(__dirname, '../../packages/ar-eye-hunter'),
-            '@shared-react': path.resolve(__dirname, '../../packages/shared-react'),
-            '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
-            '@shared-graph': path.resolve(__dirname, '../../packages/shared-graph'),
-            '@shared': path.resolve(__dirname, '../../packages/shared')
+            '@ar-eye-hunter': path.resolve(directory, '../../packages/ar-eye-hunter'),
+            '@shared-react': path.resolve(directory, '../../packages/shared-react'),
+            '@shared-web': path.resolve(directory, '../../packages/shared-web'),
+            '@shared-graph': path.resolve(directory, '../../packages/shared-graph'),
+            '@shared': path.resolve(directory, '../../packages/shared')
         }
     },
     server: {
@@ -32,7 +35,10 @@ export default defineConfig({
         target: 'es2023',
         rolldownOptions: {
             input: { app: 'index.html', 'seat-alert-worker': 'seat-alert-worker.js' },
-            output: { entryFileNames: chunk => chunk.name === 'seat-alert-worker' ? 'seat-alert-worker.js' : 'assets/[name]-[hash].js' }
+            output: {
+                entryFileNames: (chunk) =>
+                    chunk.name === 'seat-alert-worker' ? 'seat-alert-worker.js' : 'assets/[name]-[hash].js'
+            }
         }
     }
 });
