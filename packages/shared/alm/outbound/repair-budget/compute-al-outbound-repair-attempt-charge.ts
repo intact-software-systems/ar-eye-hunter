@@ -32,6 +32,8 @@ export interface ALOutboundRepairExhaustion {
  * draws at most `maxAttempts` numbered attempts and at most `maxAttempts` unnumbered ones, each one frame per route
  * that reports it, and one more uncharged frame when that route's hint runs again and re-plans its copy: a hint's
  * first two claims send what they plan, and a later claim no new copy (`isALOutboundRepairDispatchSkipped`, D1107).
+ * The claims are counted whatever they sent, so a route whose hint's first two claims failed before they dispatched
+ * draws no frame once another route's hint has sent for the attempt: the limit D1107 states.
  * Each requester has its own budget; a new requester past the row's bound of requesters is refused.
  */
 export function computeALOutboundRepairAttemptCharge<TPrepared>(

@@ -3444,7 +3444,11 @@ and added one row to the matrix.
     `retransmit` request, #1178 (T17, D1107) charges its attempt once whatever copy a hint run again
     across a layout change re-plans, and, as the maintainer ruled, sends a frame on each reporting
     route and caps only a hint's re-plans, at its first claim's copies and one rerun's
-    (`rtc-two-route-repair-charge.test.ts`).
+    (`rtc-two-route-repair-charge.test.ts`). One limit is stated, as the maintainer ruled on
+    2026-12-12 ("State it as a limit"), and pinned by a case of that test: the cap counts a hint's
+    claims, so a route whose hint's first two claims failed before they dispatched loses its copy
+    when another route's hint has already sent, until the receiver's next numbered request, 1, 2 or
+    4 s later.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
     reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
     T2's other three stated as limits: #992 (T2), on `main`;

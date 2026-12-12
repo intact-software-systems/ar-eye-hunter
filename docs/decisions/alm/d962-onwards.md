@@ -4281,7 +4281,7 @@ The question on the post-admission ends and its options, word for word as put to
 - Question: T17: one un-numbered `retransmit` repair request is charged twice against the outbound
   repair budget when its hint runs again after an expired lease across a layout change (#1152's
   characterisation). Where does the second charge come from, and what is the rule, and what bounds
-  the uncharged resends? The two questions on the resends and their options, word for word, are
+  the uncharged resends? The three questions on the resends and their options, word for word, are
   below.
 - Options: for the charge, not recorded; none was put to the maintainer. The maintainer's answer to
   starting the fix, word for word: "Yes, start both". For the resends, as asked, below.
@@ -4297,8 +4297,9 @@ The question on the post-admission ends and its options, word for word as put to
 
   The resends were decided by the maintainer: first "Cap free resends (Recommended)", then, once
   that cap was found to take frames from routes that report one request, "Cap re-plans only
-  (Recommended)", which replaces it. Each reporting route keeps its own frame, and only a rerun of
-  the same hint is capped:
+  (Recommended)", which replaces it, and last, on 2026-12-12, "State it as a limit (Recommended)" for
+  the one case where the cap as built still takes a route's frame (the second limit below). Each
+  reporting route keeps its own frame, and only a rerun of the same hint is capped:
   - Each route's report is its own hint (`toALOutboundRepairHintEffectId` names the reporting hop),
     so one numbered request reported directly and through two relays draws a frame on each route,
     whatever the order, as on `main` and as R10 question C's "Serve each route" has it.
@@ -4335,8 +4336,14 @@ The question on the post-admission ends and its options, word for word as put to
   - A second run that re-sent its first copy still spends the rerun: a new route at the third run
     is capped.
   - A claim that failed before it dispatched spends a run. A hint whose first two claims failed that
-    way sends at its third only while its attempt has no send; if another route's hint already sent
-    for the attempt, it sends nothing.
+    way (a storage error, a lost write race, a page reload) sends at its third
+    only while its attempt has no send. If another route's hint already sent for the attempt, it
+    sends nothing, so that route loses its copy, with no layout change; `main` sends it. The
+    maintainer ruled to state this as a limit rather than name the route in the send's stored
+    identity (the third question below). The receiver still has the other route's copy; if that is
+    lost too, its next numbered request, 1, 2 or 4 s later, brings a fresh one. With one failed
+    claim, or none, the route's hint sends. How often two claims fail this way in real use is not
+    measured.
   - One hint sends at most two runs' copies. Each reporting route's hint does, so a request reported
     on N routes writes at most 2N runs' copies.
   - A run past the second claim is capped only once its read of the sent row shows a send of the
@@ -4356,7 +4363,7 @@ The question on the post-admission ends and its options, word for word as put to
   `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-served-repair-attempt.test.ts`
 - Source: #1152's characterisation test; the maintainer's answer in the session of 2026-12-11; the
-  maintainer's two rulings on #1178's AppInbox questions; #1178.
+  maintainer's three rulings on #1178's questions, the third on 2026-12-12; #1178.
 
 The first question on the resends and its options, word for word as put to the maintainer:
 
@@ -4405,3 +4412,36 @@ The second question and its options, word for word as put to the maintainer:
 >      reporting route waits for a renewal. Fewest send rows. Stated in D1107 and the README, pinned
 >      by a test.
 > - Answer: "Cap re-plans only (Recommended)".
+
+The third question and its options, word for word as put to the maintainer on 2026-12-12 (header
+"Route's resend"):
+
+> From "ALM task receiving", on #1178 (T17, an un-numbered resend request is counted once).
+>
+> Background: a receiver missing a message can report it over two routes, and normally each route
+> gets its own resent copy. Your ruling "Cap re-plans only" says each reporting route keeps its own
+> copy. As built, the cap counts how many times a route's repair work has run, because the stored
+> send rows don't say which route they are for. So if one route's repair fails twice before sending
+> anything (a storage error, losing a write race three times, or the page reloading twice), and the
+> other route has already sent, the failed route's third try sends nothing. Main would send it. The
+> receiver still gets the other route's copy. If that one is lost too, its next numbered request, 1,
+> 2 or 4 s later, brings a fresh copy, so the message arrives late but isn't lost while the receiver
+> keeps asking. How often this happens in real use is not measured.
+>
+> Option 2 writes outside AppInbox: it changes the stored identity (effect ids and work keys) of the
+> repair send rows in the approved transport store alm-outbound-admission, in the page's IndexedDB
+> and the WS server's PostgreSQL, written on the transport admission path. The rule it departs from
+> is "AppInbox is mandatory for every incoming database mutation". It adds no new rows or writes. The
+> cost of using AppInbox instead: not measured.
+>
+> Which should #1178 do?
+>
+> - Options:
+>   1. "State it as a limit (Recommended)": No code change. D1107, the README and the code comments
+>      say that a route whose repair failed twice before sending loses its copy when another route
+>      already sent, and a test pins it. Cost: in that rare case, that route's copy is replaced by the
+>      receiver's next request, 1 to 4 s later.
+>   2. "Name the route in the row": The repair's stored send identity includes the reporting route,
+>      so each route is counted exactly and keeps its copy through any failures. Approves the stored
+>      identity change described above. Needs code, tests and a review round.
+> - Answer: "State it as a limit (Recommended)".

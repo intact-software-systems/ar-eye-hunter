@@ -71,11 +71,18 @@ const AL_OUTBOUND_REPAIR_HINT_SENDING_CLAIMS = 2;
  * has sent another: the maintainer's cap on uncharged re-plans (D1107). The repair charge asks for any send of the
  * attempt (`hasALOutboundAttemptSend`), so a copy that a hint run again after an expired lease re-plans from the
  * current layout is a send row and a frame that the attempt's one charge does not pay for. Each route's report is its
- * own hint, whose first run is never capped, so each reporting route draws its frame. A hint's first run and one rerun
- * send what they plan; a later run sends no copy its attempt has not sent, and the receiver's next renewal covers the
- * gap. The count is the work row's claims, not its sends, so three things follow: a second run that re-sent its first
- * copy still spends the rerun, a claim that failed before it dispatched spends a run, and one hint sends at most two
- * runs' copies. A run whose attempt has sent nothing is never capped, and neither is one whose copies are all sent.
+ * own hint, whose first two claims are never capped, so each reporting route draws its frame. A hint's first run and
+ * one rerun send what they plan; a later run sends no copy its attempt has not sent, and the receiver's next renewal
+ * covers the gap. The count is the work row's claims, not its sends, so three things follow: a second run that re-sent
+ * its first copy still spends the rerun, a claim that failed before it dispatched spends a run, and one hint sends at
+ * most two runs' copies. A run whose attempt has sent nothing is never capped, and neither is one whose copies are all
+ * sent.
+ *
+ * A limit the maintainer ruled to state (D1107): the sent row does not name the route of a send, so the attempt's send
+ * may be another route's. A hint whose first two claims failed before they dispatched (a storage error, a lost write
+ * race, a page reload) sends nothing at its third once another route's hint has sent for the
+ * attempt, so that route loses its copy, which `main` sends. The receiver has the other route's copy; if that is lost
+ * too, its next numbered request brings a fresh one, 1, 2 or 4 s later.
  */
 export function isALOutboundRepairDispatchSkipped<TPrepared>(
     input: ALOutboundRepairDispatchSkipInput<TPrepared>
