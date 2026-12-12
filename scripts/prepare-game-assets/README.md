@@ -10,15 +10,25 @@ cat apps/ar-eye-hunter-v1/.artifacts/game-assets/index.json
 
 [The selection](../../apps/ar-eye-hunter-v1/game-assets.json) lists objects with a unique `id` and
 the game's `budget` for that prop. Each ID selects `assets/3d/<id>/asset.json` and `<id>.glb`.
-For bytes, triangles and materials, the lower of the game and source limits applies. A second game
-can set a smaller budget without changing the shared prop. An empty list produces an empty index. See the
+The budget in `asset.json` limits the source GLB. The game budget limits the prepared GLB.
+Both specify `bytes`, `triangles` and `materials`. A second game can set a smaller budget
+without changing the shared prop. An empty list produces an empty index. See the
 [pillar description](../../assets/3d/signal-pillar/asset.json) for the expected bounds in metres,
 base-centred pivot, source revision, rights and per-prop limits.
 
 Export one scene rooted at the ID with applied transforms, opaque triangle meshes and no external
-resources, extensions, textures, animation, cameras or skins. Preparation checks both the export
+resources, extensions, animation, cameras or skins. Preparation checks both the export
 and the optimised GLB against the description, allowing 0.01 m for each bound, dimension and pivot
 coordinate. It measures the geometry in the scene, including repeated mesh instances.
+
+For embedded PNG or JPEG maps, provide the referenced UV sets and add both limits to each budget.
+`textureSize` caps the longest edge in pixels. `textureBytes` caps the sum of all image sizes
+at four bytes per pixel including every mip level down to 1×1. The source pays for each image
+before deduplication. Identical prepared images share one allocation in the estimate.
+Preparation decodes every image and scales maps above the game's edge limit to fit, preserving
+aspect ratio and writing resized pixels as PNG. Export sRGB base colour and emission separately
+from linear normals and packed occlusion (R), roughness (G) and metallic (B). Reference the same
+packed map from both occlusion and metallic-roughness. Untextured props can omit both limits.
 
 Each index entry gives a relative filename, SHA-256 digest and byte count. Only ship files in the
 current index. Older files can remain in the ignored directory so a failed batch leaves the previous

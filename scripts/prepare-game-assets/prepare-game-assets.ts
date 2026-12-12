@@ -119,7 +119,7 @@ async function writeStagedAsset(
             return Either.ofLeft(`metadata ${description.left}`);
         }
         const raw = await readFile(exportPath);
-        const prepared = await optimizeAsset(raw, description.right);
+        const prepared = await optimizeAsset(raw, description.right, selected.budget);
         if (!prepared.right) {
             return Either.ofLeft(`export ${prepared.left}`);
         }

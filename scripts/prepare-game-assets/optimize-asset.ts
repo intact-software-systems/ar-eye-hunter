@@ -15,35 +15,42 @@ import { validateBytes } from 'gltf-validator';
 
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
-import type { AssetDescription } from './asset-description.ts';
+import type { AssetBudget, AssetDescription } from './asset-description.ts';
+import { prepareTextures } from './prepare-textures.ts';
 
 const tolerance = 0.01;
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
+interface AssetRead {
+    readonly io: NodeIO;
+    readonly bytes: Uint8Array;
+    readonly description: AssetDescription;
+    readonly resizeTo: number | undefined;
+}
+
 export async function optimizeAsset(
     raw: Uint8Array,
-    description: AssetDescription
+    description: AssetDescription,
+    gameBudget: AssetBudget
 ): Promise<Either<string, Uint8Array>> {
     const io = new NodeIO();
-    const source = await readCheckedAsset(io, raw, description);
+    const source = await readCheckedAsset({ io, bytes: raw, description, resizeTo: gameBudget.textureSize });
     if (!source.right) {
         return Either.ofLeft(`raw ${source.left}`);
     }
 
-    await source.right.transform(prune({ keepLeaves: true }), dedup());
+    await source.right.transform(prune({ keepLeaves: true, keepSolidTextures: true }), dedup());
     const bytes = await io.writeBinary(source.right);
-    const prepared = await readCheckedAsset(io, bytes, description);
-    if (!prepared.right) {
-        return Either.ofLeft(`prepared ${prepared.left}`);
-    }
-    return Either.ofRight(bytes);
+    const prepared = await readCheckedAsset({
+        io,
+        bytes,
+        description: { ...description, budget: gameBudget },
+        resizeTo: undefined
+    });
+    return prepared.right ? Either.ofRight(bytes) : Either.ofLeft(`prepared ${prepared.left}`);
 }
 
-async function readCheckedAsset(
-    io: NodeIO,
-    bytes: Uint8Array,
-    description: AssetDescription
-): Promise<Either<string, Document>> {
+async function readCheckedAsset({ io, bytes, description, resizeTo }: AssetRead): Promise<Either<string, Document>> {
     if (bytes.byteLength > description.budget.bytes) {
         return Either.ofLeft(`bytes actual ${bytes.byteLength}, expected <= ${description.budget.bytes}`);
     }
@@ -58,17 +65,19 @@ async function readCheckedAsset(
     const { json } = binary;
     const unsupported = [
         ...json.extensionsUsed ?? [],
-        ...['cameras', 'animations', 'images', 'textures', 'skins'].filter((key) => Object.hasOwn(json, key))
+        ...['cameras', 'animations', 'skins'].filter((key) => Object.hasOwn(json, key))
     ];
     if (unsupported.length) {
         return Either.ofLeft(
-            `unsupported features actual ${unsupported.join(', ')}, expected static untextured core glTF`
+            `unsupported features actual ${unsupported.join(', ')}, expected static core glTF`
         );
     }
 
     const document = await io.readJSON(binary);
     const failures = validateGeometry(document, description);
-    return failures.length ? Either.ofLeft(failures.join('\n')) : Either.ofRight(document);
+    return failures.length
+        ? Either.ofLeft(failures.join('\n'))
+        : prepareTextures(document, description.budget, resizeTo);
 }
 
 function validateGeometry(document: Document, description: AssetDescription): string[] {

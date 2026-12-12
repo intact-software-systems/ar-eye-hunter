@@ -17,10 +17,12 @@ export interface AssetDescription {
     readonly pivot: 'base-centre';
 }
 
-interface AssetBudget {
+export interface AssetBudget {
     readonly bytes: number;
     readonly triangles: number;
     readonly materials: number;
+    readonly textureSize?: number;
+    readonly textureBytes?: number;
 }
 
 export const identifier = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -32,7 +34,8 @@ const budget = {
     type: 'object',
     required: ['bytes', 'triangles', 'materials'],
     additionalProperties: false,
-    properties: { bytes: limit, triangles: limit, materials: limit }
+    dependencies: { textureSize: ['textureBytes'], textureBytes: ['textureSize'] },
+    properties: { bytes: limit, triangles: limit, materials: limit, textureSize: limit, textureBytes: limit }
 };
 
 const isAssetSelection = schema.compile<SelectedAsset[]>({
@@ -90,12 +93,5 @@ export function decodeAssetDescription(
     if (description.id !== selected.id) {
         return Either.ofLeft(`description ID actual ${description.id}, expected ${selected.id}`);
     }
-    return Either.ofRight({
-        ...description,
-        budget: {
-            bytes: Math.min(description.budget.bytes, selected.budget.bytes),
-            triangles: Math.min(description.budget.triangles, selected.budget.triangles),
-            materials: Math.min(description.budget.materials, selected.budget.materials)
-        }
-    });
+    return Either.ofRight(description);
 }

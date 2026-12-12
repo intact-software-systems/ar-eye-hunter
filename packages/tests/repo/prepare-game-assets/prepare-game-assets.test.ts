@@ -14,6 +14,7 @@ import {
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import {
     beforeEach,
     expect,
@@ -21,6 +22,7 @@ import {
     vi
 } from 'vitest';
 
+import type { SelectedAsset } from '../../../../scripts/prepare-game-assets/asset-description.ts';
 import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
 
 vi.mock('node:fs/promises', { spy: true });
@@ -35,6 +37,8 @@ const marker = {
     budget: { bytes: 4096, triangles: 2, materials: 1 }
 };
 const selectedMarker = { id: marker.id, budget: marker.budget };
+const sourceBudget = { ...marker.budget, bytes: 8192, textureSize: 2, textureBytes: 100 };
+const gameBudget = { ...marker.budget, textureSize: 1, textureBytes: 16 };
 const missing = { id: 'missing', budget: marker.budget };
 const io = new NodeIO();
 let root: string;
@@ -60,6 +64,8 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
     const document = await io.readBinary(glb);
     expect(document.getRoot().listNodes().map((node) => node.getName())).toContain('marker');
     expect(document.getRoot().listMaterials()).toHaveLength(1);
+    const primitive = document.getRoot().listMeshes()[0].listPrimitives()[0];
+    expect(primitive.getAttribute('COLOR_0')?.getElement(0, [])).toEqual([1, 0.5, 0]);
     expect((await readPrepared()).index).toEqual(original.index);
 
     await writeMarker(1, 0.5);
@@ -69,19 +75,143 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
     expect((await readPrepared()).index).toEqual({});
 });
 
-it('prepares the tracked arena selection, preserves vertex colours and sorts additional props by ID', async () => {
+it('preserves the arena pillar vertex colours and sorts additional props by ID', async () => {
     cpSync('assets/3d/signal-pillar', join(root, 'assets/3d/signal-pillar'), { recursive: true });
-    const selection = join(root, 'apps', app, 'game-assets.json');
-    cpSync('apps/ar-eye-hunter-v1/game-assets.json', selection);
+    const arena = JSON.parse(readFileSync('apps/ar-eye-hunter-v1/game-assets.json', 'utf8'));
+    const selection = arena.filter(({ id }: SelectedAsset) => id === 'signal-pillar');
+    writeSelection(selection);
     const prepared = await readPrepared();
     const pillar = await io.read(join(prepared.directory, prepared.index['signal-pillar'].file));
     const primitive = pillar.getRoot().listMeshes()[0].listPrimitives()[0];
     expect(primitive.getAttribute('COLOR_0')).toBeTruthy();
 
-    const arena = JSON.parse(readFileSync(selection, 'utf8'));
-    writeSelection([...arena, selectedMarker]);
+    writeSelection([...selection, selectedMarker]);
     expect(Object.keys((await readPrepared()).index)).toEqual(['marker', 'signal-pillar']);
 });
+
+it('resamples colour and emission in linear light, preserves linear channels, shares packed maps and hashes edits', async () => {
+    await writeTexturedMarker(80);
+    const raw = readFileSync(join(root, 'assets/3d/marker/marker.glb'));
+    writeSelection([{ id: marker.id, budget: { ...gameBudget, bytes: raw.length - 1 } }]);
+    const original = await readPrepared();
+    expect(original.index.marker.bytes).toBeLessThan(raw.length);
+    const prepared = await io.read(join(original.directory, original.index.marker.file));
+    expect(prepared.getRoot().listTextures()).toHaveLength(4);
+    const material = prepared.getRoot().listMaterials()[0];
+    expect(material.getMetallicRoughnessTexture()).toBe(material.getOcclusionTexture());
+    expect(await readPixel(material.getBaseColorTexture()?.getImage())).toEqual([188, 188, 188]);
+    expect(await readPixel(material.getEmissiveTexture()?.getImage())).toEqual([188, 0, 0]);
+    expect(await readPixel(material.getOcclusionTexture()?.getImage())).toEqual([128, 80, 240]);
+    const normal = await readPixel(material.getNormalTexture()?.getImage());
+    expect(normal[0]).toBeCloseTo(128, -1);
+    expect(normal[2]).toBeGreaterThan(250);
+    expect((await readPrepared()).index).toEqual(original.index);
+    await writeMarker(1);
+    await writeTexturedMarker(100);
+    expect((await readPrepared()).index.marker.file).not.toBe(original.index.marker.file);
+});
+
+it.each([
+    { source: { ...sourceBudget, textureSize: 1 }, game: gameBudget, failure: /raw.*1px/i },
+    { source: { ...sourceBudget, textureBytes: 99 }, game: gameBudget, failure: /raw.*100.*99/i },
+    { source: sourceBudget, game: { ...gameBudget, textureSize: 2, textureBytes: 79 }, failure: /prepared.*80.*79/i },
+    { source: sourceBudget, game: { ...gameBudget, bytes: 100 }, failure: /prepared.*bytes.*100/i },
+    { source: sourceBudget, game: marker.budget, failure: /prepared.*textureSize/i }
+])('keeps the last good index on an unmet budget of $failure', async ({ source, game, failure }) => {
+    const original = await readPrepared();
+    await writeTexturedMarker(80);
+    writeDescription({ ...marker, budget: source });
+    writeSelection([{ id: marker.id, budget: game }]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(failure);
+    expect(readIndex(original.directory)).toEqual(original.index);
+});
+
+it.each([
+    { change: 'corrupt pixels', failure: /raw image 0 expected decodable/i },
+    { change: 'external image', failure: /external/i },
+    { change: 'broken texture reference', failure: /UNRESOLVED_REFERENCE/i },
+    { change: 'mixed colour spaces', failure: /sRGB.*linear/i },
+    { change: 'wrong UV set', failure: /TEXCOORD/i }
+])('keeps the last good index on $change', async ({ change, failure }) => {
+    const original = await readPrepared();
+    const document = await writeTexturedMarker(80);
+    const material = document.getRoot().listMaterials()[0];
+    const source = join(root, 'assets/3d/marker/marker.glb');
+    switch (change) {
+        case 'corrupt pixels': {
+            const bytes = readFileSync(source);
+            const start = bytes.indexOf('IDAT');
+            expect(start).toBeGreaterThan(0);
+            bytes[start + 4] ^= 255;
+            writeFileSync(source, bytes);
+            break;
+        }
+        case 'broken texture reference':
+        case 'external image': {
+            const bytes = readFileSync(source);
+            const end = 20 + bytes.readUInt32LE(12);
+            const json = JSON.parse(bytes.toString('utf8', 20, end));
+            if (change === 'external image') {
+                json.images[0] = { uri: '../a.png' };
+            }
+            else {
+                json.textures[0].source = 9;
+            }
+            bytes.fill(32, 20, end);
+            bytes.write(JSON.stringify(json), 20, end - 20);
+            writeFileSync(source, bytes);
+            break;
+        }
+        case 'wrong UV set':
+            material.getNormalTextureInfo()?.setTexCoord(1);
+            writeFileSync(source, await io.writeBinary(document));
+            break;
+        case 'mixed colour spaces':
+            material.setOcclusionTexture(material.getBaseColorTexture());
+            writeFileSync(source, await io.writeBinary(document));
+            break;
+    }
+    expect((await prepareGameAssets(root, app)).left).toMatch(failure);
+    expect(readIndex(original.directory)).toEqual(original.index);
+});
+
+async function readPixel(image: Uint8Array | null | undefined) {
+    if (!image) {
+        throw new Error('Missing prepared map');
+    }
+    const pixels = await sharp(image).raw().toBuffer({ resolveWithObject: true });
+    expect([pixels.info.width, pixels.info.height]).toEqual([1, 1]);
+    return Array.from(pixels.data);
+}
+
+async function writeTexturedMarker(roughness: number) {
+    writeDescription({ ...marker, budget: sourceBudget });
+    writeSelection([{ id: marker.id, budget: gameBudget }]);
+    const source = join(root, 'assets/3d/marker/marker.glb');
+    const document = await io.read(source);
+    const buffer = document.getRoot().listBuffers()[0];
+    const primitive = document.getRoot().listMeshes()[0].listPrimitives()[0];
+    primitive.setAttribute(
+        'TEXCOORD_0',
+        document.createAccessor().setBuffer(buffer).setType('VEC2').setArray(new Float32Array([0, 0, 0.5, 1, 1, 0, 0, 0, 1, 0, 0.5, 1]))
+    );
+    primitive.setAttribute('NORMAL', document.createAccessor().setBuffer(buffer).setType('VEC3').setArray(new Float32Array(Array(6).fill([0, 1, 0]).flat())));
+    const material = document.getRoot().listMaterials()[0];
+    const raw = { width: 2, height: 2, channels: 3 } as const;
+    async function createMap(row: number[]) {
+        const image = await sharp(Buffer.from([...row, ...row]), { raw }).png().toBuffer();
+        return document.createTexture().setImage(image).setMimeType('image/png');
+    }
+    material.setBaseColorTexture(await createMap([0, 0, 0, 255, 255, 255]));
+    material.setEmissiveTexture(await createMap([0, 0, 0, 255, 0, 0])).setEmissiveFactor([1, 1, 1]);
+    const packed = [0, roughness, 240, 255, roughness, 240];
+    material.setOcclusionTexture(await createMap(packed));
+    material.setMetallicRoughnessTexture(await createMap(packed));
+    const normal = await sharp({ create: { ...raw, background: { r: 128, g: 128, b: 255 } } }).jpeg().toBuffer();
+    material.setNormalTexture(document.createTexture().setImage(normal).setMimeType('image/jpeg'));
+    writeFileSync(source, await io.writeBinary(document));
+    return document;
+}
 
 it.each([
     { selection: [missing, { id: 'missing', budget: { ...marker.budget, triangles: 1 } }], failure: /missing.*unique/i },
@@ -214,7 +344,7 @@ function readIndex(directory: string) {
     return JSON.parse(readFileSync(join(directory, 'index.json'), 'utf8'));
 }
 
-function writeSelection(selection: (typeof selectedMarker)[]) {
+function writeSelection(selection: SelectedAsset[]) {
     writeFileSync(join(root, 'apps', app, 'game-assets.json'), JSON.stringify(selection));
 }
 
@@ -248,6 +378,10 @@ async function writeMarker(height: number, tip = 0, base = 0) {
         ])
     );
     const primitive = document.createPrimitive().setAttribute('POSITION', positions).setMaterial(document.createMaterial());
+    primitive.setAttribute(
+        'COLOR_0',
+        document.createAccessor().setBuffer(buffer).setType('VEC3').setArray(new Float32Array(Array(6).fill([1, 0.5, 0]).flat()))
+    );
     const mesh = document.createMesh().addPrimitive(primitive);
     document.createScene().addChild(document.createNode('marker').setMesh(mesh));
     document.createMaterial('discard me');

@@ -1,0 +1,94 @@
+import {
+    ImageUtils,
+    type Document,
+    type Texture
+} from '@gltf-transform/core';
+import { listTextureSlots } from '@gltf-transform/functions';
+import sharp from 'sharp';
+
+import { Either } from '../../packages/shared/resilience/Either.ts';
+
+import type { AssetBudget } from './asset-description.ts';
+
+interface TextureLimits {
+    readonly textureSize: number;
+    readonly textureBytes: number;
+    readonly resizeTo: number | undefined;
+}
+
+export async function prepareTextures(
+    document: Document,
+    budget: AssetBudget,
+    resizeTo: number | undefined
+): Promise<Either<string, Document>> {
+    const textures = document.getRoot().listTextures();
+    if (!textures.length) {
+        return Either.ofRight(document);
+    }
+    const { textureSize, textureBytes } = budget;
+    if (!textureSize || !textureBytes) {
+        return Either.ofLeft('textured asset requires textureSize and textureBytes limits');
+    }
+
+    let total = 0;
+    for (const [index, texture] of textures.entries()) {
+        const result = await decodeTexture(texture, total, { textureSize, textureBytes, resizeTo });
+        if (result.right === undefined) {
+            return Either.ofLeft(`image ${index} ${result.left}`);
+        }
+        total = result.right;
+    }
+    return Either.ofRight(document);
+}
+
+async function decodeTexture(texture: Texture, total: number, limits: TextureLimits): Promise<Either<string, number>> {
+    const image = texture.getImage();
+    const mime = texture.getMimeType();
+    if (!image || ImageUtils.getMimeType(image) !== mime || (mime !== 'image/png' && mime !== 'image/jpeg')) {
+        return Either.ofLeft(`expected embedded PNG or JPEG matching declared type ${mime}`);
+    }
+
+    const { textureSize, textureBytes, resizeTo } = limits;
+    try {
+        const decoder = sharp(image, { ignoreIcc: true, failOn: 'warning', limitInputPixels: textureSize ** 2 });
+        const { width, height } = await decoder.metadata();
+        const edge = Math.max(width, height);
+        if (edge > textureSize) {
+            return Either.ofLeft(`actual ${width}x${height}, expected <= ${textureSize}px`);
+        }
+        const required = total + computeMipBytes(width, height);
+        if (required > textureBytes) {
+            return Either.ofLeft(`textureBytes actual ${required}, expected <= ${textureBytes} including mipmaps`);
+        }
+
+        if (!resizeTo || edge <= resizeTo) {
+            await decoder.raw().toBuffer();
+            return Either.ofRight(required);
+        }
+        const slots = listTextureSlots(texture);
+        const colour = slots.filter((slot) => slot === 'baseColorTexture' || slot === 'emissiveTexture');
+        if (colour.length && colour.length !== slots.length) {
+            return Either.ofLeft('cannot resize a shared sRGB and linear image. Export separate maps.');
+        }
+        // Filter colours in linear light and encode back to sRGB. Data channels already contain linear values.
+        if (colour.length) {
+            decoder.pipelineColourspace('scrgb');
+        }
+        const resized = await decoder.resize({ width: resizeTo, height: resizeTo, fit: 'inside' }).png().toBuffer();
+        texture.setImage(resized).setMimeType('image/png');
+        return Either.ofRight(required);
+    }
+    catch (error) {
+        return Either.ofLeft(`expected decodable ${mime} <= ${textureSize}px, actual ${String(error)}`);
+    }
+}
+
+function computeMipBytes(width: number, height: number): number {
+    let bytes = 4;
+    while (width > 1 || height > 1) {
+        bytes += width * height * 4;
+        width = Math.max(1, Math.floor(width / 2));
+        height = Math.max(1, Math.floor(height / 2));
+    }
+    return bytes;
+}
