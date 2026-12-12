@@ -77,6 +77,7 @@ it('supplies authored clip durations through Vite before any model downloads', a
 });
 
 it('retains the rig, hand socket, rigid rest transform and both kinds of keyframes across optimisation', async () => {
+    writeDescription({ ...beacon, animation: { ...beacon.animation, attachments: ['Vault'] } });
     const result = await prepareGameAssets(root, app);
     if (!result.right) {
         throw new Error(result.left);
@@ -214,6 +215,7 @@ it.each([
     { defect: 'wrong bind pose', issue: /bind.*Root/i },
     { defect: 'missing bind pose', issue: /bind/i },
     { defect: 'duplicate clip', issue: /clips.*Idle/ },
+    { defect: 'socket outside skeleton', issue: /Grip.R.*joint/ },
     { defect: 'duplicate socket', issue: /Grip.R.*unique/ },
     { defect: 'animated mesh', issue: /target.*Explorer suit/ },
     { defect: 'detached skeleton', issue: /NODE_SKIN_NO_SCENE/ }
@@ -287,6 +289,10 @@ function corruptRig(document: Document, defect: string) {
             break;
         case 'duplicate clip':
             model.listAnimations().find((clip) => clip.getName() !== 'Idle')?.setName('Idle');
+            break;
+        case 'socket outside skeleton':
+            skin.listJoints().find((joint) => joint.getName() === 'Grip.R')!
+                .setName('Palm').addChild(document.createNode('Grip.R'));
             break;
         case 'duplicate socket':
             sceneRoot.addChild(document.createNode('Grip.R'));

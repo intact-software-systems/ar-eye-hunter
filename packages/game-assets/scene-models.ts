@@ -122,7 +122,13 @@ export class SceneModel extends TransformNode {
     }
 
     joint(name: string): TransformNode | undefined {
-        return this.nodes.skeletons[0]?.bones.find((bone) => bone.name === name)?.getTransformNode() ?? undefined;
+        for (const skeleton of this.nodes.skeletons) {
+            const joint = skeleton.bones.find((bone) => bone.name === name)?.getTransformNode();
+            if (joint) {
+                return joint;
+            }
+        }
+        return undefined;
     }
 
     get baseClip(): Clip | undefined {

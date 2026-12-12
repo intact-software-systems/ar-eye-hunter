@@ -3,6 +3,8 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { GLTFFileLoader, GLTFLoaderState } from '@babylonjs/loaders/glTF/glTFFileLoader.js';
+import { NodeIO } from '@gltf-transform/core';
+import { mergeDocuments, unpartition } from '@gltf-transform/functions';
 import {
     beforeAll,
     beforeEach,
@@ -334,4 +336,30 @@ it('releases decoded meshes when the cache closes between loader readiness and p
     expect(decoded.length).toBeGreaterThan(0);
     await expect.poll(() => decoded.every((mesh) => mesh.isDisposed())).toBe(true);
     expect(fixture.scene.meshes).toHaveLength(0);
+});
+
+it('finds the hand socket on a second skeleton', async () => {
+    const io = new NodeIO();
+    const bytes = prepared.get(explorer)!.bytes;
+    const pair = await io.readBinary(bytes);
+    const second = await io.readBinary(bytes);
+    const root = pair.getRoot();
+    root.listNodes().find((node) => node.getName() === 'Grip.R')!.setName('Palm');
+    for (const node of second.getRoot().listNodes()) {
+        if (node.getName() !== 'Grip.R') {
+            node.setName(node.getName() + '-second');
+        }
+    }
+    for (const clip of second.getRoot().listAnimations()) {
+        clip.dispose();
+    }
+    mergeDocuments(pair, second);
+    const [main, extra] = root.listScenes();
+    main.listChildren()[0].addChild(extra.listChildren()[0]);
+    extra.dispose();
+    await pair.transform(unpartition());
+    prepared.set('pair', { ...prepared.get(explorer)!, bytes: await io.writeBinary(pair) });
+
+    const actor = await fixture.attach('pair');
+    expect(actor.joint('Grip.R')?.parent?.name).toBe('Hand.R-second');
 });
