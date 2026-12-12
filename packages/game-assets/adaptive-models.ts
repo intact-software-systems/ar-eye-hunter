@@ -2,13 +2,14 @@ import type { Camera } from '@babylonjs/core/Cameras/camera.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
-import type { ModelMotion } from './model-playback.ts';
+import { accumulateInitialMotion, type ModelMotion } from './model-playback.ts';
 import {
     computeModelProjection,
     ProjectedModelBounds,
     type ModelProjection
 } from './model-projection.ts';
 import {
+    modelProfiles,
     resolveModelLevel,
     resolveModelQuality,
     resolvePoseInterval,
@@ -155,6 +156,7 @@ class Placement implements AdaptiveModel {
     private wanted: number | undefined;
     private pending: AbortController | undefined;
     private motion: ModelMotion | undefined;
+    private lastSpeed = 0;
     private initialMotion: ModelMotion = { elapsedSeconds: 0, speed: 0 };
     private pixels = 0;
     model: SceneModel | undefined;
@@ -174,10 +176,8 @@ class Placement implements AdaptiveModel {
         const { parent, levels } = this.config;
         const motion = this.motion ?? (elapsedSeconds > 0 ? { elapsedSeconds, speed: 0 } : undefined);
         this.motion = undefined;
-        const wasVisible = this.pixels > 0;
         this.pixels = parent.isEnabled() ? this.bounds.computePixels(parent, this.config.heightMetres, frame) : 0;
-        const visible = this.pixels > 0;
-        const wanted = visible
+        const wanted = this.pixels > 0
             ? resolveModelLevel({
                 levels,
                 pixels: this.pixels,
@@ -189,22 +189,24 @@ class Placement implements AdaptiveModel {
         if (wanted !== this.wanted) {
             this.select(wanted);
         }
-        if (!this.model) {
+        if (motion) {
+            this.lastSpeed = motion.speed;
+        }
+        if (!this.model || this.level === undefined) {
             if (motion) {
-                this.initialMotion = motion.action || !this.initialMotion.action ? motion : {
-                    ...motion,
-                    action: this.initialMotion.action,
-                    elapsedSeconds: this.initialMotion.elapsedSeconds + motion.elapsedSeconds
-                };
+                this.initialMotion = accumulateInitialMotion(this.initialMotion, motion);
             }
             return;
         }
+        const wasVisible = this.model.isEnabled(false);
+        const visible = wanted !== undefined &&
+            levels[this.level].textureSize <= modelProfiles[frame.quality].textureSize;
         if (visible !== wasVisible) {
             this.model.setEnabled(visible);
         }
         if (motion || (visible && !wasVisible)) {
             const interval = !visible ? Infinity : !wasVisible ? 0 : resolvePoseInterval(this.pixels);
-            this.model.update(motion ?? { elapsedSeconds: 0, speed: 0 }, interval);
+            this.model.update(motion ?? { elapsedSeconds: 0, speed: this.lastSpeed }, interval);
         }
     }
 
@@ -216,7 +218,7 @@ class Placement implements AdaptiveModel {
             pixels: this.pixels,
             clip: this.model?.clip,
             samples: this.model?.samples ?? 0,
-            visible: this.pixels > 0,
+            visible: this.model?.isEnabled() ?? false,
             error: this.error?.message
         };
     }

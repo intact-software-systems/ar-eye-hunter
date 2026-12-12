@@ -26,6 +26,22 @@ interface PoseChannel {
 
 const fadeSeconds = 0.16;
 
+/** Before the clips load, preserve the current loop's distance without retaining every frame. */
+export function accumulateInitialMotion(previous: ModelMotion, motion: ModelMotion): ModelMotion {
+    if (motion.action) {
+        return motion;
+    }
+    const elapsedSeconds = previous.elapsedSeconds + motion.elapsedSeconds;
+    if (previous.action) {
+        return { elapsedSeconds, speed: motion.speed, action: previous.action };
+    }
+    if (elapsedSeconds === 0 || resolveLocomotion(previous.speed) !== resolveLocomotion(motion.speed)) {
+        return motion;
+    }
+    const distance = previous.elapsedSeconds * previous.speed + motion.elapsedSeconds * motion.speed;
+    return { elapsedSeconds, speed: distance / elapsedSeconds };
+}
+
 export class ModelPlayback {
     private readonly clips = new Map<string, Clip>();
     private readonly channels = new Map<string, PoseChannel>();
@@ -58,9 +74,6 @@ export class ModelPlayback {
     }
 
     update({ elapsedSeconds, speed, action }: ModelMotion, interval: number): void {
-        if (!this.clips.size) {
-            return;
-        }
         const loop = this.clips.get('Orbit') ?? this.clips.get(resolveLocomotion(speed));
         if (!loop) {
             return;

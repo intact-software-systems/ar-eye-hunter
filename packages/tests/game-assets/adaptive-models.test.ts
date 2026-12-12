@@ -44,7 +44,11 @@ beforeEach(() => {
 
 function createModels(fetch: typeof globalThis.fetch): AdaptiveModels {
     return new AdaptiveModels(scene, {
-        files: { explorer: levels.map(({ textureSize }, index) => ({ file: 'art/' + index, textureSize })) },
+        files: {
+            hero: [{ file: 'art/0', textureSize: 1024 }],
+            tiered: [{ file: 'art/0', textureSize: 1024 }, { file: 'art/1', textureSize: 512 }],
+            explorer: levels.map(({ textureSize }, index) => ({ file: 'art/' + index, textureSize }))
+        },
         baseUrl: '/nested/',
         quality: 'ultra',
         fetch: (url, init) => {
@@ -220,4 +224,66 @@ it('opens on the accepted movement and keeps its pose on an idle redraw', async 
     expect(actor.model?.clip).toBe('Run');
     models.update(camera, 0);
     expect(actor.model?.clip).toBe('Run');
+});
+
+it('suppresses a loaded model when no level fits the new texture cap and restores it without a download', async () => {
+    const actor = models.place('hero', parent, 1.88);
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    models.setQuality('low');
+    models.update(camera, 0);
+    expect(actor.model?.isEnabled()).toBe(false);
+    expect(models.diagnostics().placements[0].visible).toBe(false);
+    models.setQuality('medium');
+    models.update(camera, 0);
+    expect(actor.model?.isEnabled()).toBe(true);
+    expect(downloads).toHaveLength(1);
+});
+
+it('restores the current running pose when a camera-only redraw unculls an actor', async () => {
+    const actor = models.place('explorer', parent, 1.88);
+    actor.update({ speed: 4, elapsedSeconds: 0.2 });
+    models.update(camera, 0.2);
+    await expect.poll(() => actor.level).toBe(0);
+    const pose = actor.model?.grip?.computeWorldMatrix(true).clone();
+    camera.position.x = 100;
+    models.update(camera, 0);
+    camera.position.x = 0;
+    models.update(camera, 0);
+    expect(actor.model?.clip).toBe('Run');
+    expect(actor.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
+});
+
+it('advances the initial run phase across all accepted frames during a slow download', async () => {
+    const slow = Promise.withResolvers<Response>();
+    const waiting = createModels(async () => slow.promise);
+    const actor = waiting.place('explorer', parent, 1.88);
+    const reference = models.place('explorer', parent, 1.88);
+    reference.update({ speed: 4, elapsedSeconds: 0.2 });
+    models.update(camera, 0.2);
+    for (let i = 0; i < 10; i++) {
+        actor.update({ speed: 4, elapsedSeconds: 0.02 });
+        waiting.update(camera, 0.02);
+    }
+    slow.resolve(response(0));
+    await expect.poll(() => [actor.level, reference.level]).toEqual([0, 0]);
+    const expected = reference.model?.grip?.computeWorldMatrix(true).getTranslation();
+    if (!expected) {
+        throw new Error('Missing reference grip');
+    }
+    expect(actor.model?.grip?.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(expected.z, 5);
+});
+
+it('does not keep displaying an oversized model after a compatible replacement fails', async () => {
+    const cache = createModels(async (url) => String(url).endsWith('/0') ? response(0) : new Response('broken'));
+    const actor = cache.place('tiered', parent, 1.88);
+    cache.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    cache.setQuality('low');
+    cache.update(camera, 0);
+    await expect.poll(() => actor.error).toBeInstanceOf(Error);
+    expect(actor.model?.isEnabled()).toBe(false);
+    cache.setQuality('ultra');
+    cache.update(camera, 0);
+    expect(actor.model?.isEnabled()).toBe(true);
 });
