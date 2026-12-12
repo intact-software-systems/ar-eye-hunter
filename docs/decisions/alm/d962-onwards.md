@@ -4281,11 +4281,11 @@ The question on the post-admission ends and its options, word for word as put to
 - Question: T1, ruling 17: a send handed from RTC to WS, from which the WS dequeue then drops one
   recipient, was already counted as sent to that recipient in the sender's RTC record, so the next
   RTC send on the track reads as a gap to it, held until its bounded hold ends. What should happen to
-  it? Then, on 2026-12-12, two questions about a frame RTC already sent toward that recipient,
-  recorded below.
+  it? Then, on 2026-12-12, two questions about a frame RTC already sent toward that recipient, and
+  one about a latest-wins sequence superseded while its report is pending, recorded below.
 - Options: in the record below.
-- Decision: "Reproduce, fix first (Recommended)", then "Only unreached recipients (Recommended)" and
-  "New 'aborted' status (Recommended)". As built in #1179: a sequence the RTC pair recorded and then
+- Decision: "Reproduce, fix first (Recommended)", then "Only unreached recipients (Recommended)",
+  "New 'aborted' status (Recommended)" and "Don't wait for older value (Recommended)". As built in #1179: a sequence the RTC pair recorded and then
   handed over is the WS server's to state for a recipient no RTC attempt reached. The WS leg's first
   admission of such a sequence, which asks the ordering report, adds it to the track's room-wide
   floor as a fresh WS-leg send does, so the track's next RTC send waits for that report (D878). The
@@ -4318,10 +4318,10 @@ The question on the post-admission ends and its options, word for word as put to
   "D795". Left stated: a recipient an RTC attempt of the send reached, or one still in flight or
   still waiting on a live RTC send, keeps its place, and stalls until D713's hold when the frame
   never lands; so does a recipient of a handed-over send whose row first runs after a page reload
-  (the outbound README's limit 8). Stated and not ruled: a latest-wins sequence handed over before
-  RTC submitted it, which an RTC send supersedes while its ordering report is still pending, is
-  named past for every recipient, so a WS copy of it that lands after the superseding frame is read
-  stale (limit 9).
+  (the outbound README's limit 8). Ruled 2026-12-12, "Don't wait for older value (Recommended)": a
+  latest-wins sequence handed over before RTC submitted it, which an RTC send supersedes while its
+  ordering report is still pending, is named past for every recipient, so a WS copy of it that lands
+  after the superseding frame is read stale and dropped (limit 9).
 - Reason not recorded.
 - Code and tests: `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
   `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sequence-mint.ts`,
@@ -4362,23 +4362,16 @@ Record, verbatim from the source:
 >     stated.
 > - Answer: "Reproduce, fix first (Recommended)".
 
-Ruled on 2026-12-12. The first question, put word for word as drafted, with option 2 marked
-Recommended:
+Ruled on 2026-12-12. The first question, asked with the header "#1179 loss". Its "D795" means R7's
+latest-wins rule, as that rule was then called, not the decision entry D795 of this record:
 
-> T1 slice 5b (#1179): the fix for a dropped recipient can lose a frame in one case. When the browser hands a send from RTC to WS, RTC may already have sent that frame toward a recipient: the receipt ran out after RTC sent it, or a later sequence took the leg over while it still waited for its receipt. If the WS server then drops that recipient, the fix tells the next RTC send that the recipient never got the frame. If that next send overtakes the frame (another path after a re-plan, or a relay that reorders), the recipient delivers it and later throws the frame away as stale. Without the fix it would wait and deliver both, but it stalls until its 7 to 10.5 s hold when the frame never comes, which is the case you asked to fix on 2026-12-09. This departs from D795: the RTC record never unwinds past a sequence transported to a recipient. Options:
+> #1179 (T1 slice 5b) fixes the stall you asked to fix on 2026-12-09: after a send moves from RTC to WS and the WS server drops one recipient, that recipient no longer waits 7-10.5 s on the next RTC send. But in one case the fix can lose a message. If RTC had already sent the frame toward that recipient before the hand-over, the fix still tells the next RTC send that the recipient never got it. If that next send then overtakes the frame (another route after a re-plan, or a relay that reorders), the recipient delivers the new one and throws the old frame away as stale. Without the fix it would wait and deliver both. This departs from D795: the sender's record never unwinds past a frame RTC already carried to a recipient. The case is shown with unit probes; an actual overtake end to end was not reproduced. How should #1179 handle it?
 >
-> 1. Keep the set-back and state the in-flight case as a 1.0 limit. The stall closes; an overtaken in-flight frame can be lost.
-> 2. Set back only a recipient no RTC send reached. The report also reads the handed-over message's send rows (served recipients and status), as D795's latest-wins rule does, and leaves a recipient whose send completed. It costs a few more reads per report, and that recipient keeps the stall.
-> 3. Revert to main's behaviour. No loss; the dequeue-drop stall stays a stated limit.
->
-> - Answer: "Only unreached recipients (Recommended)", option 2.
-
-The option chosen was put as "Only unreached recipients (Recommended)", with this text: "Set the
-record back only for a recipient no RTC send reached: the report also reads the handed-over
-message's send rows, as D795's latest-wins rule does. Keeps D795 whole and closes the stall in the
-usual case (a recipient whose page died never got the RTC frame). Costs a few more reads per report;
-a recipient whose RTC send completed keeps the stall, stated as a limit. Built test first, with a
-fresh review."
+> - Options:
+>   - "Only unreached recipients (Recommended)": Set the record back only for a recipient no RTC send reached: the report also reads the handed-over message's send rows, as D795's latest-wins rule does. Keeps D795 whole and closes the stall in the usual case (a recipient whose page died never got the RTC frame). Costs a few more reads per report; a recipient whose RTC send completed keeps the stall, stated as a limit. Built test first, with a fresh review.
+>   - "Keep it, state a limit": Keep the fix as it is and state the in-flight case as a 1.0 limit, amending D795. The stall closes for everyone; an overtaken in-flight frame can be lost.
+>   - "Revert to main": Drop the fix. No loss; the dequeue-drop stall stays as a stated limit, and T1 closes with it stated.
+> - Answer: "Only unreached recipients (Recommended)".
 
 The second question, after a probe showed that a hand-over closes an RTC send `COMPLETED` whether or
 not RTC transmitted it:
@@ -4391,3 +4384,16 @@ not RTC transmitted it:
 >   - "Keep set-back, state loss": Your earlier option 1: keep #1179 as it is now and state the in-flight case (an overtaken frame can be lost) as a 1.0 limit.
 >   - "Revert to main": Drop the set-back. No loss; the dequeue-drop stall (7-10.5 s) stays a stated limit.
 > - Answer: "New 'aborted' status (Recommended)".
+
+The third question, asked with the header "Older update":
+
+> From "ALM task receiving", on #1179 (T1 slice 5b, a message handed from RTC to WS).
+>
+> Background: this is about a key where only the latest value matters. The browser hands update 2 to WS because RTC wasn't ready, then sends the newer update 3 over RTC before the WS server has reported delivering update 2. As built, update 3 tells recipients not to wait for update 2. A recipient delivers 3 at once, and drops the WS copy of 2 if it arrives later, as an older value of the same key. If recipients waited instead and the WS copy never came (the server may itself have replaced it), they would stall for 7 to 10.5 s, as main does today. Once the WS report has arrived, both options behave the same. How often the report arrives later than the newer update has not been measured; one hosted run showed a report 2.8 s after its send. Neither option changes any write outside AppInbox.
+>
+> Which should #1179 do?
+>
+> - Options:
+>   - "Don't wait for older value (Recommended)": As built. The newer value is delivered at once, and an older copy arriving after it is dropped. No stall. Stated as a limit in the README, the limits page and D1108. No code change.
+>   - "Wait for the older value": Recipients wait for update 2 while the WS report is pending. No copy is dropped, but each time the WS copy never comes, a 7 to 10.5 s stall follows, as on main. Needs code, tests and a review round.
+> - Answer: "Don't wait for older value (Recommended)".

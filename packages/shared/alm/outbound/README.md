@@ -1447,7 +1447,7 @@ but for these limits:
    wrote it. And so does a recipient of a send that still waits on RTC while the RTC pair has not ended the message,
    which happens when the fallback admits on WS after its hand-over did not land on the RTC pair
    (`writeFallback`): RTC still sends that frame.
-9. A latest-wins sequence superseded under a pending report (stated; not ruled). A latest-wins send handed over before
+9. A latest-wins sequence superseded under a pending report (D1108, ruled 2026-12-12). A latest-wins send handed over before
    RTC submitted it is stored `ABORTED`, so an RTC send that supersedes it names every recipient past it. A recipient
    the WS leg's report named sent it keeps its place, but while that report is still pending past the RTC send's wait
    (limit 2) nobody is known to hold it: a WS copy of the superseded sequence that lands after the superseding RTC
