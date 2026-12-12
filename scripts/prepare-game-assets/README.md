@@ -319,10 +319,33 @@ models.update(camera, elapsedSeconds);
 scene.render();
 ```
 
-The explorer uses Idle, Walk and Run with nominal movement speeds of 1.5 m/s for Walk and
-4 m/s for Run. Jump, Land and Interact return to locomotion. Parent held items to the loaded
-model's `grip` for transfer on replacement. The beacon loops Orbit. Other clip names can be
-inspected in Three.js but require an explicit playback policy in Babylon.
+### Animate a walking interaction
+
+The explorer idles below 0.05 m/s, walks until 2.75 m/s and runs at or above
+that speed. Author Walk at 1.5 m/s and Run at 4 m/s. Align the same supporting
+foot at frame zero in both loops. Babylon carries the fraction of the stride
+between them and advances it by distance at the new rate. Starting from idle
+begins a fresh cycle. Jump and Land take over the body until their clips end.
+
+For a walking gesture, keep a joint named `Chest` as a child of `Pelvis`.
+Parent the arms and the hand socket within the chest subtree.
+Key the gesture in Interact. Send `action: 'Interact'` on one update, then
+continue sending elapsed time and speed. The inspector in Three.js plays the
+source clip. Babylon blends its upper body over the moving legs. A new pulse
+restarts the gesture. Jump and Land cancel it and ignore gestures while active.
+The reported clip is Interact during a gesture even as the stride advances.
+Rigs without the mask play the full action. Parent a held item to the loaded
+model's `grip` for transfer on detail changes.
+
+Watch the two walkers at the arena entrance. One gestures before both settle.
+In Relic, review a search to see the same action on the hunter. Changing quality
+or moving off camera should preserve animation time. Keep movement and scoring
+in the game. See [GA7](../../docs/decisions/game-assets/ga7.md#ga7).
+
+The beacon loops Orbit. Other clip names can be inspected in Three.js but
+require an explicit playback policy in Babylon.
+
+### Handle redraws and detail changes
 
 Have `requestRedraw` schedule a draw when a load finishes. Use zero elapsed time for a
 camera-only redraw. Dispose each placement when it leaves and dispose the collection at scene

@@ -8,3 +8,4 @@
 | [GA4](game-assets/ga4.md#ga4) | Fit arena scenery and inspect proposed spawns        | In force                 |
 | [GA5](game-assets/ga5.md#ga5) | Inspect interactions and oriented collision boxes    | In force, amended by GA6 |
 | [GA6](game-assets/ga6.md#ga6) | Inspect navigation surfaces and lighting markers     | In force                 |
+| [GA7](game-assets/ga7.md#ga7) | Carry stride phase through walking interactions      | In force                 |
