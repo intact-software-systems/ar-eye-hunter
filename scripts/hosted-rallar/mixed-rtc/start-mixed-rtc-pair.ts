@@ -4,6 +4,7 @@ export interface MixedRtcOutcome {
     readonly stage: 'github' | 'cloudflare' | 'join' | 'timeout' | 'cancelled' | MixedRtcRunStage;
     readonly cleanup: boolean;
     readonly throttled: boolean;
+    readonly providerHttpStatus: number | undefined;
 }
 
 export interface MixedRtcBrowser {
@@ -24,6 +25,7 @@ export async function startMixedRtcPair<Session extends MixedRtcBrowser, Agents>
     const browsers: Session[] = [];
     let stage: MixedRtcOutcome['stage'] = 'github';
     let throttled = false;
+    let providerHttpStatus: number | undefined;
     try {
         signal.throwIfAborted();
         const github = await dependencies.launchGithub();
@@ -41,6 +43,10 @@ export async function startMixedRtcPair<Session extends MixedRtcBrowser, Agents>
     }
     catch (error) {
         // Browser and network errors may contain a launch URL or credentials.
+        if (stage === 'cloudflare' && error instanceof Error) {
+            const status = /^Cloudflare HTTP ([0-9]{3})$/.exec(error.message);
+            providerHttpStatus = status ? Number(status[1]) : undefined;
+        }
         throttled = stage === 'cloudflare' && error instanceof Error && /\b429\b/.test(error.message);
     }
     const releases = await Promise.allSettled(browsers.map((browser) => browser.close()));
@@ -48,5 +54,5 @@ export async function startMixedRtcPair<Session extends MixedRtcBrowser, Agents>
     if (signal.aborted) {
         stage = signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled';
     }
-    return { stage, cleanup, throttled };
+    return { stage, cleanup, throttled, providerHttpStatus };
 }

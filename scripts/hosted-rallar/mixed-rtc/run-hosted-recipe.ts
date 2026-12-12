@@ -1,0 +1,168 @@
+import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type {
+    JsonComparisonObject,
+    JsonValue
+} from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import { computeMixedRtcReceipts } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import {
+    mixedRtcRoster,
+    validateMixedRtcRunId
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
+
+import { readSelectedPairs, type MixedRtcAgent } from './join-mixed-rtc-agent.ts';
+import type { MixedRtcRunStage } from './start-mixed-rtc-pair.ts';
+
+export interface HostedRecipeConfig {
+    readonly runId: string;
+    readonly directory: string;
+    readonly readToken: string;
+    readonly host: string;
+    readonly user: string;
+    readonly signal: AbortSignal;
+}
+
+class WaitingForPair extends Error {}
+
+export async function runHostedRecipe(
+    config: HostedRecipeConfig,
+    agents: readonly MixedRtcAgent[]
+): Promise<MixedRtcRunStage> {
+    const policy = TryWithPolicy.defaults().maxAttempts(60).maxElapsedMsecs(60000).maxRetryIntervalMsecs(1500)
+        .retryIf((error) => error instanceof WaitingForPair && !config.signal.aborted);
+    const ready = await policy.run(() => readPairReadiness(config));
+    if (!ready) {
+        return 'readiness';
+    }
+    let stage: MixedRtcRunStage = 'controller';
+    try {
+        const success = await startController(config);
+        const response = await readControl(config, '/results.jsonl');
+        if (!response.ok) {
+            return 'controller';
+        }
+        const rows: JsonValue[] = (await response.text()).split(/\r?\n/).filter((line) => line.trim()).map((line) =>
+            JSON.parse(line)
+        );
+        const readings = await Promise.allSettled(agents.map((agent) => readSelectedPairs(agent, config.runId)));
+        const samples = readings.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+        const receipts = computeMixedRtcReceipts(config.runId, rows, samples);
+        await writeFile(join(config.directory, 'receipts.json'), JSON.stringify(receipts), { flag: 'wx' });
+        if (!success) {
+            return 'controller';
+        }
+        if (!receipts.passed) {
+            return 'delivery';
+        }
+        stage = 'ice';
+        const measured = receipts.observations.some((sample) =>
+            sample.route !== 'unknown' && sample.iceRttMs !== undefined
+        );
+        return measured ? 'complete' : 'ice';
+    }
+    catch {
+        return stage;
+    }
+}
+
+export function computeMixedRosterState(
+    runId: string,
+    snapshot: JsonComparisonObject
+): 'ready' | 'waiting' | 'invalid' {
+    if (!snapshot || snapshot.runId !== runId || !Array.isArray(snapshot.agents)) {
+        return 'invalid';
+    }
+    const expected = new Map<string, string>([[mixedRtcRoster.github[0], 'github-actions'], [
+        mixedRtcRoster.cloudflare[0],
+        'cloudflare'
+    ]]);
+    let connected = 0;
+    for (const agent of snapshot.agents) {
+        const provider = expected.get(agent?.agentId);
+        if (!provider || agent.runId !== runId) {
+            return 'invalid';
+        }
+        expected.delete(agent.agentId);
+        if (agent.connected !== true || !agent.identity) {
+            continue;
+        }
+        const identity = agent.identity;
+        if (
+            identity.groupId !== runId || identity.applicationId !== 'rallar-server' ||
+            identity.workspaceId !== 'default' ||
+            identity.provider !== provider
+        ) {
+            return 'invalid';
+        }
+        connected++;
+    }
+    return connected === 2 ? 'ready' : 'waiting';
+}
+
+async function readPairReadiness(config: HostedRecipeConfig): Promise<boolean> {
+    const response = await readControl(config, '');
+    if (response.status === 404) {
+        throw new WaitingForPair();
+    }
+    if (!response.ok) {
+        return false;
+    }
+    const state = computeMixedRosterState(config.runId, await response.json());
+    if (state === 'waiting') {
+        throw new WaitingForPair();
+    }
+    return state === 'ready';
+}
+
+function readControl(config: HostedRecipeConfig, suffix: string): Promise<Response> {
+    return fetch('https://control.rallar.intactss.com/runs/' + config.runId + suffix, {
+        headers: { authorization: 'Bearer ' + config.readToken },
+        redirect: 'error',
+        signal: AbortSignal.any([config.signal, AbortSignal.timeout(15000)])
+    });
+}
+
+async function startController(config: HostedRecipeConfig): Promise<boolean> {
+    const { runId, signal } = config;
+    if (validateMixedRtcRunId(runId).length) {
+        return false;
+    }
+    const manifest = await readFile(join(config.directory, 'manifest.json'));
+    const command = [
+        'set -eu',
+        'umask 077',
+        'cd /opt/rallar/ar-eye-hunter',
+        'dir=$(mktemp -d /tmp/mixed-rtc.XXXXXXXX)',
+        'cat > "$dir/input.json"',
+        'export RALLAR_DISTRIBUTED_ARTIFACT_DIR="$dir" RALLAR_DISTRIBUTED_MANIFEST_PATH="$dir/input.json"',
+        'export RALLAR_BLACK_BOX_APPLICATION_ID=rallar-server RALLAR_BLACK_BOX_WORKSPACE_ID=default',
+        'export RALLAR_DISTRIBUTED_RUN_ID=dist-' + runId + ' RALLAR_DISTRIBUTED_CONTROL_RUN_ID=' + runId +
+        ' RALLAR_BLACK_BOX_ROOM_ID=' + runId,
+        'exec timeout 360 bash scripts/hosted-rallar/controller/14-run-distributed-recipe.sh > "$dir/log" 2>&1'
+    ].join('\n');
+    const args = [
+        '-o',
+        'BatchMode=yes',
+        '-o',
+        'StrictHostKeyChecking=yes',
+        '-o',
+        'ConnectTimeout=12',
+        '-i',
+        process.env.HOME + '/.ssh/hetzner',
+        '--',
+        config.user + '@' + config.host,
+        command
+    ];
+    return new Promise((resolve) => {
+        const ssh = execFile('ssh', args, {
+            signal,
+            timeout: 380000,
+            env: { PATH: process.env.PATH, HOME: process.env.HOME }
+        }, (error) => resolve(!error));
+        ssh.stdin?.on('error', () => resolve(false));
+        ssh.stdin?.end(manifest);
+    });
+}

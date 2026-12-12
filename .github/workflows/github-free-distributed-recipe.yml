@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       execution_mode:
-        description: Run GitHub browsers against Hetzner control or the frozen all-local ALM observation
+        description: Select a hosted fleet, local observation or fixed GitHub and Cloudflare pair. Mixed mode ignores all other inputs.
         type: choice
         default: hetzner-control
         options:
           - hetzner-control
           - all-local
           - all-local-postgres
+          - mixed-rtc
       capture_setup_timing:
         description: Retain safe existing API setup timing for the all-local diagnostic only
         type: boolean
@@ -130,6 +131,72 @@ concurrency:
   queue: max
 
 jobs:
+  mixed-rtc:
+    if: ${{ inputs.execution_mode == 'mixed-rtc' }}
+    name: Verify GitHub and Cloudflare RTC pair
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      PILOT_ID: mixed-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Prepare isolated mixed pair
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node scripts/hosted-rallar/mixed-rtc/prepare.ts "$PILOT_ID" "$RUNNER_TEMP"
+      - name: Pin controller SSH identity
+        env:
+          HETZNER_SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          HETZNER_KNOWN_HOSTS: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HETZNER_SSH_PRIVATE_KEY" > ~/.ssh/hetzner
+          printf '%s\n' "$HETZNER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          test -n "$HETZNER_KNOWN_HOSTS"
+          test -n "$HETZNER_SSH_PRIVATE_KEY"
+      - name: Run the hosted RTC pair
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN }}
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_USER: ${{ secrets.HETZNER_USER }}
+        run: exec node scripts/hosted-rallar/mixed-rtc/run.ts "$PILOT_ID" "$RUNNER_TEMP/$PILOT_ID"
+      - name: Summarize mixed RTC evidence
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/$PILOT_ID"
+          {
+            echo "## Mixed RTC $PILOT_ID"
+            if test -f outcome.json; then
+              jq -r '"Stage \(.stage), cleanup \(.cleanup), throttled \(.throttled)"' outcome.json
+            fi
+            if test -f receipts.json; then
+              jq -r '"GitHub → Cloudflare \(.githubToCloudflare), Cloudflare → GitHub \(.cloudflareToGithub)",
+                (.observations | group_by(.agentId, .route)[] |
+                "\(.[0].agentId) \(.[0].route), \(length) samples, last ICE RTT in ms \(map(.iceRttMs // empty) | last // "unknown")")' receipts.json
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain sanitized RTC evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PILOT_ID }}
+          path: |
+            ${{ runner.temp }}/${{ env.PILOT_ID }}/outcome.json
+            ${{ runner.temp }}/${{ env.PILOT_ID }}/receipts.json
+          retention-days: 7
+          if-no-files-found: warn
+
   plan:
     if: ${{ inputs.execution_mode == 'hetzner-control' }}
     name: Plan GitHub Free headless matrix
