@@ -20,7 +20,13 @@ import {
 import { MAX_GROUP_CONCURRENT_EDGE_SETUPS } from './group-lifecycle/to-normalized-group-lifecycle-policy.ts';
 import { decodeGroupPresencePublicationKey } from './group-presence/decode-group-presence-publication-key.ts';
 import { decodeGroupPublicationGrantList } from './group-publication/group-publication-grants.ts';
-import { GROUP_PRESENCE_SESSION_KEYS, type GroupEvent, type GroupRef, type GroupSnapshot } from './group-types.ts';
+import {
+    DEPARTED_GROUP_MEMBER_STATUSES,
+    GROUP_PRESENCE_SESSION_KEYS,
+    type GroupEvent,
+    type GroupRef,
+    type GroupSnapshot
+} from './group-types.ts';
 import { RALLAR_RTC_TOPOLOGY_KINDS, type RallarOverlayTopologySnapshot } from './overlay-topology.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
 import type { StateEventPage } from './state-event-types.ts';
@@ -940,14 +946,8 @@ function validateGroupMember(value: WireValue, ref: GroupRef): void {
     if (member.status === 'active' && member.joined === null) {
         fail('GroupSnapshot active member joined is required');
     }
-    const expectedTerminal = member.status === 'left'
-        ? 'left'
-        : member.status === 'removed'
-        ? 'removed'
-        : member.status === 'banned'
-        ? 'banned'
-        : null;
-    for (const terminal of ['left', 'removed', 'banned'] as const) {
+    const expectedTerminal = DEPARTED_GROUP_MEMBER_STATUSES.find((terminal) => terminal === member.status) ?? null;
+    for (const terminal of DEPARTED_GROUP_MEMBER_STATUSES) {
         if ((terminal === expectedTerminal) !== (member[terminal] !== null)) {
             fail('GroupSnapshot member terminal lifecycle is invalid');
         }

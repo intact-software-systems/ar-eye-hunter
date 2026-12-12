@@ -81,11 +81,14 @@ const HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER = {
     ]
 } as const;
 
-/** The membership fence runs where one hop judges the roster; its rejection only where the server does. */
+/**
+ * The membership fence runs where one hop judges the roster. A left sender's send is refused by the server over WS and
+ * by its own origin over RTC.
+ */
 const MEMBERSHIP_FENCE_KEYS_BY_CARRIER = {
     ws: ['fenced-delivery', 'fenced-catch-up', 'fenced-rejection'],
-    rtc: ['fenced-delivery', 'fenced-catch-up'],
-    'rtc-with-ws-fallback': ['fenced-catch-up']
+    rtc: ['fenced-delivery', 'fenced-catch-up', 'left-sender-own-refusal'],
+    'rtc-with-ws-fallback': ['fenced-catch-up', 'left-sender-own-refusal']
 } as const;
 
 /** The leader cells run on the three agents, the receiver appointed the room's director; the list refusal only over ws. */
@@ -636,6 +639,7 @@ describe('alm-conformance recipe family', () => {
             'fenced-delivery',
             'fenced-catch-up',
             'fenced-rejection',
+            'left-sender-own-refusal',
             'leader-confirms',
             'no-leader-refused',
             'leader-outside-list',
@@ -1042,6 +1046,7 @@ describe('alm-conformance recipe family', () => {
             'receipted-audience',
             'receipted-audience',
             'fenced-catch-up',
+            'left-sender-own-refusal',
             'hand-over-left-out',
             'hand-over-late-joiner',
             'hand-over-frozen-unsubscribed',
@@ -1096,6 +1101,7 @@ describe('alm-conformance recipe family', () => {
             ['smoke', 'full'],
             ['smoke', 'full'],
             ['smoke', 'full'],
+            ['full'],
             ['full'],
             ['full'],
             ['full'],

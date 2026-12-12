@@ -6,7 +6,7 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     computeRtcOutboundCarrierAvailability,
     toRtcCarrierGapFrozenMessage
@@ -16,10 +16,12 @@ import type { RtcFreezingOrigin } from '@shared/multicast/web-rtc-overlay-frozen
 import {
     createOriginOverlay,
     createOriginSnapshot,
-    ORIGIN_ROOM
+    ORIGIN_ROOM,
+    toOriginSnapshotAfterLeave
 } from './rtc-origin-overlay-fixture.ts';
 
 const NOW_MS = Date.parse('2026-01-01T00:00:00Z');
+const SENDER_DEPARTED = { kind: 'unauthorized', cause: 'sender-departed', reason: 'Room sender has left the room' };
 
 describe('computeRtcOutboundCarrierAvailability', () => {
     it('makes the exact accepted server overlay of a flowing room available', () => {
@@ -122,6 +124,34 @@ describe('computeRtcOutboundCarrierAvailability', () => {
             .toMatchObject({ kind: 'pending' });
     });
 
+    it.each([
+        ['on its exact overlay', createOriginOverlay(['b'])],
+        ['in a carrier gap', undefined]
+    ])('refuses the own send of an origin whose room holds its own member left, %s', (_case, overlay) => {
+        expect(computeFor({ room: toOriginSnapshotAfterLeave(createRoom(), 'a'), overlay })).toEqual(SENDER_DEPARTED);
+    });
+
+    it.each(['left', 'removed', 'banned'] as const)(
+        'refuses the own send of an origin whose own member in the room reads %s',
+        (status) => {
+            expect(computeFor({ room: withOwnDeparture(status), overlay: createOriginOverlay(['b']) }))
+                .toEqual(SENDER_DEPARTED);
+        }
+    );
+
+    it('leaves the own send to the room authority when the departed member row belongs to another room', () => {
+        const room = withOwnDeparture('left', 'other-room');
+
+        expect(computeFor({ room, overlay: createOriginOverlay(['b']) })).toMatchObject({ kind: 'pending' });
+    });
+
+    it('leaves another sender\'s copy to the room authority when the origin\'s own member left', () => {
+        const message = { ...createRoomMulticast(), id: { ...createRoomMulticast().id, senderId: 'b' } };
+
+        expect(computeFor({ room: toOriginSnapshotAfterLeave(createRoom(), 'a'), overlay: createOriginOverlay(['b']), message }))
+            .toMatchObject({ kind: 'pending' });
+    });
+
     it('passes a message without a room through as available without an overlay context', () => {
         const message = newALUntargetedMessage(
             {
@@ -204,7 +234,8 @@ function computeFor(input: ComputeForInput) {
             connectedPeerIds: ['b', 'c'],
             nowMs: NOW_MS
         },
-        selfPeerId: 'a'
+        selfPeerId: 'a',
+        selfPrincipalId: 'a'
     });
 }
 
@@ -242,4 +273,27 @@ function createRoomMulticast(): ALMessage {
             options: { reliability: 'at-least-once', ttlMs: 30_000 }
         }
     );
+}
+
+/** The room after `a` left, with `a`'s own member row departed as `status`, in the room or in `groupId`. */
+function withOwnDeparture(status: 'left' | 'removed' | 'banned', groupId = ORIGIN_ROOM.groupId): GroupSnapshot {
+    const room = toOriginSnapshotAfterLeave(createRoom(), 'a');
+    return {
+        ...room,
+        members: room.members.map((member): GroupMember => {
+            if (member.principalId !== 'a' || member.status !== 'left') {
+                return member;
+            }
+            const stamp = member.left;
+            const departed = { ...member, groupId };
+            switch (status) {
+                case 'left':
+                    return departed;
+                case 'removed':
+                    return { ...departed, status, left: null, removed: stamp, banned: null };
+                case 'banned':
+                    return { ...departed, status, left: null, removed: null, banned: stamp };
+            }
+        })
+    };
 }

@@ -156,6 +156,7 @@ export type AlmConformanceScenarioId =
     | 'payload-over-declared-topic-limit'
     | 'room-scoped-send-without-room'
     | 'leader-outside-list'
+    | 'left-sender-own-refusal'
     | 'lost-stream-start'
     | 'lost-stream-start-bounded'
     | 'no-fallback-after-deadline'

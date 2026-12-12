@@ -73,6 +73,7 @@ describe('Rallar companion coverage boundaries', () => {
             'director.relay.stop',
             'formation.command',
             'formation.readiness',
+            'rooms.leave',
             'health',
             'stats',
             'close',
