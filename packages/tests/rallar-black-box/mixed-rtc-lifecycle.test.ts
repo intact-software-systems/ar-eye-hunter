@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 
 import { launchCloudflare } from '../../../scripts/hosted-rallar/mixed-rtc/launch-cloudflare.ts';
-import { startMixedRtcPair } from '../../../scripts/hosted-rallar/mixed-rtc/start-mixed-rtc-pair.ts';
+import { startMixedRtcFleet } from '../../../scripts/hosted-rallar/mixed-rtc/start-mixed-rtc-fleet.ts';
+
+const pair = { github: ['github-01'], cloudflare: ['cloudflare-02'] };
 
 it.each(['success', 'refused', 'startup', 'timeout', 'cancelled', 'cleanup'] as const)(
     'releases only acquired browsers on %s and reports the failed stage',
@@ -16,7 +18,7 @@ it.each(['success', 'refused', 'startup', 'timeout', 'cancelled', 'cleanup'] as 
                 }
             }
         });
-        const outcome = await startMixedRtcPair({
+        const outcome = await startMixedRtcFleet(pair, {
             launchGithub: async () => browser('github'),
             launchCloudflare: async () => {
                 if (scenario === 'refused') {
@@ -24,8 +26,8 @@ it.each(['success', 'refused', 'startup', 'timeout', 'cancelled', 'cleanup'] as 
                 }
                 return browser('cloudflare');
             },
-            join: async () => {
-                if (scenario === 'startup') {
+            join: async (_browser, provider) => {
+                if (scenario === 'startup' && provider === 'cloudflare') {
                     throw new Error('private ticket');
                 }
             },
@@ -79,15 +81,15 @@ it('deletes the acquired Cloudflare session even if the caller aborts before CDP
 
 it('leaves external Cloudflare lifecycle to the signed-in CLI while still closing the GitHub browser', async () => {
     let closed = false;
-    const outcome = await startMixedRtcPair({
+    const outcome = await startMixedRtcFleet(pair, {
         launchGithub: async () => ({
             close: async () => {
                 closed = true;
             }
         }),
         launchCloudflare: undefined,
-        join: async (_github, remote) => {
-            expect(remote).toBeUndefined();
+        join: async (_github, provider) => {
+            expect(provider).toBe('github');
         },
         run: async () => 'complete' as const
     }, new AbortController().signal);
@@ -98,7 +100,7 @@ it('leaves external Cloudflare lifecycle to the signed-in CLI while still closin
 it.each([401, 429])('reports HTTP %i without retrying acquisition or leaking the provider response', async (status) => {
     let calls = 0;
     const signal = new AbortController().signal;
-    const outcome = await startMixedRtcPair({
+    const outcome = await startMixedRtcFleet(pair, {
         launchGithub: async () => ({ close: async () => {} }),
         launchCloudflare: () =>
             launchCloudflare({
@@ -115,4 +117,29 @@ it.each([401, 429])('reports HTTP %i without retrying acquisition or leaking the
     }, signal);
     expect(calls).toBe(1);
     expect(outcome).toEqual({ stage: 'cloudflare', cleanup: true, throttled: status === 429, providerHttpStatus: status });
+});
+
+it('releases every acquired session after partial provisioning and continues past a failed close', async () => {
+    const closed: string[] = [];
+    const launch = async (id: string) => {
+        if (id === 'cloudflare-04') {
+            throw new Error('Cloudflare HTTP 429');
+        }
+        return {
+            close: async () => {
+                closed.push(id);
+                if (id === 'github-01') {
+                    throw new Error('close');
+                }
+            }
+        };
+    };
+    const outcome = await startMixedRtcFleet({ github: ['github-01', 'github-02'], cloudflare: ['cloudflare-03', 'cloudflare-04'] }, {
+        launchGithub: launch,
+        launchCloudflare: launch,
+        join: async () => {},
+        run: async () => 'complete' as const
+    }, new AbortController().signal);
+    expect(outcome).toMatchObject({ stage: 'cloudflare', cleanup: false, throttled: true });
+    expect(closed.sort()).toEqual(['cloudflare-03', 'github-01', 'github-02']);
 });

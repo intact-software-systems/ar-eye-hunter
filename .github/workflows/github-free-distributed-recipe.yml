@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       execution_mode:
-        description: Select a hosted fleet, local observation or fixed GitHub and Cloudflare pair. Mixed mode ignores all other inputs.
+        description: Mixed RTC uses one per provider. Mixed fleet uses total agents and agents per job only.
         type: choice
         default: hetzner-control
         options:
@@ -13,6 +13,8 @@ on:
           - all-local-postgres
           - mixed-rtc
           - mixed-rtc-cli
+          - mixed-fleet
+          - mixed-fleet-cli
       capture_setup_timing:
         description: Retain safe existing API setup timing for the all-local diagnostic only
         type: boolean
@@ -39,11 +41,11 @@ on:
         required: true
         default: apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json
       target_agent_count:
-        description: Total GitHub-hosted headless agents to start
+        description: Total agents (mixed fleet includes both providers, 2 to 10)
         type: number
         default: 50
       agents_per_job:
-        description: Headless agents to run in each GitHub-hosted job
+        description: Agents per GitHub job (mixed fleet uses one job and requires 1 to 5 per provider)
         type: number
         default: 3
       max_parallel_jobs:
@@ -133,8 +135,8 @@ concurrency:
 
 jobs:
   mixed-rtc:
-    if: ${{ inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-rtc-cli' }}
-    name: Verify GitHub and Cloudflare RTC pair
+    if: ${{ inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet' || inputs.execution_mode == 'mixed-fleet-cli' }}
+    name: Verify GitHub and Cloudflare RTC delivery
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 15
@@ -150,11 +152,27 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - name: Prepare isolated mixed pair
+      - name: Validate fleet allocation
+        env:
+          MODE: ${{ inputs.execution_mode }}
+          TOTAL: ${{ inputs.target_agent_count }}
+          LOCAL_COUNT: ${{ inputs.agents_per_job }}
+        run: |
+          if [[ "$MODE" == mixed-fleet* ]]; then
+            [[ "$TOTAL" =~ ^([2-9]|10)$ && "$LOCAL_COUNT" =~ ^[1-5]$ ]] || exit 2
+            remote=$((TOTAL - LOCAL_COUNT))
+            [[ "$remote" =~ ^[1-5]$ ]] || exit 2
+          else
+            LOCAL_COUNT=1
+            remote=1
+          fi
+          echo "LOCAL_AGENT_COUNT=$LOCAL_COUNT" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_COUNT=$remote" >> "$GITHUB_ENV"
+      - name: Prepare isolated mixed room
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          node scripts/hosted-rallar/mixed-rtc/prepare.ts "$PILOT_ID" "$RUNNER_TEMP"
+          node scripts/hosted-rallar/mixed-rtc/prepare.ts "$PILOT_ID" "$RUNNER_TEMP" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT"
       - name: Pin controller SSH identity
         env:
           HETZNER_SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
@@ -169,12 +187,12 @@ jobs:
       - name: Run the hosted RTC pair
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ inputs.execution_mode == 'mixed-rtc' && secrets.RALLAR_BROWSER_RUN_TOKEN || '' }}
-          PILOT_MODE: ${{ inputs.execution_mode }}
+          CLOUDFLARE_API_TOKEN: ${{ (inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') && secrets.RALLAR_BROWSER_RUN_TOKEN || '' }}
+          PILOT_MODE: ${{ (inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') && 'mixed-rtc-cli' || 'mixed-rtc' }}
           RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN }}
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USER: ${{ secrets.HETZNER_USER }}
-        run: exec node scripts/hosted-rallar/mixed-rtc/run.ts "$PILOT_ID" "$RUNNER_TEMP/$PILOT_ID"
+        run: exec node scripts/hosted-rallar/mixed-rtc/run.ts "$PILOT_ID" "$RUNNER_TEMP/$PILOT_ID" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT"
       - name: Summarize mixed RTC evidence
         if: always()
         run: |
@@ -185,7 +203,10 @@ jobs:
               jq -r '"Stage \(.stage), cleanup \(.cleanup), throttled \(.throttled)"' outcome.json
             fi
             if test -f receipts.json; then
-              jq -r '"GitHub → Cloudflare \(.githubToCloudflare), Cloudflare → GitHub \(.cloudflareToGithub)",
+              jq -r '(if .delivery then
+                  "Ready \(.ready)/\(.planned)",
+                  (.delivery | to_entries[] | "\(.key) planned \(.value.planned), sent \(.value.sent), received \(.value.received), missing \(.value.missing), duplicates \(.value.duplicates)")
+                else "GitHub → Cloudflare \(.githubToCloudflare), Cloudflare → GitHub \(.cloudflareToGithub)" end),
                 (.observations | group_by(.agentId, .route)[] |
                 "\(.[0].agentId) \(.[0].route), \(length) samples, last ICE RTT in ms \(map(.iceRttMs // empty) | last // "unknown")")' receipts.json
             fi

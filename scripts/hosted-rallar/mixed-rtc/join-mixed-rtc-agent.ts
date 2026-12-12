@@ -3,7 +3,7 @@ import type { Browser, Page } from 'playwright';
 
 import { createRunnerAgentLaunchUrl } from '../../../apps/rallar-black-box/src/runner-agent-launch.ts';
 import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
-import { mixedRtcRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 
 import { observeSelectedPairs } from './observe-selected-pairs.ts';
 
@@ -13,6 +13,7 @@ export interface MixedRtcAgent {
 }
 
 interface MixedRtcRun {
+    readonly agentId: string;
     readonly runId: string;
     readonly signal: AbortSignal;
 }
@@ -21,26 +22,26 @@ const apiBaseUrl = 'https://api.rallar.intactss.com';
 
 export async function joinMixedRtcAgent(
     browser: Browser,
-    provider: keyof typeof mixedRtcRoster,
+    provider: keyof MixedRoster,
     run: MixedRtcRun
 ): Promise<MixedRtcAgent> {
-    const agentId = mixedRtcRoster[provider][0];
+    const { agentId } = run;
     const context = browser.contexts()[0] ?? await browser.newContext();
     const page = context.pages()[0] ?? await context.newPage();
     await page.addInitScript(observeSelectedPairs);
     const username = 'rtc-' + randomUUID().slice(0, 16);
     const ticket = await readAgentTicket({ agentId, username, apiBaseUrl }, run.signal);
-    const url = createMixedAgentUrl(run.runId, provider, username);
+    const url = createMixedAgentUrl(run.runId, provider, { username, agentId });
     url.hash = new URLSearchParams({ agentSessionTicket: ticket }).toString();
     run.signal.throwIfAborted();
     await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 });
     return { agentId, page };
 }
 
-export function createCloudflareLaunchScript(runId: string): string {
+export function createCloudflareLaunchScript(runId: string, agentId: string): string {
     const username = 'rtc-' + randomUUID().slice(0, 16);
-    const url = createMixedAgentUrl(runId, 'cloudflare', username);
-    const settings = { agentId: mixedRtcRoster.cloudflare[0], username, apiBaseUrl, launch: url.href };
+    const url = createMixedAgentUrl(runId, 'cloudflare', { username, agentId });
+    const settings = { agentId, username, apiBaseUrl, launch: url.href };
     // Serialize only public launch settings. Credentials and the ticket stay inside the disposable page.
     return `async ({page})=>{
         await page.goto(${JSON.stringify(url.origin)},{waitUntil:'domcontentloaded'});
@@ -54,13 +55,17 @@ export function createCloudflareLaunchScript(runId: string): string {
     }`;
 }
 
-function createMixedAgentUrl(runId: string, provider: keyof typeof mixedRtcRoster, username: string): URL {
+function createMixedAgentUrl(
+    runId: string,
+    provider: keyof MixedRoster,
+    { username, agentId }: Pick<TicketRequest, 'username' | 'agentId'>
+): URL {
     const url = new URL(createRunnerAgentLaunchUrl({
         origin: 'https://blackbox.rallar.intactss.com',
         providerMode: 'browser-rallar',
         controlWsUrl: 'wss://control.rallar.intactss.com/control',
         runId,
-        agentId: mixedRtcRoster[provider][0],
+        agentId,
         groupId: runId,
         apiBaseUrl,
         applicationId: 'rallar-server',

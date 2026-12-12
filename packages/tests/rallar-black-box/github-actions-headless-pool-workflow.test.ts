@@ -317,6 +317,8 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
     });
 
     it.each([
+        { executionMode: 'mixed-fleet', selectedJobs: ['mixed-rtc'] },
+        { executionMode: 'mixed-fleet-cli', selectedJobs: ['mixed-rtc'] },
         { executionMode: 'mixed-rtc', selectedJobs: ['mixed-rtc'] },
         { executionMode: 'mixed-rtc-cli', selectedJobs: ['mixed-rtc'] },
         { executionMode: 'all-local', selectedJobs: ['all-local'] },
@@ -333,7 +335,7 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         expect(mode).toMatchObject({
             type: 'choice',
             default: 'hetzner-control',
-            options: ['hetzner-control', 'all-local', 'all-local-postgres', 'mixed-rtc', 'mixed-rtc-cli']
+            options: ['hetzner-control', 'all-local', 'all-local-postgres', 'mixed-rtc', 'mixed-rtc-cli', 'mixed-fleet', 'mixed-fleet-cli']
         });
         const local = required(workflow.jobs?.['all-local'], 'all-local job');
         expect(local['runs-on']).toBe('ubuntu-latest');

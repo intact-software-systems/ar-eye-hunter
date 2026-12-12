@@ -1,6 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import {
+    computeMixedFleet,
+    type MixedFleet
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import { createCloudflareLaunchScript } from './join-mixed-rtc-agent.ts';
@@ -10,24 +14,28 @@ const cancellation = new AbortController();
 process.once('SIGINT', () => cancellation.abort());
 process.once('SIGTERM', () => cancellation.abort());
 const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(900000)]);
-const [ref] = process.argv.slice(2);
+const [ref, github = '1', cloudflare = '1'] = process.argv.slice(2);
+const plan = computeMixedFleet(github, cloudflare);
 
 class PreparingRunner extends Error {}
 
-if (!ref || !process.env.CLOUDFLARE_ACCOUNT_ID) {
-    console.error('Set CLOUDFLARE_ACCOUNT_ID and pass a trusted branch name.');
+if (!plan || ![3, 5].includes(process.argv.length) || !ref || !process.env.CLOUDFLARE_ACCOUNT_ID) {
+    console.error(
+        'Set CLOUDFLARE_ACCOUNT_ID and pass a trusted branch name followed optionally by GitHub and Cloudflare counts (1-5 each).'
+    );
     process.exit(2);
 }
 
 try {
-    await dispatch(ref);
+    console.log(JSON.stringify(plan.budget));
+    await dispatch(ref, plan);
 }
 catch {
     console.error('Mixed pilot failed or was cancelled. Check the GitHub job summary and the last local stage.');
     process.exitCode = 1;
 }
 
-async function dispatch(branch: string): Promise<void> {
+async function dispatch(branch: string, fleet: MixedFleet): Promise<void> {
     const run = await execute('gh', [
         'workflow',
         'run',
@@ -35,11 +43,13 @@ async function dispatch(branch: string): Promise<void> {
         '--ref',
         branch,
         '-f',
-        'execution_mode=mixed-rtc-cli',
+        fleet.total === 2 ? 'execution_mode=mixed-rtc-cli' : 'execution_mode=mixed-fleet-cli',
         '-f',
         'rollout_control_plane=false',
         '-f',
-        'target_agent_count=2'
+        'target_agent_count=' + fleet.total,
+        '-f',
+        'agents_per_job=' + fleet.roster.github.length
     ], { signal, timeout: 30000 });
     const match = /https:\/\/github\.com\/intact-software-systems\/ar-eye-hunter\/actions\/runs\/(\d+)/.exec(
         run.stdout
@@ -53,7 +63,7 @@ async function dispatch(branch: string): Promise<void> {
         await TryWithPolicy.defaults().maxAttempts(100).maxElapsedMsecs(300000).retryIntervalMsecs(3000)
             .maxRetryIntervalMsecs(5000).retryIf((error) => error instanceof PreparingRunner && !signal.aborted)
             .run(() => readRunner(id));
-        await runCloudflare(id);
+        await runCloudflare(id, fleet.roster.cloudflare);
     }
     catch {
         await execute('gh', ['run', 'cancel', id], { timeout: 10000 }).catch(() =>
@@ -82,35 +92,50 @@ async function readRunner(id: string): Promise<void> {
     throw new PreparingRunner();
 }
 
-async function runCloudflare(id: string): Promise<void> {
-    console.log('Acquiring one Cloudflare browser');
-    const acquired = await execute('cf', ['browser-run', 'devtools', 'browser', 'create', '--keep-alive', '540000'], {
-        signal,
-        timeout: 30000
-    });
-    const session = JSON.parse(acquired.stdout).sessionId;
-    if (typeof session !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
-        throw new Error('Invalid session');
-    }
+async function runCloudflare(id: string, agentIds: readonly string[]): Promise<void> {
+    const sessions: string[] = [];
     try {
-        const script = createCloudflareLaunchScript('mixed-' + id + '-1');
-        console.log('Joining the isolated room');
-        await execute('cf', [
-            'browser-run',
-            'script',
-            'execute',
-            session,
-            '--text',
-            '--library',
-            'playwright',
-            '--code',
-            script
-        ], { signal, timeout: 50000 });
+        for (const agentId of agentIds) {
+            console.log('Acquiring ' + agentId);
+            const acquired = await execute('cf', [
+                'browser-run',
+                'devtools',
+                'browser',
+                'create',
+                '--keep-alive',
+                '540000'
+            ], { signal, timeout: 30000 });
+            const session = JSON.parse(acquired.stdout).sessionId;
+            if (typeof session !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
+                throw new Error('Invalid session');
+            }
+            sessions.push(session);
+            const script = createCloudflareLaunchScript('mixed-' + id + '-1', agentId);
+            await execute('cf', [
+                'browser-run',
+                'script',
+                'execute',
+                session,
+                '--text',
+                '--library',
+                'playwright',
+                '--code',
+                script
+            ], { signal, timeout: 50000 });
+        }
         console.log('Waiting for the GitHub receipt and ICE checks');
         await execute('gh', ['run', 'watch', id, '--exit-status', '--interval', '5'], { signal, timeout: 490000 });
     }
     finally {
-        await execute('cf', ['browser-run', 'devtools', 'browser', 'delete', session, '--force'], { timeout: 12000 });
-        console.log('Cloudflare browser deleted');
+        const closed = await Promise.allSettled(
+            sessions.map((session) =>
+                execute('cf', ['browser-run', 'devtools', 'browser', 'delete', session, '--force'], { timeout: 15000 })
+            )
+        );
+        const count = closed.filter((result) => result.status === 'fulfilled').length;
+        console.log('Cloudflare browsers deleted ' + count + '/' + sessions.length);
+        if (count !== sessions.length) {
+            throw new Error('Incomplete cleanup');
+        }
     }
 }

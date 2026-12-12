@@ -6,17 +6,27 @@ import type {
     JsonComparisonObject,
     JsonValue
 } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
-import { computeMixedRtcReceipts } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import {
-    mixedRtcRoster,
+    computeFleetReceipts,
+    type FleetReport
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+import {
+    computeMixedRtcReceipts,
+    decodeObservation,
+    type MixedRtcObservation,
+    type MixedRtcReceipts
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import {
     validateMixedRtcRunId
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import { readSelectedPairs, type MixedRtcAgent } from './join-mixed-rtc-agent.ts';
-import type { MixedRtcRunStage } from './start-mixed-rtc-pair.ts';
+import type { MixedRtcRunStage } from './start-mixed-rtc-fleet.ts';
 
 export interface HostedRecipeConfig {
+    readonly roster: MixedRoster;
     readonly runId: string;
     readonly directory: string;
     readonly readToken: string;
@@ -25,15 +35,15 @@ export interface HostedRecipeConfig {
     readonly signal: AbortSignal;
 }
 
-class WaitingForPair extends Error {}
+class WaitingForFleet extends Error {}
 
 export async function runHostedRecipe(
     config: HostedRecipeConfig,
     agents: readonly MixedRtcAgent[]
 ): Promise<MixedRtcRunStage> {
-    const policy = TryWithPolicy.defaults().maxAttempts(60).maxElapsedMsecs(60000).maxRetryIntervalMsecs(1500)
-        .retryIf((error) => error instanceof WaitingForPair && !config.signal.aborted);
-    const ready = await policy.run(() => readPairReadiness(config));
+    const policy = TryWithPolicy.defaults().maxAttempts(130).maxElapsedMsecs(165000).maxRetryIntervalMsecs(1500)
+        .retryIf((error) => error instanceof WaitingForFleet && !config.signal.aborted);
+    const ready = await policy.run(() => readFleetReadiness(config));
     if (!ready) {
         return 'readiness';
     }
@@ -49,7 +59,7 @@ export async function runHostedRecipe(
         );
         const readings = await Promise.allSettled(agents.map((agent) => readSelectedPairs(agent, config.runId)));
         const samples = readings.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-        const receipts = computeMixedRtcReceipts(config.runId, rows, samples);
+        const receipts = await readReceipts(config, rows, samples);
         await writeFile(join(config.directory, 'receipts.json'), JSON.stringify(receipts), { flag: 'wx' });
         if (!success) {
             return 'controller';
@@ -68,17 +78,42 @@ export async function runHostedRecipe(
     }
 }
 
+async function readReceipts(
+    config: HostedRecipeConfig,
+    rows: JsonValue[],
+    samples: JsonValue[]
+): Promise<MixedRtcReceipts | (FleetReport & { readonly observations: readonly MixedRtcObservation[]; })> {
+    const { roster, runId } = config;
+    if (roster.github.length + roster.cloudflare.length === 2) {
+        return computeMixedRtcReceipts(runId, rows, samples);
+    }
+    const response = await readControl(config, '/events.jsonl');
+    if (!response.ok) {
+        throw new Error('Missing recorded events');
+    }
+    const events: JsonValue[] = (await response.text()).split(/\r?\n/).filter((line) => line.trim()).map((line) =>
+        JSON.parse(line)
+    );
+    const report = computeFleetReceipts({ runId, roster, rows, events });
+    const observations = samples.flatMap((sample) => decodeObservation(runId, sample, roster));
+    return { ...report, observations };
+}
+
 export function computeMixedRosterState(
     runId: string,
-    snapshot: JsonComparisonObject
+    snapshot: JsonComparisonObject,
+    roster: MixedRoster
 ): 'ready' | 'waiting' | 'invalid' {
     if (!snapshot || snapshot.runId !== runId || !Array.isArray(snapshot.agents)) {
         return 'invalid';
     }
-    const expected = new Map<string, string>([[mixedRtcRoster.github[0], 'github-actions'], [
-        mixedRtcRoster.cloudflare[0],
-        'cloudflare'
-    ]]);
+    const expected = new Map<string, string>();
+    for (const id of roster.github) {
+        expected.set(id, 'github-actions');
+    }
+    for (const id of roster.cloudflare) {
+        expected.set(id, 'cloudflare');
+    }
     let connected = 0;
     for (const agent of snapshot.agents) {
         const provider = expected.get(agent?.agentId);
@@ -99,20 +134,20 @@ export function computeMixedRosterState(
         }
         connected++;
     }
-    return connected === 2 ? 'ready' : 'waiting';
+    return connected === roster.github.length + roster.cloudflare.length ? 'ready' : 'waiting';
 }
 
-async function readPairReadiness(config: HostedRecipeConfig): Promise<boolean> {
+async function readFleetReadiness(config: HostedRecipeConfig): Promise<boolean> {
     const response = await readControl(config, '');
     if (response.status === 404) {
-        throw new WaitingForPair();
+        throw new WaitingForFleet();
     }
     if (!response.ok) {
         return false;
     }
-    const state = computeMixedRosterState(config.runId, await response.json());
+    const state = computeMixedRosterState(config.runId, await response.json(), config.roster);
     if (state === 'waiting') {
-        throw new WaitingForPair();
+        throw new WaitingForFleet();
     }
     return state === 'ready';
 }
