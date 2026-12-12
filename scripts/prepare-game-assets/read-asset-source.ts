@@ -1,10 +1,11 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 interface AssetSource {
-    readonly metadata: unknown;
+    readonly metadata: ApiJsonValue;
     readonly glb: Uint8Array;
 }
 
@@ -20,6 +21,6 @@ export async function readAssetSource(
             return Either.ofLeft(`source actual redirected path, expected local ${path}`);
         }
     }
-    const metadata: unknown = JSON.parse(await readFile(descriptionPath, 'utf8'));
+    const metadata: ApiJsonValue = JSON.parse(await readFile(descriptionPath, 'utf8'));
     return Either.ofRight({ metadata, glb: await readFile(exportPath) });
 }

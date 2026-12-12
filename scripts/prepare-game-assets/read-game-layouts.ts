@@ -4,6 +4,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { GameLayouts, LayoutPlacement } from '../../packages/game-assets/layout.ts';
+import type { ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import { identifier, type SelectedAsset } from './asset-description.ts';
@@ -62,7 +63,7 @@ export async function readGameLayouts(
     if (await realpath(path) !== path) {
         return Either.ofLeft('redirected game-layouts.json');
     }
-    const ids: unknown = JSON.parse(await readFile(path, 'utf8'));
+    const ids: ApiJsonValue = JSON.parse(await readFile(path, 'utf8'));
     if (!isSelection(ids)) {
         return Either.ofLeft(schema.errorsText(isSelection.errors, { dataVar: 'game-layouts.json' }));
     }
