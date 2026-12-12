@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { build } from 'esbuild';
+import { resolve } from 'node:path';
 
 const studio = 'http://127.0.0.1:5718/';
 
@@ -105,4 +107,38 @@ test('load failure can be retried and late completions never replace a new choic
     await expect(page.getByLabel('Clip time')).not.toHaveValue('0');
     await expect(page.getByText(/17 joints/)).toBeVisible();
     expect((await page.request.get(studio + 'ar-eye-hunter-v1/unselected.glb')).status()).toBe(404);
+});
+
+test('an empty collection disables all model and selection controls', async ({ page }) => {
+    const empty = await build({
+        entryPoints: [resolve(import.meta.dirname, '../../game-asset-preview/preview.ts')],
+        define: { STUDIO_ASSETS: '[]' },
+        bundle: true,
+        format: 'esm',
+        write: false
+    });
+    await page.route(
+        '**/assets/*.js',
+        (route) => route.fulfill({ contentType: 'text/javascript', body: empty.outputFiles[0].text })
+    );
+    await page.goto(studio);
+    await expect(page.getByText('No assets selected by any game.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Reset view' })).toBeDisabled();
+    for (
+        const name of [
+            'Animation',
+            'Clip time',
+            'Wireframe',
+            'Skeleton',
+            'Attachments',
+            'Surface',
+            'Lighting',
+            'Selection',
+            'Quality',
+            'Detail'
+        ]
+    ) {
+        await expect(page.getByLabel(name)).toBeDisabled();
+    }
 });

@@ -20,7 +20,8 @@ const status = document.querySelector<HTMLOutputElement>('#status')!;
 const game = document.querySelector<HTMLSelectElement>('#game')!;
 const quality = document.querySelector<HTMLSelectElement>('#quality')!;
 const level = document.querySelector<HTMLSelectElement>('#level')!;
-
+const reset = document.querySelector<HTMLButtonElement>('#reset')!;
+const light = document.querySelector<HTMLSelectElement>('#light')!;
 const surface = document.querySelector<HTMLSelectElement>('#surface')!;
 const wire = document.querySelector<HTMLInputElement>('#wire')!;
 const bones = document.querySelector<HTMLInputElement>('#bones')!;
@@ -53,6 +54,7 @@ let last = 0;
 let needsFraming = true;
 
 function startStudio() {
+    clearModel();
     showCollection();
 
     level.onchange = () => {
@@ -60,7 +62,6 @@ function startStudio() {
         document.querySelector('#profile')!.textContent = 'Manual detail';
         void loadLevel();
     };
-    const light = document.querySelector<HTMLSelectElement>('#light')!;
     startLighting(light, scene);
     for (const control of [wire, surface, bones, sockets]) {
         control.onchange = inspect;
@@ -75,7 +76,7 @@ function startStudio() {
         current?.pose(clip.value, scrub.valueAsNumber);
         updateTimeline();
     };
-    document.querySelector<HTMLButtonElement>('#reset')!.onclick = resetView;
+    reset.onclick = resetView;
 
     const observer = new ResizeObserver(resize);
     observer.observe(stage);
@@ -114,6 +115,7 @@ function showCollection() {
         selectAsset(initial.id);
     }
     else {
+        game.disabled = quality.disabled = level.disabled = true;
         status.textContent = 'No assets selected by any game.';
     }
 }
@@ -229,7 +231,7 @@ function clearModel() {
     metrics.replaceChildren();
     time.textContent = '';
     maps.replaceChildren();
-    for (const control of [play, clip, scrub, bones, sockets, surface, wire]) {
+    for (const control of [play, clip, scrub, bones, sockets, surface, wire, reset, light]) {
         control.disabled = true;
     }
 }
@@ -239,7 +241,7 @@ function showModel(loaded: InspectedModel, cost: StudioAsset['levels'][number]) 
     restoreAnimation(loaded);
     bones.disabled = !loaded.skeleton.bones.length;
     sockets.disabled = !loaded.markers.length;
-    wire.disabled = false;
+    wire.disabled = reset.disabled = light.disabled = false;
     showMaps(loaded);
     inspect();
 }
