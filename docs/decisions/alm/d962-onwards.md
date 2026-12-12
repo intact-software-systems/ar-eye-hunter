@@ -4099,13 +4099,13 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   sends a `missing-seq` repair request beside it, and a renewal (D680) asks again by its gap NACK alone. An
   arrival reports, and arms a renewal for, every missing sequence no buffered copy vouches for;
   `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
-  ranges its own arrival reported while the renewal chain that arrival armed may still ask for them: it arrived
-  over the arrival's carrier, its chain has not yet reached its last renewal, and its renewals, which expire with it
-  (or, for a copy with no deadline, a durable-effect retention after its report), run past that chain's end, or still
-  have a renewal due after now at its earliest and before they expire at its latest (`isALInboundGapReportAskingOn`;
-  the lane's stretch is not recorded, so a renewal is read across the whole stretch range). The last clause lets a
-  burst of copies that live as long as their reporter ride its chain, as the re-review of round 3 asked: a rule that
-  required the reporter to outlive the arrival had every copy of a burst living under 10.5 s report again. A reporter
+  ranges its own arrival reported while one of that arrival's renewals is certainly still to come: it arrived over
+  the arrival's carrier, and a renewal is due after now at its earliest and, at its latest, more than
+  `gapRenewalClaimMarginMs` (100 ms) before the copy's timers expire, with it or, for a copy with no deadline, a
+  durable-effect retention after its report (`isALInboundGapReportAskingOn`; the lane's stretch is not recorded, so
+  a renewal is read across the whole stretch range). So a burst of copies that live as long as their reporter rides
+  its chain, as the re-review of round 3 asked: a rule that required the reporter to outlive the arrival had every
+  copy of a burst living under 10.5 s report again. A reporter
   that only outlives the arrival vouches for nothing (re-review 4, below). So a later arrival
   behind a gap that stands reports nothing, a lost first report is renewed even when the copy that revealed it
   lives less than the first renewal's delay, a copy that reveals a sequence below every copy that reported one (a
@@ -4131,12 +4131,11 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   supersedence key replaces the copy that reported it: that copy's chain keeps asking with its own timers, but the
   report leaves with its slot, so the next arrival reports again and two chains ask until the older one ends.
   Carrying the report to the newer slot would also need the older copy's timer end recorded. Each buffered slot
-  records the gap its own arrival reported, the ranges it armed renewals for and when that chain asks for the
-  last time at the latest (`gapReport`: `missingRanges` and `chainEndsAtMs`, 10.5 s after the report, the
-  intervals at their longest stretch), or null when it reported none. A slot written before the record holds no
+  records the gap its own arrival reported, the ranges it armed renewals for and when (`gapReport`: `missingRanges`
+  and `reportedAtMs`), or null when it reported none. A slot written before the record holds no
   field and reads as null, a copy whose chain runs no more: no migration and no backfill. The slot is the same
-  JSON state row on every store (memory, IndexedDB and PostgreSQL), so no schema changes. A restart can come up
-  to 3.5 s after a chain stretched less than the most actually ended.
+  JSON state row on every store (memory, IndexedDB and PostgreSQL), so no schema changes. When the next arrival
+  restarts was ruled again on 2026-12-12, below.
 - Amended the same day, ruling "In #1172, test first (Recommended)", as corrected by ruling "Restore the exclusion
   (Recommended)": every range a copy that owes the start reveals on a track still at position 0 holds it at the WS
   server (`isALOrderingHeldStartRange`): the WS send its carrier prior names, one further down that a buffered copy
@@ -4155,29 +4154,59 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   as long as the arrival's own would. Round 4 added that clause to hold back reports from short-lived copies behind a
   longer-lived reporter, and no test pinned it. A reporter of 5 s asks at 0, 1 and 3 s and its request at 7 s never
   runs; an arrival at 3.2 s living 1.5 s then asked for nothing, ever, where `main` asks at once (the same for a
-  reporter of 9 s and an arrival at 7.1 s). Now a reporter vouches only while its chain has not ended and its timers
-  run through that end (ruling "Next arrival restarts"), or while one of its renewals is certainly still to come.
-  Measured in the runtime, a reporter then an arrival, 1,872 cells (26 reporter lifetimes, 12 arrival times, both
-  ends of the stretch, arrivals living 1.5 s, 60 s or as long as the reporter): the arrival's gap is asked for
-  nothing where `main` asks in 18 cells, all of them the ruled restart window, a reporter that outlives 10.5 s and an
-  arrival 7.1 or 10.4 s after its report. Three limits stay, each on the limits page.
-  - A copy that lives 1.5 s or less never vouches, since its first renewal is due 1 to 1.5 s after its report and
-    is not certain to run. Twenty copies 50 ms apart behind one gap send 4 to 6 gap NACKs from 2 reporters when each
-    lives 1,501 ms to 4.4 s and 3 or 4 from 1 reporter from 4.6 s up, where `main` sends 22 to 24 gap NACKs and as many repair
-    requests; living 1,001 to 1,500 ms they send 42 at the shortest stretch (each reports and renews once) and 21 at
-    the longest, against 22 and 22 on `main`. Forty copies living 1.5 s behind a reporter of 5 s that has asked for
-    the last time send 80 gap NACKs at the shortest stretch and 40 at the longest, against 40 and 40 repair requests
-    on `main`; living 2 s they send 4. The removed clause sent none of those 80, and left the last of them unasked.
-  - The rule reads a renewal's due time with no claim latency. A reporter of 4.6 s whose third request is due at
-    4.5 s vouches for an arrival at 2.9 s; claimed 100 ms late, that request never runs, on `main` as here, and here
-    the arrival asked for nothing. A margin of `m` before the reporter's expiry would move the 1.5 s floor above to
-    1.5 s + `m`, and none is applied. Measured with one patched in: at 100 ms that arrival asks, and a burst of 20
-    copies living 1,501 to 1,600 ms sends 42 gap NACKs where it sends 4; at 3 s (the engine's idle ceiling) bursts
-    living up to 4.4 s send 42 to 63 and a stream of copies living 4.4 s sends 642 in 12 s, against 242 and 242
-    repair requests on `main`, and a request claimed 3.2 s late is still vouched for and lost.
-  - The timer of a held start range outlives its copy, and the rule reads the copy's own lifetime: a recorded copy of
-    5 s on a track at its start, then a copy at 3.2 s, sends 6 gap NACKs from two chains until the hold ends, where
-    `main` sends 4 and 4 repair requests.
+  reporter of 9 s and an arrival at 7.1 s). A reporter now vouches only while one of its renewals is certainly still
+  to come. That correction left two windows open, measured then and put to the maintainer: an arrival 7 to 10.5 s
+  after the report behind a reporter that outlives 10.5 s stayed silent (18 of 1,872 measured cells), and a renewal
+  claimed after its reporter expired was vouched for and never ran. Both are ruled next.
+- Amended 2026-12-12, rulings "Restart after the last ask (Recommended)" and "100 ms margin (Recommended)", asked
+  through AskUserQuestion and relayed by the "ALM production readiness plan" session; both questions are below, word
+  for word.
+  - Restart: from 7 s after a report, the last renewal's earliest time, the chain may have asked for the last time,
+    so the next arrival reports the gap again and arms a fresh chain. Before, it did so only from 10.5 s, the last
+    renewal's latest time. Where the first chain's last request was stretched past that arrival the two overlap by
+    that one request. The slot records when its arrival reported (`reportedAtMs`) in place of the chain's latest end
+    (`chainEndsAtMs`, new in this pull request and never released), and the 10.5 s constant and the clause that read
+    it are deleted: the rule is the one renewal clause.
+  - Margin: a renewal counts only when it is due, at the longest stretch, more than `gapRenewalClaimMarginMs`
+    (100 ms, in `AL_MESSAGE_RESOURCE_LIMITS`) before the reporter's timers end. A timer expires at its reporter's
+    deadline inclusive, so a renewal due exactly the margin before it and claimed the margin late does not run; the
+    rule therefore asks for more than the margin, and a reporter of 4.6 s does not vouch through its third request,
+    due at 4.5 s.
+  - Measured in the runtime against `main` `7c345e1580`, a reporter then an arrival, 1,872 cells (26 reporter
+    lifetimes, 12 arrival times, both ends of the stretch, arrivals living 1.5 s, 60 s or as long as the reporter):
+    the arrival's gap is asked for in every cell where `main` asks for it (the 18 silent cells of the correction are
+    gone), and the rule as written predicts every cell. After the arrival the two copies send 1,609, 1,111 and 2,261
+    gap NACKs over the three arrival lifetimes, where `main` sends 1,045 gap NACKs and 1,045 repair requests in
+    each: an arrival that reports arms its own chain of up to four requests, where `main`'s later arrival reports
+    once.
+  - Twenty copies 50 ms apart behind one gap send 42 gap NACKs when each lives 1,001 to 1,600 ms (each reports, and
+    renews once; 21 at the longest stretch up to 1,500 ms), 4 from 2 reporters living 1.7 to 3 s, 6 living 4 to
+    4.6 s, and 3 or 4 from 1 reporter from 6 s up, where `main` sends 22 to 24 gap NACKs and as many repair
+    requests. A stream of one copy every 50 ms for 12 s behind one gap sends 7 gap NACKs from 2 reporters when the
+    copies live 30 or 60 s (reports at 0 and 7 s), where the 10.5 s restart sent 6 and `main` sends 243 and 243
+    repair requests; living 5 or 9 s it sends 11 to 14, living 2 to 4.4 s 24 to 34, and living 1.2 or 1.6 s 461
+    against 241 and 241.
+  - The restart's cost shows behind a reporter that lives on: forty copies living 1.5 s that arrive from 7 s behind a
+    reporter of 30 s send 80 gap NACKs at the shortest stretch (each reports and renews once), where the 10.5 s
+    restart sent none and `main` sends 40 and 40 repair requests. Behind a reporter of 5 s that has asked for the
+    last time the same forty send 80 at the shortest stretch and 40 at the longest, as before this amendment; living
+    2 s they send 4.
+  - How late the lane claims a renewal was measured in a test harness on the real engine with real timers, since
+    the `ws` lane's log holds no renewal claim: its one gap cell is repaired before the first renewal is due, and
+    the lane's `claim-settled` diagnostic states the due time a reservation leaves, not the timer's. Idle, 12 and 60
+    renewals per store: median 1 ms, 95th percentile 3 ms, largest 3 ms on memory; 2, 4 and 4 ms on IndexedDB. While
+    the same thread admits a later copy on each of 4 lanes about every 50 ms: 14, 73 and 73 ms on memory, 1, 15 and
+    15 ms on IndexedDB. With 20 lanes in one thread, each turn of the harness itself running about 115 ms: 55, 181
+    and 203 ms on memory, 29 of 100 claims 100 ms or more late; 1, 3 and 5 ms on IndexedDB. A claim is as late as
+    the thread is busy, so the margin covers an idle and a moderately loaded page and not a thread blocked for
+    longer than 100 ms. In the `ws` lane's log, the first claim of 1,645 immediately-due rows (deliveries and
+    controls) started a median 1 ms, 95th percentile 3 ms and at most 11 ms after its due time.
+  - Two limits stay, each on the limits page. A copy that lives 1.6 s or less never vouches, since its first renewal
+    is due 1 to 1.5 s after its report and is not certain to run the margin before it expires. And the timer of a
+    held start range outlives its copy, and the rule reads the copy's own lifetime: a recorded copy of 5 s on a
+    track at its start, then a copy at 3.2 s, sends 6 gap NACKs from two chains until the hold ends, where `main`
+    sends 4 and 4 repair requests. A renewal claimed more than the margin late, after its reporter expired, is still
+    vouched for and lost (a third request due 4.5 s into a reporter of 7.6 s and claimed 3.2 s late).
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
@@ -4200,7 +4229,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`,
   `packages/tests/shared-server/integration/postgres/al-inbound-gap-renewal.test.ts`
-- Source: Maintainer answers in the session of 2026-12-11.
+- Source: Maintainer answers in the session of 2026-12-11, and the two answers of 2026-12-12 relayed by the "ALM
+  production readiness plan" session.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
 
@@ -4313,6 +4343,56 @@ The question after the re-review of that change, and its options, word for word:
 >     in the server's buffer, the same family as the 55 stalls. That likely needs a replaced slot's prior to outlive
 >     the slot, which may change a stored row and would come back to you as its own question. #1172 grows a lot."
 > - Answer: "Restore the exclusion (Recommended)".
+
+The two questions of 2026-12-12 on the restart window and the timer margin, and their options, word for word. Both
+were asked through AskUserQuestion on 2026-12-12 and relayed by the "ALM production readiness plan" session.
+
+Question A (header "Gap restart"):
+
+> From "ALM task receiving", on #1172 (T31, one gap report per gap).
+>
+> Background: when a message is lost, the receiver holds later messages and asks for the missing one four times, at
+> about 0, 1, 3 and 7 s. If all four repairs are lost too, only a newly arriving message can start asking again. You
+> ruled earlier that the next arrival restarts the asking, and it was built as: only a message arriving 10.5 s or
+> more after the first ask does so. One arriving between 7 and 10.5 s stays silent, although the last ask has
+> already been made. If nothing arrives later, the missing message is never asked for again. This was 18 of 1,872
+> probed cases; on main those messages ask at once.
+>
+> Which should #1172 do?
+>
+> - Options:
+>   - "Restart after the last ask (Recommended)": "A message arriving from 7 s on (the last ask's earliest time)
+>     starts a new round, so a gap is never left unasked while messages keep arriving. Cost: about one overlapping
+>     request per restart when timers run late (a 12 s stream sends about 7 requests instead of 6; computed, not
+>     run)."
+>   - "Keep the 10.5 s restart": "As ruled and built. Fewest requests, but the 7–10.5 s silent window stays and is
+>     stated as a 1.0 limit."
+> - Answer: "Restart after the last ask (Recommended)".
+
+Question B (header "Timer margin"):
+
+> From "ALM task receiving", the second question on #1172 (T31, one gap report per gap).
+>
+> Background: a later message stays silent about a gap when an earlier one still has a repeat request due before it
+> expires. If the engine runs that repeat late, after the earlier message has expired, the repeat never runs, and
+> the silent message never asked either. The missing message then waits for the next message to arrive, or is never
+> repaired if none does. On main the later message would have asked for itself. The window is narrow: it needs an
+> earlier message whose lifetime ends just above 1.5, 4.5 or 10.5 s. How late the engine actually runs these repeats
+> has not been measured.
+>
+> Should the rule leave a safety margin?
+>
+> - Options:
+>   - "100 ms margin (Recommended)": "A repeat counts only if it is due at least 100 ms before the earlier message
+>     expires; the tests already model a 100 ms delay. Cost: a burst of messages living 1,501 to 1,600 ms sends 42
+>     requests instead of 4, still under main's 44. It adds a new constant, to be confirmed by measuring the real
+>     delay in the lane log."
+>   - "No margin": "As built. Fewest requests, but a repeat that runs too late leaves the gap unasked, stated as a
+>     1.0 limit."
+>   - "3 s margin": "Covers the engine's longest idle wake. Cost: bursts of messages living up to 4.4 s send 42 to
+>     63 requests, and a steady 4.4 s stream sends 642 in 12 s against main's 484. A repeat 3.2 s late is still
+>     lost."
+> - Answer: "100 ms margin (Recommended)".
 
 ### D1102
 

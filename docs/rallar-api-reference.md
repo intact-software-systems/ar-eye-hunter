@@ -2872,13 +2872,12 @@ reveals it; later arrivals behind the same gap report nothing, so a report
 lost on its way is asked again by the first renewal, about a second later
 (D1101). A later arrival reports a missing sequence again only when no
 buffered copy that reported it, over the same carrier, still has a renewal
-certainly due before its timers expire, or keeps them running past its
-chain: after a carrier hand-over the first arrival over the new carrier
-reports it, and a message that lives 1.5 s or less never spares a later one
-its report. Once the four requests went unanswered (10.5 s after the report
-at the latest), the next arrival reports the gap once more and starts a fresh
-chain of renewals, so a gap whose requests died on an old route is repaired
-over the new one. A counted RTC recipient that cannot sign its gap NACK sends
+certainly due more than 100 ms before its timers expire: after a carrier
+hand-over the first arrival over the new carrier reports it, and a message
+that lives 1.6 s or less never spares a later one its report. From 7 s after
+a report, when its last renewal may have been sent, the next arrival reports
+the gap once more and starts a fresh chain of renewals, so a gap whose
+requests died on an old route is repaired over the new one. A counted RTC recipient that cannot sign its gap NACK sends
 an unsigned `missing-seq` repair request as the report. Reports of a gap the
 sender already answered draw nothing more. A frame that is only late, by well under a second, draws no
 renewal. Renewal holds on direct links and through RTC relays alike, on a

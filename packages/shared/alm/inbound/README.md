@@ -1033,22 +1033,24 @@ A receiver reports a gap once (D1101, amending D679 and D680): the gap NACK is t
 `missing-seq` repair request beside it, since the origin folds both into one hint and a relay passes on only the NACK.
 An admission reports, and arms a renewal timer for, every missing sequence no buffered copy vouches for
 ([`computeALInboundUnvouchedRanges`](./gap-renewal/compute-al-inbound-gap-renewal.ts)). Each buffered slot records
-what its own arrival reported (`gapReport`: the ranges it armed timers for and `chainEndsAtMs`, when that chain asks
-for the last time at the latest, 10.5 s after the report), or null when it reported nothing; a slot written before the
-record holds no field and reads as null. A buffered copy vouches for the ranges it reported while its chain is still
-to ask for them: it arrived over this arrival's carrier, whose lane runs its timers, its chain has not ended, and its
-timers, which expire with it (or, with no deadline of its own, a durable-effect retention after its report), run past
-that chain's end, or still have a renewal due after now at its earliest and before they expire at its latest
-(`isALInboundGapReportAskingOn`), so a burst of copies that live as long as their reporter rides its chain. A reporter
-that only outlives the arrival vouches for nothing: its chain may have asked for the last time it can, and nobody
-would ask for the arrival's gap again. A later copy behind a gap that stands therefore reports nothing, and a lost
-report is asked again by a timer about a second later. Three limits follow from the rule. A copy that lives 1.5 s or
-less never vouches, since its first renewal, due 1 to 1.5 s after its report, is not certain to run before it expires:
-every such copy behind a standing gap reports it, as before D1101 but by one control, and one that lives past 1 s may
-renew once as well. The rule reads each due time with no claim latency, so a renewal the lane claims after its reporter
-expired was vouched for and never ran; the next arrival reports. And the timer of a held start range outlives its copy
-(below), which the rule does not read, so an arrival after that copy's own lifetime arms a second chain beside the
-held one until the hold ends. An arrival's gap NACK names only the ranges it reports itself. A copy that reveals a
+what its own arrival reported (`gapReport`: the ranges it armed timers for and `reportedAtMs`, when), or null when it
+reported nothing; a slot written before the record holds no field and reads as null. A buffered copy vouches for the
+ranges it reported while one of its renewals is certainly still to come (`isALInboundGapReportAskingOn`): it arrived
+over this arrival's carrier, whose lane runs its timers, and a renewal is due after now at its earliest and, at its
+latest, more than `gapRenewalClaimMarginMs` (100 ms) before its timers expire, with it or, with no deadline of its
+own, a durable-effect retention after its report. The lane's stretch is not recorded, so each renewal is read across
+the whole stretch range, and the margin is how late the lane may claim a renewal that the rule counted on. So a burst
+of copies that live as long as their reporter rides its chain, and a reporter that only outlives the arrival vouches
+for nothing. A later copy behind a gap that stands therefore reports nothing, and a lost report is asked again by a
+timer about a second later. From 7 s after a report, the last renewal's earliest time, the chain may have asked for
+the last time, so the next arrival reports the gap again and arms a fresh chain; where the first chain's last request
+was stretched past that arrival, the two overlap by that one request. Two limits follow from the rule. A copy that
+lives 1.6 s or less never vouches, since its first renewal, due 1 to 1.5 s after its report, is not certain to run the
+margin before it expires: every such copy behind a standing gap reports it, as before D1101 but by one control, and
+one that lives past 1 s may renew once as well. And the timer of a held start range outlives its copy (below), which
+the rule does not read, so an arrival after that copy's own lifetime arms a second chain beside the held one until the
+hold ends. A renewal the lane claims more than the margin late, after its reporter expired, was vouched for and never
+ran; the next arrival reports. An arrival's gap NACK names only the ranges it reports itself. A copy that reveals a
 missing sequence below every copy that reported one, as a WS server's `every-track` observer finds through a copy's
 carrier prior, reports that sequence and arms its timer. After a carrier hand-over the first copy over the new
 carrier reports the gap again and arms its timers there; the copies after it on that carrier report nothing. A copy
