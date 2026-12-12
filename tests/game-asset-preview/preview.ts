@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import type { LayoutAnchor } from '../../packages/game-assets/layout.ts';
 import {
     modelProfiles,
     modelQualityChoices,
@@ -13,6 +14,20 @@ import { readStudioModel, type InspectedModel } from './inspected-model.ts';
 import { startLighting } from './start-lighting.ts';
 import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
+interface LayerItem {
+    readonly pose: LayoutAnchor;
+    readonly title: string;
+    readonly details: Readonly<Record<string, string>>;
+}
+
+interface LayoutLayer {
+    readonly id: string;
+    readonly label: string;
+    readonly countName: string;
+    readonly group: THREE.Group;
+    readonly items: readonly LayerItem[];
+}
+
 declare const STUDIO_ASSETS: readonly (StudioAsset | StudioLayout)[];
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
@@ -20,8 +35,6 @@ const status = document.querySelector<HTMLOutputElement>('#status')!;
 const game = document.querySelector<HTMLSelectElement>('#game')!;
 const placement = document.querySelector<HTMLSelectElement>('#placement')!;
 const layers = document.querySelector<HTMLElement>('#layers')!;
-const models = document.querySelector<HTMLInputElement>('#models')!;
-const spawns = document.querySelector<HTMLInputElement>('#spawns')!;
 const pose = document.querySelector<HTMLElement>('#pose')!;
 const gridLabel = document.querySelector<HTMLElement>('#grid')!;
 const quality = document.querySelector<HTMLSelectElement>('#quality')!;
@@ -261,11 +274,7 @@ async function loadLayout(asset: StudioLayout) {
         gridLabel.textContent = Number(spacing.toPrecision(5)) + ' m grid · X red · Y green · Z blue';
         resetView();
         reset.disabled = light.disabled = false;
-        layers.hidden = !asset.spawns.length;
-        document.querySelector('#choice')!.textContent = layers.hidden ? 'Placement' : 'Inspect';
-        models.checked = spawns.checked = true;
-        models.onchange = spawns.onchange = () => showLayers(loaded);
-        showLayers(loaded);
+        showLayerControls(loaded);
     }
     catch (error) {
         loaded.dispose();
@@ -276,47 +285,97 @@ async function loadLayout(asset: StudioLayout) {
     }
 }
 
-function showLayers(loaded: InspectedLayout) {
+function toLayoutLayers(loaded: InspectedLayout): LayoutLayer[] {
     const { asset } = loaded;
-    loaded.models.visible = models.checked;
-    loaded.markers.visible = spawns.checked;
-    const placements = models.checked ? asset.placements : [];
-    const markers = spawns.checked ? asset.spawns : [];
-    const items = [...placements, ...markers];
+    return [
+        {
+            id: 'models',
+            label: 'Models',
+            countName: 'placement',
+            group: loaded.models,
+            items: asset.placements.map((pose) => ({
+                pose,
+                title: 'Placement data',
+                details: { Model: toTitle(pose.model) }
+            }))
+        },
+        {
+            id: 'spawns',
+            label: 'Proposed spawns',
+            countName: 'proposed spawn',
+            group: loaded.spawns,
+            items: asset.spawns.map((pose) => ({ pose, title: 'Proposed spawn', details: { Facing: 'Local +Z' } }))
+        },
+        {
+            id: 'interactions',
+            label: 'Interactions',
+            countName: 'interaction',
+            group: loaded.interactions,
+            items: asset.interactions.map((pose) => ({
+                pose,
+                title: 'Interaction anchor',
+                details: { Action: pose.action, Facing: 'Local +Z' }
+            }))
+        }
+    ];
+}
+
+function showLayerControls(loaded: InspectedLayout) {
+    const available = toLayoutLayers(loaded).filter((layer) => layer.items.length);
+    layers.hidden = available.length === 1;
+    document.querySelector('#choice')!.textContent = layers.hidden ? 'Placement' : 'Inspect';
+    for (const layer of available) {
+        if (layers.hidden) {
+            break;
+        }
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.id = layer.id;
+        input.checked = true;
+        input.onchange = () => {
+            layer.group.visible = input.checked;
+            showLayers(loaded, available);
+        };
+        label.append(input, ' ' + layer.label);
+        layers.append(label);
+    }
+    showLayers(loaded, available);
+}
+
+function showLayers(loaded: InspectedLayout, available: readonly LayoutLayer[]) {
+    const visible = available.filter((layer) => layer.group.visible);
+    const items = visible.flatMap((layer) => layer.items);
     const previous = placement.value;
-    placement.replaceChildren(...items.map((item) => new Option(item.anchor, item.id)));
-    if (items.some((item) => item.id === previous)) {
+    placement.replaceChildren(...items.map(({ pose }) => new Option(pose.anchor, pose.id)));
+    if (items.some(({ pose }) => pose.id === previous)) {
         placement.value = previous;
     }
     placement.disabled = !items.length;
-    const counts = [];
-    if (placements.length) {
-        counts.push(placements.length + ' placements');
+    const counts = visible.map(({ items, countName }) =>
+        items.length + ' ' + countName + (items.length === 1 ? '' : 's')
+    );
+    status.textContent = items.length ? [...counts, loaded.asset.label].join(' · ') : 'Select a layer to inspect.';
+    const refresh = () => showPose(loaded, items[placement.selectedIndex]);
+    placement.onchange = refresh;
+    refresh();
+}
+
+function showPose(loaded: InspectedLayout, item: LayerItem | undefined) {
+    loaded.select(placement.value);
+    pose.textContent = item?.title ?? 'No selection';
+    if (!item) {
+        showMetrics(loaded.bounds, {});
+        return;
     }
-    if (markers.length) {
-        counts.push(markers.length + ' proposed spawns');
-    }
-    status.textContent = items.length ? [...counts, asset.label].join(' · ') : 'Select a layer to inspect.';
-    function showPose() {
-        loaded.select(placement.value);
-        const item = items[placement.selectedIndex];
-        const model = placements[placement.selectedIndex];
-        pose.textContent = model ? 'Placement data' : item ? 'Proposed spawn' : 'No selection';
-        showMetrics(
-            loaded.bounds,
-            item
-                ? {
-                    ID: item.id,
-                    ...(model ? { Model: toTitle(model.model) } : { Facing: 'Local +Z' }),
-                    XYZ: item.translation.map((value) => value.toFixed(3)).join(', ') + ' m',
-                    Yaw: THREE.MathUtils.radToDeg(item.yaw).toFixed(1) + '°',
-                    Scale: item.scale.toFixed(3)
-                }
-                : {}
-        );
-    }
-    placement.onchange = showPose;
-    showPose();
+    const anchor = item.pose;
+    showMetrics(loaded.bounds, {
+        ID: anchor.id,
+        ...item.details,
+        XYZ: anchor.translation.map((value) => value.toFixed(3)).join(', ') + ' m',
+        Yaw: THREE.MathUtils.radToDeg(anchor.yaw).toFixed(1) + '°',
+        Scale: anchor.scale.toFixed(3)
+    });
 }
 
 function clearModel() {
@@ -326,7 +385,7 @@ function clearModel() {
     gridLabel.textContent = '';
     layers.hidden = true;
     pose.textContent = 'Placement data';
-    models.onchange = spawns.onchange = null;
+    layers.replaceChildren();
     placement.onchange = null;
     placement.replaceChildren();
     placement.disabled = true;

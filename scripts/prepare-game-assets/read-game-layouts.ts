@@ -19,8 +19,13 @@ import { identifier, type SelectedAsset } from './asset-description.ts';
 import { readAssetSource } from './read-asset-source.ts';
 import { readCoreGlb } from './read-core-glb.ts';
 
+export interface LayoutInteraction extends LayoutAnchor {
+    readonly action: string;
+}
+
 export interface PreparedLayout extends GameLayout {
     readonly spawns: readonly LayoutAnchor[];
+    readonly interactions: readonly LayoutInteraction[];
 }
 
 export type PreparedLayouts = Readonly<Record<string, PreparedLayout>>;
@@ -32,11 +37,8 @@ interface LayoutDescription {
     readonly rights: string;
     readonly referenceSpanMetres?: number;
     readonly placements: readonly Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[];
-    readonly spawns?: readonly SpawnBinding[];
-}
-
-interface SpawnBinding extends Pick<LayoutAnchor, 'id' | 'anchor'> {
-    readonly model?: never;
+    readonly spawns?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
+    readonly interactions?: readonly Pick<LayoutInteraction, 'id' | 'anchor' | 'action'>[];
 }
 
 const schema = new Ajv({ allErrors: true });
@@ -60,6 +62,14 @@ const isDescription = schema.compile<LayoutDescription>({
         rights: text,
         referenceSpanMetres: { type: 'number', exclusiveMinimum: 0 },
         spawns: { type: 'array', items: binding },
+        interactions: {
+            type: 'array',
+            items: {
+                ...binding,
+                required: [...binding.required, 'action'],
+                properties: { ...binding.properties, action: id }
+            }
+        },
         placements: {
             type: 'array',
             minItems: 1,
@@ -144,6 +154,12 @@ async function readLayout(
         if (nodes.length !== root.listNodes().length) {
             return Either.ofLeft('expected every node reachable from the scene');
         }
+        for (const node of nodes) {
+            const issues = validateTransform(node);
+            if (issues.length) {
+                return Either.ofLeft(`${node.getName()} ${issues.join(', ')}`);
+            }
+        }
         return toPreparedLayout(metadata, nodes, models);
     }
     catch (error) {
@@ -159,14 +175,14 @@ function toPreparedLayout(
     const ids = new Set<string>();
     const placements: LayoutPlacement[] = [];
     const spawns: LayoutAnchor[] = [];
+    const interactions: LayoutInteraction[] = [];
     const leaves = new Set(nodes.filter((node) => !node.listChildren().length));
-    for (const node of nodes) {
-        const issues = validateTransform(node);
-        if (issues.length) {
-            return Either.ofLeft(`${node.getName()} ${issues.join(', ')}`);
-        }
-    }
-    for (const item of [...description.placements, ...(description.spawns ?? [])]) {
+    const bindings = [
+        ...description.placements.map((item) => ({ ...item, kind: 'model' as const })),
+        ...(description.spawns ?? []).map((item) => ({ ...item, kind: 'spawn' as const })),
+        ...(description.interactions ?? []).map((item) => ({ ...item, kind: 'interaction' as const }))
+    ];
+    for (const item of bindings) {
         if (ids.has(item.id)) {
             return Either.ofLeft(`duplicate layout ID ${item.id}`);
         }
@@ -186,7 +202,10 @@ function toPreparedLayout(
             yaw: Math.atan2(matrix[8], matrix[10]),
             scale: matrix[5]
         };
-        if (item.model === undefined) {
+        if (item.kind === 'interaction') {
+            interactions.push({ ...pose, action: item.action });
+        }
+        else if (item.kind === 'spawn') {
             spawns.push(pose);
         }
         else if (models.has(item.model)) {
@@ -202,7 +221,8 @@ function toPreparedLayout(
     return Either.ofRight({
         referenceSpanMetres: description.referenceSpanMetres,
         placements: placements.sort(compareAnchors),
-        spawns: spawns.sort(compareAnchors)
+        spawns: spawns.sort(compareAnchors),
+        interactions: interactions.sort(compareAnchors)
     });
 }
 

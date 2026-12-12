@@ -27,6 +27,7 @@ const model = 'signal-pillar';
 const west = { id: 'west', anchor: 'West', model };
 const east = { id: 'east', anchor: 'East', model };
 const spawn = { id: 'entry', anchor: 'Entry' };
+const interaction = { id: 'console', anchor: 'Console', action: 'open-door' };
 const description = { id: 'hall', sourceRevision: '1', creator: 'Studio', rights: 'Original', placements: [west, east] };
 const app = 'test-game';
 let root: string;
@@ -53,8 +54,8 @@ beforeEach(() => {
 });
 
 it.each(['serve', 'build'] as const)('embeds the selected layout with base-relative model URLs for %s', async (command) => {
-    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [spawn] }));
-    writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }]);
+    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [spawn], interactions: [interaction] }));
+    writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }, { name: 'Console' }]);
     const directory = join(root, 'apps', app);
     const config = await resolveConfig({
         root: directory,
@@ -65,8 +66,7 @@ it.each(['serve', 'build'] as const)('embeds the selected layout with base-relat
     const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
     const layouts = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_LAYOUTS']);
     expect(files[model][0].heightMetres).toBe(4.8);
-    expect(layouts.hall).not.toHaveProperty('spawns');
-    expect(layouts.hall.placements).toEqual([east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })));
+    expect(layouts.hall).toEqual({ placements: [east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })) });
     const folder = command === 'build' ? 'assets' : '.artifacts/game-assets';
     expect(config.base + files[model][0].file).toMatch(new RegExp('^/vault/' + folder + '/signal-pillar[.][a-f0-9]+[.]glb$'));
 });
@@ -90,17 +90,21 @@ it('composes nested transforms in glTF space and shares one unchanged model inde
     const index = join(original.directory, 'index.json');
     const bytes = readFileSync(index);
     writeFileSync(selection, '["hall"]');
-    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120, spawns: [spawn] }));
+    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120, spawns: [spawn], interactions: [interaction] }));
     writeLayout([
-        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1, 3] },
+        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1, 3, 4] },
         { name: 'West', translation: [1, 0, 0], rotation: [0, -0.5, 0, Math.sqrt(0.75)], scale: [0.25, 0.25, 0.25] },
         { name: 'East' },
-        { name: 'Entry', translation: [0, 1, 2] }
+        { name: 'Entry', translation: [0, 1, 2] },
+        { name: 'Console', translation: [2, 3, 1], scale: [0.75, 0.75, 0.75] }
     ], [0, 2]);
     const prepared = await readPrepared();
     expect(prepared.layouts.hall.referenceSpanMetres).toBe(120);
     expect(prepared.layouts.hall.spawns).toEqual([
         { ...spawn, translation: [expect.closeTo(6), 2, expect.closeTo(3)], yaw: expect.closeTo(Math.PI / 2), scale: 2 }
+    ]);
+    expect(prepared.layouts.hall.interactions).toEqual([
+        { ...interaction, translation: [expect.closeTo(4), 6, expect.closeTo(-1)], yaw: expect.closeTo(Math.PI / 2), scale: 1.5 }
     ]);
     expect(prepared.layouts.hall.placements).toEqual([
         { ...east, translation: [0, 0, 0], yaw: 0, scale: 1 },
@@ -119,6 +123,17 @@ it.each([
 ])('rejects a spawn with an invalid binding $marker', async ({ marker, issue }) => {
     writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [marker] }));
     writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it.each([
+    { item: { ...interaction, id: spawn.id }, issue: /duplicate.*entry/ },
+    { item: { ...interaction, anchor: spawn.anchor }, issue: /Entry.*once/ },
+    { item: { ...interaction, action: 'Open door' }, issue: /interactions.*action/ },
+    { item: { id: interaction.id, anchor: interaction.anchor }, issue: /interactions.*action/ }
+])('rejects invalid interaction $item', async ({ item, issue }) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [spawn], interactions: [item] }));
+    writeLayout([{ name: 'West' }, { name: 'East' }, { name: 'Entry' }, { name: 'Console' }]);
     expect((await prepareGameAssets(root, app)).left).toMatch(issue);
 });
 

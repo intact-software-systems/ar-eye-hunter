@@ -10,19 +10,22 @@ export class InspectedLayout {
     readonly asset: StudioLayout;
     readonly root = new THREE.Group();
     readonly models = new THREE.Group();
-    readonly markers = new THREE.Group();
+    readonly spawns = new THREE.Group();
+    readonly interactions = new THREE.Group();
     readonly bounds = new THREE.Box3();
     private readonly axes = new THREE.AxesHelper(1);
     private readonly highlight = new THREE.BoxHelper(this.models, 0x75e4ce);
     private readonly sources = new Map<string, InspectedModel>();
     private readonly anchors = new Map<string, THREE.Group>();
+    private readonly diamond = createInteractionPointer();
+    private readonly lilac = new THREE.MeshBasicMaterial({ color: 0xd0a4ff, side: THREE.DoubleSide, depthTest: false });
     private readonly arrow = createFacingArrow();
     private readonly amber = new THREE.MeshBasicMaterial({ color: 0xffaf70, side: THREE.DoubleSide, depthTest: false });
     private readonly disc = new THREE.RingGeometry(.32, .43, 32);
 
     constructor(asset: StudioLayout) {
         this.asset = asset;
-        this.root.add(this.models, this.markers, this.axes, this.highlight);
+        this.root.add(this.models, this.spawns, this.interactions, this.axes, this.highlight);
     }
 
     async load() {
@@ -49,15 +52,25 @@ export class InspectedLayout {
         }
         const length = (span ?? this.bounds.getSize(new THREE.Vector3()).length()) / 15;
         for (const spawn of this.asset.spawns) {
-            const anchor = this.addAnchor(spawn, this.markers);
-            const marker = new THREE.Group();
-            marker.rotation.x = Math.PI / 2;
-            marker.scale.setScalar(length);
-            marker.renderOrder = 5;
+            const marker = this.addMarker(spawn, this.spawns, length);
             marker.add(new THREE.Mesh(this.disc, this.amber), new THREE.Mesh(this.arrow, this.amber));
-            anchor.add(marker);
         }
-        this.bounds.expandByObject(this.markers, true);
+        for (const interaction of this.asset.interactions) {
+            const marker = this.addMarker(interaction, this.interactions, length);
+            marker.add(new THREE.Mesh(this.diamond, this.lilac));
+        }
+        this.bounds.expandByObject(this.spawns, true);
+        this.bounds.expandByObject(this.interactions, true);
+    }
+
+    private addMarker(item: LayoutAnchor, layer: THREE.Group, length: number) {
+        const marker = new THREE.Group();
+        // A glyph's local +Y points along the empty's glTF +Z.
+        marker.rotation.x = Math.PI / 2;
+        marker.scale.setScalar(length);
+        marker.renderOrder = 5;
+        this.addAnchor(item, layer).add(marker);
+        return marker;
     }
 
     private addAnchor(item: LayoutAnchor, layer: THREE.Group) {
@@ -83,6 +96,8 @@ export class InspectedLayout {
         this.root.removeFromParent();
         this.axes.dispose();
         this.highlight.dispose();
+        this.diamond.dispose();
+        this.lilac.dispose();
         this.amber.dispose();
         this.arrow.dispose();
         this.disc.dispose();
@@ -97,7 +112,13 @@ export class InspectedLayout {
     }
 }
 
-// Stand the arrow's 2D +Y along glTF +Z. Marker yaw comes directly from the empty.
+function createInteractionPointer() {
+    const diamond = new THREE.Shape().moveTo(0, .38).lineTo(-.38, 0).lineTo(0, -.38).lineTo(.38, 0);
+    const pointer = new THREE.Shape().moveTo(0, .88).lineTo(-.38, .5).lineTo(-.26, .38).lineTo(0, .64).lineTo(.26, .38)
+        .lineTo(.38, .5);
+    return new THREE.ShapeGeometry([diamond, pointer]);
+}
+
 function createFacingArrow() {
     const shape = new THREE.Shape()
         .moveTo(0, 1).lineTo(-.37, .52).lineTo(-.1, .52).lineTo(-.1, -.08)

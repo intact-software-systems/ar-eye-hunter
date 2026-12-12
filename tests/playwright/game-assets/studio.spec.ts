@@ -196,6 +196,48 @@ test('an empty collection disables all model and selection controls', async ({ p
     }
 });
 
+test('inspect interaction anchors with scenery, alone and with no layers selected', async ({ page }, info) => {
+    await page.goto(studio);
+    const interactions = page.getByRole('checkbox', { name: 'Interactions' });
+    const models = page.getByRole('checkbox', { name: 'Models' });
+    const choice = page.getByRole('combobox', { name: 'Inspect' });
+    const canvas = page.getByLabel('Three.js model');
+    for (
+        const { layout, label, anchor, action } of [
+            { layout: 'arena-lanes', label: 'Arena lanes', anchor: 'PickupNorth', action: 'pickup' },
+            { layout: 'vault-bay', label: 'Vault bay', anchor: 'SearchKiosk', action: 'search' }
+        ]
+    ) {
+        const raw = await new NodeIO().read('assets/3d/layouts/' + layout + '/' + layout + '.glb');
+        const node = raw.getRoot().listNodes().find((item) => item.getName() === anchor)!;
+        await page.getByRole('button', { name: label }).click();
+        await expect(interactions).toBeChecked({ timeout: 4000 });
+        const mixed = await canvas.screenshot();
+        await interactions.uncheck();
+        expect((await canvas.screenshot()).equals(mixed)).toBe(false);
+        await interactions.check();
+        await choice.selectOption({ label: anchor });
+        await expect(page.getByText('Interaction anchor', { exact: true })).toBeVisible();
+        await expect(page.getByText(action, { exact: true })).toBeVisible();
+        await expect(
+            page.getByText(node.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m', {
+                exact: true
+            })
+        ).toBeVisible();
+        await models.uncheck();
+        if (layout === 'arena-lanes') {
+            await page.getByRole('checkbox', { name: 'Proposed spawns' }).uncheck();
+        }
+        await expect(choice).toHaveValue(layout === 'arena-lanes' ? 'pickup-north' : 'search-kiosk');
+        const isolated = await canvas.screenshot({ path: info.outputPath(layout + '-interactions.png') });
+        await interactions.uncheck();
+        await expect(choice).toBeDisabled();
+        await expect(page.getByText('No selection')).toBeVisible();
+        await expect(page.getByText(action, { exact: true })).toHaveCount(0);
+        expect((await canvas.screenshot()).equals(isolated)).toBe(false);
+    }
+});
+
 test(
     'inspect proposed spawns alone and alongside models without leaking selection across layouts',
     async ({ page }, info) => {
@@ -213,6 +255,7 @@ test(
         const canvas = page.getByLabel('Three.js model');
         await expect(markers).toBeChecked({ timeout: 4000 });
         await expect(page.getByText(/5 m grid/)).toBeVisible();
+        await page.getByRole('checkbox', { name: 'Interactions' }).uncheck();
         await expect(choice.getByRole('option')).toHaveCount(22);
         const both = await canvas.screenshot();
         await markers.uncheck();
@@ -240,7 +283,10 @@ test(
         await expect(choice).toBeInViewport();
         await page.screenshot({ path: info.outputPath('spawn-phone.png'), fullPage: true });
         await page.getByRole('button', { name: 'Vault bay' }).click();
-        await expect(page.getByLabel('Placement')).toHaveValue('east');
+        await expect(choice).toHaveValue('east');
+        await expect(page.getByRole('checkbox', { name: 'Interactions' })).toBeChecked();
+        await expect(page.getByText('SearchKiosk')).toHaveCount(1);
+        expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(390);
         await expect(markers).toBeHidden();
         await expect(page.getByText('spawn-1')).toHaveCount(0);
         await page.getByRole('button', { name: 'Atlas beacon' }).click();
@@ -256,7 +302,7 @@ test('reset view keeps both placement outlines inside a wide viewport', async ({
     await page.setViewportSize({ width: 1920, height: 680 });
     await page.goto(studio);
     await page.getByRole('button', { name: 'Vault bay' }).click();
-    const placement = page.getByLabel('Placement');
+    const placement = page.getByRole('combobox', { name: 'Inspect' });
     await expect(placement).toHaveValue('east');
     await page.getByRole('button', { name: 'Reset view' }).click();
     const scene = page.getByLabel('Three.js model');
@@ -299,7 +345,7 @@ test(
         const bay = page.getByRole('button', { name: 'Vault bay' });
         await bay.click({ timeout: 3000 });
         await expect(page.getByRole('status').first()).toContainText('2 placements');
-        const anchor = page.getByLabel('Placement');
+        const anchor = page.getByRole('combobox', { name: 'Inspect' });
         await expect(anchor).toHaveValue('east');
         await expect(page.getByText(positions.get('PillarEast')!, { exact: true })).toBeVisible();
         const scene = page.getByLabel('Three.js model');
@@ -341,8 +387,11 @@ test('an asymmetric landmark faces the same way as in the Babylon vault', async 
         label: 'Vault',
         files: { marker: 'marker.glb' },
         spawns: [],
+        interactions: [],
         placements: [{ id: 'one', anchor: 'Tip', model: 'marker', translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }]
     }]);
+    await expect(page.getByLabel('Placement')).toHaveValue('one');
+    await expect(page.getByRole('checkbox', { name: 'Interactions' })).toBeHidden();
     // In Babylon the loaded vertices reflect X. Mirror the final Z back into Studio coordinates.
     await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-1,5,4,1,7,6');
 });
