@@ -337,7 +337,8 @@ steps over. The same commit rewrites 4's slot to wait on 2, the position it was 
 ([`toALInboundRewrittenSlots`](./admission/al-inbound-delivery-mutations.ts)): its delivery would otherwise wait on 3,
 which no delivery completes, and every later delivery of the track with it. The arrival writes it in its admission
 commit, the bounded hold in its own ([`compute-al-inbound-held-track-entry.ts`](./gap-renewal/compute-al-inbound-held-track-entry.ts)),
-where the same rewrite also makes a copy released past expired ones wait on the released copy before it. Each commit's
+merged with its rewrite of a copy released past expired ones, which waits on the released copy before it even where it
+waited lower, so each slot gets one row. Each commit's
 guard over the track's buffered slots comes first, and a released slot keeps no longer than its own owner row
 ([`prepare-al-inbound-commit-bundle.ts`](./prepare-al-inbound-commit-bundle.ts)). Ruled 2026-12-12, "Deliver both in
 order (Recommended)" and "Extend #1176 now (Recommended)" (D1106), a write in the approved store recorded in its

@@ -4302,9 +4302,12 @@ The question on the post-admission ends and its options, word for word as put to
   to wait on the position it was released at: the copy released before it, or the track's position
   for the lowest (`toALInboundRewrittenSlots` in `al-inbound-delivery-mutations.ts`). The arrival
   writes it in its admission commit, combined with item 17 slice C's rewrite past a deleted slot;
-  the bounded hold writes it in its own commit (`computeALInboundHeldTrackEntry`), where the same
-  rule now also makes the rewrite of a copy released past expired ones, which had its own
-  (`passedPriorSeqs`, deleted). Each slot gets one `set-buffered`, merged with its delivery
+  the bounded hold writes it in its own commit (`computeALInboundHeldTrackEntry`), merged with its
+  existing rewrite of a copy released past expired ones (`passedPriorSeqs`), which makes such a
+  copy wait on the released copy before it even where it waited lower, on a sequence before the
+  entry that is never delivered; a slot that rewrite reaches needs no other. Deleting
+  `passedPriorSeqs` for the one rule stopped a session's track in the realistic-prior fuzz (seed 2,
+  case 84), now pinned by a test. Each slot gets one `set-buffered`, merged with its delivery
   ownership and clipped to its owner row's retention (`computeDeliveryOwnerMutations`). Without the
   rewrite the copy's delivery would wait on a sequence no delivery completes, and every later
   delivery of the track behind it. The commit's guard over the track's buffered slots comes first
@@ -4358,7 +4361,6 @@ The question on the post-admission ends and its options, word for word as put to
   `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
   `packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-held-track-entry.ts`,
-  `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-carrier-prior-below-position.test.ts`,
   `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
