@@ -1389,8 +1389,13 @@ Notes on the rows that need them:
   entry. The arrival path (a copy admitted in order past a stored copy) and the bounded hold's entry
   let such a copy go too, as `main` does. Ruled 2026-12-12 "Extend #1176 now (Recommended)"
   (D1106): both release it first by the same rule and write the same slot rewrite, the arrival in
-  its admission commit and the bounded hold in its own commit, so no path loses a stored copy and
-  D1103 holds fully.
+  its admission commit and the bounded hold in its own commit. A stored copy released after a
+  sequence a newer message of its key deleted waits on the copy released before it, not on that
+  sequence, which no delivery completes (review of 2026-12-12); the fuzz against `main` on seeds 1
+  to 4 faults no case `main` handles cleanly and takes `every-track` stalls above 0 from 14 to 0. Each stored copy released on the
+  three paths is delivered in order, but where the track's position rests on such a sequence, which
+  a release stepped over last because the copy that waited on it expired: the arriving copy waits on
+  it, as on `main`, and so does each stored copy released with it, all ended `resync-required`.
 
 ### 5.2 Security and trust
 

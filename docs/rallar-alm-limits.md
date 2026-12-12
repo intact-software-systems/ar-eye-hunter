@@ -742,8 +742,13 @@ who looks for it finds where it went.
   receipted sends: the server confirms 4, which waits on 3; 3 is lost and ends; the origin's
   carrier-prior walk then passes the confirmed 4 and the ended 3, so 5 names 2, and the peer
   received 1, 2 and 5, never 4. On all three paths the WS server now delivers each such copy first,
-  lowest first, and rewrites its slot to wait on the position it was released at, in the approved
-  store `alm-inbound-admission`. Ruled 2026-12-11: "Own PR now, test first (Recommended)";
+  lowest first, and rewrites its slot to wait on the position it was released at, the stored or
+  arriving copy released before it, in the approved store `alm-inbound-admission`; a sequence whose
+  slot a newer message of its key deleted is no such position. What is left: where the track's
+  position rests on a sequence no delivery completes, which a release stepped over last because the
+  copy that waited on it expired first, an arriving copy waits on it, as on `main`, and so does each
+  stored copy released with it; the delivery gate ends them all `resync-required`, where `main` ends
+  the arriving copy so and keeps the stored ones held until they expire. Ruled 2026-12-11: "Own PR now, test first (Recommended)";
   2026-12-12: "Deliver both in order (Recommended)" and "Extend #1176 now (Recommended)"
   ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
 - **Closed by #1138.** On an ordered track, a later message of a `supersedenceKey` that arrived
