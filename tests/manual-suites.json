@@ -3,7 +3,7 @@
     "paths": ["tests/playwright/game-assets"],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config tests/playwright/game-assets/playwright.config.ts",
-    "reason": "Exercises the opt-in asset build and isolated Three.js preview. The standard arena build excludes this pilot."
+    "reason": "This manual browser suite runs the production arena under /arena/ and the standalone Three.js studio to verify that both render the same prepared assets."
   },
   {
     "paths": [
