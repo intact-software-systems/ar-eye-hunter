@@ -1,0 +1,89 @@
+{
+  "id": "arena-lanes",
+  "sourceRevision": "1",
+  "creator": "Codex",
+  "rights": "Original layout for reuse in Rallar games. No third-party assets.",
+  "referenceSpanMetres": 120,
+  "placements": [
+    {
+      "id": "acid-1",
+      "anchor": "Acid1",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "acid-2",
+      "anchor": "Acid2",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "acid-3",
+      "anchor": "Acid3",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "magenta-1",
+      "anchor": "Magenta1",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "magenta-2",
+      "anchor": "Magenta2",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "magenta-3",
+      "anchor": "Magenta3",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "acid-4",
+      "anchor": "Acid4",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "acid-5",
+      "anchor": "Acid5",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "acid-6",
+      "anchor": "Acid6",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "magenta-4",
+      "anchor": "Magenta4",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "magenta-5",
+      "anchor": "Magenta5",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "magenta-6",
+      "anchor": "Magenta6",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "beacon-1",
+      "anchor": "Beacon1",
+      "model": "atlas-beacon"
+    },
+    {
+      "id": "beacon-2",
+      "anchor": "Beacon2",
+      "model": "atlas-beacon"
+    },
+    {
+      "id": "beacon-3",
+      "anchor": "Beacon3",
+      "model": "atlas-beacon"
+    },
+    {
+      "id": "beacon-4",
+      "anchor": "Beacon4",
+      "model": "atlas-beacon"
+    }
+  ]
+}
