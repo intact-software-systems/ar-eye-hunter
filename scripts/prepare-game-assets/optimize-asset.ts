@@ -4,6 +4,7 @@ import {
     NodeIO,
     Primitive,
     type Document,
+    type Node,
     type vec3
 } from '@gltf-transform/core';
 import {
@@ -17,9 +18,9 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import type { AssetBudget, AssetDescription } from './asset-description.ts';
 import { prepareTextures } from './prepare-textures.ts';
+import { validateAnimation } from './validate-animation.ts';
 
 const tolerance = 0.01;
-const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 interface AssetRead {
     readonly io: NodeIO;
@@ -65,11 +66,11 @@ async function readCheckedAsset({ io, bytes, description, resizeTo }: AssetRead)
     const { json } = binary;
     const unsupported = [
         ...json.extensionsUsed ?? [],
-        ...['cameras', 'animations', 'skins'].filter((key) => Object.hasOwn(json, key))
+        ...json.cameras ? ['cameras'] : []
     ];
     if (unsupported.length) {
         return Either.ofLeft(
-            `unsupported features actual ${unsupported.join(', ')}, expected static core glTF`
+            `unsupported features actual ${unsupported.join(', ')}, expected core glTF without cameras`
         );
     }
 
@@ -91,27 +92,30 @@ function validateGeometry(document: Document, description: AssetDescription): st
         ];
     }
 
-    const failures: string[] = [];
-    const primitives: Primitive[] = [];
-    roots[0].traverse((node) => {
-        if (node.getMatrix().some((value, index) => value !== identity[index])) {
-            failures.push(`transform on ${node.getName()} actual ${node.getMatrix()}, expected identity`);
-        }
-        primitives.push(...node.getMesh()?.listPrimitives() ?? []);
-    });
+    const nodes: Node[] = [];
+    roots[0].traverse((node) => nodes.push(node));
+    const primitives = nodes.flatMap((node) => node.getMesh()?.listPrimitives() ?? []);
+    return [
+        ...validateAnimation(document.getRoot(), nodes, description),
+        ...validatePrimitives(primitives, description.budget),
+        ...validateBounds(getBounds(roots[0]), description)
+    ];
+}
 
+function validatePrimitives(primitives: Primitive[], budget: AssetBudget): string[] {
+    const failures: string[] = [];
     const triangles = primitives.reduce((count, primitive) => count + getGLPrimitiveCount(primitive), 0);
-    if (!triangles || triangles > description.budget.triangles) {
-        failures.push(`triangles actual ${triangles}, expected 1–${description.budget.triangles}`);
+    if (!triangles || triangles > budget.triangles) {
+        failures.push(`triangles actual ${triangles}, expected 1–${budget.triangles}`);
     }
     const materials = new Set(primitives.map((primitive) => primitive.getMaterial()));
-    if (materials.size > description.budget.materials) {
-        failures.push(`materials actual ${materials.size}, expected <= ${description.budget.materials}`);
+    if (materials.size > budget.materials) {
+        failures.push(`materials actual ${materials.size}, expected <= ${budget.materials}`);
     }
     for (const primitive of primitives) {
         if (primitive.getMode() !== Primitive.Mode.TRIANGLES || primitive.listTargets().length) {
             failures.push(
-                `mode actual ${primitive.getMode()}, targets ${primitive.listTargets().length}, expected static triangles`
+                `mode actual ${primitive.getMode()}, targets ${primitive.listTargets().length}, expected triangles without morphs`
             );
         }
         const mode = primitive.getMaterial()?.getAlphaMode();
@@ -120,7 +124,7 @@ function validateGeometry(document: Document, description: AssetDescription): st
         }
     }
 
-    return [...failures, ...validateBounds(getBounds(roots[0]), description)];
+    return failures;
 }
 
 function validateBounds({ min, max }: AssetDescription['bounds'], description: AssetDescription): string[] {

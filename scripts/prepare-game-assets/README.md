@@ -1,4 +1,4 @@
-# Prepare a static game prop
+# Prepare a game model
 
 From the repository root, install the locked dependencies and prepare the arena selection.
 
@@ -17,7 +17,8 @@ without changing the shared prop. An empty list produces an empty index. See the
 base-centred pivot, source revision, rights and per-prop limits.
 
 Export one scene rooted at the ID with applied transforms, opaque triangle meshes and no external
-resources, extensions, animation, cameras or skins. Preparation checks both the export
+resources, extensions, morph targets or cameras. Omit `animation` for static props and export them
+without clips or skins. Preparation checks both the export
 and the optimised GLB against the description, allowing 0.01 m for each bound, dimension and pivot
 coordinate. It measures the geometry in the scene, including repeated mesh instances.
 
@@ -29,6 +30,27 @@ Preparation decodes every image and scales maps above the game's edge limit to f
 aspect ratio and writing resized pixels as PNG. Export sRGB base colour and emission separately
 from linear normals and packed occlusion (R), roughness (G) and metallic (B). Reference the same
 packed map from both occlusion and metallic-roughness. Untextured props can omit both limits.
+
+## Export animation
+
+Add an `animation` object to `asset.json`. Set `kind` to `rigid` for
+[moving scenery](../../assets/3d/atlas-beacon/asset.json) or `skinned` for a
+[rigged character](../../assets/3d/rallar-explorer/asset.json). List every exported action in
+`clips` and every required socket in `attachments` (use `[]` for none). Use unique, nonblank
+names. Animation targets, joints and attachments must resolve to named nodes in the scene.
+
+Leave the scene root fixed at identity. On rigid scenery, only animated descendants can retain
+local transforms. On characters, animate joints only. Keep the mesh transforms applied and
+export inverse bind matrices that cancel each joint's world rest transform. Keep the skeleton
+root at its rest translation throughout every clip. Put vertical movement on the pelvis.
+
+Start each track at zero. Set `animationSeconds` in both budgets to cover the sum of each
+clip's final key time, counting each clip once. Every clip must have positive duration.
+For skinned models also set `joints` in both budgets to cover all joint entries across skins.
+For example the explorer uses 17 joints including `Grip.R`. The beacon needs six seconds
+for `Orbit`.
+
+## Check the output
 
 Each index entry gives a relative filename, SHA-256 digest and byte count. Only ship files in the
 current index. Older files can remain in the ignored directory so a failed batch leaves the previous

@@ -1,0 +1,214 @@
+import { NodeIO, type Document } from '@gltf-transform/core';
+import {
+    copyFileSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    beforeEach,
+    expect,
+    it
+} from 'vitest';
+
+import type { AssetDescription, SelectedAsset } from '../../../../scripts/prepare-game-assets/asset-description.ts';
+import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
+
+const app = 'animated-game';
+const io = new NodeIO();
+const explorer = readDescription('rallar-explorer');
+const beacon = readDescription('atlas-beacon');
+let root: string;
+
+beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'game-animation-'));
+    mkdirSync(join(root, 'apps', app), { recursive: true });
+    for (const asset of [explorer, beacon]) {
+        mkdirSync(join(root, 'assets/3d', asset.id), { recursive: true });
+        copyFileSync(`assets/3d/${asset.id}/${asset.id}.glb`, source(asset));
+        writeDescription(asset);
+    }
+    writeSelection([explorer, beacon]);
+    return () => rmSync(root, { recursive: true, force: true });
+});
+
+it('retains the rig, hand socket, rigid rest transform and both kinds of keyframes across optimisation', async () => {
+    const result = await prepareGameAssets(root, app);
+    expect(result.left).toBeUndefined();
+    if (!result.right) {
+        throw new Error(result.left);
+    }
+    const { directory, index } = result.right;
+    expect((await prepareGameAssets(root, app)).right?.index).toEqual(index);
+    const actor = (await io.read(join(directory, index[explorer.id].file))).getRoot();
+    expect(actor.listAnimations().map((clip) => clip.getName()).sort()).toEqual(['Idle', 'Interact', 'Jump', 'Land', 'Run', 'Walk']);
+    const joints = actor.listSkins()[0].listJoints();
+    expect(joints).toHaveLength(17);
+    expect(joints.find((joint) => joint.getName() === 'Grip.R')?.getParentNode()?.getName()).toBe('Hand.R');
+
+    const scenery = (await io.read(join(directory, index[beacon.id].file))).getRoot();
+    const orbit = scenery.listAnimations()[0];
+    expect(orbit.getName()).toBe('Orbit');
+    expect(orbit.listChannels()[0].getTargetNode()?.getTranslation()[1]).toBeCloseTo(2.18);
+    for (const [asset, output] of [[explorer, actor], [beacon, scenery]] as const) {
+        const original = (await io.read(source(asset))).getRoot();
+        for (const clip of original.listAnimations()) {
+            const prepared = output.listAnimations().find((candidate) => candidate.getName() === clip.getName());
+            expect(prepared?.listChannels()).toHaveLength(clip.listChannels().length);
+            for (const channel of clip.listChannels()) {
+                const track = prepared?.listChannels().find((candidate) =>
+                    candidate.getTargetPath() === channel.getTargetPath() &&
+                    candidate.getTargetNode()?.getName() === channel.getTargetNode()?.getName()
+                );
+                expect(track?.getSampler()?.getInput()?.getArray()).toEqual(channel.getSampler()?.getInput()?.getArray());
+                expect(track?.getSampler()?.getOutput()?.getArray()).toEqual(channel.getSampler()?.getOutput()?.getArray());
+            }
+        }
+    }
+});
+
+it.each([
+    { phase: 'raw', limit: { joints: 16 }, issue: /raw.*joints.*17.*16/ },
+    { phase: 'prepared', limit: { joints: undefined }, issue: /prepared.*joints/ },
+    { phase: 'raw', limit: { animationSeconds: undefined }, issue: /raw.*animationSeconds/ },
+    { phase: 'prepared', limit: { animationSeconds: 6.5 }, issue: /prepared.*animationSeconds.*6\.5/ }
+])('checks $phase limits for $limit', async ({ phase, limit, issue }) => {
+    const limited = { ...explorer, budget: { ...explorer.budget, ...limit } };
+    if (phase === 'raw') {
+        writeDescription(limited);
+    }
+    writeSelection([phase === 'prepared' ? limited : explorer]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it.each([
+    { animation: undefined, issue: /raw.*static/s },
+    { animation: { ...beacon.animation, clips: ['Orbit', 'Orbit'] }, issue: /metadata.*duplicate/i },
+    { animation: { ...beacon.animation, clips: [' '] }, issue: /metadata.*pattern/i },
+    { animation: { ...beacon.animation, clips: ['Spin'] }, issue: /raw.*Orbit.*Spin/ },
+    { animation: { ...beacon.animation, attachments: ['Socket'] }, issue: /raw.*Socket/ },
+    { animation: { ...beacon.animation, kind: 'skinned' }, issue: /raw.*skin/is }
+])('rejects invalid or mismatched animation metadata $animation', async ({ animation, issue }) => {
+    writeDescription({ ...beacon, animation });
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it.each([
+    { defect: 'invalid joint', issue: /ACCESSOR_JOINTS_INDEX_OOB/ },
+    { defect: 'invalid weights', issue: /ACCESSOR_WEIGHTS_NON_NORMALIZED/ },
+    { defect: 'root motion', issue: /Idle.*in-place/ },
+    { defect: 'wrong bind pose', issue: /bind.*Root/i },
+    { defect: 'missing bind pose', issue: /bind/i },
+    { defect: 'duplicate clip', issue: /clips.*Idle/ },
+    { defect: 'duplicate socket', issue: /Grip.R.*unique/ },
+    { defect: 'animated mesh', issue: /target.*Explorer suit/ },
+    { defect: 'detached skeleton', issue: /NODE_SKIN_NO_SCENE/ }
+])('rejects a rig with $defect', async ({ defect, issue }) => {
+    const document = await io.read(source(explorer));
+    corruptRig(document, defect);
+    await io.write(source(explorer), document);
+    writeSelection([explorer]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it.each([
+    { defect: 'duplicate channel', issue: /ANIMATION_DUPLICATE_TARGETS/ },
+    { defect: 'repeated time', issue: /ANIMATION_INPUT_NON_INCREASING/ },
+    { defect: 'late start', issue: /Orbit.*zero/ },
+    { defect: 'zero duration', issue: /Orbit.*duration/ },
+    { defect: 'animated scene root', issue: /target.*atlas-beacon/ },
+    { defect: 'transformed sibling', issue: /Vault.*identity/ },
+    { defect: 'unreachable target', issue: /target.*reachable/ }
+])('rejects a rigid clip with $defect', async ({ defect, issue }) => {
+    const document = await io.read(source(beacon));
+    const sceneRoot = document.getRoot().listScenes()[0].listChildren()[0];
+    const clip = document.getRoot().listAnimations()[0];
+    const channel = clip.listChannels()[0];
+    const sampler = channel.getSampler();
+    switch (defect) {
+        case 'duplicate channel':
+            clip.addChannel(channel.clone());
+            break;
+        case 'repeated time':
+            sampler?.getInput()?.setScalar(1, 0);
+            break;
+        case 'late start':
+            sampler?.getInput()?.setScalar(0, 0.01);
+            break;
+        case 'zero duration':
+            sampler?.getInput()?.setArray(new Float32Array([0]));
+            sampler?.getOutput()?.setArray(new Float32Array([0, 0, 0, 1]));
+            break;
+        case 'animated scene root':
+            channel.setTargetNode(sceneRoot);
+            break;
+        case 'transformed sibling':
+            sceneRoot.listChildren().find((node) => node.getName() === 'Vault')?.setScale([1, 1.001, 1]);
+            break;
+        case 'unreachable target':
+            channel.setTargetNode(document.createNode('Disconnected'));
+            break;
+    }
+    await io.write(source(beacon), document);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+function corruptRig(document: Document, defect: string) {
+    const model = document.getRoot();
+    const skin = model.listSkins()[0];
+    const sceneRoot = model.listScenes()[0].listChildren()[0];
+    const primitive = model.listMeshes()[0].listPrimitives()[0];
+    switch (defect) {
+        case 'invalid joint':
+            primitive.getAttribute('JOINTS_0')?.setElement(0, [99, 0, 0, 0]);
+            break;
+        case 'invalid weights':
+            primitive.getAttribute('WEIGHTS_0')?.setElement(0, [0.5, 0, 0, 0]);
+            break;
+        case 'root motion':
+            const idle = model.listAnimations().find((clip) => clip.getName() === 'Idle');
+            const translation = idle?.listChannels().find((channel) =>
+                channel.getTargetPath() === 'translation' && channel.getTargetNode()?.getName() === 'Root'
+            );
+            translation?.getSampler()?.getOutput()?.setElement(1, [1, 0, 0]);
+            break;
+        case 'wrong bind pose':
+            skin.getInverseBindMatrices()?.setElement(0, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1]);
+            break;
+        case 'missing bind pose':
+            skin.setInverseBindMatrices(null);
+            break;
+        case 'duplicate clip':
+            model.listAnimations().find((clip) => clip.getName() !== 'Idle')?.setName('Idle');
+            break;
+        case 'duplicate socket':
+            sceneRoot.addChild(document.createNode('Grip.R'));
+            break;
+        case 'animated mesh':
+            model.listAnimations()[0].listChannels()[0].setTargetNode(model.listNodes().find((node) => node.getSkin()) ?? null);
+            break;
+        case 'detached skeleton':
+            sceneRoot.removeChild(skin.listJoints()[0]);
+            break;
+    }
+}
+
+function source(asset: AssetDescription) {
+    return join(root, 'assets/3d', asset.id, asset.id + '.glb');
+}
+
+function readDescription(id: string): AssetDescription {
+    return JSON.parse(readFileSync(`assets/3d/${id}/asset.json`, 'utf8'));
+}
+
+function writeDescription<T extends Pick<AssetDescription, 'id'>>(asset: T) {
+    writeFileSync(join(root, 'assets/3d', asset.id, 'asset.json'), JSON.stringify(asset));
+}
+
+function writeSelection(assets: SelectedAsset[]) {
+    writeFileSync(join(root, 'apps', app, 'game-assets.json'), JSON.stringify(assets.map(({ id, budget }) => ({ id, budget }))));
+}

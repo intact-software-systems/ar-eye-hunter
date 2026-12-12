@@ -15,6 +15,13 @@ export interface AssetDescription {
     readonly rights: string;
     readonly bounds: bbox;
     readonly pivot: 'base-centre';
+    readonly animation?: AssetAnimation;
+}
+
+export interface AssetAnimation {
+    readonly kind: 'rigid' | 'skinned';
+    readonly clips: readonly string[];
+    readonly attachments: readonly string[];
 }
 
 export interface AssetBudget {
@@ -23,6 +30,8 @@ export interface AssetBudget {
     readonly materials: number;
     readonly textureSize?: number;
     readonly textureBytes?: number;
+    readonly animationSeconds?: number;
+    readonly joints?: number;
 }
 
 export const identifier = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -30,12 +39,21 @@ const schema = new Ajv({ allErrors: true });
 const text = { type: 'string', pattern: '\\S' };
 const coordinate = { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } };
 const limit = { type: 'integer', minimum: 1 };
+const names = { type: 'array', uniqueItems: true, items: text };
 const budget = {
     type: 'object',
     required: ['bytes', 'triangles', 'materials'],
     additionalProperties: false,
     dependencies: { textureSize: ['textureBytes'], textureBytes: ['textureSize'] },
-    properties: { bytes: limit, triangles: limit, materials: limit, textureSize: limit, textureBytes: limit }
+    properties: {
+        bytes: limit,
+        triangles: limit,
+        materials: limit,
+        textureSize: limit,
+        textureBytes: limit,
+        animationSeconds: { type: 'number', exclusiveMinimum: 0 },
+        joints: limit
+    }
 };
 
 const isAssetSelection = schema.compile<SelectedAsset[]>({
@@ -57,6 +75,16 @@ const isAssetDescription = schema.compile<AssetDescription>({
         sourceRevision: text,
         rights: text,
         pivot: { const: 'base-centre' },
+        animation: {
+            type: 'object',
+            required: ['kind', 'clips', 'attachments'],
+            additionalProperties: false,
+            properties: {
+                kind: { enum: ['rigid', 'skinned'] },
+                clips: { ...names, minItems: 1 },
+                attachments: names
+            }
+        },
         bounds: {
             type: 'object',
             required: ['min', 'max'],
