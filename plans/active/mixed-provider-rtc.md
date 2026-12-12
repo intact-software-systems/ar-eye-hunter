@@ -26,22 +26,20 @@ Scale and provider comparison both depend on the unattended pair. Scheduling wai
 - Estimate browser minutes including setup, GitHub job minutes, daily peak concurrency impact and relay traffic before dispatch. Use current account allowances and reject requests beyond configured budgets. Default to the pair. Larger runs and recurring spend require explicit opt-in.
 - Keep delivery, diagnostics and infrastructure outcomes separate. Classify each selected pair with a relay endpoint as TURN, two known non-relay endpoints as direct, and incomplete evidence as unknown. Preserve route changes. Measure application RTT using correlated echoes on one monotonic clock.
 
-## Implementation plan for the first mixed fleet
+## Implementation plan for 15+15
 
-The [pilot scripts](../../scripts/hosted-rallar/mixed-rtc/README.md) and the [successful pair](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49027228357) establish the baseline. Both slices keep one isolated room and the deployed TURN policy. The realtime lane sends to ready neighbors. A tree of ten browsers can legitimately have fewer than ninety directed sends.
+The [pilot scripts](../../scripts/hosted-rallar/mixed-rtc/README.md) verified the [pair](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49027228357) and [5+5](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49034201469). The ten browsers exchanged 18 directed neighbor messages without loss or duplicates. The operator approved one larger CLI trial conditional on capacity. Unattended mode still requires separate credentials.
 
-### 5. Plan and verify a bounded fleet
+### 7. Bound the larger dispatch
 
-- Accept separate GitHub and Cloudflare counts from one through five. Preserve the default pair and its existing IDs. Validate before dispatch, produce a deterministic roster and scope the checked-in recipe to the entire cohort. Allow topology convergence before the single send.
-- Show the job time limit, browser minutes, possible peak concurrency and maximum directed payload count before launch. Bound cost exposure through explicit fleet selection, one job, five remote sessions and a short deadline. Price and relay byte accounting require separate account and traffic measurements.
-- In shared-test, match exact successful starts to unique runtime clients and sessions. Use each send's target sessions as the delivery denominator. Correlate recorded message events to the room, marker, sender and recipient. Count intended, sent, received, missing and duplicate deliveries by provider direction.
-- Require one connected graph with reciprocal successful exchanges and both cross-provider directions. Fail on missing or substituted participants, duplicate starts, unexpected deliveries or ambiguous identities. Test uneven counts, boundaries, tree routing, one-way loss, duplicate and foreign evidence, and the original pair.
+- Preserve pair defaults and independent counts through five. Add exactly one larger cohort, 15 GitHub browsers and 15 Browser Run sessions, behind an explicit workstation flag. Do not expand unattended acquisition. Validate the workflow allocation independently.
+- Print the time and concurrency envelope, including provider minutes and maximum directed payload count. Require an empty active session list before dispatch and again before acquisition, and fail closed on unknown capacity. The prior five-session run establishes paid access. Check the published paid limits and allow no automatic provisioning retries.
+- Test invalid and uneven larger allocations, mode restrictions, malformed capacity evidence, scoped preparation and deterministic participant IDs. Review workflow routing and credential isolation.
 
-### 6. Launch the fleet and qualify 5+5
+### 8. Qualify thirty browsers
 
-- Add explicit fleet modes to the existing dispatch selector. Use total agents and agents per GitHub job for total and local counts. Keep the original pair modes fixed. Validate both counts before provisioning and give each browser a fresh ticket.
-- Extend runner and CLI lifetimes to all acquired sessions. Wait for the complete scoped roster, abort on mismatch and close every owned session after failure or cancellation. Leave deployment credentials, production topology and other fleets untouched.
-- Preserve the pair output. For fleets publish only the provider matrix, participation, verification outcome and sanitized selected ICE samples. Report unavailable observations separately from delivery. Test partial acquisition, cleanup failures and routing isolation.
-- Run the signed-in CLI for five GitHub and five Cloudflare browsers, inspect actual receipts, routes and cleanup, and verify the release gate. Unattended execution requires the dedicated Browser Run secret. Qualify larger runs only after this cohort succeeds and the next resource budget is set.
+- Keep the single hosted controller and existing TURN configuration. Bound Cloudflare startup, preserve every acquired handle for teardown, wait for the full roster and leave time for the actual recipe. Keep local and remote cleanup visible.
+- Verify a thirty-participant graph offline including missing and duplicate evidence. Report route sample counts and median and p95 ICE RTT separately from delivery. Preserve unknown routes and missing RTT values. No inference of individual message routes or geographic spread.
+- Attempt one signed-in 15+15 run after checks pass. Inspect the sanitized matrix, selected routes, and teardown even on failure. Record actual evidence, including any gaps, in the PR. Run focused tests, type and style checks and follow the branch release gate.
 
-Rollback by removing fleet selection and restoring the fixed pair commands. Scheduling and TURN changes remain outside these slices.
+Rollback by removing the qualification option and restoring the smaller limits. No schedule, TURN replacement, second large attempt or 50+50 run is authorized here.
