@@ -215,9 +215,14 @@ describe('untouched arena preview', () => {
             fixture.runtime.refreshPresentation();
             fixture.frames(3);
             expect(fixture.runtime.scene.getFrameId()).toBe(frame);
+            const preview = fixture.runtime.arenaState;
+            fixture.now += 60_000;
             window.dispatchEvent(new Event('resize'));
             fixture.frames(3);
             expect(fixture.runtime.scene.getFrameId()).toBe(frame + 1);
+            expect(fixture.runtime.arenaState.revision).toBe(preview.revision);
+            expect(fixture.runtime.arenaState.wave).toEqual(preview.wave);
+            expect(fixture.runtime.arenaState.attacks).toEqual(preview.attacks);
             expect(fixture.engine.activeRenderLoops).toHaveLength(0);
         }
         finally {

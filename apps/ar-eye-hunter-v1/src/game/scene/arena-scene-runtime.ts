@@ -2,7 +2,6 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
 import type { Engine } from '@babylonjs/core/Engines/engine.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import type { RefObject } from 'react';
 
@@ -58,7 +57,8 @@ import { ARENA_SCENE_THEME } from './arena-scene-theme.ts';
 import { resolveTouchShotDirection } from './arena-shot-aim.ts';
 import { syncTargetAvatars } from './arena-target-view.ts';
 import { setInputKey } from './arena-touch-input.ts';
-import { buildArena, buildLayoutProps } from './arena-world-view.ts';
+import { createArenaWorld } from './arena-world-view.ts';
+import { loadSignalPillars } from './load-signal-pillars.ts';
 
 interface ArenaGraphics {
     readonly scene: Scene;
@@ -84,7 +84,6 @@ export class ArenaSceneRuntime {
     readonly engine: Engine;
     readonly scene: Scene;
     readonly camera: FreeCamera;
-    readonly layoutPropRoot: TransformNode;
     readonly simulation: ArenaSceneState;
     readonly avatars = new Map<string, RemoteAvatar>();
     readonly targets = new Map<string, TargetAvatar>();
@@ -149,18 +148,24 @@ export class ArenaSceneRuntime {
             : createInitialArenaState(undefined, this.lastFrameEpochMs);
         this.simulation = new ArenaSceneState(initial);
         this.localPlayer = createInitialPlayerState(this.lastFrameEpochMs);
-        this.layoutPropRoot = new TransformNode('arena-layout-props', this.scene);
         this.audio = new ProceduralArenaAudio(input.audioSettings);
         this.linkTone = input.props.current.linkState.tone;
         this.audioLayerState = initialMusicState(this.linkTone, input.audioSettings);
-        buildArena(this.scene, initial.layout, this.clock.nowMonotonicMs);
-        buildLayoutProps(this.scene, this.layoutPropRoot, { layout: initial.layout, nowMs: this.clock.nowMonotonicMs });
+
+        const pillarFile: string | undefined = import.meta.env.GAME_ASSET_FILES?.['signal-pillar'];
+        const placements = createArenaWorld({
+            scene: this.scene,
+            layout: initial.layout,
+            nowMs: this.clock.nowMonotonicMs,
+            proceduralPillars: !pillarFile
+        });
         syncLocalPlayerFromSnapshot(
             this,
             input.props.current.localSessionId,
             toArenaSnapshot(initial, input.props.current.roomId, this.lastFrameEpochMs)
         );
         syncTargetAvatars(this, this.lastFrameEpochMs);
+
         this.frameLoop = new CappedFrameLoop({
             driver: {
                 start: (frame) => this.engine.runRenderLoop(frame),
@@ -170,8 +175,21 @@ export class ArenaSceneRuntime {
                 }
             },
             nowMs: this.clock.nowMonotonicMs,
-            renderFrame: () => this.render()
+            renderFrame: this.render
         }, { frameIntervalMs: 0 });
+        if (pillarFile) {
+            this.canvas.dataset.arenaPillarCount = '0';
+            void loadSignalPillars({
+                scene: this.scene,
+                url: import.meta.env.BASE_URL + pillarFile,
+                placements,
+                fetch: window.fetch.bind(window),
+                onAttached: () => this.frameLoop.invalidate(),
+                onRendered: () => {
+                    this.canvas.dataset.arenaPillarCount = String(placements.length);
+                }
+            });
+        }
     }
 
     get arenaState(): ArenaSimulationState {
@@ -193,7 +211,6 @@ export class ArenaSceneRuntime {
         this.canvas.addEventListener('pointerdown', this.onPointerDown, true);
         this.canvas.addEventListener('pointerup', this.onPointerUp, true);
         this.canvas.addEventListener('contextmenu', this.onContextMenu, true);
-        this.scene.onBeforeRenderObservable.add(this.advanceFrame);
         this.refreshPresentation();
     }
 
@@ -207,6 +224,7 @@ export class ArenaSceneRuntime {
             if (isSameTerminalPresentation(this.presentedTerminal, snapshot)) {
                 return;
             }
+            this.presentedTerminal = undefined;
             this.frameLoop.pauseWhenReady();
             this.frameLoop.invalidate();
             return;
@@ -218,11 +236,10 @@ export class ArenaSceneRuntime {
         this.presentedTerminal = undefined;
         if (this.isUntouchedPreview()) {
             this.frameLoop.pauseWhenReady();
+            return;
         }
-        else {
-            this.frameLoop.resume();
-            this.frameLoop.start();
-        }
+        this.frameLoop.resume();
+        this.frameLoop.start();
     }
 
     beginInteraction(): boolean {
@@ -271,34 +288,29 @@ export class ArenaSceneRuntime {
         this.pulseTimers.add(timer);
     }
 
-    private readonly advanceFrame = (): void => {
-        if (this.idlePlayer) {
-            this.resetIdleInput();
-        }
-        runFrame({
-            ...this.props.current,
-            runtime: this
-        });
-    };
     private readonly render = (): 'ready' | 'pending' => {
         if (!this.started) {
             return 'ready';
         }
         const snapshot = this.props.current.tournament?.snapshot;
         const terminal = isTerminalTournament(snapshot);
-        // A terminal frame is complete only after its materials were ready before drawing and remain
-        // ready afterwards: applying the native snapshot can introduce meshes during onBeforeRender.
         const settling = terminal || this.isUntouchedPreview();
+        // Shader readiness, late art and resizes can require more draws of the same idle frame.
+        const newTerminal = terminal && !this.presentedTerminal;
+        if (!settling || this.scene.getFrameId() === 0 || newTerminal) {
+            runFrame({ ...this.props.current, runtime: this });
+        }
+        if (newTerminal) {
+            this.idlePlayer = this.localPlayer;
+            this.resetIdleInput();
+            this.presentedTerminal = snapshot;
+        }
+
         const readyBeforeRender = !settling || this.scene.isReady();
         this.scene.render();
         writeArenaDiagnostics(this.canvas, this);
         if (settling && (!readyBeforeRender || !this.scene.isReady())) {
             return 'pending';
-        }
-        if (terminal) {
-            this.idlePlayer = this.localPlayer;
-            this.resetIdleInput();
-            this.presentedTerminal = snapshot;
         }
         return 'ready';
     };
@@ -362,34 +374,36 @@ export class ArenaSceneRuntime {
             return;
         }
         this.beginInteraction();
-        if (event.button === 0) {
-            const touch = event.pointerType === 'touch';
-            const aim = touch
-                ? resolveTouchShotDirection({
-                    runtime: this,
-                    tournamentState: props.tournament?.snapshot.state,
-                    event: event,
-                    remotePlayers: props.remotePlayers,
-                    localSessionId: props.localSessionId ?? 'local'
-                })
-                : undefined;
-            if (touch) {
-                event.preventDefault();
-            }
-            fireLocalShot({
-                ...props,
-                runtime: this,
-                directionOverride: aim?.direction,
-                touchAssisted: aim?.assisted
-            });
-            if (!touch) {
-                requestArenaPointerLock(this.canvas);
-            }
-        }
-        else if (event.button === 2) {
+        if (event.button === 2) {
             this.input.altFire = true;
             createScanPulse(this, this.localPlayer.position, props.localColor);
-            requestArenaPointerLock(this.canvas);
+            void requestArenaPointerLock(this.canvas);
+            return;
+        }
+        if (event.button !== 0) {
+            return;
+        }
+        const touch = event.pointerType === 'touch';
+        const aim = touch
+            ? resolveTouchShotDirection({
+                runtime: this,
+                tournamentState: props.tournament?.snapshot.state,
+                event,
+                remotePlayers: props.remotePlayers,
+                localSessionId: props.localSessionId ?? 'local'
+            })
+            : undefined;
+        if (touch) {
+            event.preventDefault();
+        }
+        fireLocalShot({
+            ...props,
+            runtime: this,
+            directionOverride: aim?.direction,
+            touchAssisted: aim?.assisted
+        });
+        if (!touch) {
+            void requestArenaPointerLock(this.canvas);
         }
     };
     private readonly onPointerUp = (event: PointerEvent): void => {
@@ -444,12 +458,9 @@ function initialMusicState(
     }, settings);
 }
 
-function requestArenaPointerLock(canvas: HTMLCanvasElement): void {
+async function requestArenaPointerLock(canvas: HTMLCanvasElement): Promise<void> {
     try {
-        const result = canvas.requestPointerLock?.();
-        if (result instanceof Promise) {
-            void result.catch(() => undefined);
-        }
+        await canvas.requestPointerLock?.();
     }
     catch {
         // Browser policy can block pointer lock in embedded views; aiming remains available.
