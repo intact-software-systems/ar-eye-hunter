@@ -301,7 +301,7 @@ it('counts each midpoint once even when a load, cull, detail switch or skipped p
     const waiting = createModels(async () => slow.promise);
     const delayed = placeExplorer(waiting, parent);
     const reference = models.place('rallar-explorer', parent);
-    const bystander = models.place('rallar-explorer', parent);
+    models.place('rallar-explorer', parent);
     const owner = new TransformNode('distant', scene);
     owner.position.z = 10;
     const distant = models.place('rallar-explorer', owner);
