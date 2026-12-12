@@ -4291,24 +4291,38 @@ The question on the post-admission ends and its options, word for word as put to
   floor as a fresh WS-leg send does, so the track's next RTC send waits for that report (D878). The
   report's commit then sets each recipient the RTC pair's own sent-position row holds at that
   sequence, the report does not name reached (one it names dropped, or one outside its audience), and
-  no RTC send of the message may have reached, back to its last RTC-carried sequence before it, `0`
-  for none, from the origin record the reported copy carries (`originPriorSeqByRecipient`). The row
+  no RTC send of the message may have reached, back to the highest sequence below it that the RTC
+  pair's own rows cannot rule out for it (`resolveALOutboundRecordedSetBackSeq`). The walk starts
+  where the reported message's RTC row says its recording read the recipient and steps down only on
+  proof: past a sequence whose RTC row it read and none of whose sends may have reached the
+  recipient, to where that row's recording read it; past a sequence the RTC pair indexes no row of
+  and the WS pair does, which the WS leg minted, or one whose RTC row never recorded the recipient,
+  to the next sequence below it the RTC pair indexes. It stops at a sequence a send may have
+  reached the recipient with, at one whose row it cannot read (its message expired, or the walk
+  reached its limit of 32 sequences), and at one nothing indexed lies below. A recipient left at no
+  sequence has its row removed, which reads as never sent the track: the row decoder refuses a
+  sequence below 1. The row
   outlives the message, so the recipient reads an omission on the next RTC send however late that
-  send comes. The write is a compare-and-set on the value the report read, in the RTC pair's existing
-  row family in the browser's own store: no row family, key or stored shape changes, and the WS
-  server's pair, which has no recording carrier, writes none. To tell which recipients an RTC send
+  send comes. The write is a compare-and-set on the value the report read, a removal included, by
+  the existing `unwind-recorded-sent-position` mutation in the RTC pair's existing
+  row family in the browser's own store: no row family, key, stored shape or mutation kind changes,
+  and the WS server's pair, which has no recording carrier, writes none. To tell which recipients an RTC send
   reached, a send the page's cancel or hand-over ends before any attempt of its row submitted it to
   the carrier now finishes its work row `ABORTED`, an existing queue status, instead of `COMPLETED`:
   on a claim after the end, on an attempt the abort reached before its carrier ran, and on a carrier
   that gave up with `submissionAttempted` false. A row an earlier attempt processed, and an attempt a
   disposed runtime stopped, still finish `COMPLETED`. The report reads the RTC pair's sent row of the
   message, the canonical row and each send row (served recipients and status), the read R7's
-  latest-wins rule uses (`readALOutboundRecordedSends`), only when that pair recorded the reported
-  sequence: two reads and one per send more. A send reached nobody when it is `ABORTED`, or still
+  latest-wins rule uses, and that pair's index of the track (`readALOutboundRecordedSetBack`), only
+  when that pair holds a recipient at the reported sequence that the report does not name reached:
+  two reads, one list and one read per send more, then the same row reads for each lower sequence
+  the walk reaches that the RTC pair indexes, and one read of the WS pair's own index row for each
+  it does not. A send reached nobody when it is `ABORTED`, or still
   `NEW` or `RETRY` with no attempt run while the pair's sent row says the message ended, so its claim
   finishes it unsent; one completed, failed, in flight under its lease, or gone may have, and one
   still waiting while the pair has not ended the message (the fallback admits on WS when the RTC
-  pair's hand-over did not land) is its carrier's to send yet (`mayALOutboundSendsReach`). R7's
+  pair's hand-over did not land) is its carrier's to send yet, as is a message the pair has not
+  ended whose row names no send yet (`mayALOutboundSendsReach`). R7's
   latest-wins rule (`toALOutboundPriorsPastSuperseded`) now also counts an `ABORTED` send as unsent,
   and ends nothing for it, but keeps a recipient the shared row holds at the superseded sequence,
   whom the WS leg's ordering report named sent it. The rule holds whole: the record never unwinds
@@ -4317,7 +4331,8 @@ The question on the post-admission ends and its options, word for word as put to
   and its own D795 is another decision, so the questions quoted below mean that ledger row by
   "D795". Left stated: a recipient an RTC attempt of the send reached, or one still in flight or
   still waiting on a live RTC send, keeps its place, and stalls until D713's hold when the frame
-  never lands; so does a recipient of a handed-over send whose row first runs after a page reload
+  never lands; so does a recipient of a handed-over send whose row first runs after a page reload,
+  and one a set-back leaves at a sequence it could not rule out and the recipient was never sent
   (the outbound README's limit 8). Ruled 2026-12-12, "Don't wait for older value (Recommended)": a
   latest-wins sequence handed over before RTC submitted it, which an RTC send supersedes while its
   ordering report is still pending, is named past for every recipient, so a WS copy of it that lands
@@ -4329,6 +4344,8 @@ The question on the post-admission ends and its options, word for word as put to
   `packages/shared/alm/outbound/admission/al-outbound-admission-mutations.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
   `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sent-position-record.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-recorded-set-back.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/resolve-al-outbound-recorded-set-back-seq.ts`,
   `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts`,
   `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
@@ -4341,7 +4358,7 @@ The question on the post-admission ends and its options, word for word as put to
   `packages/tests/shared/alm/outbound/al-outbound-sequence-minting.test.ts`
 - Source:
   `plans/active/alm-fallback-continuity.md` at
-  `95b78b32bf`, "Slice 2 as built", the open item and ruling 17, lines 885 to 899; #1179; the two
+  `95b78b32bf`, "Slice 2 as built", the open item and ruling 17, lines 885 to 899; #1179; the three
   questions of 2026-12-12, put to the maintainer during #1179's review.
 
 Record, verbatim from the source:

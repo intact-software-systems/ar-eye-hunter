@@ -2486,8 +2486,8 @@ These should be closed:
     checkpoint, hands over the same way (slice 5c, #1142);
   - a recipient the WS dequeue drops from a send handed over from RTC reads an omission, not a gap,
     on the track's next RTC send: the handed-over sequence waits on its ordering report as a fresh
-    WS-leg send does, and its report sets the recipient's RTC record back to its last RTC-carried
-    sequence, in a row that outlives the message (slice 5b, #1179, D1108; ruled 2026-12-09,
+    WS-leg send does, and its report sets the recipient's RTC record back to the highest sequence
+    below it RTC may have carried to it, in a row that outlives the message (slice 5b, #1179, D1108; ruled 2026-12-09,
     "Reproduce, fix first (Recommended)"). Only a recipient no RTC attempt reached is set back: a
     send a cancel or hand-over ended before any submission is stored `ABORTED` (ruled 2026-12-12,
     "Only unreached recipients (Recommended)" and "New 'aborted' status (Recommended)"); that

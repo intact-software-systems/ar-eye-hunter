@@ -1346,7 +1346,7 @@ copy's own stamped prior, unless the shared row holds the recipient at that sequ
 it sent the sequence, so it keeps its place (D1108). The commit ends those sends under the values it read and settles each `superseded`. A
 send observed `RESERVED`, or moved since, conflicts the commit, so the admission reads again once its carrier settles
 the send. A recipient with a serving send a carrier completed, or one whose send row is gone, keeps its place: the
-record never unwinds past a sequence transported to it (R7, D795). A send is stored `ABORTED`, not `COMPLETED`, when
+record never unwinds past a sequence transported to it (R7's latest-wins rule). A send is stored `ABORTED`, not `COMPLETED`, when
 the page's cancel or hand-over ended it before any attempt of its row submitted it to the carrier
 ([`toALOutboundUnsubmittedSendOutcome`](./al-outbound-message-effects.ts), D1108): it reached nobody, and needs no
 end. A commit that loses the fence retains the request without the
@@ -1382,18 +1382,30 @@ WS leg sent it, or one whose report is still pending, so a recipient whose WS co
 closes instead of reading an omission, while a recipient a landed report left out reads its own prior. A sequence the
 RTC pair recorded and then handed over to the WS leg is the server's to state when RTC reached the recipient with none
 of it (D1108): the report's commit sets each recipient the RTC pair's own row holds at that sequence, the report does
-not name reached, and no RTC send of the message may have reached, back to the prior the reported copy's
-`originPriorSeqByRecipient` names for it, its last RTC-carried sequence before it, `0` for none
-(`toALOutboundRecordedSentPositionUnwinds`). A send reached nobody when it is stored `ABORTED`, or still waits with no
-attempt run while the RTC pair's sent row says the message ended; one completed, failed, in flight under its lease or
-gone may have, and one still waiting while that pair has not ended the message is its carrier's to send yet
-([`mayALOutboundSendsReach`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)). The report reads them
-as R7's latest-wins rule reads a superseded row's
-([`readALOutboundRecordedSends`](./admission/sequencing/read-al-outbound-sent-position-record.ts)): the RTC pair's sent
-row, the canonical row and one read per send, only when that pair recorded the reported sequence. The row keeps its key, its shape and the repository TTL, so the pair's next
+not name reached, and no RTC send of the message may have reached, back to the highest sequence below it that the RTC
+pair's own rows cannot rule out for that recipient (`toALOutboundRecordedSentPositionUnwinds`,
+[`resolveALOutboundRecordedSetBackSeq`](./admission/sequencing/resolve-al-outbound-recorded-set-back-seq.ts)). A send
+reached nobody when it is stored `ABORTED`, or still waits with no attempt run while the RTC pair's sent row says the
+message ended; one completed, failed, in flight under its lease or gone may have, one still waiting while that pair has
+not ended the message is its carrier's to send yet, and so is a message that pair has not ended whose row names no
+send yet ([`mayALOutboundSendsReach`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)). The set-back
+starts where the reported message's RTC row says its recording read the recipient (`sentPositions`) and steps down only
+on proof: past a sequence whose RTC row it read and none of whose sends may have reached the recipient, to where that
+row's recording read it; and past a sequence the RTC pair indexes no row of and the WS pair does (the WS leg minted it,
+so RTC carried it to nobody), or one whose RTC row never recorded the recipient, to the next sequence below it the RTC
+pair indexes. It stops at a sequence a send may have reached the recipient with, at one whose row it cannot read (the
+message expired, or the walk reached `AL_OUTBOUND_RECORDED_SET_BACK_WALK_LIMIT`, 32 sequences) and at one nothing
+indexed lies below, so the row never names a sequence below one RTC transported to the recipient. A recipient the walk
+leaves at no sequence has its row removed, which reads as never sent the track. The report reads the rows as R7's
+latest-wins rule reads a superseded row's
+([`readALOutboundRecordedSetBack`](./admission/sequencing/read-al-outbound-recorded-set-back.ts)), only when the RTC
+pair holds a recipient at the reported sequence that the report does not name reached: the RTC pair's sent row of the
+message, its canonical row and one read per send, beside one list of that pair's index of the track; then the same
+three kinds of read for each lower sequence the walk reaches that the RTC pair indexes, and one read of the WS pair's
+own index row for each it does not. The row keeps its key, its shape and the repository TTL, so the pair's next
 send states the omission however long after the message expired it comes. The write is a compare-and-set on the value
-the report read (guard `recorded-sent-position`): a row the pair's own later send moved since conflicts the commit, and
-the fresh read leaves it alone. Only a pair beside a recording carrier writes it, which only the browser composes (the
+the report read (guard `recorded-sent-position`), a removal included: a row the pair's own later send moved since
+conflicts the commit, and the fresh read leaves it alone. Only a pair beside a recording carrier writes it, which only the browser composes (the
 WS server's pair has none). A receipt writes no shared-head row.
 
 **The RTC send behind a pending report (P2, D878).** The RTC origin's own sequenced room send whose track has a
@@ -1446,7 +1458,10 @@ but for these limits:
    (`readSendGuards`) finishes it `COMPLETED`, since that end does not say whether a cancel, a hand-over or a receipt
    wrote it. And so does a recipient of a send that still waits on RTC while the RTC pair has not ended the message,
    which happens when the fallback admits on WS after its hand-over did not land on the RTC pair
-   (`writeFallback`): RTC still sends that frame.
+   (`writeFallback`): RTC still sends that frame. A recipient the report does set back stops at the first sequence
+   below that the RTC pair's rows cannot rule out for it, and stalls the same way when it was never sent that sequence
+   either: one whose RTC message has expired, one past the 32 sequences a set-back reads, and one the WS leg minted
+   with nothing the RTC pair indexes below it.
 9. A latest-wins sequence superseded under a pending report (D1108, ruled 2026-12-12). A latest-wins send handed over before
    RTC submitted it is stored `ABORTED`, so an RTC send that supersedes it names every recipient past it. A recipient
    the WS leg's report named sent it keeps its place, but while that report is still pending past the RTC send's wait

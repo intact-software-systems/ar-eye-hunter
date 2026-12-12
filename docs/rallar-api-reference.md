@@ -2823,7 +2823,11 @@ names dropped reads an omission on the next RTC send only when no RTC attempt
 of that send reached it; one an RTC attempt was submitted toward, or whose RTC
 send is still in flight or still waiting, keeps its place and holds until its
 bounded hold ends or resync when that frame never lands (D1108, the outbound
-README's limit 8); an `ack: 'none'`
+README's limit 8); a latest-wins send handed over before RTC submitted it, which
+an RTC send of its track supersedes while the WS leg's report of it is still
+pending past that send's 1 s wait, is named past for every recipient, so a WS
+copy of it that lands after the superseding frame is read stale and dropped
+(D1108, the outbound README's limit 9); an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a
