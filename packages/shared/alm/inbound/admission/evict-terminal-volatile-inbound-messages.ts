@@ -175,7 +175,11 @@ function readCanonical(raw: ALAdmissionStoredValue, row: ALAdmissionStoredValue,
 
 function readBuffered(key: string, row: ALAdmissionStoredValue, namespace: string): ALStoredInboundBufferedSnapshot {
     return decodeALAdmissionValue(row.value, key, (value) => {
-        const record = decodeALAdmissionRecord(value, AL_INBOUND_BUFFERED_SLOT_FIELDS, ['delivery']);
+        const record = decodeALAdmissionRecord(
+            value,
+            AL_INBOUND_BUFFERED_SLOT_FIELDS.required,
+            AL_INBOUND_BUFFERED_SLOT_FIELDS.optional
+        );
         const trackKey = decodeALAdmissionString(record.trackKey);
         const seq = decodeALAdmissionNumber(record.seq);
         const slot = toALInboundBufferedSlot(namespace, trackKey, seq);

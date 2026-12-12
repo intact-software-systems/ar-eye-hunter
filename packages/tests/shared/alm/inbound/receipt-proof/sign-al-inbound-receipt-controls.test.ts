@@ -388,15 +388,19 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         await admitAsRecipient(subtree, createReceiverUnicast('null-subtree', 'subtree'), false);
         const outside = createSigningRuntime({ name: 'null-outside', relays: true });
         await admitAsRecipient(outside, createFrozenRoomMulticast('null-outside', [CHILD_PEER_ID]), true);
-        const gap = createSigningRuntime({ name: 'null-repair' });
-        await admitAsRecipient(gap, createRepairedOrderedReceiverUnicast('null-repair', 2), false);
+        // A peer that owns a child it could not reach asks its sender to retransmit (R-S2c-ii-9).
+        const unreached = createSigningRuntime({
+            name: 'null-repair',
+            plan: (plan) => ({ ...plan, repair: { enabled: true, algo: 'retransmit' } })
+        });
+        await admitAsRecipient(unreached, createReceiverUnicast('null-repair'), false);
 
         const proofs = [
             decodeALPeerControlMessage(await readOwnControl(hop, isOwnAck('delivered'))).right?.payload,
             decodeALPeerControlMessage(await readOwnControl(subtree, isOwnAck('delivered'))).right?.payload,
             decodeALPeerControlMessage(await readOwnControl(outside, isOwnAck('subtree-complete'))).right?.payload
         ];
-        const repair = decodeALPeerControlMessage(await readOwnControl(gap, (control) => control.type === 'repair')).right;
+        const repair = decodeALPeerControlMessage(await readOwnControl(unreached, (control) => control.type === 'repair')).right;
         expect(proofs).toEqual([
             expect.objectContaining({ proof: null }),
             expect.objectContaining({ proof: null }),

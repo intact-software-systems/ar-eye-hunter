@@ -50,6 +50,7 @@ describe('inbound admission preparation boundary', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         const prepared = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
         const bundle = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -93,7 +94,7 @@ describe('inbound admission preparation boundary', () => {
             });
             expect(result.left).toBeUndefined();
             await expect.poll(() => controls.map((control) => decodeALControlMessage(control).right!.type))
-                .toEqual(expect.arrayContaining(seq === 1 ? ['ack'] : ['nack', 'repair']));
+                .toEqual(seq === 1 ? ['ack'] : ['nack']);
             const parsed = controls.map((control) => decodeALControlMessage(control).right!);
             for (const control of parsed) {
                 expect(control.payload).toMatchObject(control.type === 'ack' ? { ackedMsgId: message.id.msgId } : { msgId: message.id.msgId });
@@ -110,6 +111,7 @@ describe('inbound admission preparation boundary', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores({ nowMs: () => clock.nowMs });
         const prepared = await readAdmission({ store: stores.admissionStore, message: createMessage(1), nowMs: startedAtMs });
         const bundle = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -135,6 +137,7 @@ describe('inbound admission preparation boundary', () => {
         });
 
         const first = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -142,6 +145,7 @@ describe('inbound admission preparation boundary', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(200);
         const second = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -187,6 +191,7 @@ describe('inbound admission preparation boundary', () => {
                 carrier: 'ws' as const,
                 copyCarriers: [{ carrier: 'ws' as const, ackToPeerId: message.id.senderId }],
                 completesThrough: 1,
+                gapReport: null,
                 ownerRetainUntilMs: prepared.read.nowMs + prepared.read.retention.msgOwnerTtlMs
             },
             supersedence: {},
@@ -278,6 +283,7 @@ describe('inbound admission preparation boundary', () => {
         };
         const deadline = admittedAtMs + Math.min(callerTtlMs ?? 1_000, 1_000);
         const bundle = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             plan,
             canForward: true,
@@ -338,6 +344,7 @@ describe('inbound admission preparation boundary', () => {
         expect(
             await stores.admissionStore.commitBundle(
                 computeALInboundAdmission({
+                    gapRenewalStretch: 1,
                     ...waiting,
                     canForward: false,
                     recordedParentPresent: true,
@@ -350,6 +357,7 @@ describe('inbound admission preparation boundary', () => {
         vi.setSystemTime(admittedAtMs + 500);
         const predecessor = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
         const bundle = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...predecessor,
             canForward: false,
             recordedParentPresent: true,
@@ -370,6 +378,7 @@ describe('inbound admission preparation boundary', () => {
         const prepared = await readAdmission({ store: stores.admissionStore, message });
         const plan = withFreshnessPolicy(prepared.plan);
         const candidate = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             plan,
             canForward: false,
@@ -428,6 +437,7 @@ describe('inbound admission preparation boundary', () => {
             const message = toMessageWithEnvelopeSize(createMessage(10), AL_MESSAGE_RESOURCE_LIMITS.bufferedBytes - 8 * 130_000);
             const prepared = await readAdmission({ store: stores.admissionStore, message });
             const candidate = computeALInboundAdmission({
+                gapRenewalStretch: 1,
                 ...prepared,
                 plan: withFreshnessPolicy(prepared.plan),
                 canForward: false,
@@ -474,6 +484,7 @@ describe('inbound admission preparation boundary', () => {
         };
         const prepared = await readAdmission({ store: stores.admissionStore, message, source, nowMs: admittedAtMs });
         const bundle = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -602,6 +613,7 @@ describe('inbound admission preparation boundary', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         const prepared = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
         const bundle = computeALInboundAdmission({
+            gapRenewalStretch: 1,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -745,6 +757,7 @@ function toBufferedReleaseRead(
             carrier: 'ws',
             copyCarriers: [{ carrier: 'ws', ackToPeerId: message.id.senderId }],
             completesThrough: 1,
+            gapReport: null,
             ownerRetainUntilMs: prepared.read.nowMs + prepared.read.retention.msgOwnerTtlMs
         },
         supersedence: {},

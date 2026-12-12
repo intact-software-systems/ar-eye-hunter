@@ -39,10 +39,10 @@ export function toRepairDispatchWait(
 
 /**
  * No receiver asked this page to repair anything: no gap NACK about the cell's tracks and no repair control reached
- * it, whatever its admission made of either (every outcome states the event). A receiver sends a `missing-seq` repair
- * control beside a gap NACK, or beside an `expired` or `overloaded` NACK for a copy that also opens a gap, and a
- * `retransmit` control with no NACK when it owns a child it cannot reach (`planRepair`, `toRepairEffects`). The origin
- * repairs on whichever of a gap NACK and its control it admits first, so both are read. A repair control's event
+ * it, whatever its admission made of either (every outcome states the event). A receiver reports a gap by a gap NACK
+ * alone (D1101), sends a `missing-seq` repair control beside an `overloaded` NACK for a copy that also opens a gap, and
+ * a `retransmit` control with no NACK when it owns a child it cannot reach (`planRepair`, `toRepairEffects`). The
+ * origin repairs on either, so both are read. A repair control's event
  * names neither its reason nor its track, so that absence covers every track. A timer's retransmission (a first hop
  * or a receipt that timed out) admits no control and is no repair request. The first wait listens one window; the
  * second reads the cell's history, that window included. A minted send names no index to pin either by.

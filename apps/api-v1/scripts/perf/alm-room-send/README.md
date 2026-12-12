@@ -384,11 +384,11 @@ orderings unless it says otherwise below: two lines are worded by the ordering, 
   offer threw, counted for nothing: it would explain a receipt that never completes.
 - **Controls.** The NACKs and repair requests the publishers' sockets read, by reason. A control
   about a gap names the send whose arrival showed the gap, never a missing one, so a send that
-  "drew" a control is not a send that was lost. The server plans a `gap` NACK and a `missing-seq`
-  repair request only for a gap in a track (`planNack` in
-  `packages/shared/al-contracts/al-policy.ts`, `toRepairEffects` in
-  `packages/shared/alm/inbound/al-inbound-effect-intent.ts`), so neither is about an unordered
-  send. An `expired`, an `overloaded` or a `held-by-other` NACK needs no track.
+  "drew" a control is not a send that was lost. The server plans a `gap` NACK, once per gap
+  (D1101), and a `missing-seq` repair request, beside a NACK refusing a copy that opened a gap,
+  only for a gap in a track (`planNack` in `packages/shared/al-contracts/al-policy.ts`,
+  `toRepairEffects` in `packages/shared/alm/inbound/al-inbound-effect-intent.ts`), so neither is
+  about an unordered send. An `expired`, an `overloaded` or a `held-by-other` NACK needs no track.
 - **Resends.** Only under `client-stand-in`: the later offers by cause, `repair` or `first-hop`, and
   what came of each. The server answers `duplicate` to a send it has already admitted and hands
   nothing off for it, so a resend of an admitted send brings no copy. It is not without effect:

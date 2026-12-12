@@ -70,6 +70,7 @@ async function admitOverRtc(stores: ALInboundRuntimeStores, msg: ALMessage): Pro
         prePlan: planner(msg, RTC_ARRIVAL, { nowMs, copy: 'arriving' })
     });
     const bundle = computeALInboundAdmission({
+        gapRenewalStretch: 1,
         read,
         plan: planner(msg, RTC_ARRIVAL, computeALInboundPlanningObservations(read)),
         facts: readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT),

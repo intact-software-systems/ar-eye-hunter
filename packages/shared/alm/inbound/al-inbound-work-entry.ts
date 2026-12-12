@@ -120,7 +120,8 @@ export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInb
                 payload: input.payload
             }),
             observedAtMs: input.observedAtMs,
-            readyAtMs: input.observedAtMs,
+            // A gap renewal is a timer: its row is first claimable when it is due.
+            readyAtMs: input.payload.kind === 'renew-gap' ? input.payload.dueAtMs : input.observedAtMs,
             expireAtTimestamp: input.expireAtTimestamp
         })
     };
@@ -223,7 +224,8 @@ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEf
         'toPeerId',
         'traceId',
         'signsForRecipient',
-        'heldStart'
+        'heldStart',
+        'dueAtMs'
     ]);
     switch (effect.kind) {
         case 'admit-message': {
@@ -302,7 +304,8 @@ function decodeALInboundGapRenewalEffect(
         'message',
         'traceId',
         'signsForRecipient',
-        'heldStart'
+        'heldStart',
+        'dueAtMs'
     ]);
     const [range] = decodeALAdmissionSeqRanges([effect.range]);
     if (
@@ -322,7 +325,8 @@ function decodeALInboundGapRenewalEffect(
         message: decodeALInboundMessageReference(effect.message),
         traceId: decodeALAdmissionString(effect.traceId),
         signsForRecipient: effect.signsForRecipient,
-        heldStart: effect.heldStart
+        heldStart: effect.heldStart,
+        dueAtMs: decodeALAdmissionNumber(effect.dueAtMs)
     };
 }
 

@@ -38,6 +38,14 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 0, bufferedSeqs: [3] });
     });
 
+    // D1101, ruling "Restore the exclusion (Recommended)": a send can be superseded after its frame leaves, so the WS
+    // server owes no start to a latest-wins copy (D712).
+    it('enters a latest-wins first copy that follows a WS send at once, owing it no start', () => {
+        const acceptance = observeAt('every-track', undefined, wsLegCopy(3, 2), {}, { evictedTrack: false, latestWins: true });
+
+        expect(acceptance.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 3, missingRanges: [] });
+    });
+
     it('delivers the held start\'s WS send that follows no WS send in order, and releases the copy behind it', () => {
         const held = observeAt('every-track', undefined, wsLegCopy(3, 2)).nextSnapshot;
 
@@ -137,7 +145,7 @@ function observeAt(
     snapshot: ALOrderingTrackSnapshot | undefined,
     msg: ALMessage,
     bufferedPriorSeqs: Readonly<Record<number, readonly number[]>> = {},
-    track: { readonly evictedTrack: boolean; } = { evictedTrack: false }
+    track: { readonly evictedTrack: boolean; readonly latestWins?: boolean; } = { evictedTrack: false }
 ): ALOrderingAcceptance {
     return computeALOrderingObservation({
         msg,
@@ -150,7 +158,7 @@ function observeAt(
         selfPeerId: 'server',
         bufferedPriorSeqs,
         evictedTrack: track.evictedTrack,
-        latestWins: false,
+        latestWins: track.latestWins ?? false,
         repairsGaps: true
     });
 }

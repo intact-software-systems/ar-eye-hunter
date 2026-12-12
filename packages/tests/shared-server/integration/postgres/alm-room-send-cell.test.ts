@@ -309,7 +309,7 @@ async function openRunReceiptRecord(databaseUrl: string, runId: string): Promise
     return new ALReceiptRecord({ ...stores, nowMs: Date.now });
 }
 
-/** The two things the server tells a sender of a gap in a track: a `gap` NACK and a `missing-seq` repair request. */
+/** What the server tells a sender of a gap in a track: a `gap` NACK, or a `missing-seq` repair request beside a refusal. */
 function isGapControl(control: RoomSendCellControl): boolean {
     return control.type === 'nack' ? control.reason === 'gap' : control.reason === 'missing-seq';
 }

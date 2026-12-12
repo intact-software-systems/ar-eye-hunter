@@ -55,6 +55,8 @@ export interface LossyLinkInput {
      * the link carries it at once. A held frame arrives after the receiver's work due at that instant has run.
      */
     readonly holdUntilMs?: (frame: LossyLinkFrame) => number | undefined;
+    /** True keeps the receiver's `index`th control (0 for its first) from the sender; absent, every control arrives. */
+    readonly dropControl?: (index: number) => boolean;
 }
 
 export interface LossyLink {
@@ -66,8 +68,10 @@ export interface LossyLink {
     readonly delivered: readonly string[];
     /** How many frames of `seq` the sender wrote, dropped or not. */
     framesOf(seq: number): number;
-    /** Every control the receiver sent toward the sender, in send order. */
+    /** Every control the receiver sent toward the sender, in send order, lost or not. */
     readonly controls: readonly ALMessage[];
+    /** How many of the receiver's controls the sender's control admission committed. */
+    readonly committedControls: number;
     /** When either end next has work to run, or a held frame next arrives; none once nothing is left to happen. */
     readNextDueAtMs(): Promise<number | undefined>;
     /** Every row the receiver has still to run. */
@@ -118,6 +122,7 @@ export function createLossyLink(store: WsClientCarrierStoreKind, input: LossyLin
     });
     const receiver = createLinkReceiver(store);
     let forwardedControls = 0;
+    let committedControls = 0;
     const exchange = async (): Promise<void> => {
         for (let round = 0; round < LINK_EXCHANGE_LIMIT; round += 1) {
             const receipts: ALMessage[] = [];
@@ -129,12 +134,17 @@ export function createLossyLink(store: WsClientCarrierStoreKind, input: LossyLin
             }
             await runInboundWorkDueNow(receiver);
             inFlight.push(...takeArrivedFrames(held));
-            const receiverControls = receiver.controlSends.flat().slice(forwardedControls);
-            forwardedControls += receiverControls.length;
-            const controls = [...receipts, ...receiverControls];
-            for (const control of controls) {
+            const receiverControls = receiver.controlSends.flat().slice(forwardedControls)
+                .filter((_control, offset) => input.dropControl?.(forwardedControls + offset) !== true);
+            forwardedControls = receiver.controlSends.flat().length;
+            for (const control of receipts) {
                 await sender.acceptControlMessage(toWireMessage(control), 'peer');
             }
+            for (const control of receiverControls) {
+                const result = await sender.acceptControlMessage(toWireMessage(control), 'peer');
+                committedControls += result.kind === 'committed' ? 1 : 0;
+            }
+            const controls = [...receipts, ...receiverControls];
             await drainOutboundWorkDueNow(sender, senderStores);
             if (inFlight.length === 0 && controls.length === 0) {
                 return;
@@ -176,6 +186,9 @@ export function createLossyLink(store: WsClientCarrierStoreKind, input: LossyLin
         framesOf: (seq) => frames.filter((frame) => frame.seq === seq).length,
         get controls() {
             return receiver.controlSends.flat();
+        },
+        get committedControls() {
+            return committedControls;
         },
         readNextDueAtMs,
         readPendingReceiverWork: async () =>

@@ -311,6 +311,7 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
     expect(
         await store.commitBundle(
             computeALInboundAdmission({
+                gapRenewalStretch: 1,
                 read,
                 plan,
                 facts,

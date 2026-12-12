@@ -446,6 +446,7 @@ async function readInboundDecision(store: ALInboundAdmissionStore, message: ALMe
     return {
         plan,
         bundle: computeALInboundAdmission({
+            gapRenewalStretch: 1,
             read,
             plan,
             facts,

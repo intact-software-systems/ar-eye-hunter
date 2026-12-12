@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundCommitBundle,
@@ -11,49 +11,14 @@ import { computeALInboundWorkEntry, decodeALInboundWorkEntry } from '@shared/alm
 import {
     computeALGapRenewalDelayMs,
     computeALGapRenewalStretch,
-    computeALInboundNewlyMissingRanges,
     computeALInboundStillMissingRanges,
     isALInboundMessageRetainingWork
 } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { resolveALWorkEntryDueAtMs } from '@shared/alm/work/read-al-work-ready-at.ts';
 
 function toSnapshot(lastContiguousSeq: number, bufferedSeqs: readonly number[]): ALOrderingTrackSnapshot {
     return { lastContiguousSeq, bufferedSeqs, updatedAtMs: 0 };
 }
-
-function toGap(seq: number, expectedSeq: number, missingRanges: readonly ALSeqRange[]): ALOrderingObservation {
-    return { status: 'gap', trackKey: 'chat:sender:1', seq, expectedSeq, missingRanges, releasableSeqs: [] };
-}
-
-describe('computeALInboundNewlyMissingRanges', () => {
-    it.each([
-        {
-            name: 'no snapshot and an arrival at 3',
-            previous: undefined,
-            observation: toGap(3, 1, [{ from: 1, to: 2 }]),
-            expected: [{ from: 1, to: 2 }]
-        },
-        {
-            name: 'a buffered 2 and an arrival at 5',
-            previous: toSnapshot(0, [2]),
-            observation: toGap(5, 1, [{ from: 1, to: 1 }, { from: 3, to: 4 }]),
-            expected: [{ from: 3, to: 4 }]
-        },
-        {
-            name: 'an arrival at 4 below a buffered 5',
-            previous: toSnapshot(0, [2, 5]),
-            observation: toGap(4, 1, [{ from: 1, to: 1 }, { from: 3, to: 3 }]),
-            expected: []
-        },
-        {
-            name: 'an arrival that reveals no gap',
-            previous: toSnapshot(0, []),
-            observation: { ...toGap(1, 1, []), status: 'in-order' } satisfies ALOrderingObservation,
-            expected: []
-        }
-    ])('for $name is $expected', ({ previous, observation, expected }) => {
-        expect(computeALInboundNewlyMissingRanges(previous, observation)).toEqual(expected);
-    });
-});
 
 describe('computeALInboundStillMissingRanges', () => {
     it.each([
@@ -101,7 +66,8 @@ describe('a stored gap renewal', () => {
         message: { senderId: 'sender', msgId: '2' },
         traceId: 'trace-gap-renewal-decoding',
         signsForRecipient: false,
-        heldStart: true
+        heldStart: true,
+        dueAtMs: 1_000
     } as const;
     const toStoredRenewal = (requestNumber: number | string, payload: Partial<ALInboundGapRenewalEffect> = RENEWAL) =>
         computeALInboundWorkEntry({
@@ -128,6 +94,14 @@ describe('a stored gap renewal', () => {
         expect(decodeALInboundWorkEntry(toStoredRenewal(2), NAMESPACE).payload).toMatchObject({ heldStart: true });
         expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, unsaid), NAMESPACE)).toThrow();
     });
+    it('decodes when the timer is due, makes the row claimable then, and refuses a renewal that does not say', () => {
+        const { dueAtMs: _dueAtMs, ...unsaid } = RENEWAL;
+        const stored = toStoredRenewal(2);
+
+        expect(decodeALInboundWorkEntry(stored, NAMESPACE).payload).toMatchObject({ dueAtMs: 1_000 });
+        expect(resolveALWorkEntryDueAtMs(stored)).toBe(1_000);
+        expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, unsaid), NAMESPACE)).toThrow();
+    });
 });
 
 describe('the work that keeps the message it names retained', () => {
@@ -141,7 +115,8 @@ describe('the work that keeps the message it names retained', () => {
         message: { senderId: 'sender', msgId: '2' },
         traceId: 'trace-gap-renewal-retention',
         signsForRecipient: false,
-        heldStart
+        heldStart,
+        dueAtMs: 1_000
     });
     /** Message `2`'s provenance, retained to 1 s, and `work` naming it, retained to 5 s. */
     const toBundle = (work: ALInboundDurableEffect): ALInboundCommitBundle => ({

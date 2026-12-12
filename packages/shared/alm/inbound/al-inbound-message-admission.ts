@@ -20,7 +20,6 @@ import { computeALInboundPlanningObservations, type ALInboundDuplicateCause } fr
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
-import { toALInboundGapRenewalsDueAt } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
 import { toALInboundFirstAdmission } from './lane/al-inbound-live-id-marker.ts';
 import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-al-inbound-commit-bundle.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
@@ -242,22 +241,22 @@ export class ALInboundMessageAdmission {
         decision: ALInboundAttemptDecision
     ): Promise<Either<ALMessageRejection, ALInboundMessageAdmission.Attempt>> {
         const { msg, source, preparation, read, plan } = decision;
-        const bundle = computeAttemptBundle(decision, this.getAttemptRouting(decision));
+        const bundle = computeAttemptBundle(
+            decision,
+            this.getAttemptRouting(decision),
+            this.dependencies.gapRenewalStretch
+        );
         const validated = validateALInboundCommitBundle(bundle, read.namespace);
         if (validated.left) {
             return Either.ofLeft(validated.left);
         }
-        const signed = toALInboundGapRenewalsDueAt(
-            await signALInboundReceiptControls({
-                bundle: validated.right!,
-                namespace: read.namespace,
-                receiptProofs: this.dependencies.receiptProofs,
-                signFailure: resolveALInboundSignFailurePolicy(preparation.admitted),
-                diagnostics: this.dependencies.diagnostics
-            }),
-            preparation.nowMs,
-            this.dependencies.gapRenewalStretch
-        );
+        const signed = await signALInboundReceiptControls({
+            bundle: validated.right!,
+            namespace: read.namespace,
+            receiptProofs: this.dependencies.receiptProofs,
+            signFailure: resolveALInboundSignFailurePolicy(preparation.admitted),
+            diagnostics: this.dependencies.diagnostics
+        });
         const status = await this.dependencies.admissionStore.commitBundle(signed);
         if (status === 'expired') {
             return Either.ofRight(ATTEMPT_EXPIRED);
@@ -481,7 +480,8 @@ function toAttemptReplay(
 /** The bundle the decision computes under its routing. */
 function computeAttemptBundle(
     decision: ALInboundAttemptDecision,
-    routing: ALInboundAttemptRouting
+    routing: ALInboundAttemptRouting,
+    gapRenewalStretch: number
 ): ALInboundCommitBundle {
     const { preparation, read, plan } = decision;
     return computeALInboundAdmission({
@@ -490,7 +490,8 @@ function computeAttemptBundle(
         canForward: routing.canForward,
         recordedParentPresent: routing.recordedParentPresent,
         retriedCopyNextHopPeerIds: routing.forwardsRetriedCopy ? preparation.prePlan.forwarding.nextHopPeerIds : [],
-        facts: preparation.facts
+        facts: preparation.facts,
+        gapRenewalStretch
     });
 }
 

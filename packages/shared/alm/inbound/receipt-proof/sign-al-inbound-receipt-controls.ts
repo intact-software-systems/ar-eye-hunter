@@ -2,7 +2,10 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import {
     decodeALPeerControlMessage,
     newALAckControlMessage,
-    newALNackControlMessage
+    newALNackControlMessage,
+    newALRepairControlMessage,
+    type ALNackPayload,
+    type ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
 import type {
     ALReceiptControl,
@@ -43,9 +46,10 @@ interface ALInboundMarkedControl {
 
 /**
  * Runs after validation and before the commit, so the stored control is the signed one every later send resends. A
- * control whose signature failed is left out and nothing goes unsigned in its place, a lost control the retry repairs,
- * unless `signFailure` sends it unsigned: an unreceipted message's gap NACK, which its origin admits unsigned only from
- * its own recipient (ruling 19).
+ * control whose signature failed is left out, a lost control the retry repairs, unless `signFailure` sends it unsigned:
+ * an unreceipted message's gap NACK, which its origin admits unsigned only from its own recipient (ruling 19). A
+ * receipted message's gap NACK is the gap's one report, and no receipt timer covers a missing send that asked for no
+ * receipt, so the unsigned `missing-seq` request its origin admits from the recipient goes in its place (D1101).
  */
 export async function signALInboundReceiptControls(
     input: SignALInboundReceiptControlsInput
@@ -57,7 +61,7 @@ export async function signALInboundReceiptControls(
     return { ...bundle, durableEffects: await signALInboundReceiptEffects(bundle.durableEffects, input) };
 }
 
-/** Each marked effect signed, and one whose signature failed left out; every other effect as it was. */
+/** Each marked effect signed, and one whose signature failed as `toUnsignedControlEffect` says; every other as it was. */
 export async function signALInboundReceiptEffects(
     effects: readonly ALInboundDurableEffectWrite[],
     input: SignALInboundReceiptEffectsInput
@@ -85,7 +89,7 @@ async function signRecipientControl(
     return proof.fold(
         (failure) => {
             recordReceiptSignFailure(input.diagnostics, marked, failure);
-            return input.signFailure === 'send-unsigned' ? effect : undefined;
+            return toUnsignedControlEffect(input, effect, marked);
         },
         (signature) =>
             toALInboundWorkEntryWithPayload(effect, input.namespace, {
@@ -93,6 +97,49 @@ async function signRecipientControl(
                 msg: toSignedControlMessage(marked, signature)
             })
     );
+}
+
+/** What a control whose signature failed sends: itself, a gap NACK's `missing-seq` request in its place, or nothing. */
+function toUnsignedControlEffect(
+    input: SignALInboundReceiptEffectsInput,
+    effect: ALInboundDurableEffectWrite,
+    marked: ALInboundMarkedControl
+): ALInboundDurableEffectWrite | undefined {
+    if (input.signFailure === 'send-unsigned') {
+        return effect;
+    }
+    const { msg, control } = marked;
+    return control.type === 'nack' && control.payload.reason === 'gap'
+        ? toALInboundWorkEntryWithPayload(effect, input.namespace, {
+            kind: 'send-control',
+            msg: newALRepairControlMessage(msg.id, toGapRepairRequest(control.payload))
+        })
+        : undefined;
+}
+
+/** The request that asks for what a gap NACK reports, under its number, to the peer it goes to. */
+function toGapRepairRequest(nack: ALNackPayload): ALRepairPayload {
+    const {
+        msgId,
+        fromPeerId,
+        toPeerId,
+        observedAtEpochMs,
+        orderingKey,
+        expectedSeq,
+        missingRanges,
+        gapRequestNumber
+    } = nack;
+    return {
+        msgId,
+        fromPeerId,
+        toPeerId,
+        reason: 'missing-seq',
+        observedAtEpochMs,
+        ...(orderingKey === undefined ? {} : { orderingKey }),
+        ...(expectedSeq === undefined ? {} : { expectedSeq }),
+        ...(missingRanges === undefined ? {} : { missingRanges }),
+        ...(gapRequestNumber === undefined ? {} : { gapRequestNumber })
+    };
 }
 
 /** The ACK or NACK a marked effect sends; `undefined` for any other effect. */

@@ -425,7 +425,7 @@ export type ALInboundDurableEffect =
  * The timer of one range an arrival revealed missing: due when its request is to be renewed, it asks the track's
  * upstream peer again, under `requestNumber`, for what of `range` is still missing. `toPeerId` is the peer the gap was
  * first reported to, which the renewal asks when no upstream peer resolves. `message` is that arrival, which the renewal
- * names; the row holds no time, so the same arrival planned again computes the same row.
+ * names.
  */
 export type ALInboundGapRenewalEffect = Readonly<{
     kind: 'renew-gap';
@@ -443,6 +443,11 @@ export type ALInboundGapRenewalEffect = Readonly<{
      * the retention of the message it names.
      */
     heldStart: boolean;
+    /**
+     * When the timer is due, which is when its row becomes claimable. The next number's timer is due its interval after
+     * this, not after the run, so claims that run late do not add up along a chain (D1101).
+     */
+    dueAtMs: number;
 }>;
 
 export interface ALInboundCommitBundle {
