@@ -277,8 +277,11 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             console.warn(`Skipping outbound repair dispatch: ${plan.dropReason}`);
             return;
         }
-        const dispatch = plan === undefined ? undefined : { stored, plan, attemptIdentity };
-        if (!dispatch || isALOutboundRepairDispatchServed(dispatch) || isALOutboundRepairAttemptCapped(dispatch)) {
+        if (!plan) {
+            return;
+        }
+        const dispatch = { stored, plan, attemptIdentity };
+        if (isALOutboundRepairDispatchServed(dispatch) || isALOutboundRepairAttemptCapped(dispatch)) {
             return;
         }
         await this.commitRepairPlan({
