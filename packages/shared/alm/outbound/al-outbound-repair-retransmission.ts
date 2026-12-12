@@ -82,9 +82,9 @@ export function isALOutboundRepairDispatchSkipped<TPrepared>(
 ): boolean {
     const { stored, plan, attemptIdentity } = input;
     const attempt = { msgId: stored.msgId, phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE, attemptIdentity };
-    const unsent = toALOutboundAttemptSends({ ...attempt, preparedMessages: plan.preparedMessages })
-        .filter(({ effectId }) => !stored.sendEffectIds.includes(effectId)).length;
-    if (unsent === 0) {
+    const isEveryCopySent = toALOutboundAttemptSends({ ...attempt, preparedMessages: plan.preparedMessages })
+        .every(({ effectId }) => stored.sendEffectIds.includes(effectId));
+    if (isEveryCopySent) {
         return !isALOutboundPlanWritingBeyondSends(plan);
     }
     return input.hintClaims > AL_OUTBOUND_REPAIR_HINT_SENDING_CLAIMS &&
