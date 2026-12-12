@@ -8,6 +8,15 @@ interface ColumnFocus extends RuleFocus {
     readonly tool: PartTool;
 }
 
+const columnStyle = {
+    position: 'relative',
+    height: 'auto',
+    borderRadius: '12px',
+    cursor: 'crosshair',
+    maxWidth: 'min(100%,32dvh)',
+    alignSelf: 'center'
+} as const;
+
 function drawColumns(canvas: HTMLCanvasElement, { item, tool }: ColumnFocus) {
     const pen = canvas.getContext('2d')!;
     const selected = new Set(tool.blocks.map((block) => block % AREA));
@@ -56,13 +65,18 @@ function columnAt(event: PointerEvent<HTMLCanvasElement>) {
 function ColumnPicker(focus: ColumnFocus) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const points = useRef<number[]>([]);
+    const active = useRef<number | undefined>(undefined);
     const { studio, item, tool } = focus;
     useEffect(() => {
+        active.current = undefined;
         points.current = [];
         drawColumns(canvas.current!, { studio, item, tool });
     }, [studio, item, tool.blocks, tool.part, tool.isolate]);
     function drag(event: PointerEvent<HTMLCanvasElement>) {
-        if (!event.currentTarget.hasPointerCapture(event.pointerId) || tool.shape === 'Orbit') {
+        if (
+            active.current !== event.pointerId || !event.currentTarget.hasPointerCapture(event.pointerId) ||
+            tool.shape === 'Orbit'
+        ) {
             return;
         }
         const column = columnAt(event);
@@ -71,10 +85,17 @@ function ColumnPicker(focus: ColumnFocus) {
         }
         const blocks = computeColumnSelection(item, tool, { tool: tool.shape, points: points.current });
         if (event.type === 'pointerup') {
+            active.current = undefined;
             studio.partTool({ ...tool, blocks, pose: undefined });
         }
         else {
             drawColumns(event.currentTarget, { ...focus, tool: { ...tool, blocks } });
+        }
+    }
+    function cancel(event: PointerEvent<HTMLCanvasElement>) {
+        if (active.current === event.pointerId) {
+            active.current = undefined;
+            drawColumns(event.currentTarget, focus);
         }
     }
     return (
@@ -83,16 +104,10 @@ function ColumnPicker(focus: ColumnFocus) {
             width={512}
             height={512}
             aria-label="Select painted columns"
-            style={{
-                position: 'relative',
-                height: 'auto',
-                borderRadius: '12px',
-                cursor: 'crosshair',
-                maxWidth: 'min(100%,32dvh)',
-                alignSelf: 'center'
-            }}
+            style={columnStyle}
             onPointerDown={(event) => {
-                if (event.isPrimary) {
+                if (event.isPrimary && active.current === undefined && tool.shape !== 'Orbit') {
+                    active.current = event.pointerId;
                     event.currentTarget.setPointerCapture(event.pointerId);
                     points.current = [];
                     drag(event);
@@ -100,7 +115,8 @@ function ColumnPicker(focus: ColumnFocus) {
             }}
             onPointerMove={drag}
             onPointerUp={drag}
-            onPointerCancel={(event) => drawColumns(event.currentTarget, focus)}
+            onPointerCancel={cancel}
+            onLostPointerCapture={cancel}
         />
     );
 }

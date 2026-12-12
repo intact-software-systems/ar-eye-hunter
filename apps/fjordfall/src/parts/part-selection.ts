@@ -95,7 +95,7 @@ export function computeColumnSelection(item: WorldObject, tool: PartTool, stroke
     return computeSelection(item, tool, blocks);
 }
 
-function computeSelection(item: WorldObject, tool: PartTool, blocks: readonly number[]) {
+export function computeSelection(item: WorldObject, tool: PartTool, blocks: readonly number[]) {
     const selected = new Set(tool.blocks);
     const cells = computeVolume(item.sketch).cells;
     for (const part of item.parts ?? []) {

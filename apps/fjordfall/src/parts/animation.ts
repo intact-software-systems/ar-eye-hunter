@@ -44,9 +44,12 @@ export function sampleAnimation(clip: AnimationClip, elapsed: number): PartPose 
     return interpolatePose(clip, computeClipTime(clip, elapsed));
 }
 export function computeClipTime(clip: AnimationClip, elapsed: number) {
-    const seconds = Math.max(0, elapsed) * clip.speed;
-    const ended = !clip.loop && seconds >= clip.duration * clip.repeat;
-    const time = ended ? clip.duration : seconds % clip.duration;
+    const cycles = Math.max(0, elapsed) * clip.speed / clip.duration;
+    const nearest = Math.round(cycles);
+    // Decimal durations can put a whole cycle a few floating-point steps before its boundary.
+    const position = Math.abs(cycles - nearest) <= Number.EPSILON * cycles * 4 ? nearest : cycles;
+    const ended = !clip.loop && position >= clip.repeat;
+    const time = ended ? clip.duration : (position % 1) * clip.duration;
     return clip.reverse ? clip.duration - time : time;
 }
 export function interpolatePose(clip: AnimationClip, time: number): PartPose {

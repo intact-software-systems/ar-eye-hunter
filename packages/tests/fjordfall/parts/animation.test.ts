@@ -28,3 +28,19 @@ it('uses signed travel and the chosen axis for presets', () => {
     expect(sampleAnimation(createClip('Bounce', 'z', -4), 0.5).translation).toEqual([0, 0, -4]);
     expect(sampleAnimation(createClip('Spin', 'x', 4), 0.25).rotation).toEqual([90, 0, 0]);
 });
+
+it('snaps a decimal-duration loop at tick 18 while preserving both sides and finite ends', () => {
+    const short: AnimationClip = {
+        ...clip,
+        loop: true,
+        duration: 0.1,
+        speed: 1,
+        repeat: 3,
+        keys: [clip.keys[0], { ...clip.keys[0], time: 0.1, translation: [10, 0, 0] }]
+    };
+    expect(sampleAnimation(short, 18 / 60).translation[0]).toBe(0);
+    expect(sampleAnimation(short, 18 / 60 - 0.00001).translation[0]).toBeCloseTo(9.999, 6);
+    expect(sampleAnimation(short, 18 / 60 + 0.00001).translation[0]).toBeCloseTo(0.001, 6);
+    expect(sampleAnimation({ ...short, loop: false }, 18 / 60).translation[0]).toBe(10);
+    expect(sampleAnimation({ ...short, reverse: true }, 18 / 60).translation[0]).toBe(10);
+});

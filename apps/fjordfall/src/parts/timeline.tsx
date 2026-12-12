@@ -6,6 +6,7 @@ import {
     createClip,
     interpolatePose,
     presets,
+    restPose,
     type AnimationClip,
     type AnimationKey,
     type PartPose,
@@ -185,7 +186,14 @@ function KeyEditor({ studio, part, time, clip, save }: KeyFocus) {
                     Remove key
                 </button>
             )}
-            <button onClick={() => displayPose(studio, part)}>Rest pose</button>
+            <button
+                onClick={() => {
+                    setPose(restPose);
+                    displayPose(studio, part);
+                }}
+            >
+                Rest pose
+            </button>
         </fieldset>
     );
 }

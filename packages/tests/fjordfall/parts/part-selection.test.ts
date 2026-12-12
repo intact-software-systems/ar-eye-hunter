@@ -12,6 +12,7 @@ import {
     type ObjectPart
 } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { partsSchema } from '../../../../apps/fjordfall/src/parts/parts-schema.ts';
+import { reconcileTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const sketch = { ...createSketch(), grid: Array<number>(4096).fill(1), depth: 2, overrides: { 4097: 0 } };
@@ -76,4 +77,12 @@ it('rejects animation abilities without clips or with invalid key times', () => 
     expect(validateParts({ ...item, parts: [{ ...blade, ability: 'Automatic' }] })).not.toEqual([]);
     const clip = createClip('Pulse', 'x', 1);
     expect(validateParts({ ...item, parts: [{ ...blade, clip: { ...clip, keys: [clip.keys[1], clip.keys[0]] } }] })).not.toEqual([]);
+});
+
+it('reconciles numeric draft additions and removals with occupied, newly claimed and missing cells', () => {
+    const next = { ...item, parts: [{ ...blade, blocks: [2, 3, 4098] }, { ...blade, id: 'tail', blocks: [5] }] };
+    const current = { ...tool, part: 'wing', blocks: [4, 5, 4097, 4098] };
+    expect(reconcileTool(next, item, current).blocks).toEqual([3, 4, 4098]);
+    expect(reconcileTool(next, item, { ...current, part: '' }).blocks).toEqual([4]);
+    expect(reconcileTool({ ...next, parts: [] }, item, current).blocks).toEqual([]);
 });

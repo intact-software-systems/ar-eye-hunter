@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { SelectionTools } from './column-picker.tsx';
 import { MotionSettings } from './motion-settings.tsx';
 import { type ObjectPart, type PartTool } from './part-selection.ts';
+import { focusTool, reconcileTool } from './selection-draft.ts';
 import { Timeline } from './timeline.tsx';
 
 interface PartFocus extends RuleFocus {
@@ -15,25 +16,15 @@ interface SelectionFocus extends RuleFocus {
     readonly part?: ObjectPart;
 }
 
-function focusTool(object: string, part?: ObjectPart, current?: PartTool): PartTool {
-    return {
-        object,
-        part: part?.id ?? '',
-        blocks: part?.hidden ? [] : part?.blocks ?? [],
-        isolate: !!part && !part.hidden && !!current?.isolate,
-        shape: part?.locked || part?.hidden ? 'Orbit' : current?.shape ?? 'Brush',
-        subtract: current?.subtract ?? false
-    };
-}
-
 export function PartEditor({ studio, item }: RuleFocus) {
+    const previous = useRef(item);
     const tool = studio.snapshot().partTool;
     const part = item.parts?.find((entry) => entry.id === tool?.part);
     useEffect(() => () => studio.partTool(), [studio]);
     useEffect(() => {
         const current = studio.snapshot().partTool;
-        const entry = item.parts?.find((other) => other.id === current?.part);
-        studio.partTool(focusTool(item.id, entry, current));
+        studio.partTool(reconcileTool(item, previous.current, current));
+        previous.current = item;
     }, [studio, item]);
     if (!tool || tool.object !== item.id) {
         return null;
