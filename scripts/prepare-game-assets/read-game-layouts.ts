@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import type {
     GameLayout,
-    GameLayouts,
+    LayoutAnchor,
     LayoutPlacement
 } from '../../packages/game-assets/layout.ts';
 import type { ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
@@ -19,6 +19,12 @@ import { identifier, type SelectedAsset } from './asset-description.ts';
 import { readAssetSource } from './read-asset-source.ts';
 import { readCoreGlb } from './read-core-glb.ts';
 
+export interface PreparedLayout extends GameLayout {
+    readonly spawns: readonly LayoutAnchor[];
+}
+
+export type PreparedLayouts = Readonly<Record<string, PreparedLayout>>;
+
 interface LayoutDescription {
     readonly id: string;
     readonly sourceRevision: string;
@@ -26,11 +32,22 @@ interface LayoutDescription {
     readonly rights: string;
     readonly referenceSpanMetres?: number;
     readonly placements: readonly Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[];
+    readonly spawns?: readonly SpawnBinding[];
+}
+
+interface SpawnBinding extends Pick<LayoutAnchor, 'id' | 'anchor'> {
+    readonly model?: never;
 }
 
 const schema = new Ajv({ allErrors: true });
 const text = { type: 'string', pattern: '\\S' };
 const id = { type: 'string', pattern: identifier.source };
+const binding = {
+    type: 'object',
+    required: ['id', 'anchor'],
+    additionalProperties: false,
+    properties: { id, anchor: text }
+};
 const isSelection = schema.compile<string[]>({ type: 'array', items: id, uniqueItems: true });
 const isDescription = schema.compile<LayoutDescription>({
     type: 'object',
@@ -42,14 +59,14 @@ const isDescription = schema.compile<LayoutDescription>({
         creator: text,
         rights: text,
         referenceSpanMetres: { type: 'number', exclusiveMinimum: 0 },
+        spawns: { type: 'array', items: binding },
         placements: {
             type: 'array',
             minItems: 1,
             items: {
-                type: 'object',
-                required: ['id', 'anchor', 'model'],
-                additionalProperties: false,
-                properties: { id, anchor: text, model: id }
+                ...binding,
+                required: [...binding.required, 'model'],
+                properties: { ...binding.properties, model: id }
             }
         }
     }
@@ -59,7 +76,7 @@ export async function readGameLayouts(
     appDirectory: string,
     sources: string,
     selection: readonly SelectedAsset[]
-): Promise<Either<string, GameLayouts>> {
+): Promise<Either<string, PreparedLayouts>> {
     const path = join(appDirectory, 'game-layouts.json');
     try {
         await lstat(path);
@@ -77,7 +94,7 @@ export async function readGameLayouts(
     if (!isSelection(ids)) {
         return Either.ofLeft(schema.errorsText(isSelection.errors, { dataVar: 'game-layouts.json' }));
     }
-    const layouts: Record<string, GameLayout> = {};
+    const layouts: Record<string, PreparedLayout> = {};
     const models = new Set(selection.map((asset) => asset.id));
     for (const layout of ids.sort()) {
         const result = await readLayout(join(sources, 'layouts', layout), layout, models);
@@ -93,7 +110,7 @@ async function readLayout(
     directory: string,
     layout: string,
     models: ReadonlySet<string>
-): Promise<Either<string, GameLayout>> {
+): Promise<Either<string, PreparedLayout>> {
     try {
         const source = await readAssetSource(directory, layout, 'layout.json');
         if (!source.right) {
@@ -127,20 +144,21 @@ async function readLayout(
         if (nodes.length !== root.listNodes().length) {
             return Either.ofLeft('expected every node reachable from the scene');
         }
-        return toGameLayout(metadata, nodes, models);
+        return toPreparedLayout(metadata, nodes, models);
     }
     catch (error) {
         return Either.ofLeft(`layout actual ${String(error)}, expected layout.json and self-contained GLB`);
     }
 }
 
-function toGameLayout(
+function toPreparedLayout(
     description: LayoutDescription,
     nodes: readonly Node[],
     models: ReadonlySet<string>
-): Either<string, GameLayout> {
+): Either<string, PreparedLayout> {
     const ids = new Set<string>();
     const placements: LayoutPlacement[] = [];
+    const spawns: LayoutAnchor[] = [];
     const leaves = new Set(nodes.filter((node) => !node.listChildren().length));
     for (const node of nodes) {
         const issues = validateTransform(node);
@@ -148,36 +166,48 @@ function toGameLayout(
             return Either.ofLeft(`${node.getName()} ${issues.join(', ')}`);
         }
     }
-    for (const placement of description.placements) {
-        if (ids.has(placement.id)) {
-            return Either.ofLeft(`duplicate placement ID ${placement.id}`);
+    for (const item of [...description.placements, ...(description.spawns ?? [])]) {
+        if (ids.has(item.id)) {
+            return Either.ofLeft(`duplicate layout ID ${item.id}`);
         }
-        ids.add(placement.id);
-        if (!models.has(placement.model)) {
-            return Either.ofLeft(`${placement.id} expected a selected model, received ${placement.model}`);
-        }
-        const matches = nodes.filter((node) => node.getName() === placement.anchor);
+        ids.add(item.id);
+        const matches = nodes.filter((node) => node.getName() === item.anchor);
         if (matches.length !== 1 || !leaves.delete(matches[0])) {
-            return Either.ofLeft(`${placement.anchor} expected a unique leaf mapped exactly once`);
+            return Either.ofLeft(`${item.anchor} expected a unique leaf mapped exactly once`);
         }
         const matrix = matches[0].getWorldMatrix();
         if (!matrix.every(Number.isFinite) || matrix[5] <= 0) {
-            return Either.ofLeft(`${placement.anchor} expected finite world pose with positive scale`);
+            return Either.ofLeft(`${item.anchor} expected finite world pose with positive scale`);
         }
-        placements.push({
-            ...placement,
+        const pose: LayoutAnchor = {
+            id: item.id,
+            anchor: item.anchor,
             translation: [matrix[12], matrix[13], matrix[14]],
             yaw: Math.atan2(matrix[8], matrix[10]),
             scale: matrix[5]
-        });
+        };
+        if (item.model === undefined) {
+            spawns.push(pose);
+        }
+        else if (models.has(item.model)) {
+            placements.push({ ...pose, model: item.model });
+        }
+        else {
+            return Either.ofLeft(`${item.id} expected a selected model, received ${item.model}`);
+        }
     }
     if (leaves.size) {
         return Either.ofLeft(`unmapped leaves ${Array.from(leaves, (node) => node.getName()).join(', ')}`);
     }
     return Either.ofRight({
         referenceSpanMetres: description.referenceSpanMetres,
-        placements: placements.sort((a, b) => a.id < b.id ? -1 : 1)
+        placements: placements.sort(compareAnchors),
+        spawns: spawns.sort(compareAnchors)
     });
+}
+
+function compareAnchors(a: LayoutAnchor, b: LayoutAnchor) {
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 function validateTransform(node: Node): readonly string[] {

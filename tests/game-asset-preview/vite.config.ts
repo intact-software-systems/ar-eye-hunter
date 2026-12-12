@@ -7,9 +7,9 @@ import {
 } from 'node:path';
 import { defineConfig } from 'vite';
 
-import type { GameLayout } from '../../packages/game-assets/layout.ts';
 import type { AssetDescription } from '../../scripts/prepare-game-assets/asset-description.ts';
 import { prepareGameAssets, type PreparedGameAssets } from '../../scripts/prepare-game-assets/prepare-game-assets.ts';
+import type { PreparedLayout } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
 
 interface StudioEntry {
     readonly id: string;
@@ -17,7 +17,7 @@ interface StudioEntry {
     readonly label: string;
 }
 
-export interface StudioLayout extends StudioEntry, GameLayout {
+export interface StudioLayout extends StudioEntry, PreparedLayout {
     readonly files: Readonly<Record<string, string>>;
 }
 

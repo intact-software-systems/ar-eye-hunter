@@ -50,8 +50,12 @@
           <output id="time"></output>
         </footer>
         <footer class="layout">
-          <label>Placement <select id="placement"></select></label>
-          <span>1 m grid · X red · Y green · Z blue</span>
+          <div id="layers" hidden>
+            <label><input id="models" type="checkbox"> Models</label>
+            <label><input id="spawns" type="checkbox"> Proposed spawns</label>
+          </div>
+          <label><span id="choice">Placement</span> <select id="placement"></select></label>
+          <span id="grid"></span>
         </footer>
       </article>
       <aside>
@@ -65,7 +69,7 @@
         <label class="model"><input type="checkbox" id="sockets"> Attachments</label>
         <section>
           <h2 class="model">Model data</h2>
-          <h2 class="layout">Placement data</h2>
+          <h2 class="layout" id="pose">Placement data</h2>
           <dl id="metrics"></dl>
         </section>
         <section id="maps" class="model">

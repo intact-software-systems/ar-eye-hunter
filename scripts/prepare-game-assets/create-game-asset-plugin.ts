@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
+import type { GameLayout } from '../../packages/game-assets/layout.ts';
 import type { ModelLevel } from '../../packages/game-assets/model-quality.ts';
 
 import { prepareGameAssets } from './prepare-game-assets.ts';
@@ -13,6 +14,10 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
         throw new Error(prepared.left);
     }
     const { directory, index, layouts } = prepared.right;
+    const scenery: Record<string, GameLayout> = {};
+    for (const [id, { placements, referenceSpanMetres }] of Object.entries(layouts)) {
+        scenery[id] = { placements, referenceSpanMetres };
+    }
     return {
         name: 'rallar-game-assets',
         config(_, environment) {
@@ -29,7 +34,7 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
             return {
                 define: {
                     'import.meta.env.GAME_ASSET_FILES': JSON.stringify(files),
-                    'import.meta.env.GAME_ASSET_LAYOUTS': JSON.stringify(layouts)
+                    'import.meta.env.GAME_ASSET_LAYOUTS': JSON.stringify(scenery)
                 }
             };
         },

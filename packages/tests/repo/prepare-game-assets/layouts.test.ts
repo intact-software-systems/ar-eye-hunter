@@ -26,6 +26,7 @@ const io = new NodeIO();
 const model = 'signal-pillar';
 const west = { id: 'west', anchor: 'West', model };
 const east = { id: 'east', anchor: 'East', model };
+const spawn = { id: 'entry', anchor: 'Entry' };
 const description = { id: 'hall', sourceRevision: '1', creator: 'Studio', rights: 'Original', placements: [west, east] };
 const app = 'test-game';
 let root: string;
@@ -52,6 +53,8 @@ beforeEach(() => {
 });
 
 it.each(['serve', 'build'] as const)('embeds the selected layout with base-relative model URLs for %s', async (command) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [spawn] }));
+    writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }]);
     const directory = join(root, 'apps', app);
     const config = await resolveConfig({
         root: directory,
@@ -62,6 +65,7 @@ it.each(['serve', 'build'] as const)('embeds the selected layout with base-relat
     const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
     const layouts = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_LAYOUTS']);
     expect(files[model][0].heightMetres).toBe(4.8);
+    expect(layouts.hall).not.toHaveProperty('spawns');
     expect(layouts.hall.placements).toEqual([east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })));
     const folder = command === 'build' ? 'assets' : '.artifacts/game-assets';
     expect(config.base + files[model][0].file).toMatch(new RegExp('^/vault/' + folder + '/signal-pillar[.][a-f0-9]+[.]glb$'));
@@ -86,14 +90,18 @@ it('composes nested transforms in glTF space and shares one unchanged model inde
     const index = join(original.directory, 'index.json');
     const bytes = readFileSync(index);
     writeFileSync(selection, '["hall"]');
-    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120 }));
+    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120, spawns: [spawn] }));
     writeLayout([
-        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1] },
+        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1, 3] },
         { name: 'West', translation: [1, 0, 0], rotation: [0, -0.5, 0, Math.sqrt(0.75)], scale: [0.25, 0.25, 0.25] },
-        { name: 'East' }
+        { name: 'East' },
+        { name: 'Entry', translation: [0, 1, 2] }
     ], [0, 2]);
     const prepared = await readPrepared();
     expect(prepared.layouts.hall.referenceSpanMetres).toBe(120);
+    expect(prepared.layouts.hall.spawns).toEqual([
+        { ...spawn, translation: [expect.closeTo(6), 2, expect.closeTo(3)], yaw: expect.closeTo(Math.PI / 2), scale: 2 }
+    ]);
     expect(prepared.layouts.hall.placements).toEqual([
         { ...east, translation: [0, 0, 0], yaw: 0, scale: 1 },
         { ...west, translation: [expect.closeTo(2), 0, expect.closeTo(1)], yaw: expect.closeTo(Math.PI / 6), scale: expect.closeTo(0.5) }
@@ -101,6 +109,17 @@ it('composes nested transforms in glTF space and shares one unchanged model inde
     expect(prepared.index).toEqual(original.index);
     expect(await readPrepared()).toEqual(prepared);
     expect(readFileSync(index)).toEqual(bytes);
+});
+
+it.each([
+    { marker: { ...spawn, id: 'west' }, issue: /duplicate.*west/ },
+    { marker: { ...spawn, anchor: 'East' }, issue: /East.*once/ },
+    { marker: { ...spawn, anchor: 'Missing' }, issue: /Missing.*leaf/ },
+    { marker: { ...spawn, model }, issue: /spawns.*additional/ }
+])('rejects a spawn with an invalid binding $marker', async ({ marker, issue }) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [marker] }));
+    writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
 });
 
 it.each([0, -2, '120'])('rejects an unusable reference span %s', async (referenceSpanMetres) => {

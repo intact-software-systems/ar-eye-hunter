@@ -19,6 +19,11 @@ const stage = document.querySelector<HTMLElement>('#stage')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
 const game = document.querySelector<HTMLSelectElement>('#game')!;
 const placement = document.querySelector<HTMLSelectElement>('#placement')!;
+const layers = document.querySelector<HTMLElement>('#layers')!;
+const models = document.querySelector<HTMLInputElement>('#models')!;
+const spawns = document.querySelector<HTMLInputElement>('#spawns')!;
+const pose = document.querySelector<HTMLElement>('#pose')!;
+const gridLabel = document.querySelector<HTMLElement>('#grid')!;
 const quality = document.querySelector<HTMLSelectElement>('#quality')!;
 const level = document.querySelector<HTMLSelectElement>('#level')!;
 const reset = document.querySelector<HTMLButtonElement>('#reset')!;
@@ -44,7 +49,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, .01, 120);
 const controls = new OrbitControls(camera, canvas);
 controls.maxPolarAngle = Math.PI * .91;
-const grid = new THREE.GridHelper(22, 22, 0x628692, 0x344856);
+const gridDivisions = 24;
+const grid = new THREE.GridHelper(gridDivisions, gridDivisions, 0x729cac, 0x486579);
 scene.add(grid);
 
 let current: InspectedModel | undefined;
@@ -241,21 +247,25 @@ async function loadLayout(asset: StudioLayout) {
     clearModel();
     document.querySelector('#profile')!.textContent = 'Layout · Full detail';
     status.textContent = 'Loading…';
-    const loaded = new InspectedLayout();
+    const loaded = new InspectedLayout(asset);
     try {
-        await loaded.load(asset);
+        await loaded.load();
         if (request !== token) {
             loaded.dispose();
             return;
         }
         layout = loaded;
         scene.add(loaded.root);
+        const spacing = asset.referenceSpanMetres === undefined ? 1 : asset.referenceSpanMetres / gridDivisions;
+        grid.scale.setScalar(spacing);
+        gridLabel.textContent = Number(spacing.toPrecision(5)) + ' m grid · X red · Y green · Z blue';
         resetView();
-        placement.replaceChildren(...asset.placements.map((item) => new Option(item.anchor, item.id)));
-        placement.disabled = reset.disabled = light.disabled = false;
-        placement.onchange = () => showPlacement(loaded, asset);
-        showPlacement(loaded, asset);
-        status.textContent = `${loaded.instances.children.length} placements · ${asset.label}`;
+        reset.disabled = light.disabled = false;
+        layers.hidden = !asset.spawns.length;
+        document.querySelector('#choice')!.textContent = layers.hidden ? 'Placement' : 'Inspect';
+        models.checked = spawns.checked = true;
+        models.onchange = spawns.onchange = () => showLayers(loaded);
+        showLayers(loaded);
     }
     catch (error) {
         loaded.dispose();
@@ -266,23 +276,57 @@ async function loadLayout(asset: StudioLayout) {
     }
 }
 
-function showPlacement(loaded: InspectedLayout, asset: StudioLayout) {
-    const index = placement.selectedIndex;
-    loaded.select(index);
-    const item = asset.placements[index];
-    const anchor = loaded.instances.children[index];
-    showMetrics(loaded.bounds, {
-        ID: item.id,
-        Model: toTitle(item.model),
-        XYZ: anchor.position.toArray().map((value) => value.toFixed(3)).join(', ') + ' m',
-        Yaw: THREE.MathUtils.radToDeg(anchor.rotation.y).toFixed(1) + '°',
-        Scale: anchor.scale.x.toFixed(3)
-    });
+function showLayers(loaded: InspectedLayout) {
+    const { asset } = loaded;
+    loaded.models.visible = models.checked;
+    loaded.markers.visible = spawns.checked;
+    const placements = models.checked ? asset.placements : [];
+    const markers = spawns.checked ? asset.spawns : [];
+    const items = [...placements, ...markers];
+    const previous = placement.value;
+    placement.replaceChildren(...items.map((item) => new Option(item.anchor, item.id)));
+    if (items.some((item) => item.id === previous)) {
+        placement.value = previous;
+    }
+    placement.disabled = !items.length;
+    const counts = [];
+    if (placements.length) {
+        counts.push(placements.length + ' placements');
+    }
+    if (markers.length) {
+        counts.push(markers.length + ' proposed spawns');
+    }
+    status.textContent = items.length ? [...counts, asset.label].join(' · ') : 'Select a layer to inspect.';
+    function showPose() {
+        loaded.select(placement.value);
+        const item = items[placement.selectedIndex];
+        const model = placements[placement.selectedIndex];
+        pose.textContent = model ? 'Placement data' : item ? 'Proposed spawn' : 'No selection';
+        showMetrics(
+            loaded.bounds,
+            item
+                ? {
+                    ID: item.id,
+                    ...(model ? { Model: toTitle(model.model) } : { Facing: 'Local +Z' }),
+                    XYZ: item.translation.map((value) => value.toFixed(3)).join(', ') + ' m',
+                    Yaw: THREE.MathUtils.radToDeg(item.yaw).toFixed(1) + '°',
+                    Scale: item.scale.toFixed(3)
+                }
+                : {}
+        );
+    }
+    placement.onchange = showPose;
+    showPose();
 }
 
 function clearModel() {
     layout?.dispose();
     layout = undefined;
+    grid.scale.setScalar(1);
+    gridLabel.textContent = '';
+    layers.hidden = true;
+    pose.textContent = 'Placement data';
+    models.onchange = spawns.onchange = null;
     placement.onchange = null;
     placement.replaceChildren();
     placement.disabled = true;
@@ -413,7 +457,9 @@ function resetView() {
         return;
     }
     bounds.getCenter(controls.target);
-    const offset = new THREE.Vector3(.4, .21, .92);
+    const offset = layout?.asset.referenceSpanMetres !== undefined
+        ? new THREE.Vector3(.12, .63, .42)
+        : new THREE.Vector3(.4, .21, .92);
     const size = bounds.getSize(new THREE.Vector3());
     const distance = computeViewDistance(size, offset, camera);
     camera.position.copy(controls.target).addScaledVector(offset.normalize(), distance);

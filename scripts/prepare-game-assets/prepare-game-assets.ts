@@ -11,7 +11,6 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { GameLayouts } from '../../packages/game-assets/layout.ts';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import {
@@ -23,10 +22,10 @@ import {
 import { optimizeAsset, type ModelMeasurements } from './optimize-asset.ts';
 import type { TextureCost } from './prepare-textures.ts';
 import { readAssetSource } from './read-asset-source.ts';
-import { readGameLayouts } from './read-game-layouts.ts';
+import { readGameLayouts, type PreparedLayouts } from './read-game-layouts.ts';
 
 export interface PreparedGameAssets {
-    readonly layouts: GameLayouts;
+    readonly layouts: PreparedLayouts;
     readonly directory: string;
     readonly index: Readonly<Record<string, readonly GameAssetFile[]>>;
 }
@@ -41,7 +40,7 @@ interface GameAssetFile extends TextureCost, ModelMeasurements {
 interface AssetPublication {
     readonly sources: string;
     readonly selection: readonly SelectedAsset[];
-    readonly layouts: GameLayouts;
+    readonly layouts: PreparedLayouts;
     readonly directory: string;
 }
 

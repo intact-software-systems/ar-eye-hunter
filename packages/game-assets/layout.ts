@@ -1,11 +1,14 @@
-/** A model pose in glTF space, relative to the layout origin. Yaw is in radians. */
-export interface LayoutPlacement {
+/** An authored pose in glTF space, relative to the layout origin. Yaw is in radians. */
+export interface LayoutAnchor {
     readonly id: string;
     readonly anchor: string;
-    readonly model: string;
     readonly translation: readonly [number, number, number];
     readonly yaw: number;
     readonly scale: number;
+}
+
+export interface LayoutPlacement extends LayoutAnchor {
+    readonly model: string;
 }
 
 export interface GameLayout {
@@ -17,10 +20,10 @@ export type GameLayouts = Readonly<Record<string, GameLayout>>;
 
 /** A fixed room keeps its authored dimensions. Resizing a field moves only horizontal offsets. */
 export function computeLayoutTranslation(
-    translation: LayoutPlacement['translation'],
+    translation: LayoutAnchor['translation'],
     referenceSpanMetres: number | undefined,
     spanMetres: number | undefined
-): LayoutPlacement['translation'] {
+): LayoutAnchor['translation'] {
     if (referenceSpanMetres === undefined || spanMetres === undefined) {
         return translation;
     }

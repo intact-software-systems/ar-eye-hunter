@@ -196,6 +196,58 @@ test('an empty collection disables all model and selection controls', async ({ p
     }
 });
 
+test(
+    'inspect proposed spawns alone and alongside models without leaking selection across layouts',
+    async ({ page }, info) => {
+        const document = await new NodeIO().read('assets/3d/layouts/arena-lanes/arena-lanes.glb');
+        const marker = document.getRoot().listNodes().find((node) => node.getName() === 'Spawn3')!;
+        const position = marker.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m';
+        const [, y, , w] = marker.getWorldRotation();
+        const yaw = (2 * Math.atan2(y, w) * 180 / Math.PI).toFixed(1) + '°';
+        await page.goto(studio);
+        const lanes = page.getByRole('button', { name: 'Arena lanes' });
+        await lanes.click();
+        const models = page.getByRole('checkbox', { name: 'Models' });
+        const markers = page.getByRole('checkbox', { name: 'Proposed spawns' });
+        const choice = page.getByRole('combobox', { name: 'Inspect' });
+        const canvas = page.getByLabel('Three.js model');
+        await expect(markers).toBeChecked({ timeout: 4000 });
+        await expect(page.getByText(/5 m grid/)).toBeVisible();
+        await expect(choice.getByRole('option')).toHaveCount(22);
+        const both = await canvas.screenshot();
+        await markers.uncheck();
+        await expect(choice.getByRole('option')).toHaveCount(16);
+        expect((await canvas.screenshot()).equals(both)).toBe(false);
+        await markers.check();
+        await choice.selectOption('spawn-3');
+        await expect(page.getByText('Proposed spawn', { exact: true })).toBeVisible();
+        await expect(page.getByText(position, { exact: true })).toBeVisible();
+        await expect(page.getByText(yaw, { exact: true })).toBeVisible();
+        const selected = await canvas.screenshot({ path: info.outputPath('both.png') });
+        await models.uncheck();
+        await expect(choice).toHaveValue('spawn-3');
+        await expect(choice.getByRole('option')).toHaveCount(6);
+        const isolated = await canvas.screenshot();
+        expect(isolated.equals(selected)).toBe(false);
+        await choice.selectOption('spawn-1');
+        expect((await canvas.screenshot()).equals(isolated)).toBe(false);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole('button', { name: 'Reset view' }).click();
+        await expect(choice).toBeInViewport();
+        await page.screenshot({ path: info.outputPath('spawn-phone.png'), fullPage: true });
+        await page.getByRole('button', { name: 'Vault bay' }).click();
+        await expect(page.getByLabel('Placement')).toHaveValue('east');
+        await expect(markers).toBeHidden();
+        await expect(page.getByText('spawn-1')).toHaveCount(0);
+        await page.getByRole('button', { name: 'Atlas beacon' }).click();
+        await expect(page.getByLabel('Animation')).toHaveValue('Orbit');
+        await expect(choice).toBeHidden();
+        await lanes.click();
+        await expect(models).toBeChecked();
+        await expect(choice).toHaveValue('acid-1');
+    }
+);
+
 test('reset view keeps both placement outlines inside a wide viewport', async ({ page }, info) => {
     await page.setViewportSize({ width: 1920, height: 680 });
     await page.goto(studio);
@@ -284,6 +336,7 @@ test('an asymmetric landmark faces the same way as in the Babylon vault', async 
         game: 'vault',
         label: 'Vault',
         files: { marker: 'marker.glb' },
+        spawns: [],
         placements: [{ id: 'one', anchor: 'Tip', model: 'marker', translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }]
     }]);
     // In Babylon the loaded vertices reflect X. Mirror the final Z back into Studio coordinates.
