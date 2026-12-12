@@ -24,6 +24,7 @@ import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import {
+    hasALOutboundAttemptSend,
     toALOutboundAttemptSends,
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairHintEffectId,
@@ -60,21 +61,43 @@ const AL_OUTBOUND_REPAIR_DISPATCH_PHASE: ALOutboundDispatchPhase = 'immediate';
  * the retention of the last commit that wrote a send. None expires before the message's deadline either way.
  * The repair charge asks for any send of the attempt (`hasALOutboundAttemptSend`), this check for every one: a later
  * plan of a charged attempt that adds or re-plans a copy is charged nothing more, and its dispatch still writes that
- * copy.
+ * copy, up to the attempt's cap (`isALOutboundRepairAttemptCapped`).
  */
 export function isALOutboundRepairDispatchServed<TPrepared>(
     input: ALOutboundRepairDispatchServedInput<TPrepared>
 ): boolean {
+    return !isALOutboundPlanWritingBeyondSends(input.plan) && countUnsentRepairCopies(input) === 0;
+}
+
+/** The most plans' worth of sends one repair attempt writes: its first plan's and one re-plan's (D1107). */
+const AL_OUTBOUND_REPAIR_ATTEMPT_PLANS = 2;
+
+/**
+ * Whether committing the repair dispatch would take its attempt past two plans' worth of sends, the maintainer's cap
+ * on uncharged resends (D1107). A hint run again after an expired lease re-plans its copy from the current layout, and
+ * a copy no earlier commit sent is a send row and a frame that the attempt's one charge does not pay for: the first
+ * plan and one re-plan are sent, and a further distinct copy is neither sent nor charged; the receiver's next renewal
+ * covers the gap. Copies already sent count toward the cap but never trip it, so a repeat is left to the served check.
+ */
+export function isALOutboundRepairAttemptCapped<TPrepared>(
+    input: ALOutboundRepairDispatchServedInput<TPrepared>
+): boolean {
     const { stored, plan, attemptIdentity } = input;
-    if (isALOutboundPlanWritingBeyondSends(plan)) {
-        return false;
-    }
+    const unsent = countUnsentRepairCopies(input);
+    const attempt = { msgId: stored.msgId, phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE, attemptIdentity };
+    const sent = stored.sendEffectIds.filter((effectId) => hasALOutboundAttemptSend([effectId], attempt)).length;
+    return unsent > 0 && sent + unsent > AL_OUTBOUND_REPAIR_ATTEMPT_PLANS * plan.preparedMessages.length;
+}
+
+/** The copies the repair dispatch plans that no commit of its attempt has sent. */
+function countUnsentRepairCopies<TPrepared>(input: ALOutboundRepairDispatchServedInput<TPrepared>): number {
+    const { stored, plan, attemptIdentity } = input;
     return toALOutboundAttemptSends({
         msgId: stored.msgId,
         phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE,
         attemptIdentity,
         preparedMessages: plan.preparedMessages
-    }).every(({ effectId }) => stored.sendEffectIds.includes(effectId));
+    }).filter(({ effectId }) => !stored.sendEffectIds.includes(effectId)).length;
 }
 
 function isALOutboundPlanWritingBeyondSends<TPrepared>(plan: ALOutboundDispatchPlan<TPrepared>): boolean {
@@ -242,7 +265,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
 
     /**
      * A repair the message's policy allows, planned for the hint's requester, and committed unless an earlier commit
-     * already served it.
+     * already served it or its attempt has sent two plans' worth of copies.
      */
     private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<void> {
         const { read, msg, stored, repair, request, attemptIdentity } = input;
@@ -254,7 +277,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             console.warn(`Skipping outbound repair dispatch: ${plan.dropReason}`);
             return;
         }
-        if (!plan || isALOutboundRepairDispatchServed({ stored, plan, attemptIdentity })) {
+        const dispatch = plan === undefined ? undefined : { stored, plan, attemptIdentity };
+        if (!dispatch || isALOutboundRepairDispatchServed(dispatch) || isALOutboundRepairAttemptCapped(dispatch)) {
             return;
         }
         await this.commitRepairPlan({
