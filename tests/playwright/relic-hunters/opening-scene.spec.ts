@@ -47,6 +47,8 @@ test('shows decoded responsive gate artwork without allocating WebGL before room
 });
 
 test('replaces opening artwork with an advancing native expedition on user room entry', async ({ page }) => {
+    // Room controls are below the scene on narrow displays. Entry must bring the expedition into view.
+    await page.setViewportSize({ width: 734, height: 343 });
     await page.addInitScript(observeBrowserWebGlContexts);
     await initBrowserTestTransport(page);
     await startRelicBrowserBackend(page, {
@@ -61,6 +63,7 @@ test('replaces opening artwork with an advancing native expedition on user room 
     await page.getByRole('button', { name: 'New Room', exact: true }).click();
     const expedition = page.getByLabel('Relic Hunters neon cyber-dojo canvas', { exact: true });
     await expect(expedition).toHaveAttribute('data-scene-ready', 'true');
+    await expect(expedition).toBeInViewport({ ratio: 0.6 });
     await expect(artwork).toHaveCount(0);
     // interaction: only the actual expedition allocates a graphics context.
     await expect(page.locator('html')).toHaveAttribute('data-test-webgl-contexts', '1');

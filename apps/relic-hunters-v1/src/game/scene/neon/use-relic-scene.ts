@@ -44,6 +44,8 @@ export function useRelicScene(props: RelicSceneProps): RelicScenePresentation {
         if (!canvasRef.current) {
             return;
         }
+        // The room controls that opened the expedition can sit a screen below it.
+        canvasRef.current.scrollIntoView({ block: 'start', behavior: 'instant' });
         try {
             const lifecycle = createRelicSceneLifecycle({ ...inputRef.current, canvas: canvasRef.current });
             lifecycleRef.current = lifecycle;
