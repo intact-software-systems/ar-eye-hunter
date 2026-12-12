@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
 
 import { Either } from '@shared/resilience/Either.ts';
 
@@ -108,6 +109,7 @@ it('waits for an advertised revision and fences late arrivals after expiry', asy
     const { replica, document, received } = await openDocument();
     const data = await packWorld(world);
     const head = { revision: 1, author: 'seed', epoch: 7, data };
+    await document.confirm(1, await revisionDigest(head));
     const following = document.follow();
     await replica.publish({ value: { head } });
     await following;
@@ -151,10 +153,12 @@ it('accepts a newer snapshot during catch-up and cancels a missing revision on c
     const { replica, document, received } = await openDocument();
     const data = await packWorld(world);
     const head = { revision: 1, author: 'seed', epoch: 7, data };
+    await document.confirm(1, await revisionDigest(head));
     replica.publish({ value: { head } });
     await document.follow();
 
     const catchUp = document.sync(2);
+    await document.confirm(3, await revisionDigest({ ...head, revision: 3 }));
     await replica.publish({ value: { head: { ...head, epoch: 6, revision: 9 } } });
     await replica.publish({ value: { head: { ...head, revision: 3 } } });
     await catchUp;
@@ -184,5 +188,24 @@ it('stages the next large revision separately so a partial publication cannot co
     expect(first.length).toBeGreaterThan(1);
     await document.seed({ ...large, name: 'Second' });
     expect(keys.filter((key) => first.includes(key))).toEqual([]);
+    await document.close();
+});
+
+it('ignores a valid drawing published without the director confirming both content and author', async () => {
+    const { replica, document, received } = await openDocument();
+    const head = { revision: 1, epoch: 7, author: 'seed', data: await packWorld(world) };
+    const joining = document.follow();
+    await Promise.resolve();
+    await replica.publish({ value: { head } });
+    expect(received).toHaveLength(0);
+    await document.confirm(1, await revisionDigest(head));
+    await joining;
+    const next = { ...head, revision: 2 };
+    await document.confirm(2, await revisionDigest(next));
+    await replica.publish({ value: { head: { ...next, author: 'fake' } } });
+    await replica.publish({ value: { head: { ...next, data: await packWorld({ ...world, name: 'fake' }) } } });
+    expect(received.map((entry) => entry.revision)).toEqual([1]);
+    await replica.publish({ value: { head: next } });
+    expect(received.map((entry) => entry.revision)).toEqual([1, 2]);
     await document.close();
 });

@@ -2,6 +2,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isCommand } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
 import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -13,6 +14,7 @@ const room = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
+    resolvePrincipal: (_room: object, session: string) => session,
     connectRoom: async ({ username }: { username: string; }) => ({ own: username, director: 'host', epoch: 1, roomRef: room.ref }),
     disconnectRoom: async () => {}
 }));
@@ -67,9 +69,13 @@ it('rejects delayed edits across a complete play round even when the document re
     }
 });
 
+const digests: string[] = [];
 async function startGuest() {
     const world = createWorld('shared');
     const data = await packWorld(world);
+    for (let revision = 1; revision <= 16; revision++) {
+        digests[revision] = await revisionDigest({ epoch: 1, revision, data, author: 'host' });
+    }
     const loaded = Promise.withResolvers<void>();
     room.subscribe.mockImplementationOnce((listener) => {
         Promise.resolve(listener({ value: { head: { revision: 2, epoch: 1, data, author: 'host' } } })).then(() => loaded.resolve());
@@ -83,7 +89,12 @@ async function startGuest() {
 
 function pulse(seq: number, revision: number, playing: boolean) {
     const deliver = room.listen.mock.calls[0][0];
-    deliver({ epoch: 1, seq, recipient: '', data: { kind: 'pulse', revision, round: revision === 1 ? 0 : playing ? 3 : 2, playing } }, {
+    deliver({
+        epoch: 1,
+        seq,
+        recipient: '',
+        data: { kind: 'pulse', digest: digests[revision], revision, round: revision === 1 ? 0 : playing ? 3 : 2, playing }
+    }, {
         senderId: 'host',
         raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } }
     });

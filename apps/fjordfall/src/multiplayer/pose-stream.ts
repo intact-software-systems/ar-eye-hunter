@@ -6,7 +6,7 @@ export class PoseStream {
     sample(frame: PlayFrame, viewers: readonly PlayFrame[]) {
         const previous = this.previous;
         this.previous = frame;
-        if (!previous || frame.tick >= this.recoveryAt) {
+        if (!previous || previous.tick === frame.tick || frame.tick >= this.recoveryAt) {
             this.recoveryAt = frame.tick + 24;
             return { poses: frame.poses };
         }

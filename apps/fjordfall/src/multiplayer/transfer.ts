@@ -9,6 +9,9 @@ export interface ProposalChunk extends Proposal {
     readonly index: number;
     readonly manifest: Manifest;
 }
+export function revisionDigest(head: { revision: number; epoch: number; author: string; data: string; }) {
+    return checksum(JSON.stringify([head.epoch, head.revision, head.author, head.data]));
+}
 async function checksum(data: string) {
     return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data))));
 }

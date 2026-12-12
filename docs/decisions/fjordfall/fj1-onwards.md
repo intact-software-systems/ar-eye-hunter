@@ -188,3 +188,14 @@
 - Reason: Reason not recorded
 - Code and tests (intended paths): `apps/fjordfall/src/library/`, `packages/tests/fjordfall/library/`
 - Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ16
+
+- Date: 2026-12-13
+- Status: In force
+- Question: How does a guest distinguish a host-approved revision from another member's direct document write?
+- Options: Director-only platform storage policy or confirmation on the existing authenticated room channel.
+- Decision: Guests accept a revision only after the appointed director advertises the matching SHA-256 digest of its epoch, revision number, author and compressed content. The room link checks the group, sender and epoch. All participants need the same protocol version.
+- Reason, as the implementation review records it: Room membership grants platform document access. A valid drawing and an increasing revision alone do not establish host approval. A conflicting direct write can still disrupt synchronization.
+- Code and tests: `apps/fjordfall/src/multiplayer/room-document.ts`, `apps/fjordfall/src/multiplayer/room-session.ts`, `packages/tests/fjordfall/multiplayer/room-document.test.ts`
+- Source: [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181), phase 6 integration review.

@@ -4,7 +4,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
-import { combineTransfer, splitTransfer, type Manifest } from './transfer.ts';
+import { combineTransfer, revisionDigest, splitTransfer, type Manifest } from './transfer.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { mergeWorld } from './merge-world.ts';
@@ -46,6 +46,12 @@ export class RoomDocument {
     private readonly queue = new KeyedSerialRuns<string>();
     private readonly document: RallarCrdtDocument<Board>;
     private readonly epoch: number;
+    private advertised?: { revision: number; digest: string; };
+    private pending?: Board;
+    private fingerprint = '';
+    get digest() {
+        return this.fingerprint;
+    }
     private current: Revision | undefined;
     private readonly receive: (entry: Revision) => void;
     private stop: (() => void) | undefined;
@@ -109,6 +115,16 @@ export class RoomDocument {
         }
     }
 
+    // Room members can write to the shared map. Only a matching director heartbeat authorizes a head.
+    async confirm(revision: number, digest: string) {
+        if (revision <= (this.current?.revision ?? 0) || revision < (this.advertised?.revision ?? 0)) {
+            return;
+        }
+        this.advertised = { revision, digest };
+        if (this.pending) {
+            await this.read(this.pending);
+        }
+    }
     private async read(board: Board) {
         if (this.closed || this.interrupted) {
             return;
@@ -117,8 +133,12 @@ export class RoomDocument {
         if (
             !head || head.epoch !== this.epoch || !Number.isSafeInteger(head.revision) ||
             head.revision <= (this.current?.revision ?? 0) || typeof head.data !== 'string' ||
-            typeof head.author !== 'string'
+            typeof head.author !== 'string' || head.author.length > 128
         ) {
+            return;
+        }
+        this.pending = board;
+        if (head.revision !== this.advertised?.revision) {
             return;
         }
         let data = head.data;
@@ -139,8 +159,16 @@ export class RoomDocument {
         else if (data.length > packetLimit) {
             return;
         }
+        const digest = await revisionDigest({ ...head, data });
+        if (digest !== this.advertised?.digest) {
+            return;
+        }
         const world = (await unpackWorld(data)).right;
-        if (world && head.revision > (this.current?.revision ?? 0)) {
+        if (world && head.revision > (this.current?.revision ?? 0) && digest === this.advertised?.digest) {
+            this.fingerprint = digest;
+            if (this.pending === board) {
+                this.pending = undefined;
+            }
             this.accept({ revision: head.revision, world, author: head.author });
         }
     }
@@ -194,6 +222,7 @@ export class RoomDocument {
         if (this.closed || this.failed || canEdit && !canEdit(world)) {
             return 'Editing is paused.';
         }
+        const digest = await revisionDigest({ epoch: this.epoch, revision, author, data });
         let result;
         try {
             const split = data.length > packetLimit ? await splitTransfer(data) : undefined;
@@ -247,6 +276,7 @@ export class RoomDocument {
         if (this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
             return this.stopPublishing();
         }
+        this.fingerprint = digest;
         this.accept({ revision, world, author });
     }
 

@@ -35,7 +35,7 @@ export type Signal =
     | Snapshot
     | { kind: 'presence'; }
     | { kind: 'refused'; }
-    | { kind: 'pulse'; paused?: boolean; revision: number; round: number; playing: boolean; }
+    | { kind: 'pulse'; digest: string; paused?: boolean; revision: number; round: number; playing: boolean; }
     | { kind: 'cursor'; object: string; cell: number; }
     | {
         kind: 'move';
@@ -133,7 +133,14 @@ export const isTransmission = validator.compile<Transmission>(fields({
             snapshot,
             fields({ kind: { const: 'presence' } }),
             fields({ kind: { const: 'refused' } }),
-            fields({ kind: { const: 'pulse' }, revision: seq, round: seq, playing: flag, paused: flag }, 'paused'),
+            fields({
+                kind: { const: 'pulse' },
+                digest: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+                revision: seq,
+                round: seq,
+                playing: flag,
+                paused: flag
+            }, 'paused'),
             fields({
                 kind: { const: 'cursor' },
                 object: id,

@@ -37,7 +37,8 @@ the original scene. A new rule can address any creation.
 
 Use only with trusted collaborators. Rooms are unlisted and open to signed-in players
 with the code. The host validates normal edits and runs play. Room members have
-document write access. A modified client can bypass the editor. The room transport
+document write access. Guests require the director’s matching revision digest before accepting
+a drawing. A modified client can still disrupt synchronization. The room transport
 accepts up to 128 chunks of 12,000 base64url characters per compressed world. Solo file
 limits still apply. For a separate deployment, serve the SPA and proxy `/api`
 including WebSocket upgrades on the same secure origin. Configure the room-scoped

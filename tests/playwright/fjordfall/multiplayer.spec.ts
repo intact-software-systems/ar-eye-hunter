@@ -204,3 +204,22 @@ test('a guest can leave during graphics loss without ending play for the host', 
     await button(page, 'Edit world').click();
     await leave(page);
 });
+
+test('a returning account keeps the role and team assigned by the host', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    const code = await share(host);
+    await together(guest, code);
+    await button(page, 'Worlds').click();
+    await page.getByText(/Host controls/).click();
+    const role = page.getByRole('combobox', { name: 'Role', exact: true });
+    await role.selectOption('Spectator');
+    await page.getByLabel('Team', { exact: true }).fill('Blue');
+    await leave(guest.page);
+    await expect(role).toHaveCount(0);
+    await together(guest, code, false);
+    await expect(role).toHaveValue('Spectator');
+    await expect(page.getByLabel('Team', { exact: true })).toHaveValue('Blue');
+    await leave(guest.page);
+    await button(page, 'Leave room').click();
+});

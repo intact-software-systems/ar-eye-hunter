@@ -17,3 +17,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ13](fjordfall/fj1-onwards.md#fj13) Editable voxel landscapes — In force
 - [FJ14](fjordfall/fj1-onwards.md#fj14) Host-managed multiplayer — In force
 - [FJ15](fjordfall/fj1-onwards.md#fj15) Private reusable creations — In force
+- [FJ16](fjordfall/fj1-onwards.md#fj16) Director confirmation of room revisions — In force
