@@ -401,6 +401,7 @@ function createFixture(onPickupPromptChange: RelicSceneRuntime.Input['onPickupPr
         camera,
         glow: new GlowLayer('glow', scene),
         materials: createFacilityMaterials(scene),
+        modelFiles: { 'rallar-explorer': [] },
         firstPersonRig: { root: new TransformNode('visor', scene) },
         initialCameraMode: 'overview',
         reducedMotion: false

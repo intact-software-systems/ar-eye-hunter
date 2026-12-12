@@ -62,6 +62,7 @@ interface RelicSceneGraphics {
     readonly camera: UniversalCamera;
     readonly glow: GlowLayer;
     readonly materials: FacilityMaterials;
+    readonly modelFiles: AdaptiveModels.Config['files'];
     readonly firstPersonRig: FirstPersonRig;
     readonly initialCameraMode: RelicCameraMode;
     readonly reducedMotion: boolean;
@@ -146,7 +147,7 @@ export class RelicSceneRuntime {
         this.glow = graphics.glow;
         this.materials = graphics.materials;
         this.models = new AdaptiveModels(this.scene, {
-            files: import.meta.env.GAME_ASSET_FILES,
+            files: graphics.modelFiles,
             baseUrl: import.meta.env.BASE_URL,
             quality: 'auto',
             fetch: globalThis.fetch,
@@ -242,6 +243,7 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
         camera,
         glow,
         materials,
+        modelFiles: import.meta.env.GAME_ASSET_FILES,
         initialCameraMode,
         reducedMotion: readReducedMotionPreference(),
         firstPersonRig: createFirstPersonRig(scene, camera, materials)
