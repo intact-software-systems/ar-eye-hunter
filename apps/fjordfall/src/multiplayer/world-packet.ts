@@ -4,13 +4,14 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import { FILE_LIMIT, readWorldFile } from '../world/world-file.ts';
 
 export const packetLimit = 12000;
+export const transferLimit = packetLimit * 128;
 export async function packWorld(world: FjordWorld) {
     const compressed = new Blob([JSON.stringify(world)]).stream().pipeThrough(new CompressionStream('gzip'));
     return toBase64Url(new Uint8Array(await new Response(compressed).arrayBuffer()));
 }
 export async function unpackWorld(text: string): Promise<Either<string, FjordWorld>> {
     const error = 'Invalid or oversized room edit.';
-    if (text.length > packetLimit) {
+    if (text.length > transferLimit) {
         return Either.ofLeft(error);
     }
     const data = decodeBase64Url(text).right;

@@ -3,9 +3,11 @@ import { AREA } from '../drawing/extrusion.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { sounds } from '../rules/object-rule.ts';
 import type { Proposal } from './room-document.ts';
+import type { ProposalChunk } from './transfer.ts';
 import { packetLimit } from './world-packet.ts';
 
 export type Command =
+    | { kind: 'chunk'; round: number; part: ProposalChunk; }
     | { kind: 'edit'; round: number; proposal: Proposal; }
     | {
         kind: 'action';
@@ -20,7 +22,9 @@ export type Command =
     | { kind: 'depart'; round: number; };
 
 export type Signal =
-    | { kind: 'pulse'; revision: number; round: number; playing: boolean; }
+    | { kind: 'presence'; }
+    | { kind: 'refused'; }
+    | { kind: 'pulse'; paused?: boolean; revision: number; round: number; playing: boolean; }
     | { kind: 'cursor'; object: string; cell: number; }
     | {
         kind: 'move';
@@ -46,7 +50,7 @@ export interface Verdict {
     readonly revision: number;
 }
 
-export const maxGuests = 3;
+export const maxGuests = 15;
 export const maxSounds = 128;
 const validator = new Ajv({ strict: true });
 function fields(properties: Record<string, object>, ...optional: string[]) {
@@ -106,7 +110,9 @@ export const isTransmission = validator.compile<Transmission>(fields({
     seq,
     data: {
         oneOf: [
-            fields({ kind: { const: 'pulse' }, revision: seq, round: seq, playing: flag }),
+            fields({ kind: { const: 'presence' } }),
+            fields({ kind: { const: 'refused' } }),
+            fields({ kind: { const: 'pulse' }, revision: seq, round: seq, playing: flag, paused: flag }, 'paused'),
             fields({
                 kind: { const: 'cursor' },
                 object: id,
@@ -129,6 +135,17 @@ export const isTransmission = validator.compile<Transmission>(fields({
 }));
 export const isCommand = validator.compile<Command>({
     oneOf: [
+        fields({
+            kind: { const: 'chunk' },
+            round: seq,
+            part: fields({
+                base: seq,
+                id,
+                index: seq,
+                data: { type: 'string', maxLength: packetLimit },
+                manifest: fields({ count: { type: 'integer', minimum: 1, maximum: 128 }, digest: id })
+            })
+        }),
         fields({
             kind: { const: 'edit' },
             round: seq,

@@ -24,6 +24,14 @@ export class Participant {
     readonly id: string;
     readonly near = new Set<ObjectRule>();
     readonly inventory = new Set<string>();
+    spectating = false;
+    explore(source: PlayInput | TickInput) {
+        const input = 'sample' in source ? source.sample() : source;
+        this.yaw -= input.lookX;
+        this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - input.lookY));
+        this.pedestrian = this.walk(input);
+        this.clearEdges();
+    }
     team = '';
     held?: PlayObject;
     floor = 0;
@@ -247,7 +255,7 @@ export class Participant {
             },
             occupied: this.driver?.item.id,
             speed: this.speed,
-            prompt: this.held ? 'Drop ' + this.held.item.name : this.driver
+            prompt: this.spectating ? '' : this.held ? 'Drop ' + this.held.item.name : this.driver
                 ? 'Exit ' + this.driver.item.name
                 : computePrompt(nearestInteraction(this.pedestrian, this, space)),
             message: tick < this.messageUntil ? this.message : ''

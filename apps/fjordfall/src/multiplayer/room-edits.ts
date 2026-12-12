@@ -2,7 +2,7 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import { mergeWorld } from './merge-world.ts';
 import type { Proposal, Revision } from './room-document.ts';
 import type { Verdict } from './room-protocol.ts';
-import { packetLimit, packWorld } from './world-packet.ts';
+import { packWorld, transferLimit } from './world-packet.ts';
 
 interface PendingEdit {
     id: string;
@@ -65,7 +65,7 @@ export class RoomEdits {
         if (this.pending !== edit) {
             return;
         }
-        if (data.length > packetLimit) {
+        if (data.length > transferLimit) {
             return this.reject(edit.id, 'Too large for a room. Simplify the drawing.');
         }
         await this.submitProposal({ base, data, id: edit.id });

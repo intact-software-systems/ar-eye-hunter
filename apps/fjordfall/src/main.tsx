@@ -1,6 +1,7 @@
 import { Box, ChevronDown, Download, Mountain, Pencil, Play, Redo2, Undo2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
+import { HostControls } from './multiplayer/host-controls.tsx';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
@@ -48,6 +49,7 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
                             <label>
                                 Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
                             </label>
+                            {room.host && <HostControls room={room} />}
                             <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
                                 <Download />Export
                             </button>

@@ -278,6 +278,10 @@ export class Studio {
     remove() {
         this.commit(deleteObject(this.view.world, this.view.selected));
     }
+    beginCopy(item: WorldObject) {
+        this.publish({ mode: 'Build', placement: 'copy', tool: 'Move', notice: '' });
+        this.preview(item);
+    }
     beginPlacement(kind: PlacementKind) {
         const { world } = this.view;
         const item = this.selection;

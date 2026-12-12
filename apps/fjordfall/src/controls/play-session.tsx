@@ -61,6 +61,9 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     function render(now: number) {
         const elapsed = Math.max(0, (now - then) / 1000);
         then = now;
+        if (!play && studio.room?.access.paused) {
+            input.clear();
+        }
         const sample = input.sample(driving, scene.aspect);
         const frame = play ? play.advance(elapsed, sample) : studio.room?.play?.advance(elapsed, sample);
         handle = requestAnimationFrame(render);
@@ -148,6 +151,11 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
     }
     return (
         <>
+            {studio.room?.host && (
+                <button onClick={() => studio.room?.pauseRound()}>
+                    {studio.room.access.paused ? 'Resume' : 'Pause'}
+                </button>
+            )}
             <button onClick={() => studio.mode('Build')}>Edit world</button>
             {reset && (
                 <button aria-label="Reset" onClick={reset}>

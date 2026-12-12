@@ -4,10 +4,11 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
+import { combineTransfer, splitTransfer, type Manifest } from './transfer.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { mergeWorld } from './merge-world.ts';
-import { packetLimit, packWorld, unpackWorld } from './world-packet.ts';
+import { packetLimit, packWorld, transferLimit, unpackWorld } from './world-packet.ts';
 
 export interface Proposal {
     readonly base: number;
@@ -20,7 +21,9 @@ export interface Revision {
     readonly author: string;
 }
 
-type Board = Partial<Record<'head', { revision: number; data: string; author: string; epoch: number; }>>;
+type Board =
+    & Partial<Record<'head', { revision: number; data: string; author: string; epoch: number; manifest?: Manifest; }>>
+    & Record<`chunk${number}`, string>;
 
 interface ExpectedHead {
     readonly revision: number;
@@ -110,7 +113,25 @@ export class RoomDocument {
         ) {
             return;
         }
-        const world = (await unpackWorld(head.data)).right;
+        let data = head.data;
+        if (head.manifest) {
+            const count = head.manifest.count;
+            if (!Number.isInteger(count) || count < 1 || count > 128) {
+                return;
+            }
+            const result = await combineTransfer(
+                head.manifest,
+                Array.from({ length: count }, (_, i) => board[`chunk${i}`] ?? '')
+            );
+            if (!result) {
+                return;
+            }
+            data = result;
+        }
+        else if (data.length > packetLimit) {
+            return;
+        }
+        const world = (await unpackWorld(data)).right;
         if (world && head.revision > (this.current?.revision ?? 0)) {
             this.accept({ revision: head.revision, world, author: head.author });
         }
@@ -134,11 +155,11 @@ export class RoomDocument {
     seed(world: FjordWorld) {
         return this.write(world, 'seed');
     }
-    propose(proposal: Proposal, canEdit: () => boolean) {
+    propose(proposal: Proposal, canEdit: (world: FjordWorld) => boolean) {
         return this.queue.run('edits', () => this.applyProposal(proposal, canEdit));
     }
 
-    private async applyProposal(proposal: Proposal, canEdit: () => boolean) {
+    private async applyProposal(proposal: Proposal, canEdit: (world: FjordWorld) => boolean) {
         const base = this.history.get(proposal.base);
         if (!base || !this.current) {
             return 'That revision expired. Repeat the edit.';
@@ -151,29 +172,53 @@ export class RoomDocument {
         if (!result.right) {
             return result.left;
         }
-        if (!canEdit() || this.closed || this.failed) {
+        if (!canEdit(result.right) || this.closed || this.failed) {
             return 'Editing is paused.';
         }
-        return this.write(result.right, proposal.id);
+        return this.write(result.right, proposal.id, canEdit);
     }
-    private async write(world: FjordWorld, author: string) {
+    private async write(world: FjordWorld, author: string, canEdit?: (world: FjordWorld) => boolean) {
         const data = await packWorld(world);
-        if (data.length > packetLimit) {
+        if (data.length > transferLimit) {
             return 'Too large for a room. Simplify your drawing or export it.';
         }
         const revision = (this.current?.revision ?? 0) + 1;
-        if (this.closed || this.failed) {
+        if (this.closed || this.failed || canEdit && !canEdit(world)) {
             return 'Editing is paused.';
         }
         let result;
         try {
+            const split = data.length > packetLimit ? await splitTransfer(data) : undefined;
+            if (split) {
+                for (const [index, value] of split.chunks.entries()) {
+                    if (canEdit && !canEdit(world)) {
+                        return 'Editing is paused.';
+                    }
+                    const chunk = await this.document.applyLocal({
+                        kind: 'batch',
+                        operations: [{ kind: 'map.set', path: [], key: 'chunk' + index, value }]
+                    });
+                    if (chunk.left || this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
+                        return this.stopPublishing();
+                    }
+                }
+            }
+            if (canEdit && !canEdit(world)) {
+                return 'Editing is paused.';
+            }
             result = await this.document.applyLocal({
                 kind: 'batch',
                 operations: [{
                     kind: 'map.set',
                     path: [],
                     key: 'head',
-                    value: { revision, author, data, epoch: this.epoch }
+                    value: {
+                        revision,
+                        author,
+                        data: split ? '' : data,
+                        epoch: this.epoch,
+                        ...(split ? { manifest: { ...split.manifest } } : {})
+                    }
                 }]
             });
         }

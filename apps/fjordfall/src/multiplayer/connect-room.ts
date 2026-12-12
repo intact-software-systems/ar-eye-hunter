@@ -5,6 +5,7 @@ import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
 export interface Login {
     readonly username: string;
     readonly password: string;
+    readonly capacity?: number;
     readonly register: boolean;
     readonly roomId: string;
 }
@@ -33,7 +34,7 @@ export async function connectRoom(login: Login): Promise<RoomIdentity> {
             displayName: 'Fjordfall',
             joinMode: 'open',
             directoryListing: 'unlisted',
-            maxMembers: 4,
+            maxMembers: login.capacity ?? 4,
             maxSessionsPerMember: 1
         });
     const roomRef = toCanonicalGroupRef(snapshot.group);

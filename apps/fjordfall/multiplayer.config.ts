@@ -6,7 +6,7 @@ const api = 'http://127.0.0.1:18190';
 
 export default defineConfig({
     testDir: '../../tests/playwright/fjordfall',
-    testMatch: '**/multiplayer.spec.ts',
+    testMatch: ['**/multiplayer.spec.ts', '**/library.spec.ts'],
     outputDir: '../../tmp/fjordfall-multiplayer',
     preserveOutput: 'never',
     timeout: 120_000,

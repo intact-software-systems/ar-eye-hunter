@@ -95,7 +95,7 @@ export function computePlaySpace(
     const walkers = [];
     const occupied = new Set<PlayObject>();
     for (const player of players) {
-        if (player === exclude) {
+        if (player === exclude || player.spectating) {
             continue;
         }
         if (player.driver) {

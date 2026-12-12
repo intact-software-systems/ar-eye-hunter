@@ -1,18 +1,25 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { connectRoom, disconnectRoom, type Login, type RoomIdentity } from './connect-room.ts';
+import { HostPermissions } from './host-permissions.ts';
 import { RoomDocument, type Proposal } from './room-document.ts';
 import { RoomEdits, type RoomChange } from './room-edits.ts';
 import { RoomLink } from './room-link.ts';
 import { RoomPlay } from './room-play.ts';
 import { RoomPointers } from './room-pointers.ts';
 import type { Command, Signal, Verdict } from './room-protocol.ts';
+import { ProposalInbox, splitTransfer } from './transfer.ts';
+import { packetLimit } from './world-packet.ts';
 
 export class RoomSession {
+    readonly access: HostPermissions;
+    private readonly present = new Map<string, number>();
     readonly host: boolean;
     readonly code: string;
     readonly edits: RoomEdits;
     readonly pointers: RoomPointers;
+    private readonly inbox = new ProposalInbox();
+    private readonly seen = new Set<string>();
     private readonly identity: RoomIdentity;
     private readonly document: RoomDocument;
     private readonly link: RoomLink;
@@ -27,7 +34,8 @@ export class RoomSession {
 
     play?: RoomPlay;
     offline = false;
-    private constructor(identity: RoomIdentity, document: RoomDocument) {
+    private constructor(identity: RoomIdentity, document: RoomDocument, capacity: number) {
+        this.access = new HostPermissions(identity.director, capacity);
         this.identity = identity;
         this.document = document;
         this.code = identity.roomRef.groupId;
@@ -49,7 +57,7 @@ export class RoomSession {
                 identity.epoch,
                 (entry) => session?.edits.receive(entry)
             );
-            session = new RoomSession(identity, doc);
+            session = new RoomSession(identity, doc, login.capacity ?? 4);
             await session.start(world);
             return session;
         }
@@ -98,6 +106,20 @@ export class RoomSession {
             }
         }
         else {
+            if (proposal.data.length > packetLimit) {
+                const { manifest, chunks } = await splitTransfer(proposal.data);
+                for (const [index, data] of chunks.entries()) {
+                    const result = await this.link.command({
+                        kind: 'chunk',
+                        round: intent.round,
+                        part: { ...proposal, data, index, manifest }
+                    });
+                    if (result.status !== 'sent') {
+                        throw new Error('Edit interrupted.');
+                    }
+                }
+                return;
+            }
             const result = await this.link.command(intent);
             if (result.status !== 'sent') {
                 throw new Error('Edit not delivered.');
@@ -111,18 +133,75 @@ export class RoomSession {
         if (this.closed || !this.host) {
             return;
         }
+        if (command.kind === 'depart') {
+            if (command.round === this.round) {
+                this.access.remove(sender);
+                this.present.delete(sender);
+                this.play?.command(sender, command);
+            }
+            return;
+        }
+        if (!this.access.admit(sender, !!this.play)) {
+            if (command.kind === 'edit') {
+                return { id: command.proposal.id, revision: this.head.revision, error: 'Room admission refused.' };
+            }
+            return;
+        }
+        if (command.kind === 'chunk') {
+            if (this.play || command.round !== this.round || !this.access.canEdit(sender)) {
+                return;
+            }
+            const proposal = await this.inbox.add(sender, command.part);
+            if (proposal) {
+                return this.command(sender, { kind: 'edit', round: command.round, proposal });
+            }
+            return;
+        }
         if (command.kind !== 'edit') {
             this.play?.command(sender, command);
             return;
         }
+        const key = sender + '/' + command.proposal.id;
+        if (this.seen.has(key)) {
+            return;
+        }
+        this.seen.add(key);
+        if (this.seen.size > 1024) {
+            this.seen.delete(this.seen.values().next().value!);
+        }
         const error = await this.document.propose(
             command.proposal,
-            () => !this.offline && !this.play && command.round === this.round
+            (world) =>
+                !this.offline && !this.play && command.round === this.round &&
+                this.access.allows(sender, this.head.world, world)
         );
         return { id: command.proposal.id, revision: this.head.revision, error: error ?? '' };
     }
     signal(sender: string, data: Signal) {
         if (this.closed || this.offline) {
+            return;
+        }
+        if (data.kind === 'presence') {
+            if (this.host) {
+                if (!this.access.admit(sender, !!this.play)) {
+                    void this.link.send({ kind: 'refused' }, sender).catch(() => this.pause());
+                    return;
+                }
+                const fresh = !this.present.has(sender);
+                this.present.set(sender, performance.now());
+                if (fresh) {
+                    this.refreshControls();
+                }
+            }
+            return;
+        }
+        if (data.kind === 'refused') {
+            if (sender === this.identity.director) {
+                this.pause();
+            }
+            return;
+        }
+        if (this.host && !this.access.admit(sender, !!this.play)) {
             return;
         }
         if (data.kind === 'cursor') {
@@ -151,7 +230,24 @@ export class RoomSession {
         if (data.round > this.round) {
             this.transition(data.round, data.playing);
         }
+        if (this.access.paused !== !!data.paused) {
+            this.access.paused = !!data.paused;
+            this.play?.pause(this.access.paused);
+            this.refreshControls();
+        }
         this.firstRound.resolve();
+    }
+    private refreshControls() {
+        this.changed({ world: this.head.world });
+    }
+    pauseRound() {
+        if (!this.host || !this.play) {
+            return;
+        }
+        this.access.paused = !this.access.paused;
+        this.play.pause(this.access.paused);
+        this.refreshControls();
+        this.beat();
     }
     private async catchUp(revision: number) {
         if (this.syncing) {
@@ -182,8 +278,17 @@ export class RoomSession {
         });
     }
     private transition(round: number, playing: boolean) {
+        this.inbox.clear();
         this.round = round;
-        this.play = playing ? new RoomPlay(this.head.world, this.identity, { round, link: this.link }) : undefined;
+        this.access.paused = false;
+        this.play = playing
+            ? new RoomPlay(this.head.world, this.identity, {
+                round,
+                link: this.link,
+                capacity: this.access.capacity,
+                access: this.access
+            })
+            : undefined;
         const interrupted = this.edits.saving;
         this.edits.clear();
         this.changed({
@@ -202,11 +307,22 @@ export class RoomSession {
             return this.pause();
         }
         this.edits.expire(now);
+        if (!this.host) {
+            void this.link.send({ kind: 'presence' }, this.identity.director).catch(() => this.pause());
+        }
+        for (const [id, time] of this.present) {
+            if (now - time > 15000) {
+                this.access.remove(id);
+                this.present.delete(id);
+                this.refreshControls();
+            }
+        }
         if (this.host) {
             void this.link.send({
                 kind: 'pulse',
                 revision: this.head.revision,
                 round: this.round,
+                paused: this.access.paused,
                 playing: !!this.play
             }).catch(() => this.pause());
         }
@@ -235,7 +351,7 @@ export class RoomSession {
         for (const stop of this.stops) {
             stop();
         }
-        if (!this.host && this.play) {
+        if (!this.host) {
             void this.link.command({ kind: 'depart', round: this.round }).catch(() => {});
         }
         this.pointers.close();

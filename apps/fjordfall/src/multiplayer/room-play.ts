@@ -1,4 +1,5 @@
 import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
+import type { HostPermissions } from './host-permissions.ts';
 
 import {
     idleInput,
@@ -11,7 +12,6 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import type { RoomIdentity } from './connect-room.ts';
 import type { RoomLink } from './room-link.ts';
 import {
-    maxGuests,
     maxSounds,
     type Command,
     type Signal
@@ -59,6 +59,10 @@ class RemotePlayer implements TickInput {
         this.lookY = data.lookY;
     }
 
+    clear() {
+        this.actions.length = 0;
+        this.movement = idleInput;
+    }
     recordAction(data: QueuedAction['data'], nowMs: number) {
         if (data.seq <= this.lastAction) {
             return;
@@ -107,12 +111,16 @@ export namespace RoomPlay {
         command: RoomLink['command'];
     }
     export interface Options {
+        readonly capacity?: number;
+        readonly access?: HostPermissions;
         readonly round: number;
         readonly link: Link;
     }
 }
 
 export class RoomPlay {
+    private readonly capacity: number;
+    private paused = false;
     private readonly identity: RoomIdentity;
     private readonly round: number;
     private readonly link: RoomPlay.Link;
@@ -132,13 +140,28 @@ export class RoomPlay {
     private issueUntil = 0;
 
     constructor(world: FjordWorld, identity: RoomIdentity, options: RoomPlay.Options) {
+        this.capacity = options.capacity ?? 4;
         this.identity = identity;
         this.round = options.round;
         this.link = options.link;
         this.simulation = identity.own === identity.director ? new SoloPlay(world) : undefined;
+        if (this.simulation) {
+            this.simulation.access = options.access;
+        }
     }
 
+    pause(value: boolean) {
+        this.paused = value;
+        for (const guest of this.guests.values()) {
+            guest.clear();
+        }
+        this.pendingSounds = [];
+    }
     advance(elapsed: number, input: PlayInput): PlayFrame | undefined {
+        if (this.paused) {
+            elapsed = 0;
+            input = idleInput;
+        }
         this.elapsedMs += elapsed * 1000;
         if (this.elapsedMs >= this.issueUntil) {
             this.issue = '';
@@ -200,7 +223,10 @@ export class RoomPlay {
     }
 
     command(sender: string, data: Command) {
-        if (!this.simulation || data.kind === 'edit' || data.round !== this.round) {
+        if (
+            this.paused || !this.simulation || data.kind === 'chunk' || data.kind === 'edit' ||
+            data.round !== this.round
+        ) {
             return;
         }
         if (data.kind === 'depart') {
@@ -215,7 +241,7 @@ export class RoomPlay {
         const inputs = new Map<string, PlayInput | TickInput>([[this.identity.own, input]]);
         const nowMs = performance.now();
         for (const [sender, guest] of this.guests) {
-            if (nowMs - guest.lastSeen > sessionExpireMs || inputs.size > maxGuests) {
+            if (nowMs - guest.lastSeen > sessionExpireMs || inputs.size >= this.capacity) {
                 guest.actions.length = 0;
                 continue;
             }
@@ -231,6 +257,13 @@ export class RoomPlay {
         const existing = this.guests.get(sender);
         if (existing) {
             return existing;
+        }
+        if (this.guests.size >= this.capacity - 1) {
+            const stale = [...this.guests].find(([, guest]) => performance.now() - guest.lastSeen > sessionExpireMs);
+            if (!stale) {
+                return;
+            }
+            this.guests.delete(stale[0]);
         }
         const guest = new RemotePlayer();
         this.guests.set(sender, guest);

@@ -1,6 +1,7 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
+import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 
@@ -86,6 +87,7 @@ interface Avatar extends GroundPoint {
 }
 
 export class SoloPlay {
+    access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
     private readonly clock = new FixedStepClock({ stepSeconds: step, maxFrameSeconds: 5 * step }, -0.000001);
     private elapsedMs = 0;
@@ -137,7 +139,8 @@ export class SoloPlay {
         elapsedSeconds: number,
         inputs: ReadonlyMap<string, PlayInput | TickInput>
     ): ReadonlyMap<string, PlayFrame> {
-        const players = this.syncParticipants(inputs);
+        const everyone = this.syncParticipants(inputs);
+        const players = everyone.filter((player) => !player.spectating);
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
         this.cues = [];
@@ -147,6 +150,11 @@ export class SoloPlay {
             this.pendingLookSeconds = Math.max(0, this.pendingLookSeconds - step);
             const tail = frameSeconds > 0 ? this.pendingLookSeconds / frameSeconds : 0;
             this.tick++;
+            for (const player of everyone) {
+                if (player.spectating) {
+                    player.explore(inputs.get(player.id)!);
+                }
+            }
             for (const player of players) {
                 player.move(inputs.get(player.id)!, tail, this.space(player));
             }
@@ -163,7 +171,7 @@ export class SoloPlay {
                 player.clearEdges();
             }
         }
-        return this.frames(players);
+        return this.frames(everyone);
     }
 
     private syncParticipants(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
@@ -193,6 +201,15 @@ export class SoloPlay {
                         player.mounted = true;
                     }
                 }
+            }
+            const member = this.access?.members.get(id);
+            player.spectating = member?.role === 'Spectator';
+            if (member?.team) {
+                player.team = member.team;
+            }
+            if (player.driver && this.access && !this.access.canDrive(id, player.driver.item.id)) {
+                player.driver = undefined;
+                player.thirdPerson = false;
             }
             players.push(player);
             const source = inputs.get(id)!;
@@ -236,6 +253,10 @@ export class SoloPlay {
         }
         switch (action.kind) {
             case 'Drive':
+                if (this.access && !this.access.canDrive(player.id, target.item.id)) {
+                    player.hint('The host has reserved this creation.', this.tick);
+                    break;
+                }
                 player.enter(target, this.space(player), this.tick);
                 break;
             case 'Pick up':
@@ -400,7 +421,9 @@ export class SoloPlay {
             rz: this.spin(item, 'z'),
             lit: lit || this.tick - flashTick < 15
         }));
-        const walkers = players.filter((player) => !player.driver).map(({ id, pedestrian, yaw }) => ({
+        const walkers = players.filter((player) => !player.driver && !player.spectating).map((
+            { id, pedestrian, yaw }
+        ) => ({
             id,
             x: pedestrian.x,
             z: pedestrian.z,
@@ -410,7 +433,7 @@ export class SoloPlay {
         for (const player of players) {
             frames.set(player.id, {
                 ...player.view(space, this.tick),
-                ...(this.game ? { game: this.game.status(player, this.tick) } : {}),
+                ...(this.game && !player.spectating ? { game: this.game.status(player, this.tick) } : {}),
                 tick: this.tick,
                 poses,
                 sounds: this.cues,

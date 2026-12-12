@@ -280,3 +280,19 @@ it('expires unpublished host sounds before sending a resumed frame', () => {
     expect(link.signals).toHaveLength(2);
     expect(link.signals[1].data).toMatchObject({ kind: 'frame', frame: { sounds: [] } });
 });
+
+it('admits sixteen including host, excludes a seventeenth and freezes on pause', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link, capacity: 16 });
+    for (let i = 1; i <= 16; i++) {
+        host.signal('guest' + i, move);
+    }
+    const start = host.advance(tick, idleInput)!;
+    expect(start.players).toHaveLength(15);
+    host.pause(true);
+    const frozen = host.advance(0.5, { ...idleInput, move: 1 })!;
+    expect(frozen.tick).toBe(start.tick);
+    expect(frozen.camera).toEqual(start.camera);
+    host.pause(false);
+    expect(host.advance(tick, idleInput)!.tick).toBe(start.tick + 1);
+});

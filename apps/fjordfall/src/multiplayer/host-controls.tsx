@@ -1,0 +1,97 @@
+import { useState } from 'react';
+import { roles, type Membership, type ObjectAccess } from './host-permissions.ts';
+import type { RoomSession } from './room-session.ts';
+
+export function HostControls({ room }: { room: RoomSession; }) {
+    const { access } = room;
+    const [, update] = useState(0);
+    const refresh = () => update((n) => n + 1);
+    const guests = [...access.members].filter(([id]) => id !== access.director);
+    return (
+        <details>
+            <summary>Host controls · {access.members.size}/{access.capacity}</summary>
+            <label>
+                Allow late joins<input
+                    type="checkbox"
+                    checked={access.lateJoin}
+                    onChange={() => {
+                        access.lateJoin = !access.lateJoin;
+                        refresh();
+                    }}
+                />
+            </label>
+            <label>
+                Lock editing<input
+                    type="checkbox"
+                    checked={access.locked}
+                    onChange={() => {
+                        access.locked = !access.locked;
+                        refresh();
+                    }}
+                />
+            </label>
+            {guests.map(([id, member], index) => {
+                function change(patch: Partial<Membership>) {
+                    access.assign(id, { ...member, ...patch });
+                    refresh();
+                }
+                return (
+                    <fieldset key={id}>
+                        <legend>Guest {index + 1} · {id.slice(-6)}</legend>
+                        <label>
+                            Role<select
+                                value={member.role}
+                                onChange={(e) => change({ role: e.target.value as Membership['role'] })}
+                            >
+                                {roles.map((role) => <option key={role}>{role}</option>)}
+                            </select>
+                        </label>
+                        <label>
+                            Team<input
+                                maxLength={32}
+                                value={member.team}
+                                onChange={(e) => change({ team: e.target.value })}
+                            />
+                        </label>
+                    </fieldset>
+                );
+            })}
+            {room.head.world.objects.map((item) => {
+                const lock = access.locks.get(item.id) ?? { owner: '', team: '', drive: true };
+                function change(patch: Partial<ObjectAccess>) {
+                    access.lock(item.id, { ...lock, ...patch });
+                    refresh();
+                }
+                return (
+                    <fieldset key={item.id}>
+                        <legend>{item.name}</legend>
+                        <label>
+                            Owner<select value={lock.owner} onChange={(e) => change({ owner: e.target.value })}>
+                                <option value="">Everyone</option>
+                                <option value={access.director}>Host</option>
+                                {guests.map(([id], index) => (
+                                    <option key={id} value={id}>Guest {index + 1} · {id.slice(-6)}</option>
+                                ))}
+                            </select>
+                        </label>
+                        <label>
+                            Team<input
+                                maxLength={32}
+                                placeholder="Any team"
+                                value={lock.team}
+                                onChange={(e) => change({ team: e.target.value })}
+                            />
+                        </label>
+                        <label>
+                            Allow driving<input
+                                type="checkbox"
+                                checked={lock.drive}
+                                onChange={() => change({ drive: !lock.drive })}
+                            />
+                        </label>
+                    </fieldset>
+                );
+            })}
+        </details>
+    );
+}

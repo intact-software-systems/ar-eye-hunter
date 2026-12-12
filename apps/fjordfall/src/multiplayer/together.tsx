@@ -13,6 +13,7 @@ export function Together({ studio }: { studio: Studio; }) {
             RoomSession.open({
                 username: String(form.get('username')).trim(),
                 password: String(form.get('password')),
+                capacity: Number(form.get('capacity') ?? 4),
                 register: form.has('register'),
                 roomId: code.trim()
             }, world)
@@ -28,8 +29,8 @@ export function Together({ studio }: { studio: Studio; }) {
     return (
         <form className="together" onSubmit={connect}>
             <p>
-                Play with up to three friends. Anyone with the code and a Rallar account can edit the shared copy. Keep
-                the host online. Export before leaving to save changes.
+                Invite up to 15 friends. New members start as builders. Hosts can change their roles. Keep the host
+                online. Export before leaving to save changes.
             </p>
             <label>
                 Username<input required name="username" autoComplete="username" />
@@ -47,6 +48,11 @@ export function Together({ studio }: { studio: Studio; }) {
                     onChange={(event) => setCode(event.target.value)}
                 />
             </label>
+            {!code && (
+                <label>
+                    Room capacity<input type="number" required name="capacity" defaultValue={4} min={2} max={16} />
+                </label>
+            )}
             <button className="primary">
                 {code.trim() ? 'Join room' : 'Share copy'}
             </button>

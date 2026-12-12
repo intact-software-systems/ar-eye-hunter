@@ -177,3 +177,21 @@ it('stays connected when each heartbeat leads its snapshot during continuous edi
         await guest.close();
     }
 });
+
+it('refuses nonbuilder and locked edits before a revision is published', async () => {
+    const world = createWorld('shared');
+    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    try {
+        const command = { kind: 'edit', round: 0, proposal: { id: 'lock', base: 1, data: await packWorld({ ...world, name: 'Forbidden' }) } } as const;
+        host.access.admit('guest', false);
+        host.access.assign('guest', { role: 'Spectator', team: '' });
+        expect((await host.command('guest', command))?.error).toBeTruthy();
+        host.access.assign('guest', { role: 'Builder', team: '' });
+        host.access.locked = true;
+        expect((await host.command('guest', { ...command, proposal: { ...command.proposal, id: 'new-lock' } }))?.error).toBeTruthy();
+        expect(host.head.revision).toBe(1);
+    }
+    finally {
+        await host.close();
+    }
+});
