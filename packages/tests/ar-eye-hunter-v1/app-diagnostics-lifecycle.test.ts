@@ -102,7 +102,6 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         });
         root = createRoot(container);
         await act(async () => root?.render(createElement(App)));
-        await act(async () => findButton('Ops').click());
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent?.includes('Create an arena or join from another browser session.')).toBe(status === 'ready');
         expect(operations?.textContent?.includes('Loading open arenas…')).toBe(status === 'loading');
@@ -140,7 +139,6 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         });
         root = createRoot(container);
         await act(async () => root?.render(createElement(App)));
-        await act(async () => findButton('Ops').click());
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent).toContain('Last loaded arenas — refresh to check availability.');
         const rows = [...(operations?.querySelectorAll<HTMLButtonElement>('.room-row') ?? [])];
@@ -302,7 +300,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
         isFresh: false,
         active: false,
         freshness: 'none',
-        nowEpochMs: Date.now()
+        nowEpochMs: 1000
     },
     rtcLanes: [],
     directorAttempt: { status: 'idle' },
@@ -383,7 +381,7 @@ function createArenaConnection(
             accessToken: 'token-1',
             username: 'hunter',
             sessionId: 'session-1',
-            expiresAtEpochMs: Date.now() + 60_000
+            expiresAtEpochMs: 61_000
         },
         connectionState: 'connected',
         error: undefined,

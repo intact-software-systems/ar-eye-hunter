@@ -9,6 +9,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { createEyeBeamWindup } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-effects.ts';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { createTournamentArena, type TournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
@@ -326,3 +327,52 @@ function previewProps(): BabylonArenaProps {
         onArenaSnapshot: () => false
     };
 }
+
+it('keeps attack warnings visible without surrounding the local eye with geometry', () => {
+    const fixture = new PreviewFixture();
+    try {
+        fixture.frames(10);
+        const { runtime } = fixture;
+        createEyeBeamWindup(runtime, {
+            id: 'warning',
+            targetId: 'eye',
+            targetSessionId: 'local',
+            origin: [-45, 3, -20],
+            aimPoint: [-45, 1.72, -45],
+            range: 40,
+            damage: 8,
+            coneRadians: 0.06,
+            startsAtEpochMs: 1200,
+            firesAtEpochMs: 2000,
+            expiresAtEpochMs: 2400,
+            revision: 1
+        }, fixture.now);
+        const { meshes } = runtime.transientEffects.at(-1)!;
+        expect(meshes.some((mesh) => mesh.isEnabled() && mesh.isVisible)).toBe(true);
+        for (const mesh of meshes) {
+            mesh.computeWorldMatrix(true);
+            expect(mesh.getBoundingInfo().boundingBox.intersectsPoint(runtime.camera.position)).toBe(false);
+        }
+    }
+    finally {
+        fixture.dispose();
+    }
+});
+
+it('shows a scenic pair only in preview and retires their placements before play', () => {
+    const fixture = new PreviewFixture();
+    try {
+        fixture.frames(10);
+        const { runtime } = fixture;
+        const explorers = () => runtime.modelView.models.diagnostics().placements.filter((entry) => entry.id === 'rallar-explorer');
+        expect(explorers()).toHaveLength(2);
+        expect(runtime.avatars.size).toBe(0);
+        expect(runtime.modelView.models.diagnostics().placements.filter((entry) => entry.id === 'signal-pillar')).toHaveLength(12);
+        runtime.beginInteraction();
+        fixture.frames(1);
+        expect(explorers()).toHaveLength(0);
+    }
+    finally {
+        fixture.dispose();
+    }
+});

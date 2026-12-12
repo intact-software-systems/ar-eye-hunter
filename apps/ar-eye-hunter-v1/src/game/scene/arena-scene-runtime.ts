@@ -34,6 +34,7 @@ import {
     type InputDeviceKind,
     type MobileControlSettings
 } from '../mobile-input.ts';
+import { ArenaModelView } from './arena-model-view.ts';
 import type {
     ArenaSceneClock,
     BabylonArenaProps,
@@ -57,8 +58,6 @@ import { ARENA_SCENE_THEME } from './arena-scene-theme.ts';
 import { resolveTouchShotDirection } from './arena-shot-aim.ts';
 import { syncTargetAvatars } from './arena-target-view.ts';
 import { setInputKey } from './arena-touch-input.ts';
-import { createArenaWorld } from './arena-world-view.ts';
-import { loadSignalPillars } from './load-signal-pillars.ts';
 
 interface ArenaGraphics {
     readonly scene: Scene;
@@ -104,6 +103,7 @@ export class ArenaSceneRuntime {
     private readonly pulseTimers = new Set<ReturnType<typeof setTimeout>>();
     private started = false;
     private readonly frameLoop: CappedFrameLoop;
+    readonly modelView: ArenaModelView;
     private previewInteracted = false;
     private presentedTerminal: ArenaTournamentSnapshot | undefined;
     private idlePlayer: LocalPlayerState | undefined;
@@ -152,20 +152,6 @@ export class ArenaSceneRuntime {
         this.linkTone = input.props.current.linkState.tone;
         this.audioLayerState = initialMusicState(this.linkTone, input.audioSettings);
 
-        const pillarFile: string | undefined = import.meta.env.GAME_ASSET_FILES?.['signal-pillar']?.[0]?.file;
-        const placements = createArenaWorld({
-            scene: this.scene,
-            layout: initial.layout,
-            nowMs: this.clock.nowMonotonicMs,
-            proceduralPillars: !pillarFile
-        });
-        syncLocalPlayerFromSnapshot(
-            this,
-            input.props.current.localSessionId,
-            toArenaSnapshot(initial, input.props.current.roomId, this.lastFrameEpochMs)
-        );
-        syncTargetAvatars(this, this.lastFrameEpochMs);
-
         this.frameLoop = new CappedFrameLoop({
             driver: {
                 start: (frame) => this.engine.runRenderLoop(frame),
@@ -177,19 +163,20 @@ export class ArenaSceneRuntime {
             nowMs: this.clock.nowMonotonicMs,
             renderFrame: this.render
         }, { frameIntervalMs: 0 });
-        if (pillarFile) {
-            this.canvas.dataset.arenaPillarCount = '0';
-            void loadSignalPillars({
-                scene: this.scene,
-                url: import.meta.env.BASE_URL + pillarFile,
-                placements,
-                fetch: window.fetch.bind(window),
-                onAttached: () => this.frameLoop.invalidate(),
-                onRendered: () => {
-                    this.canvas.dataset.arenaPillarCount = String(placements.length);
-                }
-            });
-        }
+        syncLocalPlayerFromSnapshot(
+            this,
+            input.props.current.localSessionId,
+            toArenaSnapshot(initial, input.props.current.roomId, this.lastFrameEpochMs)
+        );
+        syncTargetAvatars(this, this.lastFrameEpochMs);
+        this.modelView = new ArenaModelView({
+            scene: this.scene,
+            layout: initial.layout,
+            previewSpawn: this.isUntouchedPreview() ? this.localPlayer.position : undefined,
+            quality: input.props.current.modelQuality,
+            nowMs: this.clock.nowMonotonicMs,
+            frameLoop: this.frameLoop
+        });
     }
 
     get arenaState(): ArenaSimulationState {
@@ -219,6 +206,7 @@ export class ArenaSceneRuntime {
         if (!this.started) {
             return;
         }
+        this.modelView.chooseQuality(this.props.current.modelQuality);
         const snapshot = this.props.current.tournament?.snapshot;
         if (isTerminalTournament(snapshot)) {
             if (isSameTerminalPresentation(this.presentedTerminal, snapshot)) {
@@ -271,15 +259,16 @@ export class ArenaSceneRuntime {
         }
         this.pulseTimers.clear();
         this.audio.dispose();
+        this.modelView.models.dispose();
         this.scene.dispose();
+        delete this.canvas.dataset.arenaModels;
         this.canvas.dataset.arenaRuntimeReady = 'false';
     }
 
     pulse(action: MutableButtonAction, durationMs: number): void {
-        if (!this.acceptsInput()) {
+        if (!this.beginInteraction()) {
             return;
         }
-        this.beginInteraction();
         this.input[action] = true;
         const timer = setTimeout(() => {
             this.pulseTimers.delete(timer);
@@ -294,7 +283,8 @@ export class ArenaSceneRuntime {
         }
         const snapshot = this.props.current.tournament?.snapshot;
         const terminal = isTerminalTournament(snapshot);
-        const settling = terminal || this.isUntouchedPreview();
+        const preview = this.isUntouchedPreview();
+        const settling = terminal || preview;
         // Shader readiness, late art and resizes can require more draws of the same idle frame.
         const newTerminal = terminal && !this.presentedTerminal;
         if (!settling || this.scene.getFrameId() === 0 || newTerminal) {
@@ -306,13 +296,13 @@ export class ArenaSceneRuntime {
             this.presentedTerminal = snapshot;
         }
 
+        const walking = this.modelView.advance(this.camera, preview, terminal);
         const readyBeforeRender = !settling || this.scene.isReady();
         this.scene.render();
         writeArenaDiagnostics(this.canvas, this);
-        if (settling && (!readyBeforeRender || !this.scene.isReady())) {
-            return 'pending';
-        }
-        return 'ready';
+        const pending = settling && (walking || !readyBeforeRender || !this.scene.isReady());
+        this.modelView.writeDiagnostics(this.canvas, settling && !pending);
+        return pending ? 'pending' : 'ready';
     };
     private readonly resize = (): void => {
         if (!this.started) {
@@ -431,7 +421,7 @@ function isSameTerminalPresentation(
 
 function createArenaGraphics(engine: Engine): ArenaGraphics {
     const scene = new Scene(engine);
-    scene.clearColor = new Color4(0.003, 0.018, 0.014, 1);
+    scene.clearColor = new Color4(0.035, 0.048, 0.13, 1);
     scene.ambientColor = Color3.FromHexString(ARENA_SCENE_THEME.acid).scale(0.18);
     scene.collisionsEnabled = true;
     const camera = new FreeCamera('hunter-camera', new Vector3(0, 1.72, -11), scene);

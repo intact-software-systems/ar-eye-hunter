@@ -1,9 +1,7 @@
-import type { ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import type { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import type { ArenaTournamentClient } from '../tournament/arena-tournament-client.ts';
 
 import type {
     ArenaEvent,
@@ -17,15 +15,21 @@ import type {
     ShotIntent,
     Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
+import type { AdaptiveModel } from '../../../../../packages/game-assets/adaptive-models.ts';
+import type { ModelQuality } from '../../../../../packages/game-assets/model-quality.ts';
+
 import type {
     PlayerPose,
     RemotePlayer,
     RemoteShot
 } from '../arena-contracts.ts';
 import type { ArenaLinkState, ArenaPresenceNotice } from '../squad-link.ts';
+import type { ArenaTournamentClient } from '../tournament/arena-tournament-client.ts';
 import type { ArenaSceneState } from './arena-scene-state.ts';
 
 export interface BabylonArenaProps {
+    readonly modelQuality?: ModelQuality;
     readonly tournament?: {
         readonly snapshot: ArenaTournamentSnapshot;
         readonly sendControls: (input: ArenaTournamentClient.Controls) => void;
@@ -60,18 +64,11 @@ export interface BabylonArenaProps {
 
 export interface RemoteAvatar {
     readonly root: TransformNode;
-    readonly body: Mesh;
-    readonly visor: Mesh;
-    readonly shoulderLeft: Mesh;
-    readonly shoulderRight: Mesh;
-    readonly trail: Mesh;
-    readonly decal: Mesh;
-    readonly label: Mesh;
-    readonly ring: Mesh;
+    readonly explorer: AdaptiveModel;
     readonly health: Mesh;
     readonly healthMaterial: StandardMaterial;
-    readonly material: StandardMaterial;
     readonly accentMaterial: StandardMaterial;
+    observedAtMs: number;
     readonly labelTexture: DynamicTexture;
 }
 

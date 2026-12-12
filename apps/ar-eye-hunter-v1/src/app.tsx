@@ -11,14 +11,16 @@ import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 export default function App() {
     const arena = useRallarArena();
     const presentation = useArenaPresentation(arena, Date.now);
-    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+    const [operationsOpen, setOperationsOpen] = useState(() =>
+        window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
+    );
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const diagnosticsAttributes = toArenaDiagnosticsAttributes(arena, diagnosticsOpen);
     const winnerMatch = presentation.winnerMatch;
     return (
         <main
-            className={mobileDrawerOpen ? 'app-root app-root--mobile-drawer-open' : 'app-root'}
-            data-mobile-drawer={mobileDrawerOpen ? 'open' : 'closed'}
+            className="app-root"
+            data-operations={operationsOpen ? 'open' : 'closed'}
             {...diagnosticsAttributes}
         >
             <ArenaScene arena={arena} presentation={presentation} diagnosticsAttributes={diagnosticsAttributes} />
@@ -32,11 +34,11 @@ export default function App() {
             <PresenceToastStack notices={arena.presenceNotices} onDismiss={arena.dismissPresenceNotice} />
             <button
                 type="button"
-                className="mobile-drawer-toggle"
-                aria-expanded={mobileDrawerOpen}
-                onClick={() => setMobileDrawerOpen((open) => !open)}
+                className="operations-toggle"
+                aria-expanded={operationsOpen}
+                onClick={() => setOperationsOpen((open) => !open)}
             >
-                {mobileDrawerOpen ? 'Close Ops' : 'Ops'}
+                {operationsOpen ? 'Close Ops' : 'Ops'}
             </button>
             <ArenaOperations
                 arena={arena}
@@ -55,7 +57,7 @@ export default function App() {
                 match={winnerMatch}
                 arena={arena}
                 onReturnToBracket={() => {
-                    setMobileDrawerOpen(true);
+                    setOperationsOpen(true);
                     requestAnimationFrame(() => document.querySelector('[aria-label="Tournaments"]')?.scrollIntoView());
                 }}
             />

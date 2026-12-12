@@ -14,8 +14,8 @@ test('a late pillar reaches the idle arena and renders from the same bytes in Th
     await page.goto('./', { waitUntil: 'domcontentloaded' });
     const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
     await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-    await expect.poll(() => requests.length).toBe(1);
-    await expect(canvas).toHaveAttribute('data-arena-pillar-count', '0');
+    await expect.poll(() => requests.length).toBeGreaterThan(0);
+    await expect(canvas).not.toHaveAttribute('data-arena-models', /"signal-pillar"[^}]*"visible":true/);
     // Let the initial preview settle, then cross the warmup deadline without any input.
     const revision = await canvas.getAttribute('data-arena-snapshot-revision');
     expect(revision).toBeTruthy();
@@ -25,10 +25,10 @@ test('a late pillar reaches the idle arena and renders from the same bytes in Th
     const asset = await response;
     expect(asset.ok()).toBe(true);
     expect(new URL(asset.url()).pathname).toMatch(/^\/arena\//);
-    await expect(canvas).toHaveAttribute('data-arena-pillar-count', '12');
+    await expect(canvas).toHaveAttribute('data-arena-models', /"signal-pillar"[^}]*"visible":true/);
     expect(await canvas.getAttribute('data-arena-snapshot-revision')).toBe(revision);
     await page.screenshot({ path: testInfo.outputPath('arena.png') });
-    expect(requests).toHaveLength(1);
+    expect(new Set(requests).size).toBe(requests.length);
 
     const body = await asset.body();
     await page.route('**/preview.glb', (route) => route.fulfill({ body, contentType: 'model/gltf-binary' }));
@@ -41,21 +41,20 @@ test('a late pillar reaches the idle arena and renders from the same bytes in Th
 
 for (const failure of ['missing', 'corrupt']) {
     test(`a ${failure} model leaves the arena interactive`, async ({ page }, testInfo) => {
-        const warnings: string[] = [];
-        page.on('console', (message) => {
-            if (message.type() === 'warning' && message.text().includes('signal-pillar')) {
-                warnings.push(message.text());
-            }
+        const requests: string[] = [];
+        await page.route(/\.glb$/, (route) => {
+            requests.push(route.request().url());
+            return failure === 'missing' ? route.abort() : route.fulfill({ body: 'corrupt' });
         });
-        await page.route(model, (route) => failure === 'missing' ? route.abort() : route.fulfill({ body: 'corrupt' }));
         await page.goto('./');
-        await expect.poll(() => warnings.length).toBe(1);
         const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
-        await expect(canvas).toHaveAttribute('data-arena-pillar-count', '0');
+        for (const name of ['atlas-beacon', 'signal-pillar', 'rallar-explorer']) {
+            await expect(canvas).toHaveAttribute('data-arena-models', new RegExp(name + '[^}]*"error"'));
+        }
         await expect(canvas).toHaveAttribute('data-arena-shot-sequence', '0');
         await canvas.click();
         await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence'))).toBeGreaterThan(0);
-        await page.screenshot({ path: testInfo.outputPath('rings.png') });
-        expect(warnings).toHaveLength(1);
+        await page.screenshot({ path: testInfo.outputPath('offline.png') });
+        expect(new Set(requests).size).toBe(requests.length);
     });
 }

@@ -7,7 +7,7 @@ import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-
 const directory = import.meta.dirname;
 
 export default defineConfig({
-    plugins: [react(), process.env.VITE_ARENA_PILLARS === '1' && createGameAssetPlugin(directory)],
+    plugins: [react(), createGameAssetPlugin(directory)],
     envPrefix: ['VITE_', 'API_'],
     resolve: {
         alias: {
