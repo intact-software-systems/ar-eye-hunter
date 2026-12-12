@@ -108,6 +108,23 @@ test('keeps controls clear of the hunters and switches detail and view in place'
     await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
 });
 
+test('model quality owns the keyboard until focus returns to the vault', async ({ page }) => {
+    const commands = await enterVault(page, createRelicSnapshotWithPlayers(2, 'planning', { includeStorage: true }));
+    await page.getByRole('button', { name: 'Prime Move' }).click();
+    await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+    const quality = page.getByRole('combobox', { name: 'Model quality' });
+    await quality.press('ArrowRight');
+    await quality.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(quality).toBeFocused();
+    expect(commands.some((command) => command.kind === 'submit-action')).toBe(false);
+
+    await page.locator('canvas.relic-scene').press('Enter');
+    await expect.poll(() => commands.filter((command) => command.kind === 'submit-action')).toEqual([
+        expect.objectContaining({ action: { kind: 'move', targetRoomId: 'hallway' } })
+    ]);
+});
+
 test('a nearby pickup leaves the selected doorway usable on a landscape phone', async ({ page }) => {
     await page.setViewportSize({ width: 734, height: 343 });
     await enterVault(page, {
