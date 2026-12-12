@@ -2,6 +2,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { createHash } from 'node:crypto';
 import {
     cpSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -10,15 +11,19 @@ import {
     symlinkSync,
     writeFileSync
 } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
     beforeEach,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
+
+vi.mock('node:fs/promises', { spy: true });
 
 const app = 'test-game';
 const marker = {
@@ -29,6 +34,8 @@ const marker = {
     pivot: 'base-centre',
     budget: { bytes: 4096, triangles: 2, materials: 1 }
 };
+const selectedMarker = { id: marker.id, budget: marker.budget };
+const missing = { id: 'missing', budget: marker.budget };
 const io = new NodeIO();
 let root: string;
 
@@ -36,7 +43,7 @@ beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'game-assets-'));
     mkdirSync(join(root, 'apps', app), { recursive: true });
     mkdirSync(join(root, 'assets/3d/marker'), { recursive: true });
-    writeSelection(['marker']);
+    writeSelection([selectedMarker]);
     writeDescription(marker);
     await writeMarker(1);
     return () => rmSync(root, { recursive: true, force: true });
@@ -62,20 +69,24 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
     expect((await readPrepared()).index).toEqual({});
 });
 
-it('checks the tracked indexed export alongside a different non-indexed prop and sorts their IDs', async () => {
+it('prepares the tracked arena selection, preserves vertex colours and sorts additional props by ID', async () => {
     cpSync('assets/3d/signal-pillar', join(root, 'assets/3d/signal-pillar'), { recursive: true });
-    writeSelection(['signal-pillar', 'marker']);
+    const selection = join(root, 'apps', app, 'game-assets.json');
+    cpSync('apps/ar-eye-hunter-v1/game-assets.json', selection);
     const prepared = await readPrepared();
-    expect(Object.keys(prepared.index)).toEqual(['marker', 'signal-pillar']);
     const pillar = await io.read(join(prepared.directory, prepared.index['signal-pillar'].file));
     const primitive = pillar.getRoot().listMeshes()[0].listPrimitives()[0];
     expect(primitive.getAttribute('COLOR_0')).toBeTruthy();
+
+    const arena = JSON.parse(readFileSync(selection, 'utf8'));
+    writeSelection([...arena, selectedMarker]);
+    expect(Object.keys((await readPrepared()).index)).toEqual(['marker', 'signal-pillar']);
 });
 
 it.each([
-    { selection: ['missing', 'missing'], failure: /missing.*unique/i },
-    { selection: ['missing', '../secret'], failure: /secret.*expected/i },
-    { selection: ['marker', 'missing'], failure: /missing.*ENOENT/i }
+    { selection: [missing, { id: 'missing', budget: { ...marker.budget, triangles: 1 } }], failure: /missing.*unique/i },
+    { selection: [missing, { ...missing, id: '../secret' }], failure: /secret.*expected/i },
+    { selection: [selectedMarker, missing], failure: /missing.*ENOENT/i }
 ])('rejects $selection without replacing a working batch', async ({ selection, failure }) => {
     const original = await readPrepared();
     const path = join(original.directory, original.index.marker.file);
@@ -89,6 +100,42 @@ it.each([
 
 it('blocks app traversal before opening the selection', async () => {
     expect((await prepareGameAssets(root, '../outside')).left).toMatch(/outside.*expected/i);
+});
+
+it('does not create output through a redirected artifacts directory', async () => {
+    const target = join(root, 'other');
+    mkdirSync(target);
+    symlinkSync(target, join(root, 'apps', app, '.artifacts'));
+    expect((await prepareGameAssets(root, app)).left).toMatch(/redirected/);
+    expect(existsSync(join(target, 'game-assets'))).toBe(false);
+});
+
+it('reports a committed batch as successful even when staging cleanup fails', async () => {
+    const original = await readPrepared();
+    await writeMarker(1, 0.5);
+    vi.mocked(rm).mockRejectedValueOnce(new Error('cleanup denied'));
+    const result = await prepareGameAssets(root, app);
+    const published = readIndex(original.directory);
+    expect(published.marker.file).not.toBe(original.index.marker.file);
+    expect(result.right?.index).toEqual(published);
+});
+
+it('enforces different app budgets for the same prop', async () => {
+    await readPrepared();
+    const other = join(root, 'apps', 'small-game');
+    mkdirSync(other);
+    writeFileSync(
+        join(other, 'game-assets.json'),
+        JSON.stringify([
+            { id: 'marker', budget: { ...marker.budget, triangles: 1 } }
+        ])
+    );
+    expect((await prepareGameAssets(root, 'small-game')).left).toMatch(/marker.*triangles actual 2.*expected.*1/);
+});
+
+it('checks full dimensions even when each endpoint is within tolerance', async () => {
+    writeDescription({ ...marker, bounds: { min: [-1.991, 0, -1], max: [1.991, 1, 1] } });
+    expect((await prepareGameAssets(root, app)).left).toMatch(/marker.*dimensions.*4.*expected.*3.982/);
 });
 
 it('rejects a selected source redirected outside its asset folder', async () => {
@@ -167,7 +214,7 @@ function readIndex(directory: string) {
     return JSON.parse(readFileSync(join(directory, 'index.json'), 'utf8'));
 }
 
-function writeSelection(selection: string[]) {
+function writeSelection(selection: (typeof selectedMarker)[]) {
     writeFileSync(join(root, 'apps', app, 'game-assets.json'), JSON.stringify(selection));
 }
 

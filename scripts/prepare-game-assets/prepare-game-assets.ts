@@ -15,7 +15,8 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 import {
     decodeAssetDescription,
     decodeAssetSelection,
-    identifier
+    identifier,
+    type SelectedAsset
 } from './asset-description.ts';
 import { optimizeAsset } from './optimize-asset.ts';
 
@@ -50,10 +51,13 @@ export async function prepareGameAssets(
             return Either.ofLeft(`${app} ${selection.left}`);
         }
 
-        const directory = join(appDirectory, '.artifacts/game-assets');
-        await mkdir(directory, { recursive: true });
-        if (await realpath(directory) !== directory) {
-            return Either.ofLeft(`${app} output actual redirected path, expected local .artifacts/game-assets`);
+        const artifacts = join(appDirectory, '.artifacts');
+        const directory = join(artifacts, 'game-assets');
+        for (const path of [artifacts, directory]) {
+            await mkdir(path, { recursive: true });
+            if (await realpath(path) !== path) {
+                return Either.ofLeft(`${app} output actual redirected path, expected local .artifacts/game-assets`);
+            }
         }
         return await publishGameAssets(join(root, 'assets/3d'), selection.right, directory);
     }
@@ -66,18 +70,18 @@ export async function prepareGameAssets(
 
 async function publishGameAssets(
     sources: string,
-    selection: string[],
+    selection: readonly SelectedAsset[],
     directory: string
 ): Promise<Either<string, PreparedGameAssets>> {
     const staging = await mkdtemp(join(directory, '.stage-'));
     try {
         const index: Record<string, GameAssetFile> = {};
-        for (const id of selection) {
-            const staged = await writeStagedAsset(join(sources, id), id, staging);
+        for (const selected of selection) {
+            const staged = await writeStagedAsset(join(sources, selected.id), selected, staging);
             if (!staged.right) {
-                return Either.ofLeft(`${id} ${staged.left}`);
+                return Either.ofLeft(`${selected.id} ${staged.left}`);
             }
-            index[id] = staged.right;
+            index[selected.id] = staged.right;
         }
 
         await writeFile(join(staging, 'index.json'), JSON.stringify(index, null, 2) + '\n');
@@ -88,20 +92,29 @@ async function publishGameAssets(
         return Either.ofRight({ directory, index });
     }
     finally {
-        await rm(staging, { recursive: true, force: true });
+        try {
+            await rm(staging, { recursive: true, force: true });
+        }
+        catch (error) {
+            console.warn(`Could not remove staging directory ${staging}. ${String(error)}`);
+        }
     }
 }
 
-async function writeStagedAsset(source: string, id: string, staging: string): Promise<Either<string, GameAssetFile>> {
+async function writeStagedAsset(
+    source: string,
+    selected: SelectedAsset,
+    staging: string
+): Promise<Either<string, GameAssetFile>> {
     try {
         const descriptionPath = join(source, 'asset.json');
-        const exportPath = join(source, `${id}.glb`);
+        const exportPath = join(source, `${selected.id}.glb`);
         for (const path of [descriptionPath, exportPath]) {
             if (await realpath(path) !== path) {
                 return Either.ofLeft(`source actual redirected path, expected local ${path}`);
             }
         }
-        const description = decodeAssetDescription(JSON.parse(await readFile(descriptionPath, 'utf8')), id);
+        const description = decodeAssetDescription(JSON.parse(await readFile(descriptionPath, 'utf8')), selected);
         if (!description.right) {
             return Either.ofLeft(`metadata ${description.left}`);
         }
@@ -112,7 +125,7 @@ async function writeStagedAsset(source: string, id: string, staging: string): Pr
         }
 
         const digest = createHash('sha256').update(prepared.right).digest('hex');
-        const file = `${id}.${digest}.glb`;
+        const file = `${selected.id}.${digest}.glb`;
         await writeFile(join(staging, file), prepared.right);
         return Either.ofRight({ file, digest, bytes: prepared.right.byteLength });
     }

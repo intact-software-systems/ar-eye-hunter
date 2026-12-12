@@ -1,1 +1,10 @@
-["signal-pillar"]
+[
+  {
+    "id": "signal-pillar",
+    "budget": {
+      "bytes": 262144,
+      "triangles": 2000,
+      "materials": 1
+    }
+  }
+]

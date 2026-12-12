@@ -126,5 +126,11 @@ function validateBounds({ min, max }: AssetDescription['bounds'], description: A
     if (actual.some((value, index) => !Number.isFinite(value) || Math.abs(value - expected[index]) > tolerance)) {
         issues.push(`bounds actual ${actual}, expected ${expected} within ${tolerance}`);
     }
+
+    const dimensions = max.map((value, axis) => value - min[axis]);
+    const target = description.bounds.max.map((value, axis) => value - description.bounds.min[axis]);
+    if (dimensions.some((value, axis) => Math.abs(value - target[axis]) > tolerance)) {
+        issues.push(`dimensions actual ${dimensions}, expected ${target} within ${tolerance}`);
+    }
     return issues;
 }
