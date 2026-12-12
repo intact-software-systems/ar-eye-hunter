@@ -3,7 +3,7 @@
 ### GA5
 
 - Date: 2026-12-12
-- Status: In force
+- Status: In force, amended by [GA6](ga6.md#ga6) for navigation surface leaf scales
 - Other entries: amends GA3, confirms GA4
 - Question: How can an artist describe an interaction or an oriented volume without changing an accepted game layout?
 - Options: Copy coordinates into game code, put dimensions in a sidecar, or export poses and box dimensions from Blender and inspect them separately.

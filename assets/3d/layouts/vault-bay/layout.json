@@ -1,6 +1,6 @@
 {
   "id": "vault-bay",
-  "sourceRevision": "4",
+  "sourceRevision": "5",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "placements": [
@@ -36,6 +36,13 @@
     {
       "id": "vault-approach",
       "anchor": "VaultApproach"
+    }
+  ],
+  "lightingMarkers": [
+    {
+      "id": "vault-lantern",
+      "anchor": "VaultLantern",
+      "color": "#FFBC54"
     }
   ]
 }

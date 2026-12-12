@@ -1,6 +1,6 @@
 {
   "id": "arena-lanes",
-  "sourceRevision": "5",
+  "sourceRevision": "6",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "referenceSpanMetres": 120,
@@ -181,6 +181,13 @@
     {
       "id": "arena-crossing",
       "anchor": "ArenaCrossing"
+    }
+  ],
+  "lightingMarkers": [
+    {
+      "id": "arena-lamp",
+      "anchor": "ArenaLamp",
+      "color": "#74BCFF"
     }
   ]
 }

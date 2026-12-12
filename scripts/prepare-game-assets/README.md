@@ -229,6 +229,30 @@ central pickup at the reference size.
 Each patch is a flat rectangle. Overlapping patches do not establish a connected
 route. Studio does not calculate clearance, slopes or a navigation mesh.
 
+## Inspect lighting markers
+
+In **Vault bay**, select `VaultLantern` above the kiosk. Check the warm centre
+and the three rings outlining a 2.4 m radius. In **Arena lanes**, select
+`ArenaLamp` above the wall and compare its 12 m radius with the grid. Uncheck
+the other layers to see the marker alone. The viewport lighting preset controls
+the actual illumination independently.
+
+1. Add a **Sphere** empty with a display size of 1 m. Put its origin at the
+   proposed point light. Give all three axes the same positive scale. Under
+   an unscaled parent, a scale of 3 means a 3 m radius. A parent scaled by
+   2 doubles this to 6 m. Leave the scale unapplied.
+2. Add an entry such as
+   `{ "id": "entry-lamp", "anchor": "EntryLamp", "color": "#FFBC54" }`
+   to the optional `lightingMarkers` array. Use six sRGB hex digits after
+   the hash. Edit the colour here and the position and range in Blender.
+3. Save and export selected empties as above. Prepare and restart Studio.
+   If preparation fails, check the colour string, uniform scale, unique binding
+   and export selection. Exclude native lights, cameras and wire meshes.
+   Restore the previous source, export and description together to undo an edit.
+
+The marker shows a proposed range. It has no intensity, shadows or falloff.
+Game builds omit both layers. See [GA6](../../docs/decisions/game-assets/ga6.md#ga6).
+
 ## Review a change
 
 Open the packed [pillar](../../assets/3d/signal-pillar/README.md),

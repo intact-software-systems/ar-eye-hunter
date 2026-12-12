@@ -6,4 +6,5 @@
 | [GA2](game-assets/ga2.md#ga2) | Share animated models and select detail in each scene | In force                 |
 | [GA3](game-assets/ga3.md#ga3) | Bind Blender layouts to selected game models          | In force, amended by GA5 |
 | [GA4](game-assets/ga4.md#ga4) | Fit arena scenery and inspect proposed spawns        | In force                 |
-| [GA5](game-assets/ga5.md#ga5) | Inspect interactions and oriented collision boxes    | In force                 |
+| [GA5](game-assets/ga5.md#ga5) | Inspect interactions and oriented collision boxes    | In force, amended by GA6 |
+| [GA6](game-assets/ga6.md#ga6) | Inspect navigation surfaces and lighting markers     | In force                 |
