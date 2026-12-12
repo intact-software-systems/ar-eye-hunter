@@ -147,6 +147,25 @@ it('resamples colour and emission in linear light, preserves linear channels, sh
     expect((await readPrepared()).index.marker[0].file).not.toBe(original.index.marker[0].file);
 });
 
+it('filters identical colour and occlusion images independently at lower detail', async () => {
+    const document = await writeTexturedMarker(80);
+    const source = document.getRoot().listMaterials()[0];
+    const image = source.getBaseColorTexture()?.getImage();
+    if (!image) {
+        throw new Error('Missing base colour');
+    }
+    source.getOcclusionTexture()?.setImage(image);
+    writeFileSync(join(root, 'assets/3d/marker/marker.glb'), await io.writeBinary(document));
+    writeSelection([{ id: marker.id, budget: { ...sourceBudget, textureBytes: 80 } }]);
+
+    const { directory, index } = await readPrepared();
+    expect(index.marker.map((level) => level.textureBytes)).toEqual([80, 20]);
+    const lower = await io.read(join(directory, index.marker[1].file));
+    const material = lower.getRoot().listMaterials()[0];
+    expect(await readPixel(material.getBaseColorTexture()?.getImage())).toEqual([188, 188, 188]);
+    expect(await readPixel(material.getOcclusionTexture()?.getImage())).toEqual([128, 128, 128]);
+});
+
 it.each([
     { source: { ...sourceBudget, textureSize: 1 }, game: gameBudget, failure: /raw.*1px/i },
     { source: { ...sourceBudget, textureBytes: 99 }, game: gameBudget, failure: /raw.*100.*99/i },

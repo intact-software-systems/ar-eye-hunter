@@ -54,11 +54,14 @@ export async function optimizeAsset(
     }
 
     const master = source.right.document;
-    await master.transform(prune({ keepLeaves: true, keepSolidTextures: true }), dedup());
+    await master.transform(prune({ keepLeaves: true, keepSolidTextures: true }));
+    // Deduplication can merge identical sRGB and linear maps. Keep their slots separate for resizing.
+    const fullDetail = cloneDocument(master);
+    await fullDetail.transform(dedup());
     const prepared = { ...description, budget: gameBudget };
     const base = await readCheckedAsset({
         io,
-        bytes: await io.writeBinary(master),
+        bytes: await io.writeBinary(fullDetail),
         description: prepared,
         resize: undefined
     });
@@ -78,7 +81,7 @@ export async function optimizeAsset(
         if (validateBounds(getBounds(document.getRoot().listScenes()[0]), description).length) {
             continue;
         }
-        const resized = await prepareTextures(document, gameBudget, { maxEdge, divisor: 2 ** (index + 1) });
+        const resized = await prepareTextures(document, description.budget, { maxEdge, divisor: 2 ** (index + 1) });
         if (resized.left) {
             return Either.ofLeft(`prepared level ${index + 1} ${resized.left}`);
         }
