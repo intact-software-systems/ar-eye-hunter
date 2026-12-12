@@ -108,6 +108,29 @@ test('keeps controls clear of the hunters and switches detail and view in place'
     await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
 });
 
+test('a nearby pickup leaves the selected doorway usable on a landscape phone', async ({ page }) => {
+    await page.setViewportSize({ width: 734, height: 343 });
+    await enterVault(page, {
+        ...createRelicSnapshotWithPlayers(2, 'planning'),
+        // Sapphire is directly ahead of the entrance spawn.
+        relics: [{ id: 'sapphire', name: 'Sapphire', value: 5, roomId: 'entrance' }]
+    });
+    await page.getByLabel('Castle room map').getByRole('button', { name: 'Hallway' }).click();
+    const doorway = page.getByRole('button', { name: /Doorway Move to Hallway/ });
+    await doorway.scrollIntoViewIfNeeded();
+    const pickup = page.getByRole('button', { name: 'Pick Up', exact: true });
+    await page.keyboard.down('w');
+    try {
+        await expect(pickup).toBeVisible();
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+    await doorway.click({ timeout: 3000 });
+    await expect(page.getByLabel('Round plan')).toContainText('Step into an adjacent room');
+    await expect(pickup).toBeVisible();
+});
+
 test('keeps a playable turn when every model download fails', async ({ page }) => {
     await page.route('**/*.glb', (route) => route.fulfill({ status: 503 }));
     const commands = await enterVault(page);

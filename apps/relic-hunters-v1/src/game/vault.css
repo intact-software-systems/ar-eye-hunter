@@ -145,6 +145,12 @@
     .app-root:has(.relic-scene) .scene-layer {
         height: min(66vh, 550px);
         min-height: 350px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
     }
 
     .app-root .scene-view-controls {
@@ -174,8 +180,8 @@
 
     .app-root .scene-interaction-prompt,
     .app-root .scene-pickup-prompt {
-        position: absolute;
-        bottom: 12px;
+        position: static;
+        transform: none;
     }
 }
 
@@ -183,26 +189,22 @@
     .app-root:has(.relic-scene) .scene-layer {
         height: 100dvh;
         min-height: 300px;
+        align-items: flex-end;
     }
 
     .app-root .scene-interaction-prompt,
     .app-root .scene-pickup-prompt {
-        left: auto;
-        transform: none;
-        right: 12px;
-        width: min(240px, 32%);
+        width: min(240px, 32vw);
+    }
+
+    .app-root .scene-objective-panel {
+        top: auto;
+        bottom: 10px;
+        width: min(23vw, 200px);
     }
 }
 
 .side-panel .panel-label {
     display: block;
     margin-bottom: 3px;
-}
-
-@media (max-width: 1024px) and (orientation: landscape) {
-    .app-root .scene-objective-panel {
-        top: auto;
-        bottom: 10px;
-        width: min(23vw, 200px);
-    }
 }
