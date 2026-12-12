@@ -253,8 +253,8 @@ function toALInboundObservationReleasedAt(
 /**
  * The position each copy this commit releases is released at: the copy released before it, or the track's position for
  * the lowest. The arriving copy is one of them, after any stored copy the WS server releases before it (D1106). A
- * released sequence whose slot a newer message of its key deleted is no position: no delivery will complete it. A held
- * copy releases nothing, so no slot this commit replaces is among them.
+ * released sequence with no stored slot (deleted by a newer message of its key, or expired) is no position: no delivery
+ * will complete it. A held copy releases nothing, so no slot this commit replaces is among them.
  */
 function toALInboundReleasePositions(read: ALInboundMessageReadDto): ReadonlyMap<number, number> {
     const { observation } = read.orderingAcceptance;

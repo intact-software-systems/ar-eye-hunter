@@ -175,10 +175,11 @@ function computeContiguousOrdering(
     }
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
     // A copy admitted or released through a prior below the sequence just under it steps over the buffered sequences
-    // between, which nothing releases now. On a consistent record each is a slot a newer message of its supersedence key
-    // deleted; the WS server has released each stored copy there first. At a session, a record that contradicts itself
-    // can leave stored copies there too, several in one step: letting them go loses each such copy, where keeping one
-    // below the position writes a snapshot the next read refuses, stopping every later admission on the track.
+    // between, which nothing releases now. On a consistent record none has a stored slot: a newer message of its key
+    // deleted it, or it expired; the WS server has released each stored copy there first. At a session, a record that
+    // contradicts itself can leave stored copies there too, several in one step: letting them go loses each such copy,
+    // where keeping one below the position writes a snapshot the next read refuses, stopping every later admission on
+    // the track.
     const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq).sort((a, b) => a - b);
     return {
         observation: {
@@ -229,7 +230,8 @@ function resolveReleasableSeq(
 
 /**
  * The WS server's stored copies above `lastContiguousSeq`, lowest first. Every stored copy has an entry in the offered
- * positions there, so a buffered sequence without one is a slot a newer message of its key deleted.
+ * positions there, so a buffered sequence without one has no stored slot: a newer message of its key deleted it, or it
+ * expired.
  */
 function toStoredSeqsAbove(
     buffered: ReadonlySet<number>,
