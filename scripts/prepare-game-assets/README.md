@@ -28,3 +28,38 @@ Repeating the command on unchanged inputs should print the same digest.
 For an art change, follow the [Blender instructions](../../assets/3d/signal-pillar/README.md).
 A changed hatch should give the same ID a new filename. Check the front and lighting in both
 renderers. Automated checks cannot verify that the raw export matches the editable source.
+
+## Try the arena pilot
+
+Run these commands at the repository root. Use the local API address for a solo preview or point
+`API_BASE_URL` at your own development API.
+
+```sh
+API_BASE_URL=http://127.0.0.1:8080 VITE_ARENA_PILLARS=1 npm --workspace ar-eye-hunter-v1 run dev
+```
+
+Restart the server after exporting a new model. For a production build, replace `run dev` with
+`run build`. Omit `VITE_ARENA_PILLARS` and rebuild to return to the procedural comparison scene.
+
+The [browser test](../../tests/playwright/game-assets/pillar.spec.ts) builds the pilot under
+`/arena/`, holds back the response until the preview is ready and passes those same bytes to
+the [Three.js viewer](../../tests/game-asset-preview/preview.ts). It also exercises failed and
+corrupt responses. Run it with Chromium installed.
+
+```sh
+npx playwright test --config tests/playwright/game-assets/playwright.config.ts
+```
+
+Review the arena, missing-body and Three.js screenshots under `test-results/`. Check the service
+hatch from the front, the base against the floor and the rings from a distance. The preview has
+its own TypeScript project to isolate Three.js and Babylon's incompatible ambient XR declarations.
+
+## Add another Vite game
+
+1. Place a new selection in `apps/<game>/game-assets.json`. Start with the arena selection and
+   choose that game's own limits. A second game can reuse an existing ID without copying the art.
+2. Register [createGameAssetPlugin](create-game-asset-plugin.ts) in the game's Vite config with
+   the absolute app directory. It prepares the selection on startup and emits only indexed GLBs.
+3. Read the ID from `import.meta.env.GAME_ASSET_FILES` and prepend `import.meta.env.BASE_URL` to
+   its relative path. Keep the loader and its cleanup inside the renderer. Avoid storing engine
+   objects in shared state or using visual geometry to determine game rules.
