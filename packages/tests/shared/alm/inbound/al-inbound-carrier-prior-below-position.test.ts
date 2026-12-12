@@ -33,7 +33,7 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
     });
 });
 
-async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly number[]> {
+async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (number | undefined)[]> {
     const name = `carrier-prior-below-position-${copies.map((msg) => msg.ordering?.seq).join('-')}-${copies.length}`;
     const stores = createInboundTestStores({
         namespace: name,
@@ -54,7 +54,7 @@ async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly numb
         await runInboundWorkDueNow(fixture);
     }
     fixture.runtime.dispose();
-    return fixture.deliveredMessages.map((msg) => msg.ordering!.seq);
+    return fixture.deliveredMessages.map((msg) => msg.ordering?.seq);
 }
 
 /** A browser origin's WS-leg copy at the WS server: its sequence, the carrier prior it states, and its key, if any. */
