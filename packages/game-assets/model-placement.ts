@@ -11,6 +11,8 @@ import {
 import type { SceneModel, SceneModels } from './scene-models.ts';
 
 export interface AdaptiveModel {
+    /** Cosmetic Interact midpoints reached over this placement's lifetime. */
+    readonly interactions: number;
     readonly model: SceneModel | undefined;
     readonly level: number | undefined;
     readonly error: Error | undefined;
@@ -32,6 +34,7 @@ export interface ModelStatus {
     readonly pixels: number;
     readonly clip: string | undefined;
     readonly samples: number;
+    readonly interactions: number;
     readonly visible: boolean;
     readonly error: string | undefined;
 }
@@ -69,6 +72,10 @@ export class ModelPlacement implements AdaptiveModel {
     constructor(config: ModelPlacement.Config) {
         this.config = config;
         config.parent.onDisposeObservable.addOnce(this.onParentDisposed);
+    }
+
+    get interactions(): number {
+        return this.model?.interactionMarker?.count ?? this.initialMotion?.marker.count ?? 0;
     }
 
     attachItem(name: string, item: TransformNode): boolean {
@@ -117,9 +124,7 @@ export class ModelPlacement implements AdaptiveModel {
             this.lastSpeed = motion.speed;
         }
         if (!this.model || this.level === undefined) {
-            if (levels.length && (motion || !this.initialMotion)) {
-                this.advancePending(motion ?? { elapsedSeconds: 0, speed: 0 }, levels[0].clipSeconds);
-            }
+            this.advancePending(motion);
             return;
         }
         const wasVisible = this.model.isEnabled(false);
@@ -142,6 +147,7 @@ export class ModelPlacement implements AdaptiveModel {
             pixels: this.pixels,
             clip: this.model?.clip,
             samples: this.model?.samples ?? 0,
+            interactions: this.interactions,
             visible: this.model?.isEnabled() ?? false,
             error: this.error?.message
         };
@@ -163,7 +169,12 @@ export class ModelPlacement implements AdaptiveModel {
         this.config.remove(this);
     }
 
-    private advancePending(motion: ModelMotion, durations: ModelLevel['clipSeconds']): void {
+    private advancePending(motion: ModelMotion | undefined): void {
+        const durations = this.config.levels[0]?.clipSeconds;
+        if (!durations || (!motion && this.initialMotion)) {
+            return;
+        }
+        motion ??= { elapsedSeconds: 0, speed: 0 };
         // Only the decoded skeleton tells us whether the first interaction can be layered.
         if (this.layeredMotion || (motion.action === 'Interact' && durations.Interact)) {
             this.layeredMotion = computeModelMotion(this.layeredMotion ?? this.initialMotion, motion, {

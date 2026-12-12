@@ -6,6 +6,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { MotionSample } from './model-blend.ts';
 import {
     computeModelMotion,
+    type InteractionMarker,
     type ModelMotion,
     type ModelMotionState
 } from './model-motion.ts';
@@ -52,6 +53,10 @@ export class ModelPlayback {
 
     get samples(): number {
         return this.poseSamples;
+    }
+
+    get interactionMarker(): InteractionMarker | undefined {
+        return this.state?.marker;
     }
 
     update(motion: ModelMotion, interval: number): void {

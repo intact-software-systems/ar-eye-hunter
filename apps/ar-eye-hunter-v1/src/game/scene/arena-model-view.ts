@@ -6,6 +6,7 @@ import type { ArenaLayoutSpec, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.
 import type { CappedFrameLoop } from '@shared/resilience/timing/capped-frame-loop.ts';
 import { AdaptiveModels, type AdaptiveModel } from '../../../../../packages/game-assets/adaptive-models.ts';
 import type { ModelQuality } from '../../../../../packages/game-assets/model-quality.ts';
+import { placeExplorer } from '../../../../../packages/game-assets/place-explorer.ts';
 
 import { createArenaWorld, type ArenaShadows } from './arena-world-view.ts';
 
@@ -111,7 +112,7 @@ class ArenaPreview {
             const root = new TransformNode('concourse-' + index, scene);
             root.position.set(x + side, 0, z + depth);
             root.rotation.y = Math.PI + (index === 0 ? 0.49 : -0.75);
-            const explorer = models.place('rallar-explorer', root);
+            const explorer = placeExplorer(models, root);
             shadows.attach(explorer, root, 1.55);
             return { root, explorer };
         });

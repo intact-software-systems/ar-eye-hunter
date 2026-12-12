@@ -7,11 +7,13 @@ import {
     beforeAll,
     beforeEach,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
+import { placeExplorer } from '../../game-assets/place-explorer.ts';
 
 import { prepareModelLevels } from './prepare-model-levels.ts';
 
@@ -52,7 +54,7 @@ function createModels(fetch: typeof globalThis.fetch): AdaptiveModels {
                 textureSize: 512,
                 clipSeconds: {}
             }],
-            explorer: levels.map(({ textureSize, clipSeconds }, index) => ({ clipSeconds, heightMetres: 1.88, file: 'art/' + index, textureSize }))
+            'rallar-explorer': levels.map(({ textureSize, clipSeconds }, index) => ({ clipSeconds, heightMetres: 1.88, file: 'art/' + index, textureSize }))
         },
         baseUrl: '/nested/',
         quality: 'ultra',
@@ -71,7 +73,7 @@ function response(index: number): Response {
 }
 
 it('projects the scaled owner into the camera viewport, suppresses jitter and wakes after culling', async () => {
-    const placement = models.place('explorer', parent);
+    const placement = models.place('rallar-explorer', parent);
     parent.position.z = -5;
     models.update(camera, 0);
     expect(downloads).toEqual([]);
@@ -103,8 +105,8 @@ it('projects the scaled owner into the camera viewport, suppresses jitter and wa
 it('retains the blended grip pose and clock when independent explorers cross detail bands', async () => {
     const other = new TransformNode('other', scene);
     other.position.z = 10;
-    const near = models.place('explorer', parent);
-    const far = models.place('explorer', other);
+    const near = models.place('rallar-explorer', parent);
+    const far = models.place('rallar-explorer', other);
     models.update(camera, 0);
     await expect.poll(() => [near.level, far.level]).toEqual([0, 3]);
     const otherHeld = new TransformNode('other-held', scene);
@@ -165,7 +167,7 @@ it('ignores superseded downloads and keeps the current actor after a corrupt rep
         }
         return String(url).endsWith('/3') ? response(3) : new Response('broken');
     });
-    const actor = cache.place('explorer', parent);
+    const actor = cache.place('rallar-explorer', parent);
     cache.update(camera, 0);
     cache.setQuality('low');
     cache.update(camera, 0);
@@ -196,7 +198,7 @@ it('cancels live downloads on scene destruction without waking the dead scene', 
         }
         return slow.promise;
     });
-    cache.place('explorer', parent);
+    cache.place('rallar-explorer', parent);
     cache.update(camera, 0);
     scene.dispose();
     expect(signals[0].aborted).toBe(true);
@@ -207,10 +209,10 @@ it('cancels live downloads on scene destruction without waking the dead scene', 
 });
 
 it('recovers if the parent is disabled between draws while its initial download finishes', async () => {
-    const first = models.place('explorer', parent);
+    const first = models.place('rallar-explorer', parent);
     const other = new TransformNode('also waiting', scene);
     other.position.z = 0.8;
-    const witness = models.place('explorer', other);
+    const witness = models.place('rallar-explorer', other);
     models.update(camera, 0);
     parent.setEnabled(false);
     await expect.poll(() => witness.level).toBe(0);
@@ -222,7 +224,7 @@ it('recovers if the parent is disabled between draws while its initial download 
 });
 
 it('opens on the accepted movement and keeps its pose on an idle redraw', async () => {
-    const actor = models.place('explorer', parent);
+    const actor = models.place('rallar-explorer', parent);
     actor.update({ speed: 4, elapsedSeconds: 0.1 });
     models.update(camera, 0.1);
     await expect.poll(() => actor.level).toBe(0);
@@ -246,7 +248,7 @@ it('suppresses a loaded model when no level fits the new texture cap and restore
 });
 
 it('restores the current running pose when a camera-only redraw unculls an actor', async () => {
-    const actor = models.place('explorer', parent);
+    const actor = models.place('rallar-explorer', parent);
     actor.update({ speed: 4, elapsedSeconds: 0.2 });
     models.update(camera, 0.2);
     await expect.poll(() => actor.level).toBe(0);
@@ -262,11 +264,11 @@ it('restores the current running pose when a camera-only redraw unculls an actor
 it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with action %s during download, culling and detail changes', async (action) => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
-    const delayed = waiting.place('explorer', parent);
-    const visible = models.place('explorer', parent);
+    const delayed = waiting.place('rallar-explorer', parent);
+    const visible = models.place('rallar-explorer', parent);
     const owner = new TransformNode('offscreen', scene);
     owner.position.copyFrom(parent.position);
-    const hidden = models.place('explorer', owner);
+    const hidden = models.place('rallar-explorer', owner);
     models.update(camera, 0);
     await expect.poll(() => [visible.level, hidden.level]).toEqual([0, 0]);
 
@@ -294,11 +296,96 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     expect(visible.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
 });
 
+it('counts each midpoint once even when a load, cull, detail switch or skipped pose spans it', async () => {
+    const slow = Promise.withResolvers<Response>();
+    const waiting = createModels(async () => slow.promise);
+    const delayed = placeExplorer(waiting, parent);
+    const reference = models.place('rallar-explorer', parent);
+    const bystander = models.place('rallar-explorer', parent);
+    const owner = new TransformNode('distant', scene);
+    owner.position.z = 10;
+    const distant = models.place('rallar-explorer', owner);
+    models.update(camera, 0);
+    await expect.poll(() => [reference.level, distant.level]).toEqual([0, 3]);
+    const midpoint = levels[0].clipSeconds.Interact / 2;
+
+    const step = (elapsedSeconds: number, action?: 'Interact') => {
+        for (const actor of [reference, distant, delayed]) {
+            actor.update({ action, elapsedSeconds, speed: 1.5 });
+        }
+        models.update(camera, elapsedSeconds);
+        waiting.update(camera, elapsedSeconds);
+    };
+    step(midpoint - 0.01, 'Interact');
+    const samples = distant.model?.samples;
+    step(0.02);
+    expect(distant.model?.samples).toBe(samples);
+    expect(models.diagnostics().placements.map((placement) => placement.interactions)).toEqual([1, 0, 1]);
+    expect(delayed.interactions).toBe(1);
+
+    step(0.1, 'Interact');
+    owner.position.x = 100;
+    models.setQuality('low');
+    step(midpoint);
+    await expect.poll(() => reference.level).toBe(3);
+    expect(distant.model?.isEnabled()).toBe(false);
+    expect([reference.interactions, distant.interactions, delayed.interactions]).toEqual([2, 2, 2]);
+    step(1);
+    owner.position.x = 0;
+    slow.resolve(response(0));
+    await expect.poll(() => delayed.level).toBe(0);
+    models.update(camera, 0);
+    waiting.update(camera, 0);
+    expect([reference.interactions, distant.interactions, delayed.interactions]).toEqual([2, 2, 2]);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    const light = delayed.model?.joint('Grip.R')?.getChildMeshes()[0];
+    expect(light?.scaling.x).toBe(1);
+});
+
+it('pulses the held light only during the second half of Interact and releases it with the actor', async () => {
+    const actor = placeExplorer(models, parent);
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    const light = actor.model?.joint('Grip.R')?.getChildMeshes()[0];
+    if (!light?.material) {
+        throw new Error('Expected a held light');
+    }
+    const material = light.material;
+    const half = levels[0].clipSeconds.Interact / 2;
+    const scale = (elapsedSeconds: number, action?: 'Interact') => {
+        actor.update({ action, elapsedSeconds, speed: 1.5 });
+        models.update(camera, elapsedSeconds);
+        scene.onBeforeRenderObservable.notifyObservers(scene);
+        return light.scaling.x;
+    };
+    expect(light.isPickable).toBe(false);
+    expect(light.checkCollisions).toBe(false);
+    expect(scale(half / 2, 'Interact')).toBe(1);
+    const peak = scale(half / 2);
+    expect(peak).toBeGreaterThan(1);
+    expect(scale(0)).toBe(peak);
+    expect(scale(half / 2)).toBeLessThan(peak);
+    expect(scale(half / 2)).toBe(1);
+    expect(actor.interactions).toBe(1);
+    actor.dispose();
+    expect(light.isDisposed()).toBe(true);
+    expect(scene.materials).not.toContain(material);
+});
+
+it('releases the held material once when the parent recursively disposes a still-loading explorer', () => {
+    placeExplorer(models, parent);
+    const material = parent.getChildMeshes()[0].material!;
+    const dispose = vi.spyOn(material, 'dispose');
+    parent.dispose(false, true);
+    // interaction: recursive mesh cleanup must not double-release a Babylon material.
+    expect(dispose).toHaveBeenCalledOnce();
+});
+
 it('advances the initial run phase across all accepted frames during a slow download', async () => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
-    const actor = waiting.place('explorer', parent);
-    const reference = models.place('explorer', parent);
+    const actor = waiting.place('rallar-explorer', parent);
+    const reference = models.place('rallar-explorer', parent);
     reference.update({ speed: 4, elapsedSeconds: 0.2 });
     models.update(camera, 0.2);
     for (let i = 0; i < 10; i++) {
@@ -320,8 +407,8 @@ it.each([
 ])('keeps $clip in phase when a jump ends before the model arrives', async ({ clip, before, landing, step }) => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
-    const actor = waiting.place('explorer', parent);
-    const reference = models.place('explorer', parent);
+    const actor = waiting.place('rallar-explorer', parent);
+    const reference = models.place('rallar-explorer', parent);
     models.update(camera, 0);
     await expect.poll(() => reference.level).toBe(0);
     for (
@@ -362,7 +449,7 @@ it('does not keep displaying an oversized model after a compatible replacement f
 
 const explorerLayout = {
     placements: [
-        { id: 'guard', model: 'explorer', anchor: 'Gate', translation: [0, 0, 0], scale: 1, yaw: 0 }
+        { id: 'guard', model: 'rallar-explorer', anchor: 'Gate', translation: [0, 0, 0], scale: 1, yaw: 0 }
     ]
 } as const;
 
@@ -432,7 +519,7 @@ it('reports missing model and repeated failed download once each in a scene', as
 });
 
 it('moves only registered items across rigs, including on a joint with child bones', async () => {
-    const actor = models.place('explorer', parent);
+    const actor = models.place('rallar-explorer', parent);
     const badge = new TransformNode('badge', scene);
     badge.position.set(0.1, 0.2, 0.3);
     badge.rotation.y = 0.45;
@@ -479,7 +566,7 @@ it('moves only registered items across rigs, including on a joint with child bon
 });
 
 it('keeps unresolved items hidden and releases them even if no model ever arrives', async () => {
-    const actor = models.place('explorer', parent);
+    const actor = models.place('rallar-explorer', parent);
     const pending = models.place('absent', parent);
     const item = new TransformNode('item', scene);
     const missing = new TransformNode('missing', scene);
@@ -499,7 +586,7 @@ it('keeps unresolved items hidden and releases them even if no model ever arrive
 });
 
 it('refuses foreign items and cycles without taking ownership', () => {
-    const actor = models.place('explorer', parent);
+    const actor = models.place('rallar-explorer', parent);
     const ancestor = new TransformNode('ancestor', scene);
     parent.parent = ancestor;
     const foreign = new TransformNode('foreign', new Scene(scene.getEngine()));

@@ -1,13 +1,12 @@
 import {
     advance,
-    fadeSeconds,
-    freezeSample,
+    blendInteraction,
     sharesPhase,
     type Action,
     type Clip,
+    type Interaction,
     type Loop,
-    type MotionBlend,
-    type MotionSample
+    type MotionBlend
 } from './model-blend.ts';
 
 export interface ModelMotion {
@@ -18,13 +17,14 @@ export interface ModelMotion {
     readonly action?: Action;
 }
 
-interface Interaction {
-    readonly phase: number | undefined;
-    readonly fadeRemaining: number;
-    readonly samples: readonly MotionSample[];
+export interface InteractionMarker {
+    readonly count: number;
+    /** Fraction through the second half of the active action, or absent outside it. */
+    readonly progress: number | undefined;
 }
 
 export interface ModelMotionState extends MotionBlend {
+    readonly marker: InteractionMarker;
     readonly interaction?: Interaction;
 }
 
@@ -35,6 +35,8 @@ interface Rig {
 
 // Allow roundoff from thousands of subdivisions of a clip, independent of the clip's duration.
 const phaseTolerance = 1e-12;
+const midpoint = 0.5 - phaseTolerance;
+const initialMarker: InteractionMarker = { count: 0, progress: undefined };
 
 /** Uses prepared durations during download and decoded durations after attachment. */
 export function computeModelMotion(
@@ -42,17 +44,37 @@ export function computeModelMotion(
     motion: ModelMotion,
     { durations, layered }: Rig
 ): ModelMotionState | undefined {
-    let action = motion.action;
+    const loop = durations.Orbit ? 'Orbit' : resolveLocomotion(motion.speed);
+    if (!durations[loop]) {
+        return previous;
+    }
+    let action = motion.action && durations[motion.action] ? motion.action : undefined;
     if (action === 'Interact' && (previous?.clip === 'Jump' || previous?.clip === 'Land')) {
         action = undefined;
     }
     const gesture = layered && action === 'Interact';
-    const body = advanceBody(previous, { ...motion, action: gesture ? undefined : action }, durations);
-    if (!body || (!gesture && !previous?.interaction)) {
-        return body;
-    }
-    const interaction = advanceInteraction(previous?.interaction, { ...motion, action }, durations.Interact);
-    return { ...body, interaction };
+    const body = advanceBody(previous, { ...motion, action: gesture ? undefined : action, loop }, durations);
+    const interaction = gesture || previous?.interaction
+        ? advanceInteraction(previous?.interaction, { ...motion, action }, durations.Interact)
+        : undefined;
+    const phase = body.clip === 'Interact' ? body.phase : interaction?.phase;
+    const marker = computeInteractionMarker(previous, action, phase);
+    return { ...body, interaction, marker };
+}
+
+function computeInteractionMarker(
+    previous: ModelMotionState | undefined,
+    action: Action | undefined,
+    phase: number | undefined
+): InteractionMarker {
+    const marker = previous?.marker ?? initialMarker;
+    const continuing = previous?.clip === 'Interact' || previous?.interaction?.phase !== undefined;
+    const pending = action === 'Interact' || (!action && continuing && marker.progress === undefined);
+    // A single step can finish the entire action, leaving no live sample at its midpoint.
+    const reached = phase === undefined || phase >= midpoint;
+    const crossed = pending && reached;
+    const progress = reached && phase !== undefined ? Math.max(0, phase * 2 - 1) : undefined;
+    return !crossed && progress === marker.progress ? marker : { count: marker.count + Number(crossed), progress };
 }
 
 function advanceInteraction(
@@ -60,48 +82,25 @@ function advanceInteraction(
     { action, elapsedSeconds }: ModelMotion,
     duration: number
 ): Interaction | undefined {
-    const samples: MotionSample[] = [];
-    const remaining = action ? fadeSeconds : previous?.fadeRemaining ?? 0;
-    const fadeRemaining = Math.max(0, remaining - elapsedSeconds);
-    // Keep an interrupted hand pose while its replacement fades in, even on a zero-time pulse.
-    if (previous && fadeRemaining > 0) {
-        for (const sample of previous.samples) {
-            if (sample.frozen || action) {
-                freezeSample(samples, { ...sample, frozen: true, weight: sample.weight * fadeRemaining / remaining });
-            }
-        }
-    }
     const start = action === 'Interact' ? 0 : action ? undefined : previous?.phase;
     const phase = start === undefined ? undefined : start + elapsedSeconds / duration;
-    if (phase === undefined || phase >= 1 - phaseTolerance) {
-        return samples.length ? { phase: undefined, samples, fadeRemaining } : undefined;
-    }
-    const weight = Math.min(1, Math.min(phase, 1 - phase) * duration / fadeSeconds);
-    if (weight > 0) {
-        samples.push({ clip: 'Interact', phase, weight, frozen: false });
-    }
-    return { phase, samples, fadeRemaining };
+    const activePhase = phase !== undefined && phase < 1 - phaseTolerance ? phase : undefined;
+    return blendInteraction(previous, { phase: activePhase, interrupted: !!action, elapsedSeconds, duration });
 }
 
 function advanceBody(
     previous: MotionBlend | undefined,
-    { elapsedSeconds, speed, action }: ModelMotion,
+    { elapsedSeconds, speed, action, loop }: ModelMotion & { readonly loop: Loop; },
     durations: Readonly<Record<string, number>>
-): MotionBlend | undefined {
-    const loop = durations.Orbit ? 'Orbit' : resolveLocomotion(speed);
-    if (!durations[loop]) {
-        return previous;
-    }
-
+): MotionBlend {
     const active = isAction(previous?.clip) ? previous.clip : undefined;
-    const pulse = action && durations[action] ? action : undefined;
-    const oneShot = pulse ?? active;
+    const oneShot = action ?? active;
     if (oneShot) {
-        const phase = pulse ? 0 : previous?.phase ?? 0;
+        const phase = action ? 0 : previous?.phase ?? 0;
         const duration = durations[oneShot];
         const remaining = (1 - phase) * duration;
         if (remaining - elapsedSeconds > duration * phaseTolerance) {
-            const restart = pulse === 'Interact' && active === pulse;
+            const restart = action === 'Interact' && active === action;
             return advance(
                 previous,
                 { clip: oneShot, phase: phase + elapsedSeconds / duration, restart },

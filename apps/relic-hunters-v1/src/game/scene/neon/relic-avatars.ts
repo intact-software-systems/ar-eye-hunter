@@ -14,6 +14,7 @@ import {
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import type { AdaptiveModel } from '../../../../../../packages/game-assets/adaptive-models.ts';
+import { placeExplorer } from '../../../../../../packages/game-assets/place-explorer.ts';
 
 import { facilityRoomPosition } from '../relic-scene-model.ts';
 import {
@@ -128,7 +129,7 @@ function createAvatarBundle(runtime: RelicSceneRuntime, player: RelicPlayer, tar
     const feet = new TransformNode(`boots-${player.playerId}`, scene);
     feet.parent = root;
     feet.position.y = FLOOR_Y - AVATAR_Y;
-    const explorer = runtime.models.place('rallar-explorer', feet);
+    const explorer = placeExplorer(runtime.models, feet);
     return {
         playerId: player.playerId,
         root,

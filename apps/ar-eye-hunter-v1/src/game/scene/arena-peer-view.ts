@@ -3,6 +3,7 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { clamp } from '@ar-eye-hunter/arena-math.ts';
+import { placeExplorer } from '../../../../../packages/game-assets/place-explorer.ts';
 
 import type {
     PlayerPose,
@@ -123,7 +124,7 @@ export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonl
 function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPose): RemoteAvatar {
     const { scene, modelView } = runtime;
     const root = new TransformNode('remote-' + sessionId, scene);
-    const explorer = modelView.models.place('rallar-explorer', root);
+    const explorer = placeExplorer(modelView.models, root);
     const accentMaterial = createMatrixMaterial({
         scene,
         name: 'peer-colour-' + sessionId,

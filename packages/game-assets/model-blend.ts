@@ -17,7 +17,20 @@ export interface MotionBlend extends MotionPhase {
     readonly samples: readonly MotionSample[];
 }
 
-export const fadeSeconds = 0.16;
+export interface Interaction {
+    readonly phase: number | undefined;
+    readonly fadeRemaining: number;
+    readonly samples: readonly MotionSample[];
+}
+
+interface InteractionStep {
+    readonly phase: number | undefined;
+    readonly interrupted: boolean;
+    readonly elapsedSeconds: number;
+    readonly duration: number;
+}
+
+const fadeSeconds = 0.16;
 
 export function advance(
     previous: MotionBlend | undefined,
@@ -55,9 +68,34 @@ export function advance(
     return { clip, phase, fadeRemaining, samples };
 }
 
+export function blendInteraction(
+    previous: Interaction | undefined,
+    { phase, interrupted, elapsedSeconds, duration }: InteractionStep
+): Interaction | undefined {
+    const samples: MotionSample[] = [];
+    const remaining = interrupted ? fadeSeconds : previous?.fadeRemaining ?? 0;
+    const fadeRemaining = Math.max(0, remaining - elapsedSeconds);
+    // Keep an interrupted hand pose while its replacement fades in, even on a zero-time pulse.
+    if (previous && fadeRemaining > 0) {
+        for (const sample of previous.samples) {
+            if (sample.frozen || interrupted) {
+                freezeSample(samples, { ...sample, frozen: true, weight: sample.weight * fadeRemaining / remaining });
+            }
+        }
+    }
+    if (phase === undefined) {
+        return samples.length ? { phase: undefined, samples, fadeRemaining } : undefined;
+    }
+    const weight = Math.min(1, Math.min(phase, 1 - phase) * duration / fadeSeconds);
+    if (weight > 0) {
+        samples.push({ clip: 'Interact', phase, weight, frozen: false });
+    }
+    return { phase, samples, fadeRemaining };
+}
+
 // Keep the original outgoing pose and one interrupted restart per clip. Further
 // rapid restarts merge into the latter instead of recording an unbounded history.
-export function freezeSample(samples: MotionSample[], next: MotionSample): void {
+function freezeSample(samples: MotionSample[], next: MotionSample): void {
     const first = samples.findIndex((sample) => sample.clip === next.clip);
     const last = samples.findLastIndex((sample) => sample.clip === next.clip);
     if (first === last) {

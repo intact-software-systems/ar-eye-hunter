@@ -6,7 +6,7 @@ import { Either } from '../shared/resilience/Either.ts';
 import { SingleFlight } from '../shared/resilience/single-flight.ts';
 import { toError } from '../shared/resilience/to-error.ts';
 
-import type { ModelMotion, ModelMotionState } from './model-motion.ts';
+import type { InteractionMarker, ModelMotion, ModelMotionState } from './model-motion.ts';
 import { ModelPlayback } from './model-playback.ts';
 
 export class SceneModels {
@@ -130,6 +130,10 @@ export class SceneModel extends TransformNode {
 
     get samples(): number {
         return this.playback.samples;
+    }
+
+    get interactionMarker(): InteractionMarker | undefined {
+        return this.playback.interactionMarker;
     }
 
     update(motion: ModelMotion, poseIntervalSeconds = 0): void {
