@@ -10,3 +10,12 @@ Original prop created with Codex for the Rallar games. The model uses no third-p
 4. Update the source revision in the asset description and run `npm run assets:prepare -- ar-eye-hunter-v1` from the repository root. Compare the result in both renderers before committing changes to the source and export together.
 
 The colours are part of the mesh. If you see a uniform grey object in Blender, choose Vertex as the colour source for solid viewport shading.
+
+## Surface maps
+
+The second revision packs four 512 × 512 images in the Blender source. The Panel UV layer
+projects the brushed panels on each face. Bright strips sample a separate band. Base colour
+and emission use sRGB. The tangent-space normal map and occlusion, roughness and metallic
+channels (red, green and blue in one image) use non-colour data. The occlusion socket on
+the glTF Material Output node reuses that image. Preserve UVs, tangents and the active
+vertex colour layer on export. Pack edited files before saving the source.

@@ -4,7 +4,9 @@
     "budget": {
       "bytes": 262144,
       "triangles": 2000,
-      "materials": 1
+      "materials": 1,
+      "textureSize": 512,
+      "textureBytes": 5592400
     }
   }
 ]

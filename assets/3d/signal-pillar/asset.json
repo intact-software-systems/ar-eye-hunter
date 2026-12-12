@@ -1,6 +1,6 @@
 {
   "id": "signal-pillar",
-  "sourceRevision": "1",
+  "sourceRevision": "2",
   "rights": "Original artwork created with Codex for reuse in Rallar games. No third-party assets.",
   "bounds": {
     "min": [-0.675, 0, -0.584567],
@@ -10,6 +10,8 @@
   "budget": {
     "bytes": 262144,
     "triangles": 2000,
-    "materials": 1
+    "materials": 1,
+    "textureSize": 512,
+    "textureBytes": 5592400
   }
 }
