@@ -514,6 +514,30 @@ it.each(
     }
 });
 
+it('keeps the scout on the remote hunter as the local viewpoint changes and players leave', () => {
+    const { runtime, lifecycle } = createFixture(() => undefined);
+    showVaultHunters(runtime, 'bob');
+    const drawing = mockLabelCanvas();
+    try {
+        const actors = runtime.models.diagnostics().placements;
+        expect(actors.map((placement) => placement.id).sort()).toEqual(['rallar-explorer', 'rallar-scout']);
+        const alice = runtime.avatars.get('alice')!;
+        syncAvatars(runtime, runtime.snapshot.value);
+        expect(runtime.avatars.get('alice')!.explorer).toBe(alice.explorer);
+        runtime.localPlayerId.value = 'alice';
+        syncAvatars(runtime, {
+            ...runtime.snapshot.value,
+            players: runtime.snapshot.value.players.filter((player) => player.playerId === 'alice')
+        });
+        expect(runtime.models.diagnostics().placements).toMatchObject([{ id: 'rallar-explorer' }]);
+        expect(runtime.avatars.get('alice')!.root).toBe(alice.root);
+    }
+    finally {
+        drawing.mockRestore();
+        lifecycle.dispose();
+    }
+});
+
 it('shows the local hunter in tactical review and restores the selected visor when the cue ends', () => {
     const fixture = createFixture(() => undefined);
     const { runtime } = fixture;

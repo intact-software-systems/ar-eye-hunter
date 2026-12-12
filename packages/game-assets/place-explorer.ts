@@ -5,8 +5,12 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { AdaptiveModel, AdaptiveModels } from './adaptive-models.ts';
 
 /** Both games carry the same non-interactive locator in the explorer's palm. */
-export function placeExplorer(models: AdaptiveModels, parent: TransformNode): AdaptiveModel {
-    const explorer = models.place('rallar-explorer', parent);
+export function placeExplorer(
+    models: AdaptiveModels,
+    parent: TransformNode,
+    id: 'rallar-explorer' | 'rallar-scout' = 'rallar-explorer'
+): AdaptiveModel {
+    const explorer = models.place(id, parent);
     const scene = parent.getScene();
     const light = MeshBuilder.CreateSphere('explorer-light', { diameter: 0.135, segments: 5 }, scene);
     const material = new StandardMaterial('explorer-light', scene);
