@@ -99,7 +99,8 @@ which uses the same port.
 1. Open [Vault bay](../../assets/3d/layouts/vault-bay/vault-bay.blend) in Blender 5.3.
    Keep the origin at floor centre with one unit per metre. Move `PillarWest` under `VaultBay`.
    Use translation, rotation about the vertical axis and positive uniform scale. Only a
-   [collision box](#inspect-collision-boxes) leaf can use different scales on each axis.
+   [collision box](#inspect-collision-boxes) or [navigation surface](#inspect-navigation-surfaces)
+   leaf can use different scales on each axis.
    Nested groups compose in parent order. Save the editable source.
 2. Select the `VaultBay` root and all descendant empties. Leave the wire guides in
    **Reference only - exclude from export** unselected. Use **File → Export → glTF 2.0**,
@@ -205,6 +206,28 @@ arena's game-owned scenery, which is separate from the models in the Blender lay
 These boxes support visual comparison only. They cannot block movement or establish
 that a route is clear. Game builds omit them along with proposed spawns and interactions.
 See [GA5](../../docs/decisions/game-assets/ga5.md#ga5).
+
+## Inspect navigation surfaces
+
+In **Vault bay**, select `VaultApproach` and leave only **Navigation surfaces**
+checked. Orbit above the floor. The rectangle runs towards the kiosk. Read its
+full width and depth under **Size XZ**. Turn interactions and boxes back on to
+compare the route with the props. In **Arena lanes**, `ArenaCrossing` spans the
+central pickup at the reference size.
+
+1. Put an empty at the centre of the proposed floor patch. Rotate around Blender Z.
+   Set Blender X and Y scale to the full width and depth in metres under an unscaled
+   parent. Use positive Z scale, normally 1. It adds no thickness. Parent scale
+   multiplies both lengths. Leave the scales unapplied.
+2. For a visible guide, duplicate the sample empty with its unit square wire child.
+   Keep the wire in **Reference only - exclude from export**. Export empties only.
+3. Add an entry such as `{ "id": "west-path", "anchor": "WestPath" }` to the
+   optional `navigationSurfaces` array. Save, export and prepare as above. Restart
+   Studio. If the rectangle is missing, check that the named empty is a selected
+   leaf in the export and has its own ID and name across all layers.
+
+Each patch is a flat rectangle. Overlapping patches do not establish a connected
+route. Studio does not calculate clearance, slopes or a navigation mesh.
 
 ## Review a change
 

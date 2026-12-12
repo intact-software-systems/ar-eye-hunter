@@ -1,6 +1,6 @@
 {
   "id": "arena-lanes",
-  "sourceRevision": "4",
+  "sourceRevision": "5",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "referenceSpanMetres": 120,
@@ -175,6 +175,12 @@
     {
       "id": "cover-policy-2",
       "anchor": "CoverPolicy2"
+    }
+  ],
+  "navigationSurfaces": [
+    {
+      "id": "arena-crossing",
+      "anchor": "ArenaCrossing"
     }
   ]
 }

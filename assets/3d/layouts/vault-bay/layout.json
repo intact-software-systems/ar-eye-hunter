@@ -1,6 +1,6 @@
 {
   "id": "vault-bay",
-  "sourceRevision": "3",
+  "sourceRevision": "4",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "placements": [
@@ -30,6 +30,12 @@
     {
       "id": "pillar-east-proxy",
       "anchor": "PillarEastProxy"
+    }
+  ],
+  "navigationSurfaces": [
+    {
+      "id": "vault-approach",
+      "anchor": "VaultApproach"
     }
   ]
 }
