@@ -316,6 +316,29 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         }
     });
 
+    it('admits thirty agents only for the exact workstation allocation', async () => {
+        const jobs = required((await readWorkflow()).jobs, 'jobs');
+        const script = required(findStep(jobs['mixed-rtc'], 'Validate fleet allocation').run, 'allocation');
+        const directory = await mkdtemp(path.join(tmpdir(), 'rtc-allocation-'));
+        const output = path.join(directory, 'env');
+        try {
+            const allocate = (mode: string, total: string, local: string) =>
+                spawnSync('bash', ['-e', '-c', script], {
+                    encoding: 'utf8',
+                    env: { ...osEnvironment, MODE: mode, TOTAL: total, LOCAL_COUNT: local, GITHUB_ENV: output }
+                });
+            expect(allocate('mixed-fleet-cli', '30', '15').status).toBe(0);
+            expect(await readFile(output, 'utf8')).toBe('LOCAL_AGENT_COUNT=15\nCLOUDFLARE_COUNT=15\n');
+            expect(allocate('mixed-fleet', '30', '15').status).toBe(2);
+            expect(allocate('mixed-fleet-cli', '30', '14').status).toBe(2);
+            expect(allocate('mixed-fleet-cli', '11', '5').status).toBe(2);
+            expect(allocate('mixed-fleet', '8', '3').status).toBe(0);
+        }
+        finally {
+            await rm(directory, { recursive: true, force: true });
+        }
+    });
+
     it.each([
         { executionMode: 'mixed-fleet', selectedJobs: ['mixed-rtc'] },
         { executionMode: 'mixed-fleet-cli', selectedJobs: ['mixed-rtc'] },

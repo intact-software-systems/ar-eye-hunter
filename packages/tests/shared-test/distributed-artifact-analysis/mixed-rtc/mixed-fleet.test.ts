@@ -101,3 +101,14 @@ it('rejects unplanned participants, mismatched senders and asymmetric targets', 
     expect(computeFleetReceipts(trial).passed).toBe(false);
     expect(computeFleetReceipts(createTrial([[1], [2], [1]])).passed).toBe(false);
 });
+
+it('allows only a balanced fifteen per provider beyond the smaller cap', () => {
+    for (const [local, remote] of [['6', '6'], ['15', '5'], ['14', '16'], ['5', '15'], ['16', '16'], ['015', '15']]) {
+        expect(computeMixedFleet(local, remote)).toBeUndefined();
+    }
+    const fleet = computeMixedFleet('15', '15');
+    expect(fleet?.budget).toMatchObject({ cloudflarePeak: 15, cloudflareMinutes: 225, browserMinutes: 450, maxDirectedMessages: 870 });
+    expect(fleet?.roster.github.at(-1)).toBe('github-15');
+    expect(fleet?.roster.cloudflare[0]).toBe('cloudflare-16');
+    expect(fleet?.roster.cloudflare.at(-1)).toBe('cloudflare-30');
+});

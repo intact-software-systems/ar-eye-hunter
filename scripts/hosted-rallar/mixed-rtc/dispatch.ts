@@ -15,24 +15,44 @@ process.once('SIGINT', () => cancellation.abort());
 process.once('SIGTERM', () => cancellation.abort());
 const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(900000)]);
 const [ref, github = '1', cloudflare = '1'] = process.argv.slice(2);
-const plan = computeMixedFleet(github, cloudflare);
+const qualification = process.argv.length === 4 && github === '--qualify-15';
+const plan = qualification ? computeMixedFleet('15', '15') : computeMixedFleet(github, cloudflare);
 
 class PreparingRunner extends Error {}
 
-if (!plan || ![3, 5].includes(process.argv.length) || !ref || !process.env.CLOUDFLARE_ACCOUNT_ID) {
+if (
+    !plan || (!qualification && (plan.total === 30 || ![3, 5].includes(process.argv.length))) || !ref ||
+    !process.env.CLOUDFLARE_ACCOUNT_ID
+) {
     console.error(
-        'Set CLOUDFLARE_ACCOUNT_ID and pass a trusted branch name followed optionally by GitHub and Cloudflare counts (1-5 each).'
+        'Set CLOUDFLARE_ACCOUNT_ID and pass a trusted branch name followed optionally by GitHub and Cloudflare counts (1-5 each) or --qualify-15.'
     );
     process.exit(2);
 }
 
 try {
     console.log(JSON.stringify(plan.budget));
+    if (qualification) {
+        await checkCapacity();
+    }
     await dispatch(ref, plan);
 }
 catch {
     console.error('Mixed pilot failed or was cancelled. Check the GitHub job summary and the last local stage.');
     process.exitCode = 1;
+}
+
+async function checkCapacity(): Promise<void> {
+    console.log('Checking for an idle Browser Run account');
+    const result = await execute('cf', ['browser-run', 'devtools', 'session', 'list', '--limit', '100'], {
+        signal,
+        timeout: 15000
+    });
+    const sessions: unknown = JSON.parse(result.stdout);
+    if (!Array.isArray(sessions) || sessions.length !== 0) {
+        throw new Error('Browser Run capacity unavailable');
+    }
+    console.log('Active Browser Run sessions 0');
 }
 
 async function dispatch(branch: string, fleet: MixedFleet): Promise<void> {
@@ -63,6 +83,9 @@ async function dispatch(branch: string, fleet: MixedFleet): Promise<void> {
         await TryWithPolicy.defaults().maxAttempts(100).maxElapsedMsecs(300000).retryIntervalMsecs(3000)
             .maxRetryIntervalMsecs(5000).retryIf((error) => error instanceof PreparingRunner && !signal.aborted)
             .run(() => readRunner(id));
+        if (qualification) {
+            await checkCapacity();
+        }
         await runCloudflare(id, fleet.roster.cloudflare);
     }
     catch {

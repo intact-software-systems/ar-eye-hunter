@@ -23,7 +23,8 @@ const {
 const [runId, directory, github, cloudflare] = process.argv.slice(2);
 const fleet = computeMixedFleet(github, cloudflare);
 if (
-    !fleet || !directory || validateMixedRtcRunId(runId).length || !readToken || !host || !user ||
+    !fleet || (fleet.total === 30 && mode !== 'mixed-rtc-cli') || !directory || validateMixedRtcRunId(runId).length ||
+    !readToken || !host || !user ||
     (mode !== 'mixed-rtc-cli' &&
         (mode !== 'mixed-rtc' || !accountId || !/^[a-f0-9]{32}$/i.test(accountId) || !apiToken))
 ) {

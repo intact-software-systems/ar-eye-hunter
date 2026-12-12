@@ -41,11 +41,11 @@ on:
         required: true
         default: apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json
       target_agent_count:
-        description: Total agents (mixed fleet includes both providers, 2 to 10)
+        description: Total agents (mixed fleet includes both providers, 2 to 10 or exactly 30 for CLI qualification)
         type: number
         default: 50
       agents_per_job:
-        description: Agents per GitHub job (mixed fleet uses one job and requires 1 to 5 per provider)
+        description: Agents per GitHub job (mixed fleet uses one job and requires 1 to 5 per provider or exactly 15+15 for CLI qualification)
         type: number
         default: 3
       max_parallel_jobs:
@@ -158,7 +158,9 @@ jobs:
           TOTAL: ${{ inputs.target_agent_count }}
           LOCAL_COUNT: ${{ inputs.agents_per_job }}
         run: |
-          if [[ "$MODE" == mixed-fleet* ]]; then
+          if [[ "$MODE" == mixed-fleet-cli && "$TOTAL" == 30 && "$LOCAL_COUNT" == 15 ]]; then
+            remote=15
+          elif [[ "$MODE" == mixed-fleet* ]]; then
             [[ "$TOTAL" =~ ^([2-9]|10)$ && "$LOCAL_COUNT" =~ ^[1-5]$ ]] || exit 2
             remote=$((TOTAL - LOCAL_COUNT))
             [[ "$remote" =~ ^[1-5]$ ]] || exit 2

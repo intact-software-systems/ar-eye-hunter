@@ -9,13 +9,16 @@ export interface MixedFleet {
     readonly budget: {
         readonly jobMinutes: number;
         readonly cloudflarePeak: number;
+        readonly cloudflareMinutes: number;
         readonly browserMinutes: number;
         readonly maxDirectedMessages: number;
     };
 }
 
 export function computeMixedFleet(github: string, cloudflare: string): MixedFleet | undefined {
-    if (!/^[1-5]$/.test(github) || !/^[1-5]$/.test(cloudflare)) {
+    const qualification = github === '15' && cloudflare === '15';
+    const bounded = /^[1-5]$/.test(github) && /^[1-5]$/.test(cloudflare);
+    if (!bounded && !qualification) {
         return undefined;
     }
     const local = Number(github);
@@ -33,6 +36,7 @@ export function computeMixedFleet(github: string, cloudflare: string): MixedFlee
         budget: {
             jobMinutes: 15,
             cloudflarePeak: remote,
+            cloudflareMinutes: remote * 15,
             browserMinutes: total * 15,
             maxDirectedMessages: total * (total - 1)
         }

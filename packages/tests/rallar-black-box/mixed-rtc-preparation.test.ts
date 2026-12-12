@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -57,6 +57,62 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
         const manifest = JSON.parse(readFileSync(join(root, 'trial', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(10);
         expect(manifest.recipes[0].recipe.commands.map((command: { kind: string; }) => command.kind)).toContain('loop');
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('scopes the qualification manifest to thirty agents and refuses implicit large dispatch', () => {
+    const root = mkdtempSync(join(tmpdir(), 'qualification-'));
+    const directory = 'scripts/hosted-rallar/mixed-rtc/';
+    try {
+        const prepare = spawnSync(process.execPath, [directory + 'prepare.ts', 'large', root, '15', '15'], { encoding: 'utf8' });
+        expect(prepare.status, prepare.stderr).toBe(0);
+        const manifest = JSON.parse(readFileSync(join(root, 'large', 'manifest.json'), 'utf8'));
+        expect(manifest.targetPolicy.expectedParticipantCount).toBe(30);
+        expect(manifest.group.groupId).toBe('large');
+        const result = spawnSync(process.execPath, [directory + 'dispatch.ts', 'trial', '15', '15'], { env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root } });
+        expect(result.status).toBe(2);
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('blocks a busy or malformed account before dispatch and rechecks after queueing', () => {
+    const root = mkdtempSync(join(tmpdir(), 'capacity-'));
+    try {
+        writeFileSync(
+            join(root, 'cf'),
+            `#!/bin/sh
+[ "$3" = session ] || exit 1
+if [ -f "$PATH/dispatched" ]; then echo '[{"sessionId":"private"}]'; else echo "$INITIAL"; fi
+`,
+            { mode: 0o700 }
+        );
+        writeFileSync(
+            join(root, 'gh'),
+            `#!/bin/sh
+case "$2" in
+run) echo yes > "$PATH/dispatched"; echo 'https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/12' ;;
+view) echo '{"status":"in_progress","attempt":1,"jobs":[{"steps":[{"name":"Run the hosted RTC pair","status":"in_progress"}]}]}' ;;
+cancel) echo yes > "$PATH/cancelled" ;;
+esac
+`,
+            { mode: 0o700 }
+        );
+        for (const initial of ['[{"sessionId":"private"}]', '{}', 'invalid', '[]']) {
+            const result = spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', '--qualify-15'], {
+                encoding: 'utf8',
+                env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root, INITIAL: initial },
+                timeout: 10000
+            });
+            expect(result.status).toBe(1);
+            expect(result.stdout + result.stderr).not.toMatch(/private|Acquiring/);
+            expect(result.stdout.includes('actions/runs/12')).toBe(initial === '[]');
+        }
+        expect(readFileSync(join(root, 'cancelled'), 'utf8').trim()).toBe('yes');
     }
     finally {
         rmSync(root, { recursive: true, force: true });
