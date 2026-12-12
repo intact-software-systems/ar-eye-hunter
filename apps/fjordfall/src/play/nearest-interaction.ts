@@ -1,10 +1,7 @@
 import type { GroundPoint } from '../world/fjord-world.ts';
-import {
-    computeDistance,
-    type PlayObject,
-    type PlaySpace
-} from './play-space.ts';
-import { frustum, visible, type ViewAngles } from './visibility.ts';
+import type { PlayObject, PlaySpace } from './play-space.ts';
+import { frustum, type ViewAngles } from './visibility.ts';
+import { visibleDistance } from './visible-distance.ts';
 
 export function computePrompt(target: PlayObject | undefined) {
     if (!target) {
@@ -19,18 +16,16 @@ export function nearestInteraction(
     view: ViewAngles,
     { objects, occupied }: PlaySpace
 ): PlayObject | undefined {
-    const sight = { player, planes: frustum(view), objects };
+    const planes = frustum(view);
     let nearest: PlayObject | undefined;
-    let range = 3;
+    // Rotating and translating a face can round an exact three-metre hit upward.
+    let range = 3 + 1e-9;
     for (const object of objects) {
         if (occupied.has(object) || !object.item.rules.some((rule) => rule.trigger === 'Interact')) {
             continue;
         }
-        const distance = computeDistance(player, object.box);
+        const distance = visibleDistance(object, { player, planes, objects, range });
         if (distance > range || (nearest && distance === range)) {
-            continue;
-        }
-        if (!visible(object, sight)) {
             continue;
         }
         range = distance;

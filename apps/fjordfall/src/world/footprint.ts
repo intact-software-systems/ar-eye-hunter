@@ -35,3 +35,23 @@ export function onGround(box: Footprint) {
     const bounds = box.z - z >= near.minZ ? near : box.z + z <= far.maxZ ? far : bridge;
     return box.x - x >= bounds.minX && box.x + x <= bounds.maxX;
 }
+
+// Interactions use horizontal reach, including for raised gates. The projected
+// face is convex, so its nearest point is on an edge unless it spans the player.
+export function faceDistance(face: readonly GroundPoint[]) {
+    let previous = face[face.length - 1];
+    let nearest = Infinity;
+    let left = false, right = false;
+    for (const point of face) {
+        const cross = previous.x * point.z - previous.z * point.x;
+        left ||= cross < 0;
+        right ||= cross > 0;
+        const dx = point.x - previous.x, dz = point.z - previous.z;
+        const lengthSquared = dx * dx + dz * dz;
+        const projection = -(previous.x * dx + previous.z * dz);
+        const t = lengthSquared ? Math.max(0, Math.min(1, projection / lengthSquared)) : 0;
+        nearest = Math.min(nearest, Math.hypot(previous.x + t * dx, previous.z + t * dz));
+        previous = point;
+    }
+    return left === right ? nearest : 0;
+}

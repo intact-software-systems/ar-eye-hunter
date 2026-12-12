@@ -12,12 +12,12 @@ export interface ViewAngles {
     readonly pitch: number;
 }
 
-interface Point extends GroundPoint {
+export interface Point extends GroundPoint {
     readonly y: number;
 }
-type Plane = (point: Point) => number;
+export type Plane = (point: Point) => number;
 
-function clip(face: Point[], distance: Plane) {
+export function clip(face: Point[], distance: Plane) {
     const result: Point[] = [];
     let previous = face[face.length - 1];
     let start = distance(previous);
@@ -58,13 +58,13 @@ export function frustum({ yaw, pitch, aspect }: ViewAngles): Plane[] {
 }
 
 // All points are relative to the viewer. The axes rotate with the live pose.
-interface Axis {
+export interface Axis {
     project: Plane;
     min: number;
     max: number;
 }
 
-function axes(object: PlayObject, bounds: OccupiedBounds, player: GroundPoint): Axis[] {
+export function axes(object: PlayObject, bounds: OccupiedBounds, player: GroundPoint): Axis[] {
     const { box } = object;
     const sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
     const dx = box.x - player.x, dz = box.z - player.z;
@@ -78,9 +78,27 @@ function axes(object: PlayObject, bounds: OccupiedBounds, player: GroundPoint): 
     ];
 }
 
+export function corners(box: Axis[], yaw: number) {
+    const [right, up, forward] = box;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const points: Point[] = [];
+    for (const y of [up.min, up.max]) {
+        for (const x of [right.min, right.max]) {
+            for (const z of [forward.min, forward.max]) {
+                points.push({ x: x * cos + z * sin, y, z: z * cos - x * sin });
+            }
+        }
+    }
+    return points;
+}
+
+export function outside(points: Point[], planes: Plane[]) {
+    return planes.some((plane) => points.every((p) => plane(p) < 0));
+}
+
 // A point behind a facing rectangle is hidden when its projection through
 // the eye lands between both pairs of edges on that rectangle.
-function shadows(box: Axis[]) {
+export function shadows(box: Axis[]) {
     // Close round-off gaps between adjacent blocks at their shared edges.
     // The tolerance is in metres on the occluding face.
     const epsilon = 1e-9;
@@ -103,100 +121,4 @@ function shadows(box: Axis[]) {
         result.push(planes);
     }
     return result;
-}
-
-function subtract(face: Point[], shadow: Plane[]): Point[][] {
-    const visible: Point[][] = [];
-    let inside = face;
-    for (const plane of shadow) {
-        if (inside.every((p) => plane(p) < 0)) {
-            return [face];
-        }
-        if (inside.some((p) => plane(p) < 0)) {
-            visible.push(clip(inside, (p) => -plane(p)));
-            inside = clip(inside, plane);
-        }
-    }
-    return visible;
-}
-
-const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
-
-interface Sight {
-    player: GroundPoint;
-    planes: Plane[];
-    objects: readonly PlayObject[];
-}
-
-function corners(box: Axis[], yaw: number) {
-    const [right, up, forward] = box;
-    const sin = Math.sin(yaw), cos = Math.cos(yaw);
-    const points: Point[] = [];
-    for (const y of [up.min, up.max]) {
-        for (const x of [right.min, right.max]) {
-            for (const z of [forward.min, forward.max]) {
-                points.push({ x: x * cos + z * sin, y, z: z * cos - x * sin });
-            }
-        }
-    }
-    return points;
-}
-
-function outside(points: Point[], planes: Plane[]) {
-    return planes.some((plane) => points.every((p) => plane(p) < 0));
-}
-
-// A hidden parent excludes the whole branch. Only a visible, fully occupied
-// leaf establishes that there is a block to interact with.
-export function visible(target: PlayObject, sight: Sight, bounds = target.bounds): boolean {
-    const points = corners(axes(target, bounds, sight.player), target.box.yaw);
-    if (outside(points, sight.planes)) {
-        return false;
-    }
-    if (!faces.some((indices) => visibleFace(indices.map((i) => points[i]), target, sight))) {
-        return false;
-    }
-    return !bounds.children.length || bounds.children.some((child) => visible(target, sight, child));
-}
-
-function visibleFace(face: Point[], target: PlayObject, sight: Sight) {
-    for (const plane of sight.planes) {
-        face = clip(face, plane);
-        if (!face.length) {
-            return false;
-        }
-    }
-    let pieces = [face];
-    for (const other of sight.objects) {
-        if (other === target || other.open || !other.item.solid) {
-            continue;
-        }
-        pieces = removeHidden(pieces, { object: other, player: sight.player }, other.bounds);
-        if (!pieces.length) {
-            return false;
-        }
-    }
-    return true;
-}
-
-interface Blocker {
-    object: PlayObject;
-    player: GroundPoint;
-}
-
-function removeHidden(pieces: Point[][], blocker: Blocker, bounds: OccupiedBounds): Point[][] {
-    const shadow = shadows(axes(blocker.object, bounds, blocker.player));
-    if (!bounds.children.length) {
-        for (const planes of shadow) {
-            pieces = pieces.flatMap((face) => subtract(face, planes));
-        }
-        return pieces;
-    }
-    if (shadow.every((planes) => pieces.every((face) => outside(face, planes)))) {
-        return pieces;
-    }
-    for (const child of bounds.children) {
-        pieces = removeHidden(pieces, blocker, child);
-    }
-    return pieces;
 }

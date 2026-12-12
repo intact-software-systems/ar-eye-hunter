@@ -232,7 +232,7 @@ it('lets the player drive from the visible near end of a long rotated creation',
     expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe('Row');
 });
 
-it('can lower a raised gate when only the far end is in the vertical field of view', () => {
+it('can lower a raised gate once the visible part is within reach', () => {
     const gate: WorldObject = {
         ...block('LongGate', 5.75, 64),
         turns: 1,
@@ -242,6 +242,8 @@ it('can lower a raised gate when only the far end is in the vertical field of vi
     const opened = play.advance(1 / 60, { ...idleInput, interact: true });
     expect(opened.poses[0].y).toBeGreaterThan(0);
     expect(opened.prompt).toBe('');
+    const distant = play.advance(1 / 60, { ...idleInput, lookY: -0.5, interact: true });
+    expect(distant.poses[0].y).toBeGreaterThan(0);
     const lowered = play.advance(1 / 60, { ...idleInput, lookY: -0.5, interact: true });
     expect(lowered.poses[0].y).toBe(0);
 });
@@ -376,23 +378,20 @@ it('does not offer a tall column entirely beyond the bottom-right corner of the 
 });
 
 const portrait = { ...idleInput, aspect: 390 / 844 };
-const islands = {
-    ...fish,
-    id: 'islands',
-    name: 'Islands',
-    z: 7.7,
-    sketch: { ...fish.sketch, depth: 6, grid: fish.sketch.grid.map((_, i) => Number(i < 24 * 64 && (i % 64 === 0 || i % 64 === 63))) }
-};
+function islands(left: number, z: number): WorldObject {
+    const grid = fish.sketch.grid.map((_, i) => Number(i < 24 * 64 && (i % 64 === left || i % 64 === 63 - left)));
+    return { ...fish, id: 'islands', name: 'Islands', z, sketch: { ...fish.sketch, depth: 6, grid } };
+}
 
 it('ignores a disconnected drawing when only the empty gap is in view', () => {
-    const play = new SoloPlay({ ...world, objects: [islands] });
+    const play = new SoloPlay({ ...world, objects: [islands(12, 7.7)] });
     expect(play.advance(0, portrait).prompt).toBe('');
     expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBeUndefined();
     expect(play.advance(1 / 60, { ...portrait, lookX: 0.95 }).prompt).toBe('Drive Islands');
 });
 
 it('allows interaction through a gap in a solid creation', () => {
-    const play = new SoloPlay({ ...world, objects: [{ ...islands, rules: [] }, { ...fish, z: 7.1 }] });
+    const play = new SoloPlay({ ...world, objects: [{ ...islands(0, 7.7), rules: [] }, { ...fish, z: 7.1 }] });
     expect(play.advance(0, portrait).prompt).toBe('Drive Fish');
     expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBe('Fish');
 });
@@ -405,4 +404,26 @@ it('keeps a target hidden behind touching blocks of a sculpted wall', () => {
     const play = new SoloPlay({ ...world, objects: [obstacle, vehicle] });
     expect(play.advance(0, portrait).prompt).toBe('');
     expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBeUndefined();
+});
+
+it('rejects a visible creation when only its empty gap is within three metres', () => {
+    const play = new SoloPlay({ ...world, objects: [islands(0, 7.7)] });
+    const view = { ...portrait, lookX: 0.95 };
+    expect(play.advance(1 / 60, view).prompt).toBe('');
+    expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBeUndefined();
+});
+
+it('chooses the closest visible blocks when a wider footprint starts nearer', () => {
+    const sides = islands(10, 7.75);
+    const centre = { ...fish, z: 7.05, sketch: { ...fish.sketch, depth: 6 } };
+    const landscape = { ...idleInput, aspect: 844 / 390 };
+    const play = new SoloPlay({ ...world, objects: [sides, centre] });
+    expect(play.advance(0, landscape).prompt).toBe('Drive Fish');
+    expect(play.advance(1 / 60, { ...landscape, interact: true }).occupied).toBe('Fish');
+});
+
+it('includes visible surfaces exactly three metres away', () => {
+    const trout = { ...fish, z: 6.6, sketch: { ...createTrout(), depth: 8 } };
+    const play = new SoloPlay({ ...world, objects: [trout] });
+    expect(play.advance(0, idleInput).prompt).toBe('Drive Fish');
 });
