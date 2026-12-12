@@ -1,4 +1,5 @@
 import type { GroundPoint } from '../world/fjord-world.ts';
+import { projectedRadius } from '../world/footprint.ts';
 import {
     computeDistance,
     toLocal,
@@ -6,6 +7,7 @@ import {
 } from './play-space.ts';
 
 export const verticalFovDegrees = 58;
+export const eyeHeight = 1.6;
 
 interface ViewAngles {
     readonly yaw: number;
@@ -13,7 +15,6 @@ interface ViewAngles {
 }
 
 const halfFov = verticalFovDegrees * Math.PI / 360;
-export const eyeHeight = 1.6;
 
 export function computePrompt(target: PlayObject | undefined) {
     if (!target) {
@@ -25,7 +26,7 @@ export function computePrompt(target: PlayObject | undefined) {
 
 export function nearestInteraction(
     player: GroundPoint,
-    { yaw, pitch }: ViewAngles,
+    view: ViewAngles,
     objects: readonly PlayObject[]
 ): PlayObject | undefined {
     let nearest: PlayObject | undefined;
@@ -39,15 +40,11 @@ export function nearestInteraction(
             continue;
         }
         const dx = object.box.x - player.x, dz = object.box.z - player.z;
-        const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+        const forward = -dx * Math.sin(view.yaw) - dz * Math.cos(view.yaw);
         if (distance > 0 && forward < Math.hypot(dx, dz) * 0.5) {
             continue;
         }
-        const bottom = object.elevation - eyeHeight;
-        const depth = Math.max(0, forward);
-        if (
-            Math.atan2(bottom, depth) > pitch + halfFov || Math.atan2(bottom + object.height, depth) < pitch - halfFov
-        ) {
+        if (!inVerticalView(object, forward, view)) {
             continue;
         }
         if (
@@ -61,6 +58,17 @@ export function nearestInteraction(
         nearest = object;
     }
     return nearest;
+}
+
+function inVerticalView(object: PlayObject, forward: number, { yaw, pitch }: ViewAngles) {
+    const radius = projectedRadius(object.box, yaw + Math.PI / 2);
+    const near = Math.max(0, forward - radius);
+    const far = Math.max(0, forward + radius);
+    const bottom = object.elevation - eyeHeight;
+    const top = bottom + object.height;
+    const lowest = Math.atan2(bottom, bottom < 0 ? near : far);
+    const highest = Math.atan2(top, top > 0 ? near : far);
+    return lowest <= pitch + halfFov && highest >= pitch - halfFov;
 }
 
 function obscures(player: GroundPoint, target: PlayObject, obstacle: PlayObject): boolean {

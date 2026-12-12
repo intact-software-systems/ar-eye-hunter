@@ -29,7 +29,13 @@ const button: WorldObject = {
     }]
 };
 
-function replay(play: SoloPlay, frames: number, rate: number, input: PlayInput) {
+interface ReplayInput {
+    readonly play: SoloPlay;
+    readonly frames: number;
+    readonly rate: number;
+    readonly input: PlayInput;
+}
+function replay({ play, frames, rate, input }: ReplayInput) {
     let frame = play.advance(0, idle);
     const sounds = [];
     for (let i = 0; i < frames; i++) {
@@ -46,7 +52,7 @@ it('drives through the raised gate at every render rate and leaves the authored 
         const play = new SoloPlay(route);
         expect(play.advance(0, idle).prompt).toContain('Fish');
         expect(play.advance(1 / 60, { ...idle, interact: true }).occupied).toBe('Fish');
-        return replay(play, rate * 3, rate, { ...idle, move: 1 });
+        return replay({ play, frames: rate * 3, rate, input: { ...idle, move: 1 } });
     });
     expect(arrivals[0].camera.z).toBeLessThan(-10);
     expect(arrivals[0].sounds).toEqual(['Bell']);
@@ -58,7 +64,7 @@ it('drives through the raised gate at every render rate and leaves the authored 
 it('stops a single-block driver against a single-block-thick gate at full speed', () => {
     const play = new SoloPlay({ ...world, objects: [fish, gate] });
     play.advance(1 / 60, { ...idle, interact: true });
-    const arrival = replay(play, 180, 60, { ...idle, move: 1 });
+    const arrival = replay({ play, frames: 180, rate: 60, input: { ...idle, move: 1 } });
     expect(arrival.camera.z).toBeGreaterThanOrEqual(-9.90001);
     expect(arrival.camera.z).toBeLessThan(-9.85);
     expect(arrival.speed).toBe(0);
@@ -66,11 +72,11 @@ it('stops a single-block driver against a single-block-thick gate at full speed'
 
 it('keeps contact while pushing against a wall on a button and fires again after leaving it', () => {
     const play = new SoloPlay({ ...world, objects: [gate, { ...button, z: 8 }, block('Wall', 7.89, 10)] });
-    const press = replay(play, 60, 60, { ...idle, move: 1 });
+    const press = replay({ play, frames: 60, rate: 60, input: { ...idle, move: 1 } });
     expect(press.sounds).toEqual(['Bell']);
-    expect(replay(play, 10, 60, idle).sounds).toEqual([]);
-    replay(play, 20, 60, { ...idle, move: -1 });
-    const again = replay(play, 30, 60, { ...idle, move: 1 });
+    expect(replay({ play, frames: 10, rate: 60, input: idle }).sounds).toEqual([]);
+    replay({ play, frames: 20, rate: 60, input: { ...idle, move: -1 } });
+    const again = replay({ play, frames: 30, rate: 60, input: { ...idle, move: 1 } });
     expect(again.sounds).toEqual(['Bell']);
     expect(again.poses.find((pose) => pose.id === 'Gate')?.y).toBe(0);
 });
@@ -84,9 +90,9 @@ it('limits catch-up, keeps edges between ticks and consumes them once, with a fl
     expect(frame.speed).toBeLessThan(1);
     expect(frame.sounds).toEqual(['Horn']);
     expect(frame.poses[0].lit).toBe(true);
-    replay(play, 20, 60, idle);
+    replay({ play, frames: 20, rate: 60, input: idle });
     expect(play.advance(1 / 60, { ...idle, lights: true }).poses[0].lit).toBe(false);
-    replay(play, 40, 60, idle);
+    replay({ play, frames: 40, rate: 60, input: idle });
     expect(play.advance(1 / 60, { ...idle, lights: true }).poses[0].lit).toBe(true);
     const exit = play.advance(1 / 60, { ...idle, interact: true });
     expect(exit.occupied).toBeUndefined();
@@ -110,7 +116,7 @@ it('applies simultaneous source triggers by ID, preserving rule and action order
     };
     const second = { ...button, x: -0.1, z: 8, sketch: first.sketch };
     const play = new SoloPlay({ ...world, objects: [second, gate, first] });
-    expect(replay(play, 40, 60, { ...idle, move: 1 }).sounds).toEqual(['Horn', 'Chime', 'Horn', 'Bell']);
+    expect(replay({ play, frames: 40, rate: 60, input: { ...idle, move: 1 } }).sounds).toEqual(['Horn', 'Chime', 'Horn', 'Bell']);
 });
 
 it('keeps an occupied gate down and an open creation undrivable', () => {
@@ -131,7 +137,7 @@ it('refuses closing on a pedestrian and clears transient state on restart', () =
     const play = new SoloPlay(route);
     const start = play.advance(0, idle);
     play.advance(1 / 60, { ...idle, interact: true });
-    replay(play, 29, 60, { ...idle, move: 1 });
+    replay({ play, frames: 29, rate: 60, input: { ...idle, move: 1 } });
     const refused = play.advance(1 / 60, { ...idle, lookY: -1.7, interact: true });
     expect(refused.message).toContain('clear');
     expect(refused.poses[0].y).toBeGreaterThan(0);
@@ -156,23 +162,23 @@ it('requires a nearby unoccluded interaction ahead and respects the chosen forwa
     expect(play.advance(1 / 60, { ...idle, lookX: Math.PI }).prompt).toBe('');
     const enter = play.advance(1 / 60, { ...idle, lookX: -Math.PI, interact: true });
     expect(enter.camera.yaw).toBeCloseTo(Math.PI / 2);
-    const driven = replay(play, 30, 60, { ...idle, move: 1 });
+    const driven = replay({ play, frames: 30, rate: 60, input: { ...idle, move: 1 } });
     expect(driven.camera.x).toBeLessThan(-1);
     expect(driven.camera.z).toBeCloseTo(8);
-    expect(replay(play, 60, 60, { ...idle, move: -1 }).speed).toBeLessThan(0);
+    expect(replay({ play, frames: 60, rate: 60, input: { ...idle, move: -1 } }).speed).toBeLessThan(0);
 });
 
 it('steers at the authored speed limit and stops off-centre travel at the shoreline', () => {
     const play = new SoloPlay({ ...world, objects: [{ ...fish, speed: 3 }] });
     play.advance(1 / 60, { ...idle, interact: true });
-    const curve = replay(play, 30, 60, { ...idle, turn: 1, move: 1 });
+    const curve = replay({ play, frames: 30, rate: 60, input: { ...idle, turn: 1, move: 1 } });
     expect(curve.camera.x).toBeGreaterThan(0);
     expect(curve.camera.yaw).toBeLessThan(0);
     expect(curve.camera.yaw).toBeCloseTo(curve.poses[0].yaw);
     expect(curve.speed).toBe(3);
     const walker = new SoloPlay(world);
-    replay(walker, 60, 60, { ...idle, strafe: 1 });
-    const shore = replay(walker, 300, 60, { ...idle, move: 1 });
+    replay({ play: walker, frames: 60, rate: 60, input: { ...idle, strafe: 1 } });
+    const shore = replay({ play: walker, frames: 300, rate: 60, input: { ...idle, move: 1 } });
     expect(shore.camera.z).toBeGreaterThan(-6);
     expect(shore.camera.z).toBeLessThan(-5.5);
 });
@@ -183,11 +189,13 @@ it('keeps the accepted rules and vehicle settings for the lifetime of one run', 
     authored.rules.length = 0;
     authored.speed = 1;
     expect(play.advance(1 / 60, { ...idle, interact: true }).occupied).toBe('Fish');
-    expect(replay(play, 60, 60, { ...idle, move: 1 }).speed).toBeGreaterThan(1);
+    expect(replay({ play, frames: 60, rate: 60, input: { ...idle, move: 1 } }).speed).toBeGreaterThan(1);
 });
 
 it('places the walker at the same point after turning through a half circle at different frame rates', () => {
-    const arrivals = [30, 60, 144].map((rate) => replay(new SoloPlay(world), rate, rate, { ...idle, move: 1, lookX: Math.PI / rate }).camera);
+    const arrivals = [30, 60, 144].map((rate) =>
+        replay({ play: new SoloPlay(world), frames: rate, rate, input: { ...idle, move: 1, lookX: Math.PI / rate } }).camera
+    );
     for (const camera of arrivals) {
         expect(camera.yaw).toBeCloseTo(-Math.PI, 10);
         expect(camera.z).toBeCloseTo(arrivals[0].z, 10);
@@ -210,4 +218,26 @@ it('shows a ground-level single block at the default placement and levels the vi
     const entered = play.advance(1 / 60, { ...idle, interact: true });
     expect(entered.occupied).toBe('Fish');
     expect(entered.camera.pitch).toBe(0);
+});
+
+it('lets the player drive from the visible near end of a long rotated creation', () => {
+    const row = block('Row', 5.75, 64);
+    const vehicle = { ...row, sketch: { ...row.sketch, depth: 6 }, turns: 1, rules: fish.rules };
+    const play = new SoloPlay({ ...world, objects: [vehicle] });
+    expect(play.advance(1 / 60, { ...idle, lookY: 1 }).prompt).toContain('Row');
+    expect(play.advance(1 / 60, { ...idle, interact: true }).occupied).toBe('Row');
+});
+
+it('can lower a raised gate when only the far end is in the vertical field of view', () => {
+    const gate: WorldObject = {
+        ...block('LongGate', 5.75, 64),
+        turns: 1,
+        rules: [{ id: 'open', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: SELF }] }]
+    };
+    const play = new SoloPlay({ ...world, objects: [gate] });
+    const opened = play.advance(1 / 60, { ...idle, interact: true });
+    expect(opened.poses[0].y).toBeGreaterThan(0);
+    expect(opened.prompt).toBe('');
+    const lowered = play.advance(1 / 60, { ...idle, lookY: -0.5, interact: true });
+    expect(lowered.poses[0].y).toBe(0);
 });
