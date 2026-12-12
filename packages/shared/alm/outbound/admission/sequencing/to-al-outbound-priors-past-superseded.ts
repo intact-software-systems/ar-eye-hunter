@@ -17,6 +17,12 @@ export type ALOutboundObservedSend =
     | Readonly<{ effectId: string; observed: ResourceEntry; servedRecipientPeerIds: readonly string[] | null; }>
     | Readonly<{ effectId: string; observed: undefined; }>;
 
+/** A message's sends in one carrier pair as a read found them, and whether that pair's sent row says the message ended. */
+export interface ALOutboundObservedMessageSends {
+    readonly ended: boolean;
+    readonly sends: readonly ALOutboundObservedSend[];
+}
+
 /** A send of a superseded row no carrier has finished, as the admission read it: that admission's commit ends it. */
 export interface ALOutboundEndedSend {
     readonly effectId: string;
@@ -37,6 +43,11 @@ export interface ToALOutboundPriorsPastSupersededInput {
     readonly trackKey: string;
     /** Each recorded recipient's position on the track, as the admission read it. */
     readonly priorSeqByRecipient: Readonly<Record<string, number>>;
+    /**
+     * Each recipient's last sequence another carrier's ordering report named it sent, in the namespace the session's
+     * pairs share; absent for one no report named, and empty for a pair whose head is its own.
+     */
+    readonly reportedSeqByRecipient: Readonly<Record<string, number>>;
     readonly rows: readonly ALOutboundObservedSentRow[];
 }
 
@@ -52,9 +63,11 @@ export interface ALOutboundPriorsPastSuperseded {
  * recipient still there reads the copy as an omission, and the commit ends those waiting sends. A row with no send (a
  * held row) serves no recipient yet, and a send a cancel or hand-over aborted before any submission (D1108) served it
  * nothing. Every other recipient keeps its place, since it may hold the sequence and a later copy never names a prior
- * below a sequence a recipient may hold: one a send serving it completed, and every recipient of a row whose send row
- * is gone, whose served recipients nobody can read. A send a carrier holds under its lease counts as waiting, and the
- * commit that ends it conflicts until it settles or its lease is reclaimed.
+ * below a sequence a recipient may hold: one a send serving it completed, every recipient of a row whose send row
+ * is gone, whose served recipients nobody can read, and one another carrier's ordering report named sent that sequence
+ * (`reportedSeqByRecipient`), which this pair's waiting sends then owe nothing and the commit still ends. A send a
+ * carrier holds under its lease counts as waiting, and the commit that ends it conflicts until it settles or its lease
+ * is reclaimed.
  */
 export function toALOutboundPriorsPastSuperseded(
     input: ToALOutboundPriorsPastSupersededInput
@@ -69,7 +82,8 @@ export function toALOutboundPriorsPastSuperseded(
     for (const [recipientPeerId, priorSeq] of Object.entries(input.priorSeqByRecipient)) {
         const row = rows.find((candidate) => candidate.seq === priorSeq);
         const unsent = row === undefined ? undefined : toALOutboundUnsentSends(row, recipientPeerId);
-        priorSeqByRecipient[recipientPeerId] = row === undefined || unsent === undefined
+        const reported = input.reportedSeqByRecipient[recipientPeerId] === priorSeq;
+        priorSeqByRecipient[recipientPeerId] = row === undefined || unsent === undefined || reported
             ? priorSeq
             : resolveALOrderingPriorSeq(row.copy, recipientPeerId) ?? priorSeq;
         unsent?.forEach((send) => ended.set(send.effectId, send));
@@ -100,21 +114,22 @@ function toALOutboundUnsentSends(
 }
 
 /**
- * Whether any of a message's sends may have reached `recipientPeerId`. Only two reached nobody: one a cancel or
- * hand-over aborted before any submission (D1108), and one still waiting that no attempt has run. A send serving the
- * recipient in any other state may have, in flight under its lease included, and so may every send whose row is gone,
- * since whom it served cannot be read.
+ * Whether any of a message's sends may have reached `recipientPeerId`, or still may. Only two never will: one a cancel
+ * or hand-over aborted before any submission (D1108), and one of an ended message still waiting that no attempt has
+ * run, which its claim finishes unsent. A send serving the recipient in any other state may: in flight under its lease,
+ * or waiting while the pair has not ended the message, since its carrier still sends it. So may every send whose row
+ * is gone, since whom it served cannot be read.
  */
-export function mayALOutboundSendsReach(sends: readonly ALOutboundObservedSend[], recipientPeerId: string): boolean {
-    return sends.some((send) =>
+export function mayALOutboundSendsReach(message: ALOutboundObservedMessageSends, recipientPeerId: string): boolean {
+    return message.sends.some((send) =>
         send.observed === undefined ||
-        (servesALOutboundRecipient(send, recipientPeerId) && !isALOutboundSendUnsubmitted(send.observed))
+        (servesALOutboundRecipient(send, recipientPeerId) && !isALOutboundSendUnsubmitted(send.observed, message.ended))
     );
 }
 
-function isALOutboundSendUnsubmitted(observed: ResourceEntry): boolean {
+function isALOutboundSendUnsubmitted(observed: ResourceEntry, ended: boolean): boolean {
     return observed.status === EntityStatus.ABORTED ||
-        (NEW_AND_RETRY_STATUSES.has(observed.status) && observed.dequeueAudit.attempts === 0);
+        (ended && NEW_AND_RETRY_STATUSES.has(observed.status) && observed.dequeueAudit.attempts === 0);
 }
 
 function servesALOutboundRecipient(

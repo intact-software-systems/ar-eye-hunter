@@ -284,7 +284,6 @@ export class ALOutboundMessageEffects<TPrepared> {
         }
         if (disposition.expiredDetail !== undefined) {
             this.dependencies.settlements({ kind: 'expired', msgId, traceId, detail: disposition.expiredDetail });
-            return disposition.outcome;
         }
         return settled.status === 'cancelled' && !settled.submissionAttempted
             ? this.toEndedBeforeSubmission(send)

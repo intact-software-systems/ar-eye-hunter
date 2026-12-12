@@ -17,7 +17,7 @@ import {
 } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 import {
     mayALOutboundSendsReach,
-    type ALOutboundObservedSend
+    type ALOutboundObservedMessageSends
 } from '../admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 
 /**
@@ -35,10 +35,11 @@ export interface ALOutboundReportTrackPositions {
      */
     readonly originPriorSeqByRecipient: Readonly<Record<string, number>> | undefined;
     /**
-     * The recording carrier pair's sends of the reported message, each with the recipients it serves and its status
-     * (D1108); undefined when that pair recorded nobody at the reported sequence, or its row of the message is gone.
+     * The recording carrier pair's sends of the reported message, each with the recipients it serves and its status,
+     * and whether that pair ended the message (D1108); undefined when that pair recorded nobody at the reported
+     * sequence, or its row of the message is gone.
      */
-    readonly recordedSends: readonly ALOutboundObservedSend[] | undefined;
+    readonly recordedSends: ALOutboundObservedMessageSends | undefined;
 }
 
 /** What one origin holds about the message an ordering report names, read in one session. */
@@ -117,8 +118,9 @@ export function toALOutboundOrderingReportCommit(
  * the recording carrier pair recorded it there at its own admission, so its row is set back to the sequence before it
  * the origin record of the reported copy names, `0` for none, and the pair's next send states that prior for as long
  * as the row lives, not only while the message does. An RTC send of the message that may have reached the recipient,
- * completed or in flight, keeps it at the sequence, since the record never unwinds past a sequence transported to it
- * (D795, ruled 2026-12-12 under D1108): that recipient waits for the frame. A row that has since moved on is the pair's
+ * completed or in flight, or still waits to while the pair has not ended the message, keeps it at the sequence, since
+ * the record never unwinds past a sequence transported to it (D795, ruled 2026-12-12 under D1108): that recipient
+ * waits for the frame. A row that has since moved on is the pair's
  * own later send, and is left alone. A copy no longer held, or a pair row of it no longer read, sets nothing back.
  */
 export function toALOutboundRecordedSentPositionUnwinds(

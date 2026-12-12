@@ -935,7 +935,6 @@ function commitsALOutboundWorkOutsideLane<TPrepared>(kind: ALOutboundDurableEffe
     return kind !== 'send-prepared' && kind !== 'dequeue-message';
 }
 
-/** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */
 /** How the row of an effect whose message the page ended before its claim ran finishes: only a send can be aborted. */
 function toALOutboundEndedEffectOutcome<TPrepared>(effect: ALOutboundEffectSnapshot<TPrepared>): ALWorkAttemptResult {
     return effect.payload.kind === 'send-prepared'
@@ -943,6 +942,7 @@ function toALOutboundEndedEffectOutcome<TPrepared>(effect: ALOutboundEffectSnaps
         : { status: 'completed' };
 }
 
+/** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */
 function resolveALOutboundEffectMsgId<TPrepared>(
     effect: ALOutboundEffectSnapshot<TPrepared>
 ): string | undefined {

@@ -17,8 +17,10 @@ import { toALOutboundSentPositionPriors } from '../to-al-outbound-sent-position-
 import type { ALOutboundTrackRowReads } from './read-al-outbound-sequence-mint.ts';
 import {
     toALOutboundPriorsPastSuperseded,
+    type ALOutboundObservedMessageSends,
     type ALOutboundObservedSend,
-    type ALOutboundObservedSentRow
+    type ALOutboundObservedSentRow,
+    type ToALOutboundPriorsPastSupersededInput
 } from './to-al-outbound-priors-past-superseded.ts';
 
 /** Whether a read records its plan's recipients' positions, and whether it also stamps the record on its copy. */
@@ -82,15 +84,8 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     ) {
         return { plan, sentPositions: undefined, endedSends: [] };
     }
-    const sentPositions = {
-        trackKey,
-        seq,
-        priorSeqByRecipient: await readSentPositionPriors(
-            reads.readTrackRows(trackKey),
-            plan.recordsSentPositions,
-            reads.nowMs
-        )
-    };
+    const priors = await readSentPositionPriors(reads.readTrackRows(trackKey), plan.recordsSentPositions, reads.nowMs);
+    const sentPositions = { trackKey, seq, priorSeqByRecipient: priors.priorSeqByRecipient };
     if (!recording.stampsCopy) {
         return { plan, sentPositions, endedSends: [] };
     }
@@ -98,6 +93,7 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
     const past = toALOutboundPriorsPastSuperseded({
         trackKey,
         priorSeqByRecipient: sentPositions.priorSeqByRecipient,
+        reportedSeqByRecipient: priors.reportedSeqByRecipient,
         rows
     });
     const stamped = { ...sentPositions, priorSeqByRecipient: past.priorSeqByRecipient };
@@ -108,20 +104,35 @@ export async function readALOutboundSentPositionRecord<TPrepared>(
 /**
  * Each recipient's last sequence sent on the track, `0` for one never sent it: one indexed read per recipient. On a
  * shared head, a recipient is also read at the last sequence another carrier's report named it in, and no lower than
- * any sequence of the track's room-wide sent position no report has named the audience of.
+ * any sequence of the track's room-wide sent position no report has named the audience of. The sequences those
+ * reports named are returned beside the priors, for the latest-wins rule (`toALOutboundPriorsPastSuperseded`).
  */
 async function readSentPositionPriors(
     reads: ALOutboundTrackRowReads,
     recipientPeerIds: readonly string[],
     nowMs: number
-): Promise<Readonly<Record<string, number>>> {
+): Promise<Pick<ToALOutboundPriorsPastSupersededInput, 'priorSeqByRecipient' | 'reportedSeqByRecipient'>> {
     const { shared } = reads;
     const [roomFloor, positions, sharedPositions] = await Promise.all([
         shared?.readRoomSentFloor(),
         reads.readOwnPositions(recipientPeerIds),
         shared?.readPositions(recipientPeerIds) ?? []
     ]);
-    return toALOutboundSentPositionPriors({ recipientPeerIds, positions, sharedPositions, roomFloor, nowMs });
+    return {
+        priorSeqByRecipient: toALOutboundSentPositionPriors({
+            recipientPeerIds,
+            positions,
+            sharedPositions,
+            roomFloor,
+            nowMs
+        }),
+        reportedSeqByRecipient: Object.fromEntries(
+            recipientPeerIds.flatMap((recipientPeerId, index) => {
+                const reported = sharedPositions[index];
+                return reported === undefined ? [] : [[recipientPeerId, reported.seq]];
+            })
+        )
+    };
 }
 
 /**
@@ -145,19 +156,22 @@ async function readALOutboundObservedSentRow<TPrepared>(
 }
 
 /**
- * The sends of a message a pair recorded at the report's sequence, read as `readALOutboundObservedSentRow` reads them
- * (D1108); undefined when the pair recorded nobody at that sequence, or its row of the message is gone.
+ * The sends of a message a pair recorded at the report's sequence, read as `readALOutboundObservedSentRow` reads them,
+ * and whether the pair's row says the message ended (D1108); undefined when the pair recorded nobody at that sequence,
+ * or its row of the message is gone.
  */
 export async function readALOutboundRecordedSends<TPrepared>(
     reads: ALOutboundObservedSentRowReads<TPrepared>,
     recordedPositions: Readonly<Record<string, number>>,
     report: Pick<ALOrderingReportPayload, 'msgId' | 'seq'>
-): Promise<readonly ALOutboundObservedSend[] | undefined> {
+): Promise<ALOutboundObservedMessageSends | undefined> {
     if (!Object.values(recordedPositions).includes(report.seq)) {
         return undefined;
     }
     const row = await readALOutboundObservedSentRow(reads, report.msgId);
-    return row.stored === undefined || row.canonical === undefined ? undefined : row.sends;
+    return row.stored === undefined || row.canonical === undefined
+        ? undefined
+        : { ended: row.stored.ended, sends: row.sends };
 }
 
 async function readObservedSend<TPrepared>(

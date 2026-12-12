@@ -11,7 +11,7 @@ import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry
 const EXPIRE_AT = 60_000;
 
 describe('the recording carrier pair\'s positions a report sets back: only recipients no send of the handed-over message reached (D1108)', () => {
-    it('sets back a dropped recipient whose every serving send was aborted before submission or never attempted', () => {
+    it('sets back a dropped recipient whose every serving send was aborted before submission, or never attempted before the pair ended the message', () => {
         const sends = [
             send(EntityStatus.ABORTED, 1, ['d']),
             send(EntityStatus.RETRY, 0, ['d']),
@@ -19,6 +19,17 @@ describe('the recording carrier pair\'s positions a report sets back: only recip
         ];
 
         expect(toUnwoundRecipients(track(sends, ['d', 'e']))).toEqual(['d', 'e']);
+    });
+
+    it('keeps a dropped recipient a send still waits to serve while the pair has not ended the message: its carrier still sends it', () => {
+        const sends = [
+            send(EntityStatus.ABORTED, 1, ['e']),
+            send(EntityStatus.RETRY, 0, ['d']),
+            send(EntityStatus.NEW, 0, ['f'])
+        ];
+        const live = track(sends, ['d', 'e', 'f']);
+
+        expect(toUnwoundRecipients({ ...live, recordedSends: { ended: false, sends } })).toEqual(['e']);
     });
 
     it.each(
@@ -41,6 +52,16 @@ describe('the recording carrier pair\'s positions a report sets back: only recip
     it('sets back a dropped recipient no send serves, and leaves one the server reached', () => {
         expect(toUnwoundRecipients(track([send(EntityStatus.COMPLETED, 1, ['b'])], ['b', 'd'], ['b']))).toEqual(['d']);
     });
+
+    it('leaves a recipient the server reached though no RTC send reached it: the WS copy carried the sequence to it', () => {
+        expect(toUnwoundRecipients(track([send(EntityStatus.ABORTED, 1, ['b', 'd'])], ['b', 'd'], ['b']))).toEqual(['d']);
+    });
+
+    it('leaves a recipient the pair holds at another sequence: its own later send moved it, or it was never sent this one', () => {
+        const positions = track([send(EntityStatus.ABORTED, 1, null)], ['d']);
+
+        expect(toUnwoundRecipients({ ...positions, recordedPositions: { c: 1, d: 2, e: 3 } })).toEqual(['d']);
+    });
 });
 
 function toUnwoundRecipients(positions: ALOutboundReportTrackPositions): readonly string[] {
@@ -49,9 +70,9 @@ function toUnwoundRecipients(positions: ALOutboundReportTrackPositions): readonl
     );
 }
 
-/** A report of sequence 2 on one track, of a copy whose recorded recipients the pair also recorded at 2. */
+/** A report of sequence 2 on one track, of a copy the pair ended, whose recorded recipients it also recorded at 2. */
 function track(
-    recordedSends: readonly ALOutboundObservedSend[],
+    sends: readonly ALOutboundObservedSend[],
     recorded: readonly string[],
     reached: readonly string[] = []
 ): ALOutboundReportTrackPositions {
@@ -64,7 +85,7 @@ function track(
         roomFloor: undefined,
         recordedPositions: Object.fromEntries(recorded.map((peerId) => [peerId, 2])),
         originPriorSeqByRecipient: {},
-        recordedSends
+        recordedSends: { ended: true, sends }
     };
 }
 

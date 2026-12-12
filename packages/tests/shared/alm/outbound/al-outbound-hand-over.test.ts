@@ -4,7 +4,10 @@ import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { ALOutboundSendControls } from '@shared/alm/outbound/lane/al-outbound-send-controls.ts';
 import { writeALOutboundMessageEnd } from '@shared/alm/outbound/message-end/write-al-outbound-message-end.ts';
-import { toALOutboundEndMessageEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import {
+    toALOutboundAckTimeoutEffectId,
+    toALOutboundEndMessageEffectId
+} from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import {
@@ -222,6 +225,35 @@ describe('the status a hand-over or cancel leaves on a send row (D1108)', () => 
         await run;
 
         expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([status]);
+    });
+
+    it('completes, never aborts, a receipt timer claimed after the hand-over: only a send row tells its readers it reached nobody', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const fixture = createHandOverFixture(true, 1_000);
+        const claims = holdOutboundClaims(fixture.stores);
+        const message = createOutboundMessage('hand-over-before-timer');
+        await fixture.runtime.enqueueIfAbsent(message);
+        const receipt = await fixture.stores.admissionStore.readPendingAck({
+            originPeerId: message.id.senderId,
+            msgId: message.id.msgId
+        });
+        const timerKey = toALOutboundWorkKey(
+            fixture.stores.admissionStore.namespace,
+            toALOutboundAckTimeoutEffectId(receipt!)
+        );
+        // The end's commit conflicts, so it completes no timer: the batch claims the timer beside the retained end.
+        vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockResolvedValueOnce('conflict');
+
+        await fixture.runtime.handOver(message.id.msgId);
+        vi.setSystemTime(Date.now() + 2_000);
+        await claims.release(fixture.runtime);
+        await runOutboundWorkTask(fixture.runtime);
+
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.ABORTED]);
+        expect((await fixture.stores.workQueue.getItem(timerKey))?.status).toBe(EntityStatus.COMPLETED);
     });
 
     it('never aborts a send whose carrier gave up because the runtime was disposed: disposal ends no message', async () => {

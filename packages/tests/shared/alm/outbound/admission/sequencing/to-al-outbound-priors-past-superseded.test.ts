@@ -62,6 +62,25 @@ describe('the priors a latest-wins copy names, per recipient, past the supersede
             .toEqual({ priorSeqByRecipient: { b: 1, d: 1 }, endedSends: [toEndedSend(copy, toD)] });
     });
 
+    it('keeps the place of a recipient another carrier\'s report named sent the superseded sequence, and still ends the waiting sends (D1108)', () => {
+        const aborted = send('send-aborted', EntityStatus.ABORTED, ['b', 'c']);
+        const waiting = send('send-waiting', EntityStatus.RETRY, ['d', 'e']);
+        const copy = latestWinsCopy(2, { b: 1, c: 1, d: 1, e: 1 });
+
+        const past = toALOutboundPriorsPastSuperseded({
+            trackKey: 'track',
+            priorSeqByRecipient: { b: 2, c: 2, d: 2, e: 2 },
+            reportedSeqByRecipient: { b: 2, c: 1, d: 2 },
+            rows: [superseded(copy, [aborted, waiting])]
+        });
+
+        // The WS server sent b and d sequence 2; c and e got it from no carrier.
+        expect(past).toEqual({
+            priorSeqByRecipient: { b: 2, c: 1, d: 2, e: 1 },
+            endedSends: [toEndedSend(copy, waiting)]
+        });
+    });
+
     it('reads a send whose plan stated no served recipients as serving every recipient the row records', () => {
         const toAll = send('send-all', EntityStatus.COMPLETED, null);
 
@@ -118,7 +137,7 @@ function priorsPast(
     priorSeqByRecipient: Readonly<Record<string, number>>,
     rows: readonly ALOutboundObservedSentRow[]
 ): ALOutboundPriorsPastSuperseded {
-    return toALOutboundPriorsPastSuperseded({ trackKey: 'track', priorSeqByRecipient, rows });
+    return toALOutboundPriorsPastSuperseded({ trackKey: 'track', priorSeqByRecipient, reportedSeqByRecipient: {}, rows });
 }
 
 function superseded(

@@ -210,6 +210,23 @@ describe('ALWorkLoop readiness restore', () => {
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'age-bound']);
     });
 
+    it('restores the answer after a clean batch whose claim finished its row aborted, as after one it completed', async () => {
+        const fixture = createRestoreFixture({
+            pageSize: 16,
+            readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
+            probedReadyAtMs: undefined,
+            runClaim: async () => ({ status: 'aborted' })
+        });
+        await fixture.workLoop.ready();
+        await fixture.engine.runOnce();
+
+        await commitRow(fixture, 'aborted-row');
+        await fixture.engine.runOnce();
+
+        expect(fixture.released).toEqual(['aborted-row:aborted']);
+        expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory']);
+    });
+
     it.each(UNCLEAN_BATCHES)('probes after a batch with $name, naming the commit', async (unclean) => {
         const fixture = createRestoreFixture({
             pageSize: unclean.pageSize,
