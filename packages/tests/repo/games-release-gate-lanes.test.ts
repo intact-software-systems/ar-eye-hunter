@@ -60,6 +60,7 @@ describe('Games Release Gate lanes', () => {
 
     it('runs the supported game-room browser lanes', () => {
         expect(gamesReleaseGate.jobs['e2e-game-rooms']?.strategy?.matrix?.lane).toEqual([
+            'fjordfall',
             'dropworks',
             'ar-eye',
             'relic',

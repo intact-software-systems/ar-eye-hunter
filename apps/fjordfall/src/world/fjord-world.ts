@@ -1,0 +1,69 @@
+import { createSketch, type Sketch } from '../drawing/extrusion.ts';
+import type { ObjectRule } from '../rules/object-rule.ts';
+
+export interface GroundPoint {
+    readonly x: number;
+    readonly z: number;
+}
+export interface WorldObject extends GroundPoint {
+    readonly id: string;
+    readonly name: string;
+    readonly sketch: Sketch;
+    readonly turns: number;
+    readonly forward: number;
+    readonly speed: number;
+    readonly solid: boolean;
+    readonly light: string;
+    readonly rules: readonly ObjectRule[];
+}
+export interface FjordWorld {
+    readonly version: 1;
+    readonly landscape: 'cove';
+    readonly id: string;
+    readonly name: string;
+    readonly sketch: Sketch;
+    readonly objects: readonly WorldObject[];
+}
+export function createWorld(id: string): FjordWorld {
+    return { version: 1, landscape: 'cove', name: 'Fjordfall', id, sketch: createSketch(), objects: [] };
+}
+export function createObject(world: FjordWorld, id: string, point: GroundPoint): WorldObject {
+    return {
+        ...point,
+        id,
+        name: 'Creation ' + (world.objects.length + 1),
+        sketch: world.sketch,
+        turns: 0,
+        forward: 0,
+        speed: 8,
+        solid: true,
+        light: '#ffbf52',
+        rules: []
+    };
+}
+export function replaceObject(world: FjordWorld, object: WorldObject): FjordWorld {
+    return { ...world, objects: world.objects.map((item) => item.id === object.id ? object : item) };
+}
+export function targetsObject(rule: ObjectRule, id: string) {
+    return rule.actions.some((action) => action.target === id);
+}
+export function deleteObject(world: FjordWorld, id: string): FjordWorld {
+    const objects = world.objects.filter((item) => item.id !== id).map((item) => ({
+        ...item,
+        rules: item.rules.filter((rule) => !targetsObject(rule, id))
+    }));
+    return { ...world, objects };
+}
+
+export type PlacementKind = 'new' | 'copy' | 'move';
+
+export function placeObject(world: FjordWorld, pending: WorldObject, kind: PlacementKind): FjordWorld {
+    if (kind === 'move') {
+        return replaceObject(world, pending);
+    }
+    return {
+        ...world,
+        sketch: kind === 'new' ? createSketch() : world.sketch,
+        objects: [...world.objects, pending]
+    };
+}

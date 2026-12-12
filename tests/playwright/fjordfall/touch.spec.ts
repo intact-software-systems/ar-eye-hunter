@@ -1,0 +1,74 @@
+import { expect, test } from '@playwright/test';
+import { button, picture, place } from './studio-controls.ts';
+test('touch controls and materials stay usable after rotation', async ({ page }) => {
+    await page.goto('/');
+    const material = page.getByLabel('Material');
+    await expect(material).toBeVisible();
+    expect(await material.evaluate((control) => control.clientWidth)).toBeGreaterThanOrEqual(95);
+    await material.selectOption({ label: 'Steel' });
+    await button(page, 'Brush').tap();
+    const field = page.getByLabel('Drawing canvas');
+    const rect = (await field.boundingBox())!;
+    await field.tap({ position: { x: rect.width * 0.35, y: rect.height * 0.42 } });
+    await place(page);
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: viewport.height, height: viewport.width });
+    await picture(page, 'rotated');
+    await button(page, 'Drive preset').tap();
+    await button(page, 'Enter world').tap();
+    await button(page, 'Drive Creation 1').tap();
+    await expect(button(page, 'Gas')).toBeVisible();
+    await button(page, 'Lights').tap();
+    await expect(page.getByText('Lights on')).toBeVisible();
+    await button(page, 'Exit Creation 1').tap();
+    await expect(button(page, 'Gas')).toBeHidden();
+});
+
+test('collapsed placement remains accessible after rotation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Try the trout').tap();
+    await button(page, 'Make 3D').tap();
+    await button(page, 'Hide tools').tap();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await button(page, 'Show tools').tap();
+    await button(page, 'Place').tap();
+    await expect(button(page, 'Creation 1')).toBeVisible();
+});
+
+test('map covers the near corners even with a tall portrait canvas', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Try the trout').tap();
+    await button(page, 'Make 3D').tap();
+    await button(page, 'Hide tools').tap();
+    await button(page, 'Map').tap();
+    const canvas = page.getByLabel('Fjordfall landscape');
+    const bounds = (await canvas.boundingBox())!;
+    await canvas.tap({ position: { x: bounds.width - 4, y: bounds.height - 4 } });
+    await button(page, 'Show tools').tap();
+    expect(Number(await page.getByRole('spinbutton', { name: 'X' }).inputValue())).toBeGreaterThan(18);
+    expect(Number(await page.getByRole('spinbutton', { name: 'Z' }).inputValue())).toBeGreaterThan(18);
+});
+
+test(
+    'two fingers pan placement across the ground without placing an object',
+    { tag: '@chromium-touch' },
+    async ({ page }) => {
+        await page.goto('/');
+        await button(page, 'Try the trout').tap();
+        await button(page, 'Make 3D').tap();
+        const canvas = page.getByLabel('Fjordfall landscape');
+        const box = (await canvas.boundingBox())!;
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        const touch = await page.context().newCDPSession(page);
+        const points = (dx: number) => [{ id: 1, x: x - 60 + dx, y }, { id: 2, x: x + 60 + dx, y }];
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0) });
+        for (const dx of [15, 30, 45, 60]) {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(dx) });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await canvas.tap();
+        expect(Number(await page.getByRole('spinbutton', { name: 'X' }).inputValue())).toBeLessThan(-1);
+    }
+);

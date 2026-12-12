@@ -7,6 +7,7 @@ says why, and where it is carried out.
 | Area                                       | Index            | Entries                     | Ids                       |
 | ------------------------------------------ | ---------------- | --------------------------- | ------------------------- |
 | ALM, the application-level multicast layer | [alm.md](alm.md) | [`alm/`](alm/), by id range | `D1` onwards, bare `D<n>` |
+| Fjordfall, the creative sandbox | [fjordfall.md](fjordfall.md) | [`fjordfall/`](fjordfall/) | `FJ1` onwards |
 
 ## Looking a decision up
 
