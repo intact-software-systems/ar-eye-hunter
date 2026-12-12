@@ -26,6 +26,11 @@ export interface PlayInput {
     readonly lights: boolean;
 }
 
+export interface TickInput {
+    readonly aspect: number;
+    sample(): PlayInput;
+}
+
 export const idleInput: PlayInput = {
     aspect: 16 / 9,
     move: 0,
@@ -89,7 +94,10 @@ export class SoloPlay {
         return frames.get('solo')!;
     }
 
-    advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput>): ReadonlyMap<string, PlayFrame> {
+    advanceRoom(
+        elapsedSeconds: number,
+        inputs: ReadonlyMap<string, PlayInput | TickInput>
+    ): ReadonlyMap<string, PlayFrame> {
         const players = this.syncParticipants(inputs);
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
@@ -116,7 +124,7 @@ export class SoloPlay {
         return this.frames(players);
     }
 
-    private syncParticipants(inputs: ReadonlyMap<string, PlayInput>) {
+    private syncParticipants(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
         const ids = [...inputs.keys()].sort();
         for (const id of this.players.keys()) {
             if (!inputs.has(id)) {
@@ -131,7 +139,13 @@ export class SoloPlay {
                 this.players.set(id, player);
             }
             players.push(player);
-            player.collect(inputs.get(id)!);
+            const source = inputs.get(id)!;
+            if ('sample' in source) {
+                player.aspect = source.aspect;
+            }
+            else {
+                player.collect(source);
+            }
         }
 
         return players;

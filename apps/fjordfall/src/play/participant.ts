@@ -12,7 +12,7 @@ import {
     type PlayObject,
     type PlaySpace
 } from './play-space.ts';
-import type { PlayFrame, PlayInput } from './solo-play.ts';
+import type { PlayFrame, PlayInput, TickInput } from './solo-play.ts';
 import { eyeHeight } from './visibility.ts';
 
 export const step = 1 / 60;
@@ -53,7 +53,17 @@ export class Participant {
         this.pendingLookY += input.lookY;
     }
 
-    move(input: PlayInput, tail: number, space: PlaySpace) {
+    move(source: PlayInput | TickInput, tail: number, space: PlaySpace) {
+        let input: PlayInput;
+        if ('sample' in source) {
+            // Network samples precede the tick and have no local render interval to split.
+            input = source.sample();
+            this.collect(input);
+            tail = 0;
+        }
+        else {
+            input = source;
+        }
         const remainingX = input.lookX * tail;
         const remainingY = input.lookY * tail;
         this.yaw -= this.pendingLookX - remainingX;

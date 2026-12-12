@@ -241,3 +241,38 @@ it('uses the guest viewport for prompts and actions even when the action arrives
     guest.signal('host', outbound.signals.at(-1)!.data);
     expect(guest.advance(tick, portrait)?.occupied).toBe('side');
 });
+
+it('drops an expired seat claim between renders of the same tick', () => {
+    vi.useFakeTimers();
+    const host = new RoomPlay(world, identity, { round: 3, link: new TestLink() });
+    host.command('guest', enter);
+    expect(host.advance(tick / 2, idleInput)?.prompt).toBe('Drive Trout');
+    vi.advanceTimersByTime(3000);
+    host.signal('guest', move);
+    expect(host.advance(3, idleInput)?.prompt).toBe('Drive Trout');
+});
+
+it('discards unsimulated pointer travel after a pause', () => {
+    vi.useFakeTimers();
+    const host = new RoomPlay(empty, identity, { round: 3, link: new TestLink() });
+    host.signal('guest', { ...move, lookX: .5 });
+    host.advance(tick / 2, idleInput);
+    vi.advanceTimersByTime(300);
+    host.signal('guest', { ...move, lookX: .6 });
+    expect(host.advance(.3, idleInput)?.players[0].yaw).toBeCloseTo(-.1);
+});
+
+it('expires unpublished host sounds before sending a resumed frame', () => {
+    vi.useFakeTimers();
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link });
+    host.command('guest', enter);
+    host.advance(tick, idleInput);
+    host.command('guest', { ...enter, interact: false, honk: true, seq: 2 });
+    expect(host.advance(tick, idleInput)?.sounds).toEqual(['Horn']);
+    vi.advanceTimersByTime(3000);
+    host.signal('guest', move);
+    host.advance(3, idleInput);
+    expect(link.signals).toHaveLength(2);
+    expect(link.signals[1].data).toMatchObject({ kind: 'frame', frame: { sounds: [] } });
+});

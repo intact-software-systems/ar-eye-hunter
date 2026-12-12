@@ -1,11 +1,11 @@
 import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
 
-import { step } from '../play/participant.ts';
 import {
     idleInput,
     SoloPlay,
     type PlayFrame,
-    type PlayInput
+    type PlayInput,
+    type TickInput
 } from '../play/solo-play.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { RoomIdentity } from './connect-room.ts';
@@ -26,15 +26,14 @@ interface QueuedAction {
     readonly receivedAtMs: number;
 }
 
-interface ReceivedSound {
+interface PendingSound {
     readonly sound: PlayFrame['sounds'][number];
     readonly receivedAtMs: number;
 }
 
-class RemotePlayer {
+class RemotePlayer implements TickInput {
     lastSeen = 0;
     private lastMove = -Infinity;
-    private nextActionAtMs = 0;
     private lastAction = -1;
     private movement: PlayInput = idleInput;
     private lookX = 0;
@@ -83,19 +82,19 @@ class RemotePlayer {
             : this.movement;
     }
 
-    sample(nowMs: number, elapsedMs: number): PlayInput {
+    get aspect() {
+        return this.movement.aspect;
+    }
+
+    sample(): PlayInput {
+        const nowMs = performance.now();
         const movement = this.movementAt(nowMs);
         this.movement = { ...movement, lookX: 0, lookY: 0 };
-        // Repeated edges cannot occupy the same simulation tick.
-        if (elapsedMs < this.nextActionAtMs) {
-            return movement;
-        }
         this.expireActions(nowMs);
         const action = this.actions.shift();
         if (!action) {
             return movement;
         }
-        this.nextActionAtMs = computeCadenceBoundaryAtMs({ lastAtMs: elapsedMs, cadenceMs: step * 1000 });
         const { aspect, interact, lights, honk } = action.data;
         return { ...movement, aspect, interact, lights, honk };
     }
@@ -124,8 +123,7 @@ export class RoomPlay {
     private boundaryAtMs = 0;
     private lastFrameAtMs = -Infinity;
     private latest: PlayFrame | undefined;
-    private sounds: PlayFrame['sounds'] = [];
-    private receivedSounds: ReceivedSound[] = [];
+    private pendingSounds: PendingSound[] = [];
     private seq = 0;
     private lookX = 0;
     private lookY = 0;
@@ -152,19 +150,19 @@ export class RoomPlay {
             return this.advanceGuest(input, due);
         }
 
-        const frames = this.simulation.advanceRoom(elapsed, this.samplePlayers(input));
+        const frames = this.simulation.advanceRoom(elapsed, this.playerInputs(input));
         const own = frames.get(this.identity.own)!;
-        this.sounds = this.sounds.concat(own.sounds).slice(-maxSounds);
+        this.queueSounds(own.sounds);
         if (due) {
+            const sounds = this.takeSounds();
             for (const [sender, frame] of frames) {
                 if (sender !== this.identity.own) {
                     void this.publish(
-                        { kind: 'frame', round: this.round, frame: { ...frame, sounds: this.sounds } },
+                        { kind: 'frame', round: this.round, frame: { ...frame, sounds } },
                         sender
                     );
                 }
             }
-            this.sounds = [];
         }
         return this.issue ? { ...own, message: this.issue } : own;
     }
@@ -178,13 +176,26 @@ export class RoomPlay {
         ) {
             this.latest = data.frame;
             this.lastFrameAtMs = performance.now();
-            for (const sound of data.frame.sounds) {
-                this.receivedSounds.push({ sound, receivedAtMs: this.lastFrameAtMs });
-            }
-            if (this.receivedSounds.length > maxSounds) {
-                this.receivedSounds = this.receivedSounds.slice(-maxSounds);
-            }
+            this.queueSounds(data.frame.sounds);
         }
+    }
+
+    private queueSounds(sounds: PlayFrame['sounds']) {
+        const receivedAtMs = performance.now();
+        for (const sound of sounds) {
+            this.pendingSounds.push({ sound, receivedAtMs });
+        }
+        if (this.pendingSounds.length > maxSounds) {
+            this.pendingSounds = this.pendingSounds.slice(-maxSounds);
+        }
+    }
+
+    private takeSounds() {
+        const nowMs = performance.now();
+        const sounds = this.pendingSounds.filter((cue) => nowMs - cue.receivedAtMs <= sessionExpireMs)
+            .map((cue) => cue.sound);
+        this.pendingSounds = [];
+        return sounds;
     }
 
     command(sender: string, data: Command) {
@@ -199,15 +210,15 @@ export class RoomPlay {
         this.guest(sender)?.recordAction(data, performance.now());
     }
 
-    private samplePlayers(input: PlayInput) {
-        const inputs = new Map([[this.identity.own, input]]);
+    private playerInputs(input: PlayInput) {
+        const inputs = new Map<string, PlayInput | TickInput>([[this.identity.own, input]]);
         const nowMs = performance.now();
         for (const [sender, guest] of this.guests) {
             if (nowMs - guest.lastSeen > sessionExpireMs || inputs.size > maxGuests) {
                 guest.actions.length = 0;
                 continue;
             }
-            inputs.set(sender, guest.sample(nowMs, this.elapsedMs));
+            inputs.set(sender, guest);
         }
         return inputs;
     }
@@ -248,13 +259,10 @@ export class RoomPlay {
         }
         const nowMs = performance.now();
         if (!this.latest || nowMs - this.lastFrameAtMs > sessionExpireMs) {
-            this.receivedSounds = [];
+            this.pendingSounds = [];
             return;
         }
-        const sounds = this.receivedSounds.filter((cue) => nowMs - cue.receivedAtMs <= sessionExpireMs)
-            .map((cue) => cue.sound);
-        this.receivedSounds = [];
-        return { ...this.latest, sounds, message: this.issue || this.latest.message };
+        return { ...this.latest, sounds: this.takeSounds(), message: this.issue || this.latest.message };
     }
 
     private hint(message: string) {
