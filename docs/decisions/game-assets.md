@@ -10,3 +10,4 @@
 | [GA6](game-assets/ga6.md#ga6) | Inspect navigation surfaces and lighting markers     | In force                 |
 | [GA7](game-assets/ga7.md#ga7) | Carry stride phase through walking interactions      | In force                 |
 | [GA8](game-assets/ga8.md#ga8) | Carry named items and count cosmetic interactions   | In force                 |
+| [GA9](game-assets/ga9.md#ga9) | Direct strides independently of avatar facing       | In force                 |

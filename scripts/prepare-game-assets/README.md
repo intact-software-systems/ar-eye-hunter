@@ -356,12 +356,35 @@ advance while hidden, so returning to view shows only the current pulse.
 Use this for presentation only. See [GA8](../../docs/decisions/game-assets/ga8.md#ga8).
 
 Watch the two walkers at the arena entrance. One gestures before both settle.
-In Relic, review a search to see the same action on the hunter. Changing quality
-or moving off camera should preserve animation time. Keep movement and scoring
-in the game. See [GA7](../../docs/decisions/game-assets/ga7.md#ga7).
+Then join with a second client and move on the ground. The remote explorer
+greets once per avatar, waiting for any jump or landing to finish. In Relic,
+review a room move to see the same gesture in transit. Search still uses the
+existing action cue. To distinguish a moving gesture from a stationary one,
+look for `clip` equal to Interact and `baseClip` equal to Walk or Run.
+During a download `baseClip` reports the whole-body prediction until the
+rig confirms support for layering. Changing quality or moving off camera
+should preserve animation time. Keep movement and scoring in the game.
+See [GA7](../../docs/decisions/game-assets/ga7.md#ga7).
 
 The beacon loops Orbit. Other clip names can be inspected in Three.js but
 require an explicit playback policy in Babylon.
+
+### Walk sideways
+
+To keep the torso facing the camera's direction while moving, call
+`computeModelTravel({ deltaX, deltaZ, facing, elapsedSeconds })` with the
+actor's horizontal displacement in metres and current yaw in radians.
+Pass the returned speed and direction with elapsed time to `actor.update`.
+Positive local Z is forward. A direction of π/2 travels right and −π/2
+travels left. Omit direction for ordinary forward playback.
+
+The explorer bends its knees and opens its stance on side steps. This
+uses the lengths of its straight, positive local Y shin and thigh segments
+and the pitch animation in Walk and Run. Preserve the Pelvis, Chest and
+paired Thigh, Calf and Foot chains when editing the rig. Inspect full turns,
+side steps and reversals in the games. Studio shows the authored clips.
+Unsupported chains keep the original pose. Directional blending can reduce
+sliding but does not lock a foot to the ground. See [GA9](../../docs/decisions/game-assets/ga9.md#ga9).
 
 ### Handle redraws and detail changes
 
