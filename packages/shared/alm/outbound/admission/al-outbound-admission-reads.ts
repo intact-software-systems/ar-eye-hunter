@@ -1022,7 +1022,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         };
     }
 
-    /** The reads of a pair's sent row of a message and its sends, in `namespace` (D795, D1108). */
+    /** The reads of a pair's sent row of a message and its sends, in `namespace` (R7's latest-wins rule, D1108). */
     private toObservedSentRowReads(
         session: ALAdmissionReadSession,
         namespace: string

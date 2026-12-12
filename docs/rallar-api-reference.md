@@ -2818,8 +2818,12 @@ lost to a socket that closed before it landed, whose sequence stays pending
 until its message expires; an audience, its origin left out, of more than 256
 sessions, which gets no report; in a cluster, a recipient an instance other
 than the dequeuing one drops between ingress and its send. A send handed
-over from RTC waits on its report the same way, and the report, not the RTC
-record, states whom it reached (D1108); an `ack: 'none'`
+over from RTC waits on its report the same way, and a recipient the report
+names dropped reads an omission on the next RTC send only when no RTC attempt
+of that send reached it; one an RTC attempt was submitted toward, or whose RTC
+send is still in flight or still waiting, keeps its place and holds until its
+bounded hold ends or resync when that frame never lands (D1108, the outbound
+README's limit 8); an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a

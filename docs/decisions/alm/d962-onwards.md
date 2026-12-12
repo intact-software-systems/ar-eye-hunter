@@ -4277,7 +4277,7 @@ The question on the post-admission ends and its options, word for word as put to
 
 - Date: 2026-12-09
 - Status: In force
-- Other entries: amends D878 and D795.
+- Other entries: amends D878.
 - Question: T1, ruling 17: a send handed from RTC to WS, from which the WS dequeue then drops one
   recipient, was already counted as sent to that recipient in the sender's RTC record, so the next
   RTC send on the track reads as a gap to it, held until its bounded hold ends. What should happen to
@@ -4302,15 +4302,26 @@ The question on the post-admission ends and its options, word for word as put to
   on a claim after the end, on an attempt the abort reached before its carrier ran, and on a carrier
   that gave up with `submissionAttempted` false. A row an earlier attempt processed, and an attempt a
   disposed runtime stopped, still finish `COMPLETED`. The report reads the RTC pair's sent row of the
-  message, the canonical row and each send row (served recipients and status), the read D795's
+  message, the canonical row and each send row (served recipients and status), the read R7's
   latest-wins rule uses (`readALOutboundRecordedSends`), only when that pair recorded the reported
   sequence: two reads and one per send more. A send reached nobody when it is `ABORTED`, or still
-  `NEW` or `RETRY` with no attempt run; one completed, failed, in flight under its lease, or gone may
-  have (`mayALOutboundSendsReach`). D795's latest-wins rule now also counts an `ABORTED` send as
-  unsent, and ends nothing for it. D795 holds whole: the record never unwinds past a sequence
-  transported to a recipient. Left stated: a recipient an RTC attempt of the send reached, or one
-  still in flight, keeps the stall until D713's hold, and so does a recipient of a handed-over send
-  whose row first runs after a page reload (the outbound README's limit 8).
+  `NEW` or `RETRY` with no attempt run while the pair's sent row says the message ended, so its claim
+  finishes it unsent; one completed, failed, in flight under its lease, or gone may have, and one
+  still waiting while the pair has not ended the message (the fallback admits on WS when the RTC
+  pair's hand-over did not land) is its carrier's to send yet (`mayALOutboundSendsReach`). R7's
+  latest-wins rule (`toALOutboundPriorsPastSuperseded`) now also counts an `ABORTED` send as unsent,
+  and ends nothing for it, but keeps a recipient the shared row holds at the superseded sequence,
+  whom the WS leg's ordering report named sent it. The rule holds whole: the record never unwinds
+  past a sequence transported to a recipient. R7's latest-wins rule is item 29 of the 1.0 plan, row
+  D795 of the ledger in `playground/alm/alm-improvement-plan.md`; this record has no entry for it,
+  and its own D795 is another decision, so the questions quoted below mean that ledger row by
+  "D795". Left stated: a recipient an RTC attempt of the send reached, or one still in flight or
+  still waiting on a live RTC send, keeps its place, and stalls until D713's hold when the frame
+  never lands; so does a recipient of a handed-over send whose row first runs after a page reload
+  (the outbound README's limit 8). Stated and not ruled: a latest-wins sequence handed over before
+  RTC submitted it, which an RTC send supersedes while its ordering report is still pending, is
+  named past for every recipient, so a WS copy of it that lands after the superseding frame is read
+  stale (limit 9).
 - Reason not recorded.
 - Code and tests: `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
   `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sequence-mint.ts`,
@@ -4361,6 +4372,13 @@ Recommended:
 > 3. Revert to main's behaviour. No loss; the dequeue-drop stall stays a stated limit.
 >
 > - Answer: "Only unreached recipients (Recommended)", option 2.
+
+The option chosen was put as "Only unreached recipients (Recommended)", with this text: "Set the
+record back only for a recipient no RTC send reached: the report also reads the handed-over
+message's send rows, as D795's latest-wins rule does. Keeps D795 whole and closes the stall in the
+usual case (a recipient whose page died never got the RTC frame). Costs a few more reads per report;
+a recipient whose RTC send completed keeps the stall, stated as a limit. Built test first, with a
+fresh review."
 
 The second question, after a probe showed that a hand-over closes an RTC send `COMPLETED` whether or
 not RTC transmitted it:

@@ -119,8 +119,8 @@ export function toALOutboundOrderingReportCommit(
  * the origin record of the reported copy names, `0` for none, and the pair's next send states that prior for as long
  * as the row lives, not only while the message does. An RTC send of the message that may have reached the recipient,
  * completed or in flight, or still waits to while the pair has not ended the message, keeps it at the sequence, since
- * the record never unwinds past a sequence transported to it (D795, ruled 2026-12-12 under D1108): that recipient
- * waits for the frame. A row that has since moved on is the pair's
+ * the record never unwinds past a sequence transported to it (R7's latest-wins rule, kept by the ruling of 2026-12-12
+ * under D1108): that recipient waits for the frame. A row that has since moved on is the pair's
  * own later send, and is left alone. A copy no longer held, or a pair row of it no longer read, sets nothing back.
  */
 export function toALOutboundRecordedSentPositionUnwinds(

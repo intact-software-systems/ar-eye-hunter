@@ -1342,7 +1342,8 @@ writes the sets a first admission would). It decides per recipient
 ([`toALOutboundPriorsPastSuperseded`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)): when every
 send serving a recipient of the superseded sequence that recipient is recorded at is still `NEW`, `RETRY` or
 `RESERVED`, or was stored `ABORTED` -- a held message, whose `sendEffectIds` is empty, has none -- the copy names that recipient the superseded
-copy's own stamped prior, and the commit ends those sends under the values it read and settles each `superseded`. A
+copy's own stamped prior, unless the shared row holds the recipient at that sequence: the WS leg's ordering report named
+it sent the sequence, so it keeps its place (D1108). The commit ends those sends under the values it read and settles each `superseded`. A
 send observed `RESERVED`, or moved since, conflicts the commit, so the admission reads again once its carrier settles
 the send. A recipient with a serving send a carrier completed, or one whose send row is gone, keeps its place: the
 record never unwinds past a sequence transported to it (R7, D795). A send is stored `ABORTED`, not `COMPLETED`, when
@@ -1384,9 +1385,10 @@ of it (D1108): the report's commit sets each recipient the RTC pair's own row ho
 not name reached, and no RTC send of the message may have reached, back to the prior the reported copy's
 `originPriorSeqByRecipient` names for it, its last RTC-carried sequence before it, `0` for none
 (`toALOutboundRecordedSentPositionUnwinds`). A send reached nobody when it is stored `ABORTED`, or still waits with no
-attempt run; one completed, failed, in flight under its lease or gone may have
+attempt run while the RTC pair's sent row says the message ended; one completed, failed, in flight under its lease or
+gone may have, and one still waiting while that pair has not ended the message is its carrier's to send yet
 ([`mayALOutboundSendsReach`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)). The report reads them
-as D795's latest-wins rule reads a superseded row's
+as R7's latest-wins rule reads a superseded row's
 ([`readALOutboundRecordedSends`](./admission/sequencing/read-al-outbound-sent-position-record.ts)): the RTC pair's sent
 row, the canonical row and one read per send, only when that pair recorded the reported sequence. The row keeps its key, its shape and the repository TTL, so the pair's next
 send states the omission however long after the message expired it comes. The write is a compare-and-set on the value
@@ -1442,7 +1444,15 @@ but for these limits:
    the recipient takes the frame in order when it lands, and waits until its bounded hold ends (D713) when it never
    does. So does a recipient of a handed-over send whose row first ran after a page reload: the stored end
    (`readSendGuards`) finishes it `COMPLETED`, since that end does not say whether a cancel, a hand-over or a receipt
-   wrote it.
+   wrote it. And so does a recipient of a send that still waits on RTC while the RTC pair has not ended the message,
+   which happens when the fallback admits on WS after its hand-over did not land on the RTC pair
+   (`writeFallback`): RTC still sends that frame.
+9. A latest-wins sequence superseded under a pending report (stated; not ruled). A latest-wins send handed over before
+   RTC submitted it is stored `ABORTED`, so an RTC send that supersedes it names every recipient past it. A recipient
+   the WS leg's report named sent it keeps its place, but while that report is still pending past the RTC send's wait
+   (limit 2) nobody is known to hold it: a WS copy of the superseded sequence that lands after the superseding RTC
+   frame is read stale. Keeping the recipient there instead would stall it, until D713's hold, whenever the WS leg's
+   copy was itself superseded before the server sent it.
 
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:
 [`toALMessageWithAppliedSupersedence`](./supersedence/to-al-message-with-applied-supersedence.ts), called from
