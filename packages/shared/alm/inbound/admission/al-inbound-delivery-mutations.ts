@@ -207,11 +207,11 @@ function toALInboundReplacedHeldSlots(read: ALInboundMessageReadDto): readonly A
 /**
  * The other slots of the track this commit rewrites to wait on what they now follow. A slot that waited on a replaced
  * one waits on what that one waited on: no delivery will complete a deleted slot's sequence, so the slot after it steps
- * over it when its own predecessor completes. A slot this admission releases at a position below what it waited on waits
- * on that position: the WS server releases a stored copy below the one released past it (D1106), and the sequence it
- * waited on will never be delivered.
+ * over it when its own predecessor completes. A slot this commit releases at a position below what it waited on waits
+ * on that position, as the bounded hold's entry releases a copy past expired ones and the WS server releases a stored
+ * copy below the one released past it (D1106): the sequence it waited on will never be delivered.
  */
-function toALInboundRewrittenSlots(
+export function toALInboundRewrittenSlots(
     read: ALInboundMessageReadDto,
     replaced: readonly ALInboundResolvedDeliverySnapshot[]
 ): readonly ALInboundAdmissionMutation[] {
@@ -250,14 +250,18 @@ function toALInboundObservationReleasedAt(
         : observation;
 }
 
-/** The position each buffered sequence this admission releases is released at: the copy, or the release before it. */
+/**
+ * The position each sequence this commit releases is released at: the one released before it, or the track's position
+ * for the lowest. The copy itself is one of them, after any stored copy the WS server releases before it (D1106).
+ */
 function toALInboundReleasePositions(read: ALInboundMessageReadDto): ReadonlyMap<number, number> {
     const { observation } = read.orderingAcceptance;
     if (read.plan.localDelivery.deferred || observation.seq === undefined) {
         return new Map();
     }
-    const { seq, releasableSeqs } = observation;
-    return new Map(releasableSeqs.map((released, index) => [released, index === 0 ? seq : releasableSeqs[index - 1]!]));
+    const releasedSeqs = [...new Set([...observation.releasableSeqs, observation.seq])].sort((a, b) => a - b);
+    const fromSeq = read.orderingSnapshot?.lastContiguousSeq ?? 0;
+    return new Map(releasedSeqs.map((released, index) => [released, index === 0 ? fromSeq : releasedSeqs[index - 1]!]));
 }
 
 /** The stream a message's supersedence rows belong to: its sender's, under the key its plan names. */

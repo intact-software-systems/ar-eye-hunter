@@ -31,7 +31,6 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
                 priorSeq: 1
             },
             nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001 },
-            passedPriorSeqs: {},
             completesThrough: {}
         });
     });
@@ -70,8 +69,7 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
 
         expect(result).toMatchObject({
             kind: 'entered',
-            observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] },
-            passedPriorSeqs: { 5: 3 }
+            observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] }
         });
         expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
     });
