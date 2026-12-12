@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import type { ModelStatus } from '../../../packages/game-assets/adaptive-models.ts';
+import type { RelicCommand } from '../../../packages/relic-hunters/mod.ts';
+
+import {
+    createGroupSnapshot,
+    initBrowserTestTransport,
+    restoreAuthenticatedSession,
+    startRelicBrowserBackend
+} from './relic-browser-backend.ts';
+import { createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
+
+import { readSceneModels } from './relic-scene-observations.ts';
+
+const modelTimeout = { timeout: 15000 };
+
+async function enterVault(page: Page): Promise<RelicCommand[]> {
+    const commandBodies: RelicCommand[] = [];
+    await initBrowserTestTransport(page);
+    await restoreAuthenticatedSession(page);
+    await startRelicBrowserBackend(page, {
+        rooms: [createGroupSnapshot({ onlineMemberCount: 2 })],
+        relicSnapshot: createRelicSnapshotWithPlayers(2, 'planning'),
+        commandBodies
+    });
+    await page.goto('/');
+    await expect(page.locator('canvas.relic-scene')).toHaveAttribute('data-scene-ready', 'true', modelTimeout);
+    return commandBodies;
+}
+
+async function readHunters(page: Page): Promise<ModelStatus[]> {
+    return (await readSceneModels(page)).placements.filter((model) => model.visible && model.id === 'rallar-explorer');
+}
+
+async function waitForVisibleModels(page: Page): Promise<ModelStatus[]> {
+    await expect.poll(async () => {
+        const { placements } = await readSceneModels(page);
+        return placements.filter((model) => model.wanted !== undefined && model.wanted !== model.level);
+    }, modelTimeout).toHaveLength(0);
+    return (await readSceneModels(page)).placements.filter((model) => model.visible);
+}
+
+async function readHunterClips(page: Page): Promise<(string | undefined)[]> {
+    return (await readHunters(page)).map((hunter) => hunter.clip);
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 734, height: 343 }]) {
+    test('requests only visible model levels on stationary entry at ' + viewport.width, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        const requests = new Set<string>();
+        page.on('request', (request) => {
+            if (request.url().endsWith('.glb')) {
+                requests.add(request.url());
+            }
+        });
+        await enterVault(page);
+        await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
+        const visible = await waitForVisibleModels(page);
+        await page.screenshot({ path: test.info().outputPath('entry.png') });
+        expect(requests.size).toBe(new Set(visible.map((model) => model.id + '.' + model.level)).size);
+    });
+}
+
+test('keeps controls clear of the hunters and switches detail and view in place', async ({ page }) => {
+    test.slow();
+    await enterVault(page);
+    const menu = page.getByRole('navigation', { name: 'Side panel sections' });
+    const first = await menu.getByRole('button', { name: 'Rooms' }).boundingBox();
+    const last = await menu.getByRole('button', { name: 'Intel' }).boundingBox();
+    expect(first).not.toBeNull();
+    expect(last?.y).toBe(first?.y);
+    await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
+    expect(await waitForVisibleModels(page)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: 'atlas-beacon' }),
+        expect.objectContaining({ id: 'signal-pillar' })
+    ]));
+    await page.screenshot({ path: test.info().outputPath('desktop.png') });
+
+    await menu.getByRole('button', { name: 'Collapse panel' }).click();
+    await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeHidden();
+    await menu.getByRole('button', { name: 'Expand panel' }).click();
+    await menu.getByRole('button', { name: 'Plan' }).click();
+    await expect(page.getByLabel('Round plan')).toBeVisible();
+
+    const quality = page.getByRole('combobox', { name: 'Model quality' });
+    await expect(quality).toHaveValue('auto');
+    await quality.selectOption('low');
+    await expect.poll(() => readHunters(page), modelTimeout).toMatchObject([{ level: 3 }, { level: 3 }]);
+    await page.getByRole('button', { name: 'First-person view' }).click();
+    await expect(page.locator('canvas.relic-scene')).toHaveAttribute('data-scene-local-avatar-visible', 'false');
+    await expect.poll(async () => (await readHunters(page)).length).toBeLessThan(2);
+
+    await page.setViewportSize({ width: 734, height: 343 });
+    await page.getByRole('button', { name: 'Avatar view' }).click();
+    await quality.selectOption('ultra');
+    await expect.poll(async () => (await readSceneModels(page)).quality).toBe('ultra');
+    await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
+    await waitForVisibleModels(page);
+    await page.screenshot({ path: test.info().outputPath('phone.png') });
+    await page.getByRole('button', { name: 'Prime Move' }).click();
+    await expect(page.getByLabel('Round plan')).toContainText('Step into an adjacent room');
+    await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+});
+
+test('keeps a playable turn when every model download fails', async ({ page }) => {
+    await page.route('**/*.glb', (route) => route.fulfill({ status: 503 }));
+    const commands = await enterVault(page);
+    await expect.poll(async () => (await readSceneModels(page)).placements, modelTimeout).toContainEqual(
+        expect.objectContaining({ error: expect.stringContaining('503') })
+    );
+    await page.getByRole('button', { name: 'Prime Move' }).click();
+    await page.getByRole('button', { name: 'Submit Plan' }).click();
+    await expect.poll(() => commands).toContainEqual(
+        expect.objectContaining({ kind: 'submit-action', action: { kind: 'move', targetRoomId: 'hallway' } })
+    );
+});
+
+test('abandons delayed downloads on logout and starts a fresh expedition on login', async ({ page }) => {
+    test.slow();
+    const loading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route('**/*.glb', async (route) => {
+        loading.resolve();
+        await release.promise;
+        await route.continue();
+    });
+    try {
+        await enterVault(page);
+        await loading.promise;
+        await page.route('**/api/auth/logout/requests/*', (route) => route.fulfill({ json: { loggedOut: true } }));
+        await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+        await page.getByRole('button', { name: 'Logout' }).click();
+        await expect(page.getByRole('img', { name: 'Relic Hunters opening scene' })).toBeVisible();
+        await expect(page.locator('canvas.relic-scene')).toHaveCount(0);
+    }
+    finally {
+        release.resolve();
+    }
+
+    await page.getByLabel('Username', { exact: true }).fill('alice');
+    await page.getByLabel('Password', { exact: true }).fill('correct-horse');
+    await page.getByRole('button', { name: 'Enter', exact: true }).click();
+    await expect(page.locator('canvas.relic-scene')).toHaveAttribute('data-scene-ready', 'true', modelTimeout);
+    await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
+    await page.keyboard.down('w');
+    try {
+        await expect.poll(() => readHunterClips(page), modelTimeout).toContainEqual(
+            expect.stringMatching(/^(Walk|Run)$/)
+        );
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+    await expect.poll(() => readHunterClips(page), modelTimeout).toEqual(['Idle', 'Idle']);
+});
+
+test('keeps keyboard help closable on landscape phones', async ({ page }) => {
+    await page.setViewportSize({ width: 734, height: 343 });
+    await initBrowserTestTransport(page);
+    await startRelicBrowserBackend(page, { rooms: [] });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    const close = dialog.getByRole('button', { name: 'Close' });
+    await close.scrollIntoViewIfNeeded();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await expect(dialog).toBeHidden();
+});

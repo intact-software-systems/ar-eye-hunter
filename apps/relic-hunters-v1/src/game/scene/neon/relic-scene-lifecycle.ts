@@ -1,3 +1,6 @@
+import type { ModelQuality } from '../../../../../../packages/game-assets/model-quality.ts';
+
+import { ROOM_ROAM_SPRINT_SPEED } from '../motionTuning.ts';
 import { type RelicCameraMode } from '../relic-scene-model.ts';
 import { startCappedRenderLoop, type CappedRenderLoop } from '../start-capped-render-loop.ts';
 import { computeRelicTerminalPresentationKey } from './compute-relic-terminal-presentation-key.ts';
@@ -20,6 +23,7 @@ export class RelicSceneLifecycle {
     private readonly loop: CappedRenderLoop;
     private readonly input: RelicSceneInput;
     private disposed = false;
+    private readonly redraw = () => this.loop.invalidate();
     private readonly resize = () => {
         this.runtime.engine.resize();
         this.loop.invalidate();
@@ -33,6 +37,7 @@ export class RelicSceneLifecycle {
 
     start(): void {
         try {
+            this.runtime.modelRedraw.add(this.redraw);
             this.input.start();
             window.addEventListener('resize', this.resize);
             if (this.runtime.terminal) {
@@ -80,6 +85,14 @@ export class RelicSceneLifecycle {
         }
     }
 
+    changeQuality(choice: ModelQuality): void {
+        if (!this.disposed) {
+            this.runtime.models.setQuality(choice);
+            this.runtime.nextModelReportMs = 0;
+            this.loop.invalidate();
+        }
+    }
+
     changeCameraMode(mode: RelicCameraMode): void {
         if (!this.disposed) {
             changeRuntimeCameraMode(this.runtime, mode);
@@ -93,7 +106,9 @@ export class RelicSceneLifecycle {
         }
         this.disposed = true;
         window.removeEventListener('resize', this.resize);
+        this.runtime.modelRedraw.removeCallback(this.redraw);
         this.loop.dispose();
+        this.runtime.models.dispose();
         this.input.dispose();
         clearSceneDiagnostics(this.runtime.canvas);
         this.runtime.scene.dispose();
@@ -143,6 +158,16 @@ export function renderRelicFrame(runtime: RelicSceneRuntime, frameTimeMs: number
         localPlayerId: runtime.localPlayerId.value,
         cameraMode: runtime.cameraMode.value
     });
+    const elapsedSeconds = runtime.terminal ? 0 : frameTimeMs / 1000;
+    for (const avatar of runtime.avatars.values()) {
+        const position = avatar.root.position;
+        const distance = Math.hypot(position.x - avatar.lastPosition.x, position.z - avatar.lastPosition.z);
+        const speed = elapsedSeconds > 0 ? Math.min(ROOM_ROAM_SPRINT_SPEED, distance / elapsedSeconds) : 0;
+        avatar.explorer.update({ elapsedSeconds, speed, action: avatar.action });
+        avatar.action = undefined;
+        avatar.lastPosition.copyFrom(position);
+    }
+    runtime.models.update(runtime.camera, elapsedSeconds);
     const before = runtime.renderScene();
     const after = readRelicFrameReadiness(runtime);
     const ready = before !== undefined && before.ready && after.ready && before.meshKey === after.meshKey;

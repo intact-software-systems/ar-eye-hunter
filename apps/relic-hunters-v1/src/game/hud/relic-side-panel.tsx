@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+
 import { BrowserTournamentPanel } from '@shared-react/browser-tournament-panel.tsx';
 import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { MatchmakingPanel } from '@shared-react/matchmaking-panel.tsx';
@@ -8,7 +10,7 @@ import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchm
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
-import { useEffect, useState } from 'react';
+
 import { RELIC_ROOM_SCOPE } from '../relic-hunters-browser.ts';
 import { RelicRoomMove } from './relic-room-move.tsx';
 
@@ -49,6 +51,13 @@ interface RelicSidePanelProps {
 
 export function RelicSidePanel({ game, turn, preferences, playback }: RelicSidePanelProps) {
     const [collapsed, setCollapsed] = useState(false);
+    const panel = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const section = panel.current;
+        if (section && turn.planning && section.scrollHeight > section.clientHeight) {
+            section.querySelector('.action-command-panel')?.scrollIntoView({ block: 'start' });
+        }
+    }, [game.snapshot?.gameId, turn.planning]);
     const [dismissedPartyChange, setDismissedPartyChange] = useState<string | undefined>();
     useEffect(() => setDismissedPartyChange(undefined), [game.snapshot?.gameId]);
     const reset = async () => {
@@ -57,32 +66,32 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
         await game.resetExpedition();
     };
     return (
-        <section className={`side-panel${collapsed ? ' collapsed' : ''}`}>
-            <button
-                type="button"
-                className="side-panel-toggle"
-                onClick={() => setCollapsed(!collapsed)}
-                title={collapsed ? 'Expand panel' : 'Collapse panel'}
-            >
-                {collapsed ? '▶ Panel' : '◀ Collapse'}
-            </button>
-            {game.session && <RelicSectionMenu game={game} />}
-            <RelicRoomPanels game={game} preferences={preferences} />
-            {game.session && game.roomId && (
-                <>
-                    <RelicExpeditionPanel game={game} turn={turn} preferences={preferences} reset={reset} />
-                    <RelicExplorationPanels game={game} turn={turn} playback={playback} preferences={preferences} />
-                    <RelicPartyChange
-                        game={game}
-                        dismissed={dismissedPartyChange}
-                        dismiss={setDismissedPartyChange}
-                        reset={reset}
-                    />
-                </>
+        <>
+            {game.session && (
+                <RelicSectionMenu
+                    game={game}
+                    collapsed={collapsed}
+                    toggle={() => setCollapsed(!collapsed)}
+                />
             )}
-            {import.meta.env.DEV && game.session && <RallarDiagnosticsPanel diagnostics={game.diagnostics} />}
-            {game.error && <div className="panel error-panel">{game.error}</div>}
-        </section>
+            <section ref={panel} className="side-panel" hidden={!!game.session && collapsed} id="expedition-panels">
+                <RelicRoomPanels game={game} preferences={preferences} />
+                {game.session && game.roomId && (
+                    <>
+                        <RelicExpeditionPanel game={game} turn={turn} preferences={preferences} reset={reset} />
+                        <RelicExplorationPanels game={game} turn={turn} playback={playback} preferences={preferences} />
+                        <RelicPartyChange
+                            game={game}
+                            dismissed={dismissedPartyChange}
+                            dismiss={setDismissedPartyChange}
+                            reset={reset}
+                        />
+                    </>
+                )}
+                {import.meta.env.DEV && game.session && <RallarDiagnosticsPanel diagnostics={game.diagnostics} />}
+                {game.error && <div className="panel error-panel">{game.error}</div>}
+            </section>
+        </>
     );
 }
 
@@ -134,20 +143,25 @@ function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game'
 }
 
 interface RelicSectionMenuProps {
+    readonly collapsed: boolean;
+    readonly toggle: () => void;
     readonly game: RelicHuntersRuntime.Connection;
 }
 
-function RelicSectionMenu({ game }: RelicSectionMenuProps) {
+function RelicSectionMenu({ game, collapsed, toggle }: RelicSectionMenuProps) {
     const items = [{ id: 'hud-rooms', label: 'Rooms' }];
     if (game.roomId) {
         items.push({ id: 'hud-plan', label: game.snapshot?.phase === 'planning' ? 'Plan' : 'Party' });
     }
+    if (game.snapshot?.phase === 'planning') {
+        items.push({ id: 'hud-ai', label: 'AI' });
+    }
     if (game.roomId && game.snapshot) {
-        items.push({ id: 'hud-ai', label: 'AI' }, { id: 'hud-map', label: 'Map' }, { id: 'hud-intel', label: 'Intel' });
+        items.push({ id: 'hud-map', label: 'Map' }, { id: 'hud-intel', label: 'Intel' });
     }
     return (
         <nav className="side-panel-menu" aria-label="Side panel sections">
-            {items.map((item) => (
+            {!collapsed && items.map((item) => (
                 <button
                     key={item.id}
                     type="button"
@@ -157,6 +171,15 @@ function RelicSectionMenu({ game }: RelicSectionMenuProps) {
                     {item.label}
                 </button>
             ))}
+            <button
+                type="button"
+                aria-expanded={!collapsed}
+                aria-controls="expedition-panels"
+                aria-label={collapsed ? 'Expand panel' : 'Collapse panel'}
+                onClick={toggle}
+            >
+                {collapsed ? 'Show panel' : '−'}
+            </button>
         </nav>
     );
 }

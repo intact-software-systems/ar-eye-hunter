@@ -15,18 +15,15 @@ import {
     facilityRoomCallsign,
     facilityRoomPosition
 } from '../relic-scene-model.ts';
-import { createRoomAccentMaterial, createTextMaterial } from './relic-materials.ts';
+import {
+    createRoomAccentMaterial,
+    createTextMaterial,
+    createVaultFloor
+} from './relic-materials.ts';
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
-import { NEON_ROOM_GRID_SCALE, ROOM_FLOOR_SIZE } from './relic-scene-space.ts';
+import { FLOOR_Y, ROOM_FLOOR_SIZE } from './relic-scene-space.ts';
 
-interface CreateRoomRailsInput {
-    readonly runtime: RelicSceneRuntime;
-    readonly room: RelicRoom;
-    readonly root: TransformNode;
-    readonly accent: PBRMaterial;
-}
-
-interface CreateRoomSignInput {
+interface RoomArchitecture {
     readonly runtime: RelicSceneRuntime;
     readonly room: RelicRoom;
     readonly root: TransformNode;
@@ -36,7 +33,6 @@ interface CreateRoomSignInput {
 export interface RoomBundle {
     roomId: string;
     root: TransformNode;
-    floor: Mesh;
     accent: PBRMaterial;
     light: PointLight;
     signMaterial: StandardMaterial;
@@ -44,31 +40,11 @@ export interface RoomBundle {
 
 export function createWorldBase(runtime: RelicSceneRuntime): void {
     const { scene, materials } = runtime;
-    const baseSize = 240;
-    const base = MeshBuilder.CreateGround(
-        'neon-dystopia-base-grid',
-        { width: baseSize, height: baseSize, subdivisions: 2 },
-        scene
-    );
-    base.position.y = -0.06;
+    const base = MeshBuilder.CreateGround('vault-depths', { width: 240, height: 240 }, scene);
+    base.position.y = -6;
     base.material = materials.floor;
-
-    for (let index = -8; index <= 8; index += 1) {
-        const xStrip = MeshBuilder.CreateBox(
-            `base-grid-x-${index}`,
-            { width: 0.035, height: 0.018, depth: baseSize },
-            scene
-        );
-        xStrip.position.set(index * NEON_ROOM_GRID_SCALE, 0.02, 0);
-        xStrip.material = index === 0 ? materials.magenta : materials.cyan;
-        const zStrip = MeshBuilder.CreateBox(
-            `base-grid-z-${index}`,
-            { width: baseSize, height: 0.018, depth: 0.035 },
-            scene
-        );
-        zStrip.position.set(0, 0.022, index * NEON_ROOM_GRID_SCALE);
-        zStrip.material = index === 0 ? materials.magenta : materials.cyan;
-    }
+    base.isPickable = false;
+    materials.floorPanel.albedoTexture = createVaultFloor(scene);
 }
 
 export function rebuildFacility(runtime: RelicSceneRuntime, snapshot: RelicPublicSnapshot): void {
@@ -79,6 +55,9 @@ export function rebuildFacility(runtime: RelicSceneRuntime, snapshot: RelicPubli
         runtime.rooms.set(room.id, createRoomBundle(runtime, room));
     }
 
+    if (snapshot.map.length) {
+        createVaultRibs(runtime);
+    }
     const seenEdges = new Set<string>();
     for (const room of snapshot.map) {
         for (const neighborId of room.neighbors) {
@@ -96,6 +75,46 @@ export function rebuildFacility(runtime: RelicSceneRuntime, snapshot: RelicPubli
     }
 }
 
+function createVaultRibs(runtime: RelicSceneRuntime): void {
+    const { scene, materials } = runtime;
+    const center = Vector3.Zero();
+    for (const room of runtime.rooms.values()) {
+        center.addInPlace(room.root.position);
+    }
+    center.scaleInPlace(1 / runtime.rooms.size);
+    const radius =
+        Math.max(...Array.from(runtime.rooms.values(), (room) => Vector3.Distance(center, room.root.position))) + 19;
+    const columns: Mesh[] = [];
+    const lamps: Mesh[] = [];
+    for (let index = 0; index < 48; index++) {
+        const angle = index * Math.PI / 24;
+        const x = Math.sin(angle);
+        const z = Math.cos(angle);
+        const width = radius * 0.098;
+        const column = MeshBuilder.CreateBox('vault-rib', { width, height: 40, depth: 2.8 }, scene);
+        column.position.set(center.x + radius * x, 12, center.z + radius * z);
+        column.rotation.y = angle;
+        column.material = materials.wall;
+        columns.push(column);
+        const lamp = MeshBuilder.CreateBox('vault-sconce', {
+            width: 0.17,
+            height: index % 3 === 0 ? 14 : 6,
+            depth: 0.12
+        }, scene);
+        lamp.position.set(center.x + (radius - 1.4) * x, 7, center.z + (radius - 1.4) * z);
+        lamp.rotation.y = angle;
+        lamp.material = materials.amber;
+        lamps.push(lamp);
+    }
+    for (const segments of [columns, lamps]) {
+        const merged = Mesh.MergeMeshes(segments);
+        if (merged) {
+            merged.isPickable = false;
+            runtime.vaultBackdrop.push(merged);
+        }
+    }
+}
+
 export function clearFacility(runtime: RelicSceneRuntime): void {
     for (const bundle of runtime.rooms.values()) {
         bundle.light.dispose();
@@ -105,10 +124,11 @@ export function clearFacility(runtime: RelicSceneRuntime): void {
     }
     runtime.rooms.clear();
     runtime.mapKey.value = undefined;
-    for (const mesh of runtime.transientMeshes) {
+    for (const mesh of [...runtime.transientMeshes, ...runtime.vaultBackdrop]) {
         mesh.dispose();
     }
     runtime.transientMeshes = [];
+    runtime.vaultBackdrop = [];
 }
 
 function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBundle {
@@ -132,25 +152,22 @@ function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBund
         { width: ROOM_FLOOR_SIZE, height: 0.24, depth: ROOM_FLOOR_SIZE },
         scene
     );
-    floor.position.y = 0.08;
+    floor.position.y = FLOOR_Y - 0.12;
     floor.material = room.collapsed ? materials.danger : materials.floorPanel;
     floor.metadata = { roomId: room.id };
     floor.parent = root;
 
-    const inset = MeshBuilder.CreateBox(
-        `facility-room-${room.id}-inset`,
-        { width: ROOM_FLOOR_SIZE - 1.2, height: 0.035, depth: ROOM_FLOOR_SIZE - 1.2 },
-        scene
-    );
-    inset.position.y = 0.235;
-    inset.material = accent;
-    inset.metadata = { roomId: room.id };
-    inset.parent = root;
-
-    createRoomRails({ runtime: runtime, room: room, root: root, accent: accent });
-    createHologlassWalls(runtime, room, root);
-    const signMaterial = createRoomSign({ runtime: runtime, room: room, root: root, accent: accent });
+    const architecture = { runtime, room, root, accent };
+    createRoomRails(architecture);
+    const signMaterial = createRoomSign(architecture);
     createSearchKiosk(runtime, room, root);
+    for (const side of [-1, 1]) {
+        const pillar = new TransformNode('vault-pillar', scene);
+        pillar.parent = root;
+        pillar.position.set(side * 5.85, FLOOR_Y, 5.86);
+        pillar.scaling.setAll(1.17);
+        runtime.models.place('signal-pillar', pillar, 4.8);
+    }
     const light = new PointLight(
         `facility-room-${room.id}-accent-light`,
         new Vector3(position.x, 3.2, position.z),
@@ -158,12 +175,11 @@ function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBund
     );
     light.diffuse = Color3.FromHexString(relicNeonAccentForRoom(room).emissive);
     light.range = 18;
-    light.intensity = room.collapsed ? 5 : room.unstable ? 10 : 7.4;
+    light.intensity = room.collapsed ? 1 : room.unstable ? 3 : 2;
 
     return {
         roomId: room.id,
         root,
-        floor,
         accent,
         light,
         signMaterial
@@ -178,17 +194,7 @@ interface RoomStrip {
     readonly z: number;
 }
 
-interface RoomStripInput {
-    readonly runtime: RelicSceneRuntime;
-    readonly room: RelicRoom;
-    readonly root: TransformNode;
-    readonly material: PBRMaterial;
-    readonly height: number;
-    readonly y: number;
-    readonly strip: RoomStrip;
-}
-
-function createRoomRails({ runtime, room, root, accent }: CreateRoomRailsInput): void {
+function createRoomRails({ runtime, room, root, accent }: RoomArchitecture): void {
     const halfFloor = ROOM_FLOOR_SIZE / 2;
     const strips: readonly RoomStrip[] = [
         { name: 'rail-n', width: ROOM_FLOOR_SIZE, depth: 0.08, x: 0, z: -halfFloor },
@@ -197,67 +203,38 @@ function createRoomRails({ runtime, room, root, accent }: CreateRoomRailsInput):
         { name: 'rail-w', width: 0.08, depth: ROOM_FLOOR_SIZE, x: -halfFloor, z: 0 }
     ];
     for (const strip of strips) {
-        createRoomStrip({ runtime, room, root, material: accent, height: 0.07, y: 0.31, strip });
-    }
-}
-
-function createHologlassWalls(runtime: RelicSceneRuntime, room: RelicRoom, root: TransformNode): void {
-    const doorGap = 3.35;
-    const length = Math.max(1.8, (ROOM_FLOOR_SIZE - doorGap) / 2 - 0.28);
-    const offset = doorGap / 2 + length / 2 + 0.08;
-    const halfFloor = ROOM_FLOOR_SIZE / 2;
-    const strips: readonly RoomStrip[] = [
-        { name: 'wall-n-left', width: length, depth: 0.08, x: -offset, z: -halfFloor },
-        { name: 'wall-n-right', width: length, depth: 0.08, x: offset, z: -halfFloor },
-        { name: 'wall-s-left', width: length, depth: 0.08, x: -offset, z: halfFloor },
-        { name: 'wall-s-right', width: length, depth: 0.08, x: offset, z: halfFloor },
-        { name: 'wall-e-top', width: 0.08, depth: length, x: halfFloor, z: -offset },
-        { name: 'wall-e-bottom', width: 0.08, depth: length, x: halfFloor, z: offset },
-        { name: 'wall-w-top', width: 0.08, depth: length, x: -halfFloor, z: -offset },
-        { name: 'wall-w-bottom', width: 0.08, depth: length, x: -halfFloor, z: offset }
-    ];
-    for (const strip of strips) {
-        createRoomStrip({ runtime, room, root, material: runtime.materials.glass, height: 2.45, y: 1.42, strip });
-    }
-    for (const [index, z] of [-doorGap, doorGap].entries()) {
-        const rail = MeshBuilder.CreateBox(`facility-room-${room.id}-ceiling-rail-${index}`, {
-            width: ROOM_FLOOR_SIZE - 0.6,
-            height: 0.06,
-            depth: 0.08
+        const mesh = MeshBuilder.CreateBox(`facility-room-${room.id}-${strip.name}`, {
+            width: strip.width,
+            height: 0.07,
+            depth: strip.depth
         }, runtime.scene);
-        rail.position.set(0, 2.86, z);
-        rail.material = runtime.materials.white;
-        rail.parent = root;
+        mesh.position.set(strip.x, 0.31, strip.z);
+        mesh.material = accent;
+        mesh.metadata = { roomId: room.id };
+        mesh.parent = root;
     }
 }
 
-function createRoomStrip({ runtime, room, root, material, height, y, strip }: RoomStripInput): Mesh {
-    const mesh = MeshBuilder.CreateBox(`facility-room-${room.id}-${strip.name}`, {
-        width: strip.width,
-        height,
-        depth: strip.depth
-    }, runtime.scene);
-    mesh.position.set(strip.x, y, strip.z);
-    mesh.material = material;
-    mesh.metadata = { roomId: room.id };
-    mesh.parent = root;
-    return mesh;
-}
-
-function createRoomSign({ runtime, room, root, accent }: CreateRoomSignInput): StandardMaterial {
+function createRoomSign({ runtime, room, root, accent }: RoomArchitecture): StandardMaterial {
     const signBack = MeshBuilder.CreateBox(
         `facility-room-${room.id}-sign-back`,
-        { width: 3.7, height: 1.04, depth: 0.08 },
+        { width: 3.6, height: 0.96, depth: 0.08 },
         runtime.scene
     );
-    signBack.position.set(0, 2.34, -ROOM_FLOOR_SIZE / 2 - 0.05);
+    signBack.position.set(1.35, 2.89, ROOM_FLOOR_SIZE / 2);
+    for (const side of [-1, 1]) {
+        const support = MeshBuilder.CreateBox('lintel', { width: 0.2, height: 3.46, depth: 0.28 }, runtime.scene);
+        support.position.set(1.35 + 1.9 * side, 1.93, ROOM_FLOOR_SIZE / 2);
+        support.parent = root;
+        support.material = runtime.materials.wall;
+        support.metadata = { roomId: room.id };
+    }
     signBack.material = accent;
     signBack.metadata = { roomId: room.id };
     signBack.parent = root;
 
     const sign = MeshBuilder.CreatePlane(`facility-room-${room.id}-sign`, { width: 3.46, height: 0.82 }, runtime.scene);
-    sign.position.set(0, 2.34, -ROOM_FLOOR_SIZE / 2 - 0.11);
-    sign.rotation.y = Math.PI;
+    sign.position.set(1.35, 2.89, ROOM_FLOOR_SIZE / 2 - 0.05);
     const material = createTextMaterial(runtime.scene, `sign-${room.id}`, {
         title: facilityRoomCallsign(room),
         detail: blackHumourSignForRoom(room),
@@ -273,17 +250,29 @@ function createSearchKiosk(
     runtime: RelicSceneRuntime,
     room: RelicRoom,
     root: TransformNode
-): Mesh {
+): void {
     const kiosk = MeshBuilder.CreateBox(
         `facility-room-${room.id}-kiosk`,
-        { width: 0.72, height: 0.82, depth: 0.42 },
+        { width: 1.6, height: 3, depth: 1.6 },
         runtime.scene
     );
-    kiosk.position.set(-ROOM_FLOOR_SIZE / 2 + 0.86, 0.68, ROOM_FLOOR_SIZE / 2 - 0.9);
-    kiosk.material = room.kind === 'trap' || room.unstable ? runtime.materials.danger : runtime.materials.cyan;
+    kiosk.position.set(4.1, FLOOR_Y + 1.5, 2.85);
+    kiosk.visibility = 0;
+    const beacon = new TransformNode('atlas', runtime.scene);
+    beacon.parent = root;
+    beacon.position.set(kiosk.position.x, FLOOR_Y, kiosk.position.z);
+    runtime.models.place('atlas-beacon', beacon, 2.93);
+    const pad = MeshBuilder.CreateCylinder(
+        'search-pad',
+        { height: 0.04, diameter: 1.65, tessellation: 24 },
+        runtime.scene
+    );
+    pad.position.copyFrom(beacon.position);
+    pad.parent = root;
+    pad.metadata = { roomId: room.id, primeAction: 'search' };
+    pad.material = room.kind === 'trap' || room.unstable ? runtime.materials.danger : runtime.materials.cyan;
     kiosk.metadata = { roomId: room.id, primeAction: 'search' };
     kiosk.parent = root;
-    return kiosk;
 }
 
 function createCorridor(
@@ -329,20 +318,13 @@ function createCorridor(
 export function updateRoomHighlights(runtime: RelicSceneRuntime): void {
     const snapshot = runtime.snapshot.value;
     const selectedRoomId = runtime.selectedRoomId.value;
-    const localPlayer = snapshot?.players.find((player) => player.playerId === runtime.localPlayerId.value);
-    for (const [roomId, bundle] of runtime.rooms.entries()) {
-        const selected = roomId === selectedRoomId;
-        const local = roomId === localPlayer?.roomId;
-        const pulse = 0.18 + Math.sin(runtime.pulsePhase.value * 3.2) * 0.08;
-        bundle.accent.emissiveColor = Color3.FromHexString(
-            relicNeonAccentForRoom(
-                snapshot?.map.find((room) => room.id === roomId) ?? {
-                    kind: 'hallway',
-                    collapsed: false,
-                    unstable: false
-                }
-            ).emissive
-        ).scale(selected ? 1.45 : local ? 1.05 : 0.62 + pulse);
-        bundle.floor.scaling.y = selected ? 1.32 : 1;
+    const localPlayer = snapshot.players.find((player) => player.playerId === runtime.localPlayerId.value);
+    for (const room of snapshot.map) {
+        const bundle = runtime.rooms.get(room.id);
+        if (!bundle) {
+            continue;
+        }
+        const strength = room.id === selectedRoomId ? 1.45 : room.id === localPlayer?.roomId ? 1.05 : 0.8;
+        bundle.accent.emissiveColor = Color3.FromHexString(relicNeonAccentForRoom(room).emissive).scale(strength);
     }
 }

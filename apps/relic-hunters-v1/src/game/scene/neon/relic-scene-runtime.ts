@@ -8,9 +8,11 @@ import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import { Observable } from '@babylonjs/core/Misc/observable.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { type RelicActionInput, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import { AdaptiveModels } from '../../../../../../packages/game-assets/adaptive-models.ts';
 
 import { type RelicSceneProps } from '../../relic-scene.tsx';
 import { ROOM_ROAM_SPRINT_SPEED, ROOM_ROAM_WALK_SPEED } from '../motionTuning.ts';
@@ -99,6 +101,7 @@ export class RelicSceneRuntime {
     reviewAvatarMotions: Map<string, ReviewAvatarMotion> = new Map();
     nearbyRelic: { value?: RelicPickupPrompt; } = { value: undefined };
     transientMeshes: Mesh[] = [];
+    vaultBackdrop: Mesh[] = [];
     mapKey: { value?: string; } = { value: undefined };
     pulsePhase: { value: number; } = { value: 0 };
     canvas: HTMLCanvasElement;
@@ -128,6 +131,9 @@ export class RelicSceneRuntime {
     reviewDirector: { value: boolean; };
     onReviewPlaybackComplete: { value: () => void; };
     private frameReadinessBeforeDraw: RelicFrameReadiness | undefined;
+    readonly models: AdaptiveModels;
+    readonly modelRedraw = new Observable<void>();
+    nextModelReportMs = 0;
     renderCount = 0;
     terminal = false;
     terminalKey: string | undefined;
@@ -139,6 +145,13 @@ export class RelicSceneRuntime {
         this.camera = graphics.camera;
         this.glow = graphics.glow;
         this.materials = graphics.materials;
+        this.models = new AdaptiveModels(this.scene, {
+            files: import.meta.env.GAME_ASSET_FILES,
+            baseUrl: import.meta.env.BASE_URL,
+            quality: 'auto',
+            fetch: globalThis.fetch,
+            requestRedraw: () => this.modelRedraw.notifyObservers()
+        });
         this.snapshot = { value: input.snapshot };
         this.localPlayerId = { value: input.localPlayerId };
         this.selectedRoomId = { value: input.selectedRoomId };
@@ -176,6 +189,11 @@ export class RelicSceneRuntime {
     /** Draws once and returns this camera's readiness captured before its contributing passes. */
     renderScene(): RelicFrameReadiness | undefined {
         this.frameReadinessBeforeDraw = undefined;
+        const overhead = this.camera.position.y > 12;
+        this.scene.fogDensity = overhead ? 0.003 : 0.012;
+        for (const mesh of this.vaultBackdrop) {
+            mesh.isVisible = !overhead;
+        }
         this.scene.render();
         return this.frameReadinessBeforeDraw;
     }
@@ -202,16 +220,16 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
     const { canvas, snapshot, localPlayerId } = input;
     engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2));
     const scene = new Scene(engine);
-    scene.clearColor = Color4.FromHexString('#07111fff');
+    scene.clearColor = Color4.FromHexString('#0c2632ff');
+    scene.fogColor = Color3.FromHexString('#0c2632');
+    scene.fogMode = Scene.FOGMODE_EXP2;
     scene.ambientColor = Color3.FromHexString('#8fcfff');
-    scene.imageProcessingConfiguration.exposure = 1.22;
-    scene.imageProcessingConfiguration.contrast = 1.08;
+    scene.imageProcessingConfiguration.exposure = 0.98;
+    scene.imageProcessingConfiguration.contrast = 1.03;
 
-    const camera = new UniversalCamera('relic-next-camera', new Vector3(-15, 18, -22), scene);
-    camera.fov = 0.78;
+    const camera = new UniversalCamera('relic-next-camera', Vector3.Zero(), scene);
     camera.minZ = 0.1;
     camera.maxZ = 220;
-    camera.setTarget(Vector3.Zero());
     scene.activeCamera = camera;
 
     const glow = createRelicSceneLighting(scene);
@@ -238,22 +256,22 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
 
 function createRelicSceneLighting(scene: Scene): GlowLayer {
     const hemi = new HemisphericLight('neon-dystopia-hemi', new Vector3(0.2, 1, 0.1), scene);
-    hemi.intensity = 0.96;
+    hemi.intensity = 1.25;
     hemi.diffuse = Color3.FromHexString('#b6f7ff');
     hemi.groundColor = Color3.FromHexString('#22334a');
 
     const key = new DirectionalLight('neon-dystopia-key', new Vector3(-0.35, -0.88, -0.42), scene);
-    key.intensity = 1.65;
-    key.diffuse = Color3.FromHexString('#bafcff');
+    key.intensity = 2.2;
+    key.diffuse = Color3.FromHexString('#ffe0b7');
 
     const fill = new PointLight('neon-dystopia-fill', new Vector3(0, 10, -10), scene);
-    fill.intensity = 28;
+    fill.intensity = 0.35;
     fill.range = 54;
     fill.diffuse = Color3.FromHexString(RELIC_NEON_THEME.cyanSoft);
 
     const glow = new GlowLayer('neon-dystopia-glow', scene);
-    glow.intensity = 0.55;
-    glow.blurKernelSize = 48;
+    glow.intensity = 0.34;
+    glow.blurKernelSize = 28;
 
     return glow;
 }

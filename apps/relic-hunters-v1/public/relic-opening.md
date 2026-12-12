@@ -6,4 +6,4 @@
 - Capture: 1280 × 720 PNG, initial daylight camera and lighting, with the HUD
   excluded at capture. No image edits or third-party art were added.
 - Purpose: decorative opening before an expedition snapshot; active gameplay
-  continues to use the procedural Babylon renderer.
+  uses Babylon and the prepared expedition models.

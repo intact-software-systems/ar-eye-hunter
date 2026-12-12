@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import type { AdaptiveModels } from '../../../packages/game-assets/adaptive-models.ts';
+
 interface ScenePixelMetrics {
     readonly ready: boolean;
     readonly cssWidth: number;
@@ -15,19 +17,12 @@ interface ScenePixelMetrics {
 export interface SceneCanvasMetrics extends ScenePixelMetrics {
     readonly cameraMode: string | undefined;
     readonly lightingPreset: string | undefined;
-    readonly assetPipeline: string | undefined;
     readonly meshCount: number;
     readonly activeMeshCount: number;
     readonly materialCount: number;
-    readonly particleSystemCount: number;
-    readonly activeParticleSystemCount: number;
     readonly activeRoomLightCount: number;
-    readonly staticBatchCount: number;
-    readonly batchedMeshCount: number;
     readonly activeEffectCount: number;
     readonly effectMeshCount: number;
-    readonly drawCalls: number | undefined;
-    readonly fps: number | undefined;
     readonly readyMs: number;
 }
 
@@ -94,27 +89,24 @@ async function readSceneMetadata(page: Page): Promise<Omit<SceneCanvasMetrics, k
     return await page.evaluate(() => {
         const dataset = document.querySelector<HTMLCanvasElement>('canvas.relic-scene')?.dataset;
         const numberDataset = (name: string): number => Number(dataset?.[name]) || 0;
-        const optionalNumberDataset = (name: string): number | undefined => {
-            const value = Number(dataset?.[name]);
-            return Number.isFinite(value) ? value : undefined;
-        };
         return {
             cameraMode: dataset?.cameraMode,
             lightingPreset: dataset?.lightingPreset,
-            assetPipeline: dataset?.assetPipeline,
             meshCount: numberDataset('sceneMeshCount'),
             activeMeshCount: numberDataset('sceneActiveMeshCount'),
             materialCount: numberDataset('sceneMaterialCount'),
-            particleSystemCount: numberDataset('sceneParticleSystemCount'),
-            activeParticleSystemCount: numberDataset('sceneActiveParticleSystemCount'),
             activeRoomLightCount: numberDataset('sceneActiveRoomLightCount'),
-            staticBatchCount: numberDataset('sceneStaticBatchCount'),
-            batchedMeshCount: numberDataset('sceneBatchedMeshCount'),
             activeEffectCount: numberDataset('sceneActiveEffectCount'),
             effectMeshCount: numberDataset('sceneEffectMeshCount'),
-            drawCalls: optionalNumberDataset('sceneDrawCalls'),
-            fps: optionalNumberDataset('sceneFps'),
             readyMs: numberDataset('sceneReadyMs')
         };
     });
+}
+
+export async function readSceneModels(page: Page): Promise<AdaptiveModels.Diagnostics> {
+    const models = await page.locator('canvas.relic-scene').getAttribute('data-scene-models');
+    if (!models) {
+        throw new Error('The expedition has no rendered model observations');
+    }
+    return JSON.parse(models);
 }

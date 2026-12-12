@@ -2,13 +2,13 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 
 import { type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 
-import { type NeonCameraPose } from '../relic-scene-model.ts';
 import {
     planNeonAvatarCameraPose,
     planNeonFirstPersonCameraPose,
     planNeonFlyoverCameraPose,
     planNeonOverviewCameraPose,
     planNeonTacticalCameraPose,
+    type NeonCameraPose,
     type RelicCameraMode
 } from '../relic-scene-model.ts';
 import { roomIdForCuePlayer } from './relic-review.ts';
@@ -23,7 +23,7 @@ const RELIC_SCENE_CAMERA_MODES: readonly RelicCameraMode[] = [
 export function changeRuntimeCameraMode(runtime: RelicSceneRuntime, mode: RelicCameraMode): void {
     const snapshot = runtime.snapshot.value;
     const hasLocalHunter = hasPlayableLocalHunter(snapshot, runtime.localPlayerId.value);
-    const nextMode = (mode === 'avatar' || mode === 'first-person') && !hasLocalHunter ? 'overview' : mode;
+    const nextMode = isAvatarCameraMode(mode) && !hasLocalHunter ? 'overview' : mode;
     if (nextMode === 'flyover') {
         runtime.previousCameraMode.value = runtime.cameraMode.value === 'flyover'
             ? runtime.previousCameraMode.value
@@ -45,7 +45,7 @@ export function cycleRuntimeCameraMode(runtime: RelicSceneRuntime): void {
         ? runtime.previousCameraMode.value
         : runtime.cameraMode.value;
     const available = RELIC_SCENE_CAMERA_MODES.filter((mode) =>
-        (mode !== 'avatar' && mode !== 'first-person') ||
+        !isAvatarCameraMode(mode) ||
         hasPlayableLocalHunter(runtime.snapshot.value, runtime.localPlayerId.value)
     );
     const index = Math.max(0, available.indexOf(current));
@@ -54,7 +54,7 @@ export function cycleRuntimeCameraMode(runtime: RelicSceneRuntime): void {
 
 export function ensureCameraModeHasPlayer(runtime: RelicSceneRuntime): void {
     if (
-        (runtime.cameraMode.value === 'avatar' || runtime.cameraMode.value === 'first-person') &&
+        isAvatarCameraMode(runtime.cameraMode.value) &&
         !hasPlayableLocalHunter(runtime.snapshot.value, runtime.localPlayerId.value)
     ) {
         changeRuntimeCameraMode(runtime, 'overview');
@@ -67,7 +67,7 @@ export function resolveDefaultCameraMode(
     stored?: RelicCameraMode
 ): RelicCameraMode {
     if (stored && stored !== 'flyover') {
-        if ((stored === 'avatar' || stored === 'first-person') && !hasPlayableLocalHunter(snapshot, localPlayerId)) {
+        if (isAvatarCameraMode(stored) && !hasPlayableLocalHunter(snapshot, localPlayerId)) {
             return 'overview';
         }
         return stored;
@@ -118,10 +118,12 @@ export function updateCamera(runtime: RelicSceneRuntime): void {
     ensureCameraModeHasPlayer(runtime);
     const aspectRatio = runtime.engine.getRenderWidth() / Math.max(1, runtime.engine.getRenderHeight());
     const frame = updateCameraFrame(runtime, snapshot, aspectRatio);
-    runtime.camera.position = runtime.terminal
+    // Project the first frame from the chosen view so startup never loads detail for a placeholder camera.
+    const snap = runtime.terminal || runtime.scene.getFrameId() === 0;
+    runtime.camera.position = snap
         ? frame.pose.position
         : Vector3.Lerp(runtime.camera.position, frame.pose.position, frame.smoothing);
-    runtime.camera.fov += (frame.pose.fov - runtime.camera.fov) * (runtime.terminal ? 1 : 0.14);
+    runtime.camera.fov += (frame.pose.fov - runtime.camera.fov) * (snap ? 1 : 0.14);
     runtime.camera.setTarget(frame.pose.target);
 }
 
@@ -134,13 +136,14 @@ function updateCameraFrame(
         ? runtime.review.queue[runtime.review.index]?.cue
         : undefined;
     if (reviewCue) {
+        const roomId = reviewCue.roomId ?? roomIdForCuePlayer(snapshot, reviewCue.playerId);
         return {
             pose: planNeonTacticalCameraPose({
                 snapshot,
                 aspectRatio,
                 localPlayerId: runtime.localPlayerId.value,
-                selectedRoomId: reviewCue.roomId ?? roomIdForCuePlayer(snapshot, reviewCue.playerId),
-                focusRoomId: reviewCue.roomId ?? roomIdForCuePlayer(snapshot, reviewCue.playerId)
+                selectedRoomId: roomId,
+                focusRoomId: roomId
             }),
             smoothing: 0.26
         };

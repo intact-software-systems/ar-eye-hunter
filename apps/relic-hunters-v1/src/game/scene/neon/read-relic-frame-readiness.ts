@@ -31,8 +31,7 @@ export function readRelicFrameReadiness(runtime: RelicSceneRuntime): RelicFrameR
             }
             runtime.engine.currentRenderPassId = runtime.glow.mainTexture.renderPassId;
             for (const subMesh of mesh.subMeshes ?? []) {
-                // This procedural renderer creates no instances or thin instances.
-                if (!runtime.glow.isReady(subMesh, false)) {
+                if (!runtime.glow.isReady(subMesh, mesh.isAnInstance || mesh.hasThinInstances)) {
                     pendingGlowMeshes += 1;
                 }
             }

@@ -36,10 +36,10 @@ The intended playable loop is:
 - Named regions are top status, side controls, bottom timeline, floating prompts,
   and overlays for help, tension, and final scoring. Desktop side controls scroll
   independently; mobile retains page scrolling. Sticky section buttons navigate
-  Rooms, Party/Plan, Map, and Intel.
-- `relic-scene.tsx` renders the accepted snapshot as a procedural neon facility.
+  Rooms, Party/Plan, Map, and Intel. Collapse the panel to inspect the vault.
+- `relic-scene.tsx` renders the accepted snapshot as a neon expedition vault.
   `src/app.tsx` shows decoded static gate artwork when no snapshot is available; only an expedition allocates a Babylon renderer. Avatar, Visor,
-  Overview, and Flyover controls affect presentation only.
+  Overview, Flyover and Model quality controls affect presentation only.
 - The AI Companion is advisory. A validated local suggestion can prime a draft;
   it cannot submit. Proposals are shared only with the hunter's own sessions.
 

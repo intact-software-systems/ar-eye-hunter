@@ -22,7 +22,7 @@ it('reconciles Visor entry and Overview redraw before a requested terminal image
     const hand = MeshBuilder.CreateBox('hand', {}, scene);
     hand.parent = root;
     trail.setEnabled(false);
-    const avatars = new Map([['alice', { parts: [body, trail], label, trail }]]);
+    const avatars = new Map([['alice', { feet: body, label, trail }]]);
     let cameraMode: 'first-person' | 'overview' = 'first-person';
     let nowMs = 0;
     let scheduled: (() => void) | undefined;
@@ -78,8 +78,8 @@ it('preserves stationary and moving/review trail decisions while Visor suppresse
     const remoteBody = MeshBuilder.CreateBox('remote-body', {}, scene);
     const remoteTrail = MeshBuilder.CreateBox('remote-trail', {}, scene);
     const avatars = new Map([
-        ['alice', { parts: [localBody, localTrail], label: MeshBuilder.CreatePlane('local-label', {}, scene), trail: localTrail }],
-        ['bob', { parts: [remoteBody, remoteTrail], label: MeshBuilder.CreatePlane('remote-label', {}, scene), trail: remoteTrail }]
+        ['alice', { feet: localBody, label: MeshBuilder.CreatePlane('local-label', {}, scene), trail: localTrail }],
+        ['bob', { feet: remoteBody, label: MeshBuilder.CreatePlane('remote-label', {}, scene), trail: remoteTrail }]
     ]);
     const firstPersonRig = { root: new TransformNode('visor', scene) };
     try {

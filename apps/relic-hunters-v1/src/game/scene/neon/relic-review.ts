@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 
-import { type RelicAnimationCue, type RelicEvent, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import { type RelicAnimationCue, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 
 import { facilityRoomPosition } from '../relic-scene-model.ts';
 import { type FacilityMaterials } from './relic-materials.ts';
@@ -31,6 +31,21 @@ export interface ReviewPlaybackState {
     completed: boolean;
     notifiedKey?: string;
 }
+
+const INTERACTION_CUES = new Set<RelicAnimationCue['type']>(['search_altar', 'relic_pickup', 'steal_attempt']);
+
+const REVIEW_DURATION_MS: Record<RelicAnimationCue['type'], number> = {
+    camera_move: 760,
+    search_altar: 760,
+    relic_reveal: 980,
+    relic_pickup: 980,
+    steal_attempt: 860,
+    escape_run: 1250,
+    noise_pulse: 820,
+    damage_shake: 760,
+    room_collapse: 1200,
+    heart_relic_victory: 2200
+};
 
 export function syncReviewPlayback(runtime: RelicSceneRuntime, snapshot: RelicPublicSnapshot): void {
     if (runtime.terminal || snapshot.phase !== 'review') {
@@ -81,7 +96,7 @@ function computeReviewQueue(snapshot: RelicPublicSnapshot): ReviewPlaybackCue[] 
             return [{
                 eventId: event.id,
                 cue: event.animationCue,
-                durationMs: event.animationCue.durationMs ?? resolveReviewCueDuration(event.animationCue.type)
+                durationMs: event.animationCue.durationMs ?? REVIEW_DURATION_MS[event.animationCue.type]
             }];
         });
 }
@@ -151,6 +166,10 @@ function startReviewCue(runtime: RelicSceneRuntime, item: ReviewPlaybackCue, sta
     if (cue.type === 'camera_move') {
         startReviewAvatarMotion(runtime, item, startedAtMs);
     }
+    const actor = cue.playerId && runtime.avatars.get(cue.playerId);
+    if (actor && INTERACTION_CUES.has(cue.type)) {
+        actor.action = 'Interact';
+    }
     spawnPulseEffect({
         runtime,
         id: `review-${cue.type}-${item.eventId}`,
@@ -184,8 +203,8 @@ function startReviewAvatarMotion(runtime: RelicSceneRuntime, item: ReviewPlaybac
     if (!cue.playerId || !cue.fromRoomId || !cue.roomId) {
         return;
     }
-    const fromRoom = runtime.snapshot.value?.map.find((room) => room.id === cue.fromRoomId);
-    const toRoom = runtime.snapshot.value?.map.find((room) => room.id === cue.roomId);
+    const fromRoom = runtime.snapshot.value.map.find((room) => room.id === cue.fromRoomId);
+    const toRoom = runtime.snapshot.value.map.find((room) => room.id === cue.roomId);
     if (!fromRoom || !toRoom) {
         return;
     }
@@ -217,7 +236,6 @@ function applyReviewAvatarMotions(runtime: RelicSceneRuntime, now: number): void
         const progress = clamp((now - motion.startedAtMs) / Math.max(1, motion.durationMs), 0, 1);
         const eased = smoothstep(progress);
         const position = Vector3.Lerp(motion.from, motion.to, eased);
-        position.y += Math.sin(eased * Math.PI) * 0.28;
         avatar.root.setEnabled(true);
         avatar.root.position.copyFrom(position);
         const direction = motion.to.subtract(motion.from);
@@ -239,35 +257,11 @@ function computeReviewPlaybackKey(snapshot: RelicPublicSnapshot): string {
     return `${snapshot.gameId}:${snapshot.round}:${snapshot.updatedAtEpochMs}:${cueEventIds}`;
 }
 
-function resolveReviewCueDuration(type: RelicAnimationCue['type']): number {
-    switch (type) {
-        case 'camera_move':
-            return 760;
-        case 'search_altar':
-            return 760;
-        case 'relic_reveal':
-        case 'relic_pickup':
-            return 980;
-        case 'steal_attempt':
-            return 860;
-        case 'escape_run':
-            return 1_250;
-        case 'noise_pulse':
-            return 820;
-        case 'damage_shake':
-            return 760;
-        case 'room_collapse':
-            return 1_200;
-        case 'heart_relic_victory':
-            return 2_200;
-    }
-}
-
 export function roomIdForCuePlayer(
-    snapshot: RelicPublicSnapshot | undefined,
+    snapshot: RelicPublicSnapshot,
     playerId: string | undefined
 ): string | undefined {
-    if (!snapshot || !playerId) {
+    if (!playerId) {
         return undefined;
     }
     return snapshot.players.find((player) => player.playerId === playerId)?.roomId;
@@ -279,14 +273,12 @@ function cuePosition(runtime: RelicSceneRuntime, cue: RelicAnimationCue): Vector
     if (relicPosition) {
         return relicPosition;
     }
-    if (cue.playerId) {
-        const avatar = runtime.avatars.get(cue.playerId);
-        if (avatar) {
-            return avatar.root.position.clone();
-        }
+    const avatar = cue.playerId && runtime.avatars.get(cue.playerId);
+    if (avatar) {
+        return avatar.root.position.clone();
     }
     const roomId = cue.roomId ?? roomIdForCuePlayer(snapshot, cue.playerId);
-    const room = roomId ? snapshot.map.find((candidate) => candidate.id === roomId) : undefined;
+    const room = snapshot.map.find((candidate) => candidate.id === roomId);
     if (room) {
         const base = facilityRoomPosition(room);
         return new Vector3(base.x, 0.48, base.z);
