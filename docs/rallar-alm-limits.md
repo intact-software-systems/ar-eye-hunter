@@ -213,7 +213,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Nothing planned.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); [inbound README](../packages/shared/alm/inbound/README.md) on the owner row; #965; #1125; #1132. Ruled 2026-11-29: "Fix it on the second path"; 2026-12-08, on the window before the release: "Hold and record"; 2026-12-08, on the owner row's rewrite: "Approve, in store entry (Recommended)"; 2026-12-08, on the answer once the row reads `false`: "not-subscribed, both (Recommended)". [R20]
-- **Stated limit for 1.0.** On a record that contradicts itself, two copies of one ordered track naming one prior for the receiver, which no consistent sender writes to a session, a release steps over each held message between, which stays undelivered until its slot expires. The delivery gate ends a slot released above a lower copy that can never be delivered, one that names a sequence a newer message of a key already deleted, with that copy: both end `NON_RETRYABLE` and are sent `resync-required`. Before #1138 the same input stopped every later admission on the track with `ALAdmissionCorruptionError`. At the WS server a consistent origin can name one carrier prior on two WS-leg copies, which #1176 releases in turn (under [Closed](#closed)), and its walk can put a stored held message below a copy that passes it (the entry below on a stored copy the WS server steps over).
+- **Stated limit for 1.0.** On a record that contradicts itself, two copies of one ordered track naming one prior for the receiver, which no consistent sender writes to a session, a release steps over each held message between, which stays undelivered until its slot expires. The delivery gate ends a slot released above a lower copy that can never be delivered, one that names a sequence a newer message of a key already deleted, with that copy: both end `NON_RETRYABLE` and are sent `resync-required`. Before #1138 the same input stopped every later admission on the track with `ALAdmissionCorruptionError`. At the WS server a consistent origin can name one carrier prior on two WS-leg copies, which #1176 releases in turn, and its walk can put a stored held message below a copy that passes it, which #1176 delivers first (both under [Closed](#closed)).
   - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
   - Removed by: Nothing planned.
   - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1132; #1138. Ruled 2026-12-09, on the rewrite of the waiting slot of another message: "Approve, in store entry (Recommended)" ([D1102](decisions/alm/d962-onwards.md#d1102)); 2026-12-09, on the delivery gate's stalls on a record that contradicts itself: "Keep strict gate (Recommended)" ([D1103](decisions/alm/d962-onwards.md#d1103)). [R20]
@@ -221,10 +221,6 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
   - Removed by: Nothing planned. Dropping the older message in that case too would be a new write in the gap-closing commit, asked separately.
   - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1138. [R20]
-- **Stated; not ruled.** At the WS server, an arriving WS-leg copy of an ordered track whose carrier prior is at or below the server's position is admitted in order and steps over a stored held copy below it, which is never delivered; its slot stays held until it expires. The bounded hold's entry does the same to a stored copy below one released at the position it enters at. A consistent origin writes it with receipted sends: the server confirms 4, which waits on 3; 3 is lost and ends; the origin's carrier-prior walk then passes the confirmed 4 and the ended 3, so 5 names 2. With 2 already delivered when 5 arrives, the peer receives 1, 2 and 5, never 4. Where 2 arrives after 5, #1176's release delivers 4 before 5 (under [Closed](#closed)).
-  - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, at the WS server; hop-ordered tracks with receipted sends.
-  - Removed by: Nothing planned. Delivering 4 on these paths too is a write in the approved store, asked separately.
-  - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot ("A stored copy the WS server's release would pass"); `resolveALOutboundCarrierPriorSeq` in [`to-al-outbound-origin-ordering.ts`](../packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts); #1176, which changes the release path only ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
 - **Stated limit for 1.0.** A receiver confirms `delivered` for an unordered message, and for an ordered one admitted in order, when it admits it, before the application has it. If the plan at dispatch then drops it, the application never gets it and the confirmation stands.
   - Applies to: Every carrier; receipted sends that are unordered or arrive in order.
   - Removed by: Nothing planned. Correcting it would be a new write in the completion of an unordered message, asked separately.
@@ -740,14 +736,16 @@ who looks for it finds where it went.
   that never reaches the server. The WS server now releases a held copy once its position reaches or
   passes the copy's carrier prior, so the higher copy follows the lower one; a session's release is
   unchanged. Traced red at a running WS server with a real origin
-  (`ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`). A release that passed a stored held
-  copy whose own prior was above the position let that copy go, which a consistent origin writes
-  with receipted sends: the peer received 1, 2 and 5, never 4. The release now delivers each such
-  copy first, lowest first, and rewrites its slot to wait on the position it was released at, in
-  the approved store `alm-inbound-admission`. The entry under
-  [Delivery and repeats](#delivery-and-repeats) on a stored copy the WS server steps over states
-  what is left. Ruled 2026-12-11: "Own PR now, test first (Recommended)"; 2026-12-12: "Deliver
-  both in order (Recommended)" ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
+  (`ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`). A release past a stored held copy
+  whose own prior was above the position, an arriving copy admitted in order past one, and the
+  bounded hold's entry past one each let that copy go, which a consistent origin writes with
+  receipted sends: the server confirms 4, which waits on 3; 3 is lost and ends; the origin's
+  carrier-prior walk then passes the confirmed 4 and the ended 3, so 5 names 2, and the peer
+  received 1, 2 and 5, never 4. On all three paths the WS server now delivers each such copy first,
+  lowest first, and rewrites its slot to wait on the position it was released at, in the approved
+  store `alm-inbound-admission`. Ruled 2026-12-11: "Own PR now, test first (Recommended)";
+  2026-12-12: "Deliver both in order (Recommended)" and "Extend #1176 now (Recommended)"
+  ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
 - **Closed by #1138.** On an ordered track, a later message of a `supersedenceKey` that arrived
   while an older message of the key was held for a gap deleted the older message's slot, and the
   track then stalled: the release of the deleted sequence found no slot and ended

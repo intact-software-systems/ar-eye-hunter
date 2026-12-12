@@ -1387,8 +1387,10 @@ Notes on the rows that need them:
   lowest first, and rewrites each such copy's slot to wait on the position it was released at, a
   write outside AppInbox in the approved store `alm-inbound-admission`, recorded in its registry
   entry. The arrival path (a copy admitted in order past a stored copy) and the bounded hold's entry
-  still let such a copy go, as `main` does: a separate question (limits page, Delivery and
-  repeats).
+  let such a copy go too, as `main` does. Ruled 2026-12-12 "Extend #1176 now (Recommended)"
+  (D1106): both release it first by the same rule and write the same slot rewrite, the arrival in
+  its admission commit and the bounded hold in its own commit, so no path loses a stored copy and
+  D1103 holds fully.
 
 ### 5.2 Security and trust
 
