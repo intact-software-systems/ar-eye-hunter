@@ -263,7 +263,7 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
             options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1, requestNumber: undefined }, attemptIdentity }
         },
         run: async () => {
-            await retransmission.retransmitFromRepairHint(msg.id.msgId, hint, attemptIdentity);
+            await retransmission.retransmitFromRepairHint({ msgId: msg.id.msgId, request: hint, attemptIdentity: attemptIdentity, claims: 1 });
         }
     };
 }

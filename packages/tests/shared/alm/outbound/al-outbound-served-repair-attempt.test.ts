@@ -229,6 +229,44 @@ describe('the repair charge of an attempt whose plan changes', () => {
     });
 });
 
+// Breaks when the cap on a hint's re-plans counts anything but the hint's own runs (D1107, the maintainer's second
+// ruling): each route's report is its own hint, whose first run sends whatever another route sent for the attempt; a
+// hint's first rerun sends what it re-plans, whatever the sends before it; a later run sends no copy the attempt has not
+// sent. The count is the hint's work-row claims, so a run that re-sent its copy, or a claim that failed before it
+// dispatched, spends one.
+describe('the cap on a repair hint\'s runs', () => {
+    it.each<[string, readonly (readonly string[])[], readonly string[], number, boolean]>([
+        ['a first run beside another route\'s send', [['route-1']], ['route-2'], 1, false],
+        ['a rerun that re-plans two copies into one', [['route-1', 'route-2']], ['route-3'], 2, false],
+        ['a rerun that re-plans its copy', [['route-1']], ['route-2'], 2, false],
+        ['a run past the rerun that plans a copy its attempt has not sent', [['route-1'], ['route-2']], ['route-3'], 3, true],
+        ['a run past the rerun after one send and a re-sent copy', [['route-1']], ['route-2'], 3, true],
+        ['a run past the rerun whose attempt has sent nothing', [], ['route-1'], 3, false],
+        ['a run past the rerun whose copies are all sent', [['route-1'], ['route-2']], ['route-2'], 3, true]
+    ])('%s', async (_run, committedPlans, plannedRoutes, hintClaims, skipped) => {
+        const stores = createDefaultOutboundTestStores();
+        const { sent } = await createSenderOfTrack(1, ADDRESSED_REPAIRS, stores);
+        const stored = (await stores.admissionStore.readSentMessage(sent[0]!.id.msgId))!.msg;
+        const repair = toFirstReportRepair(stored, [{ from: 1, to: 1 }], ADDRESSED_REPAIRS);
+        const withRoutes = (routes: readonly string[]) => ({
+            ...repair.plan,
+            preparedMessages: routes.map((route) => ({ kind: 'repair', toPeerId: REQUESTER, route }))
+        });
+        const admission = createRepairDispatchAdmission(stores);
+        for (const routes of committedPlans) {
+            await admission.commit(toALOutboundRepairDispatchInput({ ...repair, plan: withRoutes(routes) }));
+        }
+        const { storedMessage } = await readOutgoing(stores, sent[0]!, {});
+
+        expect(isALOutboundRepairDispatchSkipped({
+            stored: storedMessage!,
+            plan: withRoutes(plannedRoutes),
+            attemptIdentity: repair.attemptIdentity,
+            hintClaims
+        })).toBe(skipped);
+    });
+});
+
 // Breaks when a repair commit gains a write the served check does not know about: a dispatch the check finds served must
 // change no stored value but the versions when it commits once more, and one it does not find served must change another.
 // Either way the commit renews the retention of the message's owner and sent rows, which counts from the message's last
@@ -253,7 +291,8 @@ describe('the served check against the commit it skips', () => {
         const isServed = isALOutboundRepairDispatchSkipped({
             stored: storedMessage!,
             plan: repair.plan,
-            attemptIdentity: repair.attemptIdentity
+            attemptIdentity: repair.attemptIdentity,
+            hintClaims: 1
         });
         const rowsBefore = readRowsBesideVersions(stores.backend);
 
@@ -279,7 +318,12 @@ describe('the served check against the commit it skips', () => {
         const repair = toFirstReportRepair(stored, missingRanges, ADDRESSED_REPAIRS);
         const { storedMessage } = await readOutgoing(stores, sent[0]!, {});
         const isServed = (plan: ALOutboundDispatchPlan<OutboundTestPayload>) =>
-            isALOutboundRepairDispatchSkipped({ stored: storedMessage!, plan, attemptIdentity: repair.attemptIdentity });
+            isALOutboundRepairDispatchSkipped({
+                stored: storedMessage!,
+                plan,
+                attemptIdentity: repair.attemptIdentity,
+                hintClaims: 1
+            });
 
         expect({
             asCommitted: isServed(repair.plan),
