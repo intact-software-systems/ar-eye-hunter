@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspaces",
+    "assets:prepare": "tsx scripts/prepare-game-assets/run-asset-preparation.ts",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces",
     "format": "dprint fmt",

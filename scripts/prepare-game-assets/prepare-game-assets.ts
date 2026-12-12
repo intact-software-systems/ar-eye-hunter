@@ -1,0 +1,122 @@
+import { createHash } from 'node:crypto';
+import {
+    mkdir,
+    mkdtemp,
+    readFile,
+    realpath,
+    rename,
+    rm,
+    writeFile
+} from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { Either } from '../../packages/shared/resilience/Either.ts';
+
+import {
+    decodeAssetDescription,
+    decodeAssetSelection,
+    identifier
+} from './asset-description.ts';
+import { optimizeAsset } from './optimize-asset.ts';
+
+export interface PreparedGameAssets {
+    readonly directory: string;
+    readonly index: Readonly<Record<string, GameAssetFile>>;
+}
+
+interface GameAssetFile {
+    readonly file: string;
+    readonly digest: string;
+    readonly bytes: number;
+}
+
+export async function prepareGameAssets(
+    repositoryRoot: string,
+    app: string
+): Promise<Either<string, PreparedGameAssets>> {
+    if (!identifier.test(app)) {
+        return Either.ofLeft(`App ID actual ${app}, expected lowercase kebab-case`);
+    }
+
+    try {
+        const root = await realpath(repositoryRoot);
+        const appDirectory = join(root, 'apps', app);
+        const selectionPath = join(appDirectory, 'game-assets.json');
+        if (await realpath(selectionPath) !== selectionPath) {
+            return Either.ofLeft(`${app} selection actual redirected path, expected local game-assets.json`);
+        }
+        const selection = decodeAssetSelection(JSON.parse(await readFile(selectionPath, 'utf8')));
+        if (!selection.right) {
+            return Either.ofLeft(`${app} ${selection.left}`);
+        }
+
+        const directory = join(appDirectory, '.artifacts/game-assets');
+        await mkdir(directory, { recursive: true });
+        if (await realpath(directory) !== directory) {
+            return Either.ofLeft(`${app} output actual redirected path, expected local .artifacts/game-assets`);
+        }
+        return await publishGameAssets(join(root, 'assets/3d'), selection.right, directory);
+    }
+    catch (error) {
+        return Either.ofLeft(
+            `${app} preparation actual ${String(error)}, expected readable selection and writable output`
+        );
+    }
+}
+
+async function publishGameAssets(
+    sources: string,
+    selection: string[],
+    directory: string
+): Promise<Either<string, PreparedGameAssets>> {
+    const staging = await mkdtemp(join(directory, '.stage-'));
+    try {
+        const index: Record<string, GameAssetFile> = {};
+        for (const id of selection) {
+            const staged = await writeStagedAsset(join(sources, id), id, staging);
+            if (!staged.right) {
+                return Either.ofLeft(`${id} ${staged.left}`);
+            }
+            index[id] = staged.right;
+        }
+
+        await writeFile(join(staging, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+        for (const { file } of Object.values(index)) {
+            await rename(join(staging, file), join(directory, file));
+        }
+        await rename(join(staging, 'index.json'), join(directory, 'index.json'));
+        return Either.ofRight({ directory, index });
+    }
+    finally {
+        await rm(staging, { recursive: true, force: true });
+    }
+}
+
+async function writeStagedAsset(source: string, id: string, staging: string): Promise<Either<string, GameAssetFile>> {
+    try {
+        const descriptionPath = join(source, 'asset.json');
+        const exportPath = join(source, `${id}.glb`);
+        for (const path of [descriptionPath, exportPath]) {
+            if (await realpath(path) !== path) {
+                return Either.ofLeft(`source actual redirected path, expected local ${path}`);
+            }
+        }
+        const description = decodeAssetDescription(JSON.parse(await readFile(descriptionPath, 'utf8')), id);
+        if (!description.right) {
+            return Either.ofLeft(`metadata ${description.left}`);
+        }
+        const raw = await readFile(exportPath);
+        const prepared = await optimizeAsset(raw, description.right);
+        if (!prepared.right) {
+            return Either.ofLeft(`export ${prepared.left}`);
+        }
+
+        const digest = createHash('sha256').update(prepared.right).digest('hex');
+        const file = `${id}.${digest}.glb`;
+        await writeFile(join(staging, file), prepared.right);
+        return Either.ofRight({ file, digest, bytes: prepared.right.byteLength });
+    }
+    catch (error) {
+        return Either.ofLeft(`asset preparation actual ${String(error)}, expected asset.json and a self-contained GLB`);
+    }
+}
