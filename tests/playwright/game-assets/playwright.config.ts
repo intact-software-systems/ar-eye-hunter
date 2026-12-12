@@ -21,7 +21,8 @@ export default defineConfig({
             url: arena
         },
         {
-            command: 'npx vite --host 127.0.0.1 --port 5718 --strictPort',
+            cwd: '../../game-asset-preview',
+            command: 'npx tsc -p tsconfig.json && npx vite --host 127.0.0.1 --port 5718 --strictPort',
             url: preview
         }
     ]
