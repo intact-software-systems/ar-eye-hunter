@@ -487,6 +487,44 @@ describe('a receiver whose ordered track has a gap', () => {
         ]);
     });
 
+    it.each([9_000, 10_400, 30_000])(
+        'keeps one chain for a burst of later copies that live as long as the reporter, %i ms each',
+        async (ttlMs) => {
+            const fixture = createRenewalFixture('memory');
+            await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs }), INBOUND_TEST_SOURCE);
+            for (let index = 1; index <= 20; index += 1) {
+                await advanceTo(fixture, index * 50);
+                await fixture.runtime.admitIncomingMessage(orderedMessage(index + 2, { ttlMs }), INBOUND_TEST_SOURCE);
+            }
+
+            await advanceThrough(fixture, [1_000, 3_000, 7_000, 12_000]);
+
+            expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
+                ['2', 1],
+                ['2', 2],
+                ['2', 3],
+                ['2', 4]
+            ]);
+        }
+    );
+
+    // m1: at the longest stretch the fourth request is due at the reporter's own expiry, where it never runs.
+    it('reports again from a later copy when the reporter\'s retention ends exactly as its chain does', async () => {
+        const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 10_500 }, random: () => 1 });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_500, 4_500, 7_100]);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
+
+        await advanceTo(fixture, 7_100);
+
+        expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
+            ['3', 1],
+            ['3', 2],
+            ['3', 3],
+            ['4', 1]
+        ]);
+    });
+
     it('reports the gap again at once from a later copy when the reporter, with no deadline, keeps its timers only for the durable-effect retention', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 4_000 } });
         await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);

@@ -234,7 +234,6 @@ async function readStoredTimerStatuses(sql: PostgresSql, key: Key): Promise<read
     return rows.map((row) => row.ri_status);
 }
 
-/** The number of every renewal the runtime sent, NACK and repair request alike, in send order. */
 /** The ranges of each first gap report this receiver sent, in send order. */
 function readFirstGapReports(controls: readonly ALMessage[]): readonly (readonly ALSeqRange[] | undefined)[] {
     return controls.flatMap((message) => {
@@ -245,6 +244,7 @@ function readFirstGapReports(controls: readonly ALMessage[]): readonly (readonly
     });
 }
 
+/** The number of every renewal the runtime sent, NACK and repair request alike, in send order. */
 function readRenewalNumbers(controls: readonly ALMessage[]): readonly number[] {
     return controls.flatMap((message) => {
         const control = decodeALPeerControlMessage(message).right;

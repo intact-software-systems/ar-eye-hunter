@@ -4101,13 +4101,19 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
   ranges its own arrival reported while the renewal chain that arrival armed may still ask for them: it arrived
   over the arrival's carrier, its chain has not yet reached its last renewal, and its renewals, which expire with it
-  (or, for a copy with no deadline, a durable-effect retention after its report), last until that chain's end or
-  until the arrival's own would end, whichever is first. So a later arrival
+  (or, for a copy with no deadline, a durable-effect retention after its report), run past that chain's end, or last
+  as long as the arrival's own would, or still have a renewal due after now at its earliest and before they expire at
+  its latest (`isALInboundGapReportAskingOn`; the lane's stretch is not recorded, so a renewal is read across the
+  whole stretch range). The last clause lets a burst of copies that live as long as their reporter ride its chain,
+  as the re-review of round 3 asked: a rule that required the reporter to outlive the arrival had every copy of a
+  burst living under 10.5 s report again. Where the reporter outlives the arrival, it vouches even through a window in
+  which it asks nothing, since the arrival's own timers would end first. So a later arrival
   behind a gap that stands reports nothing, a lost first report is renewed even when the copy that revealed it
   lives less than the first renewal's delay, a copy that reveals a sequence below every copy that reported one (a
   WS server's `every-track` observer, through the carrier prior) reports and arms it, and after a carrier
   hand-over the first arrival over the new carrier reports the gap and arms its renewals there. This amends D680,
-  which armed only the ranges an arrival found newly missing. A
+  which armed only the ranges an arrival found newly missing. The arrival's gap NACK names only the ranges it reports;
+  a range a buffered copy vouches for is that copy's to ask for. A
   copy the receiver refuses while its track shows a gap still sends a `missing-seq` request beside its refusal
   NACK, under the same rule, and arms no renewal. The gap NACK stays because every consumer reads it: the
   origin folds both controls into one repair hint, a relay passes on only the gap NACK toward the origin, the

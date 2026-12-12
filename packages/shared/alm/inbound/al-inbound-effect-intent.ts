@@ -9,7 +9,7 @@ import type {
     ALInboundNackPlanReason,
     ALMessageHandlingPlan
 } from '../../al-contracts/al-policy.ts';
-import type { ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
+import type { ALOrderingObservation, ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import { toALSeqRangesText } from '../../al-contracts/al-seq-range.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ALReceiptControl } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
@@ -85,7 +85,7 @@ export interface ALInboundAckEffectInput {
 export function toALInboundForwardingEffects(
     input: ALInboundControlEffectInput,
     shouldForward: boolean,
-    reportsGap: boolean
+    reportedRanges: readonly ALSeqRange[]
 ): readonly ALInboundEffectIntent[] {
     if (shouldForward) {
         return [{
@@ -99,7 +99,7 @@ export function toALInboundForwardingEffects(
             }
         }];
     }
-    return !input.plan.localDelivery.deferred && !input.plan.nack.enabled ? toRepairEffects(input, reportsGap) : [];
+    return !input.plan.localDelivery.deferred && !input.plan.nack.enabled ? toRepairEffects(input, reportedRanges) : [];
 }
 
 export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto): readonly ALInboundEffectIntent[] {
@@ -156,19 +156,20 @@ export function toALInboundLocalDeliveryEffects(
 
 /**
  * The NACK the plan names, and the repair request a NACK of another reason carries. A gap NACK is the gap's one report
- * and goes alone, only when `reportsGap` (D1101): every consumer of a gap report reads it, and the origin folds a repair
- * request about the same gap into the same hint, so a second control would buy nothing.
+ * and goes alone, only when the arrival reports some range, and names those `reportedRanges` alone (D1101): every
+ * consumer of a gap report reads it, and the origin folds a repair request about the same gap into the same hint, so a
+ * second control would buy nothing; a range a buffered copy vouches for is that copy's chain to ask for.
  */
 export function toALInboundNegativeControlEffects(
     input: ALInboundControlEffectInput,
-    reportsGap: boolean
+    reportedRanges: readonly ALSeqRange[]
 ): readonly ALInboundEffectIntent[] {
     if (!input.plan.nack.enabled || input.plan.nack.reason === undefined) {
         return [];
     }
     const toPeerId = input.plan.nack.toPeerId ?? input.fromPeerId;
     const reason = toNackReason(input.plan.nack.reason);
-    if (reason === 'gap' && !reportsGap) {
+    if (reason === 'gap' && reportedRanges.length === 0) {
         return [];
     }
     const authorityRefusal = isAuthorityRefusalNackReason(reason);
@@ -181,11 +182,23 @@ export function toALInboundNegativeControlEffects(
             toPeerId,
             msgId: input.msg.id.msgId,
             reason,
-            ordering: authorityRefusal ? undefined : input.plan.orderingRuntime,
+            ordering: authorityRefusal
+                ? undefined
+                : reason === 'gap'
+                ? toALReportedOrdering(input.plan.orderingRuntime, reportedRanges)
+                : input.plan.orderingRuntime,
             gapRequestNumber: reason === 'gap' ? 1 : undefined
         }
     };
-    return authorityRefusal || reason === 'gap' ? [nack] : [nack, ...toRepairEffects(input, reportsGap)];
+    return authorityRefusal || reason === 'gap' ? [nack] : [nack, ...toRepairEffects(input, reportedRanges)];
+}
+
+/** The track's gap as the arrival reports it: its observation, naming only the ranges it asks for itself. */
+function toALReportedOrdering(
+    observation: ALOrderingObservation,
+    reportedRanges: readonly ALSeqRange[]
+): ALOrderingObservation {
+    return { ...observation, missingRanges: reportedRanges };
 }
 
 /**
@@ -199,16 +212,19 @@ function isAuthorityRefusalNackReason(reason: ALNackReason): boolean {
 
 /**
  * A `retransmit` request for an owned child this peer could not reach; a `missing-seq` request for a gap that no gap
- * NACK reports, as beside the `overloaded` NACK of a copy that opens a gap, only when `reportsGap`.
+ * NACK reports, as beside the `overloaded` NACK of a copy that opens a gap, only for the `reportedRanges`.
  */
 function toRepairEffects(
     input: ALInboundControlEffectInput,
-    reportsGap: boolean
+    reportedRanges: readonly ALSeqRange[]
 ): readonly ALInboundEffectIntent[] {
     const gap = input.plan.orderingRuntime.status === 'gap';
-    if (gap ? !reportsGap : !input.plan.repair.enabled) {
+    if (gap ? reportedRanges.length === 0 : !input.plan.repair.enabled) {
         return [];
     }
+    const ordering = gap
+        ? toALReportedOrdering(input.plan.orderingRuntime, reportedRanges)
+        : input.plan.orderingRuntime;
     const toPeerId = input.plan.nack.toPeerId ?? input.fromPeerId;
     const reason: ALRepairReason = gap ? 'missing-seq' : 'retransmit';
     return [{
@@ -217,10 +233,10 @@ function toRepairEffects(
             input.msg.id.senderId,
             input.msg.id.msgId,
             toPeerId,
-            input.plan.orderingRuntime.trackKey ?? '-',
-            input.plan.orderingRuntime.seq ?? '-',
-            input.plan.orderingRuntime.expectedSeq ?? '-',
-            toALSeqRangesText(input.plan.orderingRuntime.missingRanges)
+            ordering.trackKey ?? '-',
+            ordering.seq ?? '-',
+            ordering.expectedSeq ?? '-',
+            toALSeqRangesText(ordering.missingRanges)
         ]),
         expireAtTimestamp: resolveALMessageExpireAtMs(input.msg, input.plan.effective),
         carrier: input.carrier,
@@ -229,7 +245,7 @@ function toRepairEffects(
             toPeerId,
             msgId: input.msg.id.msgId,
             reason,
-            ordering: input.plan.orderingRuntime,
+            ordering,
             gapRequestNumber: reason === 'missing-seq' ? 1 : undefined
         }
     }];

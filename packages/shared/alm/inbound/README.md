@@ -1037,9 +1037,11 @@ what its own arrival reported (`gapReport`: the ranges it armed timers for and `
 for the last time at the latest, 10.5 s after the report), or null when it reported nothing; a slot written before the
 record holds no field and reads as null. A buffered copy vouches for the ranges it reported while its chain may still
 ask for them: it arrived over this arrival's carrier, whose lane runs its timers, its chain has not ended, and its
-timers, which expire with it (or, with no deadline of its own, a durable-effect retention after its report), last until
-that chain's end or until this arrival's own would end, whichever is first. A later copy behind a gap that stands therefore reports nothing, and a lost report is asked again by a timer about a
-second later. A copy that reveals a
+timers, which expire with it (or, with no deadline of its own, a durable-effect retention after its report), run past
+that chain's end, or last as long as this arrival's own would, or still have a renewal due after now at its earliest
+and before they expire at its latest (`isALInboundGapReportAskingOn`), so a burst of copies that live as long as their
+reporter rides its chain. A later copy behind a gap that stands therefore reports nothing, and a lost report is asked
+again by a timer about a second later. An arrival's gap NACK names only the ranges it reports itself. A copy that reveals a
 missing sequence below every copy that reported one, as a WS server's `every-track` observer finds through a copy's
 carrier prior, reports that sequence and arms its timer. After a carrier hand-over the first copy over the new
 carrier reports the gap again and arms its timers there; the copies after it on that carrier report nothing. A copy
@@ -1053,7 +1055,9 @@ dropped every request still gets one more after a reshape. One chain asks for a 
 copy of a supersedence key replaces the copy that reported it: that copy's chain keeps asking with its own timers, but
 the report leaves with its slot, so the next arrival reports again and two chains ask until the older one ends. A
 previous build that reads a slot this one wrote refuses its unknown `gapReport` key as corrupt, so that track stalls
-until the slot goes; a rollback across this change costs those tracks, not the store.
+until the slot goes. That holds after a rollback across this change, and while builds before and after it share one
+store during a deploy: a cluster in a rolling deploy, or two tabs of one session on different builds. It costs those
+tracks, not the store.
 
 A receiver asks again while a gap stands. The admission that reports a range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request

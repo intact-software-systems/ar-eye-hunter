@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling, type ALInboundNackPlanReason } from '@shared/al-contracts/al-policy.ts';
+import type { ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { toALInboundNegativeControlEffects } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
 
 /**
@@ -22,6 +23,9 @@ const NACK_REASON_BY_PLAN_REASON = {
     'before-entry': 'before-entry'
 } satisfies Record<ALInboundNackPlanReason, ALNackReason>;
 
+/** A range the arrival reports as its own. */
+const REPORTED: readonly ALSeqRange[] = [{ from: 1, to: 1 }];
+
 const message = newALUnicastMessage({
     createdAtEpochMs: Date.now(),
     senderId: 'origin',
@@ -34,12 +38,15 @@ const message = newALUnicastMessage({
 function toNackReasons(reason: ALInboundNackPlanReason): readonly ALNackReason[] {
     const planned = planALMessageHandling(message, { nowMs: message.id.ts, selfPeerId: 'self', fromPeerId: 'origin' });
     const plan = { ...planned, nack: { enabled: true, toPeerId: 'origin', reason, missingRanges: [] } };
-    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, true)
+    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, REPORTED)
         .flatMap((effect) => effect.payload.kind === 'send-nack' ? [effect.payload.reason] : []);
 }
 
 /** The effect kinds a NACK plan sends for a frame the receiver holds below its track position, with repair asked for. */
-function toEffectKindsBelowPosition(reason: ALInboundNackPlanReason, reportsGap: boolean): readonly string[] {
+function toEffectKindsBelowPosition(
+    reason: ALInboundNackPlanReason,
+    reportedRanges: readonly ALSeqRange[]
+): readonly string[] {
     const planned = planALMessageHandling(message, { nowMs: message.id.ts, selfPeerId: 'self', fromPeerId: 'origin' });
     const plan = {
         ...planned,
@@ -47,7 +54,7 @@ function toEffectKindsBelowPosition(reason: ALInboundNackPlanReason, reportsGap:
         repair: { enabled: true, algo: 'retransmit' as const },
         orderingRuntime: { status: 'stale' as const, trackKey: 'track', seq: 2, missingRanges: [], releasableSeqs: [] }
     };
-    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, reportsGap)
+    return toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, reportedRanges)
         .map((effect) => effect.payload.kind);
 }
 
@@ -60,14 +67,14 @@ describe('inbound NACK effects', () => {
     );
 
     it('sends a before-entry NACK alone: it places the receiver outside the audience and asks for no repair', () => {
-        expect(toEffectKindsBelowPosition('expired', true)).toEqual(['send-nack', 'send-repair']);
-        expect(toEffectKindsBelowPosition('before-entry', true)).toEqual(['send-nack']);
+        expect(toEffectKindsBelowPosition('expired', REPORTED)).toEqual(['send-nack', 'send-repair']);
+        expect(toEffectKindsBelowPosition('before-entry', REPORTED)).toEqual(['send-nack']);
     });
 
     // A gap NACK is the gap's one report (D1101): a repair request beside it would fold into the same repair.
     it('sends a gap NACK alone, and only when the arrival reports its gap', () => {
-        expect(toEffectKindsBelowPosition('gap', true)).toEqual(['send-nack']);
-        expect(toEffectKindsBelowPosition('gap', false)).toEqual([]);
+        expect(toEffectKindsBelowPosition('gap', REPORTED)).toEqual(['send-nack']);
+        expect(toEffectKindsBelowPosition('gap', [])).toEqual([]);
     });
 
     it('sends no NACK for an enabled plan that names no reason', () => {
@@ -78,7 +85,7 @@ describe('inbound NACK effects', () => {
         });
         const plan = { ...planned, nack: { enabled: true, toPeerId: 'origin', missingRanges: [] } };
 
-        expect(toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, true))
+        expect(toALInboundNegativeControlEffects({ msg: message, plan, carrier: 'rtc', fromPeerId: 'origin' }, REPORTED))
             .toEqual([]);
     });
 });

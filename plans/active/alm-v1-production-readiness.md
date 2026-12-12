@@ -1375,8 +1375,8 @@ Notes on the rows that need them:
   never came waited for good. #1172 (D1101) closes it for copies that are not latest-wins: every
   unvouched round arms its own timer (the unkeyed case), and every range such a copy reveals on a
   track still at its start holds it, a round below the copy's carrier prior or down a chain of
-  buffered copies included. Against `main` with #1138, the realistic-prior fuzz (seeds 1 and 2, 240
-  cases each) faults no case `main` handles cleanly and fixes 48 `every-track` cases. Left open: the
+  buffered copies included. Against `main` with #1138, the realistic-prior fuzz (seeds 1 and 2, 120
+  cases per observer per seed) faults no case `main` handles cleanly and fixes 48 `every-track` cases. Left open: the
   latest-wins case, R25, and a stall after the hold where a supersession leaves a later copy waiting
   (20 `every-track` fuzz runs, 14 of them on `main` too).
 - **R25.** [Reproduced: `al-inbound-gap-renewal.test.ts` pins it, 2026-12-11.] #1172 round 2 let a

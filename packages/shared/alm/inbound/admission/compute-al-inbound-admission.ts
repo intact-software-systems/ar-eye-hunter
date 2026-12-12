@@ -35,8 +35,8 @@ import {
 } from '../al-inbound-planner-snapshot.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import {
+    computeALInboundUnvouchedRanges,
     isALInboundGapNackIntent,
-    isALInboundGapReported,
     toALInboundGapRenewalEffects,
     toALInboundGapReport
 } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -177,20 +177,21 @@ function computeALInboundAdmissionChanges(
     input: ComputeALInboundAdmissionInput
 ): ALInboundAdmissionChanges {
     const controls = toALInboundControlEffectInput(read);
-    const reportsGap = isALInboundGapReported(read);
+    const reportedRanges = computeALInboundUnvouchedRanges(read);
     if (read.plan.dropReason) {
-        return computeALInboundDroppedChanges(read, input, toALInboundNegativeControlEffects(controls, reportsGap));
+        return computeALInboundDroppedChanges(read, input, toALInboundNegativeControlEffects(controls, reportedRanges));
     }
 
     const shouldForward = input.canForward && read.plan.forwarding.enabled;
     const acknowledgements = computeIncomingAcknowledgements(read, shouldForward);
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
-        ? toALInboundNegativeControlEffects(controls, reportsGap)
+        ? toALInboundNegativeControlEffects(controls, reportedRanges)
         : toALInboundLocalDeliveryEffects(controls);
     const renewals = toALInboundGapRenewalEffects({
         read,
         gapNack: delivery.find(isALInboundGapNackIntent),
-        selfPeerId: input.facts.selfPeerId
+        selfPeerId: input.facts.selfPeerId,
+        reportedRanges
     });
     return {
         read,
@@ -202,7 +203,7 @@ function computeALInboundAdmissionChanges(
         effects: [
             ...delivery,
             ...acknowledgements.immediateEffects,
-            ...toALInboundForwardingEffects(controls, shouldForward, reportsGap),
+            ...toALInboundForwardingEffects(controls, shouldForward, reportedRanges),
             ...acknowledgements.completedEffects,
             ...toALInboundBufferedReleaseEffects(read),
             ...renewals
