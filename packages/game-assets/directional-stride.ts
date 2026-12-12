@@ -1,3 +1,4 @@
+import type { Animation } from '@babylonjs/core/Animations/animation.js';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.js';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -11,6 +12,13 @@ interface Leg {
     readonly upper: number;
     readonly lower: number;
     readonly side: number;
+}
+
+interface SolveLegInput {
+    readonly leg: Leg;
+    readonly x: number;
+    readonly down: number;
+    readonly z: number;
 }
 
 /** The explorer uses downward thigh rotations, positive Y segments and pitch-only flexion. */
@@ -54,10 +62,11 @@ export class DirectionalStride {
         // glTF imports with X reflected. Side steps open the stance then close to hip width.
         const x = side * Math.max(0, -side * reach * direction.right) * weight;
         const z = reach * (1 + weight * (direction.forward - 1));
-        this.solveLeg(leg, x, down, z);
+        this.solveLeg({ leg, x, down, z });
     }
 
-    private solveLeg({ thigh, calf, foot, upper, lower }: Leg, x: number, down: number, z: number): void {
+    private solveLeg({ leg, x, down, z }: SolveLegInput): void {
+        const { thigh, calf, foot, upper, lower } = leg;
         const vertical = Math.hypot(x, down);
         const cosine = (vertical * vertical + z * z - upper * upper - lower * lower) / (2 * upper * lower);
         const knee = Math.acos(Math.min(1, Math.max(-1, cosine)));
@@ -98,25 +107,39 @@ function resolveLeg(rotations: ReadonlyMap<string, TransformNode>, suffix: strin
     return { thigh, calf, foot, upper: knee.position.y, lower: ankle.position.y, side: Math.sign(hip.position.x) };
 }
 
-// Every body clip can contribute during a fade. Reject the entire rig once if either knee
-// or hip swings outside the pitch plane, even when the bind pose looks compatible.
+// Every body clip can contribute during a fade. Only bind when the pitch plane and
+// both segment lengths remain fixed throughout all authored tracks.
 function resolveRotations(groups: readonly AnimationGroup[]): ReadonlyMap<string, TransformNode> {
     const rotations = new Map<string, TransformNode>();
     for (const group of groups) {
         for (const { target, animation } of group.targetedAnimations) {
-            if (animation.targetProperty !== 'rotationQuaternion') {
-                continue;
-            }
-            if (
-                /^(Thigh|Calf)\.[LR]$/.test(target.name) &&
-                animation.getKeys().some(({ value, inTangent, outTangent }) =>
-                    inTangent || outTangent || Math.hypot(value.y, value.z) > 1e-5
-                )
-            ) {
+            if (!supportsLegTrack(target, animation)) {
                 return new Map();
             }
-            rotations.set(target.name, target);
+            if (animation.targetProperty === 'rotationQuaternion') {
+                rotations.set(target.name, target);
+            }
         }
     }
     return rotations;
+}
+
+function supportsLegTrack(target: TransformNode, animation: Animation): boolean {
+    const property = animation.targetProperty;
+    const segment = property === 'position' ? /^(Calf|Foot)\.[LR]$/ : /^(Thigh|Calf)\.[LR]$/;
+    if (!segment.test(target.name)) {
+        return true;
+    }
+    return animation.getKeys().every(({ value, inTangent, outTangent }) => {
+        if (inTangent || outTangent) {
+            return false;
+        }
+        if (property === 'rotationQuaternion') {
+            return Math.hypot(value.y, value.z) <= 1e-5;
+        }
+        if (property === 'position') {
+            return Math.hypot(value.x, value.y - target.position.y, value.z) <= 1e-5;
+        }
+        return Math.hypot(value.x - 1, value.y - 1, value.z - 1) <= 1e-5;
+    });
 }

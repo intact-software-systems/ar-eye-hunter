@@ -440,23 +440,40 @@ it('leaves rigs without the expected pelvis and chest hierarchy on the authored 
     expect(world(actor, 'Foot.R')).toEqual(world(control, 'Foot.R'));
 });
 
-it('keeps both legs authored if a compatible rest rig uses lateral flexion during Walk', async () => {
-    const io = new NodeIO();
-    const level = prepared.get(explorer)!;
-    const document = await io.readBinary(level.bytes);
-    const walk = document.getRoot().listAnimations().find((clip) => clip.getName() === 'Walk')!;
-    const rotation = walk.listChannels().find((channel) => channel.getTargetNode()?.getName() === 'Thigh.R' && channel.getTargetPath() === 'rotation')!;
-    const values = rotation.getSampler()!.getOutput()!.getArray()!;
-    const roll = Quaternion.RotationYawPitchRoll(0, 0, 0.35);
-    for (let index = 0; index < values.length; index += 4) {
-        values.set(roll.multiply(Quaternion.FromArray(values, index)).asArray(), index);
+it.each(['rotation', 'translation', 'scale'] as const)(
+    'keeps both legs authored for incompatible %s during Walk despite a compatible rest pose',
+    async (path) => {
+        const io = new NodeIO();
+        const level = prepared.get(explorer)!;
+        const document = await io.readBinary(level.bytes);
+        const walk = document.getRoot().listAnimations().find((clip) => clip.getName() === 'Walk')!;
+        const rotation = walk.listChannels().find((channel) => channel.getTargetNode()?.getName() === 'Thigh.R' && channel.getTargetPath() === 'rotation')!;
+        if (path === 'rotation') {
+            const values = rotation.getSampler()!.getOutput()!.getArray()!;
+            const roll = Quaternion.RotationYawPitchRoll(0, 0, 0.35);
+            for (let index = 0; index < values.length; index += 4) {
+                values.set(roll.multiply(Quaternion.FromArray(values, index)).asArray(), index);
+            }
+        }
+        else {
+            const input = rotation.getSampler()!.getInput()!;
+            const calf = document.getRoot().listNodes().find((node) => node.getName() === 'Calf.R')!;
+            const data = new Float32Array(input.getCount() * 3);
+            for (let i = 0; i < input.getCount(); i++) {
+                const offset = Math.cos(i);
+                data.set(path === 'translation' ? [0, calf.getTranslation()[1] + 0.08 * offset, 0] : [1, 1 + 0.15 * offset, 1], 3 * i);
+            }
+            const output = document.createAccessor().setType('VEC3').setArray(data).setBuffer(input.getBuffer());
+            const sampler = document.createAnimationSampler().setInput(input).setOutput(output);
+            walk.addSampler(sampler).addChannel(document.createAnimationChannel().setTargetNode(calf).setTargetPath(path).setSampler(sampler));
+        }
+        prepared.set(path, { ...level, bytes: await io.writeBinary(document) });
+        const actor = await attach(path, parent);
+        const control = await attach(path, parent);
+        actor.update({ speed: 1.5, elapsedSeconds: 1, direction: Math.PI / 2 });
+        control.update({ speed: 1.5, elapsedSeconds: 1 });
+        for (const foot of ['Foot.R', 'Foot.L']) {
+            expect(world(actor, foot)).toEqual(world(control, foot));
+        }
     }
-    prepared.set('rolled', { ...level, bytes: await io.writeBinary(document) });
-    const actor = await attach('rolled', parent);
-    const control = await attach('rolled', parent);
-    actor.update({ speed: 1.5, elapsedSeconds: 1, direction: Math.PI / 2 });
-    control.update({ speed: 1.5, elapsedSeconds: 1 });
-    for (const foot of ['Foot.R', 'Foot.L']) {
-        expect(world(actor, foot)).toEqual(world(control, foot));
-    }
-});
+);
