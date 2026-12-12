@@ -2,6 +2,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
+import sharp from 'sharp';
 
 const studio = 'http://127.0.0.1:5718/';
 
@@ -193,6 +194,34 @@ test('an empty collection disables all model and selection controls', async ({ p
     ) {
         await expect(page.getByLabel(name)).toBeDisabled();
     }
+});
+
+test('reset view keeps both placement outlines inside a wide viewport', async ({ page }, info) => {
+    await page.setViewportSize({ width: 1920, height: 680 });
+    await page.goto(studio);
+    await page.getByRole('button', { name: 'Vault bay' }).click();
+    const placement = page.getByLabel('Placement');
+    await expect(placement).toHaveValue('east');
+    await page.getByRole('button', { name: 'Reset view' }).click();
+    const scene = page.getByLabel('Three.js model');
+    const east = await scene.screenshot({ path: info.outputPath('wide-east.png') });
+    await placement.selectOption({ label: 'PillarWest' });
+    const west = await scene.screenshot({ path: info.outputPath('wide-west.png') });
+    // Only the outline changes between these views. A clipped outline reaches the image edge.
+    const { data, info: image } = await sharp(east).raw().toBuffer({ resolveWithObject: true });
+    const other = await sharp(west).raw().toBuffer();
+    const { width, height, channels } = image;
+    let margin = Infinity;
+    for (let i = 0; i < data.length; i++) {
+        if (data[i] !== other[i]) {
+            const pixel = Math.floor(i / channels);
+            const x = pixel % width;
+            const y = Math.floor(pixel / width);
+            margin = Math.min(margin, x, y, width - x - 1, height - y - 1);
+        }
+    }
+    expect(Number.isFinite(margin)).toBe(true);
+    expect(margin).toBeGreaterThan(0);
 });
 
 test(

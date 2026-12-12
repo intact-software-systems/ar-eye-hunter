@@ -412,13 +412,34 @@ function resetView() {
     if (!bounds) {
         return;
     }
-    const size = bounds.getSize(new THREE.Vector3());
-    const distance = Math.max(size.y * 2.38, Math.hypot(size.x, size.z) * 2.3 / camera.aspect);
     bounds.getCenter(controls.target);
-    camera.position.set(distance * .4, distance * .21, distance * .92).add(controls.target);
+    const offset = new THREE.Vector3(.4, .21, .92);
+    const size = bounds.getSize(new THREE.Vector3());
+    const distance = computeViewDistance(size, offset, camera);
+    camera.position.copy(controls.target).addScaledVector(offset.normalize(), distance);
     camera.far = Math.max(120, distance * 3);
     camera.updateProjectionMatrix();
     controls.update();
+}
+
+function computeViewDistance(size: THREE.Vector3, offset: THREE.Vector3, camera: THREE.PerspectiveCamera) {
+    const back = offset.clone().normalize();
+    const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
+    const up = new THREE.Vector3().crossVectors(back, right);
+    const vertical = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
+    const horizontal = vertical * camera.aspect;
+    // Keep the usual studio composition unless a near corner needs more room.
+    let distance = offset.length() * Math.max(size.y * 2.38, Math.hypot(size.x, size.z) * 2.3 / camera.aspect);
+    for (const x of [-size.x, size.x]) {
+        for (const y of [-size.y, size.y]) {
+            for (const z of [-size.z, size.z]) {
+                const corner = new THREE.Vector3(x, y, z).multiplyScalar(.5);
+                const fit = Math.max(Math.abs(corner.dot(right)) / horizontal, Math.abs(corner.dot(up)) / vertical);
+                distance = Math.max(distance, corner.dot(back) + Math.max(camera.near * 2, fit * 1.08));
+            }
+        }
+    }
+    return distance;
 }
 
 function resize() {
