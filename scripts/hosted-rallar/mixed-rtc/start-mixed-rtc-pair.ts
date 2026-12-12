@@ -13,8 +13,8 @@ export interface MixedRtcBrowser {
 
 export interface MixedRtcPairDependencies<Session extends MixedRtcBrowser, Agents> {
     launchGithub(): Promise<Session>;
-    launchCloudflare(): Promise<Session>;
-    join(github: Session, cloudflare: Session): Promise<Agents>;
+    readonly launchCloudflare: (() => Promise<Session>) | undefined;
+    join(github: Session, cloudflare: Session | undefined): Promise<Agents>;
     run(agents: Agents): Promise<MixedRtcRunStage>;
 }
 
@@ -32,8 +32,10 @@ export async function startMixedRtcPair<Session extends MixedRtcBrowser, Agents>
         browsers.push(github);
         signal.throwIfAborted();
         stage = 'cloudflare';
-        const cloudflare = await dependencies.launchCloudflare();
-        browsers.push(cloudflare);
+        const cloudflare = await dependencies.launchCloudflare?.();
+        if (cloudflare) {
+            browsers.push(cloudflare);
+        }
         signal.throwIfAborted();
         stage = 'join';
         const agents = await dependencies.join(github, cloudflare);

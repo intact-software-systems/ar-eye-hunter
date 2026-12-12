@@ -12,6 +12,7 @@ on:
           - all-local
           - all-local-postgres
           - mixed-rtc
+          - mixed-rtc-cli
       capture_setup_timing:
         description: Retain safe existing API setup timing for the all-local diagnostic only
         type: boolean
@@ -132,7 +133,7 @@ concurrency:
 
 jobs:
   mixed-rtc:
-    if: ${{ inputs.execution_mode == 'mixed-rtc' }}
+    if: ${{ inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-rtc-cli' }}
     name: Verify GitHub and Cloudflare RTC pair
     runs-on: ubuntu-latest
     environment: production
@@ -166,7 +167,8 @@ jobs:
       - name: Run the hosted RTC pair
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ inputs.execution_mode == 'mixed-rtc' && secrets.RALLAR_BROWSER_RUN_TOKEN || '' }}
+          PILOT_MODE: ${{ inputs.execution_mode }}
           RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN }}
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USER: ${{ secrets.HETZNER_USER }}

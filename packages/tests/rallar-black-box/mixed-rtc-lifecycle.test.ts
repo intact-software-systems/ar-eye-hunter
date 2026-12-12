@@ -76,3 +76,21 @@ it('deletes the acquired Cloudflare session even if the caller aborts before CDP
     ]);
     expect(requests[1]).toMatch(/^DELETE /);
 });
+
+it('leaves external Cloudflare lifecycle to the signed-in CLI while still closing the GitHub browser', async () => {
+    let closed = false;
+    const outcome = await startMixedRtcPair({
+        launchGithub: async () => ({
+            close: async () => {
+                closed = true;
+            }
+        }),
+        launchCloudflare: undefined,
+        join: async (_github, remote) => {
+            expect(remote).toBeUndefined();
+        },
+        run: async () => 'complete' as const
+    }, new AbortController().signal);
+    expect(outcome.stage).toBe('complete');
+    expect(closed).toBe(true);
+});

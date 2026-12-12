@@ -12,6 +12,11 @@ export interface MixedRtcAgent {
     readonly page: Page;
 }
 
+interface MixedRtcRun {
+    readonly runId: string;
+    readonly signal: AbortSignal;
+}
+
 const apiBaseUrl = 'https://api.rallar.intactss.com';
 
 export async function joinMixedRtcAgent(
@@ -24,27 +29,50 @@ export async function joinMixedRtcAgent(
     const page = context.pages()[0] ?? await context.newPage();
     await page.addInitScript(observeSelectedPairs);
     const username = 'rtc-' + randomUUID().slice(0, 16);
-    const ticket = await readAgentTicket(agentId, username, run.signal);
+    const ticket = await readAgentTicket({ agentId, username, apiBaseUrl }, run.signal);
+    const url = createMixedAgentUrl(run.runId, provider, username);
+    url.hash = new URLSearchParams({ agentSessionTicket: ticket }).toString();
+    run.signal.throwIfAborted();
+    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    return { agentId, page };
+}
+
+export function createCloudflareLaunchScript(runId: string): string {
+    const username = 'rtc-' + randomUUID().slice(0, 16);
+    const url = createMixedAgentUrl(runId, 'cloudflare', username);
+    const settings = { agentId: mixedRtcRoster.cloudflare[0], username, apiBaseUrl, launch: url.href };
+    // Serialize only public launch settings. Credentials and the ticket stay inside the disposable page.
+    return `async ({page})=>{
+        await page.goto(${JSON.stringify(url.origin)},{waitUntil:'domcontentloaded'});
+        return page.evaluate(async settings=>{
+            const ticket=await (${readAgentTicket.toString()})(settings,AbortSignal.timeout(25000));
+            const url=new URL(settings.launch);
+            url.hash=new URLSearchParams({agentSessionTicket:ticket}).toString();
+            location.replace(url.href);
+            return {launched:true};
+        },${JSON.stringify(settings)});
+    }`;
+}
+
+function createMixedAgentUrl(runId: string, provider: keyof typeof mixedRtcRoster, username: string): URL {
     const url = new URL(createRunnerAgentLaunchUrl({
         origin: 'https://blackbox.rallar.intactss.com',
         providerMode: 'browser-rallar',
         controlWsUrl: 'wss://control.rallar.intactss.com/control',
-        runId: run.runId,
-        agentId,
-        groupId: run.runId,
+        runId,
+        agentId: mixedRtcRoster[provider][0],
+        groupId: runId,
         apiBaseUrl,
         applicationId: 'rallar-server',
         workspaceId: 'default',
         authStorage: 'session',
         actor: username,
-        agentSessionTicket: ticket
+        restoreSession: true
     }));
     url.searchParams.set('fleetProvider', provider === 'github' ? 'github-actions' : 'cloudflare');
     url.searchParams.set('fleetRegion', 'unknown');
     url.searchParams.set('rtcCaptureMode', 'native');
-    run.signal.throwIfAborted();
-    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    return { agentId, page };
+    return url;
 }
 
 export async function readSelectedPairs(agent: MixedRtcAgent, runId: string): Promise<JsonComparisonObject[]> {
@@ -52,15 +80,16 @@ export async function readSelectedPairs(agent: MixedRtcAgent, runId: string): Pr
     return samples.map((sample) => ({ ...sample, runId, agentId: agent.agentId }));
 }
 
-interface MixedRtcRun {
-    readonly runId: string;
-    readonly signal: AbortSignal;
+interface TicketRequest {
+    readonly agentId: string;
+    readonly username: string;
+    readonly apiBaseUrl: string;
 }
 
-async function readAgentTicket(agentId: string, username: string, signal: AbortSignal): Promise<string> {
-    const credentials = { username, password: randomUUID() + randomUUID() };
+async function readAgentTicket({ agentId, username, apiBaseUrl }: TicketRequest, signal: AbortSignal): Promise<string> {
+    const credentials = { username, password: crypto.randomUUID() + crypto.randomUUID() };
     const request = async (path: string, body: object, headers: Record<string, string>) => {
-        const response = await fetch(apiBaseUrl + '/api/auth/' + path + '/requests/' + randomUUID(), {
+        const response = await fetch(apiBaseUrl + '/api/auth/' + path + '/requests/' + crypto.randomUUID(), {
             method: 'POST',
             redirect: 'error',
             headers: { 'content-type': 'application/json', ...headers },
