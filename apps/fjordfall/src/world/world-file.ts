@@ -5,7 +5,7 @@ import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusi
 import { validateRules } from '../rules/object-rule.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { computeFootprint, onGround, overlaps, spawnPad, type Footprint } from './footprint.ts';
-import { isWorldShape } from './world-schema.ts';
+import { isWorldShape } from './is-world-shape.ts';
 
 export const FILE_LIMIT = 4 * 1024 * 1024;
 const encoder = new TextEncoder();

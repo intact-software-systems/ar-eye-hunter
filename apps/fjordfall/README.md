@@ -33,7 +33,7 @@ the original scene. A new rule can address any creation.
 }
 ```
 
-- [App](src/main.tsx) constructs the studio with [app-scoped Rallar Data](src/world/local-library.ts).
+- [App](src/main.tsx) constructs the studio with [app-scoped Rallar Data](src/world/create-local-library.ts).
   [Studio](src/world/studio.ts) owns modes, undo history, placement and the active document.
   [WorldLibrary](src/world/world-library.ts) serializes writes and reports the latest revision.
 - [DrawingBoard](src/drawing/drawing-board.tsx) previews strokes. Release commits once.
