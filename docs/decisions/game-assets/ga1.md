@@ -3,7 +3,7 @@
 ### GA1
 
 - Date: 2026-12-12
-- Status: In force
+- Status: In force, amended by GA2
 - Question: Where should Blender artwork become a browser asset?
 - Options: Require Blender during each game build, or check in a portable export and prepare it during the build.
 - Decision: Store small editable sources with their self-contained GLB exports and reuse information. Prepare selected exports with TypeScript outside the browser. Each renderer owns its loading and scene lifetime. The game owns placement, rules and collision.

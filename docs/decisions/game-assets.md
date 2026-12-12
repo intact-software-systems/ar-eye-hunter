@@ -1,5 +1,6 @@
 # Game asset decisions
 
-| ID                            | Decision                                        | Status   |
-| ----------------------------- | ----------------------------------------------- | -------- |
-| [GA1](game-assets/ga1.md#ga1) | Share static asset preparation across renderers | In force |
+| ID                            | Decision                                              | Status                   |
+| ----------------------------- | ----------------------------------------------------- | ------------------------ |
+| [GA1](game-assets/ga1.md#ga1) | Share static asset preparation across renderers       | In force, amended by GA2 |
+| [GA2](game-assets/ga2.md#ga2) | Share animated models and select detail in each scene | In force                 |

@@ -61,7 +61,7 @@ files only when the digest matches. Older files can remain in the ignored direct
 batch leaves the previous index usable. A staging cleanup warning leaves publication unchanged.
 
 Level zero keeps the full geometry. Each lower level starts from that master and simplifies each
-material primitive separately, locking vertices on its extreme planes. The targets are 50%, 20%
+material primitive separately, locking vertices on its extreme planes and protecting disjoint UV bands. The targets are 50%, 20%
 and 8% of the original triangles with relative error limits of 0.015, 0.035 and 0.054. The
 skinned target stops at 12% to retain small features such as the explorer's backpack. Maps start
 at the smaller of the original edge, the game limit and 4096 pixels. Their longest edge halves
@@ -69,46 +69,81 @@ per step down to one pixel. Preparation skips optional levels outside the declar
 file budget and levels that save neither triangles nor texture memory. A tiny untextured mesh
 can have just one level. Check silhouettes, UV seams and animated poses at every available level.
 
-For an art change, follow the [Blender instructions](../../assets/3d/signal-pillar/README.md).
-A changed hatch should give the same ID a new filename. Check the front and lighting in both
-renderers. Automated checks cannot verify that the raw export matches the editable source.
+## Review a change
 
-## Try the arena pilot
-
-Run these commands at the repository root. Use the local API address for a solo preview or point
-`API_BASE_URL` at your own development API.
+Open the packed [pillar](../../assets/3d/signal-pillar/README.md),
+[beacon](../../assets/3d/atlas-beacon/README.md) or
+[explorer](../../assets/3d/rallar-explorer/README.md) in Blender. Follow its recipe to save the
+editable source and export a matching binary glTF. Increment the source revision and keep the
+rights statement current. Review the source against the export, then restart running Vite servers.
 
 ```sh
-API_BASE_URL=http://127.0.0.1:8080 VITE_ARENA_PILLARS=1 npm --workspace ar-eye-hunter-v1 run dev
+npm run assets:prepare -- ar-eye-hunter-v1
+API_BASE_URL=http://127.0.0.1:8080 npm --workspace ar-eye-hunter-v1 run dev
 ```
 
-Restart the server after exporting a new model. For a production build, replace `run dev` with
-`run build`. Omit `VITE_ARENA_PILLARS` and rebuild to return to the procedural comparison scene.
-
-The [browser test](../../tests/playwright/game-assets/pillar.spec.ts) builds the pilot under
-`/arena/`, holds back the response until the preview is ready and passes those same bytes to
-the [Three.js viewer](../../tests/game-asset-preview/preview.ts). It also exercises failed and
-corrupt responses. Run it with Chromium installed.
+Use your development API address. For a production build replace `run dev` with `run build`.
+Inspect the service hatch and luminous bands from the front, feet against the floor during
+locomotion and the hand attachment during Interact. Walk away and return. Simplification protects
+axis-separated texture regions, but narrow details may disappear and some triangles can collapse
+to a line in UV space. Review the result at its intended display size.
 
 ```sh
+npx vitest run packages/tests/repo/prepare-game-assets packages/tests/game-assets
 npx playwright test --config tests/playwright/game-assets/playwright.config.ts
 ```
 
-Review the arena, missing-body and Three.js screenshots under `test-results/`. Check the service
-hatch from the front, the base against the floor and the rings from a distance. The preview has
-its own TypeScript project to isolate Three.js and Babylon's incompatible ambient XR declarations.
+The browser suite uses a nested deployment and a separate Three.js TypeScript project. Check
+late loads, bad downloads and the rendered output with Chromium installed. To roll back an art
+change, restore the last working source, export, description and affected game selections
+together, then rebuild. Generated filenames are content hashes. Never edit the generated index.
 
 ## Add another Vite game
 
-1. Place a new selection in `apps/<game>/game-assets.json`. Start with the arena selection and
-   choose that game's own limits. A second game can reuse an existing ID without copying the art.
-2. Register [createGameAssetPlugin](create-game-asset-plugin.ts) in the game's Vite config with
-   the absolute app directory. It prepares the selection on startup and emits only indexed GLBs.
-3. Choose an available relative path from the ID's array. Prepend the Vite base for nested
-   deployments. Keep loading and cleanup in the renderer and game rules independent of detail.
+1. Create `apps/<game>/game-assets.json` using the arena selection as a starting point. Set the
+   game's limits for each ID. A model shared across games has one editable source.
+2. Register [createGameAssetPlugin](create-game-asset-plugin.ts) with the absolute app directory.
+   The plugin prepares the selection on startup and emits only indexed GLBs. Vite supplies
+   `GAME_ASSET_FILES[id]` as an ordered array of relative paths and measured texture edges.
+3. For Babylon, create one [AdaptiveModels](../../packages/game-assets/adaptive-models.ts) per
+   scene. Use a game-owned transform at the feet and pass the unscaled height in metres.
+   Projection assumes upright art that fits within a radius of 75% of its height around its
+   midpoint. Keep simulation, player identity and collision independent of model availability.
 
 ```ts
-const levels: readonly { file: string; textureSize: number }[] = import.meta.env.GAME_ASSET_FILES['signal-pillar'];
-const highestDetail = import.meta.env.BASE_URL + levels[0].file;
-const lowestDetail = import.meta.env.BASE_URL + levels[levels.length - 1].file;
+const models = new AdaptiveModels(scene, {
+    files: import.meta.env.GAME_ASSET_FILES,
+    baseUrl: import.meta.env.BASE_URL,
+    quality: 'auto',
+    fetch: globalThis.fetch,
+    requestRedraw
+});
+const actor = models.place('rallar-explorer', playerRoot, 1.879);
 ```
+
+On each frame, apply accepted player transforms first. Pass elapsed seconds and horizontal
+metres per second to each moving actor. Supply an action only when it starts. Then update the
+scene once before drawing.
+
+```ts
+actor.update({ elapsedSeconds, speed, action });
+models.update(camera, elapsedSeconds);
+scene.render();
+```
+
+The explorer uses Idle, Walk and Run with nominal movement speeds of 1.5 m/s for Walk and
+4 m/s for Run. Jump, Land and Interact return to locomotion. Parent held items to the loaded
+model's `grip` for transfer on replacement. The beacon loops Orbit. Other clip names can be
+inspected in Three.js but require an explicit playback policy in Babylon.
+
+Have `requestRedraw` schedule a draw when a load finishes. Use zero elapsed time for a
+camera-only redraw. Dispose each placement when it leaves and dispose the collection at scene
+teardown. Each requested source stays cached until teardown, including previously used levels.
+Changing quality constrains subsequent display and downloads. It does not reclaim that cache.
+
+`models.setQuality(choice)` accepts auto, low, medium, high or ultra. Auto uses GPU texture limits
+and available processor and memory hints. From low to ultra the maximum texture edges are 512,
+1024, 2048 and 4096 pixels. The [selection policy](../../packages/game-assets/model-quality.ts)
+also caps geometry. Camera coverage chooses among eligible levels with a 10% margin around
+240, 110 and 45 pixels. Distant actors sample poses less often while their clocks continue.
+Use `models.diagnostics()` to inspect actual levels, projected sizes, sample counts and errors.
