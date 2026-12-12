@@ -84,7 +84,11 @@ function appendFace(surface: Surface, volume: Volume, cell: { i: number; face: n
     surface.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     surface.faces.push(i * 6 + face);
 }
-export function createVoxelMesh(sketch: Sketch, material: THREE.MeshLambertMaterial) {
+export interface VoxelMesh {
+    readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    readonly faces: readonly number[];
+}
+export function createVoxelMesh(sketch: Sketch, material: THREE.MeshLambertMaterial): VoxelMesh {
     const volume = computeVolume(sketch);
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
     for (const cell of exposedFaces(volume.cells)) {

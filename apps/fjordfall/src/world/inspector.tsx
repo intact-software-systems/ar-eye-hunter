@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { computeSize, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { RuleEditor, Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
-import type { WorldObject } from './fjord-world.ts';
+import { targetsObject, type WorldObject } from './fjord-world.ts';
 import type { Studio } from './studio.ts';
 
 function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
@@ -191,7 +191,7 @@ function ObjectCommands({ studio, item }: RuleFocus) {
     const { world } = studio.snapshot();
     function remove() {
         const affected = world.objects.flatMap((source) =>
-            source.rules.filter((rule) => rule.actions.some((action) => action.target === item.id)).map((rule) =>
+            source.rules.filter((rule) => targetsObject(rule, item.id)).map((rule) =>
                 source.name + ' · ' + rule.trigger
             )
         );
