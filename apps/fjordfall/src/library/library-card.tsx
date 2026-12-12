@@ -1,0 +1,132 @@
+import { useState } from 'react';
+
+import { Thumbnail } from '../rules/rule-editor.tsx';
+import { createObject } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
+import { copyWorld, externalReferences } from './copy-world.ts';
+import type { LibraryActions } from './library-panel.tsx';
+import { versionHistory, type LibraryVersion } from './library-version.ts';
+
+export function Preview({ entry }: { entry: LibraryVersion; }) {
+    const { world, kind } = entry;
+    const item = world.objects[0] ?? createObject(world, 'preview', { x: 0, z: 0 });
+    return (
+        <div className="row">
+            <Thumbnail item={item} />
+            <strong>{world.name}</strong>
+            <small>{kind}{kind !== 'Creation' && ' · ' + world.objects.length + ' objects'}</small>
+        </div>
+    );
+}
+
+export function LibraryCard(
+    { head, versions, actions }: { head: LibraryVersion; versions: LibraryVersion[]; actions: LibraryActions; }
+) {
+    const [selected, select] = useState(head.id);
+    const entries = versionHistory(head, versions);
+    const entry = entries.find((version) => version.id === selected) ?? head;
+    const { studio, save } = actions;
+    const { world, status, busy } = studio.snapshot();
+    const selection = studio.selection;
+    const locked = status !== 'Saved' || busy || !!studio.snapshot().pending || studio.snapshot().mode === 'Play';
+    const fork = head.parent && versions.some((item) => item.parent === head.parent && item.id !== head.id);
+    const next = head.kind === 'Creation'
+        ? (selection ? { ...head.world, name: selection.name, objects: [selection] } : undefined)
+        : world;
+    return (
+        <article>
+            <Preview entry={entry} />
+            {fork && <span>Separate copy · {head.id.slice(0, 6)}</span>}
+            {entries.length > 1 && (
+                <>
+                    <small>{entries.length} versions</small>
+                    <select aria-label="Past version" value={entry.id} onChange={(event) => select(event.target.value)}>
+                        {entries.map((version, index) => (
+                            <option key={version.id} value={version.id}>
+                                {entries.length - index} · {version.world.name}
+                            </option>
+                        ))}
+                    </select>
+                    {head !== entry && (
+                        <button onClick={() => void save({ ...entry, parent: head.id })}>Restore as new version</button>
+                    )}
+                </>
+            )}
+            <UseCopy key={entry.id + world.id} actions={actions} entry={entry} locked={locked} />
+            <button
+                disabled={locked || !next || (head.kind === 'Game' && !world.game)}
+                onClick={() => next && void save({ ...head, parent: head.id, world: next })}
+            >
+                Save next version
+            </button>
+            <button onClick={() => download(entry)}>Export library file</button>
+        </article>
+    );
+}
+
+function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: LibraryActions; locked: boolean; }) {
+    const [links, setLinks] = useState(new Map<string, string>());
+    const { studio, close, message } = actions;
+    const missing = externalReferences(entry.world);
+    function useCopy() {
+        const result = copyWorld(entry.world, links, () => studio.nextId());
+        if (!result.right) {
+            message(result.left!);
+            return;
+        }
+        if (entry.kind === 'Creation') {
+            studio.beginCopy(result.right.objects[0]);
+            if (!studio.snapshot().pending) {
+                message(studio.snapshot().notice);
+                return;
+            }
+        }
+        else {
+            void studio.files.switchWorld(result.right);
+        }
+        close();
+    }
+    function link(id: string, value: string) {
+        const next = new Map(links);
+        for (const key of next.keys()) {
+            if (key.startsWith(id + '/')) {
+                next.delete(key);
+            }
+        }
+        next.set(id, value);
+        setLinks(next);
+    }
+    return (
+        <>
+            {missing.map((ref) => (
+                <label key={ref}>
+                    Choose {ref.includes('/') ? 'clip' : 'target'} · {ref}
+                    <select value={links.get(ref) ?? ''} onChange={(event) => link(ref, event.target.value)}>
+                        <option value="">Select…</option>
+                        {targets(studio, ref, links).map((target) => (
+                            <option key={target.id} value={target.id}>{target.name}</option>
+                        ))}
+                    </select>
+                </label>
+            ))}
+            <button className="primary" disabled={locked || missing.some((ref) => !links.get(ref))} onClick={useCopy}>
+                {entry.kind === 'Creation' ? 'Place a copy' : 'Open a copy'}
+            </button>
+        </>
+    );
+}
+function targets(studio: Studio, ref: string, links: Map<string, string>) {
+    const objects = studio.snapshot().world.objects;
+    if (!ref.includes('/')) {
+        return objects;
+    }
+    return objects.find((item) => item.id === links.get(ref.split('/')[0]))?.parts?.filter((part) => part.clip) ?? [];
+}
+function download(entry: LibraryVersion) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(entry)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = entry.world.name + '.library.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -1,3 +1,7 @@
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { Either } from '@shared/resilience/Either.ts';
+
+import { isVersion, readVersionFile, type LibraryVersion } from '../library/library-version.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import type { StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
@@ -38,7 +42,6 @@ export class StudioFiles {
     }
     async dispose() {
         this.disposed = true;
-
         await this.dependencies.library.dispose();
     }
     save() {
@@ -83,6 +86,21 @@ export class StudioFiles {
     newWorld() {
         return this.switchWorld(this.dependencies.library.create());
     }
+    readVersions() {
+        return this.dependencies.library.readVersions(openVersions);
+    }
+    async saveVersion(draft: Omit<LibraryVersion, 'id'>) {
+        const result = await this.dependencies.library.writeVersion(openVersions, draft);
+        return result.right ? this.readVersions() : Either.ofLeft<string, LibraryVersion[]>(result.left!);
+    }
+    async importVersion(file: File) {
+        const sequence = ++this.importSequence;
+        const result = await readVersionFile(file);
+        if (this.disposed || this.importSequence !== sequence || !result.right) {
+            return Either.ofLeft<string, LibraryVersion[]>(result.left ?? 'Import cancelled.');
+        }
+        return this.saveVersion({ ...result.right, parent: '' });
+    }
     async import(file: File) {
         const sequence = ++this.importSequence;
         const current = this.snapshot();
@@ -97,4 +115,15 @@ export class StudioFiles {
             this.publish({ notice: result.left ?? 'Invalid world' });
         }
     }
+}
+
+function openVersions() {
+    return rallar.data.open<LibraryVersion>('library', {
+        dbName: 'fjordfall-library',
+        scope: 'app',
+        hydrate: 'eager',
+        sync: false,
+        durability: 'write-through',
+        isValid: isVersion
+    });
 }

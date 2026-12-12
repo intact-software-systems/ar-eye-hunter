@@ -1,0 +1,42 @@
+.library {
+    overflow-wrap: anywhere;
+    flex-shrink: 0;
+}
+.library :is(section, article, fieldset, form) {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    border: none;
+    padding: 0;
+}
+.library article {
+    background: #15222d;
+    border: 1px solid #3c565b;
+    border-radius: 14px;
+    padding: 12px;
+}
+.library :is(input, select, button, label) {
+    min-width: 0;
+    max-width: 100%;
+}
+.library .row {
+    flex-wrap: wrap;
+}
+.library summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.library[open] > summary, .library h3 {
+    color: #91f3c9;
+}
+.library article svg {
+    width: 52px;
+    height: 52px;
+    background: #28394a;
+    border-radius: 10px;
+}
+.library p, .library h3 {
+    margin: 0;
+}

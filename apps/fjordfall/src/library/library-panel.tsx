@@ -1,0 +1,141 @@
+import { BookOpen } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import type { Either } from '@shared/resilience/Either.ts';
+
+import { createWorld } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
+import { LibraryAccount } from './library-account.tsx';
+import { LibraryCard } from './library-card.tsx';
+import { versionHeads, type LibraryVersion } from './library-version.ts';
+import './library.css';
+
+interface LibraryProps {
+    readonly studio: Studio;
+    readonly close: () => void;
+    readonly children: ReactNode;
+}
+export interface LibraryActions {
+    readonly studio: Studio;
+    readonly close: () => void;
+    readonly save: (draft: Omit<LibraryVersion, 'id'>) => Promise<void>;
+    readonly message: (notice: string) => void;
+}
+
+export function LibraryPanel({ studio, close, children }: LibraryProps) {
+    const [versions, setVersions] = useState<LibraryVersion[]>([]);
+    const [notice, message] = useState('');
+    const [account, setAccount] = useState(false);
+    const [busy, setBusy] = useState(true);
+    useEffect(() => {
+        let active = true;
+        void studio.files.readVersions().then((result) => {
+            if (active) {
+                result.fold(message, setVersions);
+                setBusy(false);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [studio]);
+    async function change(work: Promise<Either<string, LibraryVersion[]>>) {
+        setBusy(true);
+        message('');
+        const result = await work;
+        result.fold(message, setVersions);
+        setBusy(false);
+    }
+    const actions = {
+        studio,
+        close,
+        message,
+        save: (draft: Omit<LibraryVersion, 'id'>) => change(studio.files.saveVersion(draft))
+    };
+    return (
+        <>
+            {!account && children}
+            <details className="library">
+                <summary>
+                    <BookOpen />My library
+                </summary>
+                <p>Versions stay in this browser. Open a copy to try changes.</p>
+                <fieldset disabled={busy}>
+                    <SaveControls
+                        actions={actions}
+                        versions={versions}
+                        importFile={(file) => change(studio.files.importVersion(file))}
+                    />
+                    {notice && <p role="alert">{notice}</p>}
+                    <LibraryAccount versions={versions} actions={actions} setAccount={setAccount} />
+                    <FolderList versions={versions} actions={actions} />
+                </fieldset>
+            </details>
+        </>
+    );
+}
+
+function SaveControls(
+    { actions, versions, importFile }: {
+        actions: LibraryActions;
+        versions: LibraryVersion[];
+        importFile: (file: File) => void;
+    }
+) {
+    const [folder, setFolder] = useState('Favorites');
+    const { studio } = actions;
+    const { world, busy, status } = studio.snapshot();
+    const selection = studio.selection;
+    const locked = busy || status !== 'Saved' || !folder.trim();
+    function save(kind: LibraryVersion['kind']) {
+        const snapshot = kind === 'Creation' && selection
+            ? { ...createWorld(studio.nextId()), name: selection.name, objects: [selection] }
+            : world;
+        void actions.save({ format: 1, kind, folder: folder.trim(), world: snapshot, parent: '' });
+    }
+    return (
+        <>
+            <label>
+                Save in folder<input
+                    maxLength={40}
+                    list="folders"
+                    value={folder}
+                    onChange={(event) => setFolder(event.target.value)}
+                />
+            </label>
+            <datalist id="folders">
+                {[...new Set(versions.map((entry) => entry.folder))].map((name) => <option key={name} value={name} />)}
+            </datalist>
+            <div className="row">
+                <button disabled={locked} onClick={() => save('World')}>Save world</button>
+                {selection && <button disabled={locked} onClick={() => save('Creation')}>Save creation</button>}
+                {world.game && <button disabled={locked} onClick={() => save('Game')}>Save game template</button>}
+            </div>
+            <label>
+                Import library file<input
+                    type="file"
+                    accept=".json"
+                    onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) {
+                            importFile(file);
+                        }
+                    }}
+                />
+            </label>
+        </>
+    );
+}
+
+function FolderList({ versions, actions }: { versions: LibraryVersion[]; actions: LibraryActions; }) {
+    const heads = versionHeads(versions);
+    return [...new Set(heads.map((entry) => entry.folder))].map((folder) => (
+        <section key={folder}>
+            <h3>{folder}</h3>
+            {heads.filter((entry) => entry.folder === folder).map((head) => (
+                <LibraryCard key={head.id} head={head} versions={versions} actions={actions} />
+            ))}
+        </section>
+    ));
+}

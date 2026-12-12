@@ -1,0 +1,113 @@
+import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+import { button } from './studio-controls.ts';
+
+async function library(page: Page) {
+    await page.goto('/');
+    await expect(button(page, 'Try the trout')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+}
+interface Credentials {
+    readonly username: string;
+    readonly password: string;
+}
+async function login(page: Page, { username, password }: Credentials, register: boolean) {
+    await button(page, 'Library account').click();
+    await page.getByLabel('Account username').fill(username);
+    await page.getByLabel('Account password').fill(password);
+    await page.getByLabel('New account').setChecked(register);
+    await button(page, 'Sign in').click();
+    await expect(button(page, 'Sign out')).toBeVisible();
+}
+test('device only library keeps a folder and restores a revision across reloads', async ({ page }) => {
+    const traffic: string[] = [];
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/api/')) {
+            traffic.push(request.method());
+        }
+    });
+    await library(page);
+    await page.getByLabel('Save in folder').fill('Moon shore');
+    await button(page, 'Save world').click();
+    await expect(page.getByRole('heading', { name: 'Moon shore' })).toBeVisible();
+    await button(page, 'Save next version').click();
+    await expect(page.getByText('2 versions')).toBeVisible();
+    await page.getByLabel('Past version').selectOption({ index: 1 });
+    await button(page, 'Restore as new version').click();
+    await expect(page.getByText('3 versions')).toBeVisible();
+    await library(page);
+    await expect(page.getByText('3 versions')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Moon shore' })).toBeVisible();
+    const download = page.waitForEvent('download');
+    await button(page, 'Export library file').click();
+    const file = await (await download).path();
+    await page.getByLabel('Import library file').setInputFiles(file);
+    await expect(button(page, 'Open a copy')).toHaveCount(2);
+    await page.getByLabel('Import library file').setInputFiles({
+        name: 'bad.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from('{"version":2,"role":"host"}')
+    });
+    await expect(page.getByText(/invalid or unsupported/)).toBeVisible();
+    await expect(button(page, 'Open a copy')).toHaveCount(2);
+    expect(traffic).toEqual([]);
+});
+test(
+    'account opt-in, cross-profile private preview and independent copies @library-api',
+    async ({ browser, page }, info) => {
+        test.skip(!info.config.configFile?.endsWith('multiplayer.config.ts'), 'Uses authenticated API fixture');
+        const password = randomUUID();
+        const username = 'fjord' + randomUUID().slice(0, 12);
+        await library(page);
+        await page.getByLabel('Save in folder').fill('My private maps');
+        await button(page, 'Save world').click();
+        await login(page, { username, password }, true);
+        await expect(page.getByText('Sync is off')).toBeVisible();
+        await button(page, 'Enable sync').click();
+        await expect(page.getByText('Account is empty')).toBeVisible();
+        await page.route('**/api/crdt/catch-up', (route) => route.abort('internetdisconnected'), { times: 1 });
+        await button(page, 'Sync this version').click();
+        await expect(page.getByText(/Sync interrupted/)).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'My private maps' })).toBeVisible();
+        await button(page, 'Sync this version').click();
+        await expect(page.getByText('Synced', { exact: true })).toBeVisible();
+        await button(page, 'Share privately').click();
+        const field = page.getByLabel('Your private code');
+        await expect(field).toBeVisible();
+        const code = await field.inputValue();
+        const friend = await browser.newPage();
+        try {
+            await library(friend);
+            await login(friend, { username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() }, true);
+            await button(friend, 'Enable sync').click();
+            await expect(friend.getByText('Account is empty')).toBeVisible();
+            await friend.getByLabel('Received code').fill(code.split('.')[0] + '.' + 'A'.repeat(43));
+            await button(friend, 'Preview copy').click();
+            await expect(friend.getByText(/Invalid private code/)).toBeVisible();
+            await expect(button(friend, 'Keep a copy')).toHaveCount(0);
+            await friend.getByLabel('Received code').fill(code);
+            await button(friend, 'Preview copy').click();
+            await expect(friend.getByText('My private maps', { exact: true })).toHaveCount(0);
+            await button(friend, 'Keep a copy').click();
+            await expect(button(friend, 'Open a copy')).toBeVisible();
+            await button(friend, 'Sign out').click();
+            await login(friend, { username, password }, false);
+            await button(friend, 'Enable sync').click();
+            await expect(friend.getByText('My private maps', { exact: true })).toBeVisible();
+            await button(friend, 'Sign out').click();
+            await expect(friend.getByText('My private maps', { exact: true })).toHaveCount(0);
+            await button(friend, 'Open a copy').click();
+            await expect(friend.getByRole('dialog')).toBeHidden();
+            await button(friend, 'Worlds').click();
+            await friend.getByLabel('Name', { exact: true }).fill('Remix');
+            await friend.getByLabel('Name', { exact: true }).blur();
+            await expect(friend.getByLabel('Name', { exact: true })).toHaveValue('Remix');
+            await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Fjordfall');
+        }
+        finally {
+            await friend.close();
+        }
+    }
+);

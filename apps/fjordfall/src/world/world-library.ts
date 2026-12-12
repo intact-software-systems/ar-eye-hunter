@@ -1,6 +1,8 @@
 import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 
+import { isVersion, validAncestry, type LibraryVersion } from '../library/library-version.ts';
 import { createWorld, type FjordWorld } from './fjord-world.ts';
 import { validateWorld } from './world-file.ts';
 
@@ -9,10 +11,14 @@ export interface WorldSlot {
     readonly savedAt: number;
 }
 export function isSlot(slot: WorldSlot) {
-    return Boolean(slot && Number.isFinite(slot.savedAt) && !validateWorld(slot.world).length);
+    return Boolean(
+        slot && Object.keys(slot).length === 2 && Number.isSafeInteger(slot.savedAt) &&
+            !validateWorld(slot.world).length
+    );
 }
 
 export namespace WorldLibrary {
+    export type OpenVersions = () => Promise<Pick<RallarDataStore<LibraryVersion>, 'getEntries' | 'set' | 'close'>>;
     export interface Dependencies {
         readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
         readonly open: (
@@ -56,7 +62,10 @@ export class WorldLibrary {
     }
     async openWorld(destination: FjordWorld | string) {
         if (typeof destination !== 'string') {
-            const status = await this.save(destination, () => {});
+            if (validateWorld(destination).length) {
+                return undefined;
+            }
+            const status = await this.save(destination, () => {}, 'create');
             return status === 'Saved' ? destination : undefined;
         }
         try {
@@ -84,13 +93,13 @@ export class WorldLibrary {
     create() {
         return createWorld(this.dependencies.nextId());
     }
-    save(world: FjordWorld, notify: (status: WorldLibrary.Status) => void) {
+    save(world: FjordWorld, notify: (status: WorldLibrary.Status) => void, intent: 'create' | 'update' = 'update') {
         const revision = ++this.revision;
         notify('Saving');
         return this.runs.run('slots', async () => {
             let status: WorldLibrary.Status = 'Saved';
             try {
-                status = await this.dependencies.exclusive(() => this.writeWorld(world));
+                status = await this.dependencies.exclusive(() => this.writeWorld(world, intent));
             }
             catch {
                 status = 'Retry';
@@ -101,7 +110,7 @@ export class WorldLibrary {
             return status;
         });
     }
-    private async writeWorld(world: FjordWorld): Promise<WorldLibrary.Status> {
+    private async writeWorld(world: FjordWorld, intent: 'create' | 'update'): Promise<WorldLibrary.Status> {
         // A write-through store reads its cache first. Reopen inside the cross-tab lock so the revision comes from disk.
         const store = await this.dependencies.open('lazy');
         try {
@@ -109,7 +118,7 @@ export class WorldLibrary {
             if (previous && (!isSlot(previous) || previous.world.id !== world.id)) {
                 return 'Retry';
             }
-            if (previous?.savedAt !== this.savedAt.get(world.id)) {
+            if ((intent === 'create' && previous) || previous?.savedAt !== this.savedAt.get(world.id)) {
                 return 'Conflict';
             }
             this.lastTime = Math.max(this.lastTime + 1, this.dependencies.now());
@@ -119,6 +128,63 @@ export class WorldLibrary {
         }
         finally {
             await store.close();
+        }
+    }
+    async readVersions(open: WorldLibrary.OpenVersions): Promise<Either<string, LibraryVersion[]>> {
+        try {
+            const store = await open();
+            try {
+                const entries = await store.getEntries();
+                if (
+                    entries.some(([id, entry]) => !isVersion(entry) || entry.id !== id) ||
+                    !validAncestry(new Map(entries))
+                ) {
+                    return Either.ofLeft('Invalid library. No copies changed.');
+                }
+                return Either.ofRight(entries.map(([, entry]) => entry));
+            }
+            finally {
+                await store.close();
+            }
+        }
+        catch {
+            return Either.ofLeft('Could not read the local library.');
+        }
+    }
+    async writeVersion(
+        open: WorldLibrary.OpenVersions,
+        draft: Omit<LibraryVersion, 'id'>
+    ): Promise<Either<string, LibraryVersion>> {
+        const version = { ...draft, id: this.dependencies.nextId() };
+        if (!isVersion(version)) {
+            return Either.ofLeft('Invalid library item. Check the name, links and size.');
+        }
+        try {
+            return await this.dependencies.exclusive(async () => {
+                const store = await open();
+                try {
+                    const entries = await store.getEntries();
+                    const versions = new Map(entries);
+                    if (
+                        this.disposed || versions.has(version.id) ||
+                        entries.some(([id, entry]) => id !== entry.id || !isVersion(entry))
+                    ) {
+                        return Either.ofLeft('Invalid library. No copies changed.');
+                    }
+                    versions.set(version.id, version);
+                    if (!validAncestry(versions)) {
+                        return Either.ofLeft('Could not add a version.');
+                    }
+                    await store.set(version.id, version);
+                    return Either.ofRight(version);
+                }
+                finally {
+                    await store.close();
+                }
+            });
+        }
+        catch {
+            return Either.ofLeft('Could not save this version. Check available storage.');
         }
     }
     async dispose() {
