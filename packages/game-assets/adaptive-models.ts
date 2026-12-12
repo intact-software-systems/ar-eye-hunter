@@ -1,4 +1,6 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera.js';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
@@ -20,6 +22,7 @@ import {
     type ModelQuality,
     type ResolvedModelQuality
 } from './model-quality.ts';
+import { ModelShadows } from './model-shadows.ts';
 import { SceneModels } from './scene-models.ts';
 
 export type { AdaptiveModel, ModelStatus };
@@ -52,6 +55,7 @@ export class AdaptiveModels {
     private readonly placements = new Set<ModelPlacement>();
     private readonly layoutFailures = new Set<string>();
     private readonly onSceneDisposed = () => this.dispose();
+    private shadows: ModelShadows | undefined;
     private choice: ModelQuality;
     private disposed = false;
 
@@ -77,6 +81,21 @@ export class AdaptiveModels {
 
     setQuality(choice: ModelQuality): void {
         this.choice = choice;
+    }
+
+    /** The scene's first directional light is the key. Register each floor after creating it. */
+    addShadowFloor(floor: AbstractMesh, exposure?: ModelShadows.Exposure): void {
+        if (this.disposed || floor.isDisposed() || floor.getScene() !== this.scene) {
+            return;
+        }
+        if (!this.shadows) {
+            const key = this.scene.lights.find((light) => light instanceof DirectionalLight);
+            if (!key) {
+                return;
+            }
+            this.shadows = new ModelShadows(key);
+        }
+        this.shadows.addFloor(floor, exposure);
     }
 
     place(id: string, parent: TransformNode): AdaptiveModel {
@@ -132,13 +151,14 @@ export class AdaptiveModels {
     }
 
     update(camera: Camera, elapsedSeconds: number): void {
-        if (!this.placements.size) {
+        if (!this.placements.size && !this.shadows) {
             return;
         }
         const frame = computeModelProjection(camera, this.quality, this.device.maxTextureSize);
         for (const placement of this.placements) {
             placement.draw(frame, elapsedSeconds);
         }
+        this.shadows?.update(camera, this.choice === 'ultra' && frame.quality === 'ultra', this.placements);
     }
 
     diagnostics(): AdaptiveModels.Diagnostics {
@@ -161,6 +181,8 @@ export class AdaptiveModels {
         for (const placement of this.placements) {
             placement.dispose();
         }
+        this.shadows?.dispose();
+        this.shadows = undefined;
         this.cache.dispose();
     }
 }

@@ -41,7 +41,8 @@ const PROP_ACCENTS = {
 export function createArenaWorld({ scene, layout, lanes, models, nowMs }: ArenaWorldInput): ArenaShadows {
     const shadows = new ArenaShadows(scene);
     const size = layout.halfSize * 2;
-    createArenaFloor(scene, size);
+    createArenaLights(scene);
+    createArenaFloor(scene, size, models);
     createArenaWalls(scene, layout.halfSize);
     const root = new TransformNode('arena-lanes', scene);
     const laneRings = new Map<string, Mesh>();
@@ -66,7 +67,6 @@ export function createArenaWorld({ scene, layout, lanes, models, nowMs }: ArenaW
         }
     }
     createArenaSigns(scene, layout.halfSize, nowMs);
-    createArenaLights(scene);
     createLayoutProps(scene, layout, nowMs);
     return shadows;
 }
@@ -122,7 +122,7 @@ export class ArenaShadows {
     }
 }
 
-function createArenaFloor(scene: Scene, arenaSize: number): void {
+function createArenaFloor(scene: Scene, arenaSize: number, models: AdaptiveModels): void {
     const floorMaterial = createMatrixMaterial({
         scene,
         name: 'matrix-floor-mat',
@@ -147,6 +147,8 @@ function createArenaFloor(scene: Scene, arenaSize: number): void {
         subdivisions: 24
     }, scene);
     floor.material = floorMaterial;
+    // Leave headroom for the key. The full-strength emissive grid saturates even in shade.
+    models.addShadowFloor(floor, { material: floorMaterial, emissive: 0.14, diffuse: 0.67 });
 }
 
 function createArenaWalls(scene: Scene, halfSize: number): void {

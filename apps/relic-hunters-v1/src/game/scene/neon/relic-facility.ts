@@ -156,6 +156,7 @@ function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBund
     floor.material = room.collapsed ? materials.danger : materials.floorPanel;
     floor.metadata = { roomId: room.id };
     floor.parent = root;
+    runtime.models.addShadowFloor(floor);
 
     const architecture = { runtime, room, root, accent };
     createRoomRails(architecture);
