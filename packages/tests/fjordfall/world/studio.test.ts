@@ -272,3 +272,22 @@ it('never treats a placement hit as a paint command', async () => {
     expect(studio.snapshot().pending).toEqual(fish);
     await studio.dispose();
 });
+
+it('tests a candidate privately, discards Back and makes Keep a single undo step', async () => {
+    const studio = await openStudio();
+    studio.beginPlacement('new');
+    studio.place();
+    const before = studio.snapshot().world;
+    const candidate = { ...studio.selection!, speed: 14 };
+    studio.tryObject(candidate, 'Drive');
+    expect(studio.snapshot().world).toBe(before);
+    expect(studio.snapshot().testing?.world.objects[0].speed).toBe(14);
+    studio.finishTest(false);
+    expect(studio.snapshot().world).toBe(before);
+    expect(studio.snapshot().mode).toBe('Build');
+    studio.tryObject(candidate, 'Drive');
+    studio.finishTest(true);
+    expect(studio.selection?.speed).toBe(14);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(before);
+});

@@ -83,7 +83,9 @@ export class SoloPlay {
     private pendingLookSeconds = 0;
     private cues: typeof sounds[number][] = [];
 
-    constructor(world: FjordWorld) {
+    private readonly previewId?: string;
+    constructor(world: FjordWorld, previewId?: string) {
+        this.previewId = previewId;
         this.clock.advance(0);
         this.objects = world.objects.map((item) => new PlayObject(item)).sort((a, b) => a.item.id < b.item.id ? -1 : 1);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
@@ -137,6 +139,12 @@ export class SoloPlay {
             if (!player) {
                 player = new Participant(id, resolveSpawn(computePlaySpace(this.objects, this.players.values())));
                 this.players.set(id, player);
+                const preview = this.previewId && this.byId.get(this.previewId);
+                if (
+                    preview && preview.item.rules.some((rule) => rule.actions.some((action) => action.kind === 'Drive'))
+                ) {
+                    player.enter(preview, computePlaySpace(this.objects, this.players.values(), player), this.tick);
+                }
             }
             players.push(player);
             const source = inputs.get(id)!;

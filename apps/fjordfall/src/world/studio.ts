@@ -154,6 +154,28 @@ export class Studio {
     select(selected: string) {
         this.publish({ selected, pending: undefined, tool: 'Orbit', notice: '', invalid: '' });
     }
+    tryObject(item: WorldObject, label: string) {
+        if (this.view.mode !== 'Build' || item.id !== this.selection?.id || this.view.pending) {
+            return;
+        }
+        const world = replaceObject(this.view.world, item);
+        const [issue] = validateWorld(world);
+        if (issue) {
+            this.message(issue);
+            return;
+        }
+        this.publish({ mode: 'Play', testing: { world, label, source: item.id }, notice: '' });
+    }
+    finishTest(keep: boolean) {
+        const testing = this.view.testing;
+        if (!testing) {
+            return;
+        }
+        this.publish({ mode: 'Build', testing: undefined });
+        if (keep) {
+            this.commit(testing.world);
+        }
+    }
     mode(mode: StudioMode) {
         if (mode === 'Play') {
             const issues = validateWorld(this.view.world);
@@ -197,7 +219,7 @@ export class Studio {
         return true;
     }
     history(redo: boolean) {
-        if (this.room?.offline) {
+        if (this.room?.offline || this.view.mode === 'Play') {
             return;
         }
         const previous = (redo ? this.future : this.past).pop();

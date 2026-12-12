@@ -10,6 +10,7 @@ export type StudioMode = 'Draw' | 'Build' | 'Play';
 export type BuildTool = 'Orbit' | 'Add' | 'Remove' | 'Paint' | 'Move';
 export interface StudioView {
     readonly world: FjordWorld;
+    readonly testing?: { readonly world: FjordWorld; readonly label: string; readonly source: string; };
     readonly worlds: readonly FjordWorld[];
     readonly target: { action: RuleAction; candidate: string; } | undefined;
     readonly selected: string;
@@ -28,6 +29,7 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
     return {
         world,
         worlds: [],
+        testing: undefined,
         target: undefined,
         selected: '',
         mode: playing ? 'Play' : world.objects.length ? 'Build' : 'Draw',
@@ -52,7 +54,11 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
     ) {
         return {};
     }
-    const next = { ...editView(view, change.world), notice: change.notice ?? '' };
+    const next = {
+        ...editView(view, change.world),
+        ...(view.testing ? { testing: undefined, mode: 'Build' as const } : {}),
+        notice: change.notice ?? (view.testing ? 'World changed. Try again.' : '')
+    };
     if (change.playing !== undefined) {
         return { ...next, mode: change.playing ? 'Play' : 'Build', tool: 'Orbit' };
     }

@@ -1,12 +1,18 @@
 import Ajv from 'ajv';
+import { abilities } from '../abilities/ability.ts';
 
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
 import { actions, SELF, sounds, triggers } from '../rules/object-rule.ts';
 import type { FjordWorld } from './fjord-world.ts';
 
-function record(properties: Record<string, object>) {
-    return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
+function record(properties: Record<string, object>, optional: Record<string, object> = {}) {
+    return {
+        type: 'object',
+        properties: { ...properties, ...optional },
+        required: Object.keys(properties),
+        additionalProperties: false
+    };
 }
 function integer(minimum: number, maximum: number) {
     return { type: 'integer', minimum, maximum };
@@ -48,6 +54,24 @@ const worldObject = record({
     solid: { type: 'boolean' },
     light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     rules: list(rule, 8)
+}, {
+    abilities: record({
+        enabled: { ...list({ enum: abilities }, 12, 1), uniqueItems: true },
+        horn: { type: 'boolean' },
+        lights: { type: 'boolean' },
+        sound: { enum: sounds },
+        strength: integer(1, 20),
+        axis: { enum: ['x', 'y', 'z'] },
+        spin: integer(-360, 360),
+        destination: { anyOf: [id, { const: '' }] },
+        route: list(
+            record({
+                x: { type: 'number', minimum: -1000, maximum: 1000 },
+                z: { type: 'number', minimum: -1000, maximum: 1000 }
+            }),
+            32
+        )
+    })
 });
 export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record({
     version: { const: 1 },

@@ -1,3 +1,4 @@
+import { abilityRules } from '../abilities/ability.ts';
 import {
     BLOCK_SIZE,
     computeVolume,
@@ -16,7 +17,7 @@ import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
 
 export class PlayObject {
-    readonly item: Pick<WorldObject, 'id' | 'name' | 'rules' | 'solid' | 'forward' | 'speed'>;
+    readonly item: WorldObject;
     readonly bounds: OccupiedBounds;
     box: Footprint;
     open = false;
@@ -26,8 +27,7 @@ export class PlayObject {
     }
 
     constructor(item: WorldObject) {
-        const { id, name, rules, solid, forward, speed } = item;
-        this.item = { id, name, rules: structuredClone(rules), solid, forward, speed };
+        this.item = { ...item, rules: structuredClone([...item.rules, ...abilityRules(item)]) };
         const volume = computeVolume(item.sketch);
         this.bounds = occupiedBounds(volume);
         this.box = computeFootprint(item, volume);

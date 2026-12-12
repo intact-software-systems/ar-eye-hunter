@@ -1,3 +1,4 @@
+import type { AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { ObjectRule } from '../rules/object-rule.ts';
 
@@ -14,6 +15,7 @@ export interface WorldObject extends GroundPoint {
     readonly speed: number;
     readonly solid: boolean;
     readonly light: string;
+    readonly abilities?: AbilitySettings;
     readonly rules: readonly ObjectRule[];
 }
 export interface FjordWorld {

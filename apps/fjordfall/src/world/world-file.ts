@@ -1,5 +1,6 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { abilityConflict } from '../abilities/ability.ts';
 
 import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { validateRules } from '../rules/object-rule.ts';
@@ -79,6 +80,10 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
             }
         }
         if (item) {
+            const conflict = abilityConflict(item);
+            if (conflict) {
+                issues.push(conflict);
+            }
             issues.push(...validateRules(item.rules, ids));
             bounds.push(computeFootprint(item, volume));
         }

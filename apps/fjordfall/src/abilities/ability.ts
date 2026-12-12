@@ -1,0 +1,114 @@
+import { SELF, type ObjectRule, type sounds } from '../rules/object-rule.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
+
+export const abilities = [
+    'Drive',
+    'Fly',
+    'Float',
+    'Light up',
+    'Play sound',
+    'Bounce',
+    'Open and close',
+    'Follow',
+    'Move',
+    'Pick up',
+    'Teleport',
+    'Spin'
+] as const;
+export type Ability = typeof abilities[number];
+export interface AbilitySettings {
+    readonly enabled: readonly Ability[];
+    readonly horn: boolean;
+    readonly lights: boolean;
+    readonly sound: typeof sounds[number];
+    readonly strength: number;
+    readonly axis: 'x' | 'y' | 'z';
+    readonly spin: number;
+    readonly destination: string;
+    readonly route: readonly { x: number; z: number; }[];
+}
+export const defaults: AbilitySettings = {
+    enabled: [],
+    horn: true,
+    lights: true,
+    sound: 'Bell',
+    strength: 6,
+    axis: 'y',
+    spin: 45,
+    destination: '',
+    route: []
+};
+export function controlsMotion(name: Ability) {
+    return name === 'Drive' || name === 'Fly' || name === 'Float';
+}
+export function setAbility(item: WorldObject, name: Ability, on: boolean): WorldObject {
+    const settings = item.abilities ?? defaults;
+    const enabled = on ? [...new Set([...settings.enabled, name])] : settings.enabled.filter((entry) => entry !== name);
+    if (!enabled.length) {
+        const { abilities: removed, ...rest } = item;
+        return rest;
+    }
+    return { ...item, abilities: { ...settings, enabled } };
+}
+export function abilityConflict(item: WorldObject): string {
+    const enabled = item.abilities?.enabled ?? [];
+    const control = enabled.find(controlsMotion);
+    const owners = enabled.filter((name) => ['Follow', 'Move', 'Pick up', 'Spin', 'Open and close'].includes(name));
+    if (control) {
+        owners.unshift(control);
+    }
+    if (owners.length > 1) {
+        return owners[0] + ' and ' + owners[1] + ' both move this creation. Remove one to continue.';
+    }
+    for (const rule of item.rules) {
+        if (rule.trigger !== 'Interact') {
+            continue;
+        }
+        for (const action of rule.actions) {
+            if (
+                owners.length && (action.target === SELF || action.target === item.id) &&
+                ['Drive', 'Toggle open', 'Open', 'Close'].includes(action.kind)
+            ) {
+                return owners[0] + ' conflicts with ' + action.kind + '. Edit the Interact rule or remove the ability.';
+            }
+        }
+    }
+    return '';
+}
+export function abilityRules(item: WorldObject): ObjectRule[] {
+    const settings = item.abilities;
+    if (!settings) {
+        return [];
+    }
+    const rules: ObjectRule[] = [];
+    const controls = settings.enabled.some(controlsMotion);
+    if (controls) {
+        rules.push({ id: 'control', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] });
+        if (settings.horn) {
+            rules.push({
+                id: 'horn',
+                trigger: 'Honk input',
+                actions: [{ kind: 'Play sound', sound: 'Horn', target: SELF }]
+            });
+        }
+        if (settings.lights) {
+            rules.push({ id: 'lights', trigger: 'Lights input', actions: [{ kind: 'Flash lights', target: SELF }] });
+        }
+    }
+    for (const name of settings.enabled) {
+        if (name === 'Open and close') {
+            rules.push({ id: 'gate', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: SELF }] });
+        }
+        if (name === 'Play sound') {
+            rules.push({
+                id: 'sound',
+                trigger: 'Interact',
+                actions: [{ kind: 'Play sound', target: SELF, sound: settings.sound }]
+            });
+        }
+        if (name === 'Light up') {
+            rules.push({ id: 'lamp', trigger: 'Interact', actions: [{ kind: 'Flash lights', target: SELF }] });
+        }
+    }
+    return rules;
+}
