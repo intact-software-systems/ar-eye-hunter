@@ -598,6 +598,23 @@ describe('a receiver whose ordered track has a gap', () => {
         expect(await readRenewalTimer(fixture, 4)).toMatchObject({ dueAtMs: START_MS + 7_000 });
     });
 
+    // The other side of timing from the due time: a timer armed after its own due time has passed is claimable at
+    // once, so a lane that ran nothing for 9 s sends the requests it missed one pass after another.
+    it('sends the requests a stalled lane missed one pass after another, since each was due before it was armed', async () => {
+        const fixture = createRenewalFixture('memory');
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+
+        await advanceThrough(fixture, [9_000, 9_000, 9_000]);
+
+        expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
+            ['3', 1],
+            ['3', 2],
+            ['3', 3],
+            ['3', 4]
+        ]);
+    });
+
     it('reports the gap again at once from a later copy when the reporter, with no deadline, keeps its timers only for the durable-effect retention', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 4_000 } });
         await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);

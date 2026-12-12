@@ -4207,6 +4207,68 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     track at its start, then a copy at 3.2 s, sends 6 gap NACKs from two chains until the hold ends, where `main`
     sends 4 and 4 repair requests. A renewal claimed more than the margin late, after its reporter expired, is still
     vouched for and lost (a third request due 4.5 s into a reporter of 7.6 s and claimed 3.2 s late).
+- Amended 2026-12-12, ruling "Time from due time (Recommended)", asked through AskUserQuestion and relayed by the "ALM
+  production readiness plan" session; the question is below, word for word. This writes outside AppInbox: it departs
+  from the rule "AppInbox is mandatory for every incoming database mutation" by one field in a row the approved
+  transport store `alm-inbound-admission` already writes. What AppInbox would cost instead: not measured.
+  - The defect (re-review 5): a renewal armed the next number's timer its interval after the renewal ran, so claims
+    that each ran late added up along a chain. With every claim 34 ms late the fourth request was 102 ms late; the
+    margin above then held only while the claims of one chain were together under 100 ms late. Measured on the head
+    before this amendment, a reporter then an arrival, 21,000 cells per lateness: the arrival's gap was asked for
+    nothing where `main` asks in 40 cells with every claim 50 ms late and in 140 at 100 ms.
+  - Now each renewal is due its interval after the one before it was due, however late that one ran. The `renew-gap`
+    work row records its due time in its payload (`dueAtMs` on `ALInboundGapRenewalEffect`), since a claimed row no
+    longer states it, and the row is first claimable then (`computeALInboundWorkEntry`). An admission sets it to the
+    arrival plus the first interval, in its computation, which takes the lane's stretch; a renewal sets its
+    successor's to its own plus the next interval.
+  - Rows written, and the paths that write them: the one `resource_inbox` work row
+    `AL_INBOUND/<namespace>/renew-gap:<trackKey>:<from>:<to>:<requestNumber>:<msgId>`, at the two moments it was
+    written before. In the admission commit of a message that reports a gap (`toALInboundGapRenewalEffects`, on the
+    store's incoming paths through `inboundRuntime.admitIncomingMessage` to `commitBundle` and
+    `PSqlAdmissionWorkBackend.write`, and the replay of a parked admission); a held start range's timer and a
+    restart's are this same write. And when a renewal runs from the timer row the inbound worker claimed and retains
+    the next number's timer by `workPort.retainIfAbsent` on the backend's own queue, outside that commit
+    (`ALInboundGapRenewal.renew`, the registered `downstream-work` surface). The work queue's claims, releases and
+    completion update the row's status as before and carry the payload as stored. In the browser the same row is in
+    the memory or IndexedDB queue. No new row, key, column or write call: the payload is JSON in the row's resource
+    column, so no migration. The effect id does not name the field. The registry entry records the ruling.
+  - A stored row without the field is refused as every malformed row is; no fallback is read. A timer a build
+    before this change wrote is therefore refused by this build, and one this build wrote by that build, while two
+    builds share one store during a deploy and after a rollback: that chain asks no more, and its reporter's slot,
+    written by the older build, vouches for nothing, so the next arrival reports. A held start range's timer lost
+    this way leaves the hold to the next arrival's timer.
+  - Measured in the runtime against `main` `7c345e1580`, the same 21,000 cells per lateness (35 reporter lifetimes,
+    20 arrival times, 10 arrival lifetimes, three stretches), every claim that late: with claims on time, 50 ms late
+    and 100 ms late the arrival's gap is asked for in every cell where `main` asks, and the rule as written predicts
+    every cell. With every claim 150 ms late it is asked for nothing in 140 cells, all at the longest stretch behind
+    reporters living 1, 50 or 150 ms past a renewal's latest due time (1,601, 1,650, 4,601, 4,650, 10,601 and
+    10,650 ms): one claim later than the margin, the limit above.
+  - A timer armed after its own due time has passed is claimable at once. A lane that ran nothing for longer than
+    an interval (a suspended page, a blocked thread) therefore sends the requests it missed one pass after another
+    when it runs again, where before they were spaced by their intervals from the late run: after 9 s of nothing,
+    requests 2, 3 and 4 go out together, and the origin answers each number with a retransmission from the repair
+    budget. A test pins it. This follows from the ruling and was not part of the question.
+  - The gap NACK a renewal writes is its own work row and expires with the renewal, so a renewal claimed late must
+    leave time for that row's claim too. Measured on the real engine with real timers, from the renewal's claim to
+    the NACK's: 0 to 3 ms on memory (median 1); on IndexedDB a median of 3 to 4 ms and at most 12 ms idle, a median
+    of 5 to 8 ms, a 95th percentile of 19 to 48 ms and at most 48 ms while the thread admits copies. So the margin
+    holds the renewal's lateness and the NACK's claim together: a renewal claimed the full 100 ms late behind a
+    reporter that ends 1 ms after the margin loses its NACK. It is a stated limit; no margin was added for it.
+  - A sparse stream sends more than `main`. One copy every 3.5 to 12 s for 60 s behind a gap never repaired:
+
+    | A copy every | Copies | Each living 5 s: this change / `main` | Each living 12 s or more: this change / `main` |
+    | ------------ | ------ | ------------------------------------- | ---------------------------------------------- |
+    | 3.5 s        | 18     | 54 gap NACKs / 20 + 20                | 36 / 21 + 21                                   |
+    | 5 s          | 12     | 36 / 14 + 14                          | 24 / 15 + 15                                   |
+    | 7 s          | 9      | 27 / 11 + 11                          | 36 / 12 + 12                                   |
+    | 8 s          | 8      | 24 / 10 + 10                          | 32 / 11 + 11                                   |
+    | 12 s         | 5      | 15 / 7 + 7                            | 20 / 8 + 8                                     |
+
+    `main`'s pairs are gap NACKs and repair requests, sent together. So up to 1.5 times `main`'s controls (36
+    against 24) and 3 times its moments of asking (36 against 12). The cause is the rulings' own: each copy that
+    reports arms its own chain of up to four requests, and copies 7 s or more apart each report, where `main`'s
+    later copies report once and only the first is renewed. A copy every 2 s or less sends no more controls than
+    `main`.
 - Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
   reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
   of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
@@ -4219,6 +4281,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts`,
   `packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts`,
   `packages/shared/alm/inbound/al-inbound-ordering-validation.ts`,
+  `packages/shared/alm/inbound/al-inbound-work-entry.ts`,
   `packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/tests/shared/alm/lost-repair-frame-stream.test.ts`,
@@ -4229,7 +4292,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`,
   `packages/tests/shared-server/integration/postgres/al-inbound-gap-renewal.test.ts`
-- Source: Maintainer answers in the session of 2026-12-11, and the two answers of 2026-12-12 relayed by the "ALM
+- Source: Maintainer answers in the session of 2026-12-11, and the three answers of 2026-12-12 relayed by the "ALM
   production readiness plan" session.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
@@ -4393,6 +4456,36 @@ Question B (header "Timer margin"):
 >     63 requests, and a steady 4.4 s stream sends 642 in 12 s against main's 484. A repeat 3.2 s late is still
 >     lost."
 > - Answer: "100 ms margin (Recommended)".
+
+The question of 2026-12-12 on late repeats (header "Late repeats"), and its options, word for word. It was asked
+through AskUserQuestion on 2026-12-12 and relayed by the "ALM production readiness plan" session.
+
+> From "ALM task receiving", on #1172 (T31, one gap report per gap).
+>
+> Background: a receiver asks up to four times for a missing message, and later messages stay silent because they
+> trust those repeats. Your 100 ms margin assumed one late repeat. But each repeat is timed from when the previous
+> one actually ran, so delays add up: if every repeat runs 34 ms late, the 4th is 102 ms late and is lost (the 3rd
+> is lost from 51 ms per repeat). Then nobody asks until the next message arrives, where main would have asked. A
+> probe found this in 40 of 21,000 cases at 50 ms per repeat and 140 at 100 ms, all where the trusted message's
+> lifetime was near 4.6 s or 10.6 s. Under load the measured median delay was 55 ms.
+>
+> Option 1 involves a stored row. This writes outside AppInbox: the gap-repeat timer row already written on main
+> gains one field, its due time. The row is written when a gap report is stored or repeated, by the approved
+> transport store alm-inbound-admission: in PostgreSQL on the WS server, and in the browser/memory store. The rule
+> it departs from is "AppInbox is mandatory for every incoming database mutation". It adds no new row and no new
+> write. The cost of using AppInbox instead: not measured.
+>
+> Which should #1172 do?
+>
+> - Options:
+>   - "Time from due time (Recommended)": "Each repeat is scheduled from when the previous one was due, not when it
+>     ran. Delays no longer add up, and the 100 ms margin holds for every repeat. Approves the one extra field in the
+>     existing timer row, as described above. Needs code, tests and a review round."
+>   - "Grow the margin per repeat": "Margins of 100, 200 and 300 ms for repeats 2, 3 and 4. No stored change. Cost: a
+>     few more later messages ask for themselves, so a few more requests, but fewer than main."
+>   - "State it as a limit": "No change. The docs say the 100 ms margin covers the whole chain of repeats, about
+>     33 ms per repeat by the 4th."
+> - Answer: "Time from due time (Recommended)".
 
 ### D1102
 

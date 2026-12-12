@@ -1049,8 +1049,12 @@ lives 1.6 s or less never vouches, since its first renewal, due 1 to 1.5 s after
 margin before it expires: every such copy behind a standing gap reports it, as before D1101 but by one control, and
 one that lives past 1 s may renew once as well. And the timer of a held start range outlives its copy (below), which
 the rule does not read, so an arrival after that copy's own lifetime arms a second chain beside the held one until the
-hold ends. A renewal the lane claims more than the margin late, after its reporter expired, was vouched for and never
-ran; the next arrival reports. An arrival's gap NACK names only the ranges it reports itself. A copy that reveals a
+hold ends. Each renewal is due its interval after the one before it was due, not after it ran: the timer row records
+its due time (`dueAtMs`), so claims that each run late do not add up along a chain, and the margin holds for every
+renewal alone. It has to hold the claim of the gap NACK the renewal writes as well, whose row expires with the renewal.
+A renewal that runs, with its NACK, more than the margin after it was due and after its reporter expired was vouched
+for and never asked; the next arrival reports. A timer armed after its own due time has passed is claimable at once,
+so a lane that ran nothing for longer than an interval sends the requests it missed one pass after another. An arrival's gap NACK names only the ranges it reports itself. A copy that reveals a
 missing sequence below every copy that reported one, as a WS server's `every-track` observer finds through a copy's
 carrier prior, reports that sequence and arms its timer. After a carrier hand-over the first copy over the new
 carrier reports the gap again and arms its timers there; the copies after it on that carrier report nothing. A copy
