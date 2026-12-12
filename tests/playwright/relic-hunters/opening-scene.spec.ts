@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 
 import { initBrowserTestTransport, startRelicBrowserBackend } from './relic-browser-backend.ts';
+import { waitForExpeditionScene } from './relic-browser-room-workflow.ts';
 import { createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
 
 interface OpeningArtworkObservation {
@@ -62,7 +63,7 @@ test('replaces opening artwork with an advancing native expedition on user room 
     expect(await page.locator('html').getAttribute('data-test-webgl-contexts')).toBeNull();
     await page.getByRole('button', { name: 'New Room', exact: true }).click();
     const expedition = page.getByLabel('Relic Hunters neon cyber-dojo canvas', { exact: true });
-    await expect(expedition).toHaveAttribute('data-scene-ready', 'true');
+    await waitForExpeditionScene(page);
     await expect(expedition).toBeInViewport({ ratio: 0.6 });
     await expect(artwork).toHaveCount(0);
     // interaction: only the actual expedition allocates a graphics context.

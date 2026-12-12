@@ -97,8 +97,10 @@ it('does not overwrite an occupied digest path or publish a selection pointing t
 
 it('preserves pillar colours and the emissive UV band at every detail and sorts props by ID', async () => {
     cpSync('assets/3d/signal-pillar', join(root, 'assets/3d/signal-pillar'), { recursive: true });
-    const arena = JSON.parse(readFileSync('apps/ar-eye-hunter-v1/game-assets.json', 'utf8'));
-    const selection = arena.filter(({ id }: SelectedAsset) => id === 'signal-pillar');
+    const selection = [{
+        id: 'signal-pillar',
+        budget: { bytes: 262144, triangles: 2000, materials: 1, textureSize: 512, textureBytes: 5592400 }
+    }];
     writeSelection(selection);
     const prepared = await readPrepared();
     const levels = prepared.index['signal-pillar'];

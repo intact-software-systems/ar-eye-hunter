@@ -34,6 +34,7 @@ export async function playArenaTournament(
     }
     await winner.bringToFront();
 
+    await canvas.click();
     await moveWithKeyboard({ page: winner, roomId, frames, initial });
     await scoreWithTouch(winner, roomId, frames);
     await winner.keyboard.press('Escape');
