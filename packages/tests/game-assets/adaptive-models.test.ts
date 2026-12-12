@@ -45,9 +45,14 @@ beforeEach(() => {
 function createModels(fetch: typeof globalThis.fetch): AdaptiveModels {
     return new AdaptiveModels(scene, {
         files: {
-            hero: [{ file: 'art/0', textureSize: 1024, clipSeconds: {} }],
-            tiered: [{ file: 'art/0', textureSize: 1024, clipSeconds: {} }, { file: 'art/1', textureSize: 512, clipSeconds: {} }],
-            explorer: levels.map(({ textureSize, clipSeconds }, index) => ({ clipSeconds, file: 'art/' + index, textureSize }))
+            hero: [{ file: 'art/0', heightMetres: 1.88, textureSize: 1024, clipSeconds: {} }],
+            tiered: [{ file: 'art/0', heightMetres: 1.88, textureSize: 1024, clipSeconds: {} }, {
+                file: 'art/1',
+                heightMetres: 1.88,
+                textureSize: 512,
+                clipSeconds: {}
+            }],
+            explorer: levels.map(({ textureSize, clipSeconds }, index) => ({ clipSeconds, heightMetres: 1.88, file: 'art/' + index, textureSize }))
         },
         baseUrl: '/nested/',
         quality: 'ultra',
@@ -66,7 +71,7 @@ function response(index: number): Response {
 }
 
 it('projects the scaled owner into the camera viewport, suppresses jitter and wakes after culling', async () => {
-    const placement = models.place('explorer', parent, 1.88);
+    const placement = models.place('explorer', parent);
     parent.position.z = -5;
     models.update(camera, 0);
     expect(downloads).toEqual([]);
@@ -98,8 +103,8 @@ it('projects the scaled owner into the camera viewport, suppresses jitter and wa
 it('retains the blended grip pose and clock when independent explorers cross detail bands', async () => {
     const other = new TransformNode('other', scene);
     other.position.z = 10;
-    const near = models.place('explorer', parent, 1.88);
-    const far = models.place('explorer', other, 1.88);
+    const near = models.place('explorer', parent);
+    const far = models.place('explorer', other);
     models.update(camera, 0);
     await expect.poll(() => [near.level, far.level]).toEqual([0, 3]);
     const held = new TransformNode('held', scene);
@@ -160,7 +165,7 @@ it('ignores superseded downloads and keeps the current actor after a corrupt rep
         }
         return String(url).endsWith('/3') ? response(3) : new Response('broken');
     });
-    const actor = cache.place('explorer', parent, 1.88);
+    const actor = cache.place('explorer', parent);
     cache.update(camera, 0);
     cache.setQuality('low');
     cache.update(camera, 0);
@@ -191,7 +196,7 @@ it('cancels live downloads on scene destruction without waking the dead scene', 
         }
         return slow.promise;
     });
-    cache.place('explorer', parent, 1.88);
+    cache.place('explorer', parent);
     cache.update(camera, 0);
     scene.dispose();
     expect(signals[0].aborted).toBe(true);
@@ -202,10 +207,10 @@ it('cancels live downloads on scene destruction without waking the dead scene', 
 });
 
 it('recovers if the parent is disabled between draws while its initial download finishes', async () => {
-    const first = models.place('explorer', parent, 1.88);
+    const first = models.place('explorer', parent);
     const other = new TransformNode('also waiting', scene);
     other.position.z = 0.8;
-    const witness = models.place('explorer', other, 1.88);
+    const witness = models.place('explorer', other);
     models.update(camera, 0);
     parent.setEnabled(false);
     await expect.poll(() => witness.level).toBe(0);
@@ -217,7 +222,7 @@ it('recovers if the parent is disabled between draws while its initial download 
 });
 
 it('opens on the accepted movement and keeps its pose on an idle redraw', async () => {
-    const actor = models.place('explorer', parent, 1.88);
+    const actor = models.place('explorer', parent);
     actor.update({ speed: 4, elapsedSeconds: 0.1 });
     models.update(camera, 0.1);
     await expect.poll(() => actor.level).toBe(0);
@@ -227,7 +232,7 @@ it('opens on the accepted movement and keeps its pose on an idle redraw', async 
 });
 
 it('suppresses a loaded model when no level fits the new texture cap and restores it without a download', async () => {
-    const actor = models.place('hero', parent, 1.88);
+    const actor = models.place('hero', parent);
     models.update(camera, 0);
     await expect.poll(() => actor.level).toBe(0);
     models.setQuality('low');
@@ -241,7 +246,7 @@ it('suppresses a loaded model when no level fits the new texture cap and restore
 });
 
 it('restores the current running pose when a camera-only redraw unculls an actor', async () => {
-    const actor = models.place('explorer', parent, 1.88);
+    const actor = models.place('explorer', parent);
     actor.update({ speed: 4, elapsedSeconds: 0.2 });
     models.update(camera, 0.2);
     await expect.poll(() => actor.level).toBe(0);
@@ -257,8 +262,8 @@ it('restores the current running pose when a camera-only redraw unculls an actor
 it('advances the initial run phase across all accepted frames during a slow download', async () => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
-    const actor = waiting.place('explorer', parent, 1.88);
-    const reference = models.place('explorer', parent, 1.88);
+    const actor = waiting.place('explorer', parent);
+    const reference = models.place('explorer', parent);
     reference.update({ speed: 4, elapsedSeconds: 0.2 });
     models.update(camera, 0.2);
     for (let i = 0; i < 10; i++) {
@@ -280,8 +285,8 @@ it.each([
 ])('keeps $clip in phase when a jump ends before the model arrives', async ({ clip, before, landing, step }) => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
-    const actor = waiting.place('explorer', parent, 1.88);
-    const reference = models.place('explorer', parent, 1.88);
+    const actor = waiting.place('explorer', parent);
+    const reference = models.place('explorer', parent);
     models.update(camera, 0);
     await expect.poll(() => reference.level).toBe(0);
     for (
@@ -308,7 +313,7 @@ it.each([
 
 it('does not keep displaying an oversized model after a compatible replacement fails', async () => {
     const cache = createModels(async (url) => String(url).endsWith('/0') ? response(0) : new Response('broken'));
-    const actor = cache.place('tiered', parent, 1.88);
+    const actor = cache.place('tiered', parent);
     cache.update(camera, 0);
     await expect.poll(() => actor.level).toBe(0);
     cache.setQuality('low');
@@ -320,24 +325,25 @@ it('does not keep displaying an oversized model after a compatible replacement f
     expect(actor.model?.isEnabled()).toBe(true);
 });
 
-const explorerLayout = [
-    { id: 'guard', model: 'explorer', anchor: 'Gate', translation: [0, 0, 0], scale: 1, yaw: 0 }
-] as const;
-const heights = new Map([['explorer', 1.88]]);
+const explorerLayout = {
+    placements: [
+        { id: 'guard', model: 'explorer', anchor: 'Gate', translation: [0, 0, 0], scale: 1, yaw: 0 }
+    ]
+} as const;
 
 it('shares a delayed level across room replacements and leaves only live placements', async () => {
     const slow = Promise.withResolvers<Response>();
     const cache = createModels(async (url) => String(url).endsWith('/0') ? slow.promise : response(3));
-    cache.placeLayout(parent, explorerLayout, heights);
+    cache.placeLayout(parent, explorerLayout);
     let room = new TransformNode('bay', scene);
     room.position.z = 0.8;
-    cache.placeLayout(room, explorerLayout, heights);
+    cache.placeLayout(room, explorerLayout);
     cache.update(camera, 0);
     for (let i = 0; i < 2; i++) {
         room.dispose();
         room = new TransformNode('bay', scene);
         room.position.z = 0.8;
-        cache.placeLayout(room, explorerLayout, heights);
+        cache.placeLayout(room, explorerLayout);
         cache.update(camera, 0);
     }
     slow.resolve(response(0));
@@ -364,26 +370,28 @@ it.each([
     scene.useRightHandedSystem = rightHanded;
     parent.position.set(10, 0, -5);
     parent.rotation.y = Math.PI / 2;
-    models.placeLayout(parent, [{ ...explorerLayout[0], translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }], heights);
-    const anchor = parent.getChildTransformNodes()[0];
+    const [{ anchor }] = models.placeLayout(
+        parent,
+        { placements: [{ ...explorerLayout.placements[0], translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }] },
+        80
+    );
     // The two yaw rotations cancel in a left-handed scene and sum to a half-turn in glTF space.
     const point = Vector3.TransformCoordinates(new Vector3(1, 2, 3), anchor.computeWorldMatrix(true));
     expect(point.asArray()).toEqual(expected.map((coordinate) => expect.closeTo(coordinate, 6)));
 });
 
-it('reports missing height, missing model and repeated failed download once each in a scene', async () => {
+it('reports missing model and repeated failed download once each in a scene', async () => {
     const cache = createModels(async () => new Response(null, { status: 503 }));
-    const layout = [...explorerLayout, { ...explorerLayout[0], model: 'absent' }, { ...explorerLayout[0], model: 'tiered' }];
-    const measured = new Map([...heights, ['absent', 2] as const]);
+    const [guard] = explorerLayout.placements;
+    const layout = { placements: [guard, { ...guard, model: 'absent' }] };
     for (let i = 0; i < 2; i++) {
-        cache.placeLayout(parent, layout, measured);
+        cache.placeLayout(parent, layout);
     }
     cache.update(camera, 0);
     await expect.poll(() => cache.diagnostics().failures).toEqual(expect.arrayContaining([
         expect.stringContaining('absent'),
-        expect.stringContaining('tiered'),
         expect.stringContaining('503')
     ]));
-    expect(cache.diagnostics().failures).toHaveLength(3);
+    expect(cache.diagnostics().failures).toHaveLength(2);
     expect(parent.getChildMeshes()).toHaveLength(0);
 });

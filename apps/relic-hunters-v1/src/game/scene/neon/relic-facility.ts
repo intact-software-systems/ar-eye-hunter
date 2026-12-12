@@ -23,8 +23,6 @@ import {
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
 import { FLOOR_Y, ROOM_FLOOR_SIZE } from './relic-scene-space.ts';
 
-const vaultModelHeights = new Map([['signal-pillar', 4.8]]);
-
 interface RoomArchitecture {
     readonly runtime: RelicSceneRuntime;
     readonly room: RelicRoom;
@@ -166,7 +164,7 @@ function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBund
     const bay = new TransformNode('vault-bay', scene);
     bay.parent = root;
     bay.position.y = FLOOR_Y;
-    runtime.models.placeLayout(bay, runtime.layouts[bay.name], vaultModelHeights);
+    runtime.models.placeLayout(bay, runtime.layouts[bay.name]);
     const light = new PointLight(
         `facility-room-${room.id}-accent-light`,
         new Vector3(position.x, 3.2, position.z),
@@ -260,7 +258,7 @@ function createSearchKiosk(
     const beacon = new TransformNode('atlas', runtime.scene);
     beacon.parent = root;
     beacon.position.set(kiosk.position.x, FLOOR_Y, kiosk.position.z);
-    runtime.models.place('atlas-beacon', beacon, 2.93);
+    runtime.models.place('atlas-beacon', beacon);
     const pad = MeshBuilder.CreateCylinder(
         'search-pad',
         { height: 0.04, diameter: 1.65, tessellation: 24 },

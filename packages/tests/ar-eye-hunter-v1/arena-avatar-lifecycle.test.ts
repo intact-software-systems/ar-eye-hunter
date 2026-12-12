@@ -3,7 +3,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { readFile } from 'node:fs/promises';
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { createInitialArenaState, spawnWeaponPickup } from '@ar-eye-hunter/simulation.ts';
 import { createRallarMotionBuffer } from '@shared/rallar-motion/mod.ts';
@@ -11,7 +16,11 @@ import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
 
 import type { PlayerPose, RemotePlayer } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { syncRemoteAvatars } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-peer-view.ts';
-import type { PickupAvatar, RemoteAvatar, TargetAvatar } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
+import type {
+    PickupAvatar,
+    RemoteAvatar,
+    TargetAvatar
+} from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
 import { syncPickupAvatars, syncTargetAvatars } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-target-view.ts';
 
 /** Only raster drawing is replaced; Babylon owns real mesh/material/texture lifetimes. */
@@ -90,7 +99,7 @@ it('animates the accepted interpolated peer at ground level and releases the rig
     const camera = new FreeCamera('observer', new Vector3(0, 1, 0), scene);
     let now = 1000;
     const models = new AdaptiveModels(scene, {
-        files: { 'rallar-explorer': [{ file: 'explorer.glb', textureSize: 256, clipSeconds: {} }] },
+        files: { 'rallar-explorer': [{ file: 'explorer.glb', heightMetres: 1.879, textureSize: 256, clipSeconds: {} }] },
         baseUrl: '/',
         quality: 'auto',
         fetch: async () => new Response(Uint8Array.from(bytes)),

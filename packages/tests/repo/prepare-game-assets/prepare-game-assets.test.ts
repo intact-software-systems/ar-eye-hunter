@@ -77,6 +77,12 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
     expect((await readPrepared()).index).toEqual({});
 });
 
+it('rejects flat geometry with a matching zero-height sidecar before it can silently disappear at every LOD', async () => {
+    await writeMarker(0);
+    writeDescription({ ...marker, bounds: { ...marker.bounds, max: [2, 0, 1] } });
+    expect((await prepareGameAssets(root, app)).left).toMatch(/marker.*positive height/);
+});
+
 it('keeps an untextured base that fits exactly even if indexing the same triangles costs more', async () => {
     const original = await readPrepared();
     writeSelection([{ id: 'marker', budget: { ...marker.budget, bytes: original.index.marker[0].bytes } }]);

@@ -2,8 +2,16 @@ import type { Camera } from '@babylonjs/core/Cameras/camera.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
-import type { LayoutPlacement } from './layout.ts';
-import { ModelPlacement, type AdaptiveModel, type ModelStatus } from './model-placement.ts';
+import {
+    computeLayoutTranslation,
+    type GameLayout,
+    type LayoutPlacement
+} from './layout.ts';
+import {
+    ModelPlacement,
+    type AdaptiveModel,
+    type ModelStatus
+} from './model-placement.ts';
 import { computeModelProjection } from './model-projection.ts';
 import {
     resolveModelQuality,
@@ -23,6 +31,11 @@ export namespace AdaptiveModels {
         readonly quality: ModelQuality;
         readonly fetch: typeof globalThis.fetch;
         readonly requestRedraw: () => void;
+    }
+    export interface PlacedModel {
+        readonly placement: LayoutPlacement;
+        readonly anchor: TransformNode;
+        readonly model: AdaptiveModel;
     }
     export interface Diagnostics {
         readonly quality: ResolvedModelQuality;
@@ -66,11 +79,10 @@ export class AdaptiveModels {
         this.choice = choice;
     }
 
-    place(id: string, parent: TransformNode, heightMetres: number): AdaptiveModel {
+    place(id: string, parent: TransformNode): AdaptiveModel {
         const placement = new ModelPlacement({
             id,
             parent,
-            heightMetres,
             levels: this.config.files[id] ?? [],
             baseUrl: this.config.baseUrl,
             cache: this.cache,
@@ -86,39 +98,37 @@ export class AdaptiveModels {
         return placement;
     }
 
-    /** The owner places the layout origin. The room's lifetime owns all its child anchors. */
+    /** The owner places the layout origin. Disposing that origin retires all child anchors. */
     placeLayout(
         root: TransformNode,
-        placements: readonly LayoutPlacement[] | undefined,
-        heights: ReadonlyMap<string, number>
-    ): void {
+        layout: GameLayout | undefined,
+        spanMetres?: number
+    ): readonly AdaptiveModels.PlacedModel[] {
         if (this.disposed || root.isDisposed()) {
-            return;
+            return [];
         }
-        if (!placements) {
+        if (!layout) {
             this.layoutFailures.add(`Missing layout ${root.name}`);
-            return;
+            return [];
         }
-        for (const placement of placements) {
+        const placed: AdaptiveModels.PlacedModel[] = [];
+        // Reflect the glTF pose in Z for a left-handed Babylon scene. The loader owns the mesh.
+        const sign = this.scene.useRightHandedSystem ? 1 : -1;
+        for (const placement of layout.placements) {
             const { model, translation, yaw, scale } = placement;
-            const height = heights.get(model);
-            if (height === undefined || !Number.isFinite(height) || height <= 0) {
-                this.layoutFailures.add(`${root.name} requires a measured height for ${model}`);
-                continue;
-            }
             if (!this.config.files[model]?.length) {
                 this.layoutFailures.add(`${root.name} missing model ${model}`);
                 continue;
             }
+            const [x, y, z] = computeLayoutTranslation(translation, layout.referenceSpanMetres, spanMetres);
             const anchor = new TransformNode(placement.anchor, this.scene);
             anchor.parent = root;
-            // Reflect the glTF pose in Z for a left-handed Babylon scene. The loader owns the mesh.
-            const sign = this.scene.useRightHandedSystem ? 1 : -1;
-            anchor.position.set(translation[0], translation[1], sign * translation[2]);
+            anchor.position.set(x, y, sign * z);
             anchor.rotation.y = sign * yaw;
             anchor.scaling.setAll(scale);
-            this.place(model, anchor, height);
+            placed.push({ placement, anchor, model: this.place(model, anchor) });
         }
+        return placed;
     }
 
     update(camera: Camera, elapsedSeconds: number): void {

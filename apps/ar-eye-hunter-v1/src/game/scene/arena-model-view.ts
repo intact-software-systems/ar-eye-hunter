@@ -53,7 +53,13 @@ export class ArenaModelView {
             fetch: globalThis.fetch,
             requestRedraw: this.redraw
         });
-        const shadows = createArenaWorld({ scene, layout, models: this.models, nowMs });
+        const shadows = createArenaWorld({
+            scene,
+            layout,
+            lanes: import.meta.env.GAME_ASSET_LAYOUTS?.['arena-lanes'],
+            models: this.models,
+            nowMs
+        });
         if (previewSpawn) {
             this.preview = new ArenaPreview({ scene, models: this.models, spawn: previewSpawn, shadows });
         }
@@ -103,7 +109,7 @@ class ArenaPreview {
             const root = new TransformNode('concourse-' + index, scene);
             root.position.set(x + side, 0, z + depth);
             root.rotation.y = Math.PI + (index === 0 ? 0.49 : -0.75);
-            const explorer = models.place('rallar-explorer', root, 1.879);
+            const explorer = models.place('rallar-explorer', root);
             shadows.attach(explorer, root, 1.55);
             return { root, explorer };
         });

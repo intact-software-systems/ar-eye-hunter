@@ -33,6 +33,7 @@ export interface PreparedGameAssets {
 
 interface GameAssetFile extends TextureCost, ModelMeasurements {
     readonly file: string;
+    readonly heightMetres: number;
     readonly digest: string;
     readonly bytes: number;
 }
@@ -147,6 +148,11 @@ async function writeStagedAsset(
         if (!description.right) {
             return Either.ofLeft(`metadata ${description.left}`);
         }
+        const { min, max } = description.right.bounds;
+        const heightMetres = max[1] - min[1];
+        if (heightMetres <= 0) {
+            return Either.ofLeft(`bounds actual ${heightMetres} m, expected positive height for LOD projection`);
+        }
         const prepared = await optimizeAsset(asset.right.glb, description.right, selected.budget);
         if (!prepared.right) {
             return Either.ofLeft(`export ${prepared.left}`);
@@ -157,7 +163,7 @@ async function writeStagedAsset(
             const digest = computeDigest(bytes);
             const file = `${selected.id}.${digest}.glb`;
             await writeFile(join(staging, file), bytes);
-            levels.push({ file, digest, bytes: bytes.byteLength, ...measurements });
+            levels.push({ file, digest, heightMetres, bytes: bytes.byteLength, ...measurements });
         }
         return Either.ofRight(levels);
     }

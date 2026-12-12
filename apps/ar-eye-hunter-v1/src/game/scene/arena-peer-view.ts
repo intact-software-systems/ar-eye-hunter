@@ -4,7 +4,11 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { clamp } from '@ar-eye-hunter/arena-math.ts';
 
-import type { PlayerPose, RemotePlayer, RemoteShot } from '../arena-contracts.ts';
+import type {
+    PlayerPose,
+    RemotePlayer,
+    RemoteShot
+} from '../arena-contracts.ts';
 import { avatarAccentForPalette } from '../avatarProfile.ts';
 import type { RemoteAvatar } from './arena-scene-contracts.ts';
 import { createImpact, createTracer } from './arena-scene-effects.ts';
@@ -119,7 +123,7 @@ export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonl
 function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPose): RemoteAvatar {
     const { scene, modelView } = runtime;
     const root = new TransformNode('remote-' + sessionId, scene);
-    const explorer = modelView.models.place('rallar-explorer', root, 1.879);
+    const explorer = modelView.models.place('rallar-explorer', root);
     const accentMaterial = createMatrixMaterial({
         scene,
         name: 'peer-colour-' + sessionId,

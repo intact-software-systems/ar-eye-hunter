@@ -13,7 +13,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveConfig } from 'vite';
-import { beforeEach, expect, it } from 'vitest';
+import {
+    beforeEach,
+    expect,
+    it
+} from 'vitest';
 
 import { createGameAssetPlugin } from '../../../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
@@ -57,7 +61,8 @@ it.each(['serve', 'build'] as const)('embeds the selected layout with base-relat
     }, command);
     const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
     const layouts = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_LAYOUTS']);
-    expect(layouts.hall).toEqual([east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })));
+    expect(files[model][0].heightMetres).toBe(4.8);
+    expect(layouts.hall.placements).toEqual([east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })));
     const folder = command === 'build' ? 'assets' : '.artifacts/game-assets';
     expect(config.base + files[model][0].file).toMatch(new RegExp('^/vault/' + folder + '/signal-pillar[.][a-f0-9]+[.]glb$'));
 });
@@ -81,19 +86,26 @@ it('composes nested transforms in glTF space and shares one unchanged model inde
     const index = join(original.directory, 'index.json');
     const bytes = readFileSync(index);
     writeFileSync(selection, '["hall"]');
+    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120 }));
     writeLayout([
         { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1] },
         { name: 'West', translation: [1, 0, 0], rotation: [0, -0.5, 0, Math.sqrt(0.75)], scale: [0.25, 0.25, 0.25] },
         { name: 'East' }
     ], [0, 2]);
     const prepared = await readPrepared();
-    expect(prepared.layouts.hall).toEqual([
+    expect(prepared.layouts.hall.referenceSpanMetres).toBe(120);
+    expect(prepared.layouts.hall.placements).toEqual([
         { ...east, translation: [0, 0, 0], yaw: 0, scale: 1 },
         { ...west, translation: [expect.closeTo(2), 0, expect.closeTo(1)], yaw: expect.closeTo(Math.PI / 6), scale: expect.closeTo(0.5) }
     ]);
     expect(prepared.index).toEqual(original.index);
     expect(await readPrepared()).toEqual(prepared);
     expect(readFileSync(index)).toEqual(bytes);
+});
+
+it.each([0, -2, '120'])('rejects an unusable reference span %s', async (referenceSpanMetres) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres }));
+    expect((await prepareGameAssets(root, app)).left).toMatch(/referenceSpanMetres/);
 });
 
 it('keeps the previous index and GLBs after a simultaneous valid model edit and broken layout', async () => {

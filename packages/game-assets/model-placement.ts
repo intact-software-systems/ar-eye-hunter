@@ -2,7 +2,12 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { PendingModelMotion, type ModelMotion } from './model-motion.ts';
 import { ProjectedModelBounds, type ModelProjection } from './model-projection.ts';
-import { modelProfiles, resolveModelLevel, resolvePoseInterval, type ModelLevel } from './model-quality.ts';
+import {
+    modelProfiles,
+    resolveModelLevel,
+    resolvePoseInterval,
+    type ModelLevel
+} from './model-quality.ts';
 import type { SceneModel, SceneModels } from './scene-models.ts';
 
 export interface AdaptiveModel {
@@ -29,7 +34,6 @@ export namespace ModelPlacement {
     export interface Config {
         readonly id: string;
         readonly parent: TransformNode;
-        readonly heightMetres: number;
         readonly levels: readonly ModelLevel[];
         readonly baseUrl: string;
         readonly cache: SceneModels;
@@ -66,7 +70,9 @@ export class ModelPlacement implements AdaptiveModel {
         const { parent, levels } = this.config;
         const motion = this.motion ?? (elapsedSeconds > 0 ? { elapsedSeconds, speed: 0 } : undefined);
         this.motion = undefined;
-        this.pixels = parent.isEnabled() ? this.bounds.computePixels(parent, this.config.heightMetres, frame) : 0;
+        this.pixels = levels.length && parent.isEnabled()
+            ? this.bounds.computePixels(parent, levels[0].heightMetres, frame)
+            : 0;
         const wanted = this.pixels > 0
             ? resolveModelLevel({
                 levels,

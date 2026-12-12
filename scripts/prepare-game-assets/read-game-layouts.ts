@@ -1,9 +1,17 @@
 import { NodeIO, type Node } from '@gltf-transform/core';
 import { Ajv } from 'ajv';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import {
+    lstat,
+    readFile,
+    realpath
+} from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { GameLayouts, LayoutPlacement } from '../../packages/game-assets/layout.ts';
+import type {
+    GameLayout,
+    GameLayouts,
+    LayoutPlacement
+} from '../../packages/game-assets/layout.ts';
 import type { ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
@@ -16,6 +24,7 @@ interface LayoutDescription {
     readonly sourceRevision: string;
     readonly creator: string;
     readonly rights: string;
+    readonly referenceSpanMetres?: number;
     readonly placements: readonly Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[];
 }
 
@@ -32,6 +41,7 @@ const isDescription = schema.compile<LayoutDescription>({
         sourceRevision: text,
         creator: text,
         rights: text,
+        referenceSpanMetres: { type: 'number', exclusiveMinimum: 0 },
         placements: {
             type: 'array',
             minItems: 1,
@@ -67,7 +77,7 @@ export async function readGameLayouts(
     if (!isSelection(ids)) {
         return Either.ofLeft(schema.errorsText(isSelection.errors, { dataVar: 'game-layouts.json' }));
     }
-    const layouts: Record<string, LayoutPlacement[]> = {};
+    const layouts: Record<string, GameLayout> = {};
     const models = new Set(selection.map((asset) => asset.id));
     for (const layout of ids.sort()) {
         const result = await readLayout(join(sources, 'layouts', layout), layout, models);
@@ -83,7 +93,7 @@ async function readLayout(
     directory: string,
     layout: string,
     models: ReadonlySet<string>
-): Promise<Either<string, LayoutPlacement[]>> {
+): Promise<Either<string, GameLayout>> {
     try {
         const source = await readAssetSource(directory, layout, 'layout.json');
         if (!source.right) {
@@ -117,25 +127,25 @@ async function readLayout(
         if (nodes.length !== root.listNodes().length) {
             return Either.ofLeft('expected every node reachable from the scene');
         }
-        return toPlacements(metadata, nodes, models);
+        return toGameLayout(metadata, nodes, models);
     }
     catch (error) {
         return Either.ofLeft(`layout actual ${String(error)}, expected layout.json and self-contained GLB`);
     }
 }
 
-function toPlacements(
+function toGameLayout(
     description: LayoutDescription,
     nodes: readonly Node[],
     models: ReadonlySet<string>
-): Either<string, LayoutPlacement[]> {
+): Either<string, GameLayout> {
     const ids = new Set<string>();
     const placements: LayoutPlacement[] = [];
     const leaves = new Set(nodes.filter((node) => !node.listChildren().length));
     for (const node of nodes) {
-        const failure = validateTransform(node);
-        if (failure) {
-            return Either.ofLeft(`${node.getName()} ${failure}`);
+        const issues = validateTransform(node);
+        if (issues.length) {
+            return Either.ofLeft(`${node.getName()} ${issues.join(', ')}`);
         }
     }
     for (const placement of description.placements) {
@@ -164,16 +174,21 @@ function toPlacements(
     if (leaves.size) {
         return Either.ofLeft(`unmapped leaves ${Array.from(leaves, (node) => node.getName()).join(', ')}`);
     }
-    return Either.ofRight(placements.sort((a, b) => a.id < b.id ? -1 : 1));
+    return Either.ofRight({
+        referenceSpanMetres: description.referenceSpanMetres,
+        placements: placements.sort((a, b) => a.id < b.id ? -1 : 1)
+    });
 }
 
-function validateTransform(node: Node): string | undefined {
+function validateTransform(node: Node): readonly string[] {
+    const issues: string[] = [];
     const scale = node.getScale();
     if (scale.some((value) => value <= 0 || Math.abs(value / scale[0] - 1) > 1e-6)) {
-        return 'expected positive uniform scale';
+        issues.push('expected positive uniform scale');
     }
     const [x, , z] = node.getRotation();
     if (Math.hypot(x, z) > 1e-6) {
-        return 'expected upright yaw rotation';
+        issues.push('expected upright yaw rotation');
     }
+    return issues;
 }

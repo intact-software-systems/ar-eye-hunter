@@ -7,6 +7,7 @@ import {
 } from 'node:path';
 import { defineConfig } from 'vite';
 
+import type { GameLayout } from '../../packages/game-assets/layout.ts';
 import type { AssetDescription } from '../../scripts/prepare-game-assets/asset-description.ts';
 import { prepareGameAssets, type PreparedGameAssets } from '../../scripts/prepare-game-assets/prepare-game-assets.ts';
 
@@ -16,8 +17,7 @@ interface StudioEntry {
     readonly label: string;
 }
 
-export interface StudioLayout extends StudioEntry {
-    readonly placements: PreparedGameAssets['layouts'][string];
+export interface StudioLayout extends StudioEntry, GameLayout {
     readonly files: Readonly<Record<string, string>>;
 }
 
@@ -45,9 +45,9 @@ export default defineConfig(async ({ command }) => {
             throw new Error(prepared.left);
         }
         const { directory, index, layouts } = prepared.right;
-        for (const [id, placements] of Object.entries(layouts)) {
-            const files = Object.fromEntries(placements.map(({ model }) => [model, index[model][0].file]));
-            collection.push({ id, game, label, placements, files });
+        for (const [id, layout] of Object.entries(layouts)) {
+            const files = Object.fromEntries(layout.placements.map(({ model }) => [model, index[model][0].file]));
+            collection.push({ id, game, label, ...layout, files });
         }
         for (const [id, levels] of Object.entries(index)) {
             // Preparation has validated the description for this selection.

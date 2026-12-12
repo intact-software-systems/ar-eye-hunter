@@ -9,7 +9,11 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { CappedFrameLoop } from '@shared/resilience/timing/capped-frame-loop.ts';
 import type { GameLayouts } from '../../../../packages/game-assets/layout.ts';
@@ -409,7 +413,7 @@ function createFixture(
         materials: createFacilityMaterials(scene),
         modelFiles: {
             'rallar-explorer': [],
-            'signal-pillar': [{ file: 'pillar.glb', textureSize: 512, clipSeconds: {} }]
+            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, clipSeconds: {} }]
         },
         layouts,
         firstPersonRig: { root: new TransformNode('visor', scene) },
@@ -608,9 +612,8 @@ it.each([
     { name: 'relocated', bay: [east, moved], westPose: [-2, 1.2, 4, 0, 2] },
     { name: 'missing', bay: undefined, westPose: undefined }
 ])('preserves each search target with a $name vault bay', ({ bay, westPose }) => {
-    const { runtime, lifecycle } = createFixture(() => undefined, bay ? { 'vault-bay': bay } : {});
+    const { runtime, lifecycle } = createFixture(() => undefined, bay ? { 'vault-bay': { placements: bay } } : {});
     const drawing = mockLabelCanvas();
-    const placements = vi.spyOn(runtime.models, 'place');
     try {
         rebuildFacility(runtime, {
             ...runtime.snapshot.value,
@@ -619,7 +622,7 @@ it.each([
                 { id: 'hall', name: 'Hall', kind: 'hallway', x: 2, z: 0, neighbors: [] }
             ]
         });
-        const pillars = placements.mock.calls.filter(([model]) => model === 'signal-pillar');
+        const pillars = runtime.scene.transformNodes.filter((node) => node.name === 'West' || node.name === 'East');
         expect(pillars).toHaveLength(westPose ? 4 : 0);
         for (const [roomId, room] of runtime.rooms) {
             const x = roomId === 'vault' ? 0 : 30.4;
@@ -630,12 +633,12 @@ it.each([
                 [expect.closeTo(x + 4.1), expect.closeTo(1.7), expect.closeTo(2.85)]
             );
             if (westPose) {
-                const poses = pillars.filter(([, node]) => node.isDescendantOf(room.root)).map(([, node, height]) => {
+                const poses = pillars.filter((node) => node.isDescendantOf(room.root)).map((node) => {
                     const { m } = node.computeWorldMatrix(true);
-                    return [m[12] - x, m[13], m[14], m[0], m[2], height];
+                    return [m[12] - x, m[13], m[14], m[0], m[2]];
                 });
                 expect(poses).toEqual(expect.arrayContaining(
-                    [westPose, [5.85, 0.2, 5.86, 1.17, 0]].map((pose) => [...pose, 4.8].map((n) => expect.closeTo(n, 4)))
+                    [westPose, [5.85, 0.2, 5.86, 1.17, 0]].map((pose) => pose.map((n) => expect.closeTo(n, 4)))
                 ));
             }
         }
@@ -645,7 +648,6 @@ it.each([
     }
     finally {
         drawing.mockRestore();
-        placements.mockRestore();
         lifecycle.dispose();
     }
 });

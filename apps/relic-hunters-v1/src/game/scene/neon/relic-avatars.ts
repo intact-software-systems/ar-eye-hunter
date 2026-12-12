@@ -128,7 +128,7 @@ function createAvatarBundle(runtime: RelicSceneRuntime, player: RelicPlayer, tar
     const feet = new TransformNode(`boots-${player.playerId}`, scene);
     feet.parent = root;
     feet.position.y = FLOOR_Y - AVATAR_Y;
-    const explorer = runtime.models.place('rallar-explorer', feet, 1.879);
+    const explorer = runtime.models.place('rallar-explorer', feet);
     return {
         playerId: player.playerId,
         root,
