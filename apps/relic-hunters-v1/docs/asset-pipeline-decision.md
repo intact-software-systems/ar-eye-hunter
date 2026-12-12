@@ -7,8 +7,14 @@ export notes and rights live with the original artwork.
 
 The opening uses one static image. When the expedition mounts,
 `RelicSceneRuntime` creates one shared `AdaptiveModels` owner for its Babylon
-scene. `relic-facility.ts` places Signal pillars along the room perimeter and
-Atlas beacons at search pads. `relic-avatars.ts` anchors each Rallar explorer
+scene. [game-layouts.json](../game-layouts.json) selects the vault bay.
+The build embeds its prepared poses. `relic-facility.ts` places one bay at each
+room's floor origin. Each Signal pillar uses the same 4.8 m unscaled model height.
+Follow the [artist guide](../../../scripts/prepare-game-assets/README.md) to move
+the pillars, then restart the dev server or rebuild. The room owns the search
+pad, its Atlas beacon, movement and collision. Changing the layout leaves them in place.
+
+`relic-avatars.ts` anchors each Rallar explorer
 at floor height beneath the existing hunter pose. The Visor hides the local
 hunter. Received room-relative positions and review cues feed presentation only.
 
