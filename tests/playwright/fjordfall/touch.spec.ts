@@ -72,3 +72,21 @@ test(
         expect(Number(await page.getByRole('spinbutton', { name: 'X' }).inputValue())).toBeLessThan(-1);
     }
 );
+
+test('interaction follows the visible landscape when rotating during play', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    await page.getByLabel('Drawing canvas').tap();
+    await button(page, 'Make 3D').tap();
+    await page.getByRole('spinbutton', { name: 'X' }).fill('1.6');
+    await button(page, 'Place').tap();
+    await button(page, 'Drive preset').tap();
+    await button(page, 'Enter world').tap();
+    const drive = button(page, 'Drive Creation 1');
+    await expect(drive).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(drive).toBeHidden();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await drive.tap();
+    await expect(button(page, 'Gas')).toBeVisible();
+});

@@ -54,7 +54,7 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     function render(now: number) {
         const elapsed = Math.max(0, (now - then) / 1000);
         then = now;
-        const sample = input.sample(driving);
+        const sample = input.sample(driving, scene.aspect);
         const frame = play ? play.advance(elapsed, sample) : studio.room?.play?.advance(elapsed, sample);
         handle = requestAnimationFrame(render);
         if (!frame) {

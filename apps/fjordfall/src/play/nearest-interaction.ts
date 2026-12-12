@@ -1,5 +1,4 @@
 import type { GroundPoint } from '../world/fjord-world.ts';
-import { projectedRadius } from '../world/footprint.ts';
 import {
     computeDistance,
     toLocal,
@@ -8,9 +7,11 @@ import {
 } from './play-space.ts';
 
 export const verticalFovDegrees = 58;
+export const nearClip = 0.025;
 export const eyeHeight = 1.6;
 
 interface ViewAngles {
+    readonly aspect: number;
     readonly yaw: number;
     readonly pitch: number;
 }
@@ -40,12 +41,7 @@ export function nearestInteraction(
         if (distance > range || (nearest && distance === range)) {
             continue;
         }
-        const dx = object.box.x - player.x, dz = object.box.z - player.z;
-        const forward = -dx * Math.sin(view.yaw) - dz * Math.cos(view.yaw);
-        if (distance > 0 && forward < Math.hypot(dx, dz) * 0.5) {
-            continue;
-        }
-        if (!inVerticalView(object, forward, view)) {
+        if (!inView(object, player, view)) {
             continue;
         }
         if (
@@ -61,15 +57,76 @@ export function nearestInteraction(
     return nearest;
 }
 
-function inVerticalView(object: PlayObject, forward: number, { yaw, pitch }: ViewAngles) {
-    const radius = projectedRadius(object.box, yaw + Math.PI / 2);
-    const near = Math.max(0, forward - radius);
-    const far = Math.max(0, forward + radius);
-    const bottom = object.elevation - eyeHeight;
-    const top = bottom + object.height;
-    const lowest = Math.atan2(bottom, bottom < 0 ? near : far);
-    const highest = Math.atan2(top, top > 0 ? near : far);
-    return lowest <= pitch + halfFov && highest >= pitch - halfFov;
+interface CameraPoint {
+    right: number;
+    up: number;
+    depth: number;
+}
+
+// Clip the same face against every plane. Different corners can pass separate
+// plane tests even when the entire creation is outside a screen corner.
+function clipFace(face: CameraPoint[], distance: (point: CameraPoint) => number) {
+    const result: CameraPoint[] = [];
+    let previous = face[face.length - 1];
+    let start = distance(previous);
+    for (const point of face) {
+        const end = distance(point);
+        if ((start < 0) !== (end < 0)) {
+            const fraction = start / (start - end);
+            result.push({
+                right: previous.right + fraction * (point.right - previous.right),
+                up: previous.up + fraction * (point.up - previous.up),
+                depth: previous.depth + fraction * (point.depth - previous.depth)
+            });
+        }
+        if (end >= 0) {
+            result.push(point);
+        }
+        previous = point;
+        start = end;
+    }
+    return result;
+}
+
+function inView(object: PlayObject, player: GroundPoint, { yaw, pitch, aspect }: ViewAngles) {
+    const { box, height } = object;
+    const vertical = Math.tan(halfFov), horizontal = vertical * aspect;
+    const planes: ((point: CameraPoint) => number)[] = [
+        (p) => p.depth - nearClip,
+        (p) => p.depth * horizontal + p.right,
+        (p) => p.depth * horizontal - p.right,
+        (p) => p.depth * vertical + p.up,
+        (p) => p.depth * vertical - p.up
+    ];
+    const corners: CameraPoint[] = [];
+    for (const y of [object.elevation - eyeHeight, object.elevation + height - eyeHeight]) {
+        for (const x of [-box.width / 2, box.width / 2]) {
+            for (const z of [-box.depth / 2, box.depth / 2]) {
+                const dx = box.x - player.x + x * Math.cos(box.yaw) + z * Math.sin(box.yaw);
+                const dz = box.z - player.z - x * Math.sin(box.yaw) + z * Math.cos(box.yaw);
+                const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+                corners.push({
+                    right: dx * Math.cos(yaw) - dz * Math.sin(yaw),
+                    up: y * Math.cos(pitch) - forward * Math.sin(pitch),
+                    depth: forward * Math.cos(pitch) + y * Math.sin(pitch)
+                });
+            }
+        }
+    }
+    if (corners.some((point) => planes.every((distance) => distance(point) >= 0))) {
+        return true;
+    }
+    const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+    return faces.some((indices) => {
+        let face = indices.map((i) => corners[i]);
+        for (const distance of planes) {
+            face = clipFace(face, distance);
+            if (!face.length) {
+                return false;
+            }
+        }
+        return true;
+    });
 }
 
 function obscures(player: GroundPoint, target: PlayObject, obstacle: PlayObject): boolean {

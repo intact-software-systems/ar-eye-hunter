@@ -21,6 +21,7 @@ export class Participant {
     readonly id: string;
     driver: PlayObject | undefined;
     pedestrian: Footprint;
+    aspect = 1;
     yaw = 0;
     pitch = -0.25;
     private speed = 0;
@@ -42,6 +43,9 @@ export class Participant {
     }
 
     collect(input: PlayInput) {
+        if (!this.interact) {
+            this.aspect = input.aspect;
+        }
         this.interact ||= input.interact;
         this.honk ||= input.honk;
         this.lights ||= input.lights;

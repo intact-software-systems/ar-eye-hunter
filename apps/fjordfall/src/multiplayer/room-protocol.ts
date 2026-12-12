@@ -7,13 +7,22 @@ import { packetLimit } from './world-packet.ts';
 
 export type Command =
     | { kind: 'edit'; round: number; proposal: Proposal; }
-    | { kind: 'action'; round: number; seq: number; interact: boolean; lights: boolean; honk: boolean; }
+    | { kind: 'action'; round: number; aspect: number; seq: number; interact: boolean; lights: boolean; honk: boolean; }
     | { kind: 'depart'; round: number; };
 
 export type Signal =
     | { kind: 'pulse'; revision: number; round: number; playing: boolean; }
     | { kind: 'cursor'; object: string; cell: number; }
-    | { kind: 'move'; round: number; move: number; turn: number; strafe: number; lookX: number; lookY: number; }
+    | {
+        kind: 'move';
+        round: number;
+        aspect: number;
+        move: number;
+        turn: number;
+        strafe: number;
+        lookX: number;
+        lookY: number;
+    }
     | { kind: 'frame'; round: number; frame: PlayFrame; };
 export interface Transmission {
     readonly epoch: number;
@@ -41,6 +50,7 @@ function fields(properties: Record<string, object>, optional = '') {
 const id = { type: 'string', maxLength: 128 };
 const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 const flag = { type: 'boolean' };
+const aspect = { type: 'number', exclusiveMinimum: 0, maximum: 10000 };
 const axis = { type: 'number', minimum: -1, maximum: 1 };
 const number = { type: 'number', minimum: -1000000, maximum: 1000000 };
 const position = { x: number, z: number, yaw: number };
@@ -68,6 +78,7 @@ export const isTransmission = validator.compile<Transmission>(fields({
             }),
             fields({
                 kind: { const: 'move' },
+                aspect,
                 round: seq,
                 move: axis,
                 turn: axis,
@@ -86,7 +97,7 @@ export const isCommand = validator.compile<Command>({
             round: seq,
             proposal: fields({ base: seq, data: { type: 'string', maxLength: packetLimit }, id })
         }),
-        fields({ kind: { const: 'action' }, round: seq, seq, interact: flag, lights: flag, honk: flag }),
+        fields({ kind: { const: 'action' }, aspect, round: seq, seq, interact: flag, lights: flag, honk: flag }),
         fields({ kind: { const: 'depart' }, round: seq })
     ]
 });

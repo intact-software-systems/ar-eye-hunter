@@ -361,3 +361,16 @@ it('lets each of four players claim the starter trout from their spawn position'
         expect(play.advanceRoom(1 / 60, claiming).get(id)?.occupied).toBe(trout.id);
     }
 });
+
+it('does not offer a tall column entirely beyond the bottom-right corner of the viewport', () => {
+    const column = {
+        ...fish,
+        x: 1.85,
+        z: 9.1,
+        sketch: { ...fish.sketch, depth: 6, grid: fish.sketch.grid.map((_, i) => Number(i % 64 === 0 && i < 20 * 64)) }
+    };
+    const play = new SoloPlay({ ...world, objects: [column] });
+    const landscape = { ...idleInput, aspect: 844 / 390 };
+    expect(play.advance(0, landscape).prompt).toBe('');
+    expect(play.advance(1 / 60, { ...landscape, interact: true }).occupied).toBeUndefined();
+});

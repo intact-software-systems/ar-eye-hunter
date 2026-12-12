@@ -37,6 +37,7 @@ class RemotePlayer {
         // Cumulative pointer travel survives replacement of an intermediate live sample.
         this.movement = {
             ...idleInput,
+            aspect: data.aspect,
             move: data.move,
             strafe: data.strafe,
             turn: data.turn,
@@ -60,7 +61,7 @@ class RemotePlayer {
 
     sample(nowMs: number): PlayInput {
         if (nowMs - this.lastMove > controlsExpireMs) {
-            this.movement = idleInput;
+            this.movement = { ...idleInput, aspect: this.movement.aspect };
         }
 
         const movement = this.movement;
@@ -74,8 +75,8 @@ class RemotePlayer {
             return movement;
         }
         this.nextActionAtMs = computeCadenceBoundaryAtMs({ lastAtMs: nowMs, cadenceMs: step * 1000 });
-        const { interact, lights, honk } = action;
-        return { ...movement, interact, lights, honk };
+        const { aspect, interact, lights, honk } = action;
+        return { ...movement, aspect, interact, lights, honk };
     }
 }
 
@@ -198,15 +199,23 @@ export class RoomPlay {
     private advanceGuest(input: PlayInput, due: boolean) {
         this.lookX += input.lookX;
         this.lookY += input.lookY;
-        const { move, turn, strafe, honk, lights, interact } = input;
+        const { aspect, move, turn, strafe, honk, lights, interact } = input;
         if (due) {
             void this.publish(
-                { kind: 'move', round: this.round, move, turn, strafe, lookX: this.lookX, lookY: this.lookY },
+                { kind: 'move', round: this.round, aspect, move, turn, strafe, lookX: this.lookX, lookY: this.lookY },
                 this.identity.director
             );
         }
         if (honk || lights || interact) {
-            void this.sendAction({ kind: 'action', round: this.round, seq: ++this.seq, honk, lights, interact });
+            void this.sendAction({
+                kind: 'action',
+                round: this.round,
+                aspect,
+                seq: ++this.seq,
+                honk,
+                lights,
+                interact
+            });
         }
         if (!this.latest || this.nowMs - this.lastFrameAtMs > sessionExpireMs) {
             this.sounds = [];

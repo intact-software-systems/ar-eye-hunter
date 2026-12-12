@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { type SceneHit, type Sketch } from '../drawing/extrusion.ts';
-import { verticalFovDegrees } from '../play/nearest-interaction.ts';
+import { nearClip, verticalFovDegrees } from '../play/nearest-interaction.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { BuildCamera } from './build-camera.ts';
@@ -17,7 +17,7 @@ interface DisplayObject {
 export class FjordScene {
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
-    private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, 0.025, 300);
+    private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
     private readonly objects = new Map<string, DisplayObject>();
@@ -40,6 +40,9 @@ export class FjordScene {
             this.dispose();
             throw error;
         }
+    }
+    get aspect() {
+        return this.camera.aspect;
     }
     resize() {
         const { clientWidth, clientHeight } = this.renderer.domElement;

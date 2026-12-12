@@ -13,8 +13,8 @@ let number = 0;
 const trout = { ...createObject(empty, 'fish', { x: 0, z: 7.6 }), name: 'Trout', sketch: createTrout(), rules: drivingPreset(() => String(++number)) };
 const world = { ...empty, objects: [trout] };
 const identity: RoomIdentity = { epoch: 7, own: 'host', director: 'host', roomRef: { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' } };
-const move: Signal = { kind: 'move', round: 3, move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0 };
-const enter: Command = { kind: 'action', round: 3, seq: 1, interact: true, honk: false, lights: false };
+const move: Signal = { kind: 'move', round: 3, aspect: 16 / 9, move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0 };
+const enter: Command = { kind: 'action', round: 3, aspect: 16 / 9, seq: 1, interact: true, honk: false, lights: false };
 const tick = 1 / 60;
 
 class TestLink {
@@ -162,4 +162,26 @@ it('uses cumulative look so a replaced live sample neither loses nor repeats a t
     guest.advance(.06, idleInput);
     host.signal('guest', inbound.signals[2].data);
     expect(host.advance(tick, idleInput)?.players[0].yaw).toBeCloseTo(-.3);
+});
+
+it('uses the guest viewport for prompts and actions even when the action arrives before movement', () => {
+    const sketch = { ...empty.sketch, grid: empty.sketch.grid.map((_, i) => Number(i === 0 || i === 640)) };
+    const side = { ...trout, id: 'side', name: 'Side', x: 1.6, z: 8.7, sketch };
+    const centre = { ...trout, id: 'centre', name: 'Centre', x: 0, z: 7.4, sketch };
+    const scene = { ...empty, objects: [side, centre] };
+    const outbound = new TestLink();
+    const inbound = new TestLink();
+    const host = new RoomPlay(scene, identity, { round: 3, link: outbound });
+    const guest = new RoomPlay(scene, { ...identity, own: 'guest' }, { round: 3, link: inbound });
+    const portrait = { ...idleInput, aspect: 390 / 844 };
+    guest.advance(tick, portrait);
+    host.signal('guest', inbound.signals[0].data);
+    host.advance(tick, idleInput);
+    guest.signal('host', outbound.signals[0].data);
+    expect(guest.advance(tick, portrait)?.prompt).toBe('Drive Centre');
+    guest.advance(tick, { ...portrait, interact: true, aspect: 844 / 390 });
+    host.command('guest', inbound.commands[0]);
+    host.advance(.06, idleInput);
+    guest.signal('host', outbound.signals.at(-1)!.data);
+    expect(guest.advance(tick, portrait)?.occupied).toBe('side');
 });

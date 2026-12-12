@@ -15,6 +15,7 @@ import {
 } from './play-space.ts';
 
 export interface PlayInput {
+    readonly aspect: number;
     readonly move: number;
     readonly turn: number;
     readonly strafe: number;
@@ -26,6 +27,7 @@ export interface PlayInput {
 }
 
 export const idleInput: PlayInput = {
+    aspect: 16 / 9,
     move: 0,
     turn: 0,
     strafe: 0,

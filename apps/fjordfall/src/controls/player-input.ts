@@ -31,11 +31,12 @@ export class PlayerInput {
             this.stickY =
                 0;
     }
-    sample(driving: boolean): PlayInput {
+    sample(driving: boolean, aspect: number): PlayInput {
         const axis = (positive: string, negative: string, analog: number) =>
             Math.min(1, Math.max(-1, Number(this.keys.has(positive)) - Number(this.keys.has(negative)) + analog));
         const sideways = axis('KeyD', 'KeyA', this.stickX);
         const input = {
+            aspect,
             move: axis('KeyW', 'KeyS', driving ? 0 : this.stickY),
             turn: driving ? sideways : 0,
             strafe: driving ? 0 : sideways,
