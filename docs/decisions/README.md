@@ -8,6 +8,7 @@ says why, and where it is carried out.
 | ------------------------------------------ | ---------------- | --------------------------- | ------------------------- |
 | ALM, the application-level multicast layer | [alm.md](alm.md) | [`alm/`](alm/), by id range | `D1` onwards, bare `D<n>` |
 | Fjordfall, the creative sandbox | [fjordfall.md](fjordfall.md) | [`fjordfall/`](fjordfall/) | `FJ1` onwards |
+| Game assets | [game-assets.md](game-assets.md) | [`game-assets/`](game-assets/) | `GA1` onwards |
 
 ## Looking a decision up
 
