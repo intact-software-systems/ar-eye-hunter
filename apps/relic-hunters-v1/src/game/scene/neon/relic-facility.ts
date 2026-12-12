@@ -23,6 +23,8 @@ import {
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
 import { FLOOR_Y, ROOM_FLOOR_SIZE } from './relic-scene-space.ts';
 
+const vaultModelHeights = new Map([['signal-pillar', 4.8]]);
+
 interface RoomArchitecture {
     readonly runtime: RelicSceneRuntime;
     readonly room: RelicRoom;
@@ -161,13 +163,10 @@ function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBund
     createRoomRails(architecture);
     const signMaterial = createRoomSign(architecture);
     createSearchKiosk(runtime, room, root);
-    for (const side of [-1, 1]) {
-        const pillar = new TransformNode('vault-pillar', scene);
-        pillar.parent = root;
-        pillar.position.set(side * 5.85, FLOOR_Y, 5.86);
-        pillar.scaling.setAll(1.17);
-        runtime.models.place('signal-pillar', pillar, 4.8);
-    }
+    const bay = new TransformNode('vault-bay', scene);
+    bay.parent = root;
+    bay.position.y = FLOOR_Y;
+    runtime.models.placeLayout(bay, runtime.layouts[bay.name], vaultModelHeights);
     const light = new PointLight(
         `facility-room-${room.id}-accent-light`,
         new Vector3(position.x, 3.2, position.z),

@@ -13,6 +13,7 @@ import { Scene } from '@babylonjs/core/scene.js';
 
 import { type RelicActionInput, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { AdaptiveModels } from '../../../../../../packages/game-assets/adaptive-models.ts';
+import type { GameLayouts } from '../../../../../../packages/game-assets/layout.ts';
 
 import { type RelicSceneProps } from '../../relic-scene.tsx';
 import { ROOM_ROAM_SPRINT_SPEED, ROOM_ROAM_WALK_SPEED } from '../motionTuning.ts';
@@ -63,6 +64,7 @@ interface RelicSceneGraphics {
     readonly glow: GlowLayer;
     readonly materials: FacilityMaterials;
     readonly modelFiles: AdaptiveModels.Config['files'];
+    readonly layouts: GameLayouts;
     readonly firstPersonRig: FirstPersonRig;
     readonly initialCameraMode: RelicCameraMode;
     readonly reducedMotion: boolean;
@@ -133,6 +135,7 @@ export class RelicSceneRuntime {
     onReviewPlaybackComplete: { value: () => void; };
     private frameReadinessBeforeDraw: RelicFrameReadiness | undefined;
     readonly models: AdaptiveModels;
+    readonly layouts: GameLayouts;
     readonly modelRedraw = new Observable<void>();
     nextModelReportMs = 0;
     renderCount = 0;
@@ -146,6 +149,7 @@ export class RelicSceneRuntime {
         this.camera = graphics.camera;
         this.glow = graphics.glow;
         this.materials = graphics.materials;
+        this.layouts = graphics.layouts;
         this.models = new AdaptiveModels(this.scene, {
             files: graphics.modelFiles,
             baseUrl: import.meta.env.BASE_URL,
@@ -244,6 +248,7 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
         glow,
         materials,
         modelFiles: import.meta.env.GAME_ASSET_FILES,
+        layouts: import.meta.env.GAME_ASSET_LAYOUTS,
         initialCameraMode,
         reducedMotion: readReducedMotionPreference(),
         firstPersonRig: createFirstPersonRig(scene, camera, materials)

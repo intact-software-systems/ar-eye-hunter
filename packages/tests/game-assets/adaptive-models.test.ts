@@ -319,3 +319,71 @@ it('does not keep displaying an oversized model after a compatible replacement f
     cache.update(camera, 0);
     expect(actor.model?.isEnabled()).toBe(true);
 });
+
+const explorerLayout = [
+    { id: 'guard', model: 'explorer', anchor: 'Gate', translation: [0, 0, 0], scale: 1, yaw: 0 }
+] as const;
+const heights = new Map([['explorer', 1.88]]);
+
+it('shares a delayed level across room replacements and leaves only live placements', async () => {
+    const slow = Promise.withResolvers<Response>();
+    const cache = createModels(async (url) => String(url).endsWith('/0') ? slow.promise : response(3));
+    cache.placeLayout(parent, explorerLayout, heights);
+    let room = new TransformNode('bay', scene);
+    room.position.z = 0.8;
+    cache.placeLayout(room, explorerLayout, heights);
+    cache.update(camera, 0);
+    for (let i = 0; i < 2; i++) {
+        room.dispose();
+        room = new TransformNode('bay', scene);
+        room.position.z = 0.8;
+        cache.placeLayout(room, explorerLayout, heights);
+        cache.update(camera, 0);
+    }
+    slow.resolve(response(0));
+    await expect.poll(() => cache.diagnostics().placements.map((item) => item.level)).toEqual([0, 0]);
+    expect(redraws).toBe(2);
+    expect(scene.skeletons).toHaveLength(2);
+    room.dispose();
+    expect(parent.getChildMeshes().length).toBeGreaterThan(0);
+    expect(scene.skeletons).toHaveLength(1);
+    cache.setQuality('low');
+    cache.update(camera, 0);
+    await expect.poll(() => cache.diagnostics().placements.map((item) => item.level)).toEqual([3]);
+    expect(downloads).toEqual(['/nested/art/0', '/nested/art/3']);
+    scene.dispose();
+    expect(scene.transformNodes).toHaveLength(0);
+    expect(scene.onDisposeObservable.hasObservers()).toBe(false);
+    expect(cache.diagnostics().placements).toHaveLength(0);
+});
+
+it.each([
+    { rightHanded: false, expected: [10, 5, -4] },
+    { rightHanded: true, expected: [10, 5, -16] }
+])('places a scaled asymmetric landmark under a rotated parent (right-handed $rightHanded)', ({ rightHanded, expected }) => {
+    scene.useRightHandedSystem = rightHanded;
+    parent.position.set(10, 0, -5);
+    parent.rotation.y = Math.PI / 2;
+    models.placeLayout(parent, [{ ...explorerLayout[0], translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }], heights);
+    const anchor = parent.getChildTransformNodes()[0];
+    // The two yaw rotations cancel in a left-handed scene and sum to a half-turn in glTF space.
+    const point = Vector3.TransformCoordinates(new Vector3(1, 2, 3), anchor.computeWorldMatrix(true));
+    expect(point.asArray()).toEqual(expected.map((coordinate) => expect.closeTo(coordinate, 6)));
+});
+
+it('reports missing height, missing model and repeated failed download once each in a scene', async () => {
+    const cache = createModels(async () => new Response(null, { status: 503 }));
+    const layout = [...explorerLayout, { ...explorerLayout[0], model: 'absent' }, { ...explorerLayout[0], model: 'tiered' }];
+    const measured = new Map([...heights, ['absent', 2] as const]);
+    for (let i = 0; i < 2; i++) {
+        cache.placeLayout(parent, layout, measured);
+    }
+    cache.update(camera, 0);
+    await expect.poll(() => cache.diagnostics().failures).toEqual(expect.arrayContaining([
+        expect.stringContaining('absent'),
+        expect.stringContaining('tiered'),
+        expect.stringContaining('503')
+    ]));
+    expect(cache.diagnostics().failures).toHaveLength(3);
+    expect(parent.getChildMeshes()).toHaveLength(0);
+});

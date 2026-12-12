@@ -12,8 +12,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveConfig } from 'vite';
 import { beforeEach, expect, it } from 'vitest';
 
+import { createGameAssetPlugin } from '../../../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
 
 const io = new NodeIO();
@@ -43,6 +45,33 @@ beforeEach(() => {
     writeFileSync(sidecar, JSON.stringify(description));
     writeLayout([{ name: 'East' }, { name: 'West' }]);
     return () => rmSync(root, { recursive: true, force: true });
+});
+
+it.each(['serve', 'build'] as const)('embeds the selected layout with base-relative model URLs for %s', async (command) => {
+    const directory = join(root, 'apps', app);
+    const config = await resolveConfig({
+        root: directory,
+        configFile: false,
+        base: '/vault/',
+        plugins: [createGameAssetPlugin(directory)]
+    }, command);
+    const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
+    const layouts = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_LAYOUTS']);
+    expect(layouts.hall).toEqual([east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })));
+    const folder = command === 'build' ? 'assets' : '.artifacts/game-assets';
+    expect(config.base + files[model][0].file).toMatch(new RegExp('^/vault/' + folder + '/signal-pillar[.][a-f0-9]+[.]glb$'));
+});
+
+it('embeds an empty collection for a game with no selected resources', async () => {
+    const directory = join(root, 'apps', app);
+    rmSync(selection);
+    writeFileSync(join(directory, 'game-assets.json'), '[]');
+    const config = await resolveConfig({
+        root: directory,
+        configFile: false,
+        plugins: [createGameAssetPlugin(directory)]
+    }, 'build');
+    expect(JSON.parse(config.define?.['import.meta.env.GAME_ASSET_LAYOUTS'])).toEqual({});
 });
 
 it('composes nested transforms in glTF space and shares one unchanged model index', async () => {

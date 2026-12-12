@@ -12,7 +12,7 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
     if (!prepared.right) {
         throw new Error(prepared.left);
     }
-    const { directory, index } = prepared.right;
+    const { directory, index, layouts } = prepared.right;
     return {
         name: 'rallar-game-assets',
         config(_, environment) {
@@ -25,7 +25,12 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
                     clipSeconds
                 }));
             }
-            return { define: { 'import.meta.env.GAME_ASSET_FILES': JSON.stringify(files) } };
+            return {
+                define: {
+                    'import.meta.env.GAME_ASSET_FILES': JSON.stringify(files),
+                    'import.meta.env.GAME_ASSET_LAYOUTS': JSON.stringify(layouts)
+                }
+            };
         },
         async generateBundle() {
             for (const { file } of Object.values(index).flat()) {

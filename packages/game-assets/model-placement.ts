@@ -1,0 +1,167 @@
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+
+import { PendingModelMotion, type ModelMotion } from './model-motion.ts';
+import { ProjectedModelBounds, type ModelProjection } from './model-projection.ts';
+import { modelProfiles, resolveModelLevel, resolvePoseInterval, type ModelLevel } from './model-quality.ts';
+import type { SceneModel, SceneModels } from './scene-models.ts';
+
+export interface AdaptiveModel {
+    readonly model: SceneModel | undefined;
+    readonly level: number | undefined;
+    readonly error: Error | undefined;
+    /** Supply accepted actor movement before the scene's next update. */
+    update(motion: ModelMotion): void;
+    dispose(): void;
+}
+
+export interface ModelStatus {
+    readonly id: string;
+    readonly level: number | undefined;
+    readonly wanted: number | undefined;
+    readonly pixels: number;
+    readonly clip: string | undefined;
+    readonly samples: number;
+    readonly visible: boolean;
+    readonly error: string | undefined;
+}
+
+export namespace ModelPlacement {
+    export interface Config {
+        readonly id: string;
+        readonly parent: TransformNode;
+        readonly heightMetres: number;
+        readonly levels: readonly ModelLevel[];
+        readonly baseUrl: string;
+        readonly cache: SceneModels;
+        readonly requestRedraw: () => void;
+        readonly remove: (placement: ModelPlacement) => void;
+    }
+}
+
+export class ModelPlacement implements AdaptiveModel {
+    private readonly config: ModelPlacement.Config;
+    private readonly bounds = new ProjectedModelBounds();
+    private readonly onParentDisposed = () => this.dispose();
+    private readonly failures = new Map<number, Error>();
+    private wanted: number | undefined;
+    private pending: AbortController | undefined;
+    private motion: ModelMotion | undefined;
+    private lastSpeed = 0;
+    private readonly initialMotion = new PendingModelMotion();
+    private pixels = 0;
+    model: SceneModel | undefined;
+    level: number | undefined;
+    error: Error | undefined;
+
+    constructor(config: ModelPlacement.Config) {
+        this.config = config;
+        config.parent.onDisposeObservable.addOnce(this.onParentDisposed);
+    }
+
+    update(motion: ModelMotion): void {
+        this.motion = motion;
+    }
+
+    draw(frame: ModelProjection, elapsedSeconds: number): void {
+        const { parent, levels } = this.config;
+        const motion = this.motion ?? (elapsedSeconds > 0 ? { elapsedSeconds, speed: 0 } : undefined);
+        this.motion = undefined;
+        this.pixels = parent.isEnabled() ? this.bounds.computePixels(parent, this.config.heightMetres, frame) : 0;
+        const wanted = this.pixels > 0
+            ? resolveModelLevel({
+                levels,
+                pixels: this.pixels,
+                previous: this.wanted,
+                quality: frame.quality,
+                maxTextureSize: frame.maxTextureSize
+            })
+            : undefined;
+        if (wanted !== this.wanted) {
+            this.select(wanted);
+        }
+        if (motion) {
+            this.lastSpeed = motion.speed;
+        }
+        if (!this.model || this.level === undefined) {
+            if (motion && levels.length) {
+                this.initialMotion.record(motion, levels[0].clipSeconds);
+            }
+            return;
+        }
+        const wasVisible = this.model.isEnabled(false);
+        const visible = wanted !== undefined &&
+            levels[this.level].textureSize <= modelProfiles[frame.quality].textureSize;
+        if (visible !== wasVisible) {
+            this.model.setEnabled(visible);
+        }
+        if (motion || (visible && !wasVisible)) {
+            const interval = !visible ? Infinity : !wasVisible ? 0 : resolvePoseInterval(this.pixels);
+            this.model.update(motion ?? { elapsedSeconds: 0, speed: this.lastSpeed }, interval);
+        }
+    }
+
+    status(): ModelStatus {
+        return {
+            id: this.config.id,
+            level: this.level,
+            wanted: this.wanted,
+            pixels: this.pixels,
+            clip: this.model?.clip,
+            samples: this.model?.samples ?? 0,
+            visible: this.model?.isEnabled() ?? false,
+            error: this.error?.message
+        };
+    }
+
+    dispose(): void {
+        this.config.parent.onDisposeObservable.removeCallback(this.onParentDisposed);
+        this.pending?.abort();
+        this.model?.dispose();
+        this.model = undefined;
+        this.level = undefined;
+        this.config.remove(this);
+    }
+
+    private select(wanted: number | undefined): void {
+        this.pending?.abort();
+        this.wanted = wanted;
+        this.error = wanted === undefined ? undefined : this.failures.get(wanted);
+        if (wanted === undefined || wanted === this.level || this.error) {
+            return;
+        }
+        this.pending = new AbortController();
+        void this.replace(wanted, this.pending.signal);
+    }
+
+    private async replace(level: number, signal: AbortSignal): Promise<void> {
+        const { cache, parent, levels, baseUrl, requestRedraw } = this.config;
+        const url = baseUrl + levels[level].file;
+        const result = await cache.attach(url, parent, signal);
+        const next = result.right;
+        if (signal.aborted || parent.isDisposed()) {
+            next?.dispose();
+            return;
+        }
+        if (!parent.isEnabled()) {
+            this.wanted = undefined;
+            next?.dispose();
+            return;
+        }
+        if (!next || (this.model && !next.resumeFrom(this.model))) {
+            next?.dispose();
+            this.error = result.left ?? new Error('Incompatible playback for ' + url);
+            this.failures.set(level, this.error);
+        }
+        else {
+            if (this.model) {
+                this.model.dispose();
+            }
+            else {
+                this.initialMotion.applyTo(next);
+            }
+            this.model = next;
+            this.level = level;
+        }
+        requestRedraw();
+    }
+}

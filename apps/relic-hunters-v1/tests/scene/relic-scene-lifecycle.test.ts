@@ -12,9 +12,11 @@ import { Scene } from '@babylonjs/core/scene.js';
 import { expect, it, vi } from 'vitest';
 
 import { CappedFrameLoop } from '@shared/resilience/timing/capped-frame-loop.ts';
+import type { GameLayouts } from '../../../../packages/game-assets/layout.ts';
 
 import { computeRelicTerminalPresentationKey } from '../../src/game/scene/neon/compute-relic-terminal-presentation-key.ts';
 import { syncAvatars } from '../../src/game/scene/neon/relic-avatars.ts';
+import { rebuildFacility } from '../../src/game/scene/neon/relic-facility.ts';
 import { createFacilityMaterials } from '../../src/game/scene/neon/relic-materials.ts';
 import { updateRelicMeshes, type RelicPickupPrompt } from '../../src/game/scene/neon/relic-relics.ts';
 import { syncReviewPlayback } from '../../src/game/scene/neon/relic-review.ts';
@@ -373,7 +375,10 @@ function aimAtRegion(runtime: RelicSceneRuntime, roomX: number): void {
     runtime.camera.position.set(roomX * NEON_ROOM_GRID_SCALE - 22, 40, -35);
 }
 
-function createFixture(onPickupPromptChange: RelicSceneRuntime.Input['onPickupPromptChange']): SceneFixture {
+function createFixture(
+    onPickupPromptChange: RelicSceneRuntime.Input['onPickupPromptChange'],
+    layouts: GameLayouts = {}
+): SceneFixture {
     const input: RelicSceneRuntime.Input = {
         canvas: document.createElement('canvas'),
         snapshot: createFinishedSnapshot(),
@@ -402,7 +407,11 @@ function createFixture(onPickupPromptChange: RelicSceneRuntime.Input['onPickupPr
         camera,
         glow: new GlowLayer('glow', scene),
         materials: createFacilityMaterials(scene),
-        modelFiles: { 'rallar-explorer': [] },
+        modelFiles: {
+            'rallar-explorer': [],
+            'signal-pillar': [{ file: 'pillar.glb', textureSize: 512, clipSeconds: {} }]
+        },
+        layouts,
         firstPersonRig: { root: new TransformNode('visor', scene) },
         initialCameraMode: 'overview',
         reducedMotion: false
@@ -562,13 +571,7 @@ function showVaultHunters(runtime: RelicSceneRuntime, local: string): void {
             relicIds: []
         }))
     };
-    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
-    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
-        clearRect: vi.fn(),
-        fillRect: vi.fn(),
-        strokeRect: vi.fn(),
-        fillText: vi.fn()
-    });
+    const labelContext = mockLabelCanvas();
     try {
         syncAvatars(runtime, runtime.snapshot.value);
     }
@@ -576,3 +579,73 @@ function showVaultHunters(runtime: RelicSceneRuntime, local: string): void {
         labelContext.mockRestore();
     }
 }
+
+function mockLabelCanvas() {
+    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
+    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
+        clearRect: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn(),
+        measureText: () => ({
+            width: 12,
+            actualBoundingBoxLeft: 0,
+            actualBoundingBoxRight: 12,
+            actualBoundingBoxAscent: 8,
+            actualBoundingBoxDescent: 2
+        })
+    });
+    return labelContext;
+}
+
+const pillar = { model: 'signal-pillar', yaw: 0, scale: 1.17 };
+const east = { ...pillar, id: 'east', anchor: 'East', translation: [5.85, 0, -5.86] } as const;
+const west = { ...pillar, id: 'west', anchor: 'West', translation: [-5.85, 0, -5.86] } as const;
+const moved = { ...west, translation: [-2, 1, -4], yaw: Math.PI / 2, scale: 2 } as const;
+
+it.each([
+    { name: 'reference', bay: [east, west], westPose: [-5.85, 0.2, 5.86, 1.17, 0] },
+    { name: 'relocated', bay: [east, moved], westPose: [-2, 1.2, 4, 0, 2] },
+    { name: 'missing', bay: undefined, westPose: undefined }
+])('preserves each search target with a $name vault bay', ({ bay, westPose }) => {
+    const { runtime, lifecycle } = createFixture(() => undefined, bay ? { 'vault-bay': bay } : {});
+    const drawing = mockLabelCanvas();
+    const placements = vi.spyOn(runtime.models, 'place');
+    try {
+        rebuildFacility(runtime, {
+            ...runtime.snapshot.value,
+            map: [
+                { id: 'vault', name: 'Vault', kind: 'entrance', x: 0, z: 0, neighbors: [] },
+                { id: 'hall', name: 'Hall', kind: 'hallway', x: 2, z: 0, neighbors: [] }
+            ]
+        });
+        const pillars = placements.mock.calls.filter(([model]) => model === 'signal-pillar');
+        expect(pillars).toHaveLength(westPose ? 4 : 0);
+        for (const [roomId, room] of runtime.rooms) {
+            const x = roomId === 'vault' ? 0 : 30.4;
+            const kiosk = room.root.getChildMeshes().find((mesh) => mesh.metadata?.primeAction === 'search' && !mesh.visibility);
+            expect(kiosk?.isPickable).toBe(true);
+            expect(kiosk?.metadata.roomId).toBe(roomId);
+            expect(kiosk?.computeWorldMatrix(true).getTranslation().asArray()).toEqual(
+                [expect.closeTo(x + 4.1), expect.closeTo(1.7), expect.closeTo(2.85)]
+            );
+            if (westPose) {
+                const poses = pillars.filter(([, node]) => node.isDescendantOf(room.root)).map(([, node, height]) => {
+                    const { m } = node.computeWorldMatrix(true);
+                    return [m[12] - x, m[13], m[14], m[0], m[2], height];
+                });
+                expect(poses).toEqual(expect.arrayContaining(
+                    [westPose, [5.85, 0.2, 5.86, 1.17, 0]].map((pose) => [...pose, 4.8].map((n) => expect.closeTo(n, 4)))
+                ));
+            }
+        }
+        if (!westPose) {
+            expect(runtime.models.diagnostics().failures).toEqual([expect.stringContaining('vault-bay')]);
+        }
+    }
+    finally {
+        drawing.mockRestore();
+        placements.mockRestore();
+        lifecycle.dispose();
+    }
+});
