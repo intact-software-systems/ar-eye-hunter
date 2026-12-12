@@ -1,6 +1,8 @@
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { partAbilities } from './part-selection.ts';
 
+export const partIdSchema = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$' };
+
 function closed(properties: Record<string, object>) {
     return { type: 'object', required: Object.keys(properties), properties, additionalProperties: false };
 }
@@ -26,7 +28,7 @@ const clip = closed({
     keys: { type: 'array', items: key, minItems: 1, maxItems: 64 }
 });
 const part = closed({
-    id: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$' },
+    id: partIdSchema,
     name,
     pivot: block,
     blocks: { type: 'array', items: block, minItems: 1, maxItems: AREA * MAX_DEPTH, uniqueItems: true },

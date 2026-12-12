@@ -99,7 +99,7 @@ export function toRuleSentence(rule: ObjectRule, item: WorldObject, objects: rea
         ? 'When I get within ' + rule.radius + ' m of ' + item.name
         : 'When ' + triggerLabels[rule.trigger];
     const condition = rule.condition ? ', if ' + conditionPhrase(rule.condition, item.name) : '';
-    const phrases = rule.actions.map((action) => actionPhrase(action, targetLabel(action.target, item, objects)));
+    const phrases = rule.actions.map((action) => actionPhrase(action, item, objects));
     return when + condition + ', ' + phrases.join(', then ') + '.';
 }
 
@@ -120,7 +120,8 @@ function conditionPhrase(condition: RuleCondition, name: string) {
     }
 }
 
-function actionPhrase(action: RuleAction, name: string) {
+function actionPhrase(action: RuleAction, item: WorldObject, objects: readonly WorldObject[]) {
+    const name = targetLabel(action.target, item, objects);
     switch (action.kind) {
         case 'Wait':
             return 'wait ' + action.seconds + ' s';
@@ -135,9 +136,12 @@ function actionPhrase(action: RuleAction, name: string) {
         case 'Join team':
             return 'join ' + action.name;
         case 'Start animation':
-            return 'start ' + action.name + ' on ' + name;
-        case 'Stop animation':
-            return 'stop ' + action.name + ' on ' + name;
+        case 'Stop animation': {
+            const target = action.target === SELF ? item : objects.find((object) => object.id === action.target);
+            const part = target?.parts?.find((part) => part.id === action.name);
+            const verb = action.kind === 'Start animation' ? 'start' : 'stop';
+            return verb + ' ' + (part?.name ?? 'missing part') + ' on ' + name;
+        }
         case 'Flash lights':
             return 'flash the lights on ' + name;
         case 'Toggle open':

@@ -1,6 +1,7 @@
 import type { ObjectPart } from '../parts/part-selection.ts';
 import {
     actions,
+    animationActions,
     namedActions,
     SELF,
     simpleActions,
@@ -108,7 +109,7 @@ export function ActionFields({ action, change, parts, animated }: ActionFieldsPr
                     onChange={(event) => change(toAction(event.target.value, action?.target ?? SELF))}
                 >
                     <option value="">Choose an action</option>
-                    {(animated ? [...actions, 'Start animation', 'Stop animation'] : actions).map((kind) => (
+                    {(animated ? [...actions, ...animationActions] : actions).map((kind) => (
                         <option key={kind}>{kind}</option>
                     ))}
                 </select>

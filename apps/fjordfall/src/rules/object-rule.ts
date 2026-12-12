@@ -13,9 +13,10 @@ export const simpleActions = [
     'Teleport',
     'Light up'
 ] as const;
-const namedChoices = ['Give item', 'Join team', 'Set state'] as const;
-export const namedActions = [...namedChoices, 'Start animation', 'Stop animation'] as const;
-export const actions = [...simpleActions, 'Play sound', ...namedChoices, 'Add count', 'Wait'] as const;
+export const nonAnimationActions = ['Give item', 'Join team', 'Set state'] as const;
+export const animationActions = ['Start animation', 'Stop animation'] as const;
+export const namedActions = [...nonAnimationActions, ...animationActions] as const;
+export const actions = [...simpleActions, 'Play sound', ...nonAnimationActions, 'Add count', 'Wait'] as const;
 export const sounds = ['Horn', 'Bell', 'Chime'] as const;
 export const SELF = 'self';
 
