@@ -1,0 +1,165 @@
+import { expect, it } from 'vitest';
+
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
+import { RoomPlay } from '../../../../apps/fjordfall/src/multiplayer/room-play.ts';
+import type { Command, Signal } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
+import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { drivingPreset } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const empty = createWorld('local');
+let number = 0;
+const trout = { ...createObject(empty, 'fish', { x: 0, z: 7.6 }), name: 'Trout', sketch: createTrout(), rules: drivingPreset(() => String(++number)) };
+const world = { ...empty, objects: [trout] };
+const identity: RoomIdentity = { epoch: 7, own: 'host', director: 'host', roomRef: { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' } };
+const move: Signal = { kind: 'move', round: 3, move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0 };
+const enter: Command = { kind: 'action', round: 3, seq: 1, interact: true, honk: false, lights: false };
+const tick = 1 / 60;
+
+class TestLink {
+    readonly signals: { data: Signal; to: string | undefined; }[] = [];
+    readonly commands: Command[] = [];
+    async send(data: Signal, to?: string) {
+        this.signals.push({ data, to });
+    }
+    async command(data: Command) {
+        this.commands.push(data);
+        return { status: 'sent' } as const;
+    }
+}
+
+it('only the host simulates, sends personal frames and delivers transient cues once between samples', () => {
+    const outbound = new TestLink();
+    const inbound = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link: outbound });
+    const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link: inbound });
+    expect(guest.advance(tick, { ...idleInput, interact: true })).toBeUndefined();
+    host.signal('guest', inbound.signals[0].data);
+    host.command('guest', inbound.commands[0]);
+    const own = host.advance(tick, idleInput);
+    expect(own?.occupied).toBeUndefined();
+    expect(own?.players).toEqual([]);
+    const first = outbound.signals[0];
+    expect(first.to).toBe('guest');
+    guest.signal('host', first.data);
+    expect(guest.advance(tick, { ...idleInput, honk: true })?.occupied).toBe('fish');
+    host.command('guest', inbound.commands[1]);
+    expect(host.advance(tick, idleInput)?.sounds).toEqual(['Horn']);
+    for (let i = 0; i < 10; i++) {
+        host.advance(tick, idleInput);
+    }
+    for (const packet of outbound.signals.slice(1)) {
+        guest.signal('host', packet.data);
+    }
+    expect(guest.advance(tick, idleInput)?.sounds).toEqual(['Horn']);
+    expect(guest.advance(tick, idleInput)?.sounds).toEqual([]);
+});
+
+it('rejects old rounds, duplicate and late actions, and releases a departing session even before the next step', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link });
+    host.signal('guest', { ...move, round: 2 });
+    host.command('guest', { ...enter, round: 2 });
+    expect(host.advance(tick, idleInput)?.players).toEqual([]);
+    host.command('guest', enter);
+    host.advance(tick, idleInput);
+    host.command('guest', enter);
+    host.command('guest', { ...enter, seq: 0 });
+    expect(host.advance(tick, idleInput)?.prompt).toBe('');
+    host.command('guest', { kind: 'depart', round: 3 });
+    host.signal('guest', move);
+    expect(host.advance(0, idleInput)?.prompt).toContain('Trout');
+    expect(host.advance(0, idleInput)?.players).toEqual([]);
+});
+
+it('expires movement before removing a silent player and releasing their seat', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(empty, identity, { round: 3, link });
+    host.signal('guest', { ...move, move: 1 });
+    const start = host.advance(tick, idleInput)!.players[0].z;
+    for (let i = 0; i < 30; i++) {
+        host.advance(tick, idleInput);
+    }
+    const resting = host.advance(tick, idleInput)!.players[0].z;
+    expect(resting).toBeLessThan(start);
+    expect(host.advance(.1, idleInput)?.players[0].z).toBe(resting);
+    expect(host.advance(5, idleInput)?.players).toEqual([]);
+});
+
+it('bounds movement updates and sends action edges independently of the frame cadence', () => {
+    const link = new TestLink();
+    const guest = new RoomPlay(empty, { ...identity, own: 'guest' }, { round: 3, link });
+    for (let i = 0; i < 144; i++) {
+        guest.advance(1 / 144, { ...idleInput, lights: i === 1, interact: i === 2 });
+    }
+    expect(link.signals.length).toBeGreaterThan(10);
+    expect(link.signals.length).toBeLessThanOrEqual(25);
+    expect(link.commands).toMatchObject([{ kind: 'action', round: 3, seq: 1, lights: true }, { kind: 'action', round: 3, seq: 2, interact: true }]);
+});
+
+it('fences foreign frames and drops cues from an expired frame before recovery', () => {
+    const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link: new TestLink() });
+    const frame = new RoomPlay(world, identity, { round: 3, link: new TestLink() }).advance(0, idleInput)!;
+    guest.signal('other', { kind: 'frame', round: 3, frame });
+    guest.signal('host', { kind: 'frame', round: 2, frame });
+    expect(guest.advance(tick, idleInput)).toBeUndefined();
+    guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Horn'] } });
+    expect(guest.advance(5, idleInput)).toBeUndefined();
+    guest.signal('host', { kind: 'frame', round: 3, frame });
+    expect(guest.advance(tick, idleInput)?.sounds).toEqual([]);
+});
+
+it('keeps personalized frames within the four-player protocol while a departed connection times out', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link });
+    for (const id of ['a', 'b', 'c', 'replacement']) {
+        host.signal(id, move);
+    }
+    expect(host.advance(tick, idleInput)?.players).toHaveLength(3);
+    expect(link.signals.map((signal) => signal.to)).toEqual(['a', 'b', 'c']);
+    host.command('b', { kind: 'depart', round: 3 });
+    host.signal('replacement', move);
+    expect(host.advance(.1, idleInput)?.players.map((player) => player.id)).toEqual(['a', 'c', 'replacement']);
+});
+
+it('preserves two distinct action edges while the host renders faster than the simulation', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link });
+    host.command('guest', enter);
+    host.advance(tick, idleInput);
+    const horn = { ...enter, interact: false, honk: true };
+    host.command('guest', { ...horn, seq: 2 });
+    host.command('guest', { ...horn, seq: 3 });
+    const sounds = [];
+    for (let i = 0; i < 12; i++) {
+        sounds.push(...host.advance(1 / 144, idleInput)!.sounds);
+    }
+    expect(sounds).toEqual(['Horn', 'Horn']);
+});
+
+it('keeps a refused action visible despite later successful movement updates', async () => {
+    const link: RoomPlay.Link = { send: async () => {}, command: async () => ({ status: 'failed' }) };
+    const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link });
+    const frame = new RoomPlay(world, identity, { round: 3, link }).advance(0, idleInput)!;
+    guest.signal('host', { kind: 'frame', round: 3, frame });
+    guest.advance(tick, { ...idleInput, interact: true });
+    await Promise.resolve();
+    expect(guest.advance(.1, idleInput)?.message).toContain('refused');
+    await Promise.resolve();
+    expect(guest.advance(.1, idleInput)?.message).toContain('refused');
+    expect(guest.advance(1.5, idleInput)?.message).toBe('');
+});
+
+it('uses cumulative look so a replaced live sample neither loses nor repeats a turn', () => {
+    const host = new RoomPlay(empty, identity, { round: 3, link: new TestLink() });
+    const inbound = new TestLink();
+    const guest = new RoomPlay(empty, { ...identity, own: 'guest' }, { round: 3, link: inbound });
+    guest.advance(.06, { ...idleInput, lookX: .1 });
+    guest.advance(.06, { ...idleInput, lookX: .2 });
+    host.signal('guest', inbound.signals[1].data);
+    expect(host.advance(tick, idleInput)?.players[0].yaw).toBeCloseTo(-.3);
+    guest.advance(.06, idleInput);
+    host.signal('guest', inbound.signals[2].data);
+    expect(host.advance(tick, idleInput)?.players[0].yaw).toBeCloseTo(-.3);
+});
