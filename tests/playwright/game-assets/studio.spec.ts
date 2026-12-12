@@ -4,6 +4,8 @@ import { build } from 'esbuild';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
+import type { LayoutCollisionBox } from '../../../scripts/prepare-game-assets/read-game-layouts.ts';
+
 const studio = 'http://127.0.0.1:5718/';
 
 async function openExplorer(page: Page, edit: (document: Document) => void) {
@@ -371,7 +373,9 @@ test(
     'selecting each vault pillar highlights one shared model at its authored pose across view changes',
     async ({ page }, info) => {
         const raw = await new NodeIO().read('assets/3d/layouts/vault-bay/vault-bay.glb');
-        const anchors = raw.getRoot().listNodes().filter((node) => !node.listChildren().length);
+        const pillars = ['PillarEast', 'PillarWest'];
+        const anchors = raw.getRoot().listNodes().filter((node) => pillars.includes(node.getName()));
+        expect(anchors.map((node) => node.getName()).sort()).toEqual(pillars);
         const positions = new Map(anchors.map((node) => [
             node.getName(),
             node.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m'
@@ -413,7 +417,7 @@ test(
     }
 );
 
-async function openLandmark(page: Page, collisionBoxes: readonly object[]) {
+async function openLandmark(page: Page, collisionBoxes: readonly LayoutCollisionBox[]) {
     const source = new Document();
     const buffer = source.createBuffer();
     const vertices = source.createAccessor().setType('VEC3').setBuffer(buffer)
