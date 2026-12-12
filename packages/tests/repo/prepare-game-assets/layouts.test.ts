@@ -31,6 +31,7 @@ const interaction = { id: 'console', anchor: 'Console', action: 'open-door' };
 const box = { id: 'barrier', anchor: 'Barrier' };
 const surface = { id: 'lane', anchor: 'Lane' };
 const light = { id: 'lamp', anchor: 'Lamp', color: '#fAa210' };
+const environment = { sky: '#F5F4ff', ground: '#331122', key: '#ffddAA' };
 const proposals = {
     spawns: [spawn],
     interactions: [interaction],
@@ -64,7 +65,7 @@ beforeEach(() => {
 });
 
 it.each(['serve', 'build'] as const)('embeds the selected layout with base-relative model URLs for %s', async (command) => {
-    writeFileSync(sidecar, JSON.stringify({ ...description, ...proposals }));
+    writeFileSync(sidecar, JSON.stringify({ ...description, environment, ...proposals }));
     writeLayout([east, west, ...Object.values(proposals).flat()].map(({ anchor }) => ({ name: anchor })));
     const directory = join(root, 'apps', app);
     const config = await resolveConfig({
@@ -76,7 +77,10 @@ it.each(['serve', 'build'] as const)('embeds the selected layout with base-relat
     const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
     const layouts = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_LAYOUTS']);
     expect(files[model][0].heightMetres).toBe(4.8);
-    expect(layouts.hall).toEqual({ placements: [east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 })) });
+    expect(layouts.hall).toEqual({
+        environment,
+        placements: [east, west].map((item) => ({ ...item, translation: [0, 0, 0], yaw: 0, scale: 1 }))
+    });
     const folder = command === 'build' ? 'assets' : '.artifacts/game-assets';
     expect(config.base + files[model][0].file).toMatch(new RegExp('^/vault/' + folder + '/signal-pillar[.][a-f0-9]+[.]glb$'));
 });
@@ -212,6 +216,25 @@ it.each([
     writeFileSync(sidecar, JSON.stringify({ ...description, navigationSurfaces: [surface], lightingMarkers: [binding] }));
     writeLayout([{ name: 'West' }, { name: 'East' }, { name: surface.anchor }, { name: light.anchor, ...leaf }]);
     expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it('changes the layout palette without changing a model digest or placement', async () => {
+    const before = await readPrepared();
+    writeFileSync(sidecar, JSON.stringify({ ...description, environment }));
+    const after = await readPrepared();
+    expect(after.layouts.hall).toEqual({ ...before.layouts.hall, environment });
+    expect(after.index).toEqual(before.index);
+});
+
+it.each([
+    { sky: '#123456', ground: '#654321' },
+    { ...environment, sky: '#fff' },
+    { ...environment, ground: '#654321ff' },
+    { ...environment, key: 'orange' },
+    { ...environment, intensity: 0.5 }
+])('rejects an incomplete or invalid environment %j', async (palette) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, environment: palette }));
+    expect((await prepareGameAssets(root, app)).left).toMatch(/layout.json\/environment/);
 });
 
 it.each([0, -2, '120'])('rejects an unusable reference span %s', async (referenceSpanMetres) => {

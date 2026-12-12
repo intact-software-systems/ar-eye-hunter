@@ -11,7 +11,15 @@ export interface LayoutPlacement extends LayoutAnchor {
     readonly model: string;
 }
 
+/** Six-digit hexadecimal colours for the hemisphere and directional key. */
+export interface LayoutEnvironment {
+    readonly sky: string;
+    readonly ground: string;
+    readonly key: string;
+}
+
 export interface GameLayout {
+    readonly environment?: LayoutEnvironment;
     readonly referenceSpanMetres?: number;
     readonly placements: readonly LayoutPlacement[];
 }

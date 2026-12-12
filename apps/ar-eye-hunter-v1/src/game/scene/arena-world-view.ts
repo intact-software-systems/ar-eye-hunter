@@ -17,7 +17,8 @@ import type {
     Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
 import type { AdaptiveModel, AdaptiveModels } from '../../../../../packages/game-assets/adaptive-models.ts';
-import type { GameLayout } from '../../../../../packages/game-assets/layout.ts';
+import { applyEnvironment } from '../../../../../packages/game-assets/apply-environment.ts';
+import type { GameLayout, LayoutEnvironment } from '../../../../../packages/game-assets/layout.ts';
 
 import { ARENA_SCENE_THEME } from './arena-scene-theme.ts';
 import { createMatrixGridTexture, createStadiumTexture } from './stadium-textures.ts';
@@ -41,7 +42,7 @@ const PROP_ACCENTS = {
 export function createArenaWorld({ scene, layout, lanes, models, nowMs }: ArenaWorldInput): ArenaShadows {
     const shadows = new ArenaShadows(scene);
     const size = layout.halfSize * 2;
-    createArenaLights(scene);
+    createArenaLights(scene, lanes?.environment);
     createArenaFloor(scene, size, models);
     createArenaWalls(scene, layout.halfSize);
     const root = new TransformNode('arena-lanes', scene);
@@ -207,14 +208,12 @@ function createArenaSigns(scene: Scene, halfSize: number, nowMs: () => number): 
     }
 }
 
-function createArenaLights(scene: Scene): void {
+function createArenaLights(scene: Scene, environment: LayoutEnvironment | undefined): void {
     const hemi = new HemisphericLight('arena-hemi', new Vector3(0, 1, 0), scene);
     hemi.intensity = 1.12;
-    hemi.diffuse = Color3.FromHexString('#bbd9ff');
-    hemi.groundColor = Color3.FromHexString('#35405e');
     const key = new DirectionalLight('concourse-amber', new Vector3(0.55, -0.65, 0.76), scene);
     key.intensity = 2.4;
-    key.diffuse = Color3.FromHexString('#ffd39f');
+    applyEnvironment(hemi, key, environment);
     const rim = new DirectionalLight('concourse-cyan', new Vector3(-0.7, -0.3, -1), scene);
     rim.intensity = 2.2;
     rim.diffuse = Color3.FromHexString('#42dbff');

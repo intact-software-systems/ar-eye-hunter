@@ -1,9 +1,14 @@
 {
   "id": "arena-lanes",
-  "sourceRevision": "6",
+  "sourceRevision": "7",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "referenceSpanMetres": 120,
+  "environment": {
+    "sky": "#bbd9ff",
+    "ground": "#35405e",
+    "key": "#ffd39f"
+  },
   "placements": [
     {
       "id": "acid-1",

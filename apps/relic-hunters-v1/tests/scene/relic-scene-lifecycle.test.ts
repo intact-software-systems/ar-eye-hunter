@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera.js';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { GlowLayer } from '@babylonjs/core/Layers/glowLayer.js';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
@@ -409,7 +409,6 @@ function createFixture(
         engine,
         scene,
         camera,
-        glow: new GlowLayer('glow', scene),
         materials: createFacilityMaterials(scene),
         modelFiles: {
             'rallar-explorer': [],
@@ -674,6 +673,20 @@ const pillar = { model: 'signal-pillar', yaw: 0, scale: 1.17 };
 const east = { ...pillar, id: 'east', anchor: 'East', translation: [5.85, 0, -5.86] } as const;
 const west = { ...pillar, id: 'west', anchor: 'West', translation: [-5.85, 0, -5.86] } as const;
 const moved = { ...west, translation: [-2, 1, -4], yaw: Math.PI / 2, scale: 2 } as const;
+
+it('lights the vault with the selected bay palette', () => {
+    const environment = { sky: '#AECBDD', ground: '#113344', key: '#FECEAB' };
+    const { runtime, lifecycle } = createFixture(() => undefined, { 'vault-bay': { placements: [east, west], environment } });
+    try {
+        const sky = runtime.scene.getLightByName('neon-dystopia-hemi');
+        expect(sky?.diffuse.toHexString()).toBe(environment.sky);
+        expect(sky instanceof HemisphericLight && sky.groundColor.toHexString()).toBe(environment.ground);
+        expect(runtime.scene.getLightByName('neon-dystopia-key')?.diffuse.toHexString()).toBe(environment.key);
+    }
+    finally {
+        lifecycle.dispose();
+    }
+});
 
 it.each([
     { name: 'reference', bay: [east, west], westPose: [-5.85, 0.2, 5.86, 1.17, 0] },

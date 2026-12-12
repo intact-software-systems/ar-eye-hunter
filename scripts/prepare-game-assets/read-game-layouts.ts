@@ -51,12 +51,11 @@ export interface PreparedLayout extends GameLayout {
 
 export type PreparedLayouts = Readonly<Record<string, PreparedLayout>>;
 
-interface LayoutDescription {
+interface LayoutDescription extends Pick<GameLayout, 'environment' | 'referenceSpanMetres'> {
     readonly id: string;
     readonly sourceRevision: string;
     readonly creator: string;
     readonly rights: string;
-    readonly referenceSpanMetres?: number;
     readonly placements: readonly Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[];
     readonly spawns?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
     readonly collisionBoxes?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
@@ -73,6 +72,7 @@ interface ResolvedLayoutBinding {
 const schema = new Ajv({ allErrors: true });
 const text = { type: 'string', pattern: '\\S' };
 const id = { type: 'string', pattern: identifier.source };
+const color = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' };
 const binding = {
     type: 'object',
     required: ['id', 'anchor'],
@@ -89,6 +89,12 @@ const isDescription = schema.compile<LayoutDescription>({
         sourceRevision: text,
         creator: text,
         rights: text,
+        environment: {
+            type: 'object',
+            required: ['sky', 'ground', 'key'],
+            additionalProperties: false,
+            properties: { sky: color, ground: color, key: color }
+        },
         referenceSpanMetres: { type: 'number', exclusiveMinimum: 0 },
         spawns: { type: 'array', items: binding },
         collisionBoxes: { type: 'array', items: binding },
@@ -98,7 +104,7 @@ const isDescription = schema.compile<LayoutDescription>({
             items: {
                 ...binding,
                 required: [...binding.required, 'color'],
-                properties: { ...binding.properties, color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }
+                properties: { ...binding.properties, color }
             }
         },
         interactions: {
@@ -229,6 +235,7 @@ function toPreparedLayout(
     }
     return Either.ofRight({
         referenceSpanMetres: description.referenceSpanMetres,
+        environment: description.environment,
         placements,
         spawns,
         interactions,

@@ -1,8 +1,13 @@
 {
   "id": "vault-bay",
-  "sourceRevision": "5",
+  "sourceRevision": "6",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
+  "environment": {
+    "sky": "#b6f7ff",
+    "ground": "#22334a",
+    "key": "#ffe0b7"
+  },
   "placements": [
     {
       "id": "west",

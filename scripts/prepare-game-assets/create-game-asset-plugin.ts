@@ -15,8 +15,8 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
     }
     const { directory, index, layouts } = prepared.right;
     const scenery: Record<string, GameLayout> = {};
-    for (const [id, { placements, referenceSpanMetres }] of Object.entries(layouts)) {
-        scenery[id] = { placements, referenceSpanMetres };
+    for (const [id, { placements, referenceSpanMetres, environment }] of Object.entries(layouts)) {
+        scenery[id] = { placements, referenceSpanMetres, environment };
     }
     return {
         name: 'rallar-game-assets',

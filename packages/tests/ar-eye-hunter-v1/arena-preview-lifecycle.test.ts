@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { InstantiatedEntries } from '@babylonjs/core/assetContainer.js';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { act, createElement } from 'react';
@@ -452,6 +453,7 @@ it.each([
     });
     const layout = { ...FALLBACK_ARENA_LAYOUT, halfSize: width / 2 };
     const lanes = offset === undefined ? undefined : {
+        environment: { sky: '#EDF4FF', ground: '#554433', key: '#FEDCAB' },
         referenceSpanMetres: 120,
         placements: [
             { ...pillar, id: 'magenta-3', anchor: 'First', translation: [offset, 2, 9] },
@@ -462,6 +464,10 @@ it.each([
     } as const;
     try {
         createArenaWorld({ scene, models, layout, lanes, nowMs: () => 0 });
+        const sky = scene.getLightByName('arena-hemi');
+        expect(sky?.diffuse.toHexString()).toBe(lanes?.environment.sky ?? '#FFFFFF');
+        expect(sky instanceof HemisphericLight && sky.groundColor.toHexString()).toBe(lanes?.environment.ground ?? '#000000');
+        expect(scene.getLightByName('concourse-amber')?.diffuse.toHexString()).toBe(lanes?.environment.key ?? '#FFFFFF');
         expect(scene.getMeshByName('floor')?.getBoundingInfo().boundingBox.maximum.x).toBe(width / 2);
         expect(models.diagnostics().placements).toHaveLength(expected ? 4 : 0);
         if (!expected || !shadow) {
