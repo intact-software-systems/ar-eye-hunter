@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
@@ -16,6 +16,8 @@ const identity: RoomIdentity = { epoch: 7, own: 'host', director: 'host', roomRe
 const move: Signal = { kind: 'move', round: 3, aspect: 16 / 9, move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0 };
 const enter: Command = { kind: 'action', round: 3, aspect: 16 / 9, seq: 1, interact: true, honk: false, lights: false };
 const tick = 1 / 60;
+
+afterEach(() => vi.useRealTimers());
 
 class TestLink {
     readonly signals: { data: Signal; to: string | undefined; }[] = [];
@@ -73,18 +75,58 @@ it('rejects old rounds, duplicate and late actions, and releases a departing ses
     expect(host.advance(0, idleInput)?.players).toEqual([]);
 });
 
-it('expires movement before removing a silent player and releasing their seat', () => {
+it('expires movement before removing a silent player', () => {
+    vi.useFakeTimers();
     const link = new TestLink();
     const host = new RoomPlay(empty, identity, { round: 3, link });
     host.signal('guest', { ...move, move: 1 });
     const start = host.advance(tick, idleInput)!.players[0].z;
     for (let i = 0; i < 30; i++) {
+        vi.advanceTimersByTime(17);
         host.advance(tick, idleInput);
     }
     const resting = host.advance(tick, idleInput)!.players[0].z;
     expect(resting).toBeLessThan(start);
     expect(host.advance(.1, idleInput)?.players[0].z).toBe(resting);
-    expect(host.advance(5, idleInput)?.players).toEqual([]);
+    vi.advanceTimersByTime(2500);
+    expect(host.advance(tick, idleInput)?.players).toEqual([]);
+});
+
+it('applies movement received just before the host resumes rendering', () => {
+    vi.useFakeTimers();
+    const host = new RoomPlay(empty, identity, { round: 3, link: new TestLink() });
+    host.signal('guest', move);
+    const start = host.advance(tick, idleInput)!.players[0].z;
+    host.signal('guest', { ...move, lookX: .5 });
+    vi.advanceTimersByTime(950);
+    host.signal('guest', { ...move, move: 1, lookX: .6 });
+    vi.advanceTimersByTime(50);
+    const player = host.advance(1, idleInput)!.players[0];
+    expect(player.z).toBeLessThan(start);
+    expect(player.yaw).toBeCloseTo(-.1);
+});
+
+it('accepts a fresh action after a render pause without replaying an expired action', () => {
+    vi.useFakeTimers();
+    const host = new RoomPlay(world, identity, { round: 3, link: new TestLink() });
+    host.command('guest', enter);
+    vi.advanceTimersByTime(2000);
+    host.signal('guest', move);
+    vi.advanceTimersByTime(2000);
+    host.command('guest', { ...enter, seq: 2 });
+    expect(host.advance(4, idleInput)?.prompt).toBe('');
+    expect(host.advance(.06, idleInput)?.prompt).toBe('');
+});
+
+it('does not revive a stale seat claim when only movement resumes', () => {
+    vi.useFakeTimers();
+    const host = new RoomPlay(world, identity, { round: 3, link: new TestLink() });
+    host.command('guest', enter);
+    vi.advanceTimersByTime(3000);
+    host.signal('guest', move);
+    const frame = host.advance(tick, idleInput)!;
+    expect(frame.prompt).toBe('Drive Trout');
+    expect(frame.players[0].id).toBe('guest');
 });
 
 it('bounds movement updates and sends action edges independently of the frame cadence', () => {
@@ -99,15 +141,29 @@ it('bounds movement updates and sends action edges independently of the frame ca
 });
 
 it('fences foreign frames and drops cues from an expired frame before recovery', () => {
+    vi.useFakeTimers();
     const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link: new TestLink() });
     const frame = new RoomPlay(world, identity, { round: 3, link: new TestLink() }).advance(0, idleInput)!;
     guest.signal('other', { kind: 'frame', round: 3, frame });
     guest.signal('host', { kind: 'frame', round: 2, frame });
     expect(guest.advance(tick, idleInput)).toBeUndefined();
     guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Horn'] } });
-    expect(guest.advance(5, idleInput)).toBeUndefined();
+    vi.advanceTimersByTime(5000);
+    expect(guest.advance(tick, idleInput)).toBeUndefined();
     guest.signal('host', { kind: 'frame', round: 3, frame });
     expect(guest.advance(tick, idleInput)?.sounds).toEqual([]);
+});
+
+it('shows the frame received just before rendering resumes without old sound cues', () => {
+    vi.useFakeTimers();
+    const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link: new TestLink() });
+    const frame = new RoomPlay(world, identity, { round: 3, link: new TestLink() }).advance(0, idleInput)!;
+    guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Horn'] } });
+    vi.advanceTimersByTime(2000);
+    guest.signal('host', { kind: 'frame', round: 3, frame });
+    vi.advanceTimersByTime(2000);
+    guest.signal('host', { kind: 'frame', round: 3, frame: { ...frame, sounds: ['Bell'] } });
+    expect(guest.advance(4, idleInput)?.sounds).toEqual(['Bell']);
 });
 
 it('keeps personalized frames within the four-player protocol while a departed connection times out', () => {
