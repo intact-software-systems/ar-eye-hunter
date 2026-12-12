@@ -1,7 +1,9 @@
 import { adjacentCell, AREA, computeVolume, type SceneHit, type Sketch } from '../drawing/extrusion.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
+import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
+import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import {
     createObject,
     deleteObject,
@@ -233,7 +235,22 @@ export class Studio {
         this.accept(previous);
         this.tool('Orbit');
     }
+    terrainTool(terrainTool?: TerrainTool) {
+        this.publish({ terrainTool });
+    }
+    partTool(partTool?: PartTool) {
+        this.publish({ partTool });
+    }
     update(item: WorldObject) {
+        const original = this.view.world.objects.find((other) => other.id === item.id);
+        if (original?.parts && original.sketch !== item.sketch) {
+            const changed = computeSketchEdit(original, item.sketch);
+            if (!changed) {
+                this.message('Unlock or show the part to edit these blocks.');
+                return false;
+            }
+            item = { ...item, parts: changed.parts };
+        }
         return this.commit(replaceObject(this.view.world, item));
     }
     paint(sketch: Sketch) {

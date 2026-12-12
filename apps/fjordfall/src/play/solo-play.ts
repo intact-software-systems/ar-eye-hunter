@@ -1,4 +1,5 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import { groundLevel } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 
 import {
@@ -50,6 +51,7 @@ export const idleInput: PlayInput = {
 };
 
 export interface PlayFrame {
+    readonly tick: number;
     readonly players: readonly Avatar[];
     readonly camera: Camera;
     readonly poses: readonly Pose[];
@@ -71,6 +73,7 @@ interface Pose extends GroundPoint {
     readonly yaw: number;
     readonly rx: number;
     readonly rz: number;
+    readonly animations: readonly { id: string; start: number; }[];
     readonly lit: boolean;
 }
 
@@ -92,13 +95,27 @@ export class SoloPlay {
     private pendingLookSeconds = 0;
     private cues: typeof sounds[number][] = [];
 
+    private readonly terrain;
+    private space(exclude?: Participant) {
+        return {
+            ...computePlaySpace(this.objects, this.players.values(), exclude),
+            terrain: this.terrain,
+            floor: exclude?.driver?.floor ?? exclude?.floor
+        };
+    }
     private readonly previewId?: string;
     private readonly cameraPreview: boolean;
     constructor(world: FjordWorld, previewId?: string, cameraPreview = false) {
+        this.terrain = world.terrain;
         this.cameraPreview = cameraPreview;
         this.previewId = previewId;
         this.clock.advance(0);
         this.objects = world.objects.map((item) => new PlayObject(item)).sort((a, b) => a.item.id < b.item.id ? -1 : 1);
+        if (world.terrain) {
+            for (const body of this.objects) {
+                body.floor = groundLevel(world.terrain, body.box);
+            }
+        }
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
     }
 
@@ -122,10 +139,10 @@ export class SoloPlay {
             const tail = frameSeconds > 0 ? this.pendingLookSeconds / frameSeconds : 0;
             this.tick++;
             for (const player of players) {
-                player.move(inputs.get(player.id)!, tail, computePlaySpace(this.objects, players, player));
+                player.move(inputs.get(player.id)!, tail, this.space(player));
             }
             for (const player of players) {
-                player.interactWith(computePlaySpace(this.objects, this.players.values()), this.tick);
+                player.interactWith(this.space(), this.tick);
             }
             this.moveObjects(players);
             this.timeline.beginTick(this.tick, players);
@@ -150,7 +167,7 @@ export class SoloPlay {
         for (const id of ids) {
             let player = this.players.get(id);
             if (!player) {
-                player = new Participant(id, resolveSpawn(computePlaySpace(this.objects, this.players.values())));
+                player = new Participant(id, resolveSpawn(this.space()));
                 this.players.set(id, player);
                 const preview = this.previewId && this.byId.get(this.previewId);
                 if (
@@ -160,7 +177,7 @@ export class SoloPlay {
                             name === 'Fly' || name === 'Drive' || name === 'Float'
                         ))
                 ) {
-                    player.enter(preview, computePlaySpace(this.objects, this.players.values(), player), this.tick);
+                    player.enter(preview, this.space(player), this.tick);
                     if (this.cameraPreview) {
                         player.thirdPerson = false;
                         player.mounted = true;
@@ -183,6 +200,13 @@ export class SoloPlay {
     private evaluate(source: PlayObject, players: readonly Participant[]) {
         for (const player of players) {
             const events = player.events(source);
+            if (events.Interact) {
+                for (const part of source.item.parts ?? []) {
+                    if (part.ability === 'Interact' || part.ability === 'Light up') {
+                        this.animate(source, part.id, !source.animations.has(part.id));
+                    }
+                }
+            }
             if (events.Interact && players.some((other) => other.driver === source)) {
                 player.hint('Someone else is driving ' + source.item.name + '.', this.tick);
                 events.Interact = false;
@@ -202,7 +226,7 @@ export class SoloPlay {
         }
         switch (action.kind) {
             case 'Drive':
-                player.enter(target, computePlaySpace(this.objects, this.players.values(), player), this.tick);
+                player.enter(target, this.space(player), this.tick);
                 break;
             case 'Pick up':
             case 'Bounce':
@@ -267,7 +291,7 @@ export class SoloPlay {
         if (!destination || player.teleportUntil > this.tick || player.driver) {
             return;
         }
-        const exit = resolveExit(destination, computePlaySpace(this.objects, this.players.values(), player));
+        const exit = resolveExit(destination, this.space(player));
         if (exit) {
             player.pedestrian = exit;
             player.teleportUntil = this.tick + 60;
@@ -282,7 +306,7 @@ export class SoloPlay {
         }
     }
     private moveObjects(players: readonly Participant[]) {
-        const space = computePlaySpace(this.objects, players);
+        const space = this.space();
         for (const body of this.objects) {
             const holder = this.players.get(body.heldBy);
             if (holder) {
@@ -331,7 +355,7 @@ export class SoloPlay {
         if (target.open === open) {
             return;
         }
-        const space = computePlaySpace(this.objects, this.players.values());
+        const space = this.space();
         if (space.occupied.has(target)) {
             return;
         }
@@ -352,15 +376,16 @@ export class SoloPlay {
             : 0;
     }
     private frames(players: readonly Participant[]) {
-        const space = computePlaySpace(this.objects, this.players.values());
+        const space = this.space();
         const poses = this.objects.filter((object) => !object.broken).map((
-            { box, elevation, item, flashTick, lit }
+            { box, elevation, item, flashTick, lit, animations }
         ) => ({
             id: item.id,
             x: box.x,
             z: box.z,
             yaw: box.yaw,
             y: elevation,
+            animations: [...animations].map(([id, start]) => ({ id, start })),
             rx: this.spin(item, 'x'),
             rz: this.spin(item, 'z'),
             lit: lit || this.tick - flashTick < 15
@@ -375,6 +400,7 @@ export class SoloPlay {
         for (const player of players) {
             frames.set(player.id, {
                 ...player.view(space, this.tick),
+                tick: this.tick,
                 poses,
                 sounds: this.cues,
                 players: walkers.filter((walker) => walker.id !== player.id)

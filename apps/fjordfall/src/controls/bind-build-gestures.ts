@@ -11,6 +11,16 @@ interface FaceStroke {
 function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
     const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
+    if (view.terrainTool && view.world.terrain) {
+        const ground = scene.ground(point);
+        if (ground) {
+            studio.terrainTool({
+                ...view.terrainTool,
+                center: { ...view.terrainTool.center, x: Math.floor(ground.x), z: Math.floor(ground.z) }
+            });
+        }
+        return;
+    }
     if (view.pending) {
         const ground = scene.ground(point);
         if (ground) {

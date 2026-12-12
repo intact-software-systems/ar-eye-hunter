@@ -1,4 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { PartTool } from '../parts/part-selection.ts';
+import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
@@ -15,6 +17,8 @@ export interface StudioView {
     readonly target: { action: RuleAction; candidate: string; } | undefined;
     readonly selected: string;
     readonly mode: StudioMode;
+    readonly terrainTool?: TerrainTool;
+    readonly partTool?: PartTool;
     readonly tool: BuildTool;
     readonly ink: number;
     readonly notice: string;
@@ -102,5 +106,12 @@ export function computePlacementPreview(
 }
 export function updateStudioView(view: StudioView, change: Partial<StudioView>) {
     const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;
-    return { ...view, target: clearTarget ? undefined : view.target, ...change };
+    const next = { ...view, target: clearTarget ? undefined : view.target, ...change };
+    if (next.terrainTool && (next.mode !== 'Build' || next.pending || next.selected)) {
+        return { ...next, terrainTool: undefined };
+    }
+    if (next.partTool && (next.mode !== 'Build' || next.pending || next.selected !== next.partTool.object)) {
+        return { ...next, partTool: undefined };
+    }
+    return next;
 }

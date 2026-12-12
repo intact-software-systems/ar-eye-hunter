@@ -3,9 +3,7 @@ import * as THREE from 'three';
 import {
     BLOCK_SIZE,
     blockCenter,
-    computeVolume,
     exposedFaces,
-    type Sketch,
     type Volume
 } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
@@ -83,8 +81,7 @@ export interface VoxelMesh {
     readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
     readonly faces: readonly number[];
 }
-export function createVoxelMesh(sketch: Sketch, material: THREE.MeshLambertMaterial): VoxelMesh {
-    const volume = computeVolume(sketch);
+export function createVoxelMesh(volume: Volume, material: THREE.MeshLambertMaterial): VoxelMesh {
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
     for (const cell of exposedFaces(volume.cells)) {
         appendFace(surface, volume, cell);

@@ -5,6 +5,8 @@ import {
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
+import type { Terrain } from '../terrain/landscapes.ts';
+import { inside, supportAt } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -28,6 +30,7 @@ export class PlayObject {
     box: Footprint;
     open = false;
     lit = false;
+    floor = 0;
     altitude = 0;
     heldBy = '';
     carrier?: PlayObject;
@@ -35,7 +38,7 @@ export class PlayObject {
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
     get elevation() {
-        return this.open ? GRID_SIZE * BLOCK_SIZE + 1 : this.altitude;
+        return this.floor + (this.open ? GRID_SIZE * BLOCK_SIZE + 1 : this.altitude);
     }
 
     constructor(item: WorldObject) {
@@ -46,12 +49,24 @@ export class PlayObject {
         if (item.camera) {
             this.mount = blockCenter(volume, item.camera.block).map((value) => value * BLOCK_SIZE);
         }
+        for (const part of item.parts ?? []) {
+            if (part.ability === 'Automatic') {
+                this.animations.set(part.id, 0);
+            }
+            if (part.hidden) {
+                for (const block of part.blocks) {
+                    volume.cells[block] = 0;
+                }
+            }
+        }
         this.bounds = occupiedBounds(volume);
         this.box = computeFootprint(item, volume);
     }
 }
 
 export interface PlaySpace {
+    readonly terrain?: Terrain;
+    readonly floor?: number;
     readonly objects: readonly PlayObject[];
     readonly walkers: readonly Footprint[];
     readonly occupied: ReadonlySet<PlayObject>;
@@ -114,7 +129,15 @@ export function blocksTransition(target: PlayObject, space: PlaySpace) {
 export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { height: number; }) {
     const driving = !!travel;
     const height = typeof travel === 'boolean' ? 0 : travel.height;
-    if (height < 0.1 && !onGround(body)) {
+    if (space.terrain) {
+        if (!inside(space.terrain, body.x, body.z)) {
+            return true;
+        }
+        if (height < 0.1 && supportAt(space.terrain, body, space.floor ?? 0) === undefined) {
+            return true;
+        }
+    }
+    else if (height < 0.1 && !onGround(body)) {
         return true;
     }
     for (const walker of space.walkers) {
@@ -169,10 +192,11 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
             z: from.z + dz * i / steps,
             yaw: from.yaw + turn * i / steps
         };
-        const afloat = (driver?.item.abilities?.enabled.includes('Float') || driver?.material === 'Wood') &&
+        const afloat = !space.terrain &&
+            (driver?.item.abilities?.enabled.includes('Float') || driver?.material === 'Wood') &&
             !onGround(candidate);
         if (
-            Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42 ||
+            !space.terrain && (Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42) ||
             blocked(
                 candidate,
                 space,

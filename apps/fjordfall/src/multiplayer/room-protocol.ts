@@ -65,12 +65,21 @@ const axis = { type: 'number', minimum: -1, maximum: 1 };
 const number = { type: 'number', minimum: -1000000, maximum: 1000000 };
 const position = { x: number, z: number, yaw: number };
 const frame = fields({
+    tick: seq,
     players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, id }) },
     camera: fields({ ...position, y: number, pitch: number }),
     poses: {
         type: 'array',
         maxItems: 64,
-        items: fields({ ...position, id, y: number, rx: number, rz: number, lit: flag })
+        items: fields({
+            ...position,
+            id,
+            y: number,
+            rx: number,
+            rz: number,
+            lit: flag,
+            animations: { type: 'array', maxItems: 64, items: fields({ id, start: seq }) }
+        })
     },
     occupied: id,
     prompt: id,

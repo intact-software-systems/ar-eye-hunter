@@ -1,7 +1,9 @@
 import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
+import { TerrainEditor } from '../terrain/terrain-editor.tsx';
 import { PhysicalProperties } from './physical-properties.tsx';
 
 import { Swatches } from '../drawing/drawing-tools.tsx';
@@ -120,18 +122,29 @@ function Properties({ studio, item }: RuleFocus) {
     );
 }
 function ObjectPanel(focus: RuleFocus) {
-    const [shape, showShape] = useState(false);
-    function tab(isShape: boolean) {
+    const [tabName, openTab] = useState('Abilities');
+    function tab(name: string) {
         focus.studio.tool('Orbit');
-        showShape(isShape);
+        openTab(name);
     }
     return (
         <>
             <div className="row object-tabs">
-                <button aria-pressed={shape} onClick={() => tab(true)}>Shape</button>
-                <button aria-pressed={!shape} onClick={() => tab(false)}>Abilities</button>
+                {['Shape', 'Abilities', 'Parts'].map((name) => (
+                    <button
+                        key={name}
+                        aria-pressed={tabName === name}
+                        onClick={() => tab(name)}
+                    >
+                        {name}
+                    </button>
+                ))}
             </div>
-            {shape ? <Shape {...focus} /> : <AbilityEditor {...focus} />}
+            {tabName === 'Parts'
+                ? <PartEditor {...focus} />
+                : tabName === 'Shape'
+                ? <Shape {...focus} />
+                : <AbilityEditor {...focus} />}
         </>
     );
 }
@@ -187,6 +200,7 @@ export function Inspector({ studio }: { studio: Studio; }) {
                             <Plus />Draw
                         </button>
                     </div>
+                    {!item && <TerrainEditor studio={studio} />}
                     <div className="objects">
                         {world.objects.map((object) => (
                             <button

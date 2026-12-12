@@ -1,26 +1,30 @@
 import * as THREE from 'three';
+import type { Terrain } from '../terrain/landscapes.ts';
+import type { TerrainTool } from '../terrain/terrain-editor.tsx';
+import { groundLevel } from '../terrain/voxel-world.ts';
+import { TerrainMesh } from './terrain-mesh.ts';
 
-import { type SceneHit, type Sketch } from '../drawing/extrusion.ts';
+import { type SceneHit } from '../drawing/extrusion.ts';
+import type { PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { BuildCamera } from './build-camera.ts';
+import { CreationMesh } from './creation-mesh.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import { PlayerAvatars } from './player-avatars.ts';
-import { createAtlas, createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
-
-interface DisplayObject {
-    light: string;
-    readonly sketch: Sketch;
-    readonly surface: VoxelMesh;
-}
+import { createAtlas } from './voxel-mesh.ts';
 export class FjordScene {
+    private terrain?: Terrain;
+    private chunks?: TerrainMesh;
+    private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
+    private pendingChunk = 0;
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
-    private readonly objects = new Map<string, DisplayObject>();
+    private readonly objects = new Map<string, CreationMesh>();
     private readonly material = createAtlas();
     private readonly build = new BuildCamera(this.camera);
     private fog: THREE.Scene['fog'] = null;
@@ -33,12 +37,65 @@ export class FjordScene {
             this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
             createLandscape(this.scene);
             this.fog = this.scene.fog;
-            this.scene.add(this.selection, this.avatars);
+            this.scene.add(this.selection, this.avatars, this.brush);
+            this.brush.visible = false;
             this.resize();
         }
         catch (error) {
             this.dispose();
             throw error;
+        }
+    }
+    environment(terrain?: Terrain, tool?: TerrainTool) {
+        this.terrain = terrain;
+        for (const child of this.scene.children) {
+            if (child instanceof THREE.Mesh) {
+                child.visible = !terrain;
+            }
+            if (child instanceof THREE.DirectionalLight) {
+                child.intensity = terrain?.night ? 0.3 : 2.86;
+            }
+            if (child instanceof THREE.HemisphereLight) {
+                child.intensity = terrain?.night ? 0.4 : 1.93;
+            }
+        }
+        this.scene.background = new THREE.Color(
+            !terrain ? 0xffdec1 : terrain.night ? 0x172437 : terrain.weather === 'Clear' ? 0x98c6e5 : 0x8697ac
+        );
+        this.fog = new THREE.FogExp2(terrain?.night ? 0x172437 : 0xb2cee5, terrain ? terrain.fog / 1000 : 0.012);
+        this.brush.visible = !!terrain && !!tool;
+        if (terrain) {
+            if (!this.chunks) {
+                this.chunks = new TerrainMesh();
+                this.scene.add(this.chunks);
+            }
+            if (tool) {
+                const { x, y, z } = tool.center;
+                const radius = tool.radius;
+                const height = tool.mode === 'Dig' || tool.mode === 'Place' ? y : groundLevel(terrain, tool.center);
+                this.brush.box.min.set(x - radius, height, z - radius);
+                this.brush.box.max.set(x + radius + 1, height + 1, z + radius + 1);
+            }
+            this.stream(this.build.center);
+        }
+        else {
+            this.chunks?.dispose();
+            this.chunks = undefined;
+        }
+    }
+    private stream(point: GroundPoint) {
+        if (!this.terrain || !this.chunks) {
+            return;
+        }
+        this.chunks.update(this.terrain, point, this.renderer.getPixelRatio() < 0.9 ? 2 : 3);
+        if (!this.pendingChunk) {
+            this.pendingChunk = requestAnimationFrame(() => {
+                this.pendingChunk = 0;
+                if (this.chunks?.buildNext()) {
+                    this.draw();
+                    this.stream(point);
+                }
+            });
         }
     }
     get aspect() {
@@ -56,26 +113,29 @@ export class FjordScene {
             this.build.resize();
         }
     }
+    partTool?: PartTool;
     show(objects: readonly WorldObject[], selected: string, invalid: boolean) {
         this.avatars.show([]);
         const current = new Map(objects.map((item) => [item.id, item]));
         for (const [id, entry] of this.objects) {
-            if (entry.sketch !== current.get(id)?.sketch) {
-                this.scene.remove(entry.surface.mesh);
-                entry.surface.mesh.geometry.dispose();
-                entry.surface.mesh.material.dispose();
+            const tool = this.partTool?.object === id ? this.partTool : undefined;
+            if (
+                entry.item !== current.get(id) || entry.tool?.blocks !== tool?.blocks ||
+                entry.tool?.isolate !== tool?.isolate || entry.tool?.part !== tool?.part
+            ) {
+                entry.dispose();
                 this.objects.delete(id);
             }
         }
         this.selection.visible = false;
         for (const item of objects) {
             const entry = this.objects.get(item.id) ?? this.add(item);
-            entry.light = item.light;
-            const mesh = entry.surface.mesh;
-            mesh.position.set(item.x, 0, item.z);
+
+            const mesh = entry.root;
+            mesh.position.set(item.x, this.terrain ? groundLevel(this.terrain, item) : 0, item.z);
             mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
             mesh.visible = true;
-            mesh.material.emissive.setHex(0);
+            entry.build(this.partTool?.object === item.id ? this.partTool : undefined);
             mesh.updateMatrixWorld();
             if (selected === item.id) {
                 this.showSelection(mesh, invalid);
@@ -84,7 +144,7 @@ export class FjordScene {
         this.orbit(0, 0, 1);
     }
 
-    private showSelection(mesh: THREE.Mesh, invalid: boolean) {
+    private showSelection(mesh: THREE.Object3D, invalid: boolean) {
         this.selection.visible = true;
         this.selection.box.setFromObject(mesh).expandByScalar(0.025);
         if (this.selection.material instanceof THREE.LineBasicMaterial) {
@@ -93,9 +153,12 @@ export class FjordScene {
     }
 
     private add(item: WorldObject) {
-        const surface = createVoxelMesh(item.sketch, this.material.clone());
-        this.scene.add(surface.mesh);
-        const entry = { surface, light: item.light, sketch: item.sketch };
+        const entry = new CreationMesh(
+            item,
+            this.material,
+            this.partTool?.object === item.id ? this.partTool : undefined
+        );
+        this.scene.add(entry.root);
         this.objects.set(item.id, entry);
         return entry;
     }
@@ -106,6 +169,7 @@ export class FjordScene {
     }
     orbit(horizontal: number, vertical: number, zoom: number) {
         this.build.orbit(horizontal, vertical, zoom);
+        this.stream(this.build.center);
         this.draw();
     }
     pinch(dx: number, dy: number, zoom: number) {
@@ -122,6 +186,12 @@ export class FjordScene {
         return ray;
     }
     ground(point: GroundPoint): GroundPoint | undefined {
+        if (this.chunks) {
+            const hit = this.ray(point).intersectObjects(this.chunks.children, false)[0];
+            if (hit) {
+                return { x: hit.point.x, z: hit.point.z };
+            }
+        }
         const hit = this.ray(point).ray.intersectPlane(
             new THREE.Plane(new THREE.Vector3(0, 1, 0)),
             new THREE.Vector3()
@@ -134,14 +204,16 @@ export class FjordScene {
         const ray = this.ray(point);
         let distance = Infinity;
         let result: SceneHit | undefined;
-        for (const [id, { surface }] of this.objects) {
-            const hit = ray.intersectObject(surface.mesh)[0];
-            if (!hit || hit.faceIndex == null || hit.distance >= distance) {
-                continue;
+        for (const [id, entry] of this.objects) {
+            for (const { surface } of entry.pieces) {
+                const hit = ray.intersectObject(surface.mesh)[0];
+                if (!hit || hit.faceIndex == null || hit.distance >= distance) {
+                    continue;
+                }
+                distance = hit.distance;
+                const code = surface.faces[Math.floor(hit.faceIndex / 2)];
+                result = { id, block: Math.floor(code / 6), face: code % 6 };
             }
-            distance = hit.distance;
-            const code = surface.faces[Math.floor(hit.faceIndex / 2)];
-            result = { id, block: Math.floor(code / 6), face: code % 6 };
         }
         return result;
     }
@@ -161,21 +233,22 @@ export class FjordScene {
         this.avatars.show(frame.players);
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);
+        this.stream(frame.camera);
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         for (const entry of this.objects.values()) {
-            entry.surface.mesh.visible = false;
+            entry.root.visible = false;
         }
         for (const pose of frame.poses) {
             const entry = this.objects.get(pose.id);
             if (!entry) {
                 continue;
             }
-            const mesh = entry.surface.mesh;
+            const mesh = entry.root;
             mesh.visible = pose.id !== frame.occupied ||
                 Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > 0.2;
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
-            mesh.material.emissive.set(pose.lit && !this.reducedMotion.matches ? entry.light : 0);
+            entry.play(pose, frame.tick, this.reducedMotion.matches);
         }
         this.draw();
     }
@@ -209,6 +282,8 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
+        cancelAnimationFrame(this.pendingChunk);
+        this.chunks?.dispose();
         disposeTree(this.scene, this.material.map);
         this.avatars.clear();
         this.material.dispose();

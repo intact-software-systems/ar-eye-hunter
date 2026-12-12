@@ -1,6 +1,8 @@
 import Ajv from 'ajv';
+import { partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
+import { landscapes, sizes, terrainMaterials } from '../terrain/landscapes.ts';
 
 import { abilities } from '../abilities/ability.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
@@ -102,6 +104,7 @@ const worldObject = record({
         route: list(point, 32),
         effect: { enum: ['Light up', 'Open'] }
     }),
+    parts: partsSchema,
     abilities: record({
         enabled: { ...list({ enum: abilities }, 12, 1), uniqueItems: true },
         horn: { type: 'boolean' },
@@ -127,4 +130,19 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
     name,
     sketch,
     objects: list(worldObject, 64)
+}, {
+    terrain: record({
+        landscape: { enum: landscapes },
+        size: { enum: sizes },
+        seed: integer(0, 2147483647),
+        night: { type: 'boolean' },
+        weather: { enum: ['Clear', 'Rain', 'Snow'] },
+        fog: integer(0, 100),
+        edits: {
+            type: 'object',
+            maxProperties: 65536,
+            propertyNames: { pattern: '^-?[0-9]{1,4},-?[0-9]{1,3},-?[0-9]{1,4}$' },
+            additionalProperties: { enum: terrainMaterials }
+        }
+    })
 }));

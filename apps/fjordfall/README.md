@@ -41,9 +41,20 @@ limits still apply. For a separate deployment, serve the SPA and proxy `/api`
 including WebSocket upgrades on the same secure origin. Configure the room-scoped
 document policy shown in [the local launcher](start-rallar.ts).
 
+## Edit a creation or landscape
+
+Select **Shape** for physical material, physics, camera placement and autonomous behavior.
+**Parts** selects painted columns or individual faces, records clips and sets their pivots.
+Use **C** to switch camera, **R** to rise and **Q** to descend in flight.
+Deselect the creation and choose **Terrain** to generate a landscape. Pick a spot on the
+map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
+
 ## Navigation
 
 [Ability editor](src/abilities/ability-editor.tsx) previews an isolated candidate through Studio. [Rule editor](src/rules/rule-editor.tsx) saves explicit drafts. [Rule timeline](src/rules/rule-timeline.ts) schedules delayed actions by simulation tick.
+
+[Parts](src/parts/part-editor.tsx) use stable occupied cells and [clip sampling](src/parts/animation.ts).
+[Terrain](src/terrain/voxel-world.ts) owns sparse edits and the support query for [play](src/play/play-space.ts) and [chunk meshes](src/scene/terrain-mesh.ts).
 
 ```repository-navigation-v1
 {

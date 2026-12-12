@@ -1,3 +1,4 @@
+import type { ObjectPart } from '../parts/part-selection.ts';
 import {
     actions,
     namedActions,
@@ -23,6 +24,8 @@ interface NumberFieldProps {
 }
 
 interface ActionFieldsProps {
+    readonly animated: boolean;
+    readonly parts?: readonly ObjectPart[];
     readonly action: RuleAction | undefined;
     readonly change: (action: RuleAction | undefined) => void;
 }
@@ -96,7 +99,7 @@ export function RuleFields({ draft, change }: RuleFieldsProps) {
     );
 }
 
-export function ActionFields({ action, change }: ActionFieldsProps) {
+export function ActionFields({ action, change, parts, animated }: ActionFieldsProps) {
     return (
         <>
             <label>
@@ -105,7 +108,9 @@ export function ActionFields({ action, change }: ActionFieldsProps) {
                     onChange={(event) => change(toAction(event.target.value, action?.target ?? SELF))}
                 >
                     <option value="">Choose an action</option>
-                    {actions.map((kind) => <option key={kind}>{kind}</option>)}
+                    {(animated ? [...actions, 'Start animation', 'Stop animation'] : actions).map((kind) => (
+                        <option key={kind}>{kind}</option>
+                    ))}
                 </select>
             </label>
             {action?.kind === 'Play sound' && (
@@ -123,16 +128,25 @@ export function ActionFields({ action, change }: ActionFieldsProps) {
                     </select>
                 </label>
             )}
-            {action && 'name' in action && (
-                <label>
-                    {action.kind}
-                    <input
-                        maxLength={48}
-                        value={action.name}
-                        onChange={(event) => change({ ...action, name: event.target.value })}
-                    />
-                </label>
-            )}
+            {action && (action.kind === 'Start animation' || action.kind === 'Stop animation')
+                ? (
+                    <label>
+                        Part<select value={action.name} onChange={(e) => change({ ...action, name: e.target.value })}>
+                            <option value="">Choose animated part</option>
+                            {parts?.filter((p) => p.clip).map((p) => <option value={p.id} key={p.id}>{p.name}</option>)}
+                        </select>
+                    </label>
+                )
+                : action && 'name' in action && (
+                    <label>
+                        {action.kind}
+                        <input
+                            maxLength={48}
+                            value={action.name}
+                            onChange={(event) => change({ ...action, name: event.target.value })}
+                        />
+                    </label>
+                )}
             {action?.kind === 'Wait' && (
                 <NumberField
                     label="Seconds"

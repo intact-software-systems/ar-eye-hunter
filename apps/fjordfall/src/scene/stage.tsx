@@ -74,8 +74,10 @@ export function Stage({ studio, view, audio }: StageProps) {
             return;
         }
         const items = pending ? [...world.objects.filter((item) => item.id !== pending.id), pending] : world.objects;
+        scene.environment(world.terrain, view.terrainTool);
+        scene.partTool = view.partTool;
         scene.show(items, pending?.id || highlight || selected, !!invalid);
-    }, [scene, world, mode, selected, pending, highlight, invalid]);
+    }, [scene, world, mode, selected, pending, highlight, invalid, view.partTool, view.terrainTool]);
     useEffect(() => {
         if (scene && mode === 'Build') {
             return bindBuildGestures(canvas.current!, scene, studio);
@@ -94,6 +96,9 @@ export function Stage({ studio, view, audio }: StageProps) {
     }, [scene, mode, studio, selected, pendingId, picking]);
     return (
         <div className="stage">
+            {world.terrain && world.terrain.weather !== 'Clear' && (
+                <div className={'weather ' + world.terrain.weather} />
+            )}
             <canvas key={generation} ref={canvas} aria-label="Fjordfall landscape" />
             {from && to && (
                 <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>

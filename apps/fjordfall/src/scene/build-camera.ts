@@ -7,7 +7,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 
 export class BuildCamera {
     readonly camera: THREE.PerspectiveCamera;
-    private readonly center = new THREE.Vector3(0, 0, 3);
+    readonly center = new THREE.Vector3(0, 0, 3);
     private yaw = 0;
     private elevation = 0.63;
     private distance = 15;

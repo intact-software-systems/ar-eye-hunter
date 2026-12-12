@@ -1,4 +1,5 @@
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
+import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/footprint.ts';
 import {
     computePrompt,
@@ -25,6 +26,7 @@ export class Participant {
     readonly inventory = new Set<string>();
     team = '';
     held?: PlayObject;
+    floor = 0;
     altitude = 0;
     impulse = 0;
     teleportUntil = 0;
@@ -103,6 +105,19 @@ export class Participant {
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.drive(input, driver) : this.walk(input);
         const { box, contacts, stopped } = sweep({ from, to, driver, space });
+        if (space.terrain) {
+            const floor = supportAt(space.terrain, box, driver?.floor ?? this.floor);
+            if (driver) {
+                const level = floor ?? groundLevel(space.terrain, box);
+                if (driver.altitude > 0) {
+                    driver.altitude = Math.max(0, driver.floor + driver.altitude - level);
+                }
+                driver.floor = level;
+            }
+            else if (floor !== undefined) {
+                this.floor = floor;
+            }
+        }
         if (driver) {
             driver.box = box;
             this.yaw += box.yaw - from.yaw;
@@ -159,6 +174,7 @@ export class Participant {
             this.hint('No space to exit. Drive to a clear spot.', tick);
             return;
         }
+        this.floor = this.driver.floor;
         this.pedestrian = point;
         this.driver = undefined;
         this.thirdPerson = false;
@@ -201,7 +217,7 @@ export class Participant {
         this.messageUntil = tick + 120;
     }
 
-    view(space: PlaySpace, tick: number): Omit<PlayFrame, 'poses' | 'players' | 'sounds'> {
+    view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {
         const { x, z } = this.driver?.box ?? this.pedestrian;
         const y = this.driver ? this.driver.bounds.height + 0.35 : eyeHeight;
         const distance = this.thirdPerson ? Math.max(3, (this.driver?.bounds.height ?? 1) * 2 + 2) : 0;
@@ -225,7 +241,7 @@ export class Participant {
             camera: camera ?? {
                 x: x + Math.sin(this.yaw) * offset,
                 z: z + Math.cos(this.yaw) * offset,
-                y: y + (this.driver?.altitude ?? this.altitude) + offset * 0.35,
+                y: y + (this.driver?.elevation ?? this.floor + this.altitude) + offset * 0.35,
                 yaw: this.yaw,
                 pitch: this.pitch - (offset ? 0.45 : 0)
             },

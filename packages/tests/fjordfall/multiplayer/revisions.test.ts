@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 
 import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/merge-world.ts';
 import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
@@ -54,4 +55,12 @@ it('retains accepted additions and inserts a restored creation before its surviv
     const accepted = { ...world, objects: [b, c] };
     const next = { ...world, objects: [a, b, d] };
     expect(mergeWorld(base, accepted, next).right?.objects.map((item) => item.id)).toEqual(['A', 'B', 'C', 'D']);
+});
+
+it('merges independent terrain edits and refuses incompatible edits to one cell', () => {
+    const base = { ...world, terrain: createTerrain('Grasslands', 512, 7) };
+    const a = { ...base, terrain: { ...base.terrain, edits: { '3,0,0': 'Rock' as const } } };
+    const b = { ...base, terrain: { ...base.terrain, edits: { '-1,0,0': 'Air' as const } } };
+    expect(mergeWorld(base, a, b).right?.terrain?.edits).toEqual({ ...a.terrain.edits, ...b.terrain.edits });
+    expect(mergeWorld(base, a, { ...base, terrain: { ...base.terrain, edits: { '3,0,0': 'Water' } } }).left).toBeTruthy();
 });

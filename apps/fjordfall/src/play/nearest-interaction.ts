@@ -21,7 +21,11 @@ export function nearestInteraction(
     // Rotating and translating a face can round an exact three-metre hit upward.
     let range = 3 + 1e-9;
     for (const object of objects) {
-        if (occupied.has(object) || !object.item.rules.some((rule) => rule.trigger === 'Interact')) {
+        if (
+            occupied.has(object) || object.heldBy || object.broken ||
+            (!object.item.rules.some((rule) => rule.trigger === 'Interact') &&
+                !object.item.parts?.some((p) => !p.hidden && (p.ability === 'Interact' || p.ability === 'Light up')))
+        ) {
             continue;
         }
         const distance = visibleDistance(object, { player, planes, objects, range });

@@ -174,7 +174,14 @@ function ActionList({ studio, item, editing: { draft }, change }: RuleFormProps)
                 }
                 return (
                     <div key={index} className="action">
-                        <ActionFields action={action} change={replace} />
+                        <ActionFields
+                            animated={studio.snapshot().world.objects.some((other) => other.parts?.some((p) => p.clip))}
+                            parts={(action?.target === SELF
+                                ? item
+                                : studio.snapshot().world.objects.find((o) => o.id === action?.target))?.parts}
+                            action={action}
+                            change={replace}
+                        />
                         {action && !['Drive', 'Wait', 'Give item', 'Join team'].includes(action.kind) &&
                             <TargetPicker studio={studio} item={item} action={action} change={replace} />}
                         {actions.length > 1 && (

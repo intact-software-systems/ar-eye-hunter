@@ -1,5 +1,7 @@
 import { arrayEquals, jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { computeSketchEdit } from '../parts/part-selection.ts';
+import type { Terrain, TerrainMaterial } from '../terrain/landscapes.ts';
 
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
@@ -15,6 +17,21 @@ class Merge {
             this.conflict = true;
         }
         return next;
+    }
+    terrain(base?: Terrain, current?: Terrain, next?: Terrain) {
+        if (!base || !current || !next) {
+            return this.choose(base, current, next);
+        }
+        const { edits: a, ...before } = base, { edits: b, ...now } = current, { edits: c, ...after } = next;
+        const settings = this.choose(before, now, after);
+        const edits: Record<string, TerrainMaterial> = {};
+        for (const cell of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(c)])) {
+            const material = this.choose(a[cell], b[cell], c[cell]);
+            if (material) {
+                edits[cell] = material;
+            }
+        }
+        return { ...settings, edits };
     }
     sketch(base: Sketch, current: Sketch, next: Sketch): Sketch {
         if (jsonEquals(base, next)) {
@@ -48,7 +65,13 @@ class Merge {
         const { sketch: a, ...before } = base, { sketch: b, ...now } = current, { sketch: c, ...after } = next;
         const sketch = this.sketch(a, b, c);
         const values = this.choose(before, now, after);
-        return values === now && sketch === b ? current : { ...values, sketch };
+        if (values === now && sketch === b) {
+            return current;
+        }
+        if (current.parts && !computeSketchEdit(current, sketch)) {
+            this.conflict = true;
+        }
+        return { ...values, sketch };
     }
 }
 export function mergeWorld(base: FjordWorld, current: FjordWorld, next: FjordWorld): Either<string, FjordWorld> {
@@ -68,6 +91,9 @@ export function mergeWorld(base: FjordWorld, current: FjordWorld, next: FjordWor
     const world = {
         ...current,
         objects,
+        ...((base.terrain || current.terrain || next.terrain)
+            ? { terrain: merge.terrain(base.terrain, current.terrain, next.terrain) }
+            : {}),
         sketch: merge.sketch(base.sketch, current.sketch, next.sketch),
         name: merge.choose(base.name, current.name, next.name)
     };

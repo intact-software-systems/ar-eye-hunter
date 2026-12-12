@@ -1,8 +1,10 @@
 import type { AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
+import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
 import type { ObjectRule } from '../rules/object-rule.ts';
+import type { Terrain } from '../terrain/landscapes.ts';
 
 export interface GroundPoint {
     readonly x: number;
@@ -21,11 +23,13 @@ export interface WorldObject extends GroundPoint {
     readonly physics?: Physics;
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
     readonly behavior?: Behavior;
+    readonly parts?: readonly ObjectPart[];
     readonly abilities?: AbilitySettings;
     readonly rules: readonly ObjectRule[];
 }
 export interface FjordWorld {
     readonly version: 1;
+    readonly terrain?: Terrain;
     readonly landscape: 'cove';
     readonly id: string;
     readonly name: string;

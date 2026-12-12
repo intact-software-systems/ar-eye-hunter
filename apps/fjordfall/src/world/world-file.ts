@@ -1,6 +1,8 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { abilityConflict } from '../abilities/ability.ts';
+import { validateParts } from '../parts/part-selection.ts';
+import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
 
 import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { teleportIssue, validateRules } from '../rules/object-rule.ts';
@@ -30,11 +32,11 @@ export function validateWorld(value: ApiJsonValue | FjordWorld) {
     return inspectWorld(value).issues;
 }
 
-function placementIssue(box: Footprint, bounds: readonly Footprint[]) {
+function placementIssue(box: Footprint, bounds: readonly Footprint[], terrain?: FjordWorld['terrain']) {
     if (box.width <= 0) {
         return 'Draw some blocks first.';
     }
-    if (!onGround(box)) {
+    if (terrain ? groundLevel(terrain, box) <= -256 : !onGround(box)) {
         return 'Place entirely on the banks or bridge.';
     }
     if (overlaps(box, spawnPad)) {
@@ -58,6 +60,12 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
         return { world: undefined, issues: ['World exceeds 4 MiB. Remove a creation.'] };
     }
     const issues: string[] = [];
+    if (world.terrain) {
+        const problem = validateTerrain(world.terrain);
+        if (problem) {
+            return { world: undefined, issues: [problem] };
+        }
+    }
     const ids = new Set(world.objects.map((item) => item.id));
     if (ids.size !== world.objects.length) {
         issues.push('Object IDs must be unique.');
@@ -93,6 +101,19 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
             if (options?.enabled.includes('Move') && !options.route.length) {
                 issues.push('Add a point to the path.');
             }
+            issues.push(...validateParts(item));
+            for (const rule of item.rules) {
+                for (const action of rule.actions) {
+                    if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+                        const target = action.target === 'self'
+                            ? item
+                            : world.objects.find((other) => other.id === action.target);
+                        if (!target?.parts?.some((part) => part.id === action.name && part.clip)) {
+                            issues.push('Choose an animated part.');
+                        }
+                    }
+                }
+            }
             const issue = teleportIssue(item, world.objects);
             if (issue) {
                 issues.push(issue);
@@ -110,7 +131,7 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
     }
     const placed: Footprint[] = [];
     for (const box of bounds) {
-        const issue = placementIssue(box, placed);
+        const issue = placementIssue(box, placed, world.terrain);
         if (issue) {
             issues.push(issue);
         }
