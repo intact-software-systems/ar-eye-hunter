@@ -161,7 +161,7 @@ function computeContiguousOrdering(
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
     // The WS server admits the copy past a stored copy between its position and the copy only after releasing that one.
     const releasableSeqs = track.input.observer === 'every-track'
-        ? toStoredSeqsAbove(buffered, track.snapshot?.lastContiguousSeq ?? 0, track.input)
+        ? toStoredSeqsAbove(buffered, track.expectedSeq - 1, track.input)
             .filter((seq) => seq < track.seq)
         : [];
     releasableSeqs.forEach((seq) => buffered.delete(seq));
@@ -237,7 +237,8 @@ function toStoredSeqsAbove(
     input: Pick<ComputeALOrderingObservationInput, 'bufferedPriorSeqs'>
 ): number[] {
     return [...buffered]
-        .filter((seq) => seq > lastContiguousSeq && input.bufferedPriorSeqs[seq] !== undefined)
+        .filter((seq) => seq > lastContiguousSeq)
+        .filter((seq) => input.bufferedPriorSeqs[seq] !== undefined)
         .sort((a, b) => a - b);
 }
 
