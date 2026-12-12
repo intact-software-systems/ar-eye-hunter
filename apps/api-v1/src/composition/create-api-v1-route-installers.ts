@@ -454,7 +454,7 @@ function registerApiV1AdministrationRoutes<
         requireApiAdminSession: async (context) => await requireSession(context.req),
         requireApiUserSession: async (context) => await requireSession(context.req),
         authorizeCatchUp: ({ document, session }) =>
-            authorizeCrdtDocumentAccess({ document, actorPrincipalId: session.username, sessionId: session.sessionId })
+            authorizeCrdtDocumentAccess({ document, actorPrincipalId: session.clientId, sessionId: session.sessionId })
     });
     registerAdminRoomRoutes(app, {
         directory: input.admin.rooms,

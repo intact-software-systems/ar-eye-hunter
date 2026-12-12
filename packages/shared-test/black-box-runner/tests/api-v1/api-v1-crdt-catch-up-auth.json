@@ -255,6 +255,37 @@
       }
     },
     {
+      "name": "rejectUsernameAsPrincipal",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/crdt/catch-up",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "requestId": "catchup-principal-username-{runId}",
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "principal",
+            "documentType": "black-box-map",
+            "documentId": "principal-doc-{runId}",
+            "principalId": "{aliceUsername}"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "ok": false,
+          "error": "Forbidden: CRDT catch-up authorization required."
+        }
+      }
+    },
+    {
       "name": "rejectUnauthenticatedCatchUp",
       "type": "http",
       "connection": "api",
