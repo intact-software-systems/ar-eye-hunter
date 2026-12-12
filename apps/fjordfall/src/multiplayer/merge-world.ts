@@ -91,6 +91,7 @@ export function mergeWorld(base: FjordWorld, current: FjordWorld, next: FjordWor
     const world = {
         ...current,
         objects,
+        ...((base.game || current.game || next.game) ? { game: merge.choose(base.game, current.game, next.game) } : {}),
         ...((base.terrain || current.terrain || next.terrain)
             ? { terrain: merge.terrain(base.terrain, current.terrain, next.terrain) }
             : {}),

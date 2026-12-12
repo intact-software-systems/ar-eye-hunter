@@ -1,4 +1,6 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import type { GameStatus } from '../games/game-definition.ts';
+import { GameSession } from '../games/game-session.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 
@@ -51,6 +53,7 @@ export const idleInput: PlayInput = {
 };
 
 export interface PlayFrame {
+    readonly game?: GameStatus;
     readonly tick: number;
     readonly players: readonly Avatar[];
     readonly camera: Camera;
@@ -95,6 +98,8 @@ export class SoloPlay {
     private pendingLookSeconds = 0;
     private cues: typeof sounds[number][] = [];
 
+    private readonly spawn;
+    private readonly game?: GameSession;
     private readonly terrain;
     private space(exclude?: Participant) {
         return {
@@ -106,6 +111,10 @@ export class SoloPlay {
     private readonly previewId?: string;
     private readonly cameraPreview: boolean;
     constructor(world: FjordWorld, previewId?: string, cameraPreview = false) {
+        this.spawn = world.game?.spawn;
+        if (world.game) {
+            this.game = new GameSession(world.game);
+        }
         this.terrain = world.terrain;
         this.cameraPreview = cameraPreview;
         this.previewId = previewId;
@@ -145,6 +154,7 @@ export class SoloPlay {
                 player.interactWith(this.space(), this.tick);
             }
             this.moveObjects(players);
+            this.game?.advance(this.tick, players, this.byId);
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
                 this.evaluate(source, players);
@@ -167,7 +177,7 @@ export class SoloPlay {
         for (const id of ids) {
             let player = this.players.get(id);
             if (!player) {
-                player = new Participant(id, resolveSpawn(this.space()));
+                player = new Participant(id, resolveSpawn(this.space(), this.spawn));
                 this.players.set(id, player);
                 const preview = this.previewId && this.byId.get(this.previewId);
                 if (
@@ -400,6 +410,7 @@ export class SoloPlay {
         for (const player of players) {
             frames.set(player.id, {
                 ...player.view(space, this.tick),
+                ...(this.game ? { game: this.game.status(player, this.tick) } : {}),
                 tick: this.tick,
                 poses,
                 sounds: this.cues,

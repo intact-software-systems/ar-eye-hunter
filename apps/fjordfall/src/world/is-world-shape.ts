@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { objectives } from '../games/game-definition.ts';
 import { partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
@@ -131,6 +132,22 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
     sketch,
     objects: list(worldObject, 64)
 }, {
+    game: record({
+        instructions: { type: 'string', maxLength: 180 },
+        seconds: integer(0, 3600),
+        teams: { type: 'boolean' },
+        goal: integer(0, 99999),
+        spawn: point,
+        objectives: list(
+            record({
+                object: id,
+                kind: { enum: objectives },
+                points: integer(0, 999),
+                item: { type: 'string', maxLength: 48 }
+            }),
+            64
+        )
+    }),
     terrain: record({
         landscape: { enum: landscapes },
         size: { enum: sizes },

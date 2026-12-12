@@ -158,14 +158,14 @@ export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { h
     );
 }
 
-export function resolveSpawn(space: PlaySpace) {
+export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN) {
     const spacing = 2 * radius + 0.04;
     const bank = COVE_GROUND[0];
     const columns = Math.ceil((bank.maxX - bank.minX) / spacing);
     for (let row = 0; row < 2 * (bank.maxZ - bank.minZ) / spacing; row++) {
-        const z = SPAWN.z + spacing * Math.ceil(row / 2) * (row % 2 ? -1 : 1);
+        const z = origin.z + spacing * Math.ceil(row / 2) * (row % 2 ? -1 : 1);
         for (let col = 0; col < columns; col++) {
-            const x = SPAWN.x + spacing * Math.ceil(col / 2) * (col % 2 ? 1 : -1);
+            const x = origin.x + spacing * Math.ceil(col / 2) * (col % 2 ? 1 : -1);
             const point = walkingFootprint({ x, z });
             if (!blocked(point, space, false)) {
                 return point;

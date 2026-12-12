@@ -49,11 +49,11 @@ export interface Verdict {
 export const maxGuests = 3;
 export const maxSounds = 128;
 const validator = new Ajv({ strict: true });
-function fields(properties: Record<string, object>, optional = '') {
+function fields(properties: Record<string, object>, ...optional: string[]) {
     return {
         type: 'object',
         properties,
-        required: Object.keys(properties).filter((key) => key !== optional),
+        required: Object.keys(properties).filter((key) => !optional.includes(key)),
         additionalProperties: false
     };
 }
@@ -64,29 +64,42 @@ const aspect = { type: 'number', exclusiveMinimum: 0, maximum: 10000 };
 const axis = { type: 'number', minimum: -1, maximum: 1 };
 const number = { type: 'number', minimum: -1000000, maximum: 1000000 };
 const position = { x: number, z: number, yaw: number };
-const frame = fields({
-    tick: seq,
-    players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, id }) },
-    camera: fields({ ...position, y: number, pitch: number }),
-    poses: {
-        type: 'array',
-        maxItems: 64,
-        items: fields({
-            ...position,
-            id,
-            y: number,
-            rx: number,
-            rz: number,
-            lit: flag,
-            animations: { type: 'array', maxItems: 64, items: fields({ id, start: seq }) }
-        })
+const frame = fields(
+    {
+        tick: seq,
+        game: fields({
+            scores: { type: 'array', maxItems: 16, items: fields({ name: id, points: seq }) },
+            result: { type: 'string', maxLength: 2200 },
+            seconds: seq,
+            instruction: { type: 'string', maxLength: 180 },
+            place: seq,
+            progress: id,
+            inventory: { type: 'array', maxItems: 64, items: id }
+        }),
+        players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, id }) },
+        camera: fields({ ...position, y: number, pitch: number }),
+        poses: {
+            type: 'array',
+            maxItems: 64,
+            items: fields({
+                ...position,
+                id,
+                y: number,
+                rx: number,
+                rz: number,
+                lit: flag,
+                animations: { type: 'array', maxItems: 64, items: fields({ id, start: seq }) }
+            })
+        },
+        occupied: id,
+        prompt: id,
+        speed: number,
+        message: id,
+        sounds: { type: 'array', maxItems: maxSounds, items: { enum: sounds } }
     },
-    occupied: id,
-    prompt: id,
-    speed: number,
-    message: id,
-    sounds: { type: 'array', maxItems: maxSounds, items: { enum: sounds } }
-}, 'occupied');
+    'occupied',
+    'game'
+);
 export const isTransmission = validator.compile<Transmission>(fields({
     epoch: seq,
     recipient: id,

@@ -831,3 +831,6 @@ dialog input {
 .weather.Rain {background:repeating-linear-gradient(105deg,transparent 0 23px,#cbf2ff4d 24px,transparent 25px) 0 0/73px 97px;animation-duration:.8s}
 @keyframes weather { to {background-position:37px 129px,85px 158px} }
 @media(prefers-reduced-motion:reduce){.weather{animation:none}}
+.game-score {position:absolute;right:12px;top:78px;padding:12px;background:#101821e8;border-radius:12px;max-width:min(280px,80vw);max-height:34vh;overflow:auto}
+.game-score strong {color:var(--mint)}
+.game-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:6px}

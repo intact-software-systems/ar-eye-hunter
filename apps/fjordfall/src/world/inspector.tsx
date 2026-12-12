@@ -1,6 +1,7 @@
 import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { GameEditor } from '../games/game-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
@@ -200,6 +201,7 @@ export function Inspector({ studio }: { studio: Studio; }) {
                             <Plus />Draw
                         </button>
                     </div>
+                    {!item && <GameEditor studio={studio} />}
                     {!item && <TerrainEditor studio={studio} />}
                     <div className="objects">
                         {world.objects.map((object) => (

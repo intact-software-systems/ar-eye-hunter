@@ -1,0 +1,91 @@
+import { createObject, createWorld, type FjordWorld } from '../world/fjord-world.ts';
+import type { Objective } from './game-definition.ts';
+export const templates = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together'] as const;
+interface Course {
+    readonly instruction: string;
+    readonly steps: readonly [Objective['kind'], string, string][];
+}
+const courses: Record<typeof templates[number], Course> = {
+    Race: {
+        instruction: 'Pass the blue gates in order, then cross the finish.',
+        steps: [['Checkpoint', 'First gate', ''], ['Checkpoint', 'Second gate', ''], ['Finish', 'Finish arch', '']]
+    },
+    Treasure: {
+        instruction: 'Collect the three amber gems.',
+        steps: [['Collect', 'Amber', 'Amber'], ['Collect', 'Topaz', 'Topaz'], ['Collect', 'Sunstone', 'Sunstone']]
+    },
+    Escape: {
+        instruction: 'Pick up the key and unlock the exit.',
+        steps: [['Collect', 'Blue key', 'Key'], ['Deliver', 'Exit', 'Key']]
+    },
+    'Obstacle course': {
+        instruction: 'Stay clear of red rocks and reach the flag.',
+        steps: [['Checkpoint', 'Safe spot', ''], ['Hazard', 'Red rock', ''], ['Finish', 'Flag', '']]
+    },
+    Delivery: {
+        instruction: 'Bring a parcel from the depot to the harbour.',
+        steps: [['Collect', 'Parcel', 'Parcel'], ['Checkpoint', 'Bridge', ''], ['Deliver', 'Harbour', 'Parcel']]
+    },
+    Together: {
+        instruction: 'Stand on the two pads together with another player.',
+        steps: [['Switch', 'Left pad', ''], ['Switch', 'Right pad', '']]
+    }
+};
+function shape(kind: Objective['kind'], index: number) {
+    const grid = Array<number>(4096).fill(0);
+    for (let row = 0; row < 32; row++) {
+        for (let x = 0; x < 40; x++) {
+            const dx = Math.abs(x - 20);
+            let ink = 0;
+            if (kind === 'Collect') {
+                ink = dx + Math.abs(row - 19) < 9 ? 2 + index : 0;
+            }
+            else if (kind === 'Switch') {
+                ink = row > 29 && dx < 4 ? 8 : 0;
+            }
+            else if (kind === 'Hazard') {
+                ink = dx + Math.abs(row - 26) < 6 ? 4 : 0;
+            }
+            else if (row < 3 || dx > 16) {
+                ink = kind === 'Checkpoint' ? 6 : 8;
+            }
+            grid[(row + 32) * 64 + x + 12] = ink;
+        }
+    }
+    return grid;
+}
+export function instantiate(source: FjordWorld, template: typeof templates[number]): FjordWorld {
+    const course = courses[template];
+    const world = createWorld(source.id);
+    const objects = course.steps.map(([kind, name], index) => {
+        const pad = kind === 'Switch';
+        const x = pad ? index * 0.8 : kind === 'Hazard' ? 1.5 : 0;
+        const z = pad ? 6 : 7 - index * 5;
+        const base = createObject(world, 'marker-' + index, { x, z });
+        return {
+            ...base,
+            solid: false,
+            name,
+            sketch: { ...base.sketch, depth: pad ? 10 : 4, grid: shape(kind, index) }
+        };
+    });
+    const objectives = course.steps.map(([kind, , item], i) => ({
+        kind,
+        object: objects[i].id,
+        item,
+        points: kind === 'Hazard' ? 0 : 10
+    }));
+    return {
+        ...world,
+        name: template,
+        objects,
+        game: {
+            instructions: course.instruction,
+            seconds: 90,
+            goal: template === 'Treasure' ? 30 : 0,
+            teams: template === 'Together',
+            spawn: { x: 0, z: 10 },
+            objectives
+        }
+    };
+}

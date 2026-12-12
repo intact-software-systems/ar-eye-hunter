@@ -14,6 +14,7 @@ interface SessionProps {
     readonly audio: SoundBank;
 }
 interface Display {
+    game?: PlayFrame['game'];
     prompt: string;
     speed: number;
     driving: boolean;
@@ -34,6 +35,7 @@ function computeDisplay(frame: PlayFrame, colours: ReadonlyMap<string, string>):
         }
     }
     return {
+        game: frame.game,
         prompt: frame.prompt,
         message: frame.message,
         speed: Math.round(Math.abs(frame.speed) * 3.6),
@@ -201,6 +203,17 @@ export function PlaySession(props: SessionProps) {
                     {muted ? <VolumeX /> : <Volume2 />}
                 </button>
             </div>
+            {hud.game && (
+                <section className="game-score">
+                    <strong>{hud.game.result || hud.game.instruction}</strong>
+                    <div>{hud.game.progress} · {hud.game.seconds}s · Place {hud.game.place}</div>
+                    <details>
+                        <summary>Leaderboard</summary>
+                        {hud.game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}
+                    </details>
+                    {hud.game.inventory.join(' · ')}
+                </section>
+            )}
             <span className="reticle" />
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
                 {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}

@@ -1,5 +1,6 @@
 import type { AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
+import type { GameDefinition } from '../games/game-definition.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
@@ -29,6 +30,7 @@ export interface WorldObject extends GroundPoint {
 }
 export interface FjordWorld {
     readonly version: 1;
+    readonly game?: GameDefinition;
     readonly terrain?: Terrain;
     readonly landscape: 'cove';
     readonly id: string;

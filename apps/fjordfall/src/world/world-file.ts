@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { abilityConflict } from '../abilities/ability.ts';
+import { gameIssues } from '../games/game-definition.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
 
@@ -65,6 +66,9 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
         if (problem) {
             return { world: undefined, issues: [problem] };
         }
+    }
+    if (world.game) {
+        issues.push(...gameIssues(world.game, world.objects));
     }
     const ids = new Set(world.objects.map((item) => item.id));
     if (ids.size !== world.objects.length) {
