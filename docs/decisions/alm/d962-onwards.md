@@ -4201,11 +4201,11 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   attempt sends at most two plans' worth of copies, its first plan's and one re-plan's. A hint
   skips a dispatch that plans a copy no commit of its attempt sent when the attempt's sends in the
   sent row, with the copies the plan adds, would pass twice the plan's copies
-  (`isALOutboundRepairAttemptCapped`); the skipped copy writes no send row and no frame and is not
+  (`isALOutboundRepairDispatchSkipped`, capped); the skipped copy writes no send row and no frame and is not
   charged, and the receiver's next renewal, which is charged, covers the gap. The cap holds for
   numbered and un-numbered attempts alike, on every executor that commits requested repairs through
   `ALOutboundRepairRetransmission`: the RTC page and the WS server. A dispatch whose copies are all
-  sent is left to the served check (`isALOutboundRepairDispatchServed`), and a receipt retry
+  sent is never capped, so a repeat is left to the served half of the same check, and a receipt retry
   (`ack-timeout`) is not a requested repair and is not capped.
 - Reason, as the implementer gives it for the charge: the sent row names every send its commits
   wrote and never drops one, so the attempt's identity holds for the message's repairable lifetime

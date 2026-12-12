@@ -118,7 +118,7 @@ message's sent row already names a send of its attempt, whatever copy that send 
 or an expired lease charges nothing more, even when a changed layout re-plans its copy, which is still written up to
 the attempt's cap: an attempt sends at most two plans' worth of copies, its first plan's and one re-plan's, and a hint
 skips a dispatch whose new copies would pass it, so that copy writes no send row and no frame and is not charged, and
-the receiver's next renewal covers the gap ([`isALOutboundRepairAttemptCapped`](./al-outbound-repair-retransmission.ts),
+the receiver's next renewal covers the gap ([`isALOutboundRepairDispatchSkipped`](./al-outbound-repair-retransmission.ts),
 D1107).
 A ranged hint's sequences are charged per gap -- receiver, ordering track, sequence and request number
 ([`toALOutboundRepairGapAttemptIdentity`](./to-al-outbound-effect-id.ts)), never the hop that reported it -- so a
@@ -126,7 +126,7 @@ later frame's report of the same gap, which repeats its number, charges nothing,
 writes a frame; a hint without a track or ranges keeps its own identity. A repair dispatch whose every planned copy
 the message's stored row already names in `sendEffectIds` is served: the hint still reads the sequence's message and
 plans its repair, but skips the dispatch's own read and its commit
-([`isALOutboundRepairDispatchServed`](./al-outbound-repair-retransmission.ts)). A send that tracks a receipt or a
+(the same [`isALOutboundRepairDispatchSkipped`](./al-outbound-repair-retransmission.ts)). A send that tracks a receipt or a
 supersedence key still dispatches, since that commit also moves the receipt's deadline or the key's last use. Each requester has its own count in the
 message's one repair-attempt row (`attemptsByRequester`), keyed by
 [`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that

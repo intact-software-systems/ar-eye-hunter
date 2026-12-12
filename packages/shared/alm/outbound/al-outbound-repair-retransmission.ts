@@ -40,64 +40,50 @@ interface ALOutboundRetransmitOptions {
 }
 
 /** A repair dispatch as its hint is about to commit it, with the message's sent row as the hint read it. */
-export interface ALOutboundRepairDispatchServedInput<TPrepared> {
+export interface ALOutboundRepairDispatchSkipInput<TPrepared> {
     /** The sent row names every send its commits wrote, and never drops one. */
     readonly stored: ALStoredOutboundMessage;
     readonly plan: ALOutboundDispatchPlan<TPrepared>;
     readonly attemptIdentity: string;
 }
 
-/** The phase every requested repair dispatches in: its sends' identities, which the served check compares, name it. */
+/** The phase every requested repair dispatches in: its sends' identities, which the skip check compares, name it. */
 const AL_OUTBOUND_REPAIR_DISPATCH_PHASE: ALOutboundDispatchPhase = 'immediate';
-
-/**
- * Whether committing the repair dispatch would change no stored value but the versions: an earlier commit wrote every
- * send it plans, and its plan states nothing else a repair commit can write. A plan that states a receipt, a
- * supersedence key or the sent positions it records is never served, whether or not its commit would write them this
- * time (a row that holds positions records none), so a write tied to one of them is never skipped. A repair commit
- * writes no first-hop wait and mints no sequence, so a plan that states either can still be served.
- * The skipped commit would also have renewed the sender-version and message-version rows, and the retention of the
- * message's owner and sent rows, which counts from the message's last commit: after a served repeat, those rows keep
- * the retention of the last commit that wrote a send. None expires before the message's deadline either way.
- * The repair charge asks for any send of the attempt (`hasALOutboundAttemptSend`), this check for every one: a later
- * plan of a charged attempt that adds or re-plans a copy is charged nothing more, and its dispatch still writes that
- * copy, up to the attempt's cap (`isALOutboundRepairAttemptCapped`).
- */
-export function isALOutboundRepairDispatchServed<TPrepared>(
-    input: ALOutboundRepairDispatchServedInput<TPrepared>
-): boolean {
-    return !isALOutboundPlanWritingBeyondSends(input.plan) && countUnsentRepairCopies(input) === 0;
-}
 
 /** The most plans' worth of sends one repair attempt writes: its first plan's and one re-plan's (D1107). */
 const AL_OUTBOUND_REPAIR_ATTEMPT_PLANS = 2;
 
 /**
- * Whether committing the repair dispatch would take its attempt past two plans' worth of sends, the maintainer's cap
- * on uncharged resends (D1107). A hint run again after an expired lease re-plans its copy from the current layout, and
- * a copy no earlier commit sent is a send row and a frame that the attempt's one charge does not pay for: the first
- * plan and one re-plan are sent, and a further distinct copy is neither sent nor charged; the receiver's next renewal
- * covers the gap. Copies already sent count toward the cap but never trip it, so a repeat is left to the served check.
+ * Whether the hint skips the repair dispatch's commit: the dispatch is served, or its attempt is capped.
+ *
+ * Served: committing it would change no stored value but the versions. An earlier commit wrote every send it plans,
+ * and its plan states nothing else a repair commit can write. A plan that states a receipt, a supersedence key or the
+ * sent positions it records is never served, whether or not its commit would write them this time (a row that holds
+ * positions records none), so a write tied to one of them is never skipped. A repair commit writes no first-hop wait
+ * and mints no sequence, so a plan that states either can still be served. The skipped commit would also have renewed
+ * the sender-version and message-version rows, and the retention of the message's owner and sent rows, which counts
+ * from the message's last commit: after a served repeat, those rows keep the retention of the last commit that wrote a
+ * send. None expires before the message's deadline either way.
+ *
+ * Capped: committing it would take its attempt past two plans' worth of sends, the maintainer's cap on uncharged
+ * resends (D1107). The repair charge asks for any send of the attempt (`hasALOutboundAttemptSend`), so a later plan of
+ * a charged attempt that re-plans its copy is charged nothing more: a hint run again after an expired lease re-plans
+ * its copy from the current layout, and a copy no earlier commit sent is a send row and a frame that the attempt's one
+ * charge does not pay for. The first plan and one re-plan are sent, and a further distinct copy is neither sent nor
+ * charged; the receiver's next renewal covers the gap. A dispatch whose copies are all sent is never capped.
  */
-export function isALOutboundRepairAttemptCapped<TPrepared>(
-    input: ALOutboundRepairDispatchServedInput<TPrepared>
+export function isALOutboundRepairDispatchSkipped<TPrepared>(
+    input: ALOutboundRepairDispatchSkipInput<TPrepared>
 ): boolean {
     const { stored, plan, attemptIdentity } = input;
-    const unsent = countUnsentRepairCopies(input);
     const attempt = { msgId: stored.msgId, phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE, attemptIdentity };
+    const unsent = toALOutboundAttemptSends({ ...attempt, preparedMessages: plan.preparedMessages })
+        .filter(({ effectId }) => !stored.sendEffectIds.includes(effectId)).length;
+    if (unsent === 0) {
+        return !isALOutboundPlanWritingBeyondSends(plan);
+    }
     const sent = stored.sendEffectIds.filter((effectId) => hasALOutboundAttemptSend([effectId], attempt)).length;
-    return unsent > 0 && sent + unsent > AL_OUTBOUND_REPAIR_ATTEMPT_PLANS * plan.preparedMessages.length;
-}
-
-/** The copies the repair dispatch plans that no commit of its attempt has sent. */
-function countUnsentRepairCopies<TPrepared>(input: ALOutboundRepairDispatchServedInput<TPrepared>): number {
-    const { stored, plan, attemptIdentity } = input;
-    return toALOutboundAttemptSends({
-        msgId: stored.msgId,
-        phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE,
-        attemptIdentity,
-        preparedMessages: plan.preparedMessages
-    }).filter(({ effectId }) => !stored.sendEffectIds.includes(effectId)).length;
+    return sent + unsent > AL_OUTBOUND_REPAIR_ATTEMPT_PLANS * plan.preparedMessages.length;
 }
 
 function isALOutboundPlanWritingBeyondSends<TPrepared>(plan: ALOutboundDispatchPlan<TPrepared>): boolean {
@@ -167,7 +153,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * have left the sent cache retransmits nothing: the message the hint names is not the gap. Each paged
      * sequence is repaired under its own gap attempt identity, which names the request's number; the
      * fallback, an ack-timeout's included, keeps the hint's identity. Every repair is charged to the hint's
-     * requester, and one whose dispatch is already served is not committed (`isALOutboundRepairDispatchServed`).
+     * requester, and one whose dispatch is served or capped is not committed (`isALOutboundRepairDispatchSkipped`).
      */
     async retransmitFromRepairHint(
         fallbackMsgId: string,
@@ -265,7 +251,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
 
     /**
      * A repair the message's policy allows, planned for the hint's requester, and committed unless an earlier commit
-     * already served it or its attempt has sent two plans' worth of copies.
+     * already served it or its attempt has sent two plans' worth of copies (`isALOutboundRepairDispatchSkipped`).
      */
     private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<void> {
         const { read, msg, stored, repair, request, attemptIdentity } = input;
@@ -277,11 +263,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             console.warn(`Skipping outbound repair dispatch: ${plan.dropReason}`);
             return;
         }
-        if (!plan) {
-            return;
-        }
-        const dispatch = { stored, plan, attemptIdentity };
-        if (isALOutboundRepairDispatchServed(dispatch) || isALOutboundRepairAttemptCapped(dispatch)) {
+        if (!plan || isALOutboundRepairDispatchSkipped({ stored, plan, attemptIdentity })) {
             return;
         }
         await this.commitRepairPlan({

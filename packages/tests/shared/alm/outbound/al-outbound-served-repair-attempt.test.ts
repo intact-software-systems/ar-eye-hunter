@@ -12,7 +12,7 @@ import type {
     ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
-    isALOutboundRepairDispatchServed,
+    isALOutboundRepairDispatchSkipped,
     toALOutboundRepairDispatchInput,
     type ALOutboundCommitRepairInput
 } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
@@ -250,7 +250,7 @@ describe('the served check against the commit it skips', () => {
         const repair = toFirstReportRepair(stored, missingRanges, shape);
         const dispatch = toALOutboundRepairDispatchInput(repair);
         const { storedMessage } = await readOutgoing(stores, sent[0]!, shape.toTracking(sent[0]!));
-        const isServed = isALOutboundRepairDispatchServed({
+        const isServed = isALOutboundRepairDispatchSkipped({
             stored: storedMessage!,
             plan: repair.plan,
             attemptIdentity: repair.attemptIdentity
@@ -279,7 +279,7 @@ describe('the served check against the commit it skips', () => {
         const repair = toFirstReportRepair(stored, missingRanges, ADDRESSED_REPAIRS);
         const { storedMessage } = await readOutgoing(stores, sent[0]!, {});
         const isServed = (plan: ALOutboundDispatchPlan<OutboundTestPayload>) =>
-            isALOutboundRepairDispatchServed({ stored: storedMessage!, plan, attemptIdentity: repair.attemptIdentity });
+            isALOutboundRepairDispatchSkipped({ stored: storedMessage!, plan, attemptIdentity: repair.attemptIdentity });
 
         expect({
             asCommitted: isServed(repair.plan),
