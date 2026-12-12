@@ -29,6 +29,9 @@ const gesture = document.querySelector<HTMLButtonElement>('#gesture')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
 const body = document.querySelector('#body')!;
 const count = document.querySelector('#count')!;
+const reachError = document.querySelector('#error')!;
+const reach = document.querySelector<HTMLInputElement>('#reach')!;
+const gaze = document.querySelector<HTMLInputElement>('#gaze')!;
 
 const canvas = document.querySelector('canvas')!;
 const engine = new Engine(canvas, true);
@@ -52,6 +55,14 @@ const rim = new DirectionalLight('rim', new Vector3(-0.6, -0.3, 1), scene);
 rim.diffuse = new Color3(0.2, 0.9, 1);
 rim.intensity = 2;
 
+function createGuideMaterial(name: string, accent: string): StandardMaterial {
+    const material = new StandardMaterial(name, scene);
+    material.diffuseColor = Color3.Black();
+    material.specularColor = Color3.Black();
+    material.emissiveColor = Color3.FromHexString(accent);
+    return material;
+}
+
 function createStep(side: number, accent: string) {
     const surface = MeshBuilder.CreateBox('support', { width: 0.82, depth: 1.34, height: 0.25 }, scene);
     surface.position.x = side * 0.416;
@@ -62,11 +73,7 @@ function createStep(side: number, accent: string) {
     const stripe = MeshBuilder.CreateBox('stripe', { width: 0.76, depth: 0.01, height: 0.016 }, scene);
     stripe.parent = surface;
     stripe.position.set(0, 0.08, 0.67);
-    const trim = new StandardMaterial('trim', scene);
-    trim.diffuseColor = Color3.Black();
-    trim.specularColor = Color3.Black();
-    trim.emissiveColor = Color3.FromHexString(accent);
-    stripe.material = trim;
+    stripe.material = createGuideMaterial('trim', accent);
     return surface;
 }
 
@@ -83,6 +90,23 @@ function slider(id: string, unit: string): HTMLInputElement {
 const left = slider('left', ' cm');
 const right = slider('right', ' cm');
 const direction = slider('direction', '°');
+const across = slider('across', ' cm');
+const height = slider('height', ' cm');
+const depth = slider('depth', ' cm');
+const target = MeshBuilder.CreateTorus('target', { diameter: 0.25, thickness: 0.009, tessellation: 48 }, scene);
+target.rotation.x = Math.PI / 2;
+target.material = createGuideMaterial('target', '#ffc866');
+target.isPickable = false;
+
+function updateTarget(): void {
+    target.setEnabled(reach.checked || gaze.checked);
+    target.position.set(across.valueAsNumber / 100, height.valueAsNumber / 100, depth.valueAsNumber / 100);
+}
+
+for (const input of [across, height, depth, reach, gaze]) {
+    input.addEventListener('input', updateTarget);
+}
+updateTarget();
 const leftStep = createStep(-1, '#ffaf70');
 const rightStep = createStep(1, '#75e4ce');
 document.querySelector<HTMLButtonElement>('#level')!.onclick = () => {
@@ -137,12 +161,15 @@ function selectGame(): void {
         const ground = { left: left.valueAsNumber / 100, right: right.valueAsNumber / 100 };
         leftStep.position.y = ground.left - 0.125;
         rightStep.position.y = ground.right - 0.125;
+        const point = { x: target.position.x, y: target.position.y, z: target.position.z };
         actor.update({
             elapsedSeconds,
             speed: Number(gait.value),
             direction: direction.valueAsNumber * Math.PI / 180,
             action: interact ? 'Interact' : undefined,
-            ground
+            ground,
+            reach: reach.checked ? point : undefined,
+            gaze: gaze.checked ? point : undefined
         });
         interact = false;
         collection.update(camera, elapsedSeconds);
@@ -154,6 +181,11 @@ function selectGame(): void {
             (actor.model ? asset.label + ' · LOD ' + actor.level : 'Loading explorer…');
         updateLabel(body, actor.baseClip ?? '—');
         updateLabel(count, String(actor.interactions));
+        const grip = reach.checked ? actor.model?.joint('Grip.R') : undefined;
+        updateLabel(
+            reachError,
+            grip ? (Vector3.Distance(grip.getAbsolutePosition(), target.position) * 100).toFixed(1) + ' cm' : '—'
+        );
     });
 }
 

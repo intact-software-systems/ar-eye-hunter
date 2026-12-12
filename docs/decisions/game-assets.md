@@ -11,3 +11,4 @@
 | [GA7](game-assets/ga7.md#ga7) | Carry stride phase through walking interactions      | In force                 |
 | [GA8](game-assets/ga8.md#ga8) | Carry named items and count cosmetic interactions   | In force                 |
 | [GA9](game-assets/ga9.md#ga9) | Direct strides independently of avatar facing       | In force                 |
+| [GA10](game-assets/ga10.md#ga10) | Apply visual pose targets in the game renderer    | In force                 |

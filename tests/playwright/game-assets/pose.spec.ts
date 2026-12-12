@@ -12,6 +12,15 @@ test('inspect the game rig on steps, change quality mid-gesture and switch game 
     await expect(left).toHaveValue('0');
     await left.press('ArrowRight');
     await expect(left).toHaveValue('1');
+    await page.getByLabel('Reach with right hand').check();
+    await page.getByLabel('Look at target').check();
+    const error = page.locator('#error');
+    await expect(error).toHaveText('0.0 cm');
+    const depth = page.getByRole('slider', { name: 'Forward' });
+    await depth.press('End');
+    await expect(error).toHaveText(/^[1-9]\d+\.\d cm$/);
+    await page.getByLabel('Reach with right hand').uncheck();
+    await expect(error).toHaveText('—');
     await page.getByLabel('Gait').selectOption({ label: 'Walk' });
     await page.getByRole('button', { name: 'Interact' }).click();
     await page.getByLabel('Quality').selectOption('low');

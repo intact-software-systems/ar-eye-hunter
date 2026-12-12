@@ -386,6 +386,42 @@ side steps and reversals in the games. Studio shows the authored clips.
 Unsupported chains keep the original pose. Directional blending can reduce
 sliding but does not lock a foot to the ground. See [GA9](../../docs/decisions/game-assets/ga9.md#ga9).
 
+### Inspect a game pose
+
+Open **Pose viewer** from the Studio collection to load the same Babylon explorer
+as the games. The source viewer still plays isolated exported clips in Three.js.
+Select a game and quality, orbit the explorer and compare the boots against
+the two platforms. The sliders use centimetres. Left and right belong to
+the explorer, so its right foot appears on your left when facing you.
+
+Set one surface above the other. Choose Walk or Run, change direction, press
+Interact and pause. Change the step heights with playback paused. Switch
+quality to check that the pose and interaction count survive replacement.
+Choosing a different game starts a fresh actor and resets the count.
+
+For a game, pass `ground: { left: 0.08, right: -0.06 }` in the motion input
+for an 8 cm rise and a 6 cm drop. Values are model-local metres relative to
+the authored floor. Supply fresh heights each update. Omit the pair to clear
+the offset. Each side is limited to ±15 cm. The explorer follows two level
+supports and retains its authored foot lift. A drop lowers the visual pelvis.
+Airborne actions ignore the offsets. This is a pose adjustment only. The
+caller supplies surface heights and still owns movement and collisions.
+
+Enable **Reach with right hand** or **Look at target** and move the gold ring.
+The shared target uses model-local axes. Right is positive X, height is Y
+and forward is positive Z. **Reach error** shows the distance between Grip.R
+and the centre of the ring, including any remaining gap on an unreachable
+target. The light mesh extends beyond its socket. Look at the ring from
+the side to judge depth.
+
+Set `ModelMotion.reach` and `ModelMotion.gaze` independently to `{ x, y, z }` in
+model-local metres. Omit either to restore the authored motion for that chain.
+Reach stops at full extension and fades back to the clip inside the 150° elbow
+bend limit or within 10° of directly behind the shoulder. The head turns up
+to 60° to either side and 36° up or down relative to the chest. These controls
+are visual only. See [GA10](../../docs/decisions/game-assets/ga10.md#ga10).
+
+
 ### Handle redraws and detail changes
 
 Have `requestRedraw` schedule a draw when a load finishes. Use zero elapsed time for a
