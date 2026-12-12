@@ -1,0 +1,20 @@
+export const finishes = ['Paint', 'Timber', 'Steel', 'Glass'] as const;
+export const colours = [
+    '#fff0d6',
+    '#ffad3c',
+    '#f56726',
+    '#cc4144',
+    '#ab74ce',
+    '#5d83da',
+    '#65c7ec',
+    '#56e5b4',
+    '#398776',
+    '#aec263',
+    '#90613f',
+    '#8e9cad',
+    '#455366',
+    '#202737',
+    '#12151c',
+    '#ffffff'
+] as const;
+export const palette = finishes.flatMap((material) => colours.map((colour) => ({ material, colour })));

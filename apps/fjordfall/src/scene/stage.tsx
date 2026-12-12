@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { bindBuildGestures } from '../controls/build-gestures.ts';
+import { PlaySession } from '../controls/play-session.tsx';
+import type { SoundBank } from '../controls/sound-bank.ts';
+import type { Studio, StudioView } from '../world/studio.ts';
+import { FjordScene } from './fjord-scene.ts';
+
+interface StageProps {
+    readonly studio: Studio;
+    readonly view: StudioView;
+    readonly audio: SoundBank;
+}
+function useScene() {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const [scene, setScene] = useState<FjordScene>();
+    const [issue, setIssue] = useState('');
+    const [generation, reset] = useState(0);
+    useEffect(() => {
+        const surface = canvas.current!;
+        let renderer: FjordScene;
+        try {
+            renderer = new FjordScene(surface);
+        }
+        catch {
+            setIssue('3D unavailable. Check WebGL and retry.');
+            return;
+        }
+        setScene(renderer);
+        setIssue('');
+        const observer = new ResizeObserver(() => {
+            renderer.resize();
+            renderer.draw();
+        });
+        observer.observe(surface);
+        const lost = (event: Event) => {
+            event.preventDefault();
+            setIssue('Graphics paused.');
+            setScene(undefined);
+        };
+        const restore = () => reset((value) => value + 1);
+        surface.addEventListener('webglcontextlost', lost);
+        surface.addEventListener('webglcontextrestored', restore);
+        return () => {
+            observer.disconnect();
+            surface.removeEventListener('webglcontextlost', lost);
+            surface.removeEventListener('webglcontextrestored', restore);
+            renderer.dispose();
+        };
+    }, [generation]);
+    return { canvas, scene, issue, generation, retry: () => reset(generation + 1) };
+}
+export function Stage({ studio, view, audio }: StageProps) {
+    const { canvas, scene, issue, generation, retry } = useScene();
+    const { world, mode, selected, pending, invalid, target } = view;
+    const highlight = world.objects.find((item) => item.id === target?.candidate)?.id;
+    const picking = !!target;
+    useEffect(() => {
+        if (!scene) {
+            return;
+        }
+        const items = pending ? [...world.objects.filter((item) => item.id !== pending.id), pending] : world.objects;
+        scene.show(items, pending?.id || highlight || selected, !!invalid);
+    }, [scene, world, mode, selected, pending, highlight, invalid]);
+    useEffect(() => {
+        if (scene && mode === 'Build') {
+            return bindBuildGestures(canvas.current!, scene, studio);
+        }
+    }, [scene, mode, studio, canvas]);
+    const pendingId = pending?.id;
+    useEffect(() => {
+        if (mode === 'Build' && scene) {
+            if (pendingId || picking) {
+                scene.focus(undefined);
+            }
+            else if (selected) {
+                scene.focus(studio.selection);
+            }
+        }
+    }, [scene, mode, studio, selected, pendingId, picking]);
+    return (
+        <div className="stage">
+            <canvas key={generation} ref={canvas} aria-label="Fjordfall landscape" />
+            {issue && (
+                <div className="failure">
+                    {issue}
+                    <button onClick={retry}>Retry graphics</button>
+                    <button onClick={() => studio.mode('Draw')}>Draw</button>
+                </div>
+            )}
+            {scene && mode === 'Play' && canvas.current && (
+                <PlaySession scene={scene} canvas={canvas.current} studio={studio} audio={audio} />
+            )}
+            {scene && mode === 'Build' && (
+                <div className="view-tools">
+                    <button onClick={() => scene.focus(undefined)}>Map</button>
+                    {selected && !pending && <button onClick={() => scene.focus(studio.selection)}>Focus</button>}
+                    <button aria-label="Zoom in" onClick={() => scene.orbit(0, 0, 0.75)}>+</button>
+                    <button aria-label="Zoom out" onClick={() => scene.orbit(0, 0, 1.4)}>−</button>
+                </div>
+            )}
+        </div>
+    );
+}

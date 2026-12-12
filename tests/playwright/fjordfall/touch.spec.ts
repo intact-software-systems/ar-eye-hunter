@@ -1,0 +1,25 @@
+import { expect, test } from '@playwright/test';
+import { button, picture, place } from './studio-controls.ts';
+test('touch controls and materials stay usable after rotation', async ({ page }) => {
+    await page.goto('/');
+    const material = page.getByLabel('Material');
+    await expect(material).toBeVisible();
+    expect(await material.evaluate((control) => control.clientWidth)).toBeGreaterThanOrEqual(95);
+    await material.selectOption({ label: 'Steel' });
+    await button(page, 'Brush').tap();
+    const field = page.getByLabel('Drawing canvas');
+    const rect = (await field.boundingBox())!;
+    await field.tap({ position: { x: rect.width * 0.35, y: rect.height * 0.42 } });
+    await place(page);
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: viewport.height, height: viewport.width });
+    await picture(page, 'rotated');
+    await button(page, 'Drive preset').tap();
+    await button(page, 'Enter world').tap();
+    await button(page, 'Drive Creation 1').tap();
+    await expect(button(page, 'Gas')).toBeVisible();
+    await button(page, 'Lights').tap();
+    await expect(page.getByText('Lights on')).toBeVisible();
+    await button(page, 'Exit Creation 1').tap();
+    await expect(button(page, 'Gas')).toBeHidden();
+});
