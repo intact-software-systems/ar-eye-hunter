@@ -125,15 +125,26 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 3 }] });
     });
 
-    it('never releases a held copy below the position a release reached: it lets the stepped-over copy go', () => {
+    it('releases, in order, a stored copy the release would pass before the copy released past it', () => {
         // A consistent origin with receipted sends: the server confirmed 4 (waiting on 3), 3 ended, so 5's walk passed
-        // 4 and 3 and names 2. Releasing 5 at 2 passes 3, 4's prior, but 4 is below the position 5 and is let go.
+        // 4 and 3 and names 2. 5's carrier prior says the origin awaited no WS send between 2 and 5 when it sent 5, so 4
+        // waits on nothing that will come: it is released before 5, never let go.
         const snapshot = { ...positionAt(1), bufferedSeqs: [4, 5] };
 
         const acceptance = observeAt('every-track', snapshot, wsLegCopy(2, 0), { 4: [3], 5: [2] });
 
-        expect(acceptance.observation).toMatchObject({ releasableSeqs: [5], lastContiguousSeq: 5 });
+        expect(acceptance.observation).toMatchObject({ releasableSeqs: [4, 5], lastContiguousSeq: 5 });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
+    });
+
+    it('releases a stored copy that waits on a later WS send before the copy an arrival releases past it', () => {
+        // 12 names 8, so the origin awaited neither 9 nor 10 when it sent 12: 10, stored and waiting on 9, goes first.
+        const snapshot = { ...positionAt(6), bufferedSeqs: [10, 12] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 10: [9], 12: [8] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', releasableSeqs: [10, 12], lastContiguousSeq: 12 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 12, bufferedSeqs: [] });
     });
 
     it('keeps a session\'s held copy whose prior the release passed: a session releases at that prior alone', () => {

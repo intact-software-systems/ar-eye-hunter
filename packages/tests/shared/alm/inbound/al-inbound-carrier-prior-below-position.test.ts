@@ -10,7 +10,9 @@ import {
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
-    runInboundWorkDueNow
+    readInboundTestAdmission,
+    runInboundWorkDueNow,
+    type InboundTestRuntime
 } from '../inbound-runtime-test-fixture.ts';
 
 const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
@@ -31,30 +33,63 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
 
         expect(delivered).toEqual([1, 9, 10, 12]);
     });
+
+    // The server confirmed 4, which waits on 3; 3 ended at the origin, so 5's walk passed both and names 2. The release
+    // at 2 delivers 4 before 5: 4's slot is rewritten in that commit to wait on the position it was released at.
+    it('delivers a stored copy whose WS send ended before the copy released past it', async () => {
+        const delivered = await admitInOrder([copy(1, 0), copy(4, 3), copy(5, 2), copy(2, 1)]);
+
+        expect(delivered).toEqual([1, 2, 4, 5]);
+    });
+
+    // The commit that releases 4 and rewrites its slot is guarded by the track it read: a copy committed on the track
+    // between that read and the commit conflicts it, and the retry releases the new copy too.
+    it('refuses a release whose track took a copy after its read, and releases that copy on the retry', async () => {
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-guard');
+        for (const msg of [copy(1, 0), copy(4, 3), copy(5, 2)]) {
+            await admitAndRun(fixture, msg);
+        }
+        const fenced = await readInboundTestAdmission(fixture.stores.admissionStore, copy(2, 1), 'every-track');
+        await admitAndRun(fixture, copy(6, 5));
+
+        expect(await fixture.stores.admissionStore.commitBundle(fenced)).toBe('conflict');
+        await admitAndRun(fixture, copy(2, 1));
+        fixture.runtime.dispose();
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2, 4, 5, 6]);
+    });
 });
 
 async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (number | undefined)[]> {
-    const name = `carrier-prior-below-position-${copies.map((msg) => msg.ordering?.seq).join('-')}-${copies.length}`;
-    const stores = createInboundTestStores({
-        namespace: name,
-        storage: 'memory',
-        observer: createPassThroughIndexedDbOperationObserver()
-    });
-    const fixture = createInboundTestRuntime({
+    const fixture = createEveryTrackRuntime(
+        `carrier-prior-below-position-${copies.map((msg) => msg.ordering?.seq).join('-')}-${copies.length}`
+    );
+    for (const msg of copies) {
+        await admitAndRun(fixture, msg);
+    }
+    fixture.runtime.dispose();
+    return fixture.deliveredMessages.map((msg) => msg.ordering?.seq);
+}
+
+/** The inbound runtime as the WS server runs it: it orders every track it admits. */
+function createEveryTrackRuntime(name: string): InboundTestRuntime {
+    return createInboundTestRuntime({
         carrier: 'ws',
         orderingObserver: 'every-track',
         canDispatchMessage: () => true,
-        stores,
+        stores: createInboundTestStores({
+            namespace: name,
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        }),
         random: () => 0,
         effectWorkerId: name,
         onResyncRequired: undefined
     });
-    for (const msg of copies) {
-        await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
-        await runInboundWorkDueNow(fixture);
-    }
-    fixture.runtime.dispose();
-    return fixture.deliveredMessages.map((msg) => msg.ordering?.seq);
+}
+
+async function admitAndRun(fixture: InboundTestRuntime, msg: ALMessage): Promise<void> {
+    await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+    await runInboundWorkDueNow(fixture);
 }
 
 /** A browser origin's WS-leg copy at the WS server: its sequence, the carrier prior it states, and its key, if any. */

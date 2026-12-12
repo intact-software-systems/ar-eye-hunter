@@ -51,11 +51,35 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
         await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
             .toEqual(['chat-1', 'chat-2', 'chat-3', 'chat-5']);
     }, 20_000);
+
+    // Receipted sends. The server confirms 4, which names 3; 3 is lost until it ends. 5 then names 2: the origin awaits
+    // neither 3 nor 4. Before this release the server delivered 5 and let the stored 4 go.
+    it('delivers a stored copy whose WS send ended before the copy released past it, and keeps the track', async () => {
+        const link = await createLossyLink({ 'chat-2': 2, 'chat-3': Number.POSITIVE_INFINITY });
+        await link.send(1, { ack: 'receiver' });
+        await link.run(600);
+        await link.send(2, { ack: 'receiver' });
+        await link.run(600);
+        await link.send(3, { ack: 'receiver', ttlMs: 900 });
+        await link.run(600);
+        await link.send(4, { ack: 'receiver' });
+        await link.run(600);
+        await link.send(5, { ack: 'receiver' });
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, 'chat-5': 2 });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5']);
+        await link.send(6, { ack: 'receiver' });
+        await link.send(7, { ack: 'receiver' });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5', 'chat-6', 'chat-7']);
+    }, 30_000);
 });
 
 interface SendSpec {
     readonly supersedenceKey?: string;
     readonly ttlMs?: number;
+    readonly ack?: 'none' | 'receiver';
 }
 
 interface LossyLink {
@@ -154,7 +178,7 @@ async function createServer() {
     return { instance, originSocket, peer };
 }
 
-/** The origin's ordered chat send in the room, at the browser's lane-send defaults: `ack: 'none'`, 30 s. */
+/** The origin's ordered chat send in the room, at the browser's lane-send defaults unless `spec` says: `ack: 'none'`, 30 s. */
 function createChatMessage(seq: number, spec: SendSpec): ALMessage {
     const { supersedenceKey } = spec;
     const message = newALBroadcastMessage({
@@ -167,7 +191,7 @@ function createChatMessage(seq: number, spec: SendSpec): ALMessage {
         options: {
             groupRef: ROOM,
             ttlMs: spec.ttlMs ?? 30_000,
-            ack: 'none',
+            ack: spec.ack ?? 'none',
             reliability: 'at-least-once',
             ordering: { orderingKey: 'chat' },
             ...(supersedenceKey === undefined
