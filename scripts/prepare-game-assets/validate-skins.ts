@@ -1,7 +1,8 @@
 import type {
     AnimationSampler,
     Node,
-    Root
+    Root,
+    Skin
 } from '@gltf-transform/core';
 
 import { computeWeightedAncestors } from './compute-weighted-ancestors.ts';
@@ -13,36 +14,52 @@ export function validateSkins(root: Root, nodes: readonly Node[], jointLimit: nu
     }
     const failures: string[] = [];
     const skeletonRoots = new Set<Node>();
+    const ancestors = new Set<Node>();
     let total = 0;
     for (const skin of skins) {
+        const { common, extraWeightSets } = computeWeightedAncestors(skin, nodes);
+        for (const ancestor of common) {
+            ancestors.add(ancestor);
+        }
+        for (const semantic of extraWeightSets) {
+            failures.push(
+                `skin ${skin.getName()} uses ${semantic}. Export at most four joint influences per vertex in WEIGHTS_0 for Three.js.`
+            );
+        }
         const joints = skin.listJoints();
         total += joints.length;
-        if (!nodes.some((node) => node.getSkin() === skin)) {
-            failures.push(`skin ${skin.getName()} expected reachable mesh`);
-        }
-        const binds = skin.getInverseBindMatrices();
-        if (!binds) {
-            failures.push(`skin ${skin.getName()} expected inverse bind matrices`);
-            continue;
-        }
-        for (const [index, joint] of joints.entries()) {
-            if (!nodes.includes(joint) || !joint.getParentNode() || joint.getMesh()) {
-                failures.push(`joint ${joint.getName()} expected reachable child bone without mesh`);
-            }
+        failures.push(...validateBindPose(skin, nodes));
+        for (const joint of joints) {
             const parent = joint.getParentNode();
             if (!parent || !joints.includes(parent)) {
                 skeletonRoots.add(joint);
-            }
-            if (!matchesBindPose(joint, binds.getElement(index, []))) {
-                failures.push(`bind pose for ${joint.getName()} expected inverse of world rest transform`);
             }
         }
     }
     if (!jointLimit || total > jointLimit) {
         failures.push(`joints actual ${total}, expected <= budget.joints (${jointLimit})`);
     }
-    const ancestors = new Set(skins.flatMap((skin) => computeWeightedAncestors(skin, nodes)));
     return [...failures, ...validateRootMotion(root, skeletonRoots, ancestors)];
+}
+
+function validateBindPose(skin: Skin, nodes: readonly Node[]): string[] {
+    const failures: string[] = [];
+    if (!nodes.some((node) => node.getSkin() === skin)) {
+        failures.push(`skin ${skin.getName()} expected reachable mesh`);
+    }
+    const binds = skin.getInverseBindMatrices();
+    if (!binds) {
+        failures.push(`skin ${skin.getName()} expected inverse bind matrices`);
+    }
+    for (const [index, joint] of skin.listJoints().entries()) {
+        if (!nodes.includes(joint) || !joint.getParentNode() || joint.getMesh()) {
+            failures.push(`joint ${joint.getName()} expected reachable child bone without mesh`);
+        }
+        if (binds && !matchesBindPose(joint, binds.getElement(index, []))) {
+            failures.push(`bind pose for ${joint.getName()} expected inverse of world rest transform`);
+        }
+    }
+    return failures;
 }
 
 function validateRootMotion(root: Root, skeletonRoots: Set<Node>, ancestors: Set<Node>): string[] {

@@ -148,6 +148,31 @@ it.each([
     expect(failure).toContain('in-place');
 });
 
+it('allows padding but rejects a fifth joint influence that the studio cannot render', async () => {
+    const document = await io.read(source(explorer));
+    const primitive = document.getRoot().listMeshes()[0].listPrimitives()[0];
+    const weights = primitive.getAttribute('WEIGHTS_0')!;
+    const joints = primitive.getAttribute('JOINTS_0')!;
+    const size = weights.getCount() * 4;
+    const extraWeights = weights.clone().setArray(new Float32Array(size));
+    const extraJoints = joints.clone().setArray(new Uint8Array(size));
+    primitive.setAttribute('WEIGHTS_1', extraWeights);
+    primitive.setAttribute('JOINTS_1', extraJoints);
+    joints.setElement(0, [1, 2, 3, 4]);
+    weights.setElement(0, [0.25, 0.25, 0.25, 0.25]);
+    const budget = { ...explorer.budget, bytes: 2_000_000 };
+    writeDescription({ ...explorer, budget });
+    writeSelection([{ id: explorer.id, budget }]);
+    await io.write(source(explorer), document);
+    expect((await prepareGameAssets(root, app)).left).toBeUndefined();
+
+    weights.setElement(0, [0.25, 0.25, 0.25, 0.125]);
+    extraJoints.setElement(0, [8, 0, 0, 0]);
+    extraWeights.setElement(0, [0.125, 0, 0, 0]);
+    await io.write(source(explorer), document);
+    expect((await prepareGameAssets(root, app)).left).toMatch(/raw.*WEIGHTS_1.*four joint influences/i);
+});
+
 it.each([
     { defect: 'invalid joint', issue: /ACCESSOR_JOINTS_INDEX_OOB/ },
     { defect: 'invalid weights', issue: /ACCESSOR_WEIGHTS_NON_NORMALIZED/ },

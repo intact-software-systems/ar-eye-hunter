@@ -41,8 +41,10 @@ names. Animation targets, joints and attachments must resolve to named nodes in 
 
 Leave the scene root fixed at identity. On rigid scenery, only animated descendants can retain
 local transforms. On characters, animate joints only. Keep the mesh transforms applied and
-export inverse bind matrices that cancel each joint's world rest transform. Keep the skeleton
-root at its rest translation throughout every clip. Put vertical movement on the pelvis.
+export inverse bind matrices that cancel each joint's world rest transform. Limit each vertex to
+four joint influences in `WEIGHTS_0`. The Three.js studio ignores weights in additional sets.
+Keep the skeleton root at its rest translation throughout every clip. Put vertical movement
+on the pelvis.
 Keep horizontal translation fixed on every bone shared by all weighted joint chains.
 
 Start each track at zero. Set `animationSeconds` in both budgets to cover the sum of each
