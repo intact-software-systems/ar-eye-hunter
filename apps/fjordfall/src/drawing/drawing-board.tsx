@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react';
 
+import { mergeWorld } from '../multiplayer/merge-world.ts';
+import { replaceObject, type FjordWorld } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
 import { GRID_SIZE, type Sketch } from './extrusion.ts';
 import { computeStroke, type Stroke } from './stroke.ts';
 
 interface BoardProps {
-    readonly sketch: Sketch;
+    readonly studio: Studio;
     readonly tool: Stroke['tool'];
-    readonly ink: number;
-    readonly commit: (sketch: Sketch) => void;
 }
 interface View {
     x: number;
@@ -28,10 +29,16 @@ function transform(canvas: HTMLCanvasElement, view: View) {
 }
 function renderBoard(canvas: HTMLCanvasElement, view: View, sketch: Sketch) {
     const scale = Math.min(devicePixelRatio, 2);
-    canvas.width = Math.round(canvas.clientWidth * scale);
-    canvas.height = Math.round(canvas.clientHeight * scale);
+    const width = Math.round(canvas.clientWidth * scale);
+    const height = Math.round(canvas.clientHeight * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
     const pen = canvas.getContext('2d')!;
     const { step, x, y } = transform(canvas, view);
+    pen.resetTransform();
+    pen.clearRect(0, 0, canvas.width, canvas.height);
     pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
     pen.fillStyle = '#172330';
     pen.fillRect(0, 0, step * GRID_SIZE, step * GRID_SIZE);
@@ -47,6 +54,7 @@ function renderBoard(canvas: HTMLCanvasElement, view: View, sketch: Sketch) {
         pen.fillRect(i * step, 0, 1, step * GRID_SIZE);
         pen.fillRect(0, i * step, step * GRID_SIZE, 1);
     }
+    return { pen, step };
 }
 function cell(canvas: HTMLCanvasElement, view: View, event: PointerEvent) {
     const { step, x, y } = transform(canvas, view);
@@ -75,75 +83,164 @@ function bindWheel(canvas: HTMLCanvasElement, view: View, options: { signal: Abo
         options.redraw();
     }, { signal: options.signal, passive: false });
 }
-function bindBoard(canvas: HTMLCanvasElement, view: View, props: BoardProps) {
-    const contacts = new Map<number, Contact>();
-    let points: number[] = [];
-    const redraw = () => renderBoard(canvas, view, props.sketch);
-    const preview = () => ({ ...props.sketch, grid: computeStroke(props.sketch.grid, { ...props, points }) });
-    const controller = new AbortController();
-    const options = { signal: controller.signal };
-    function move(event: PointerEvent) {
-        if (!contacts.has(event.pointerId)) {
+
+function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colour: string) {
+    pen.save();
+    pen.translate(point.x, point.y);
+    const { a, d, e, f } = pen.getTransform();
+    pen.scale(e + 20 * a > pen.canvas.width ? -1 : 1, f + 20 * d > pen.canvas.height ? -1 : 1);
+    pen.beginPath();
+    pen.moveTo(0, 0);
+    pen.lineTo(18, 8);
+    pen.lineTo(10, 10);
+    pen.lineTo(8, 18);
+    pen.closePath();
+    pen.fillStyle = colour;
+    pen.strokeStyle = '#12212c';
+    pen.lineWidth = 3;
+    pen.lineJoin = 'round';
+    pen.stroke();
+    pen.fill();
+    pen.restore();
+}
+
+class BoardGesture {
+    private readonly canvas: HTMLCanvasElement;
+    private readonly view: View;
+    private readonly studio: Studio;
+    private readonly tool: Stroke['tool'];
+    private readonly contacts = new Map<number, Contact>();
+    private readonly object: string;
+    private readonly pointers;
+    private points: number[] = [];
+    private base: FjordWorld | undefined;
+
+    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool }: BoardProps) {
+        this.canvas = canvas;
+        this.view = view;
+        this.studio = studio;
+        this.tool = tool;
+        this.object = studio.snapshot().selected;
+        this.pointers = studio.room?.pointers;
+    }
+
+    bind() {
+        const controller = new AbortController();
+        const { signal } = controller;
+        this.canvas.addEventListener('pointerdown', this.start, { signal });
+        this.canvas.addEventListener('pointermove', this.move, { signal });
+        this.canvas.addEventListener('pointerleave', this.hidePointer, { signal });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+            this.canvas.addEventListener(type, this.end, { signal });
+        }
+        bindWheel(this.canvas, this.view, { signal, redraw: this.redraw });
+        const observer = new ResizeObserver(this.redraw);
+        observer.observe(this.canvas);
+        const stopPointers = this.pointers?.subscribe(this.redraw);
+        const stopStudio = this.studio.subscribe(this.redraw);
+        this.redraw();
+        return () => {
+            controller.abort();
+            observer.disconnect();
+            stopStudio();
+            stopPointers?.();
+            this.hidePointer();
+        };
+    }
+
+    private readonly hidePointer = () => this.pointers?.point(this.object, -1);
+
+    private readonly start = (event: PointerEvent) => {
+        this.canvas.setPointerCapture(event.pointerId);
+        this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
+        const index = cell(this.canvas, this.view, event);
+        this.points = this.contacts.size === 1 && index >= 0 ? [index] : [];
+        this.base = this.points.length ? this.studio.snapshot().world : undefined;
+        this.pointers?.point(this.object, this.points[0] ?? -1);
+        this.redraw();
+    };
+
+    private readonly move = (event: PointerEvent) => {
+        const index = cell(this.canvas, this.view, event);
+        if (this.contacts.size < 2) {
+            this.pointers?.point(this.object, index);
+        }
+        if (!this.contacts.has(event.pointerId)) {
             return;
         }
-        const before = contacts.size === 2 ? midpoint(contacts) : undefined;
-        contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
+        const before = this.contacts.size === 2 ? midpoint(this.contacts) : undefined;
+        this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
         if (before) {
-            const after = midpoint(contacts);
-            zoomAt(view, after.d / before.d, {
-                x: before.x - canvas.clientWidth / 2,
-                y: before.y - canvas.clientHeight / 2
+            const after = midpoint(this.contacts);
+            zoomAt(this.view, after.d / before.d, {
+                x: before.x - this.canvas.clientWidth / 2,
+                y: before.y - this.canvas.clientHeight / 2
             });
-            view.x += after.x - before.x;
-            view.y += after.y - before.y;
-            redraw();
+            this.view.x += after.x - before.x;
+            this.view.y += after.y - before.y;
+            this.redraw();
         }
-        else if (points.length) {
-            const index = cell(canvas, view, event);
-            if (index >= 0 && points.at(-1) !== index) {
-                points.push(index);
-                renderBoard(canvas, view, preview());
-            }
+        else if (this.base && index >= 0 && this.points.at(-1) !== index) {
+            this.points.push(index);
+            this.redraw();
         }
-    }
-    canvas.addEventListener('pointerdown', (event) => {
-        canvas.setPointerCapture(event.pointerId);
-        contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
-        const index = cell(canvas, view, event);
-        points = contacts.size === 1 && index >= 0 ? [index] : [];
-        renderBoard(canvas, view, preview());
-    }, options);
-    canvas.addEventListener('pointermove', move, options);
-    function end(event: PointerEvent) {
-        if (!contacts.delete(event.pointerId)) {
+    };
+
+    private readonly end = (event: PointerEvent) => {
+        if (!this.contacts.delete(event.pointerId)) {
             return;
         }
-        if (points.length && event.type === 'pointerup') {
-            props.commit(preview());
+        const base = this.base;
+        this.base = undefined;
+        if (base && event.type === 'pointerup' && this.object === this.studio.snapshot().selected) {
+            this.commit(base);
         }
-        points = [];
-        redraw();
+        this.points = [];
+        this.redraw();
+    };
+
+    private preview(sketch: Sketch): Sketch {
+        const stroke = { tool: this.tool, ink: this.studio.snapshot().ink, points: this.points };
+        return { ...sketch, grid: computeStroke(sketch.grid, stroke) };
     }
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-        canvas.addEventListener(type, end, options);
+
+    private commit(base: FjordWorld) {
+        const { world } = this.studio.snapshot();
+        if (base === world) {
+            this.studio.paint(this.preview(this.studio.sketch));
+            return;
+        }
+        const item = base.objects.find((entry) => entry.id === this.object);
+        const sketch = this.preview(item?.sketch ?? base.sketch);
+        const proposal = item ? replaceObject(base, { ...item, sketch }) : { ...base, sketch };
+        mergeWorld(base, world, proposal).fold<void>(
+            (notice) => this.studio.message(notice),
+            (merged) => this.studio.commit(merged)
+        );
     }
-    bindWheel(canvas, view, { signal: controller.signal, redraw });
-    const observer = new ResizeObserver(redraw);
-    observer.observe(canvas);
-    redraw();
-    return () => {
-        observer.disconnect();
-        controller.abort();
+
+    private readonly redraw = () => {
+        const sketch = this.studio.sketch;
+        const { pen, step } = renderBoard(this.canvas, this.view, this.base ? this.preview(sketch) : sketch);
+        for (const pointer of this.pointers?.visible(this.object) ?? []) {
+            const x = (pointer.cell % GRID_SIZE + 0.5) * step;
+            const y = (Math.floor(pointer.cell / GRID_SIZE) + 0.5) * step;
+            drawPointer(pen, { x, y }, pointer.colour);
+        }
     };
 }
-export function DrawingBoard({ sketch, tool, ink, commit }: BoardProps) {
+
+export function DrawingBoard({ studio, tool }: BoardProps) {
     const board = useRef<HTMLCanvasElement>(null);
     const view = useRef<View>({ x: 0, y: 0, zoom: 1 });
-    useEffect(() => bindBoard(board.current!, view.current, { sketch, tool, ink, commit }), [
-        sketch,
+    const { selected, world, ink } = studio.snapshot();
+    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool }).bind(), [
+        studio,
         tool,
+        selected,
+        world.id,
         ink,
-        commit
+        studio.room
     ]);
     return <canvas ref={board} className="drawing-board" aria-label="Drawing canvas" />;
 }

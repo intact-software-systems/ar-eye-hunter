@@ -1,12 +1,12 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import type { Studio } from '../world/studio.ts';
+import { createTrout } from './create-trout.ts';
 import { DrawingBoard } from './drawing-board.tsx';
-import { createSketch, type Sketch } from './extrusion.ts';
+import { createSketch } from './extrusion.ts';
 import { colours, finishes } from './palette.ts';
 import { tools, type Stroke } from './stroke.ts';
-import { createTrout } from './create-trout.ts';
 
 const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
 export function Swatches({ studio }: { studio: Studio; }) {
@@ -38,9 +38,7 @@ export function Swatches({ studio }: { studio: Studio; }) {
 }
 export function DrawingTools({ studio }: { studio: Studio; }) {
     const [tool, changeTool] = useState<Stroke['tool']>('Pencil');
-    const { ink } = studio.snapshot();
     const sketch = studio.sketch;
-    const commit = useCallback((next: Sketch) => studio.paint(next), [studio]);
     const empty = !sketch.grid.some(Boolean);
     return (
         <main className="drawing">
@@ -56,7 +54,7 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 })}
             </nav>
             <div className="board">
-                <DrawingBoard ink={ink} tool={tool} sketch={sketch} commit={commit} />
+                <DrawingBoard studio={studio} tool={tool} />
                 {empty && (
                     <div className="guide">
                         <strong>Draw your first shape</strong>
