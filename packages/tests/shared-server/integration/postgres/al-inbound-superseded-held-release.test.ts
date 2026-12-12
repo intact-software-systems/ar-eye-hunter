@@ -179,6 +179,32 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
         expect(resyncs).toEqual([]);
     }, 2 * HANDED_BACK_DELIVERY_TIMEOUT_MS);
+
+    // The WS server's setting. The stored 4 waits on 3, which ended at the origin; 5 names 2. The admission of 2 releases
+    // 4 before 5 and rewrites, in the same transaction, 4's slot to wait on 2 (ruled 2026-12-12, "Deliver both in order
+    // (Recommended)", D1106).
+    it('rewrites a stored copy the release would pass to wait on its release position, and delivers it first', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:stored-below`),
+            effectWorkerId: `al-inbound:${RUN_ID}:stored-below`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('first', 1, 0));
+        await admit(fixture, toWsLegCopy('fourth', 4, 3));
+        await admit(fixture, toWsLegCopy('fifth', 5, 2));
+        await admit(fixture, toWsLegCopy('second', 2, 1));
+        expect(await readStoredSlot(fixture, 4)).toMatchObject({ status: 'omitted', priorSeq: 2 });
+
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toEqual(['first', 'second', 'fourth', 'fifth']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(5);
+        expect(resyncs).toEqual([]);
+    });
 });
 
 /** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */

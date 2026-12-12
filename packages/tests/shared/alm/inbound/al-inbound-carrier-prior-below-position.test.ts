@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import {
@@ -11,6 +12,7 @@ import {
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     readInboundTestAdmission,
+    readInboundTestDecisionSurface,
     runInboundWorkDueNow,
     type InboundTestRuntime
 } from '../inbound-runtime-test-fixture.ts';
@@ -18,6 +20,10 @@ import {
 const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 
 describe('the WS server releases a held WS-leg copy whose carrier prior the track has passed', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     // The origin sent 9, 10 and 12 over WS; 11 never reached the server (it ended, or went over RTC). 12 replaces 10
     // under one supersedence key, so at 12's send 10 is no longer awaited and 12 names 9, as 10 did. 9 was lost and
     // its repair arrives last.
@@ -57,6 +63,31 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
         fixture.runtime.dispose();
         expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2, 4, 5, 6]);
     });
+
+    // 4 names no deadline: its owner row keeps the work retention from 4's admission, and the release's work row the same
+    // retention from 2's, later.
+    it('keeps the stored copy it rewrites and releases within the retention of that copy\'s owner row', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-retention', {
+            msgOwnerTtlMs: 60_000,
+            durableEffectTtlMs: 6 * 3_600_000
+        });
+        for (const msg of [copy(1, 0), copy(4, 3, undefined, false), copy(5, 2)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_010_000);
+        const { admissionStore } = fixture.stores;
+        const stored = (await readInboundTestDecisionSurface(admissionStore, copy(2, 1))).bufferedSnapshots
+            .find((slot) => slot.seq === 4);
+        const bundle = await readInboundTestAdmission(admissionStore, copy(2, 1), 'every-track');
+        fixture.runtime.dispose();
+
+        const rewritten = bundle.mutations.find((mutation) => mutation.kind === 'set-buffered' && mutation.snapshot.seq === 4);
+        expect(rewritten).toMatchObject({ snapshot: { plan: { orderingRuntime: { status: 'omitted', priorSeq: 2 } } } });
+        expect(rewritten?.kind === 'set-buffered' ? rewritten.expireAtTimestamp : undefined)
+            .toBeLessThanOrEqual(stored!.ownerRetainUntilMs);
+    });
 });
 
 async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (number | undefined)[]> {
@@ -71,7 +102,7 @@ async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (num
 }
 
 /** The inbound runtime as the WS server runs it: it orders every track it admits. */
-function createEveryTrackRuntime(name: string): InboundTestRuntime {
+function createEveryTrackRuntime(name: string, retention?: ALRuntimeStoreRetentionConfig): InboundTestRuntime {
     return createInboundTestRuntime({
         carrier: 'ws',
         orderingObserver: 'every-track',
@@ -79,7 +110,8 @@ function createEveryTrackRuntime(name: string): InboundTestRuntime {
         stores: createInboundTestStores({
             namespace: name,
             storage: 'memory',
-            observer: createPassThroughIndexedDbOperationObserver()
+            observer: createPassThroughIndexedDbOperationObserver(),
+            retention
         }),
         random: () => 0,
         effectWorkerId: name,
@@ -92,8 +124,11 @@ async function admitAndRun(fixture: InboundTestRuntime, msg: ALMessage): Promise
     await runInboundWorkDueNow(fixture);
 }
 
-/** A browser origin's WS-leg copy at the WS server: its sequence, the carrier prior it states, and its key, if any. */
-function copy(seq: number, carrierPriorSeq: number, supersedenceKey?: string): ALMessage {
+/**
+ * A browser origin's WS-leg copy at the WS server: its sequence, the carrier prior it states, its key, if any, and
+ * whether it names a deadline.
+ */
+function copy(seq: number, carrierPriorSeq: number, supersedenceKey?: string, expires = true): ALMessage {
     const message = newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: INBOUND_TEST_SENDER_PEER_ID,
@@ -104,7 +139,7 @@ function copy(seq: number, carrierPriorSeq: number, supersedenceKey?: string): A
         options: {
             ack: 'none',
             reliability: 'at-least-once',
-            ttlMs: 60_000,
+            ...(expires ? { ttlMs: 60_000 } : {}),
             ...(supersedenceKey === undefined ? {} : {
                 qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey } } }
             })
