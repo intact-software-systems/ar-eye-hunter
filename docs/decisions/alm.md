@@ -1158,4 +1158,4 @@ sentence, or the question); its status.
 - [D1100](alm/d962-onwards.md#d1100): Which sessions does a manual formation `plan` cover, and what should the contract be? Status: In force.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
 - [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.
-- [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule? Status: In force.
+- [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.

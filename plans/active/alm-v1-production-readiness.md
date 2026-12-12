@@ -3424,7 +3424,8 @@ and added one row to the matrix.
     and the fifth's `repair-exhausted`, since a number the requester's count covers is free, and a
     second case pins two members on their own budgets at the default of 4; for an un-numbered
     `retransmit` request, #1178 (T17, D1107) charges its attempt once whatever copy a hint run again
-    across a layout change re-plans (`rtc-two-route-repair-charge.test.ts`).
+    across a layout change re-plans, and, as the maintainer ruled, sends at most two plans' worth of
+    copies per attempt, numbered or not (`rtc-two-route-repair-charge.test.ts`).
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
     reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
     T2's other three stated as limits: #992 (T2), on `main`;
