@@ -12,13 +12,14 @@ export function createLocalLibrary() {
     return new WorldLibrary({
         nextId: () => crypto.randomUUID(),
         now: Date.now,
-        open: async () => {
+        exclusive: (operation) => navigator.locks.request('fjordfall-worlds', operation),
+        open: async (hydrate) => {
             await setup;
             return rallar.data.open<WorldSlot>('worlds', {
                 dbName: 'fjordfall',
                 scope: 'app',
                 durability: 'write-through',
-                hydrate: 'eager',
+                hydrate,
                 sync: false,
                 isValid: isSlot
             });

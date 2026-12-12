@@ -48,7 +48,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         if (other) {
             const range = (p: PointerEvent) =>
                 Math.max(1, Math.hypot(other.clientX - p.clientX, other.clientY - p.clientY));
-            scene.orbit(0, 0, range(previous) / range(event));
+            scene.pinch(dx / 2, dy / 2, range(previous) / range(event));
         }
         else if (distance > 4) {
             scene.orbit(-dx / 150, dy / 150, 1);

@@ -1,7 +1,7 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState, type PointerEvent } from 'react';
 
-import { SoloPlay } from '../play/solo-play.ts';
+import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Studio } from '../world/studio.ts';
 import { PlayerInput } from './player-input.ts';
@@ -19,10 +19,33 @@ interface Display {
     driving: boolean;
     message: string;
     lit: boolean;
+    glow: string | undefined;
+}
+function computeDisplay(frame: PlayFrame, colours: ReadonlyMap<string, string>): Display {
+    let lit = false;
+    let glow: string | undefined;
+    for (const pose of frame.poses) {
+        if (pose.lit) {
+            lit = true;
+            if (pose.id === frame.occupied) {
+                glow = colours.get(pose.id);
+            }
+        }
+    }
+    return {
+        prompt: frame.prompt,
+        message: frame.message,
+        speed: Math.round(Math.abs(frame.speed) * 3.6),
+        driving: !!frame.occupied,
+        lit,
+        glow
+    };
 }
 function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
     const { scene, studio, canvas, audio } = props;
-    const play = new SoloPlay(studio.snapshot().world);
+    const { world } = studio.snapshot();
+    const play = new SoloPlay(world);
+    const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     const detach = input.bind(canvas);
     let then = performance.now();
     let handle = 0;
@@ -32,18 +55,13 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
         const elapsed = Math.max(0, (now - then) / 1000);
         const frame = play.advance(elapsed, input.sample(driving));
         then = now;
-        driving = !!frame.occupied;
+
         scene.play(frame, elapsed);
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
-        const display = {
-            prompt: frame.prompt,
-            message: frame.message,
-            speed: Math.round(Math.abs(frame.speed) * 3.6),
-            driving,
-            lit: frame.poses.some((p) => p.lit)
-        };
+        const display = computeDisplay(frame, colours);
+        driving = display.driving;
         const signature = JSON.stringify(display);
         if (signature !== previous) {
             publish(display);
@@ -93,7 +111,14 @@ export function PlaySession(props: SessionProps) {
     const [input] = useState(() => new PlayerInput());
     const [reset, setReset] = useState(0);
     const [muted, setMuted] = useState(audio.muted);
-    const [hud, setHud] = useState<Display>({ prompt: '', message: '', driving: false, lit: false, speed: 0 });
+    const [hud, setHud] = useState<Display>({
+        prompt: '',
+        message: '',
+        driving: false,
+        lit: false,
+        glow: undefined,
+        speed: 0
+    });
     useEffect(() => startSession({ audio, studio, canvas, scene }, input, setHud), [
         audio,
         studio,
@@ -127,7 +152,9 @@ export function PlaySession(props: SessionProps) {
                 </button>
             </div>
             <span className="reticle" />
-            <div className="play-status" role="status">{hud.message || (hud.lit ? 'Lights on' : '')}</div>
+            <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
+                {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
+            </div>
             <Stick input={input} />
             <ActionButtons input={input} hud={hud} />{' '}
             {!hud.driving && (

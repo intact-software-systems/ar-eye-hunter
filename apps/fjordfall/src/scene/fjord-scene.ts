@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { verticalFovDegrees } from '../play/nearest-interaction.ts';
 
-import { computeSize, computeVolume, type SceneHit, type Sketch } from '../drawing/extrusion.ts';
+import { type SceneHit, type Sketch } from '../drawing/extrusion.ts';
+import { verticalFovDegrees } from '../play/nearest-interaction.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { BuildCamera } from './build-camera.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
-import { createAtlas, createVoxelMesh } from './voxel-mesh.ts';
+import { createAtlas, createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
 
 interface DisplayObject {
     light: string;
     readonly sketch: Sketch;
-    readonly surface: ReturnType<typeof createVoxelMesh>;
+    readonly surface: VoxelMesh;
 }
 export class FjordScene {
     private readonly renderer: THREE.WebGLRenderer;
@@ -19,10 +20,8 @@ export class FjordScene {
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly objects = new Map<string, DisplayObject>();
     private readonly material = createAtlas();
-    private readonly center = new THREE.Vector3(0, 0, 3);
-    private yaw = 0;
-    private elevation = 0.63;
-    private distance = 15;
+    private readonly build = new BuildCamera(this.camera);
+    private fog: THREE.Scene['fog'] = null;
     private slowFrames = 0;
     private disposed = false;
     private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,6 +30,7 @@ export class FjordScene {
         try {
             this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
             createLandscape(this.scene);
+            this.fog = this.scene.fog;
             this.scene.add(this.selection);
             this.resize();
         }
@@ -47,6 +47,9 @@ export class FjordScene {
         this.renderer.setSize(clientWidth, clientHeight, false);
         this.camera.aspect = clientWidth / clientHeight;
         this.camera.updateProjectionMatrix();
+        if (!this.scene.fog) {
+            this.build.resize();
+        }
     }
     show(objects: readonly WorldObject[], selected: string, invalid: boolean) {
         const current = new Map(objects.map((item) => [item.id, item]));
@@ -86,30 +89,17 @@ export class FjordScene {
         return entry;
     }
     focus(item: WorldObject | undefined) {
-        if (item) {
-            const { width, height, depth } = computeSize(computeVolume(item.sketch));
-            this.center.set(item.x, height / 2, item.z);
-            this.yaw = 0.48 + item.turns * Math.PI / 2;
-            this.elevation = 0.33;
-            this.distance = Math.max(1.3, Math.max(width, depth, height) * 1.75 / Math.min(this.camera.aspect, 1));
-        }
-        else {
-            this.center.set(0, 0, -10);
-            this.yaw = 0;
-            this.distance = 48;
-            this.elevation = 1.28;
-        }
-        this.orbit(0, 0, 1);
+        this.build.focus(item);
+        this.scene.fog = item ? this.fog : null;
+        this.draw();
     }
     orbit(horizontal: number, vertical: number, zoom: number) {
-        this.elevation = THREE.MathUtils.clamp(this.elevation + vertical, 0.07, 1.53);
-        this.yaw += horizontal;
-        this.distance = THREE.MathUtils.clamp(this.distance * zoom, 0.3, 95);
-        this.camera.position.setFromSphericalCoords(this.distance, Math.PI / 2 - this.elevation, this.yaw).add(
-            this.center
-        );
-        this.camera.lookAt(this.center);
+        this.build.orbit(horizontal, vertical, zoom);
         this.draw();
+    }
+    pinch(dx: number, dy: number, zoom: number) {
+        this.build.pan(dx, dy, this.renderer.domElement.clientHeight);
+        this.orbit(0, 0, zoom);
     }
     private ray(point: GroundPoint) {
         const rect = this.renderer.domElement.getBoundingClientRect();
@@ -152,6 +142,7 @@ export class FjordScene {
                 this.slowFrames = 0;
             }
         }
+        this.scene.fog = this.fog;
         this.selection.visible = false;
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);

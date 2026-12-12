@@ -54,7 +54,7 @@ function LibraryMenu({ studio }: { studio: Studio; }) {
                         disabled={locked || slot.id === world.id}
                         onClick={() => {
                             menu.current?.close();
-                            void studio.switchWorld(slot);
+                            void studio.switchWorld(slot.id);
                         }}
                     >
                         {slot.name} · {slot.objects.length} objects · {index + 1}

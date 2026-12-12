@@ -8,7 +8,9 @@ it('keeps a stale save from reporting success and recovers from quota errors', a
     const library = new WorldLibrary({
         now: () => 1,
         nextId: () => 'draft',
+        exclusive: (operation) => operation(),
         open: async () => ({
+            get: async (id) => stored.get(id),
             getAll: async () => [...stored.values()],
             close: async () => true,
             set: async (id, slot) => {
@@ -42,9 +44,11 @@ it('closes each store once even when disposal races startup', async () => {
         return new WorldLibrary({
             now: () => 1,
             nextId: () => 'draft',
+            exclusive: (operation) => operation(),
             open: async () => {
                 await release.promise;
                 return {
+                    get: async () => undefined,
                     getAll: async () => [],
                     set: async () => {},
                     close: async () => {
