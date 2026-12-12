@@ -1,9 +1,10 @@
 import type { Animation } from '@babylonjs/core/Animations/animation.js';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.js';
-import { Quaternion } from '@babylonjs/core/Maths/math.vector.js';
+import { Quaternion, type Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
-import { isGait, type MotionBlend, type StrideDirection } from './model-blend.ts';
+import { isGait, type StrideDirection } from './model-blend.ts';
+import type { ModelMotionState } from './model-motion.ts';
 
 interface Leg {
     readonly thigh: Quaternion;
@@ -23,41 +24,66 @@ interface SolveLegInput {
 
 /** The explorer uses downward thigh rotations, positive Y segments and pitch-only flexion. */
 export class DirectionalStride {
-    private readonly legs: readonly Leg[];
+    private readonly left: Leg | undefined;
+    private readonly right: Leg | undefined;
+    private readonly pelvis: Vector3 | undefined;
     private readonly rotation = Quaternion.Identity();
 
-    constructor(chest: TransformNode | undefined, groups: readonly AnimationGroup[]) {
+    constructor(chest: TransformNode | undefined, groups: readonly AnimationGroup[], pelvis: Vector3 | undefined) {
         const rotations = resolveRotations(groups);
-        const left = resolveLeg(rotations, 'L');
-        const right = resolveLeg(rotations, 'R');
-        this.legs = left && right && chest?.parent?.name === 'Pelvis' &&
-                rotations.get('Thigh.L')?.parent === chest.parent && rotations.get('Thigh.R')?.parent === chest.parent
-            ? [left, right]
-            : [];
+        if (
+            chest?.parent?.name === 'Pelvis' && rotations.get('Thigh.L')?.parent === chest.parent &&
+            rotations.get('Thigh.R')?.parent === chest.parent
+        ) {
+            this.left = resolveLeg(rotations, 'L');
+            this.right = resolveLeg(rotations, 'R');
+            // Only a sampled translation resets before each solve.
+            this.pelvis = pelvis;
+        }
     }
 
-    apply(direction: StrideDirection, body: MotionBlend): void {
-        if (!this.legs.length || direction.forward === 1 && Math.abs(direction.right) < 1e-6) {
+    apply({ stride, samples, clip, ground }: ModelMotionState): void {
+        if (!this.left || !this.right) {
             return;
         }
         let weight = 0;
-        for (const sample of body.samples) {
-            if (isGait(sample.clip)) {
-                weight += sample.weight;
+        if (stride.forward !== 1 || Math.abs(stride.right) >= 1e-6) {
+            for (const sample of samples) {
+                if (isGait(sample.clip)) {
+                    weight += sample.weight;
+                }
             }
         }
-        if (weight > 0) {
-            for (const leg of this.legs) {
-                this.redirect(leg, direction, weight);
-            }
+        let left = 0;
+        let right = 0;
+        if (
+            this.pelvis && ground && clip !== 'Jump' && clip !== 'Land' &&
+            Number.isFinite(ground.left) && Number.isFinite(ground.right)
+        ) {
+            left = clampHeight(ground.left);
+            right = clampHeight(ground.right);
+            // Lower both hips by the deepest drop so even the fully extended leg keeps its lift.
+            const drop = Math.min(0, left, right);
+            this.pelvis.y += drop;
+            left -= drop;
+            right -= drop;
         }
+        this.redirect(this.left, stride, { weight, lift: left });
+        this.redirect(this.right, stride, { weight, lift: right });
     }
 
-    private redirect(leg: Leg, direction: StrideDirection, weight: number): void {
+    private redirect(
+        leg: Leg,
+        direction: StrideDirection,
+        { weight, lift }: { readonly weight: number; readonly lift: number; }
+    ): void {
+        if (!weight && !lift) {
+            return;
+        }
         const { thigh, calf, upper, lower, side } = leg;
         const hip = 2 * Math.atan2(thigh.x, thigh.w);
         const shin = hip + 2 * Math.atan2(calf.x, calf.w);
-        const down = -upper * Math.cos(hip) - lower * Math.cos(shin);
+        const down = -upper * Math.cos(hip) - lower * Math.cos(shin) - lift;
         const reach = upper * Math.sin(hip) + lower * Math.sin(shin);
         // glTF imports with X reflected. Side steps open the stance then close to hip width.
         const x = side * Math.max(0, -side * reach * direction.right) * weight;
@@ -84,6 +110,10 @@ export class DirectionalStride {
         thigh.multiplyToRef(calf, this.rotation);
         this.rotation.conjugateInPlace().multiplyToRef(foot, foot);
     }
+}
+
+function clampHeight(height: number): number {
+    return Math.max(-0.15, Math.min(0.15, height));
 }
 
 function resolveLeg(rotations: ReadonlyMap<string, TransformNode>, suffix: string): Leg | undefined {

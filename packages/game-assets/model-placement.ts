@@ -65,7 +65,6 @@ export class ModelPlacement implements AdaptiveModel {
     private wanted: number | undefined;
     private pending: AbortController | undefined;
     private motion: ModelMotion | undefined;
-    private lastSpeed = 0;
     private initialMotion: ModelMotionState | undefined;
     private layeredMotion: ModelMotionState | undefined;
     private pixels = 0;
@@ -128,9 +127,6 @@ export class ModelPlacement implements AdaptiveModel {
         if (wanted !== this.wanted) {
             this.select(wanted);
         }
-        if (motion) {
-            this.lastSpeed = motion.speed;
-        }
         if (!this.model || this.level === undefined) {
             this.advancePending(motion);
             return;
@@ -143,7 +139,7 @@ export class ModelPlacement implements AdaptiveModel {
         }
         if (motion || (visible && !wasVisible)) {
             const interval = !visible ? Infinity : !wasVisible ? 0 : resolvePoseInterval(this.pixels);
-            this.model.update(motion ?? { elapsedSeconds: 0, speed: this.lastSpeed }, interval);
+            this.model.update(motion, interval);
         }
     }
 

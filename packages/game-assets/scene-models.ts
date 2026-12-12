@@ -141,7 +141,8 @@ export class SceneModel extends TransformNode {
         return this.playback.interactionMarker;
     }
 
-    update(motion: ModelMotion, poseIntervalSeconds = 0): void {
+    /** An undefined motion redraws the last accepted pose without advancing playback. */
+    update(motion: ModelMotion | undefined, poseIntervalSeconds = 0): void {
         if (!this.isDisposed()) {
             this.playback.update(motion, poseIntervalSeconds);
         }

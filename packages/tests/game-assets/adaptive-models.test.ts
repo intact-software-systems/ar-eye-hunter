@@ -276,7 +276,13 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     for (const [index, speed] of [0, 1.5, 4, 1.5, 4, 1.5, 4].entries()) {
         const elapsedSeconds = speed ? 0.06 : 0.2;
         for (const actor of [visible, delayed, hidden]) {
-            actor.update({ speed, elapsedSeconds, direction: index < 5 ? -Math.PI / 2 : Math.PI / 2, action: index === 1 || index === 5 ? action : undefined });
+            actor.update({
+                speed,
+                elapsedSeconds,
+                direction: index < 5 ? -Math.PI / 2 : Math.PI / 2,
+                action: index === 1 || index === 5 ? action : undefined,
+                ground: { left: -0.08, right: index / 60 }
+            });
         }
         models.update(camera, elapsedSeconds);
         waiting.update(camera, elapsedSeconds);
@@ -297,6 +303,20 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     await expect.poll(() => visible.level).toBe(3);
     for (const name of ['Grip.R', 'Foot.R']) {
         expect(visible.model?.joint(name)?.computeWorldMatrix(true).m).toEqual(delayed.model!.joint(name)!.computeWorldMatrix(true).m);
+    }
+});
+
+it('applies and removes support on a zero-time redraw even at distant sampling rates', async () => {
+    parent.position.z = 10;
+    const actor = models.place('rallar-explorer', parent);
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(3);
+    const foot = actor.model!.joint('Foot.L')!;
+    const start = foot.computeWorldMatrix(true).getTranslation().y;
+    for (const ground of [{ left: 0.09, right: 0 }, undefined]) {
+        actor.update({ speed: 0, elapsedSeconds: 0, ground });
+        models.update(camera, 0);
+        expect(foot.computeWorldMatrix(true).getTranslation().y).toBeCloseTo(start + (ground?.left ?? 0), 5);
     }
 });
 

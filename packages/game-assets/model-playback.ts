@@ -43,7 +43,8 @@ export class ModelPlayback {
                 }
             }
         }
-        this.stride = new DirectionalStride(chest, groups);
+        const pelvis = this.channels.get('Pelvis/position')?.value;
+        this.stride = new DirectionalStride(chest, groups, pelvis instanceof Vector3 ? pelvis : undefined);
     }
 
     get layered(): boolean {
@@ -66,17 +67,21 @@ export class ModelPlayback {
         return this.state?.marker;
     }
 
-    update(motion: ModelMotion, interval: number): void {
+    update(motion: ModelMotion | undefined, interval: number): void {
         const previous = this.state;
-        const next = computeModelMotion(previous, motion, { durations: this.durations, layered: this.layered });
+        const next = motion
+            ? computeModelMotion(previous, motion, { durations: this.durations, layered: this.layered })
+            : previous;
         if (!next) {
             return;
         }
         this.state = next;
-        this.deferredSeconds += motion.elapsedSeconds;
+        const elapsedSeconds = motion?.elapsedSeconds ?? 0;
+        this.deferredSeconds += elapsedSeconds;
         if (
             interval !== Infinity &&
-            (this.deferredSeconds >= interval || next.clip !== previous?.clip || motion.action ||
+            (elapsedSeconds === 0 || this.deferredSeconds >= interval || next.clip !== previous?.clip ||
+                motion?.action ||
                 (previous?.interaction && !next.interaction))
         ) {
             this.samplePose(next);
@@ -110,7 +115,7 @@ export class ModelPlayback {
         this.deferredSeconds = 0;
         this.poseSamples++;
         this.sampleBlend(state.samples, 0);
-        this.stride.apply(state.stride, state);
+        this.stride.apply(state);
         if (state.interaction) {
             const samples = state.interaction.samples;
             const coverage = samples.reduce((sum, sample) => sum + sample.weight, 0);

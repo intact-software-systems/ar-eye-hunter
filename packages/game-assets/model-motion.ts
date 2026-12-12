@@ -11,12 +11,23 @@ import {
     type StrideDirection
 } from './model-blend.ts';
 
+interface GroundOffsets {
+    readonly left: number;
+    readonly right: number;
+}
+
 export interface ModelMotion {
     readonly elapsedSeconds: number;
     /** Accepted horizontal movement in metres per second. */
     readonly speed: number;
     /** Signed travel radians relative to facing. Positive is right. Omit for forward. */
     readonly direction?: number;
+    /**
+     * Level support heights for Foot.L and Foot.R in model metres above the authored floor.
+     * Explorer steps saturate at ±0.15 m. A drop lowers only the visual pelvis and its children.
+     * Omit to clear. Invalid pairs, jumps and landings leave the stride unadjusted.
+     */
+    readonly ground?: GroundOffsets;
     /** Supply only on the frame that starts the action. */
     readonly action?: Action;
 }
@@ -29,6 +40,7 @@ export interface InteractionMarker {
 
 export interface ModelMotionState extends MotionBlend {
     readonly stride: StrideDirection;
+    readonly ground?: GroundOffsets;
     readonly marker: InteractionMarker;
     readonly interaction?: Interaction;
 }
@@ -80,7 +92,7 @@ export function computeModelMotion(
     const phase = body.clip === 'Interact' ? body.phase : interaction?.phase;
     const marker = computeInteractionMarker(previous, action, phase);
     const stride = computeStrideDirection(previous?.stride, motion.direction, motion.elapsedSeconds);
-    return { ...body, interaction, marker, stride };
+    return { ...body, interaction, marker, stride, ground: motion.ground };
 }
 
 function computeInteractionMarker(
