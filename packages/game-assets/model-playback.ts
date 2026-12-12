@@ -3,15 +3,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.j
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
-import type { SceneModel } from './scene-models.ts';
-
-export interface ModelMotion {
-    readonly elapsedSeconds: number;
-    /** Accepted horizontal movement in metres per second. */
-    readonly speed: number;
-    /** Supply only on the frame that starts the action. */
-    readonly action?: 'Jump' | 'Land' | 'Interact';
-}
+import { resolveLocomotion, type ModelMotion } from './model-motion.ts';
 
 interface Clip {
     readonly name: string;
@@ -27,50 +19,6 @@ interface PoseChannel {
 }
 
 const fadeSeconds = 0.16;
-
-/** Bound the history while a model downloads, retaining the action clock and the latest loop transition. */
-export class PendingModelMotion {
-    private readonly history: ModelMotion[] = [];
-
-    record(motion: ModelMotion): void {
-        const history = this.history;
-        const previous = history.at(-1);
-        if (
-            previous && !motion.action && !previous.action &&
-            resolveLocomotion(previous.speed) === resolveLocomotion(motion.speed)
-        ) {
-            const elapsedSeconds = previous.elapsedSeconds + motion.elapsedSeconds;
-            const distance = previous.elapsedSeconds * previous.speed + motion.elapsedSeconds * motion.speed;
-            history[history.length - 1] = elapsedSeconds
-                ? { elapsedSeconds, speed: distance / elapsedSeconds }
-                : motion;
-            return;
-        }
-
-        history.push(motion);
-        if (history.length <= 3) {
-            return;
-        }
-        const oldest = history.shift()!;
-        const next = history[0];
-        if (oldest.action && !next.action) {
-            history[0] = {
-                ...next,
-                action: oldest.action,
-                elapsedSeconds: oldest.elapsedSeconds + next.elapsedSeconds
-            };
-        }
-    }
-
-    applyTo(model: SceneModel): void {
-        const latest = this.history.pop();
-        for (const motion of this.history) {
-            model.update(motion, Infinity);
-        }
-        this.history.length = 0;
-        model.update(latest ?? { elapsedSeconds: 0, speed: 0 });
-    }
-}
 
 export class ModelPlayback {
     private readonly clips = new Map<string, Clip>();
@@ -195,13 +143,6 @@ export class ModelPlayback {
             }
         }
     }
-}
-
-function resolveLocomotion(speed: number): string {
-    if (speed < 0.05) {
-        return 'Idle';
-    }
-    return speed < 2.75 ? 'Walk' : 'Run';
 }
 
 function createChannel(target: TransformNode, animation: Animation): PoseChannel {

@@ -45,9 +45,9 @@ beforeEach(() => {
 function createModels(fetch: typeof globalThis.fetch): AdaptiveModels {
     return new AdaptiveModels(scene, {
         files: {
-            hero: [{ file: 'art/0', textureSize: 1024 }],
-            tiered: [{ file: 'art/0', textureSize: 1024 }, { file: 'art/1', textureSize: 512 }],
-            explorer: levels.map(({ textureSize }, index) => ({ file: 'art/' + index, textureSize }))
+            hero: [{ file: 'art/0', textureSize: 1024, clipSeconds: {} }],
+            tiered: [{ file: 'art/0', textureSize: 1024, clipSeconds: {} }, { file: 'art/1', textureSize: 512, clipSeconds: {} }],
+            explorer: levels.map(({ textureSize, clipSeconds }, index) => ({ clipSeconds, file: 'art/' + index, textureSize }))
         },
         baseUrl: '/nested/',
         quality: 'ultra',
@@ -274,7 +274,10 @@ it('advances the initial run phase across all accepted frames during a slow down
     expect(actor.model?.grip?.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(expected.z, 5);
 });
 
-it('keeps the walk after a jump in phase even when the model arrives mid-blend', async () => {
+it.each([
+    { clip: 'Walk', before: 4, landing: { speed: 0, elapsedSeconds: 0.5 }, step: { speed: 1.5, elapsedSeconds: 0.1 } },
+    { clip: 'Run', before: 3, landing: { speed: 6, elapsedSeconds: 0.125 }, step: { speed: 6, elapsedSeconds: 0.125 } }
+])('keeps $clip in phase when a jump ends before the model arrives', async ({ clip, before, landing, step }) => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
     const actor = waiting.place('explorer', parent, 1.88);
@@ -283,10 +286,10 @@ it('keeps the walk after a jump in phase even when the model arrives mid-blend',
     await expect.poll(() => reference.level).toBe(0);
     for (
         const motion of [
-            { action: 'Jump', speed: 4, elapsedSeconds: 0.15 },
-            { speed: 4, elapsedSeconds: 0.35 },
-            { speed: 0, elapsedSeconds: 0.5 },
-            { speed: 1.5, elapsedSeconds: 0.1 }
+            { action: 'Jump', speed: before, elapsedSeconds: 0.15 },
+            { speed: before, elapsedSeconds: 0.35 },
+            landing,
+            step
         ] as const
     ) {
         for (const placement of [actor, reference]) {
@@ -297,7 +300,7 @@ it('keeps the walk after a jump in phase even when the model arrives mid-blend',
     }
     slow.resolve(response(0));
     await expect.poll(() => actor.level).toBe(0);
-    expect(actor.model?.clip).toBe('Walk');
+    expect(actor.model?.clip).toBe(clip);
     const pose = reference.model?.grip?.computeWorldMatrix(true);
     expect(pose).toBeDefined();
     expect(actor.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);

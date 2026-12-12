@@ -11,6 +11,7 @@ export interface ModelDevice {
 export interface ModelLevel {
     readonly file: string;
     readonly textureSize: number;
+    readonly clipSeconds: Readonly<Record<string, number>>;
 }
 
 export interface ModelSelection {

@@ -2,7 +2,7 @@ import type { Camera } from '@babylonjs/core/Cameras/camera.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
-import { PendingModelMotion, type ModelMotion } from './model-playback.ts';
+import { PendingModelMotion, type ModelMotion } from './model-motion.ts';
 import {
     computeModelProjection,
     ProjectedModelBounds,
@@ -193,8 +193,8 @@ class Placement implements AdaptiveModel {
             this.lastSpeed = motion.speed;
         }
         if (!this.model || this.level === undefined) {
-            if (motion) {
-                this.initialMotion.record(motion);
+            if (motion && levels.length) {
+                this.initialMotion.record(motion, levels[0].clipSeconds);
             }
             return;
         }

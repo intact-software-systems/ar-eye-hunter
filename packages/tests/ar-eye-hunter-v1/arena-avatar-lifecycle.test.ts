@@ -90,7 +90,7 @@ it('animates the accepted interpolated peer at ground level and releases the rig
     const camera = new FreeCamera('observer', new Vector3(0, 1, 0), scene);
     let now = 1000;
     const models = new AdaptiveModels(scene, {
-        files: { 'rallar-explorer': [{ file: 'explorer.glb', textureSize: 256 }] },
+        files: { 'rallar-explorer': [{ file: 'explorer.glb', textureSize: 256, clipSeconds: {} }] },
         baseUrl: '/',
         quality: 'auto',
         fetch: async () => new Response(Uint8Array.from(bytes)),

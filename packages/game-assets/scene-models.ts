@@ -6,7 +6,8 @@ import { Either } from '../shared/resilience/Either.ts';
 import { SingleFlight } from '../shared/resilience/single-flight.ts';
 import { toError } from '../shared/resilience/to-error.ts';
 
-import { ModelPlayback, type ModelMotion } from './model-playback.ts';
+import type { ModelMotion } from './model-motion.ts';
+import { ModelPlayback } from './model-playback.ts';
 
 export class SceneModels {
     private readonly scene: Scene;

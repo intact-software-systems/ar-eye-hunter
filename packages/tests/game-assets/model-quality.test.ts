@@ -18,13 +18,13 @@ it('selects available levels within texture caps even for sparse or untextured s
         previous: undefined,
         maxTextureSize: 8192,
         levels: [
-            { file: 'hero', textureSize: 4096 },
-            { file: 'small', textureSize: 512 }
+            { file: 'hero', textureSize: 4096, clipSeconds: {} },
+            { file: 'small', textureSize: 512, clipSeconds: {} }
         ]
     };
     expect(resolveModelLevel({ ...selection, quality: 'ultra' })).toBe(0);
     expect(resolveModelLevel({ ...selection, quality: 'high' })).toBe(1);
     expect(resolveModelLevel({ ...selection, quality: 'low', maxTextureSize: 256 })).toBeUndefined();
-    expect(resolveModelLevel({ ...selection, quality: 'low', levels: [{ file: 'static', textureSize: 0 }] })).toBe(0);
+    expect(resolveModelLevel({ ...selection, quality: 'low', levels: [{ file: 'static', textureSize: 0, clipSeconds: {} }] })).toBe(0);
     expect(resolveModelLevel({ ...selection, quality: 'ultra', pixels: 8 })).toBe(1);
 });
