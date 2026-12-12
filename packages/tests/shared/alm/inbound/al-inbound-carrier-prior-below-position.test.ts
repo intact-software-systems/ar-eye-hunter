@@ -55,6 +55,69 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
         expect(delivered).toEqual([1, 2, 4, 5]);
     });
 
+    // 5 waits on 4, which ended; 6 names 3. 7 replaces 3 under one key, deleting its slot, so 6 waits on 2. 2's release
+    // passes 3, which no delivery will complete, and releases 5 at 2, then 6 and 7; 8 follows. In the receipted form 7
+    // names 2: the origin's walk passed 3, which 7 replaces, the ended 4, and 5 and 6, which the server confirmed.
+    it.each([
+        { replacing: 'names the copy before it', carrierPriorSeq: 6 },
+        { replacing: 'names the sequence below the deleted one', carrierPriorSeq: 2 }
+    ])('delivers a stored copy released past a deleted slot, where the copy that replaced it $replacing', async ({ carrierPriorSeq }) => {
+        const delivered = await admitInOrder([
+            copy(1, 0),
+            copy(3, 2, 'K'),
+            copy(5, 4),
+            copy(6, 3),
+            copy(7, carrierPriorSeq, 'K'),
+            copy(2, 1),
+            copy(8, 7)
+        ]);
+
+        expect(delivered).toEqual([1, 2, 5, 6, 7, 8]);
+    });
+
+    // As above one sequence on, at an arrival: 3 arrives at 2 and its release passes the deleted 4, then 6 and 7.
+    it('delivers a stored copy an arrival releases past a sequence whose slot a newer copy deleted', async () => {
+        const delivered = await admitInOrder([
+            copy(1, 0),
+            copy(2, 1),
+            copy(4, 3, 'K'),
+            copy(6, 5),
+            copy(7, 4),
+            copy(8, 7, 'K'),
+            copy(3, 2),
+            copy(9, 8)
+        ]);
+
+        expect(delivered).toEqual([1, 2, 3, 6, 7, 8, 9]);
+    });
+
+    // 6 names 3 and expires before 2 arrives, so 2's release passes the deleted 3 and stops there: the track rests on a
+    // sequence no delivery completes. 8 names 3 and releases the stored 5 and 7 first. The arriving copy waits on that
+    // position, as on every track the WS server orders; the lowest copy released before it waits there with it.
+    it('makes the lowest stored copy released at a position a deleted slot holds wait there, as the arriving copy does', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-deleted-position');
+        for (const msg of [copy(1, 0), copy(3, 2, 'K'), copy(6, 3, undefined, 2_000), copy(7, 6, 'K'), copy(5, 4)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_003_000);
+        await admitAndRun(fixture, copy(2, 1));
+        const arriving = copy(8, 3);
+        const { admissionStore } = fixture.stores;
+        const surface = await readInboundTestDecisionSurface(admissionStore, arriving);
+        const bundle = await readInboundTestAdmission(admissionStore, arriving, 'every-track');
+        fixture.runtime.dispose();
+
+        expect(surface.orderingSnapshot?.lastContiguousSeq).toBe(3);
+        expect(surface.bufferedSnapshots.map((slot) => slot.seq)).toEqual([5, 7]);
+        expect(bundle.mutations.flatMap((mutation) =>
+            mutation.kind === 'set-buffered'
+                ? [[mutation.snapshot.seq, mutation.snapshot.plan.orderingRuntime.status, mutation.snapshot.plan.orderingRuntime.priorSeq]]
+                : []
+        )).toEqual([[8, 'omitted', 3], [5, 'omitted', 3], [7, 'omitted', 5]]);
+    });
+
     it('refuses an arrival whose track took a copy after its read, and releases that copy on the retry', async () => {
         const fixture = createEveryTrackRuntime('carrier-prior-below-position-arrival-guard');
         for (const msg of [copy(1, 0), copy(2, 1), copy(4, 3)]) {
@@ -91,12 +154,12 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
     it.each([
         {
             path: 'a release',
-            copies: () => [copy(1, 0), copy(4, 3, undefined, false), copy(5, 2)],
+            copies: () => [copy(1, 0), copy(4, 3, undefined, null), copy(5, 2)],
             releasing: () => copy(2, 1)
         },
         {
             path: 'an arrival',
-            copies: () => [copy(1, 0), copy(2, 1), copy(4, 3, undefined, false)],
+            copies: () => [copy(1, 0), copy(2, 1), copy(4, 3, undefined, null)],
             releasing: () => copy(5, 2)
         }
     ])('keeps the stored copy $path rewrites and releases within the retention of that copy\'s owner row', async ({ copies, releasing }) => {
@@ -159,10 +222,10 @@ async function admitAndRun(fixture: InboundTestRuntime, msg: ALMessage): Promise
 }
 
 /**
- * A browser origin's WS-leg copy at the WS server: its sequence, the carrier prior it states, its key, if any, and
- * whether it names a deadline.
+ * A browser origin's WS-leg copy at the WS server: its sequence, the carrier prior it states, its key, if any, and its
+ * lifetime, `null` for one that names no deadline.
  */
-function copy(seq: number, carrierPriorSeq: number, supersedenceKey?: string, expires = true): ALMessage {
+function copy(seq: number, carrierPriorSeq: number, supersedenceKey?: string, ttlMs: number | null = 60_000): ALMessage {
     const message = newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: INBOUND_TEST_SENDER_PEER_ID,
@@ -173,7 +236,7 @@ function copy(seq: number, carrierPriorSeq: number, supersedenceKey?: string, ex
         options: {
             ack: 'none',
             reliability: 'at-least-once',
-            ...(expires ? { ttlMs: 60_000 } : {}),
+            ...(ttlMs === null ? {} : { ttlMs }),
             ...(supersedenceKey === undefined ? {} : {
                 qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey } } }
             })

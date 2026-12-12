@@ -230,6 +230,34 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         expect(resyncs).toEqual([]);
     });
 
+    // 5 waits on 4, which ended; 6 names 3. 7 replaces 3, deleting its slot, so 6 waits on 2. 2's release passes 3,
+    // which no delivery completes, and releases 5 at 2, then 6 and 7.
+    it('releases a stored copy past a slot a newer message of its key deleted to wait on the copy released before it', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:stored-past-deleted`),
+            effectWorkerId: `al-inbound:${RUN_ID}:stored-past-deleted`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('first', 1, 0));
+        await admit(fixture, toWsLegCopy('replaced', 3, 2, SUPERSEDENCE_KEY));
+        await admit(fixture, toWsLegCopy('fifth', 5, 4));
+        await admit(fixture, toWsLegCopy('sixth', 6, 3));
+        await admit(fixture, toWsLegCopy('replacing', 7, 6, SUPERSEDENCE_KEY));
+        await admit(fixture, toWsLegCopy('second', 2, 1));
+        await admit(fixture, toWsLegCopy('eighth', 8, 7));
+        expect(await readStoredSlot(fixture, 5)).toMatchObject({ status: 'omitted', priorSeq: 2 });
+
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toEqual(['first', 'second', 'fifth', 'sixth', 'replacing', 'eighth']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
+        expect(resyncs).toEqual([]);
+    });
+
     // The track holds its start for 2, 3's WS send. 5 waits on 4, which ended; 6 names 3. The bounded hold's commit
     // enters at 3 and releases 5 before 6, its slot rewritten to wait on 3. The queue runs on the database's clock.
     it('ends the bounded hold at the held copy and delivers a stored copy below one released there, in order', async () => {

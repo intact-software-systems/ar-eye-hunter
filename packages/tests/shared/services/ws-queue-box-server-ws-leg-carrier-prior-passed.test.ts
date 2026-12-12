@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { decodeALControlMessage, type ALParsedControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import {
@@ -39,7 +39,7 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
     // chat-2, which arrives on its second repair. Before the fix the release delivered chat-3 and kept chat-5, the
     // newest value of the key, held behind a position the track had passed, for as long as the origin kept sending.
     it('delivers the newer copy of a key after the older one when both name the WS send the gap closes on', async () => {
-        const link = await createLossyLink({ 'chat-2': 2, 'chat-4': Number.POSITIVE_INFINITY });
+        const link = await createLossyLink({ 'chat-2': 2, 'chat-4': Number.POSITIVE_INFINITY }, []);
         await link.send(1);
         await link.send(2);
         await link.send(3, { supersedenceKey: 'K' });
@@ -55,7 +55,7 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
     // Receipted sends. The server confirms 4, which names 3; 3 is lost until it ends. 5 then names 2: the origin awaits
     // neither 3 nor 4. Before this release the server delivered 5 and let the stored 4 go.
     it('delivers a stored copy whose WS send ended before the copy released past it, and keeps the track', async () => {
-        const link = await createLossyLink({ 'chat-2': 2, 'chat-3': Number.POSITIVE_INFINITY });
+        const link = await createLossyLink({ 'chat-2': 2, 'chat-3': Number.POSITIVE_INFINITY }, []);
         await link.send(1, { ack: 'receiver' });
         await link.run(600);
         await link.send(2, { ack: 'receiver' });
@@ -78,7 +78,7 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
     // As above, but 2 arrives at once and the server confirms it, so 5's walk passes it too and names 0. The server reads
     // that prior no lower than its position 2 when 5 arrives, so the arrival releases 4 first.
     it('delivers a stored copy whose WS send ended before an arriving copy that passes it, and keeps the track', async () => {
-        const link = await createLossyLink({ 'chat-3': Number.POSITIVE_INFINITY });
+        const link = await createLossyLink({ 'chat-3': Number.POSITIVE_INFINITY }, []);
         await link.send(1, { ack: 'receiver' });
         await link.run(600);
         await link.send(2, { ack: 'receiver' });
@@ -97,6 +97,60 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
         await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
             .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5', 'chat-6', 'chat-7']);
     }, 30_000);
+
+    // chat-2 is lost until chat-7 is stored. chat-3 and chat-7 share a key; chat-4 ends unsent; the server confirms
+    // chat-5, which names chat-4. chat-6 names chat-3, so chat-7's arrival deletes chat-3's slot and chat-6 waits on
+    // chat-2. chat-2's release passes chat-3 and releases the stored chat-5 at chat-2. Released at chat-3 instead, chat-5
+    // waited on a sequence no delivery completes and the track stopped at chat-2; on main chat-5 was let go. chat-8
+    // follows a second later: the server's track-rate limit refuses a copy sent at once after the repairs.
+    it('delivers a stored copy released past a slot a newer copy of its key deleted, and keeps the track', async () => {
+        const link = await createLossyLink({ 'chat-2': Number.POSITIVE_INFINITY, 'chat-4': Number.POSITIVE_INFINITY }, []);
+        await link.send(1);
+        await link.send(2);
+        await link.send(3, { supersedenceKey: 'K' });
+        await link.send(4, { ttlMs: 300 });
+        await link.send(5, { ack: 'receiver' });
+        await link.run(700);
+        await link.send(6);
+        await link.send(7, { supersedenceKey: 'K' });
+        await link.run(300);
+        link.heal('chat-2');
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-5': 4, 'chat-6': 3, 'chat-7': 6 });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-6', 'chat-7']);
+        await link.run(1_000);
+        await link.send(8);
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-6', 'chat-7', 'chat-8']);
+    }, 30_000);
+
+    // Every send receipted, and chat-3's receipt lost. chat-7 replaces chat-3, so the origin's walk passes chat-3, the
+    // ended chat-4 and the confirmed chat-5 and chat-6, and chat-7 names chat-2. The release is the one above.
+    it('delivers a stored copy released past a deleted slot whose replacing copy names the sequence below it', async () => {
+        const link = await createLossyLink({ 'chat-2': Number.POSITIVE_INFINITY, 'chat-4': Number.POSITIVE_INFINITY }, ['chat-3']);
+        const receipted = { ack: 'receiver' } as const;
+        await link.send(1, receipted);
+        await link.run(400);
+        await link.send(2, receipted);
+        await link.send(3, { ...receipted, supersedenceKey: 'K' });
+        await link.send(4, { ...receipted, ttlMs: 300 });
+        await link.send(5, receipted);
+        await link.run(700);
+        await link.send(6, receipted);
+        await link.run(400);
+        await link.send(7, { ...receipted, supersedenceKey: 'K' });
+        await link.run(400);
+        link.heal('chat-2');
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-6': 3, 'chat-7': 2 });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-6', 'chat-7']);
+        await link.run(1_000);
+        await link.send(8, receipted);
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-6', 'chat-7', 'chat-8']);
+    }, 30_000);
 });
 
 interface SendSpec {
@@ -113,10 +167,18 @@ interface LossyLink {
     carrierPriorSeqs(): Readonly<Record<string, number | undefined>>;
     /** Runs the link once, then the chat messages the room's other member received, in order. */
     receivedByPeer(): Promise<readonly string[]>;
+    /** Ends the loss of a message's frames: its next send or repair reaches the server. */
+    heal(msgId: string): void;
 }
 
-/** The origin's WS pair beside its RTC carrier, writing to the WS server; each named message loses that many frames. */
-async function createLossyLink(losses: Readonly<Record<string, number>>): Promise<LossyLink> {
+/**
+ * The origin's WS pair beside its RTC carrier, writing to the WS server; each named message loses that many frames, and
+ * the server's receipts for each message in `lostReceiptsOf` never reach the origin.
+ */
+async function createLossyLink(
+    losses: Readonly<Record<string, number>>,
+    lostReceiptsOf: readonly string[]
+): Promise<LossyLink> {
     const server = await createServer();
     const remainingLosses = new Map(Object.entries(losses));
     const carrierPriorSeqs: Record<string, number | undefined> = {};
@@ -149,7 +211,8 @@ async function createLossyLink(losses: Readonly<Record<string, number>>): Promis
     const runOnce = async () => {
         for (; answeredFrames < server.originSocket.sent.length; answeredFrames += 1) {
             const message = decodePersistedALMessage(server.originSocket.sent[answeredFrames]!);
-            if (decodeALControlMessage(message).right !== undefined) {
+            const control = decodeALControlMessage(message).right;
+            if (control !== undefined && !lostReceiptsOf.some((msgId) => isReceiptFor(control, msgId))) {
                 await acceptWsQueueBoxClientControlMessage(runtime, message);
             }
         }
@@ -168,12 +231,19 @@ async function createLossyLink(losses: Readonly<Record<string, number>>): Promis
             await runOnce();
         },
         run,
+        heal: (msgId) => {
+            remainingLosses.set(msgId, 0);
+        },
         carrierPriorSeqs: () => carrierPriorSeqs,
         receivedByPeer: async () => {
             await runOnce();
             return toReceivedChatIds(server.peer);
         }
     };
+}
+
+function isReceiptFor(control: ALParsedControlMessage, msgId: string): boolean {
+    return control.type === 'receipt' && control.payload.msgId === msgId;
 }
 
 function toReceivedChatIds(peer: SimulatedWebSocket): readonly string[] {
