@@ -1,6 +1,7 @@
 import { abilityRules } from '../abilities/ability.ts';
 import {
     BLOCK_SIZE,
+    blockCenter,
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
@@ -12,12 +13,17 @@ import {
     overlaps,
     type Footprint
 } from '../world/footprint.ts';
+import { materialFor, physicsFor } from './material-physics.ts';
 
 import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
 
 export class PlayObject {
     readonly item: WorldObject;
+    readonly material;
+    readonly physics;
+    readonly mount?: number[];
+    broken = false;
     readonly bounds: OccupiedBounds;
     box: Footprint;
     open = false;
@@ -34,6 +40,11 @@ export class PlayObject {
     constructor(item: WorldObject) {
         this.item = { ...item, rules: structuredClone([...item.rules, ...abilityRules(item)]) };
         const volume = computeVolume(item.sketch);
+        this.material = materialFor(item);
+        this.physics = physicsFor(item);
+        if (item.camera) {
+            this.mount = blockCenter(volume, item.camera.block).map((value) => value * BLOCK_SIZE);
+        }
         this.bounds = occupiedBounds(volume);
         this.box = computeFootprint(item, volume);
     }
@@ -116,7 +127,7 @@ export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { h
         }
     }
     return space.objects.some((object) =>
-        !object.open && !object.heldBy && height < object.altitude + object.bounds.height &&
+        !object.open && !object.broken && !object.heldBy && height < object.altitude + object.bounds.height &&
         height + 1.8 > object.altitude && (object.item.solid || space.occupied.has(object)) &&
         intersects(body, object.box, !driving)
     );
@@ -156,8 +167,8 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
             z: from.z + dz * i / steps,
             yaw: from.yaw + turn * i / steps
         };
-        const afloat = driver?.item.abilities?.enabled.includes('Float') && Math.abs(candidate.x) < 18 &&
-            candidate.z >= -22 && candidate.z <= -6;
+        const afloat = (driver?.item.abilities?.enabled.includes('Float') || driver?.material === 'Wood') &&
+            !onGround(candidate);
         if (
             Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42 ||
             blocked(

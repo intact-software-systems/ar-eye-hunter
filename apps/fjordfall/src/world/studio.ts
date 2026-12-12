@@ -242,6 +242,11 @@ export class Studio {
     }
     sculpt(hit: SceneHit) {
         const { tool, ink } = this.view;
+        if (tool === 'Camera' && this.selection) {
+            this.update({ ...this.selection, camera: { block: hit.block, yaw: 0, pitch: 0 } });
+            this.tool('Orbit');
+            return;
+        }
         if (tool !== 'Add' && tool !== 'Remove' && tool !== 'Paint') {
             return;
         }

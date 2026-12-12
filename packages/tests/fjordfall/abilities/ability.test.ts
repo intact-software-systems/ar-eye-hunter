@@ -61,3 +61,11 @@ it('switches a steady lamp and carries and drops a creation', () => {
     const dropped = play.advance(1 / 60, use);
     expect(dropped.prompt).not.toContain('Drop');
 });
+it('never bypasses an Interact condition during preview', () => {
+    const locked = {
+        ...fish,
+        rules: [{ id: 'locked', trigger: 'Interact', condition: { kind: 'Has item', name: 'Key' }, actions: [{ kind: 'Drive', target: 'self' }] }]
+    } as const;
+    const play = new SoloPlay({ ...world, objects: [locked] }, locked.id);
+    expect(play.advance(1 / 60, idleInput).occupied).toBeUndefined();
+});

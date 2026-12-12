@@ -29,6 +29,7 @@ export class Participant {
     impulse = 0;
     teleportUntil = 0;
     thirdPerson = false;
+    mounted = false;
     driver: PlayObject | undefined;
     pedestrian: Footprint;
     aspect = 1;
@@ -57,7 +58,16 @@ export class Participant {
             this.aspect = input.aspect;
         }
         if (input.camera) {
-            this.thirdPerson = !this.thirdPerson;
+            if (this.driver?.mount && this.thirdPerson) {
+                this.thirdPerson = false;
+                this.mounted = true;
+            }
+            else if (this.mounted) {
+                this.mounted = false;
+            }
+            else {
+                this.thirdPerson = !this.thirdPerson;
+            }
         }
         this.interact ||= input.interact;
         this.honk ||= input.honk;
@@ -97,7 +107,18 @@ export class Participant {
             driver.box = box;
             this.yaw += box.yaw - from.yaw;
             if (stopped) {
-                this.speed = 0;
+                if (driver.material === 'Glass' && Math.abs(this.speed) > 6) {
+                    driver.broken = true;
+                    this.driver = undefined;
+                    this.pedestrian = walkingFootprint(box);
+                    this.thirdPerson = false;
+                    this.mounted = false;
+                    this.speed = 0;
+                    this.hint('Glass broke. Reset to repair it.', 0);
+                }
+                else {
+                    this.speed = -this.speed * driver.physics.restitution || 0;
+                }
             }
         }
         else {
@@ -141,6 +162,7 @@ export class Participant {
         this.pedestrian = point;
         this.driver = undefined;
         this.thirdPerson = false;
+        this.mounted = false;
         this.speed = 0;
     }
 
@@ -196,8 +218,11 @@ export class Participant {
             }
             offset = d;
         }
+        const camera = this.mounted && this.driver?.mount && this.driver.item.camera
+            ? this.mountedView(this.driver)
+            : undefined;
         return {
-            camera: {
+            camera: camera ?? {
                 x: x + Math.sin(this.yaw) * offset,
                 z: z + Math.cos(this.yaw) * offset,
                 y: y + (this.driver?.altitude ?? this.altitude) + offset * 0.35,
@@ -213,6 +238,18 @@ export class Participant {
         };
     }
 
+    private mountedView(driver: PlayObject) {
+        const [x, y, z] = driver.mount!;
+        const camera = driver.item.camera!;
+        const angle = driver.box.yaw;
+        return {
+            x: driver.box.x + x * Math.cos(angle) + z * Math.sin(angle),
+            z: driver.box.z + z * Math.cos(angle) - x * Math.sin(angle),
+            y: driver.elevation + y,
+            yaw: angle + camera.yaw * Math.PI / 180,
+            pitch: camera.pitch * Math.PI / 180
+        };
+    }
     private walk(input: PlayInput): Footprint {
         this.yaw -= input.turn * 2.4 * step;
         const distance = 4 * step / Math.max(1, Math.hypot(input.move, input.strafe));
@@ -225,7 +262,8 @@ export class Participant {
     private drive(input: PlayInput, driver: PlayObject): Footprint {
         const limit = driver.item.speed;
         const target = Math.max(-limit / 2, Math.min(limit, limit * input.move));
-        const acceleration = input.move === 0 ? 6 : this.speed * input.move < 0 ? 18 : 9;
+        const acceleration = (input.move === 0 ? 6 : this.speed * input.move < 0 ? 18 : 9) * driver.physics.grip /
+            driver.physics.weight;
         this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), acceleration * step);
         const turn = Math.max(-1, Math.min(1, input.turn));
         const yaw = driver.box.yaw - 2 * step * turn * Math.sign(this.speed);

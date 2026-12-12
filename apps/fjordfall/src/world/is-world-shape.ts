@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { materials } from '../play/material-physics.ts';
 
 import { abilities } from '../abilities/ability.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
@@ -80,6 +81,14 @@ const worldObject = record({
     light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     rules: list(rule, 8)
 }, {
+    material: { enum: Object.keys(materials) },
+    camera: record({ block: integer(0, AREA * MAX_DEPTH - 1), yaw: integer(-180, 180), pitch: integer(-85, 85) }),
+    physics: record({
+        weight: { type: 'number', minimum: 0.1, maximum: 10 },
+        grip: { type: 'number', minimum: 0, maximum: 2 },
+        restitution: { type: 'number', minimum: 0, maximum: 1 },
+        gravity: { type: 'number', minimum: 0, maximum: 30 }
+    }),
     abilities: record({
         enabled: { ...list({ enum: abilities }, 12, 1), uniqueItems: true },
         horn: { type: 'boolean' },

@@ -162,6 +162,9 @@ export class FjordScene {
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        for (const entry of this.objects.values()) {
+            entry.surface.mesh.visible = false;
+        }
         for (const pose of frame.poses) {
             const entry = this.objects.get(pose.id);
             if (!entry) {

@@ -1,6 +1,7 @@
 import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { PhysicalProperties } from './physical-properties.tsx';
 
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { computeSize, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
@@ -151,13 +152,14 @@ function Shape(focus: RuleFocus) {
                     </button>
                 ))}
             </div>
-            {tool !== 'Orbit' && (
+            {tool !== 'Orbit' && tool !== 'Camera' && (
                 <>
                     <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>
                     <Swatches studio={studio} />
                 </>
             )}
             <Properties {...focus} />
+            <PhysicalProperties {...focus} />
         </>
     );
 }

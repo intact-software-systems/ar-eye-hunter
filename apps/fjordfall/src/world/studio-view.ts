@@ -7,7 +7,7 @@ import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
 export type StudioMode = 'Draw' | 'Build' | 'Play';
-export type BuildTool = 'Orbit' | 'Add' | 'Remove' | 'Paint' | 'Move';
+export type BuildTool = 'Orbit' | 'Add' | 'Remove' | 'Paint' | 'Move' | 'Camera';
 export interface StudioView {
     readonly world: FjordWorld;
     readonly testing?: { readonly world: FjordWorld; readonly label: string; readonly source: string; };

@@ -47,7 +47,9 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     const { scene, studio, canvas, audio } = props;
     const view = studio.snapshot();
     const world = view.testing?.world ?? view.world;
-    const play = studio.room && !view.testing ? undefined : new SoloPlay(world, view.testing?.source);
+    const play = studio.room && !view.testing
+        ? undefined
+        : new SoloPlay(world, view.testing?.source, view.testing?.label === 'Camera');
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     const detach = input.bind(canvas);
     let then = performance.now();
@@ -131,9 +133,11 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
                 <strong>Testing {trial.label}</strong>
-                <button className="primary" onClick={() => studio.finishTest(true)}>
-                    {trial.label === 'rule' ? 'Save rule' : 'Keep ability'}
-                </button>
+                {trial.label !== 'Camera' && (
+                    <button className="primary" onClick={() => studio.finishTest(true)}>
+                        {trial.label === 'rule' ? 'Save rule' : 'Keep ability'}
+                    </button>
+                )}
             </>
         );
     }

@@ -3,7 +3,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { abilityConflict } from '../abilities/ability.ts';
 
 import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
-import { validateRules } from '../rules/object-rule.ts';
+import { teleportIssue, validateRules } from '../rules/object-rule.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { computeFootprint, onGround, overlaps, spawnPad, type Footprint } from './footprint.ts';
 import { isWorldShape } from './is-world-shape.ts';
@@ -80,6 +80,23 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
             }
         }
         if (item) {
+            if (item.camera && !volume.cells[item.camera.block]) {
+                issues.push('Choose a solid block for the camera.');
+            }
+            const options = item.abilities;
+            if (
+                options?.enabled.includes('Teleport') &&
+                (!ids.has(options.destination) || options.destination === item.id)
+            ) {
+                issues.push('Choose another destination for Teleport.');
+            }
+            if (options?.enabled.includes('Move') && !options.route.length) {
+                issues.push('Add a point to the path.');
+            }
+            const issue = teleportIssue(item, world.objects);
+            if (issue) {
+                issues.push(issue);
+            }
             const conflict = abilityConflict(item);
             if (conflict) {
                 issues.push(conflict);

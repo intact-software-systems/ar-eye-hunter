@@ -90,7 +90,9 @@ export class SoloPlay {
     private cues: typeof sounds[number][] = [];
 
     private readonly previewId?: string;
-    constructor(world: FjordWorld, previewId?: string) {
+    private readonly cameraPreview: boolean;
+    constructor(world: FjordWorld, previewId?: string, cameraPreview = false) {
+        this.cameraPreview = cameraPreview;
         this.previewId = previewId;
         this.clock.advance(0);
         this.objects = world.objects.map((item) => new PlayObject(item)).sort((a, b) => a.item.id < b.item.id ? -1 : 1);
@@ -123,7 +125,7 @@ export class SoloPlay {
                 player.interactWith(computePlaySpace(this.objects, this.players.values()), this.tick);
             }
             this.moveObjects(players);
-            this.timeline.beginTick(this.tick);
+            this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
                 this.evaluate(source, players);
             }
@@ -149,9 +151,17 @@ export class SoloPlay {
                 this.players.set(id, player);
                 const preview = this.previewId && this.byId.get(this.previewId);
                 if (
-                    preview && preview.item.rules.some((rule) => rule.actions.some((action) => action.kind === 'Drive'))
+                    preview &&
+                    (this.cameraPreview ||
+                        preview.item.abilities?.enabled.some((name) =>
+                            name === 'Fly' || name === 'Drive' || name === 'Float'
+                        ))
                 ) {
                     player.enter(preview, computePlaySpace(this.objects, this.players.values(), player), this.tick);
+                    if (this.cameraPreview) {
+                        player.thirdPerson = false;
+                        player.mounted = true;
+                    }
                 }
             }
             players.push(player);
@@ -342,7 +352,9 @@ export class SoloPlay {
 
     private frames(players: readonly Participant[]) {
         const space = computePlaySpace(this.objects, this.players.values());
-        const poses = this.objects.map(({ box, elevation, item, flashTick, lit }) => ({
+        const poses = this.objects.filter((object) => !object.broken).map((
+            { box, elevation, item, flashTick, lit }
+        ) => ({
             id: item.id,
             x: box.x,
             z: box.z,
