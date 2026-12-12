@@ -46,8 +46,10 @@ export function editView(view: StudioView, world: FjordWorld): Partial<StudioVie
     return { world, selected, notice: '', pending: undefined, invalid: '' };
 }
 export function receiveRoomView(view: StudioView, change: RoomChange): Partial<StudioView> {
-    // An acknowledgement updates the revision badge. Keep any gesture or placement started since sending.
-    if (!change.resetHistory && change.playing === undefined && !change.notice) {
+    // A matching acknowledgement updates only the badge. A different accepted order must reach the editor.
+    if (
+        !change.resetHistory && change.playing === undefined && !change.notice && jsonEquals(view.world, change.world)
+    ) {
         return {};
     }
     const mode = change.playing === undefined ? view.mode : change.playing ? 'Play' : 'Build';

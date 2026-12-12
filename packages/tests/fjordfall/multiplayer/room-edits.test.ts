@@ -1,8 +1,16 @@
 import { expect, it } from 'vitest';
+
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { Proposal, Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
 import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
-import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    openStudioView,
+    receiveRoomView,
+    updateStudioView,
+    type StudioView
+} from '../../../../apps/fjordfall/src/world/studio-view.ts';
 
 const world = createWorld('shared');
 function editor() {
@@ -51,4 +59,25 @@ it('rolls back refused edits to the latest accepted revision and ignores a stale
     edits.expire(Infinity);
     expect(edits.saving).toBe(false);
     expect(messages.at(-1)?.world).toBe(other);
+});
+
+it('displays the accepted order while retaining a queued rename and an unplaced move', async () => {
+    const { edits, messages, proposals, receive } = editor();
+    const drawing = { ...world, sketch: createTrout() };
+    const a = createObject(drawing, 'A', { x: -7, z: 3 });
+    const b = createObject(drawing, 'B', { x: 7, z: 3 });
+    const sent = { ...world, objects: [a, b] };
+    const latest = { ...sent, name: 'Workshop' };
+    edits.edit(sent);
+    edits.edit(latest);
+    const pending = { ...a, turns: 1, z: 5 };
+    const view: StudioView = { ...openStudioView(latest), selected: a.id, tool: 'Move', placement: 'move', pending };
+    await expect.poll(() => proposals.length).toBe(1);
+    receive({ world: { ...sent, objects: [b, a] }, revision: 2, author: proposals[0].id });
+    const shown = updateStudioView(view, receiveRoomView(view, messages[0]));
+    expect(shown.world.objects.map((item) => item.id)).toEqual(['B', 'A']);
+    expect(shown.world.name).toBe('Workshop');
+    expect(shown.pending).toEqual(pending);
+    await expect.poll(() => proposals.length).toBe(2);
+    expect((await unpackWorld(proposals[1].data)).right).toEqual(shown.world);
 });

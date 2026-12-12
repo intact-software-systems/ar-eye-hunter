@@ -1,5 +1,6 @@
-import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { arrayEquals, jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
+
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
@@ -56,7 +57,7 @@ export function mergeWorld(base: FjordWorld, current: FjordWorld, next: FjordWor
     }
     const merge = new Merge();
     const objects: WorldObject[] = [];
-    const ids = new Set([...current.objects, ...next.objects, ...base.objects].map((o) => o.id));
+    const ids = computeObjectOrder(base, current, next);
     for (const id of ids) {
         const find = (world: FjordWorld) => world.objects.find((o) => o.id === id);
         const item = merge.object(find(base), find(current), find(next));
@@ -75,4 +76,29 @@ export function mergeWorld(base: FjordWorld, current: FjordWorld, next: FjordWor
     }
     const issue = validateWorld(world)[0];
     return issue ? Either.ofLeft(issue) : Either.ofRight(world);
+}
+
+// Retain deleted IDs for the three-way conflict check. Only surviving objects enter the result.
+function computeObjectOrder(base: FjordWorld, current: FjordWorld, next: FjordWorld): Set<string> {
+    const original = base.objects.map((item) => item.id);
+    const accepted = current.objects.map((item) => item.id);
+    const proposed = next.objects.map((item) => item.id);
+    if (arrayEquals(original, accepted)) {
+        return new Set([...proposed, ...original]);
+    }
+
+    // Concurrent additions keep acceptance order. Undo can also restore an object
+    // before a surviving neighbour, so insert from the last proposal entry backwards.
+    let insertAt = accepted.length;
+    for (let i = proposed.length - 1; i >= 0; i--) {
+        const id = proposed[i];
+        const position = accepted.indexOf(id);
+        if (position < 0) {
+            accepted.splice(insertAt, 0, id);
+        }
+        else {
+            insertAt = position;
+        }
+    }
+    return new Set([...accepted, ...original]);
 }
