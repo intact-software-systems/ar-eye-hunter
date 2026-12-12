@@ -17,6 +17,7 @@ import { toALOutboundRepairRequesterKey } from '@shared/alm/outbound/to-al-outbo
 import { advanceUntil, drainUntil } from '../advance-until.ts';
 import { toAcceptedLayout, toPromotedLayout, type RoomLayout } from './rtc-layout-mesh-fixture.ts';
 import { ORIGIN_ROOM, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
+import { PUBLISH_ONLY } from './rtc-publication-proof-fixtures.ts';
 import { createOriginRelayChain, type OriginRelayChain } from './rtc-relay-chain-test-support.ts';
 import { GRANTS } from './rtc-relay-gap-chain-fixture.ts';
 
@@ -25,9 +26,13 @@ import { signTestALReceiptControl, toTestALNackPayload } from '../../al-control-
 /** The origin `a` linked to the member `c` directly and through the relay `r`, which is linked to `c` as well. */
 const MEMBER_ON_TWO_ROUTES = { a: ['r', 'c'], r: ['a', 'c'], c: ['a', 'r'] } as const;
 
-type Route = 'direct' | 'relayed';
+/** The origin `a` linked to the member `c` directly and through the relays `r` and `b`, each linked to `c` as well. */
+const MEMBER_ON_THREE_ROUTES = { a: ['r', 'b', 'c'], r: ['a', 'c'], b: ['a', 'c'], c: ['a', 'r', 'b'] } as const;
 
-/** A member's gap report: sent by the member itself, or carried by the relay `r` under the member's signature. */
+/** Sent by the member itself, or carried by the relay `r` or `b` under the member's signature. */
+type Route = 'direct' | 'via r' | 'via b';
+
+/** A member's gap report, on one of its routes. */
 interface GapReport {
     readonly route: Route;
     readonly requesterPeerId: 'c' | 'r';
@@ -64,7 +69,7 @@ describe('an RTC origin whose member reports one gap directly and through a rela
 
         const outcomes = [
             await reportGap(chain, revealing, { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 1 }),
-            await reportGap(chain, revealing, { route: 'relayed', requesterPeerId: 'c', gapRequestNumber: 1 })
+            await reportGap(chain, revealing, { route: 'via r', requesterPeerId: 'c', gapRequestNumber: 1 })
         ];
         await drainUntil(() => readRepairCopies(origin, missing).r > repairsBefore.r);
 
@@ -80,7 +85,7 @@ describe('an RTC origin whose member reports one gap directly and through a rela
         const repairsBefore = readRepairCopies(origin, missing);
         const served = [1, 2, 3, 4].flatMap((gapRequestNumber): readonly GapReport[] => [
             { route: 'direct', requesterPeerId: 'c', gapRequestNumber },
-            { route: 'relayed', requesterPeerId: 'c', gapRequestNumber }
+            { route: 'via r', requesterPeerId: 'c', gapRequestNumber }
         ]);
         const attemptsAfterEach: number[] = [];
         for (const gap of served) {
@@ -245,6 +250,104 @@ describe('an RTC origin whose member\'s one repair request runs its hint again a
     });
 });
 
+describe('an RTC origin whose member reports one gap on three routes', () => {
+    // Breaks when the cap on a hint's re-plans counts another route's frame (D1107, the maintainer's second ruling):
+    // each route's report of one numbered request is its own hint, under one attempt identity, and each route draws its
+    // own frame, as on `main` and as R10 question C's "Serve each route" has it. No hint fails and no layout changes,
+    // so no copy is a re-plan, whichever route reports first.
+    it.each<readonly Route[]>([
+        ['direct', 'via r', 'via b'],
+        ['via r', 'via b', 'direct'],
+        ['via b', 'direct', 'via r']
+    ])('sends a frame on each route, reported in the order %s, %s, %s, and charges the request once', async (...order) => {
+        const chain = await createOriginRelayChain({ ...GRANTS, b: PUBLISH_ONLY }, ['a', 'r', 'b', 'c'], MEMBER_ON_THREE_ROUTES);
+        const { origin } = chain;
+        const [missing, revealing] = await publishUnfrozenFrames(origin);
+        const copiesBefore = readRouteCopies(origin, missing);
+        const sendRowsBefore = await readSendRows(origin, missing);
+
+        for (const route of order) {
+            expect(await reportGap(chain, revealing, { route, requesterPeerId: 'c', gapRequestNumber: 1 })).toBe('committed');
+            await drainUntil(() => false, 40);
+        }
+
+        const copies = readRouteCopies(origin, missing);
+        expect({
+            copies: { c: copies.c - copiesBefore.c, r: copies.r - copiesBefore.r, b: copies.b - copiesBefore.b },
+            sendRows: await readSendRows(origin, missing) - sendRowsBefore,
+            attempts: await readRepairAttempts(origin, missing, 'c')
+        }).toEqual({ copies: { c: 1, r: 1, b: 1 }, sendRows: 3, attempts: 1 });
+    });
+});
+
+describe('an RTC origin whose member reports one gap on two routes, and whose direct hint runs again', () => {
+    // Breaks when the cap counts the relayed route's frame against the direct hint's one re-plan (D1107): the relayed
+    // report's frame and the direct report's first frame are each their route's first plan, so the direct hint, run again
+    // after an expired lease across a layout change, still sends its one re-planned copy. A second re-plan of the same
+    // hint is capped.
+    it('sends the direct hint\'s one re-planned copy', async () => {
+        expect(await rerunDirectHintBesideRelayedRoute([PROMOTED_LAYOUT])).toEqual({
+            memberRoutes: [['a', 'r', 'c'], ['a', 'c']],
+            relayCopies: 1,
+            sendRows: 3,
+            attempts: 1
+        });
+    });
+
+    it('sends no second re-planned copy of the direct hint', async () => {
+        expect(await rerunDirectHintBesideRelayedRoute([PROMOTED_LAYOUT, RE_ROUTED_LAYOUT])).toEqual({
+            memberRoutes: [['a', 'r', 'c'], ['a', 'c']],
+            relayCopies: 1,
+            sendRows: 3,
+            attempts: 1
+        });
+    });
+});
+
+/** What the member's one request, reported directly and through `r`, left on the origin once its direct hint ran again. */
+interface TwoRouteRerunOutcome {
+    /** The route of each repair copy the member was sent directly, in order. */
+    readonly memberRoutes: readonly (readonly string[] | undefined)[];
+    readonly relayCopies: number;
+    readonly sendRows: number;
+    readonly attempts: number;
+}
+
+/**
+ * The member `c` reports seq 2 through `r`, whose hint completes, then directly: the direct hint's release is lost once per
+ * entry of `layoutsBeforeReruns`, so the sweep runs it again past its lease, each time after the origin accepts that
+ * entry's layout.
+ */
+async function rerunDirectHintBesideRelayedRoute(layoutsBeforeReruns: readonly RoomLayout[]): Promise<TwoRouteRerunOutcome> {
+    const chain = await createOriginRelayChain(GRANTS, ['a', 'r', 'c'], MEMBER_ON_TWO_ROUTES);
+    const { origin } = chain;
+    const [missing, revealing] = await publishUnfrozenFrames(origin);
+    const copiesBefore = readRepairCopies(origin, missing);
+    const sendRowsBefore = await readSendRows(origin, missing);
+    expect(await reportGap(chain, revealing, { route: 'via r', requesterPeerId: 'c', gapRequestNumber: 1 })).toBe('committed');
+    await drainUntil(() => readRepairCopies(origin, missing).r > copiesBefore.r);
+    await drainUntil(() => false, 20);
+
+    const readHintRuns = dropRepairHintReleases(origin, layoutsBeforeReruns.length);
+    expect(await reportGap(chain, revealing, { route: 'direct', requesterPeerId: 'c', gapRequestNumber: 1 })).toBe('committed');
+    await drainUntil(() => readRepairCopies(origin, missing).c > copiesBefore.c && readHintRuns() > 0);
+    for (const [rerun, layout] of layoutsBeforeReruns.entries()) {
+        const accepted = toAcceptedLayout(chain.snapshot, layout, 'a');
+        origin.groups.accept('room', accepted.snapshot);
+        origin.acceptOverlay(accepted.overlay);
+        await advanceUntil(() => readHintRuns() > rerun + 1, 1_000, AL_OUTBOUND_WORK_LEASE_MS / 1_000 + 10);
+        await drainUntil(() => false, 20);
+    }
+
+    const memberCopies = origin.channels.c!.sent.filter((copy) => copy.id.msgId === missing.id.msgId).slice(copiesBefore.c);
+    return {
+        memberRoutes: memberCopies.map((copy) => copy.diagnostics?.visitedPeerIds),
+        relayCopies: readRepairCopies(origin, missing).r - copiesBefore.r,
+        sendRows: await readSendRows(origin, missing) - sendRowsBefore,
+        attempts: await readRepairAttempts(origin, missing, 'c')
+    };
+}
+
 /**
  * The member `c` asks once for seq 2. The release of each of the hint's first runs is lost, one per entry of
  * `layoutsBeforeReruns`, so the sweep runs the hint again past its lease, each time after the origin accepts that
@@ -284,9 +387,9 @@ async function rerunRepairHint({ request, layoutsBeforeReruns }: HintReruns): Pr
     };
 }
 
-/** The member's gap NACK for seq 2 revealed by seq 3: its own, or the relay's copy carrying the member's signature. */
+/** The member's gap NACK for seq 2 revealed by seq 3: its own, or a relay's copy carrying the member's signature. */
 async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route, requesterPeerId, gapRequestNumber }: GapReport): Promise<string> {
-    const fromPeerId = route === 'direct' ? requesterPeerId : 'r';
+    const fromPeerId = route === 'direct' ? requesterPeerId : route === 'via r' ? 'r' : 'b';
     const nack = {
         type: 'nack',
         payload: toTestALNackPayload({
@@ -305,7 +408,7 @@ async function reportGap(chain: OriginRelayChain, revealing: ALMessage, { route,
     } as const;
     const payload = route === 'direct' ? nack.payload : (await signTestALReceiptControl(chain.keys[requesterPeerId]!, nack)).payload;
     const result = await chain.origin.manager.acceptControlMessage(newALNackControlMessage(
-        { v: 4, msgId: `gap-${route}-${requesterPeerId}-${gapRequestNumber}`, ts: Date.now(), senderId: fromPeerId, traceId: revealing.id.traceId },
+        { v: 4, msgId: `gap-${fromPeerId}-${requesterPeerId}-${gapRequestNumber}`, ts: Date.now(), senderId: fromPeerId, traceId: revealing.id.traceId },
         payload
     ));
     return result.kind;
@@ -372,6 +475,12 @@ function toUnfrozenFrame(seq: number): ALMessage {
 function readRepairCopies(origin: RtcOriginOverlayFixture, message: ALMessage): { readonly c: number; readonly r: number; } {
     const count = (peerId: string) => origin.channels[peerId]!.sent.filter((copy) => copy.id.msgId === message.id.msgId).length;
     return { c: count('c'), r: count('r') };
+}
+
+/** The copies of `message` the origin sent each of the member `c` and the relays `r` and `b`. */
+function readRouteCopies(origin: RtcOriginOverlayFixture, message: ALMessage): { readonly c: number; readonly r: number; readonly b: number; } {
+    const count = (peerId: string) => origin.channels[peerId]!.sent.filter((copy) => copy.id.msgId === message.id.msgId).length;
+    return { c: count('c'), r: count('r'), b: count('b') };
 }
 
 function readSkippedVerdicts(
