@@ -2483,9 +2483,9 @@ These should be closed:
 | T1 | The hand-over of `rtc-with-ws-fallback` does not keep one lifecycle       | D525, D64, D700          | Blocker |
 | T2 | A granted `receiver` unicast to a non-holder read `acknowledged` over RTC | D553, D789, #939         | Closed  |
 | T3 | A reply wait that cannot be answered ran to its timeout                   | D441 to D446, D787, #930 | Closed  |
-| T4 | The carrier matrix holds 3 proofs marked `unproven`                       | #922, #934, #949         | Blocker |
+| T4 | The carrier matrix holds 3 proofs marked `unproven`                       | #922, #934, #949, #1173  | Closed  |
 | T5 | The fallback strategy refuses a send to the server peer at the call       | #922, decision 16        | Closed  |
-| T6 | A left member's room send is not stated rejected at its RTC origin        | #922                     | Should  |
+| T6 | A left member's room send is not stated rejected at its RTC origin        | #922, #1173, D1104       | Closed  |
 
 - **T1.** `rtc-with-ws-fallback` is the browser's default strategy, so one lifecycle across the
   hand-over is the parity promise applications meet first. The plan is
@@ -2558,12 +2558,12 @@ These should be closed:
   T1 slice 5 closed four, all over the fallback strategy: `ordered-gap-repair`,
   `repair-budget-exhausted` and `snapshot-floor-catch-up` by lane cells (`ordering-gap-repair`,
   `repair-exhausted`, `fenced-catch-up`), and `revoked-publish-unknown-to-sender` by a unit test of
-  the chain (`browser-granted-channel.test.ts`). What remains is 3, in 2 cells, all on a left
-  member's send. The left-sender cell over `rtc` and the one over the fallback strategy wait on T6:
-  neither can be built as a mirror of `fenced-rejection`, because of the hold T6 describes. The
-  third is a receipted send under the fallback strategy, which is handed to WS when a receiver's
-  fence ends its receipt; it waits on T6. A granted publication to more than 256 subscribed sessions
-  over `ws` was closed by a server test (#949).
+  the chain (`browser-granted-channel.test.ts`). The last 3, in 2 cells, all on a left member's
+  send, were closed by T6 (#1173): the lane cell `left-sender-own-refusal` over `rtc` and over the
+  fallback strategy, and, for the receipted send under the fallback strategy that is handed to WS
+  when a receiver's fence ends its receipt, the unit test that pins that hand-over beside the `ws`
+  cell's fence. No cell holds an `unproven` proof, and `UNPROVEN_CELLS` is empty. A granted
+  publication to more than 256 subscribed sessions over `ws` was closed by a server test (#949).
 
   The other eight are closed, none by a product change (#934). Lane cells closed two: `reply-correlated`
   runs over `rtc`, and `repair-exhausted` over `ws`. Unit tests closed six: the `$.scope` path of
@@ -2625,6 +2625,24 @@ These should be closed:
   frame; the origin then stays silent when the send asked no receipt and ends `receipt-exhausted`
   when it asked one, and under the fallback strategy a receipted send is then handed to WS. The
   slice traces the hold first, then states one end at the origin.
+
+  Closed by #1173, as T6-1 ruled on 2026-12-09, "Rejected by own refusal (Recommended)" (D1104):
+  an origin whose room snapshot holds its own member `left`, `removed` or `banned` refuses its own
+  room send at the first admission, `rejected` `unauthorized` with no attempt, so the fallback
+  strategy hands it to no carrier. The page reads its departure from the answer of its own
+  `rooms.leave`. The lane cell `left-sender-own-refusal` leaves through the page's own leave (a new
+  `rooms.leave` recipe command) and proves both ends over `rtc` and `rtc-with-ws-fallback`. Run on
+  the same build without the origin check, the cell fails on both: over `rtc` the send ends `failed`
+  `unroutable` at once, and under the fallback strategy it is not `rejected` within the cell's 3 s.
+  The refusal covers a room unicast too. It reaches only sends admitted after the leave's answer: a
+  send made while the leave is in flight, or by a page that departs by another path, still goes out
+  and is fenced by its receivers; a send held in a carrier gap before the leave and dequeued after it
+  is never sent but ends `expired`, not `rejected`; a send admitted before the leave but submitted
+  after it ends `failed` `attempt-failed` `no-targets`; one frozen before it but signed after it is
+  refused `unsupported` (`key-not-registered`). On 2026-12-11 the maintainer ruled these
+  post-admission ends 1.0 limits, "State as limits now (Recommended)" (D1104): the question named the
+  first two ends, and the third, `key-not-registered`, is stated under the same ruling. The limits
+  page holds them as a "Stated limit for 1.0" entry, and the other ends stay "Stated; not ruled".
 
 ### 5.8 After 1.0
 
@@ -2850,7 +2868,7 @@ triage, with its class now and where it ends:
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
 | A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
 | T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                               |
-| T6  | Should | Queued: item 3                                                                                                                 |
+| T6  | Should | Built in #1173 (item 3, D1104); lane cell not hosted; post-admission ends ruled 1.0 limits, the third under the same ruling    |
 
 Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
 in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh closed: #1031
@@ -2902,19 +2920,19 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
 
 1. _Scope is named._ Ruled (decision 4): 1.0 covers the modes with consumers and evidence, and the
    preview capabilities are promoted one by one when each has a consumer, hosted evidence and its
-   open items closed. The matrix states 31 capabilities. 3 proofs in 2 cells are `unproven`, all on
-   a left member's send (T4, T6); T1 slice 5 closed four, and `UNPROVEN_CELLS` in
-   `alm-carrier-matrix.test.ts` pins the list.
+   open items closed. The matrix states 31 capabilities and no `unproven` proof: T1 slice 5 closed
+   four and T6 the last three (#1173), and `UNPROVEN_CELLS` in `alm-carrier-matrix.test.ts` is
+   empty (T4).
 2. _No silent loss or duplication._ Open. Of the Blockers in 5.1 and 5.7, R2, R15 and R20 are
    closed (#885; #955 and #963; #965), R3 by #1004, R22 by #984 and R21 by #990 and #997; R1 (open until #1002
-   merges), T1 and T4 are open. R17 is closed as a stated limit. T2 and T3, both Should, are closed (#939 and
+   merges) and T1 are open; T4 is closed (#1173). R17 is closed as a stated limit. T2 and T3, both Should, are closed (#939 and
    #992, #930). R21 and R22, found since #948, were silent losses on a cluster and for a large room
    unicast; each was ruled on 2026-11-29 a Blocker, to be fixed in its own slice, and both fixes
    are on `main`. R1 is not read closed: decision 18 makes its close a stated ceiling and a typed
    refusal of a faster ordered track, built in #1002; R1 closes when it merges (section 7). T1's slices 1 to 5 and 5c
    are built; 5b remains (ruled 2026-12-09). Since the triage of 2026-12-02 every Decide and Should of
    section 5 has a queue item, a limits-page entry or a closure, item by item in 5.9; R11, R16,
-   S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1, T1 and T4, and the
+   S4, P9 and G9 are closed. Still open under this criterion: the Blockers R1 and T1, and the
    Decide and Should items whose queue items are not built.
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs. The lane wait for the knock-on is on `main` (#980). With it in place,
@@ -2971,14 +2989,14 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                                      |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                        |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                     |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). 3 of 16 `unproven` proofs left (T6's). Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                               |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35.             |
+| Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                       |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3, T5, T6 closed. R1 in a draft; T1 slices 1 to 5 built, 5b and 5c remain.                                |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). No `unproven` proof left (T6, #1173). Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                              |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                               |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35.            |
 
 ### The next two slices
 
@@ -3315,7 +3333,7 @@ and added one row to the matrix.
    a lane family over `rtc-with-ws-fallback` in which a hand-over mid-stream keeps order, settles
    every receipt, and survives a reload. The plan is `plans/active/alm-fallback-continuity.md`: its
    design and slice 1 merged in #1006, slices 2 to 4 in #1030, #1114 and #1122, and slice 5 closed
-   four of the matrix's unproven proofs (the other three wait on T6, item 3) and brought the documents to
+   four of the matrix's unproven proofs (T6 closed the other three, item 3) and brought the documents to
    what is built, `repair-exhausted` over the strategy among them. Ruled on 2026-12-09, each as
    recommended, two slices remain, and T1 closes after both:
    - 5b, "Reproduce, fix first (Recommended)": a red test on `main` first for a recipient the WS
@@ -3329,9 +3347,9 @@ and added one row to the matrix.
    the maintainer).
 3. **The server-peer send and the left member's send (T5, T6).** T5 is built, as decision 16
    ruled: under `rtc-with-ws-fallback` the send is routed over WS, and the new lane cell is withheld
-   from the hosted manifests (T5-1, ruled 2026-12-09). T6 traces
-   how a `pending-authority` hold ends, then states one end at the origin and adds the left-sender
-   cell over the RTC carriers. Unblocked by: nothing. Meets:
+   from the hosted manifests (T5-1, ruled 2026-12-09). T6 is built in #1173 as T6-1 ruled
+   (D1104): the origin refuses a left member's own room send `rejected` `unauthorized`, and the
+   left-sender cell runs over the RTC carriers, withheld from the hosted manifests. Unblocked by: nothing. Meets:
    `packages/shared-web/browser/messages/create-browser-unicast-message.ts`, which holds
    `validateBrowserPeerServer` and which #943 changed (T5); the matrix's `left-sender-send` row and
    its test (T6).

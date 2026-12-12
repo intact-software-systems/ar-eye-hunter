@@ -292,6 +292,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly submission: RtcOutboundSubmission;
     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
     private readonly canVerify: boolean;
+    private readonly selfPrincipalId: string;
 
     constructor(dependencies: WebRtcOverlayMulticastManager.Dependencies) {
         this.outbox = dependencies.outboundRuntime.workQueue;
@@ -325,6 +326,7 @@ export class WebRtcOverlayMulticastManager {
         this.outboundDiagnostics = dependencies.outboundDiagnostics;
         this.clock = dependencies.outboundRuntime.clock;
         this.canVerify = dependencies.publicationCrypto.kind === 'available';
+        this.selfPrincipalId = dependencies.selfPrincipalId;
         this.submission = new RtcOutboundSubmission({
             connectionService: dependencies.connectionService,
             clock: this.clock,
@@ -798,7 +800,8 @@ export class WebRtcOverlayMulticastManager {
         return computeRtcOutboundCarrierAvailability({
             message: msg,
             observation: this.readOutboundObservation(msg),
-            selfPeerId: this.connectionService.input.sessionId
+            selfPeerId: this.connectionService.input.sessionId,
+            selfPrincipalId: this.selfPrincipalId
         });
     }
 
@@ -938,7 +941,9 @@ export class WebRtcOverlayMulticastManager {
         if (!msg.targets) {
             return toRtcUnaddressedDispatchPlan(msg, this.readOutgoingQosPolicy(msg, context).effective);
         }
-        if (msg.targets.mode === 'unicast') {
+        // A departed sender's own refusal holds for a peer-addressed room send as for any other (D1104).
+        const departed = availability.kind === 'unauthorized' && availability.cause === 'sender-departed';
+        if (msg.targets.mode === 'unicast' && !departed) {
             return this.planOutboundDispatch(msg, this.planDirectDispatch(msg));
         }
         if (availability.kind === 'unavailable') {
@@ -1181,7 +1186,12 @@ export class WebRtcOverlayMulticastManager {
     ): RtcRoomSnapshotAdmission {
         const observed = this.readOutboundObservation(message);
         const selfPeerId = this.connectionService.input.sessionId;
-        const availability = computeRtcOutboundCarrierAvailability({ message, observation: observed, selfPeerId });
+        const availability = computeRtcOutboundCarrierAvailability({
+            message,
+            observation: observed,
+            selfPeerId,
+            selfPrincipalId: this.selfPrincipalId
+        });
         if (availability.kind === 'unavailable') {
             return { kind: 'pending', reason: availability.reason };
         }

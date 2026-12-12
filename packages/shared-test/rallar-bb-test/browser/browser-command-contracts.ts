@@ -50,6 +50,10 @@ export interface RallarBlackBoxBrowserRallarFormationRuntime {
     readonly readiness: RallarBlackBoxBrowserRallarRuntimeMethod;
 }
 
+export interface RallarBlackBoxBrowserRallarRoomsRuntime {
+    readonly leave: RallarBlackBoxBrowserRallarRuntimeMethod;
+}
+
 export interface RallarBlackBoxBrowserRallarDirectorRuntime {
     readonly appoint: RallarBlackBoxBrowserRallarRuntimeMethod;
     readonly resign: RallarBlackBoxBrowserRallarRuntimeMethod;
@@ -100,6 +104,7 @@ export interface RallarBlackBoxBrowserRallarRuntime {
     readonly crdt?: RallarBlackBoxBrowserRallarCrdtRuntime;
     readonly director?: RallarBlackBoxBrowserRallarDirectorRuntime;
     readonly formation?: RallarBlackBoxBrowserRallarFormationRuntime;
+    readonly rooms?: RallarBlackBoxBrowserRallarRoomsRuntime;
     close(): Promise<unknown>;
     health(input?: RallarBlackBoxTestRecord): Promise<unknown>;
 }

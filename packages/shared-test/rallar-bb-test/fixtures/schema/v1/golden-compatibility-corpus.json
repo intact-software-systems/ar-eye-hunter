@@ -524,6 +524,10 @@
           "workspaceId": "default"
         },
         {
+          "kind": "rooms.leave",
+          "commandId": "rooms-leave-v1"
+        },
+        {
           "kind": "health",
           "commandId": "health-v1"
         },

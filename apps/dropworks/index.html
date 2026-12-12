@@ -13,10 +13,20 @@
       <header>
         <span class="brand"><span class="brand-mark" aria-hidden="true">∿</span>
           Dropworks</span><div class="challenge-controls">
+          <button id="open-workshop" type="button">Play with friends</button>
+          <button id="sharing" type="button" popovertarget="invite-panel" hidden>Invite players</button>
+          <button id="shuffle-relay" type="button" hidden>Shuffle layout</button>
           <button id="surprise" type="button">Surprise me</button><label
             class="board-picker"
           >Challenge <select id="challenge">
               <option value="drawbridge">Raise the Drawbridge</option>
+              <option value="mail">Last Mail Across</option>
+              <option value="ferry">Last Ferry Across</option>
+              <option data-relay value="relay1-short">The Bell Relay</option>
+              <option value="pancake">The Emergency Pancake</option>
+              <option value="department">The Department of Gravity</option>
+              <option value="observatory">Observatory for Very Small Moons</option>
+              <option value="coaster">Marble Midway</option>
               <option value="train">Night Train</option>
               <option value="breakfast">Breakfast Shift</option>
               <option value="pottery">Pottery Shop</option>
@@ -36,31 +46,41 @@
       </p>
       <div id="play-area">
         <div class="play-view">
-          <section class="board" id="board" aria-label="Drawbridge puzzle">
-            <div class="backdrop"></div>
-            <div class="paper"></div>
-            <canvas id="scene" aria-hidden="true"></canvas>
-            <canvas
-              id="drawing"
-              aria-label="Draw shapes on the board with a mouse, pen, or finger"
-            ></canvas>
-            <span class="phase" id="phase">Drawing</span>
-            <div class="view-controls">
-              <button
-                type="button"
-                id="show-tools"
-                aria-expanded="false"
-                aria-controls="drawing-options"
-                hidden
-              >
-                Tools
-              </button>
-              <button type="button" id="full-screen" aria-pressed="false">Full screen</button>
-            </div>
-            <div id="outcome" hidden role="status"></div>
-          </section>
+          <div class="board-space">
+            <section class="board" id="board" aria-label="Drawbridge puzzle">
+              <div class="backdrop"></div>
+              <div class="paper"></div>
+              <canvas id="scene" aria-hidden="true"></canvas>
+              <canvas
+                id="drawing"
+                aria-label="Draw shapes on the board with a mouse, pen, or finger"
+              ></canvas>
+              <span class="phase" id="phase">Drawing</span>
+              <div class="view-controls">
+                <button
+                  type="button"
+                  id="show-tools"
+                  aria-expanded="false"
+                  aria-controls="drawing-options"
+                  hidden
+                >
+                  Tools
+                </button>
+                <button type="button" id="full-screen" aria-pressed="false">Full screen</button>
+              </div>
+              <div id="comic-beat" aria-hidden="true"><span></span></div>
+              <div id="outcome" hidden role="status"></div>
+            </section>
+          </div>
           <section class="toolbar" aria-label="Drawing tools">
+            <nav class="board-nav" aria-label="Challenges">
+              <button id="previous-board" type="button">← Previous</button>
+              <button id="next-board" type="button">Next →</button>
+            </nav>
             <div id="drawing-options">
+              <label class="edition" id="difficulty-label" hidden>Difficulty<select id="difficulty">
+                <option value="standard">Standard</option><option value="hard">One-Line Hard</option>
+              </select></label>
               <fieldset>
                 <legend>Drawing style</legend>
                 <div class="brushes"></div>
@@ -79,14 +99,26 @@
         </div>
       </div>
       <section class="workshop" aria-label="Multiplayer workshop">
-        <button id="multiplayer">Start shared workshop</button>
-        <span id="room-status" role="status">1–4 players · Invite friends to draw together</span>
-        <a id="wifi-workshop" hidden>Open the Wi-Fi workshop</a>
-        <div id="sharing" hidden>
-          <label>Invitation <input id="invite" readonly></label><button id="copy-invite">
-            Copy link
-          </button>
-        </div>
+        <dialog id="workshop-entry" aria-labelledby="entry-heading">
+          <h2 id="entry-heading">Play with friends</h2>
+          <p id="entry-note" role="status">Invite up to three friends to draw on this board.</p>
+          <a id="wifi-workshop" hidden>Open the Wi-Fi workshop</a>
+          <div class="entry-actions">
+            <button id="multiplayer" class="primary">Create room</button>
+            <button id="cancel-entry">Keep playing solo</button>
+          </div>
+        </dialog>
+        <span id="room-status" role="status"></span>
+        <section id="invite-panel" popover aria-labelledby="invite-heading">
+          <h2 id="invite-heading">Invite your players</h2>
+          <img id="invite-qr" width="256" height="256" alt="QR code for this workshop invitation">
+          <p id="scan-invite">Scan with a phone camera, then choose Join game.</p>
+          <label>Invitation link <input id="invite" readonly></label>
+          <div class="entry-actions">
+            <button id="copy-invite">Copy link</button>
+            <button type="button" popovertarget="invite-panel" popovertargetaction="hide">Hide QR code</button>
+          </div>
+        </section>
         <button id="leave-room" hidden>Back to solo</button>
       </section>
       <footer>

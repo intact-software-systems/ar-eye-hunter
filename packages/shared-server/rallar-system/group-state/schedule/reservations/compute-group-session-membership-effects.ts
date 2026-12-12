@@ -1,7 +1,7 @@
 import { allocateScheduledSeats } from './group-session-reservations.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
-import type { Group } from '@shared/api/group-types.ts';
+import { DEPARTED_GROUP_MEMBER_STATUSES, type Group } from '@shared/api/group-types.ts';
 import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import { changeRoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
@@ -32,8 +32,8 @@ export function computeGroupSessionMembershipEffects(
     // Joining claims a seat; leaving or revoked access releases an unclaimed seat. Watching alone does neither.
     const released = new Set(
         members.filter((member) =>
-            member.status === 'active' && !isGroupSpectator(member) ||
-            member.status === 'left' || member.status === 'removed' || member.status === 'banned'
+            (member.status === 'active' && !isGroupSpectator(member)) ||
+            DEPARTED_GROUP_MEMBER_STATUSES.some((status) => status === member.status)
         ).map((member) => member.principalId)
     );
     const principalIds = reservations.value.principalIds.filter((principalId) => !released.has(principalId));

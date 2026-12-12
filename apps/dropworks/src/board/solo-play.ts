@@ -1,4 +1,6 @@
+import { isOneLine } from '../challenges/one-line.ts';
 import { MAX_SHAPES } from '../drawing/ink.ts';
+import { toWorldMotion } from '../challenges/challenge-world.ts';
 import type { BoardStroke } from '../drawing/ink.ts';
 import type { DrawingInput } from './drawing-input.ts';
 import type { DropworksBoard } from './dropworks-board.ts';
@@ -8,7 +10,7 @@ export const BOARD_FULL_MESSAGE = 'Board full. Drop the shapes or undo one.';
 /** One player on this page: strokes are kept at once, and the drop runs and finishes here. */
 export class SoloPlay implements DropworksBoard.Play {
     canDraw(board: DropworksBoard): boolean {
-        return board.player.world === undefined;
+        return board.player.world === undefined && (!isOneLine(board.boardKey) || board.getStrokes().length === 0);
     }
 
     beginStroke(board: DropworksBoard): DrawingInput.Reservation | undefined {
@@ -24,7 +26,7 @@ export class SoloPlay implements DropworksBoard.Play {
     finishStroke(board: DropworksBoard, stroke: BoardStroke | undefined): void {
         if (stroke !== undefined) {
             board.addStroke(stroke);
-            board.page.status.textContent = 'Add another stroke, or drop them all together.';
+            board.page.status.textContent = isOneLine(board.boardKey) ? 'Line ready. Drop it or undo to redraw.' : 'Add another stroke, or drop them all together.';
         }
         board.refresh();
     }
@@ -35,8 +37,9 @@ export class SoloPlay implements DropworksBoard.Play {
         const page = board.page;
         page.phase.textContent = 'Drop finished';
         page.outcome.hidden = false;
+        board.showComicResult(result, board.player.world ? toWorldMotion(board.player.world) : null);
         page.outcome.textContent = board.getChallenge().results[result];
-        page.status.textContent = 'Edit to keep your drawings and try again.';
+        page.status.textContent = isOneLine(board.boardKey) ? 'Retry this layout with a fresh line.' : 'Edit to keep your drawings and try again.';
     }
 
     undo(board: DropworksBoard): void {
@@ -56,12 +59,14 @@ export class SoloPlay implements DropworksBoard.Play {
             page.phase.textContent = 'Drawing';
             page.drop.textContent = 'Drop shapes ↓';
             page.outcome.hidden = true;
-            page.status.textContent = 'Your drawings are back. Add a stroke, undo, or drop again.';
+            page.comicBeat.removeAttribute('data-result');
+            if (isOneLine(board.boardKey)) board.selectChallenge(board.boardKey);
+            page.status.textContent = isOneLine(board.boardKey) ? 'Fresh attempt. Draw one continuous line.' : 'Your drawings are back. Add a stroke, undo, or drop again.';
         }
         else {
             board.startDrop();
             page.phase.textContent = 'Under way';
-            page.drop.textContent = 'Edit & retry';
+            page.drop.textContent = isOneLine(board.boardKey) ? 'Retry' : 'Edit & retry';
             page.status.textContent = 'You can return to drawing at any time.';
         }
         board.refresh();

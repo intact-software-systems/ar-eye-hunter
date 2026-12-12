@@ -3096,10 +3096,27 @@ A receiver judges a room send against the room snapshot it holds:
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own
   authority, fences a sender with no live session at once.
-- The fence applies where a copy arrives from a hop: an origin keeps its own
-  verdicts, so a removed sender's own sends wait at its origin until their
-  deadline. A fenced NACK carries no ordering hints, asks for no repair and
-  triggers no refresh.
+- The fence applies where a copy arrives from a hop. An RTC origin judges its
+  own room send by its own member row instead: once the room snapshot it holds
+  reads its own member `left`, `removed` or `banned`, it refuses the send at
+  its first admission, receipted or not, multicast or room unicast, and with
+  or without a routed layout: the handle reads `rejected` with
+  `failure: { kind: 'refused', reason: 'unauthorized' }` and no attempt, and
+  `rtc-with-ws-fallback` hands it to no carrier (D1104). A page reads its own
+  departure from the answer of its own `rooms.leave`; a send made while that
+  request is in flight still goes out, and a page that departed by another
+  path does not read it, still sends, and is fenced by its receivers as above.
+  The refusal reaches only sends admitted after the answer: a send held in a
+  carrier gap before it is never sent but ends `expired`, a send admitted
+  before it but submitted after it ends `failed` with `attempt-failed`
+  `no-targets`, a send frozen before it but signed after it is refused
+  `unsupported` (`key-not-registered`), a receipted send already sent stays
+  `transport-accepted` until it expires, and a send the fallback strategy
+  handed to WS before it is carried by WS, whose server fences it. An exclusive send,
+  a `local-checkpoint` send that asks for a sequence and a send on a granted
+  topic are refused `unsupported` first, which hands them to WS under the
+  fallback strategy. A fenced NACK carries no ordering hints, asks for no
+  repair and triggers no refresh.
 
 The WS server judges WS room sends at admission and again at dispatch; the
 receiving WS client trusts it, and a room publication the server originates
