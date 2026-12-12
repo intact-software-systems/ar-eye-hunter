@@ -7,7 +7,7 @@ import { DrawingTools } from './drawing/drawing-tools.tsx';
 import { Stage } from './scene/stage.tsx';
 import type { FjordWorld } from './world/fjord-world.ts';
 import { Inspector } from './world/inspector.tsx';
-import { createLocalLibrary } from './world/local-library.ts';
+import { createLocalLibrary } from './world/create-local-library.ts';
 import { Studio } from './world/studio.ts';
 import './studio.css';
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { bindBuildGestures } from '../controls/build-gestures.ts';
+import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
 import { PlaySession } from '../controls/play-session.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { Studio, StudioView } from '../world/studio.ts';

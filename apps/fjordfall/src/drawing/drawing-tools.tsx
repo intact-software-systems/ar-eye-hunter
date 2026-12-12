@@ -6,7 +6,7 @@ import { DrawingBoard } from './drawing-board.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
 import { colours, finishes } from './palette.ts';
 import { tools, type Stroke } from './stroke.ts';
-import { createTrout } from './trout.ts';
+import { createTrout } from './create-trout.ts';
 
 const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
 export function Swatches({ studio }: { studio: Studio; }) {
