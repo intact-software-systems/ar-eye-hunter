@@ -18,9 +18,11 @@ export class RoomSession {
     private readonly link: RoomLink;
     private readonly stops: (() => void)[] = [];
     round = 0;
-    private lastPulse = performance.now();
+    private readonly firstRound = Promise.withResolvers<void>();
+    private lastPulse = 0;
     private closed = false;
     private syncing = false;
+    private pendingPulse?: Extract<Signal, { kind: 'pulse'; }>;
     private changed: (change: RoomChange) => void = () => {};
 
     play?: RoomPlay;
@@ -62,9 +64,11 @@ export class RoomSession {
             if (issue) {
                 throw new Error(issue);
             }
+            this.firstRound.resolve();
         }
         else {
             await this.document.follow();
+            this.lastPulse = performance.now();
         }
         this.stops.push(rallar.ws.onStatus(({ isOpen }) => {
             if (!isOpen) {
@@ -74,6 +78,10 @@ export class RoomSession {
         const timer = window.setInterval(() => this.beat(), 500);
         this.stops.push(() => clearInterval(timer));
         this.beat();
+        await this.firstRound.promise;
+        if (this.offline) {
+            throw new Error('The room host is unavailable.');
+        }
     }
     attach(changed: (change: RoomChange) => void) {
         this.changed = changed;
@@ -123,21 +131,42 @@ export class RoomSession {
         if (data.kind !== 'pulse') {
             return this.play?.signal(sender, data);
         }
+        if (!this.document.head || data.revision < this.head.revision) {
+            return;
+        }
         this.lastPulse = performance.now();
-        if (!this.document.head) {
-            return;
-        }
+        this.pendingPulse = data;
         if (data.revision > this.head.revision) {
-            if (!this.syncing) {
-                this.syncing = true;
-                void this.document.sync(data.revision).catch(() => this.pause()).finally(() => {
-                    this.syncing = false;
-                });
-            }
+            void this.catchUp(data.revision);
             return;
         }
+        this.applyRound();
+    }
+    private applyRound() {
+        const data = this.pendingPulse;
+        if (data?.revision !== this.head.revision) {
+            return;
+        }
+        this.pendingPulse = undefined;
         if (data.round > this.round) {
             this.transition(data.round, data.playing);
+        }
+        this.firstRound.resolve();
+    }
+    private async catchUp(revision: number) {
+        if (this.syncing) {
+            return;
+        }
+        this.syncing = true;
+        try {
+            await this.document.sync(revision);
+            this.applyRound();
+        }
+        catch {
+            this.pause();
+        }
+        finally {
+            this.syncing = false;
         }
     }
     setPlaying(playing: boolean) {
@@ -187,6 +216,8 @@ export class RoomSession {
             return;
         }
         this.offline = true;
+        this.pendingPulse = undefined;
+        this.firstRound.resolve();
         this.play = undefined;
         this.edits.clear();
         this.changed({
@@ -198,6 +229,7 @@ export class RoomSession {
     }
     async close() {
         this.closed = true;
+        this.pendingPulse = undefined;
         this.edits.clear();
         this.changed = () => {};
         for (const stop of this.stops) {
