@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 const model = /\/signal-pillar\.[a-f0-9]+\.glb$/;
 
 test('a late pillar reaches the idle arena and renders from the same bytes in Three.js', async ({ page }, testInfo) => {
+    await page.clock.install();
     const release = Promise.withResolvers<void>();
     const requests: string[] = [];
     await page.route(model, async (route) => {
@@ -15,12 +16,17 @@ test('a late pillar reaches the idle arena and renders from the same bytes in Th
     await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
     await expect.poll(() => requests.length).toBe(1);
     await expect(canvas).toHaveAttribute('data-arena-pillar-count', '0');
+    // Let the initial preview settle, then cross the warmup deadline without any input.
+    const revision = await canvas.getAttribute('data-arena-snapshot-revision');
+    expect(revision).toBeTruthy();
+    await page.clock.fastForward(6000);
     const response = page.waitForResponse(model);
     release.resolve();
     const asset = await response;
     expect(asset.ok()).toBe(true);
     expect(new URL(asset.url()).pathname).toMatch(/^\/arena\//);
     await expect(canvas).toHaveAttribute('data-arena-pillar-count', '12');
+    expect(await canvas.getAttribute('data-arena-snapshot-revision')).toBe(revision);
     await page.screenshot({ path: testInfo.outputPath('arena.png') });
     expect(requests).toHaveLength(1);
 
