@@ -1375,10 +1375,12 @@ Notes on the rows that need them:
   never came waited for good. #1172 (D1101) closes it for copies that are not latest-wins: every
   unvouched round arms its own timer (the unkeyed case), and every range such a copy reveals on a
   track still at its start holds it, a round below the copy's carrier prior or down a chain of
-  buffered copies included. Against `main` with #1138, the realistic-prior fuzz (seeds 1 and 2, 120
-  cases per observer per seed) faults no case `main` handles cleanly and fixes 48 `every-track` cases. Left open: the
-  latest-wins case, R25, and a stall after the hold where a supersession leaves a later copy waiting
-  (20 `every-track` fuzz runs, 14 of them on `main` too).
+  buffered copies included. Against `main` `95b78b32bf`, the realistic-prior fuzz (seeds 1 to 4, 120
+  cases per observer per seed) faults no case `main` handles cleanly, delivers no fewer messages in
+  any case, and fixes 79 `every-track` cases. Left open: the latest-wins case, R25 (every one of the
+  120 remaining stall-at-start runs), and a stall after the hold where a supersession leaves a later
+  copy waiting (44 `every-track` runs, 28 of them on `main` too; the other 16 stalled at the start
+  on `main` and now deliver part of the track first).
 - **R25.** [Reproduced: `al-inbound-gap-renewal.test.ts` pins it, 2026-12-11.] #1172 round 2 let a
   latest-wins copy owe the start at the WS server; the re-review showed a send can be superseded, or
   end, after its frame leaves, so that change held tracks for sends that never come and could write a
