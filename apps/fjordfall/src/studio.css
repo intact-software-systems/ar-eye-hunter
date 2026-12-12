@@ -335,7 +335,7 @@ canvas {
     flex-shrink: 0;
 }
 
-.sheet {
+.sheet[aria-expanded=true] {
     display: none;
 }
 
@@ -490,7 +490,23 @@ kbd {
 
 .play-status {
     bottom: 24%;
+    pointer-events: none;
     padding: 8px 14px;
+}
+
+.play-status.lit {
+    border: 2px solid currentColor;
+    box-shadow: 0 0 30px currentColor, inset 0 0 10px currentColor;
+}
+
+.play-status.lit span {
+    color: white;
+}
+
+@media(prefers-reduced-motion:reduce) {
+    .play-status.lit {
+        box-shadow: none;
+    }
 }
 
 .key-hint {
@@ -584,7 +600,7 @@ kbd {
         padding: 8px 14px 24px;
     }
 
-    .sheet {
+    .sheet, .sheet[aria-expanded=true] {
         display: block;
         position: sticky;
         top: -8px;
