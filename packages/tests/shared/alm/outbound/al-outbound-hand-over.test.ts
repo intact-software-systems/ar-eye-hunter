@@ -224,6 +224,23 @@ describe('the status a hand-over or cancel leaves on a send row (D1108)', () => 
         expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([status]);
     });
 
+    it('never aborts a send whose carrier gave up because the runtime was disposed: disposal ends no message', async () => {
+        const carrier = createGatedCarrier(false);
+        const fixture = createHandOverFixture(true, 60_000, carrier.send);
+        const claims = holdOutboundClaims(fixture.stores);
+        const message = createOutboundMessage('dispose-in-carrier');
+        await fixture.runtime.enqueueIfAbsent(message);
+        await claims.release(fixture.runtime);
+
+        const run = runOutboundWorkTask(fixture.runtime);
+        await carrier.entered;
+        const disposed = fixture.runtime.dispose();
+        carrier.open();
+        await Promise.allSettled([run, disposed]);
+
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.COMPLETED]);
+    });
+
     it('keeps a send its carrier sent before the hand-over completed', async () => {
         const fixture = createHandOverFixture(true);
         const message = createOutboundMessage('hand-over-after-send');
