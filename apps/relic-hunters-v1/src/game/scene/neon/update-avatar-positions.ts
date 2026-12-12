@@ -61,7 +61,12 @@ function updateAvatarTarget({ runtime, player, avatar, nowEpochMs, snapshot }: A
             estimate = undefined;
         }
         if (estimate) {
-            target = new Vector3(estimate.position[0], AVATAR_Y, estimate.position[2]);
+            const position = new Vector3(estimate.position[0], AVATAR_Y, estimate.position[2]);
+            const room = snapshot.map.find((candidate) => candidate.id === player.roomId);
+            // Every resting client broadcasts the same zero offset on entry. Keep its visual slot on that pad.
+            const atPad = room && estimate.metadata?.phase === 'idle' &&
+                isAtRoomCenter(position, facilityRoomPosition(room));
+            target = atPad ? avatar.target : position;
             if (estimate.rotation) {
                 avatar.root.rotation.y = estimate.rotation[1];
             }
@@ -72,4 +77,8 @@ function updateAvatarTarget({ runtime, player, avatar, nowEpochMs, snapshot }: A
     }
 
     return target;
+}
+
+function isAtRoomCenter(position: Vector3, center: Vector3): boolean {
+    return Math.abs(position.x - center.x) < 0.001 && Math.abs(position.z - center.z) < 0.001;
 }

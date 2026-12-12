@@ -14,12 +14,14 @@ import { expect, it, vi } from 'vitest';
 import { CappedFrameLoop } from '@shared/resilience/timing/capped-frame-loop.ts';
 
 import { computeRelicTerminalPresentationKey } from '../../src/game/scene/neon/compute-relic-terminal-presentation-key.ts';
+import { syncAvatars } from '../../src/game/scene/neon/relic-avatars.ts';
 import { createFacilityMaterials } from '../../src/game/scene/neon/relic-materials.ts';
-import type { RelicPickupPrompt } from '../../src/game/scene/neon/relic-relics.ts';
+import { updateRelicMeshes, type RelicPickupPrompt } from '../../src/game/scene/neon/relic-relics.ts';
 import { RelicSceneInput } from '../../src/game/scene/neon/relic-scene-input.ts';
 import { RelicSceneLifecycle, renderRelicFrame } from '../../src/game/scene/neon/relic-scene-lifecycle.ts';
 import { RelicSceneRuntime } from '../../src/game/scene/neon/relic-scene-runtime.ts';
 import { NEON_ROOM_GRID_SCALE } from '../../src/game/scene/neon/relic-scene-space.ts';
+import { updateAvatarPositions } from '../../src/game/scene/neon/update-avatar-positions.ts';
 
 /** These frames check image readiness; scene motion does not advance between them. */
 const NO_ELAPSED_TIME_MS = 0;
@@ -451,4 +453,83 @@ function createFinishedSnapshot(): RelicSceneRuntime.Input['snapshot'] {
         submittedPlayerIds: [],
         winnerIds: []
     };
+}
+
+it.each(
+    [
+        ['alice', 'bob', undefined],
+        ['bob', 'alice', undefined],
+        ['alice', 'bob', 0],
+        ['bob', 'alice', 0],
+        ['bob', 'alice', 3]
+    ] as const
+)('separates %s from %s on the same pad with peer x offset %s', (local, remote, offset) => {
+    const fixture = createFixture(() => undefined);
+    const { runtime } = fixture;
+    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
+    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
+        clearRect: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn()
+    });
+    try {
+        showVaultHunters(runtime, local);
+        const now = Date.now();
+        if (offset !== undefined) {
+            runtime.motion.buffer.push({
+                entityId: remote,
+                observedAtEpochMs: now,
+                seq: 1,
+                position: [offset, 0.65, 0],
+                metadata: { roomId: 'vault', phase: 'idle', senderPeerId: remote, playerId: remote, sentAtEpochMs: now }
+            });
+        }
+        for (let frame = 0; frame < 30; frame++) {
+            updateAvatarPositions(runtime);
+        }
+        const hunter = runtime.avatars.get(local);
+        const peer = runtime.avatars.get(remote);
+        if (!hunter || !peer) {
+            throw new Error('Both hunters should occupy the vault');
+        }
+        updateRelicMeshes(runtime, 0);
+        expect(runtime.nearbyRelic.value?.relicId).toBe('badge');
+        expect(runtime.roamOffset.asArray()).toEqual([0, 0, 0]);
+        const here = hunter.feet.computeWorldMatrix(true).getTranslation();
+        const there = peer.feet.computeWorldMatrix(true).getTranslation();
+        expect(here.x).toBeCloseTo(0);
+        expect(here.z).toBeCloseTo(0);
+        expect(Vector3.Distance(here, there)).toBeGreaterThan(1.7);
+        expect(there.x).toBeCloseTo(offset ? offset : Math.cos(2.35) * 1.78);
+        expect(there.z).toBeCloseTo(offset ? 0 : Math.sin(2.35) * 1.78);
+        if (offset !== undefined) {
+            expect(runtime.motion.buffer.sample(remote, now)?.position).toEqual([offset, 0.65, 0]);
+            expect(runtime.motion.diagnostics.lastEstimateMode).toBeDefined();
+        }
+    }
+    finally {
+        labelContext.mockRestore();
+        fixture.lifecycle.dispose();
+    }
+});
+
+function showVaultHunters(runtime: RelicSceneRuntime, local: string): void {
+    showPlanningRelic(runtime);
+    runtime.localPlayerId.value = local;
+    runtime.snapshot.value = {
+        ...runtime.snapshot.value,
+        players: ['alice', 'bob'].map((playerId) => ({
+            playerId,
+            username: playerId,
+            characterId: 'kael-ironstride',
+            roomId: 'vault',
+            health: 3,
+            defeated: false,
+            escaped: false,
+            score: 0,
+            relicIds: []
+        }))
+    };
+    syncAvatars(runtime, runtime.snapshot.value);
 }

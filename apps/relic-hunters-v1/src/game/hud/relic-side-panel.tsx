@@ -70,6 +70,7 @@ export function RelicSidePanel({ game, turn, preferences, playback }: RelicSideP
             {game.session && (
                 <RelicSectionMenu
                     game={game}
+                    planning={turn.planning}
                     collapsed={collapsed}
                     toggle={() => setCollapsed(!collapsed)}
                 />
@@ -143,17 +144,18 @@ function RelicRoomPanels({ game, preferences }: Pick<RelicSidePanelProps, 'game'
 }
 
 interface RelicSectionMenuProps {
+    readonly planning: boolean;
     readonly collapsed: boolean;
     readonly toggle: () => void;
     readonly game: RelicHuntersRuntime.Connection;
 }
 
-function RelicSectionMenu({ game, collapsed, toggle }: RelicSectionMenuProps) {
+function RelicSectionMenu({ game, planning, collapsed, toggle }: RelicSectionMenuProps) {
     const items = [{ id: 'hud-rooms', label: 'Rooms' }];
     if (game.roomId) {
         items.push({ id: 'hud-plan', label: game.snapshot?.phase === 'planning' ? 'Plan' : 'Party' });
     }
-    if (game.snapshot?.phase === 'planning') {
+    if (planning) {
         items.push({ id: 'hud-ai', label: 'AI' });
     }
     if (game.roomId && game.snapshot) {

@@ -98,13 +98,16 @@ export function syncAvatars(runtime: RelicSceneRuntime, snapshot: RelicPublicSna
     }
 
     for (const player of snapshot.players) {
+        const target = computeSnapshotPlayerPosition(snapshot, player, runtime.localPlayerId.value);
         let avatar = runtime.avatars.get(player.playerId);
         if (!avatar) {
-            avatar = createAvatarBundle(runtime, player);
+            avatar = createAvatarBundle(runtime, player, target);
             runtime.avatars.set(player.playerId, avatar);
         }
+        else {
+            avatar.target.copyFrom(target);
+        }
         updateAvatarLabel(avatar, findRelicCharacter(player.characterId), player);
-        avatar.target.copyFrom(computeSnapshotPlayerPosition(snapshot, player));
         avatar.root.setEnabled(!player.escaped && !player.defeated);
     }
 
@@ -117,17 +120,34 @@ export function syncAvatars(runtime: RelicSceneRuntime, snapshot: RelicPublicSna
     }
 }
 
-function createAvatarBundle(runtime: RelicSceneRuntime, player: RelicPlayer): AvatarBundle {
+function createAvatarBundle(runtime: RelicSceneRuntime, player: RelicPlayer, target: Vector3): AvatarBundle {
     const { scene } = runtime;
-    const character = findRelicCharacter(player.characterId);
     const root = new TransformNode(`hunter-${player.playerId}`, scene);
-    const target = computeSnapshotPlayerPosition(runtime.snapshot.value, player);
     root.position.copyFrom(target);
     root.rotation.y = player.playerId === runtime.localPlayerId.value ? runtime.cameraYaw.value : 2.6;
     const feet = new TransformNode(`boots-${player.playerId}`, scene);
     feet.parent = root;
     feet.position.y = FLOOR_Y - AVATAR_Y;
     const explorer = runtime.models.place('rallar-explorer', feet, 1.879);
+    return {
+        playerId: player.playerId,
+        root,
+        explorer,
+        action: undefined,
+        feet,
+        ...createHunterMarkers(feet, root, player),
+        target,
+        lastPosition: target.clone()
+    };
+}
+
+function createHunterMarkers(
+    feet: TransformNode,
+    root: TransformNode,
+    player: RelicPlayer
+): Pick<AvatarBundle, 'ring' | 'trail' | 'label' | 'labelTexture' | 'materials'> {
+    const scene = root.getScene();
+    const character = findRelicCharacter(player.characterId);
     const accent = createEmissiveMaterial({
         scene,
         name: `hunter-${player.playerId}-accent`,
@@ -163,33 +183,23 @@ function createAvatarBundle(runtime: RelicSceneRuntime, player: RelicPlayer): Av
     label.position.y = 1.68;
     const material = createLabelMaterial(scene, 'hunter-label', labelTexture);
     label.material = material;
-    return {
-        playerId: player.playerId,
-        root,
-        explorer,
-        action: undefined,
-        feet,
-        ring,
-        trail,
-        label,
-        labelTexture,
-        materials: [accent, material],
-        target,
-        lastPosition: target.clone()
-    };
+    return { ring, trail, label, labelTexture, materials: [accent, material] };
 }
 
 function computeSnapshotPlayerPosition(
-    snapshot: RelicPublicSnapshot | undefined,
-    player: RelicPlayer
+    snapshot: RelicPublicSnapshot,
+    player: RelicPlayer,
+    localPlayerId: string | undefined
 ): Vector3 {
-    const room = snapshot?.map.find((candidate) => candidate.id === player.roomId);
-    if (!snapshot || !room) {
+    const room = snapshot.map.find((candidate) => candidate.id === player.roomId);
+    if (!room) {
         return new Vector3(0, AVATAR_Y, 0);
     }
     const world = facilityRoomPosition(room);
+    // Local roaming, camera and pickups share the center, even when the local player joined last.
     const sameRoomIndex = snapshot.players
         .filter((candidate) => candidate.roomId === player.roomId && !candidate.escaped && !candidate.defeated)
+        .sort((a, b) => Number(b.playerId === localPlayerId) - Number(a.playerId === localPlayerId))
         .findIndex((candidate) => candidate.playerId === player.playerId);
     const angle = 2.35 - (sameRoomIndex - 1) * 0.92;
     const radius = sameRoomIndex <= 0 ? 0 : 1.78;

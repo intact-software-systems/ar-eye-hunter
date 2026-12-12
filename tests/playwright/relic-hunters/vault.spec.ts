@@ -10,18 +10,20 @@ import {
     startRelicBrowserBackend
 } from './relic-browser-backend.ts';
 import { createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
-
 import { readSceneModels } from './relic-scene-observations.ts';
 
 const modelTimeout = { timeout: 15000 };
 
-async function enterVault(page: Page): Promise<RelicCommand[]> {
+async function enterVault(
+    page: Page,
+    relicSnapshot = createRelicSnapshotWithPlayers(2, 'planning')
+): Promise<RelicCommand[]> {
     const commandBodies: RelicCommand[] = [];
     await initBrowserTestTransport(page);
     await restoreAuthenticatedSession(page);
     await startRelicBrowserBackend(page, {
         rooms: [createGroupSnapshot({ onlineMemberCount: 2 })],
-        relicSnapshot: createRelicSnapshotWithPlayers(2, 'planning'),
+        relicSnapshot,
         commandBodies
     });
     await page.goto('/');
@@ -64,10 +66,13 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 734, height: 343 
 
 test('keeps controls clear of the hunters and switches detail and view in place', async ({ page }) => {
     test.slow();
-    await enterVault(page);
+    const snapshot = createRelicSnapshotWithPlayers(2, 'planning');
+    await enterVault(page, { ...snapshot, players: snapshot.players.toReversed() });
     const menu = page.getByRole('navigation', { name: 'Side panel sections' });
     const first = await menu.getByRole('button', { name: 'Rooms' }).boundingBox();
     const last = await menu.getByRole('button', { name: 'Intel' }).boundingBox();
+    await expect(menu.getByRole('button', { name: 'AI', exact: true })).toBeVisible();
+    await expect(page.locator('#hud-ai')).toHaveCount(1);
     expect(first).not.toBeNull();
     expect(last?.y).toBe(first?.y);
     await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
@@ -168,3 +173,25 @@ test('keeps keyboard help closable on landscape phones', async ({ page }) => {
     await close.click();
     await expect(dialog).toBeHidden();
 });
+
+for (const status of ['outside the roster', 'defeated', 'escaped']) {
+    test('omits the planning companion link when ' + status, async ({ page }) => {
+        const snapshot = createRelicSnapshotWithPlayers(2, 'planning');
+        const [alice, bob] = snapshot.players;
+        const players = status === 'outside the roster' ? [bob] : [
+            { ...alice, defeated: status === 'defeated', escaped: status === 'escaped' },
+            bob
+        ];
+        await initBrowserTestTransport(page);
+        await restoreAuthenticatedSession(page);
+        await startRelicBrowserBackend(page, {
+            rooms: [createGroupSnapshot({ onlineMemberCount: 2 })],
+            relicSnapshot: { ...snapshot, players }
+        });
+        await page.goto('/');
+        const menu = page.getByRole('navigation', { name: 'Side panel sections' });
+        await expect(menu.getByRole('button', { name: 'Intel' })).toBeVisible();
+        await expect(page.locator('#hud-ai')).toHaveCount(0);
+        await expect(menu.getByRole('button', { name: 'AI', exact: true })).toHaveCount(0);
+    });
+}
