@@ -1,7 +1,8 @@
 {
   "extends": "../../../packages/tests/tsconfig.json",
   "compilerOptions": {
-    "skipLibCheck": true,
+    "lib": ["ES2024", "DOM"],
+    "types": ["node", "vitest/globals"],
     "resolveJsonModule": true
   },
   "include": ["*.ts", "../../../packages/tests/rallar-black-box/mixed-rtc-*.test.ts"]
