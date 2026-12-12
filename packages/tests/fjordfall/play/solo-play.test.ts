@@ -132,7 +132,7 @@ it('refuses closing on a pedestrian and clears transient state on restart', () =
     const start = play.advance(0, idle);
     play.advance(1 / 60, { ...idle, interact: true });
     replay(play, 29, 60, { ...idle, move: 1 });
-    const refused = play.advance(1 / 60, { ...idle, interact: true });
+    const refused = play.advance(1 / 60, { ...idle, lookY: -1.7, interact: true });
     expect(refused.message).toContain('clear');
     expect(refused.poses[0].y).toBeGreaterThan(0);
     expect(new SoloPlay(route).advance(0, idle)).toEqual(start);
@@ -184,4 +184,30 @@ it('keeps the accepted rules and vehicle settings for the lifetime of one run', 
     authored.speed = 1;
     expect(play.advance(1 / 60, { ...idle, interact: true }).occupied).toBe('Fish');
     expect(replay(play, 60, 60, { ...idle, move: 1 }).speed).toBeGreaterThan(1);
+});
+
+it('places the walker at the same point after turning through a half circle at different frame rates', () => {
+    const arrivals = [30, 60, 144].map((rate) => replay(new SoloPlay(world), rate, rate, { ...idle, move: 1, lookX: Math.PI / rate }).camera);
+    for (const camera of arrivals) {
+        expect(camera.yaw).toBeCloseTo(-Math.PI, 10);
+        expect(camera.z).toBeCloseTo(arrivals[0].z, 10);
+        expect(camera.x).toBeCloseTo(arrivals[0].x, 10);
+    }
+});
+
+it('does not select an object below the vertical field of view', () => {
+    const tall = { ...fish, sketch: { ...fish.sketch, grid: fish.sketch.grid.map((_, i) => Number(i < 16 * 64)) } };
+    const play = new SoloPlay({ ...world, objects: [tall] });
+    expect(play.advance(0, idle).prompt).toContain('Fish');
+    const sky = play.advance(1 / 60, { ...idle, lookY: -1.7, interact: true });
+    expect(sky.occupied).toBeUndefined();
+    expect(sky.prompt).toBe('');
+});
+
+it('shows a ground-level single block at the default placement and levels the view on entry', () => {
+    const play = new SoloPlay({ ...world, objects: [{ ...fish, z: 7.6 }] });
+    expect(play.advance(0, idle).prompt).toContain('Fish');
+    const entered = play.advance(1 / 60, { ...idle, interact: true });
+    expect(entered.occupied).toBe('Fish');
+    expect(entered.camera.pitch).toBe(0);
 });
