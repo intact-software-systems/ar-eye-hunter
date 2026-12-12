@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { objectives } from '../games/game-definition.ts';
-import { partsSchema } from '../parts/parts-schema.ts';
+import { partIdSchema, partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
 import { landscapes, sizes, terrainMaterials } from '../terrain/landscapes.ts';
@@ -9,8 +9,9 @@ import { abilities } from '../abilities/ability.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
 import {
+    animationActions,
     inputTriggers,
-    namedActions,
+    nonAnimationActions,
     SELF,
     simpleActions,
     sounds
@@ -51,7 +52,8 @@ const amount = integer(-9999, 9999);
 const action = {
     oneOf: [
         record({ kind: { enum: simpleActions }, target }),
-        record({ kind: { enum: namedActions }, target, name }),
+        record({ kind: { enum: nonAnimationActions }, target, name }),
+        record({ kind: { enum: animationActions }, target, name: partIdSchema }),
         record({ kind: { const: 'Wait' }, target, seconds }),
         record({ kind: { const: 'Add count' }, target, amount }),
         record({ kind: { const: 'Play sound' }, target, sound: { enum: sounds } })
