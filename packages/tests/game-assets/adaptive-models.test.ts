@@ -107,11 +107,10 @@ it('retains the blended grip pose and clock when independent explorers cross det
     const far = models.place('explorer', other);
     models.update(camera, 0);
     await expect.poll(() => [near.level, far.level]).toEqual([0, 3]);
+    const otherHeld = new TransformNode('other-held', scene);
+    expect(near.attachItem('Grip.R', otherHeld)).toBe(true);
     const held = new TransformNode('held', scene);
-    if (!far.model?.grip) {
-        throw new Error('Missing attachment');
-    }
-    held.parent = far.model.grip;
+    expect(far.attachItem('Grip.R', held)).toBe(true);
     for (let i = 0; i < 60; i++) {
         const speed = i < 12 ? 1.5 : 4;
         near.update({ speed, elapsedSeconds: 1 / 60 });
@@ -135,11 +134,12 @@ it('retains the blended grip pose and clock when independent explorers cross det
     other.position.z = 0.8;
     models.update(camera, 0);
     await expect.poll(() => far.level).toBe(0);
-    expect(original.isDisposed()).toBe(true);
-    expect(held.parent).toBe(far.model.grip);
+    expect(original?.isDisposed()).toBe(true);
+    expect(held.parent).toBe(far.model?.joint('Grip.R'));
     expect(held.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(previous.getTranslation().z - 9.2);
-    expect(far.model.clip).toBe('Jump');
-    expect(far.model.grip.computeWorldMatrix(true).getTranslation().x).toBeCloseTo(near.model?.grip?.computeWorldMatrix(true).getTranslation().x ?? NaN);
+    expect(far.model?.clip).toBe('Jump');
+    expect(otherHeld.parent).toBe(near.model?.joint('Grip.R'));
+    expect(held.computeWorldMatrix(true).getTranslation().x).toBeCloseTo(otherHeld.computeWorldMatrix(true).getTranslation().x);
     expect(scene.skeletons).toHaveLength(2);
     expect(downloads).toEqual(['/nested/art/0', '/nested/art/3']);
     parent.setEnabled(false);
@@ -151,7 +151,7 @@ it('retains the blended grip pose and clock when independent explorers cross det
     parent.setEnabled(true);
     models.update(camera, 0);
     expect(near.model?.clip).toBe('Idle');
-    expect(far.model.clip).toBe('Idle');
+    expect(far.model?.clip).toBe('Idle');
     models.dispose();
     expect(scene.skeletons).toHaveLength(0);
     expect(scene.meshes).toHaveLength(0);
@@ -250,13 +250,13 @@ it('restores the current running pose when a camera-only redraw unculls an actor
     actor.update({ speed: 4, elapsedSeconds: 0.2 });
     models.update(camera, 0.2);
     await expect.poll(() => actor.level).toBe(0);
-    const pose = actor.model?.grip?.computeWorldMatrix(true).clone();
+    const pose = actor.model?.joint('Grip.R')?.computeWorldMatrix(true).clone();
     camera.position.x = 100;
     models.update(camera, 0);
     camera.position.x = 0;
     models.update(camera, 0);
     expect(actor.model?.clip).toBe('Run');
-    expect(actor.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    expect(actor.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
 });
 
 it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with action %s during download, culling and detail changes', async (action) => {
@@ -283,15 +283,15 @@ it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with ac
     models.update(camera, 0);
     slow.resolve(response(0));
     await expect.poll(() => delayed.level).toBe(0);
-    const pose = visible.model?.grip?.computeWorldMatrix(true).clone();
+    const pose = visible.model?.joint('Grip.R')?.computeWorldMatrix(true).clone();
     expect(pose).toBeDefined();
     expect(delayed.model?.clip).toBe(action ?? 'Run');
-    expect(delayed.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
-    expect(hidden.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    expect(delayed.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    expect(hidden.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
     models.setQuality('low');
     models.update(camera, 0);
     await expect.poll(() => visible.level).toBe(3);
-    expect(visible.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    expect(visible.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
 });
 
 it('advances the initial run phase across all accepted frames during a slow download', async () => {
@@ -307,11 +307,11 @@ it('advances the initial run phase across all accepted frames during a slow down
     }
     slow.resolve(response(0));
     await expect.poll(() => [actor.level, reference.level]).toEqual([0, 0]);
-    const expected = reference.model?.grip?.computeWorldMatrix(true).getTranslation();
+    const expected = reference.model?.joint('Grip.R')?.computeWorldMatrix(true).getTranslation();
     if (!expected) {
         throw new Error('Missing reference grip');
     }
-    expect(actor.model?.grip?.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(expected.z, 5);
+    expect(actor.model?.joint('Grip.R')?.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(expected.z, 5);
 });
 
 it.each([
@@ -341,9 +341,9 @@ it.each([
     slow.resolve(response(0));
     await expect.poll(() => actor.level).toBe(0);
     expect(actor.model?.clip).toBe(clip);
-    const pose = reference.model?.grip?.computeWorldMatrix(true);
+    const pose = reference.model?.joint('Grip.R')?.computeWorldMatrix(true);
     expect(pose).toBeDefined();
-    expect(actor.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
+    expect(actor.model?.joint('Grip.R')?.computeWorldMatrix(true).m).toEqual(pose?.m);
 });
 
 it('does not keep displaying an oversized model after a compatible replacement fails', async () => {
@@ -429,4 +429,84 @@ it('reports missing model and repeated failed download once each in a scene', as
     ]));
     expect(cache.diagnostics().failures).toHaveLength(2);
     expect(parent.getChildMeshes()).toHaveLength(0);
+});
+
+it('moves only registered items across rigs, including on a joint with child bones', async () => {
+    const actor = models.place('explorer', parent);
+    const badge = new TransformNode('badge', scene);
+    badge.position.set(0.1, 0.2, 0.3);
+    badge.rotation.y = 0.45;
+    const light = new TransformNode('light', scene);
+    expect(actor.attachItem('Chest', badge)).toBe(true);
+    expect(actor.attachItem('Grip.R', light)).toBe(true);
+    expect(badge.isEnabled()).toBe(false);
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    const chest = actor.model?.joint('Chest');
+    const grip = actor.model?.joint('Grip.R');
+    if (!chest || !grip) {
+        throw new Error('Missing explorer joints');
+    }
+    const bones = chest.getChildren().filter((child) => child !== badge);
+    expect(bones.length).toBeGreaterThan(0);
+    expect(badge.parent).toBe(chest);
+    expect(light.parent).toBe(grip);
+    camera.position.x = 100;
+    models.update(camera, 0);
+    expect(badge.isEnabled()).toBe(false);
+    camera.position.x = 0;
+    models.update(camera, 0);
+    expect(badge.isEnabled()).toBe(true);
+    const matrix = badge.computeWorldMatrix(true).clone();
+    const temporary = new TransformNode('temporary', scene);
+    temporary.parent = grip;
+    models.setQuality('low');
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(3);
+    expect(bones.every((bone) => bone.isDisposed())).toBe(true);
+    expect(temporary.isDisposed()).toBe(true);
+    expect(badge.parent).toBe(actor.model?.joint('Chest'));
+    expect(badge.computeWorldMatrix(true).equals(matrix)).toBe(true);
+    expect(light.parent).toBe(actor.model?.joint('Grip.R'));
+    expect(light.isDisposed()).toBe(false);
+    badge.dispose();
+    models.setQuality('ultra');
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    expect(badge.parent).toBeNull();
+    actor.dispose();
+    expect(light.isDisposed()).toBe(true);
+});
+
+it('keeps unresolved items hidden and releases them even if no model ever arrives', async () => {
+    const actor = models.place('explorer', parent);
+    const pending = models.place('absent', parent);
+    const item = new TransformNode('item', scene);
+    const missing = new TransformNode('missing', scene);
+    expect(pending.attachItem('Chest', item)).toBe(true);
+    expect(actor.attachItem('Chest', item)).toBe(false);
+    expect(actor.attachItem('unknown', missing)).toBe(true);
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    expect(actor.model?.isEnabled()).toBe(true);
+    expect(missing.isEnabled()).toBe(false);
+    expect(item.isEnabled()).toBe(false);
+    pending.dispose();
+    expect(item.isDisposed()).toBe(true);
+    expect(pending.attachItem('Chest', new TransformNode('late', scene))).toBe(false);
+    parent.dispose();
+    expect(missing.isDisposed()).toBe(true);
+});
+
+it('refuses foreign items and cycles without taking ownership', () => {
+    const actor = models.place('explorer', parent);
+    const ancestor = new TransformNode('ancestor', scene);
+    parent.parent = ancestor;
+    const foreign = new TransformNode('foreign', new Scene(scene.getEngine()));
+    for (const item of [parent, ancestor, foreign]) {
+        expect(actor.attachItem('Chest', item)).toBe(false);
+    }
+    actor.dispose();
+    expect(ancestor.isDisposed()).toBe(false);
+    expect(foreign.isDisposed()).toBe(false);
 });

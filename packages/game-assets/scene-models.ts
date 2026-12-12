@@ -104,7 +104,6 @@ export class SceneModels {
 
 export class SceneModel extends TransformNode {
     readonly nodes: InstantiatedEntries;
-    readonly grip: TransformNode | undefined;
     private readonly playback: ModelPlayback;
 
     constructor(url: string, nodes: InstantiatedEntries, parent: TransformNode) {
@@ -118,10 +117,11 @@ export class SceneModel extends TransformNode {
             mesh.isPickable = false;
             mesh.checkCollisions = false;
         }
-        const joint = (name: string) =>
-            nodes.skeletons[0]?.bones.find((bone) => bone.name === name)?.getTransformNode() ?? undefined;
-        this.grip = joint('Grip.R');
-        this.playback = new ModelPlayback(nodes.animationGroups, joint('Chest'));
+        this.playback = new ModelPlayback(nodes.animationGroups, this.joint('Chest'));
+    }
+
+    joint(name: string): TransformNode | undefined {
+        return this.nodes.skeletons[0]?.bones.find((bone) => bone.name === name)?.getTransformNode() ?? undefined;
     }
 
     get clip(): string | undefined {
@@ -147,20 +147,11 @@ export class SceneModel extends TransformNode {
         return true;
     }
 
-    /** Transfer playback and held items before disposing the previous level of detail. */
     resumeFrom(previous: SceneModel): boolean {
         if (this.isDisposed() || previous.isDisposed() || this.getScene() !== previous.getScene()) {
             return false;
         }
-        if (Boolean(this.grip) !== Boolean(previous.grip) || !this.playback.resumeFrom(previous.playback)) {
-            return false;
-        }
-        if (previous.grip && this.grip) {
-            for (const item of previous.grip.getChildren()) {
-                item.parent = this.grip;
-            }
-        }
-        return true;
+        return this.playback.resumeFrom(previous.playback);
     }
 
     // A parent's recursive material disposal must stop here. The scene cache owns all shared materials.

@@ -14,6 +14,12 @@ export interface AdaptiveModel {
     readonly model: SceneModel | undefined;
     readonly level: number | undefined;
     readonly error: Error | undefined;
+    /**
+     * Accept a fresh, unparented item in joint-local coordinates. On success the placement
+     * owns parenting, enabled state and disposal. Dispose the item to remove it early.
+     * A pending or absent joint keeps its items hidden.
+     */
+    attachItem(name: string, item: TransformNode): boolean;
     /** Supply accepted actor movement before the scene's next update. */
     update(motion: ModelMotion): void;
     dispose(): void;
@@ -47,6 +53,8 @@ export class ModelPlacement implements AdaptiveModel {
     private readonly bounds = new ProjectedModelBounds();
     private readonly onParentDisposed = () => this.dispose();
     private readonly failures = new Map<number, Error>();
+    private readonly items = new Map<TransformNode, string>();
+    private disposed = false;
     private wanted: number | undefined;
     private pending: AbortController | undefined;
     private motion: ModelMotion | undefined;
@@ -61,6 +69,25 @@ export class ModelPlacement implements AdaptiveModel {
     constructor(config: ModelPlacement.Config) {
         this.config = config;
         config.parent.onDisposeObservable.addOnce(this.onParentDisposed);
+    }
+
+    attachItem(name: string, item: TransformNode): boolean {
+        const { parent } = this.config;
+        if (
+            this.disposed || item.isDisposed() || item.parent || item.getScene() !== parent.getScene() ||
+            parent === item || parent.isDescendantOf(item)
+        ) {
+            return false;
+        }
+        this.items.set(item, name);
+        item.onDisposeObservable.addOnce(() => this.items.delete(item));
+        this.bindItem(item, this.model?.joint(name));
+        return true;
+    }
+
+    private bindItem(item: TransformNode, joint: TransformNode | undefined): void {
+        item.parent = joint ?? this.config.parent;
+        item.setEnabled(Boolean(joint));
     }
 
     update(motion: ModelMotion): void {
@@ -121,8 +148,15 @@ export class ModelPlacement implements AdaptiveModel {
     }
 
     dispose(): void {
+        if (this.disposed) {
+            return;
+        }
+        this.disposed = true;
         this.config.parent.onDisposeObservable.removeCallback(this.onParentDisposed);
         this.pending?.abort();
+        for (const item of this.items.keys()) {
+            item.dispose();
+        }
         this.model?.dispose();
         this.model = undefined;
         this.level = undefined;
@@ -174,6 +208,9 @@ export class ModelPlacement implements AdaptiveModel {
             this.failures.set(level, this.error);
         }
         else {
+            for (const [item, name] of this.items) {
+                this.bindItem(item, next.joint(name));
+            }
             this.model?.dispose();
             this.initialMotion = undefined;
             this.layeredMotion = undefined;

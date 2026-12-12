@@ -384,6 +384,7 @@ it('cues exactly one greeting on the first moving frame of a two-walker entrance
             model,
             level: 0,
             error: undefined,
+            attachItem: () => false,
             dispose: () => model.dispose(),
             update({ elapsedSeconds, action }) {
                 const elapsed = seconds.get(parent.name) ?? 0;

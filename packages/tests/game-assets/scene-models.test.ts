@@ -66,10 +66,10 @@ it('shares geometry and materials while each skeleton and its grip follow only t
     walker.update({ elapsedSeconds: 0.5, speed: 1.5 });
     expect(thigh(walker)[3]).toBeCloseTo(0.199368, 5);
     expect(thigh(runner)).toEqual(running);
-    const hand = walker.grip?.computeWorldMatrix(true).getTranslation();
+    const hand = walker.joint('Grip.R')?.computeWorldMatrix(true).getTranslation();
     expect(hand).toBeDefined();
     walker.update({ elapsedSeconds: 0.5, speed: 0, action: 'Interact' });
-    expect(walker.grip?.computeWorldMatrix(true).getTranslation()).not.toEqual(hand);
+    expect(walker.joint('Grip.R')?.computeWorldMatrix(true).getTranslation()).not.toEqual(hand);
     expect(parent.position.asArray()).toEqual([2, 3, 4]);
     expect(parent.rotation.y).toBe(0.7);
 
@@ -168,8 +168,7 @@ it('keeps the walking and running legs in phase while the upper body gestures an
 });
 
 function world(actor: SceneModel, name: string): number[] {
-    const bone = actor.nodes.skeletons[0].bones.find((bone) => bone.name === name);
-    return Array.from(bone!.getTransformNode()!.computeWorldMatrix(true).m);
+    return Array.from(actor.joint(name)!.computeWorldMatrix(true).m);
 }
 
 it.each([[explorer, 'Jump'], [explorer, 'Land'], [alternate, 'Jump'], [alternate, 'Land']] as const)(
@@ -264,20 +263,13 @@ it('keeps the skinned soles near the ground throughout walk and run cycles and t
     }
 });
 
-it.each(['Jump', 'Interact'] as const)('retains a held item during a partially blended %s when changing detail', async (action) => {
+it.each(['Jump', 'Interact'] as const)('retains the pose during a partially blended %s when changing detail', async (action) => {
     const actor = await attach(explorer, parent);
     const replacement = await attach(explorer, parent);
-    const item = new TransformNode('item', scene);
-    if (!actor.grip) {
-        throw new Error('Missing hand socket');
-    }
-    item.parent = actor.grip;
     actor.update({ elapsedSeconds: 0.35, speed: 4 });
     actor.update({ elapsedSeconds: 0.065, speed: 0, action });
-    const matrix = item.computeWorldMatrix(true).clone();
     expect(replacement.resumeFrom(actor)).toBe(true);
-    expect(item.parent).toBe(replacement.grip);
-    expect(item.computeWorldMatrix(true).equals(matrix)).toBe(true);
+    expect(world(replacement, 'Grip.R')).toEqual(world(actor, 'Grip.R'));
     for (const delta of [0.02, 0.15, 0.28]) {
         for (const model of [actor, replacement]) {
             model.update({ elapsedSeconds: delta, speed: 1.5 });
@@ -285,8 +277,6 @@ it.each(['Jump', 'Interact'] as const)('retains a held item during a partially b
         expect(thigh(replacement)).toEqual(thigh(actor));
         expect(replacement.clip).toBe(actor.clip);
     }
-    actor.dispose();
-    expect(item.isDisposed()).toBe(false);
 });
 
 it('turns the orrery about its elevated pivot and leaves the base stationary', async () => {
@@ -365,8 +355,7 @@ async function attach(id: string, parent: TransformNode): Promise<SceneModel> {
 }
 
 function thigh(actor: SceneModel): number[] {
-    const bone = actor.nodes.skeletons[0].bones.find((bone) => bone.name === 'Thigh.R');
-    const rotation = bone?.getTransformNode()?.rotationQuaternion;
+    const rotation = actor.joint('Thigh.R')?.rotationQuaternion;
     if (!rotation) {
         throw new Error('Missing right thigh');
     }
