@@ -221,6 +221,8 @@ interface AlmReloadPortMessageInput extends AlmReloadSendStorageVerdict {
     readonly payload: AlmReloadAdmissionPayload;
     readonly msgId: string;
     readonly capacityRefused: boolean;
+    /** The sender's own RTC origin refuses the room send of a page that read its own leave (D1104). */
+    readonly refusedAtOrigin: boolean;
 }
 
 /** The page identity a port command answers with. */
@@ -373,6 +375,8 @@ export class AlmReloadPorts {
         switch (command.kind) {
             case 'http.request':
                 return this.requestGroup(role, command);
+            case 'rooms.leave':
+                return this.leaveRoomPort(role);
             case 'rtc.connect':
                 return this.connectPort(role, command, { document, session });
             case 'formation.readiness':
@@ -438,6 +442,13 @@ export class AlmReloadPorts {
         this.reportStoreRecoveries(role, session.sessionId);
         this.deliverRecoveredOriginals(role);
         return { status: 'ok', value: { document, ...session } };
+    }
+
+    /** The page leaves through its own page, so it reads its own member `left` from its leave's answer. */
+    private leaveRoomPort(role: PortRole): RallarBlackBoxTestCommandOutcome {
+        expect(role).not.toEqual(this.group.owner);
+        this.moveRoster(role, true);
+        return { status: 'ok', value: { roomId: 'room-alm', memberStatus: 'left' } };
     }
 
     private closePort(role: PortRole): RallarBlackBoxTestCommandOutcome {
@@ -961,8 +972,16 @@ export class AlmReloadPorts {
     ): AlmReloadSendAdmission {
         const msgId = `port-message-${this.messages.length + 1}`;
         const capacityRefused = !this.volatileSessions.sender.admit(command, msgId, this.now);
+        const refusedAtOrigin = command.carrier !== 'ws' && this.group.left.has('sender');
         const verdict = this.computeSendStorageVerdict(command, payload, capacityRefused);
-        const message = this.createPortMessage({ ...verdict, command, payload, msgId, capacityRefused });
+        const message = this.createPortMessage({
+            ...verdict,
+            command,
+            payload,
+            msgId,
+            capacityRefused,
+            refusedAtOrigin
+        });
         return {
             message,
             capacityRefused,
@@ -970,7 +989,7 @@ export class AlmReloadPorts {
             checkpointed: verdict.checkpointed,
             quotaHeld: verdict.quotaHeld,
             storageRefused: verdict.storageRefused,
-            rejected: verdict.rejected
+            rejected: verdict.rejected || refusedAtOrigin
         };
     }
 
@@ -993,8 +1012,9 @@ export class AlmReloadPorts {
     }
 
     private createPortMessage(input: AlmReloadPortMessageInput): PortMessage {
-        const { command, payload, msgId, capacityRefused, requestedDurability, cause } = input;
-        const { checkpointed, storageRefused, downgraded, rejected } = input;
+        const { command, payload, msgId, capacityRefused, refusedAtOrigin, requestedDurability, cause } = input;
+        const { checkpointed, storageRefused, downgraded } = input;
+        const rejected = input.rejected || refusedAtOrigin;
         const recipientRoles = resolvePortRecipientRoles(command, this.participants, this.group);
         return {
             command,
@@ -1022,6 +1042,8 @@ export class AlmReloadPorts {
             relayRejection: undefined,
             failure: capacityRefused
                 ? { kind: 'refused', reason: 'capacity' }
+                : refusedAtOrigin
+                ? { kind: 'refused', reason: 'unauthorized' }
                 : storageRefused
                 ? { kind: 'storage-unavailable', cause }
                 : undefined,
@@ -1055,7 +1077,7 @@ export class AlmReloadPorts {
      * its snapshot floor, and keeps a command addressed to the server. False when none applies.
      */
     private routeAtFirstHop(message: PortMessage): boolean {
-        if (this.group.left.has('sender')) {
+        if (this.group.left.has('sender') && message.activeCarrier === 'ws') {
             this.refuseFenced(message);
         }
         else if (message.floor !== undefined && message.floor > this.group.snapshotVersion) {
@@ -1285,8 +1307,8 @@ export class AlmReloadPorts {
 
     /**
      * The WS server finds the sender no longer an active member at or beyond the send's roster: it refuses the send,
-     * and its NACK settles the handle rejected by the trusted server. Over RTC the sender's own room authority would
-     * refuse the send first, so the fixture models the server's verdict only.
+     * and its NACK settles the handle rejected by the trusted server. Over RTC the sender's own room authority refused
+     * the send at its admission.
      */
     private refuseFenced(message: PortMessage): void {
         expect(message.command.carrier).toEqual('ws');

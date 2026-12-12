@@ -17,7 +17,7 @@ import type { BrowserCommandEnvironment } from './browser-command-environment.ts
 import { replaceCommandPlaceholders } from './browser-command-placeholders.ts';
 import { decodeBrowserCommandRecord } from './browser-command-values.ts';
 
-type FeatureName = 'crdt' | 'director' | 'formation';
+type FeatureName = 'crdt' | 'director' | 'formation' | 'rooms';
 
 interface FeatureDiagnostic {
     readonly topic: string;
@@ -65,10 +65,15 @@ const FORMATION_COMMANDS = [
     { kind: 'formation.readiness', method: 'readiness', successTopic: 'rallar.bb.formation.ready' }
 ] as const;
 
+const ROOMS_COMMANDS = [
+    { kind: 'rooms.leave', method: 'leave', successTopic: 'rallar.bb.rooms.left' }
+] as const;
+
 const UNSUPPORTED_FEATURE_MESSAGES: Readonly<Record<FeatureName, string>> = {
     crdt: 'Browser Rallar runtime does not support CRDT commands.',
     director: 'Browser Rallar runtime does not support director commands.',
-    formation: 'Browser Rallar runtime does not support formation commands.'
+    formation: 'Browser Rallar runtime does not support formation commands.',
+    rooms: 'Browser Rallar runtime does not support rooms commands.'
 };
 
 export class BrowserRallarFeatureCommands {
@@ -101,7 +106,29 @@ export class BrowserRallarFeatureCommands {
             });
         }
         const formation = FORMATION_COMMANDS.find((entry) => entry.kind === command.kind);
-        return formation ? await this.runFormationCommand(command, context, formation) : undefined;
+        if (formation) {
+            return await this.runFormationCommand(command, context, formation);
+        }
+        const rooms = ROOMS_COMMANDS.find((entry) => entry.kind === command.kind);
+        return rooms ? await this.runRoomsCommand(command, context, rooms) : undefined;
+    }
+
+    /** The page leaves the room its connection names, so the command carries no room of its own. */
+    private async runRoomsCommand(
+        command: CommandWithId,
+        context: RallarBlackBoxTestCommandContext,
+        selection: (typeof ROOMS_COMMANDS)[number]
+    ): Promise<RallarBlackBoxTestCommandOutcome> {
+        const runtime = this.requireFeatureRuntime(command, context, 'rooms');
+        return await runFeatureCommand(this.environment, {
+            command,
+            context,
+            successTopic: selection.successTopic,
+            failureTopic: 'rallar.bb.rooms.failed',
+            failureValue: { method: selection.method, kind: command.kind },
+            method: (runtimeInput) => runtime[selection.method](runtimeInput),
+            runtimeInput: {}
+        });
     }
 
     private async runCrdtCommand(
@@ -167,7 +194,7 @@ export class BrowserRallarFeatureCommands {
             return runtime;
         }
         const message = UNSUPPORTED_FEATURE_MESSAGES[feature];
-        const refusal = feature === 'formation'
+        const refusal = feature === 'formation' || feature === 'rooms'
             ? { kind: command.kind }
             : { kind: command.kind, handle: toFeatureCommandFields(command).handle, reason: 'unsupported-runtime' };
         const topic = `rallar.bb.${feature}.failed`;

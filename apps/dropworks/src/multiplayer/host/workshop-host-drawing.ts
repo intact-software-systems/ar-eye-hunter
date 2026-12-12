@@ -1,3 +1,4 @@
+import { isOneLine, penHolder } from '../../challenges/one-line.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
@@ -149,7 +150,7 @@ export class WorkshopHostDrawing {
         const drawingOpen = round.state.mode === 'drawing' && !round.state.ready.includes(sender);
         switch (command.kind) {
             case 'reserve':
-                if (drawingOpen && FRESH_STROKE_ID.test(command.strokeId)) {
+                if (drawingOpen && (!isOneLine(drawing.board) || sender === penHolder(round.state.players, round.state.epoch)) && FRESH_STROKE_ID.test(command.strokeId)) {
                     await this.edit({
                         kind: 'reserve',
                         strokeId: command.strokeId,
