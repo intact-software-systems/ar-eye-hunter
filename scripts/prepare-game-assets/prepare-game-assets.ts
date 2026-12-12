@@ -20,18 +20,18 @@ import {
     type SelectedAsset
 } from './asset-description.ts';
 import { optimizeAsset } from './optimize-asset.ts';
+import type { TextureCost } from './prepare-textures.ts';
 
 export interface PreparedGameAssets {
     readonly directory: string;
     readonly index: Readonly<Record<string, readonly GameAssetFile[]>>;
 }
 
-interface GameAssetFile {
+interface GameAssetFile extends TextureCost {
     readonly file: string;
     readonly digest: string;
     readonly bytes: number;
     readonly triangles: number;
-    readonly textureBytes: number;
 }
 
 export async function prepareGameAssets(
@@ -143,11 +143,11 @@ async function writeStagedAsset(
         }
 
         const levels: GameAssetFile[] = [];
-        for (const { bytes, triangles, textureBytes } of prepared.right) {
+        for (const { bytes, triangles, textureBytes, textureSize } of prepared.right) {
             const digest = computeDigest(bytes);
             const file = `${selected.id}.${digest}.glb`;
             await writeFile(join(staging, file), bytes);
-            levels.push({ file, digest, bytes: bytes.byteLength, triangles, textureBytes });
+            levels.push({ file, digest, bytes: bytes.byteLength, triangles, textureBytes, textureSize });
         }
         return Either.ofRight(levels);
     }

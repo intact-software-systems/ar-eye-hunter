@@ -54,7 +54,7 @@ for `Orbit`.
 ## Check the output
 
 The index maps sorted IDs to nonempty arrays, highest detail first. Each entry gives a relative
-filename, SHA-256 digest, file size in bytes, drawn triangle count and estimated texture bytes
+filename, SHA-256 digest, file size in bytes, drawn triangle count, longest texture edge (zero without maps) and estimated texture bytes
 including mipmaps. Repeating the command on unchanged inputs should print the same index.
 Only ship files in the current index. Preparation publishes that index last and reuses existing
 files only when the digest matches. Older files can remain in the ignored directory so a failed
@@ -108,7 +108,7 @@ its own TypeScript project to isolate Three.js and Babylon's incompatible ambien
    deployments. Keep loading and cleanup in the renderer and game rules independent of detail.
 
 ```ts
-const levels: readonly string[] = import.meta.env.GAME_ASSET_FILES['signal-pillar'];
-const highestDetail = import.meta.env.BASE_URL + levels[0];
-const lowestDetail = import.meta.env.BASE_URL + levels[levels.length - 1];
+const levels: readonly { file: string; textureSize: number }[] = import.meta.env.GAME_ASSET_FILES['signal-pillar'];
+const highestDetail = import.meta.env.BASE_URL + levels[0].file;
+const lowestDetail = import.meta.env.BASE_URL + levels[levels.length - 1].file;
 ```

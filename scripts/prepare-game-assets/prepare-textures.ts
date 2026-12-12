@@ -15,9 +15,12 @@ export interface TextureResize {
     readonly divisor: number;
 }
 
-interface TextureLimits {
+export interface TextureCost {
     readonly textureSize: number;
     readonly textureBytes: number;
+}
+
+interface TextureLimits extends TextureCost {
     readonly resize: TextureResize | undefined;
 }
 
@@ -25,17 +28,17 @@ export async function prepareTextures(
     document: Document,
     budget: AssetBudget,
     resize: TextureResize | undefined
-): Promise<Either<string, number>> {
+): Promise<Either<string, TextureCost>> {
+    let total = { textureBytes: 0, textureSize: 0 };
     const textures = document.getRoot().listTextures();
     if (!textures.length) {
-        return Either.ofRight(0);
+        return Either.ofRight(total);
     }
     const { textureSize, textureBytes } = budget;
     if (!textureSize || !textureBytes) {
         return Either.ofLeft('textured asset requires textureSize and textureBytes limits');
     }
 
-    let total = 0;
     for (const [index, texture] of textures.entries()) {
         const result = await decodeTexture(texture, total, { textureSize, textureBytes, resize });
         if (result.right === undefined) {
@@ -46,7 +49,11 @@ export async function prepareTextures(
     return Either.ofRight(total);
 }
 
-async function decodeTexture(texture: Texture, total: number, limits: TextureLimits): Promise<Either<string, number>> {
+async function decodeTexture(
+    texture: Texture,
+    total: TextureCost,
+    limits: TextureLimits
+): Promise<Either<string, TextureCost>> {
     const image = texture.getImage();
     const mime = texture.getMimeType();
     if (!image || ImageUtils.getMimeType(image) !== mime || (mime !== 'image/png' && mime !== 'image/jpeg')) {
@@ -61,15 +68,16 @@ async function decodeTexture(texture: Texture, total: number, limits: TextureLim
         if (edge > textureSize) {
             return Either.ofLeft(`actual ${width}x${height}, expected <= ${textureSize}px`);
         }
-        const required = total + computeMipBytes(width, height);
+        const required = total.textureBytes + computeMipBytes(width, height);
         if (required > textureBytes) {
             return Either.ofLeft(`textureBytes actual ${required}, expected <= ${textureBytes} including mipmaps`);
         }
 
+        const cost = { textureBytes: required, textureSize: Math.max(total.textureSize, edge) };
         const resizeTo = resize && Math.max(1, Math.floor(Math.min(edge, resize.maxEdge) / resize.divisor));
         if (!resizeTo || edge <= resizeTo) {
             await decoder.raw().toBuffer();
-            return Either.ofRight(required);
+            return Either.ofRight(cost);
         }
         const slots = listTextureSlots(texture);
         const colour = slots.filter((slot) => slot === 'baseColorTexture' || slot === 'emissiveTexture');
@@ -83,7 +91,7 @@ async function decodeTexture(texture: Texture, total: number, limits: TextureLim
         }
         const resized = await pixels.resize({ width: resizeTo, height: resizeTo, fit: 'inside' }).png().toBuffer();
         texture.setImage(resized).setMimeType('image/png');
-        return Either.ofRight(required);
+        return Either.ofRight(cost);
     }
     catch (error) {
         return Either.ofLeft(`expected decodable ${mime} <= ${textureSize}px, actual ${String(error)}`);

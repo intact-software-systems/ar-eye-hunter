@@ -57,8 +57,8 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
     const original = await readPrepared();
     expect(Object.keys(original.index)).toEqual(['marker']);
     expect(original.index.marker).toHaveLength(1);
-    const [{ file, digest, bytes, triangles, textureBytes }] = original.index.marker;
-    expect({ triangles, textureBytes }).toEqual({ triangles: 2, textureBytes: 0 });
+    const [{ file, digest, bytes, triangles, textureBytes, textureSize }] = original.index.marker;
+    expect({ triangles, textureBytes, textureSize }).toEqual({ triangles: 2, textureBytes: 0, textureSize: 0 });
     const glb = readFileSync(join(original.directory, file));
     expect(bytes).toBe(glb.length);
     expect(digest).toBe(createHash('sha256').update(glb).digest('hex'));
@@ -102,7 +102,7 @@ it('preserves pillar colours and the emissive UV band at every detail and sorts 
     writeSelection(selection);
     const prepared = await readPrepared();
     const levels = prepared.index['signal-pillar'];
-    expect(levels).toHaveLength(4);
+    expect(levels.map((entry) => entry.textureSize)).toEqual([512, 256, 128, 64]);
     expect(levels[0].triangles).toEqual(642);
     expect(levels[3].triangles).toBeLessThan(levels[0].triangles / 4);
     for (const [level, entry] of levels.entries()) {

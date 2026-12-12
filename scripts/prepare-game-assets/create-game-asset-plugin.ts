@@ -15,9 +15,9 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
         name: 'rallar-game-assets',
         config(_, environment) {
             const folder = environment.command === 'build' ? 'assets' : '.artifacts/game-assets';
-            const files: Record<string, string[]> = {};
+            const files: Record<string, { file: string; textureSize: number; }[]> = {};
             for (const [id, levels] of Object.entries(index)) {
-                files[id] = levels.map(({ file }) => `${folder}/${file}`);
+                files[id] = levels.map(({ file, textureSize }) => ({ file: `${folder}/${file}`, textureSize }));
             }
             return { define: { 'import.meta.env.GAME_ASSET_FILES': JSON.stringify(files) } };
         },
