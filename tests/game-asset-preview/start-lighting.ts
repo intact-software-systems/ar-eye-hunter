@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import { addEnvironments } from './studio-catalog.ts';
+
 export function startLighting(light: HTMLSelectElement, scene: THREE.Scene) {
     const key = new THREE.DirectionalLight(0xfff5d9, 3.4);
     const fill = new THREE.HemisphereLight(0xd9eeff, 0x8fa6bb, 2.25);
@@ -14,10 +16,14 @@ export function startLighting(light: HTMLSelectElement, scene: THREE.Scene) {
     for (const preset of presets) {
         light.add(new Option(preset.label));
     }
+    const environments = addEnvironments(light);
     function applyLighting() {
-        const preset = presets[light.selectedIndex];
+        const palette = environments.get(light.value);
+        const preset = presets[light.selectedIndex] ?? presets[0];
         key.position.fromArray(preset.position);
-        key.color.setHex(preset.colour);
+        key.color.set(palette?.key ?? preset.colour);
+        fill.color.set(palette?.sky ?? 0xd9eeff);
+        fill.groundColor.set(palette?.ground ?? 0x8fa6bb);
         fill.intensity = preset.fill;
         rim.intensity = preset.rim;
     }

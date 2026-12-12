@@ -11,15 +11,15 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { AdaptiveModels, type AdaptiveModel } from '../../packages/game-assets/adaptive-models.ts';
+import { applyEnvironment } from '../../packages/game-assets/apply-environment.ts';
 import { ExplorerOutfit } from '../../packages/game-assets/explorer-outfit.ts';
 import { modelQualityChoices } from '../../packages/game-assets/model-quality.ts';
 import { placeExplorer } from '../../packages/game-assets/place-explorer.ts';
 
-import type { StudioAsset, StudioLayout } from './vite.config.ts';
+import { addEnvironments, catalog } from './studio-catalog.ts';
+import type { StudioAsset } from './vite.config.ts';
 
-declare const STUDIO_ASSETS: readonly (StudioAsset | StudioLayout)[];
-
-const explorers = STUDIO_ASSETS.flatMap((asset) => {
+const explorers = catalog.flatMap((asset) => {
     if (!('levels' in asset) || (asset.id !== 'rallar-explorer' && asset.id !== 'rallar-scout')) {
         return [];
     }
@@ -64,8 +64,14 @@ camera.storeState();
 document.querySelector<HTMLButtonElement>('#reset')!.onclick = () => camera.restoreState();
 const resize = new ResizeObserver(() => engine.resize());
 resize.observe(canvas);
-new HemisphericLight('sky', new Vector3(0, 1, 0.4), scene).intensity = 1.2;
-new DirectionalLight('key', new Vector3(0.6, -0.8, -1), scene).intensity = 1.6;
+const sky = new HemisphericLight('sky', new Vector3(0, 1, 0.4), scene);
+sky.intensity = 1.2;
+const key = new DirectionalLight('key', new Vector3(0.6, -0.8, -1), scene);
+key.intensity = 1.6;
+const lighting = document.querySelector<HTMLSelectElement>('#light')!;
+const environments = addEnvironments(lighting);
+const studio = { sky: '#ffffff', ground: '#000000', key: '#ffffff' };
+lighting.onchange = () => applyEnvironment(sky, key, environments.get(lighting.value) ?? studio);
 const rim = new DirectionalLight('rim', new Vector3(-0.6, -0.3, 1), scene);
 rim.diffuse = new Color3(0.2, 0.9, 1);
 rim.intensity = 2;
@@ -182,7 +188,7 @@ function selectGame(): void {
         status.value = 'No game includes the explorer.';
         return;
     }
-    const screen = STUDIO_ASSETS.find((entry): entry is StudioAsset =>
+    const screen = catalog.find((entry): entry is StudioAsset =>
         entry.game === asset.game && 'levels' in entry && entry.id === 'fern-screen'
     );
     document.querySelector<HTMLElement>('#screen-control')!.hidden = !screen;

@@ -12,6 +12,7 @@ import type { LayoutPose } from '../../scripts/prepare-game-assets/read-game-lay
 import { InspectedLayout } from './inspected-layout.ts';
 import { readStudioModel, type InspectedModel } from './inspected-model.ts';
 import { startLighting } from './start-lighting.ts';
+import { catalog, toTitle } from './studio-catalog.ts';
 import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
 interface LayerItem {
@@ -27,8 +28,6 @@ interface LayoutLayer {
     readonly group: THREE.Group;
     readonly items: readonly LayerItem[];
 }
-
-declare const STUDIO_ASSETS: readonly (StudioAsset | StudioLayout)[];
 
 const stage = document.querySelector<HTMLElement>('#stage')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
@@ -127,7 +126,7 @@ function showCollection() {
     quality.add(new Option('Custom', 'custom'));
     quality.options[quality.length - 1].disabled = true;
     quality.value = 'ultra';
-    const entries = new Map(STUDIO_ASSETS.map((asset) => [entryKey(asset), asset]));
+    const entries = new Map(catalog.map((asset) => [entryKey(asset), asset]));
     for (const [id, asset] of entries) {
         const button = document.createElement('button');
         button.textContent = toTitle(asset.id);
@@ -135,8 +134,8 @@ function showCollection() {
         button.onclick = () => selectAsset(id);
         collection.append(button);
     }
-    const initial = STUDIO_ASSETS.find((asset) => 'attachments' in asset && asset.attachments.length) ??
-        STUDIO_ASSETS[0];
+    const initial = catalog.find((asset) => 'attachments' in asset && asset.attachments.length) ??
+        catalog[0];
     if (initial) {
         selectAsset(entryKey(initial));
     }
@@ -147,7 +146,7 @@ function showCollection() {
 }
 
 function selectAsset(id: string) {
-    const consumers = STUDIO_ASSETS.filter((asset) => entryKey(asset) === id);
+    const consumers = catalog.filter((asset) => entryKey(asset) === id);
     const previous = game.value;
     game.replaceChildren(...consumers.map((asset) => new Option(asset.label, asset.game)));
     if (consumers.some((asset) => asset.game === previous)) {
@@ -172,7 +171,7 @@ function selectAsset(id: string) {
 }
 
 function selectBuild(id: string) {
-    const asset = STUDIO_ASSETS.find((asset) => entryKey(asset) === id && asset.game === game.value);
+    const asset = catalog.find((asset) => entryKey(asset) === id && asset.game === game.value);
     if (!asset) {
         return;
     }
@@ -609,10 +608,6 @@ function render(now: number) {
 
 function toSize(bytes: number) {
     return bytes < 1000000 ? (bytes / 1000).toFixed(1) + ' kB' : (bytes / 1000000).toFixed(2) + ' MB';
-}
-
-function toTitle(id: string) {
-    return id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 }
 
 startStudio();
