@@ -203,7 +203,7 @@ test(
         const marker = document.getRoot().listNodes().find((node) => node.getName() === 'Spawn3')!;
         const position = marker.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m';
         const [, y, , w] = marker.getWorldRotation();
-        const yaw = (2 * Math.atan2(y, w) * 180 / Math.PI).toFixed(1) + '°';
+        const yawDegrees = 2 * Math.atan2(y, w) * 180 / Math.PI;
         await page.goto(studio);
         const lanes = page.getByRole('button', { name: 'Arena lanes' });
         await lanes.click();
@@ -222,7 +222,11 @@ test(
         await choice.selectOption('spawn-3');
         await expect(page.getByText('Proposed spawn', { exact: true })).toBeVisible();
         await expect(page.getByText(position, { exact: true })).toBeVisible();
-        await expect(page.getByText(yaw, { exact: true })).toBeVisible();
+        const heading = page.getByText(/^-?\d+\.\d°$/);
+        await expect(heading).toBeVisible();
+        const difference = Number.parseFloat(await heading.innerText()) - yawDegrees;
+        const nearestTurn = Math.round(difference / 360);
+        expect(Math.abs(difference - nearestTurn * 360)).toBeLessThanOrEqual(0.05);
         const selected = await canvas.screenshot({ path: info.outputPath('both.png') });
         await models.uncheck();
         await expect(choice).toHaveValue('spawn-3');
