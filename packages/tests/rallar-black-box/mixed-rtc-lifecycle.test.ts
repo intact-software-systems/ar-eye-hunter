@@ -94,3 +94,25 @@ it('leaves external Cloudflare lifecycle to the signed-in CLI while still closin
     expect(outcome.stage).toBe('complete');
     expect(closed).toBe(true);
 });
+
+it.each([401, 429])('reports HTTP %i without retrying acquisition or leaking the provider response', async (status) => {
+    let calls = 0;
+    const signal = new AbortController().signal;
+    const outcome = await startMixedRtcPair({
+        launchGithub: async () => ({ close: async () => {} }),
+        launchCloudflare: () =>
+            launchCloudflare({
+                accountId: 'a'.repeat(32),
+                apiToken: 'test-only',
+                signal,
+                request: async () => {
+                    calls++;
+                    return new Response('private provider message', { status });
+                }
+            }),
+        join: async () => {},
+        run: async () => 'complete' as const
+    }, signal);
+    expect(calls).toBe(1);
+    expect(outcome).toEqual({ stage: 'cloudflare', cleanup: true, throttled: status === 429, providerHttpStatus: status });
+});

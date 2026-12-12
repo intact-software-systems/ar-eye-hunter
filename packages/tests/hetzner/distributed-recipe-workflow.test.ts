@@ -1,4 +1,4 @@
-import { load as loadYaml } from 'js-yaml';
+import { load } from 'js-yaml';
 import {
     chmod,
     mkdir,
@@ -286,7 +286,7 @@ async function createGhDispatchFixture(input: GhDispatchFixtureInput): Promise<G
 }
 
 async function readWorkflow(workflowPath: string): Promise<WorkflowDocument> {
-    const value: unknown = loadYaml(await readFile(path.join(repoRoot, workflowPath), 'utf8'));
+    const value: unknown = load(await readFile(path.join(repoRoot, workflowPath), 'utf8'));
     const validation = validateJsonSchema(workflowDocumentSchema, value);
     if (!validation.ok) {
         throw new Error(formatJsonSchemaValidationErrors(validation.errors));
@@ -470,7 +470,7 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(Object.keys(workflow.on.workflow_dispatch?.inputs ?? {})).toHaveLength(25);
         expect(workflow.on.workflow_dispatch?.inputs?.execution_mode).toMatchObject({
             default: 'hetzner-control',
-            options: ['hetzner-control', 'all-local', 'all-local-postgres']
+            options: ['hetzner-control', 'all-local', 'all-local-postgres', 'mixed-rtc', 'mixed-rtc-cli']
         });
         for (const job of ['prepare-hetzner', 'operator']) {
             expect(workflow.jobs[job].with).not.toHaveProperty('capture_api_cpu_gc');
