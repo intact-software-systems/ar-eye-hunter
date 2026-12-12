@@ -156,6 +156,30 @@ it('finds the hand socket on a second skeleton', async () => {
     expect(actor.grip?.parent?.name).toBe('Hand.R-second');
 });
 
+it('retires authored socket children with each level while keeping the held item', async () => {
+    const io = new NodeIO();
+    for (const [level, { bytes }] of (await prepareModelLevels(explorer)).entries()) {
+        const document = await io.readBinary(bytes);
+        const grip = document.getRoot().listNodes().find((node) => node.getName() === 'Grip.R')!;
+        grip.addChild(document.createNode('AuthoredTip'));
+        prepared.set('tip-' + level, await io.writeBinary(document));
+    }
+
+    let actor = await attach('tip-0', parent);
+    const held = new TransformNode('held', scene);
+    held.parent = actor.grip!;
+    const initialNodes = scene.transformNodes.length;
+    for (const level of [1, 2, 3, 2, 1, 0]) {
+        const next = await attach('tip-' + level, parent);
+        expect(next.resumeFrom(actor)).toBe(true);
+        actor.dispose();
+        actor = next;
+        expect(held.parent).toBe(actor.grip);
+        expect(actor.grip?.getChildren().map((node) => node.name).sort()).toEqual(['AuthoredTip', 'held']);
+        expect(scene.transformNodes).toHaveLength(initialNodes);
+    }
+});
+
 it('retains a held item and a partially blended action when changing model detail', async () => {
     const actor = await attach(explorer, parent);
     const replacement = await attach(explorer, parent);

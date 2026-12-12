@@ -1,5 +1,6 @@
 import type { AssetContainer, InstantiatedEntries } from '@babylonjs/core/assetContainer.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import type { Node } from '@babylonjs/core/node.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
 import { Either } from '../shared/resilience/Either.ts';
@@ -105,6 +106,7 @@ export class SceneModels {
 export class SceneModel extends TransformNode {
     readonly nodes: InstantiatedEntries;
     readonly grip: TransformNode | undefined;
+    private readonly authoredGripChildren: readonly Node[] | undefined;
     private readonly playback: ModelPlayback;
 
     constructor(url: string, nodes: InstantiatedEntries, parent: TransformNode) {
@@ -122,6 +124,7 @@ export class SceneModel extends TransformNode {
             const grip = skeleton.bones.find((bone) => bone.name === 'Grip.R')?.getTransformNode();
             if (grip) {
                 this.grip = grip;
+                this.authoredGripChildren = grip.getChildren();
                 break;
             }
         }
@@ -152,7 +155,9 @@ export class SceneModel extends TransformNode {
         }
         if (previous.grip && this.grip) {
             for (const item of previous.grip.getChildren()) {
-                item.parent = this.grip;
+                if (!previous.authoredGripChildren?.includes(item)) {
+                    item.parent = this.grip;
+                }
             }
         }
         return true;
