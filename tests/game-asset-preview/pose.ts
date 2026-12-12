@@ -10,7 +10,7 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
-import { AdaptiveModels } from '../../packages/game-assets/adaptive-models.ts';
+import { AdaptiveModels, type AdaptiveModel } from '../../packages/game-assets/adaptive-models.ts';
 import { ExplorerOutfit } from '../../packages/game-assets/explorer-outfit.ts';
 import { modelQualityChoices } from '../../packages/game-assets/model-quality.ts';
 import { placeExplorer } from '../../packages/game-assets/place-explorer.ts';
@@ -156,6 +156,23 @@ function updateLabel(element: Element, value: string): void {
     }
 }
 
+function updatePose(actor: AdaptiveModel, elapsedSeconds: number): void {
+    const ground = { left: left.valueAsNumber / 100, right: right.valueAsNumber / 100 };
+    leftStep.position.y = ground.left - 0.125;
+    rightStep.position.y = ground.right - 0.125;
+    const point = { x: target.position.x, y: target.position.y, z: target.position.z };
+    actor.update({
+        elapsedSeconds,
+        speed: Number(gait.value),
+        direction: direction.valueAsNumber * Math.PI / 180,
+        action: interact ? 'Interact' : undefined,
+        ground,
+        reach: reach.checked ? point : undefined,
+        gaze: gaze.checked ? point : undefined
+    });
+    interact = false;
+}
+
 function selectGame(): void {
     engine.stopRenderLoop();
     models?.dispose();
@@ -187,20 +204,7 @@ function selectGame(): void {
     quality.onchange = () => collection.setQuality(modelQualityChoices[quality.selectedIndex]);
     engine.runRenderLoop(() => {
         const elapsedSeconds = playing ? Math.min(0.1, engine.getDeltaTime() / 1000) : 0;
-        const ground = { left: left.valueAsNumber / 100, right: right.valueAsNumber / 100 };
-        leftStep.position.y = ground.left - 0.125;
-        rightStep.position.y = ground.right - 0.125;
-        const point = { x: target.position.x, y: target.position.y, z: target.position.z };
-        actor.update({
-            elapsedSeconds,
-            speed: Number(gait.value),
-            direction: direction.valueAsNumber * Math.PI / 180,
-            action: interact ? 'Interact' : undefined,
-            ground,
-            reach: reach.checked ? point : undefined,
-            gaze: gaze.checked ? point : undefined
-        });
-        interact = false;
+        updatePose(actor, elapsedSeconds);
         collection.update(camera, elapsedSeconds);
         scene.render();
         if (actor.level !== undefined && canvas.dataset.level !== String(actor.level)) {
