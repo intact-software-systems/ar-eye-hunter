@@ -16,7 +16,12 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import { identifier, type SelectedAsset } from './asset-description.ts';
 import { readAssetSource } from './read-asset-source.ts';
-import { readLayoutGraph, readWorldTransform, type LayoutGraph, type LayoutTransform } from './read-layout-graph.ts';
+import {
+    computeWorldTransform,
+    readLayoutGraph,
+    type LayoutGraph,
+    type LayoutTransform
+} from './read-layout-graph.ts';
 
 export interface LayoutInteraction extends LayoutAnchor {
     readonly action: string;
@@ -26,10 +31,17 @@ export interface LayoutCollisionBox extends Omit<LayoutAnchor, 'scale'> {
     readonly dimensions: LayoutTransform['scale'];
 }
 
+export interface LayoutNavigationSurface extends Omit<LayoutAnchor, 'scale'> {
+    readonly dimensions: readonly [width: number, depth: number];
+}
+
+export type LayoutPose = LayoutAnchor | LayoutCollisionBox | LayoutNavigationSurface;
+
 export interface PreparedLayout extends GameLayout {
     readonly spawns: readonly LayoutAnchor[];
     readonly interactions: readonly LayoutInteraction[];
     readonly collisionBoxes: readonly LayoutCollisionBox[];
+    readonly navigationSurfaces: readonly LayoutNavigationSurface[];
 }
 
 export type PreparedLayouts = Readonly<Record<string, PreparedLayout>>;
@@ -43,7 +55,13 @@ interface LayoutDescription {
     readonly placements: readonly Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[];
     readonly spawns?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
     readonly collisionBoxes?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
+    readonly navigationSurfaces?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
     readonly interactions?: readonly Pick<LayoutInteraction, 'id' | 'anchor' | 'action'>[];
+}
+
+interface ResolvedLayoutBinding {
+    readonly item: ReturnType<typeof toLayoutBindings>[number];
+    readonly world: LayoutTransform;
 }
 
 const schema = new Ajv({ allErrors: true });
@@ -68,6 +86,7 @@ const isDescription = schema.compile<LayoutDescription>({
         referenceSpanMetres: { type: 'number', exclusiveMinimum: 0 },
         spawns: { type: 'array', items: binding },
         collisionBoxes: { type: 'array', items: binding },
+        navigationSurfaces: { type: 'array', items: binding },
         interactions: {
             type: 'array',
             items: {
@@ -155,29 +174,25 @@ function toPreparedLayout(
     graph: LayoutGraph,
     models: ReadonlySet<string>
 ): Either<string, PreparedLayout> {
-    const ids = new Set<string>();
+    const bindings = resolveLayoutBindings(description, graph);
+    if (!bindings.right) {
+        return Either.ofLeft(String(bindings.left));
+    }
+
     const placements: LayoutPlacement[] = [];
     const spawns: LayoutAnchor[] = [];
     const interactions: LayoutInteraction[] = [];
     const collisionBoxes: LayoutCollisionBox[] = [];
-    const leaves = new Set(graph.leaves);
-    for (const item of layoutBindings(description)) {
-        if (ids.has(item.id)) {
-            return Either.ofLeft(`duplicate layout ID ${item.id}`);
-        }
-        ids.add(item.id);
-        const matches = graph.nodes.filter((node) => node.getName() === item.anchor);
-        if (matches.length !== 1 || !leaves.delete(matches[0])) {
-            return Either.ofLeft(`${item.anchor} expected a unique leaf mapped exactly once`);
-        }
-        const result = readWorldTransform(matches[0], item.kind === 'box');
-        if (!result.right) {
-            return Either.ofLeft(item.anchor + ' ' + result.left);
-        }
-        const { translation, yaw, scale } = result.right;
+    const navigationSurfaces: LayoutNavigationSurface[] = [];
+    for (const { item, world } of bindings.right) {
+        const { translation, yaw, scale } = world;
         const transform = { id: item.id, anchor: item.anchor, translation, yaw };
         if (item.kind === 'box') {
             collisionBoxes.push({ ...transform, dimensions: scale });
+            continue;
+        }
+        if (item.kind === 'surface') {
+            navigationSurfaces.push({ ...transform, dimensions: [scale[0], scale[2]] });
             continue;
         }
         const pose = { ...transform, scale: scale[1] };
@@ -194,27 +209,50 @@ function toPreparedLayout(
             return Either.ofLeft(`${item.id} expected a selected model, received ${item.model}`);
         }
     }
-    if (leaves.size) {
-        return Either.ofLeft(`unmapped leaves ${Array.from(leaves, (node) => node.getName()).join(', ')}`);
-    }
     return Either.ofRight({
         referenceSpanMetres: description.referenceSpanMetres,
-        placements: placements.sort(compareAnchors),
-        spawns: spawns.sort(compareAnchors),
-        interactions: interactions.sort(compareAnchors),
-        collisionBoxes: collisionBoxes.sort(compareAnchors)
+        placements,
+        spawns,
+        interactions,
+        collisionBoxes,
+        navigationSurfaces
     });
 }
 
-function layoutBindings(description: LayoutDescription) {
+function toLayoutBindings(description: LayoutDescription) {
     return [
         ...description.placements.map((item) => ({ ...item, kind: 'model' as const })),
         ...(description.spawns ?? []).map((item) => ({ ...item, kind: 'spawn' as const })),
         ...(description.interactions ?? []).map((item) => ({ ...item, kind: 'interaction' as const })),
-        ...(description.collisionBoxes ?? []).map((item) => ({ ...item, kind: 'box' as const }))
+        ...(description.collisionBoxes ?? []).map((item) => ({ ...item, kind: 'box' as const })),
+        ...(description.navigationSurfaces ?? []).map((item) => ({ ...item, kind: 'surface' as const }))
     ];
 }
 
-function compareAnchors(a: Pick<LayoutAnchor, 'id'>, b: Pick<LayoutAnchor, 'id'>) {
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+function resolveLayoutBindings(
+    description: LayoutDescription,
+    graph: LayoutGraph
+): Either<string, readonly ResolvedLayoutBinding[]> {
+    const ids = new Set<string>();
+    const leaves = new Set(graph.leaves);
+    const bindings: ResolvedLayoutBinding[] = [];
+    for (const item of toLayoutBindings(description)) {
+        if (ids.has(item.id)) {
+            return Either.ofLeft(`duplicate layout ID ${item.id}`);
+        }
+        ids.add(item.id);
+        const matches = graph.nodes.filter((node) => node.getName() === item.anchor);
+        if (matches.length !== 1 || !leaves.delete(matches[0])) {
+            return Either.ofLeft(`${item.anchor} expected a unique leaf mapped exactly once`);
+        }
+        const result = computeWorldTransform(matches[0], item.kind === 'box' || item.kind === 'surface');
+        if (!result.right) {
+            return Either.ofLeft(item.anchor + ' ' + result.left);
+        }
+        bindings.push({ item, world: result.right });
+    }
+    if (leaves.size) {
+        return Either.ofLeft(`unmapped leaves ${Array.from(leaves, (node) => node.getName()).join(', ')}`);
+    }
+    return Either.ofRight(bindings.sort(({ item: a }, { item: b }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

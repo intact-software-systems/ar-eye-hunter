@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import type { LayoutAnchor } from '../../packages/game-assets/layout.ts';
 import {
     modelProfiles,
     modelQualityChoices,
     resolveModelLevel,
     resolveModelQuality
 } from '../../packages/game-assets/model-quality.ts';
-import type { LayoutCollisionBox } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
+import type { LayoutPose } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
 
 import { InspectedLayout } from './inspected-layout.ts';
 import { readStudioModel, type InspectedModel } from './inspected-model.ts';
@@ -16,7 +15,7 @@ import { startLighting } from './start-lighting.ts';
 import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
 interface LayerItem {
-    readonly pose: LayoutAnchor | LayoutCollisionBox;
+    readonly pose: LayoutPose;
     readonly title: string;
     readonly details: Readonly<Record<string, string>>;
 }
@@ -324,6 +323,13 @@ function toLayoutLayers(loaded: InspectedLayout): LayoutLayer[] {
             countName: 'collision box',
             group: loaded.collisionBoxes,
             items: asset.collisionBoxes.map((pose) => ({ pose, title: 'Collision box', details: {} }))
+        },
+        {
+            id: 'navigation-surfaces',
+            label: 'Navigation surfaces',
+            countName: 'navigation surface',
+            group: loaded.navigationSurfaces,
+            items: asset.navigationSurfaces.map((pose) => ({ pose, title: 'Navigation surface', details: {} }))
         }
     ];
 }
@@ -383,7 +389,7 @@ function showPose(loaded: InspectedLayout, item: LayerItem | undefined) {
         XYZ: formatMetres(anchor.translation),
         Yaw: THREE.MathUtils.radToDeg(anchor.yaw).toFixed(1) + '°',
         ...('dimensions' in anchor
-            ? { 'Size XYZ': formatMetres(anchor.dimensions) }
+            ? { [anchor.dimensions.length === 2 ? 'Size XZ' : 'Size XYZ']: formatMetres(anchor.dimensions) }
             : { Scale: anchor.scale.toFixed(3) })
     });
 }

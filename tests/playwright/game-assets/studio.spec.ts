@@ -1,10 +1,18 @@
-import { Document, NodeIO, type Node } from '@gltf-transform/core';
-import { expect, test, type Page } from '@playwright/test';
+import {
+    Document,
+    NodeIO,
+    type Node
+} from '@gltf-transform/core';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
-import type { LayoutCollisionBox } from '../../../scripts/prepare-game-assets/read-game-layouts.ts';
+import type { StudioAsset, StudioLayout } from '../../game-asset-preview/vite.config.ts';
 
 const studio = 'http://127.0.0.1:5718/';
 
@@ -160,7 +168,7 @@ test('load failure can be retried and late completions never replace a new choic
     expect((await page.request.get(studio + 'ar-eye-hunter-v1/unselected.glb')).status()).toBe(404);
 });
 
-async function openCollection(page: Page, collection: readonly object[]) {
+async function openCollection(page: Page, collection: readonly (StudioAsset | StudioLayout)[]) {
     const bundle = await build({
         entryPoints: [resolve(import.meta.dirname, '../../game-asset-preview/preview.ts')],
         define: { STUDIO_ASSETS: JSON.stringify(collection) },
@@ -210,6 +218,45 @@ async function expectPose(page: Page, marker: Node) {
     expect(Math.abs(difference - nearestTurn * 360)).toBeLessThanOrEqual(0.05);
 }
 
+async function showOnlyLayers(page: Page, names: readonly string[]) {
+    for (const checkbox of await page.getByRole('checkbox').all()) {
+        const label = await checkbox.locator('..').innerText();
+        if (!names.includes(label.trim())) {
+            await checkbox.uncheck();
+        }
+    }
+}
+
+test('inspect the authored navigation footprint and hide all other layers', async ({ page }, info) => {
+    const raw = await new NodeIO().read('assets/3d/layouts/arena-lanes/arena-lanes.glb');
+    const crossing = raw.getRoot().listNodes().find((node) => node.getName() === 'ArenaCrossing')!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(studio);
+    await page.getByRole('button', { name: 'Arena lanes' }).click();
+    const surfaces = page.getByRole('checkbox', { name: 'Navigation surfaces' });
+    await expect(surfaces).toBeChecked();
+    const canvas = page.getByLabel('Three.js model');
+    const choice = page.getByRole('combobox', { name: 'Inspect' });
+    await choice.selectOption({ label: crossing.getName() });
+    await expectPose(page, crossing);
+    const [width, , depth] = crossing.getWorldScale();
+    await expect(page.getByText('Size XZ').locator('..')).toContainText(
+        width.toFixed(3) + ', ' + depth.toFixed(3) + ' m'
+    );
+    await showOnlyLayers(page, ['Navigation surfaces']);
+    await expect(choice).toHaveValue('arena-crossing');
+    await expect(choice.getByRole('option')).toHaveCount(1);
+    const isolated = await canvas.screenshot({ path: info.outputPath('crossing.png') });
+    await surfaces.uncheck();
+    await expect(choice).toBeDisabled();
+    await expect(page.getByText('Size XZ')).toHaveCount(0);
+    expect((await canvas.screenshot()).equals(isolated)).toBe(false);
+    await page.getByRole('button', { name: 'Vault bay' }).click();
+    await expect(surfaces).toBeChecked();
+    await choice.selectOption({ label: 'VaultApproach' });
+    await expect(page.getByText('Navigation surface', { exact: true })).toBeVisible();
+});
+
 for (const width of [1280, 390]) {
     test('inspect and reset oriented collision boxes at width ' + width, async ({ page }, info) => {
         const raw = await new NodeIO().read('assets/3d/layouts/arena-lanes/arena-lanes.glb');
@@ -227,9 +274,7 @@ for (const width of [1280, 390]) {
         const size = box.getWorldScale().map((value) => value.toFixed(3)).join(', ') + ' m';
         await expect(page.getByText('Size XYZ').locator('..')).toContainText(size);
         await page.screenshot({ path: info.outputPath('boxes.png'), fullPage: true });
-        for (const name of ['Models', 'Proposed spawns', 'Interactions']) {
-            await page.getByRole('checkbox', { name }).uncheck();
-        }
+        await showOnlyLayers(page, ['Collision boxes']);
         await expect(choice).toHaveValue('cover-audit-1');
         await expect(choice.getByRole('option')).toHaveCount(4);
         const selected = await canvas.screenshot();
@@ -252,7 +297,6 @@ for (const width of [1280, 390]) {
 test('inspect interaction anchors with scenery, alone and with no layers selected', async ({ page }, info) => {
     await page.goto(studio);
     const interactions = page.getByRole('checkbox', { name: 'Interactions' });
-    const models = page.getByRole('checkbox', { name: 'Models' });
     const choice = page.getByRole('combobox', { name: 'Inspect' });
     const canvas = page.getByLabel('Three.js model');
     for (
@@ -273,11 +317,7 @@ test('inspect interaction anchors with scenery, alone and with no layers selecte
         await expect(page.getByText('Interaction anchor', { exact: true })).toBeVisible();
         await expect(page.getByText(action, { exact: true })).toBeVisible();
         await expectPose(page, node);
-        await models.uncheck();
-        await page.getByRole('checkbox', { name: 'Collision boxes' }).uncheck();
-        if (layout === 'arena-lanes') {
-            await page.getByRole('checkbox', { name: 'Proposed spawns' }).uncheck();
-        }
+        await showOnlyLayers(page, ['Interactions']);
         await expect(choice).toHaveValue(layout === 'arena-lanes' ? 'pickup-north' : 'search-kiosk');
         const isolated = await canvas.screenshot({ path: info.outputPath(layout + '-interactions.png') });
         await interactions.uncheck();
@@ -302,8 +342,7 @@ test(
         const canvas = page.getByLabel('Three.js model');
         await expect(markers).toBeChecked({ timeout: 4000 });
         await expect(page.getByText(/5 m grid/)).toBeVisible();
-        await page.getByRole('checkbox', { name: 'Interactions' }).uncheck();
-        await page.getByRole('checkbox', { name: 'Collision boxes' }).uncheck();
+        await showOnlyLayers(page, ['Models', 'Proposed spawns']);
         await expect(choice.getByRole('option')).toHaveCount(22);
         const both = await canvas.screenshot();
         await markers.uncheck();
@@ -417,7 +456,7 @@ test(
     }
 );
 
-async function openLandmark(page: Page, collisionBoxes: readonly LayoutCollisionBox[]) {
+async function openLandmark(page: Page, layers: Pick<StudioLayout, 'collisionBoxes' | 'navigationSurfaces'>) {
     const source = new Document();
     const buffer = source.createBuffer();
     const vertices = source.createAccessor().setType('VEC3').setBuffer(buffer)
@@ -433,21 +472,39 @@ async function openLandmark(page: Page, collisionBoxes: readonly LayoutCollision
         files: { marker: 'marker.glb' },
         spawns: [],
         interactions: [],
-        collisionBoxes,
+        ...layers,
         placements: [{ id: 'one', anchor: 'Tip', model: 'marker', translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }]
     }]);
 }
 
 test('collision corners determine the frame after a quarter turn', async ({ page }) => {
-    await openLandmark(page, [
-        { id: 'box', anchor: 'Wall', translation: [5, 4, 0], yaw: Math.PI / 2, dimensions: [4, 6, 8] }
-    ]);
+    await openLandmark(page, {
+        navigationSurfaces: [],
+        collisionBoxes: [
+            { id: 'box', anchor: 'Wall', translation: [5, 4, 0], yaw: Math.PI / 2, dimensions: [4, 6, 8] }
+        ]
+    });
     // After yaw the eight-metre depth spans X and the four-metre width spans Z.
     await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-1,1,-2,9,7,6');
 });
 
+test('the frame fits a rotated horizontal surface at its own elevation', async ({ page }) => {
+    await openLandmark(page, {
+        collisionBoxes: [],
+        navigationSurfaces: [{
+            id: 'lane',
+            anchor: 'Lane',
+            translation: [0, 2, 0],
+            yaw: Math.PI / 2,
+            dimensions: [4, 16]
+        }]
+    });
+    // The rotated depth spans X. The model alone contributes the upper Y and Z limits.
+    await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-8,2,-2,8,7,6');
+});
+
 test('an asymmetric landmark faces the same way as in the Babylon vault', async ({ page }) => {
-    await openLandmark(page, []);
+    await openLandmark(page, { navigationSurfaces: [], collisionBoxes: [] });
     await expect(page.getByLabel('Placement')).toHaveValue('one');
     await expect(page.getByRole('checkbox', { name: 'Interactions' })).toBeHidden();
     // In Babylon the loaded vertices reflect X. Mirror the final Z back into Studio coordinates.

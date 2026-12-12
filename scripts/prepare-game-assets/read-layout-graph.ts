@@ -51,11 +51,11 @@ export async function readLayoutGraph(glb: Uint8Array): Promise<Either<string, L
     return Either.ofRight({ nodes, leaves });
 }
 
-export function readWorldTransform(
+export function computeWorldTransform(
     node: Node,
-    isBox: boolean
+    allowNonuniformScale: boolean
 ): Either<string, LayoutTransform> {
-    const issues = validateTransform(node, isBox);
+    const issues = validateTransform(node, allowNonuniformScale);
     if (issues.length) {
         return Either.ofLeft(issues.join(', '));
     }
@@ -73,15 +73,15 @@ export function readWorldTransform(
     return Either.ofRight({ translation, yaw: Math.atan2(matrix[8], matrix[10]), scale });
 }
 
-function validateTransform(node: Node, isBox: boolean): readonly string[] {
+function validateTransform(node: Node, allowNonuniformScale: boolean): readonly string[] {
     const issues: string[] = [];
     const scale = node.getScale();
     if (
         scale.some((value) =>
-            value <= 0 || !Number.isFinite(value) || (!isBox && Math.abs(value / scale[0] - 1) > 1e-6)
+            value <= 0 || !Number.isFinite(value) || (!allowNonuniformScale && Math.abs(value / scale[0] - 1) > 1e-6)
         )
     ) {
-        issues.push(isBox ? 'expected positive scale' : 'expected positive uniform scale');
+        issues.push(allowNonuniformScale ? 'expected positive scale' : 'expected positive uniform scale');
     }
     const [x, , z] = node.getRotation();
     if (Math.hypot(x, z) > 1e-6) {
