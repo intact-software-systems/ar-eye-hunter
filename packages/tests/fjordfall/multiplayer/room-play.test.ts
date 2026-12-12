@@ -6,7 +6,9 @@ import {
 } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
+import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { RoomPlay } from '../../../../apps/fjordfall/src/multiplayer/room-play.ts';
 import { isTransmission, type Command, type Signal } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -376,5 +378,32 @@ it('keeps guest seats and the frozen camera through a long pause while still con
     expect(guest.advance(0, idleInput)?.occupied).toBe('fish');
     host.command('guest', { kind: 'depart', round: 3 });
     host.pause(false);
+    expect(host.advance(tick, idleInput)?.prompt).toBe('Drive Trout');
+});
+
+it('publishes a valid scoreboard after more than sixteen guests take turns in two seats', () => {
+    const link = new TestLink();
+    const play = new RoomPlay(instantiate(empty, 'Treasure'), identity, { round: 3, link, capacity: 2 });
+    for (let index = 0; index < 17; index++) {
+        const id = 'visitor' + index;
+        play.signal(id, move);
+        play.advance(.05, idleInput);
+        play.command(id, { kind: 'depart', round: 3 });
+    }
+    const { data, to } = link.signals.at(-1)!;
+    expect(to).toBe('visitor16');
+    expect(isTransmission({ epoch: 7, seq: 17, recipient: to, data })).toBe(true);
+    expect(data.kind === 'frame' && data.frame.game?.scores.map((score) => score.name)).toEqual(['host', 'visitor16']);
+});
+
+it('discards queued spectator actions on promotion', () => {
+    const link = new TestLink();
+    const access = new HostPermissions('host', 2, (id) => id);
+    access.admit('guest', false);
+    access.assign('guest', { role: 'Spectator', team: '' });
+    const host = new RoomPlay(world, identity, { round: 3, link, access });
+    host.command('guest', enter);
+    host.advance(0, idleInput);
+    access.assign('guest', { role: 'Player', team: '' });
     expect(host.advance(tick, idleInput)?.prompt).toBe('Drive Trout');
 });

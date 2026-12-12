@@ -16,7 +16,8 @@ import {
     sweep,
     walkingFootprint,
     type PlayObject,
-    type PlaySpace
+    type PlaySpace,
+    type WalkingPosition
 } from './play-space.ts';
 import type { PlayFrame, PlayInput, TickInput } from './solo-play.ts';
 import { eyeHeight } from './visibility.ts';
@@ -36,6 +37,7 @@ export class Participant {
         this.clearEdges();
     }
     team = '';
+    assignedTeam = '';
     held?: PlayObject;
     floor = 0;
     altitude = 0;
@@ -62,9 +64,10 @@ export class Participant {
     private interaction: PlayObject | undefined;
     private inputVehicle: PlayObject | undefined;
 
-    constructor(id: string, spawn: Footprint) {
+    constructor(id: string, spawn: WalkingPosition) {
         this.id = id;
-        this.pedestrian = spawn;
+        this.pedestrian = spawn.point;
+        this.floor = spawn.floor;
     }
 
     collect(input: PlayInput) {
@@ -117,19 +120,7 @@ export class Participant {
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.drive(input, driver) : this.walk(input);
         const { box, contacts, stopped } = sweep({ from, to, driver, space });
-        if (space.terrain) {
-            const floor = supportAt(space.terrain, box, driver?.floor ?? this.floor);
-            if (driver) {
-                const level = floor ?? groundLevel(space.terrain, box);
-                if (driver.altitude > 0) {
-                    driver.altitude = Math.max(0, driver.floor + driver.altitude - level);
-                }
-                driver.floor = level;
-            }
-            else if (floor !== undefined) {
-                this.floor = floor;
-            }
-        }
+        this.updateFloor(space, box);
         if (driver) {
             driver.box = box;
             this.yaw += box.yaw - from.yaw;
@@ -138,6 +129,7 @@ export class Participant {
                     driver.broken = true;
                     this.driver = undefined;
                     this.pedestrian = walkingFootprint(box);
+                    this.floor = driver.floor;
                     this.thirdPerson = false;
                     this.mounted = false;
                     this.speed = 0;
@@ -156,6 +148,23 @@ export class Participant {
         }
         this.previousContacts = this.contacts;
         this.contacts = contacts;
+    }
+
+    private updateFloor(space: PlaySpace, box: Footprint) {
+        const driver = this.driver;
+        if (space.terrain) {
+            const floor = supportAt(space.terrain, box, driver?.floor ?? this.floor);
+            if (driver) {
+                const level = floor ?? groundLevel(space.terrain, box);
+                if (driver.altitude > 0) {
+                    driver.altitude = Math.max(0, driver.floor + driver.altitude - level);
+                }
+                driver.floor = level;
+            }
+            else if (floor !== undefined) {
+                this.floor = floor;
+            }
+        }
     }
 
     interactWith(space: PlaySpace, tick: number) {
@@ -184,13 +193,13 @@ export class Participant {
             this.hint('Land before getting out.', tick);
             return;
         }
-        const point = resolveExit(this.driver, space);
-        if (!point) {
+        const exit = resolveExit(this.driver, space);
+        if (!exit) {
             this.hint('No space to exit. Drive to a clear spot.', tick);
             return;
         }
-        this.floor = this.driver.floor;
-        this.pedestrian = point;
+        this.floor = exit.floor;
+        this.pedestrian = exit.point;
         this.driver = undefined;
         this.thirdPerson = false;
         this.mounted = false;

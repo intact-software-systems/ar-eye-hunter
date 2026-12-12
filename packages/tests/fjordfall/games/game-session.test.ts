@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
+import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
@@ -35,4 +37,49 @@ it('stops score changes at timeout and refuses missing objectives', () => {
     const status = play.advance(0, idleInput).game!;
     expect(status.result).toContain('Time');
     expect(status.scores[0].points).toBe(0);
+});
+
+it('starts on the surface of an elevated Highlands spawn and can walk from it', () => {
+    const scene = instantiate(createWorld('high'), 'Race');
+    const terrain = createTerrain('Highlands', 512, 1);
+    const world = { ...scene, terrain, game: { ...scene.game!, spawn: { x: 100, z: 100 } } };
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world);
+    expect(play.advance(0, idleInput).camera).toMatchObject({ x: 100, z: 100, y: 22.6 });
+    expect(play.advance(1 / 60, { ...idleInput, move: 1 }).camera.z).toBeLessThan(100);
+});
+
+it('restores the checkpoint elevation on the hazard tick', () => {
+    const scene = instantiate(createWorld('hills'), 'Obstacle course');
+    const terrain = { ...createTerrain('Blank world', 512, 1), edits: { '0,0,7': 'Rock' as const } };
+    const objects = scene.objects.map((item) => ({ ...item, x: 0 }));
+    const play = new SoloPlay({ ...scene, terrain, objects });
+    for (let i = 0; i < 120; i++) {
+        const frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        if (i > 100 && frame.camera.z > 6) {
+            expect(frame.camera).toMatchObject({ z: 7, y: 2.6 });
+            return;
+        }
+    }
+    throw new Error('Did not respawn');
+});
+
+it('promotes a spectator at spawn without collecting treasure at their exploration position', () => {
+    const scene = instantiate(createWorld('shared'), 'Treasure');
+    const play = new SoloPlay({ ...scene, game: { ...scene.game!, teams: true } });
+    const access = new HostPermissions('host', 2, (id) => id);
+    play.access = access;
+    access.admit('guest', false);
+    access.assign('guest', { role: 'Spectator', team: 'Red' });
+    const walking = new Map([['guest', { ...idleInput, move: 1 }]]);
+    for (let i = 0; i < 45; i++) {
+        play.advanceRoom(1 / 60, walking);
+    }
+    access.assign('guest', { role: 'Player', team: 'Red' });
+    const inputs = new Map([['guest', idleInput]]);
+    const frame = play.advanceRoom(1 / 60, inputs).get('guest')!;
+    expect(frame.camera.z).toBe(10);
+    expect(frame.game?.scores).toEqual([{ name: 'Red', points: 0 }]);
+    access.assign('guest', { role: 'Player', team: '' });
+    expect(play.advanceRoom(0, inputs).get('guest')!.game?.scores).toEqual([{ name: 'Together', points: 0 }]);
 });

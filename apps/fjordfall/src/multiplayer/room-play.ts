@@ -34,6 +34,13 @@ interface PendingSound {
 }
 
 class RemotePlayer implements TickInput {
+    private spectating = false;
+    syncRole(spectating: boolean) {
+        if (this.spectating !== spectating) {
+            this.clear();
+            this.spectating = spectating;
+        }
+    }
     lastSeen = 0;
     private lastMove = -Infinity;
     private lastAction = -1;
@@ -299,6 +306,12 @@ export class RoomPlay {
         const inputs = new Map<string, PlayInput | TickInput>([[this.identity.own, input]]);
         const nowMs = performance.now();
         for (const [sender, guest] of this.guests) {
+            const access = this.simulation?.access;
+            if (access && !access.members.has(sender)) {
+                this.guests.delete(sender);
+                continue;
+            }
+            guest.syncRole(access?.members.get(sender)?.role === 'Spectator');
             if (nowMs - guest.lastSeen > sessionExpireMs || inputs.size >= this.capacity) {
                 guest.actions.length = 0;
                 continue;
@@ -313,7 +326,9 @@ export class RoomPlay {
             return;
         }
         const existing = this.guests.get(sender);
+        const spectating = this.simulation?.access?.members.get(sender)?.role === 'Spectator';
         if (existing) {
+            existing.syncRole(spectating);
             return existing;
         }
         if (this.guests.size >= this.capacity - 1) {
@@ -324,6 +339,7 @@ export class RoomPlay {
             this.guests.delete(stale[0]);
         }
         const guest = new RemotePlayer();
+        guest.syncRole(spectating);
         this.guests.set(sender, guest);
         return guest;
     }

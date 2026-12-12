@@ -140,6 +140,7 @@ export class SoloPlay {
     ): ReadonlyMap<string, PlayFrame> {
         const everyone = this.syncParticipants(inputs);
         const players = everyone.filter((player) => !player.spectating);
+        this.game?.syncPlayers(players);
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
         this.cues = [];
@@ -175,8 +176,14 @@ export class SoloPlay {
 
     private syncParticipants(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
         const ids = [...inputs.keys()].sort();
-        for (const id of this.players.keys()) {
-            if (!inputs.has(id)) {
+        for (const [id, player] of this.players) {
+            const spectating = this.access?.members.get(id)?.role === 'Spectator';
+            const revoked = player.driver && this.access && !this.access.canDrive(id, player.driver.item.id);
+            if (!inputs.has(id) || player.spectating !== spectating || revoked) {
+                if (player.held) {
+                    player.held.heldBy = '';
+                    player.held.altitude = 0;
+                }
                 this.players.delete(id);
             }
         }
@@ -186,29 +193,14 @@ export class SoloPlay {
             if (!player) {
                 player = new Participant(id, resolveSpawn(this.space(), this.spawn));
                 this.players.set(id, player);
-                const preview = this.previewId && this.byId.get(this.previewId);
-                if (
-                    preview &&
-                    (this.cameraPreview ||
-                        preview.item.abilities?.enabled.some((name) =>
-                            name === 'Fly' || name === 'Drive' || name === 'Float'
-                        ))
-                ) {
-                    player.enter(preview, this.space(player), this.tick);
-                    if (this.cameraPreview) {
-                        player.thirdPerson = false;
-                        player.mounted = true;
-                    }
-                }
+                this.enterPreview(player);
             }
             const member = this.access?.members.get(id);
             player.spectating = member?.role === 'Spectator';
-            if (member?.team) {
-                player.team = member.team;
-            }
-            if (player.driver && this.access && !this.access.canDrive(id, player.driver.item.id)) {
-                player.driver = undefined;
-                player.thirdPerson = false;
+            const team = member?.team ?? '';
+            if (team || player.assignedTeam !== team) {
+                player.team = team;
+                player.assignedTeam = team;
             }
             players.push(player);
             const source = inputs.get(id)!;
@@ -221,6 +213,21 @@ export class SoloPlay {
         }
 
         return players;
+    }
+
+    private enterPreview(player: Participant) {
+        const preview = this.previewId && this.byId.get(this.previewId);
+        if (
+            preview &&
+            (this.cameraPreview ||
+                preview.item.abilities?.enabled.some((name) => name === 'Fly' || name === 'Drive' || name === 'Float'))
+        ) {
+            player.enter(preview, this.space(player), this.tick);
+            if (this.cameraPreview) {
+                player.thirdPerson = false;
+                player.mounted = true;
+            }
+        }
     }
 
     private evaluate(source: PlayObject, players: readonly Participant[]) {
@@ -324,7 +331,8 @@ export class SoloPlay {
         }
         const exit = resolveExit(destination, this.space(player));
         if (exit) {
-            player.pedestrian = exit;
+            player.pedestrian = exit.point;
+            player.floor = exit.floor;
             player.teleportUntil = this.tick + 60;
         }
     }

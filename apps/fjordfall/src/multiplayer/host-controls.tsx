@@ -56,42 +56,54 @@ export function HostControls({ room }: { room: RoomSession; }) {
                     </fieldset>
                 );
             })}
-            {room.head.world.objects.map((item) => {
-                const lock = access.locks.get(item.id) ?? { owner: '', team: '', drive: true };
-                function change(patch: Partial<ObjectAccess>) {
-                    access.lock(item.id, { ...lock, ...patch });
-                    refresh();
-                }
-                return (
-                    <fieldset key={item.id}>
-                        <legend>{item.name}</legend>
-                        <label>
-                            Owner<select value={lock.owner} onChange={(e) => change({ owner: e.target.value })}>
-                                <option value="">Everyone</option>
-                                <option value={access.director}>Host</option>
-                                {guests.map(([id], index) => (
-                                    <option key={id} value={id}>Guest {index + 1} · {id.slice(-6)}</option>
-                                ))}
-                            </select>
-                        </label>
-                        <label>
-                            Team<input
-                                maxLength={32}
-                                placeholder="Any team"
-                                value={lock.team}
-                                onChange={(e) => change({ team: e.target.value })}
-                            />
-                        </label>
-                        <label>
-                            Allow driving<input
-                                type="checkbox"
-                                checked={lock.drive}
-                                onChange={() => change({ drive: !lock.drive })}
-                            />
-                        </label>
-                    </fieldset>
-                );
-            })}
+            <ObjectLocks room={room} refresh={refresh} />
         </details>
     );
+}
+
+function ObjectLocks({ room, refresh }: { room: RoomSession; refresh(): void; }) {
+    const { access } = room;
+    const guests = [...access.members].filter(([id]) => id !== access.director);
+    return room.head.world.objects.map((item) => {
+        const lock = access.locks.get(item.id) ?? { owner: '', team: '', drive: true };
+        function change(patch: Partial<ObjectAccess>) {
+            access.lock(item.id, { ...lock, ...patch });
+            refresh();
+        }
+        return (
+            <fieldset key={item.id}>
+                <legend>{item.name}</legend>
+                <label>
+                    Owner<select value={lock.owner} onChange={(e) => change({ owner: e.target.value })}>
+                        <option value="">Everyone</option>
+                        <option value={access.director}>Host</option>
+                        {lock.owner && lock.owner !== access.director && !guests.some(([, member]) =>
+                            member.principalId === lock.owner
+                        ) && <option value={lock.owner}>Away guest</option>}
+                        {guests.map(([id, member], index) => (
+                            <option key={id} value={member.principalId}>
+                                Guest {index + 1} · {id.slice(-6)}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label>
+                    Team<input
+                        maxLength={32}
+                        placeholder="Any team"
+                        value={lock.team}
+                        onChange={(e) =>
+                            change({ team: e.target.value })}
+                    />
+                </label>
+                <label>
+                    Allow driving<input
+                        type="checkbox"
+                        checked={lock.drive}
+                        onChange={() => change({ drive: !lock.drive })}
+                    />
+                </label>
+            </fieldset>
+        );
+    });
 }

@@ -1,4 +1,5 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
 
@@ -45,6 +46,15 @@ export async function connectRoom(login: Login): Promise<RoomIdentity> {
         throw new Error('The room has no host.');
     }
     return { roomRef, own, director: appointment.sessionId, epoch: appointment.epoch };
+}
+export function resolvePrincipal(roomRef: GroupRef, sessionId: string) {
+    const room = rallar.rooms.state().currentRoom;
+    if (!room || !isSameGroupRef(room.group, roomRef)) {
+        return;
+    }
+    return room.activeSessions.find((session) =>
+        session.sessionId === sessionId && session.status === 'active' && isSameGroupRef(session, roomRef)
+    )?.principalId;
 }
 export async function disconnectRoom() {
     try {

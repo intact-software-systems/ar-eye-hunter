@@ -6,7 +6,7 @@ import {
     GRID_SIZE
 } from '../drawing/extrusion.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
-import { inside, supportAt, terrainCell } from '../terrain/voxel-world.ts';
+import { groundLevel, inside, supportAt, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -173,7 +173,19 @@ export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { h
     );
 }
 
-export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN) {
+export interface WalkingPosition {
+    readonly point: Footprint;
+    readonly floor: number;
+}
+
+function resolveLanding(point: Footprint, space: PlaySpace): WalkingPosition | undefined {
+    const floor = space.terrain ? groundLevel(space.terrain, point) : 0;
+    if (!blocked(point, { ...space, floor }, false)) {
+        return { point, floor };
+    }
+}
+
+export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN): WalkingPosition {
     const spacing = 2 * radius + 0.04;
     const bank = COVE_GROUND[0];
     const columns = Math.ceil((bank.maxX - bank.minX) / spacing);
@@ -181,11 +193,14 @@ export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN) {
         const z = origin.z + spacing * Math.ceil(row / 2) * (row % 2 ? -1 : 1);
         for (let col = 0; col < columns; col++) {
             const x = origin.x + spacing * Math.ceil(col / 2) * (col % 2 ? 1 : -1);
-            const point = walkingFootprint({ x, z });
-            if (!blocked(point, space, false)) {
-                return point;
+            const landing = resolveLanding(walkingFootprint({ x, z }), space);
+            if (landing) {
+                return landing;
             }
         }
+    }
+    if (origin !== SPAWN) {
+        return resolveSpawn(space);
     }
     throw new Error('No room for a player on the spawn bank.');
 }
@@ -259,7 +274,7 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
     return { box, contacts, stopped };
 }
 
-export function resolveExit(driver: PlayObject, space: PlaySpace): Footprint | undefined {
+export function resolveExit(driver: PlayObject, space: PlaySpace): WalkingPosition | undefined {
     const { x, z, width, depth, yaw } = driver.box;
     const right = width / 2 + radius + 0.05;
     const back = depth / 2 + radius + 0.05;
@@ -268,8 +283,9 @@ export function resolveExit(driver: PlayObject, space: PlaySpace): Footprint | u
             x: x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
             z: z - dx * Math.sin(yaw) + dz * Math.cos(yaw)
         });
-        if (!blocked(exit, space, false)) {
-            return exit;
+        const landing = resolveLanding(exit, space);
+        if (landing) {
+            return landing;
         }
     }
 }

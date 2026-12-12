@@ -1,13 +1,12 @@
 import type { Participant } from '../play/participant.ts';
-import { computeDistance, walkingFootprint, type PlayObject } from '../play/play-space.ts';
-import type { GroundPoint } from '../world/fjord-world.ts';
+import { computeDistance, walkingFootprint, type PlayObject, type WalkingPosition } from '../play/play-space.ts';
 import type { GameDefinition, GameStatus, Objective, Score } from './game-definition.ts';
 
 interface Run {
     readonly earned: Set<string>;
     points: number;
     team: string;
-    spawn: GroundPoint;
+    spawn: WalkingPosition;
 }
 export class GameSession {
     private readonly definition: GameDefinition;
@@ -20,10 +19,20 @@ export class GameSession {
         this.definition = definition;
         this.checkpoints = definition.objectives.filter((goal) => goal.kind === 'Checkpoint');
     }
+    syncPlayers(players: readonly Participant[]) {
+        for (const id of this.runs.keys()) {
+            if (!players.some((player) => player.id === id)) {
+                this.runs.delete(id);
+            }
+        }
+        for (const player of players) {
+            this.run(player);
+        }
+    }
     private run(player: Participant) {
         let run = this.runs.get(player.id);
         if (!run) {
-            run = { earned: new Set(), points: 0, team: '', spawn: this.definition.spawn };
+            run = { earned: new Set(), points: 0, team: '', spawn: { point: player.pedestrian, floor: player.floor } };
             this.runs.set(player.id, run);
         }
         run.team = this.definition.teams ? player.team || 'Together' : player.id;
@@ -85,7 +94,11 @@ export class GameSession {
         }
         if (goal.kind === 'Hazard') {
             player.driver = undefined;
-            player.pedestrian = walkingFootprint(run.spawn);
+            player.pedestrian = run.spawn.point;
+            player.floor = run.spawn.floor;
+            player.altitude = 0;
+            player.impulse = 0;
+            player.mounted = false;
             player.thirdPerson = false;
             return false;
         }
@@ -107,7 +120,7 @@ export class GameSession {
             player.inventory.add(goal.item || target.item.name);
         }
         if (goal.kind === 'Checkpoint' || goal.kind === 'Spawn') {
-            run.spawn = target.box;
+            run.spawn = { point: walkingFootprint(target.box), floor: target.floor };
         }
         run.earned.add(goal.object);
         run.points += goal.points;

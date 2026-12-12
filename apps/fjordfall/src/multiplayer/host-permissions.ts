@@ -14,33 +14,49 @@ export class HostPermissions {
     readonly director: string;
     readonly capacity: number;
     private readonly assignments = new Map<string, Membership>();
-    readonly members = new Map<string, Membership>();
+    readonly members = new Map<string, Membership & { readonly principalId: string; }>();
+    private readonly resolvePrincipal: (session: string) => string | undefined;
     readonly locks = new Map<string, ObjectAccess>();
     lateJoin = true;
     paused = false;
     locked = false;
-    constructor(director: string, capacity: number) {
+    constructor(director: string, capacity: number, resolvePrincipal: (session: string) => string | undefined) {
+        this.resolvePrincipal = resolvePrincipal;
         this.director = director;
         this.capacity = capacity;
         if (!Number.isInteger(capacity) || capacity < 2 || capacity > 16) {
             throw new Error('Choose 2–16 seats.');
         }
-        this.members.set(director, { role: 'Builder', team: '' });
+        this.members.set(director, { role: 'Builder', team: '', principalId: director });
     }
     admit(id: string, playing: boolean) {
-        if (this.members.has(id)) {
+        if (id === this.director) {
             return true;
+        }
+        const principalId = this.resolvePrincipal(id);
+        if (!principalId) {
+            return;
+        }
+        if (this.members.get(id)?.principalId === principalId) {
+            return true;
+        }
+        for (const [session, member] of this.members) {
+            if (member.principalId === principalId) {
+                this.remove(session);
+            }
         }
         if (this.members.size >= this.capacity || playing && !this.lateJoin) {
             return false;
         }
-        this.members.set(id, this.assignments.get(id) ?? { role: 'Builder', team: '' });
+        const assignment = this.assignments.get(principalId) ?? { role: 'Builder', team: '' };
+        this.members.set(id, { ...assignment, principalId });
         return true;
     }
     assign(id: string, role: Membership) {
-        if (id !== this.director && this.members.has(id)) {
-            this.assignments.set(id, role);
-            this.members.set(id, role);
+        const member = this.members.get(id);
+        if (id !== this.director && member) {
+            this.assignments.set(member.principalId, role);
+            this.members.set(id, { ...role, principalId: member.principalId });
         }
     }
     lock(id: string, access: ObjectAccess) {
@@ -52,10 +68,13 @@ export class HostPermissions {
         }
     }
     canEdit(id: string) {
-        return id === this.director || (!this.locked && this.members.get(id)?.role === 'Builder');
+        const member = this.members.get(id);
+        return id === this.director ||
+            (!this.locked && member?.role === 'Builder' && this.resolvePrincipal(id) === member.principalId);
     }
     private owns(id: string, lock: ObjectAccess) {
-        return (!lock.owner || lock.owner === id) && (!lock.team || lock.team === this.members.get(id)?.team);
+        const member = this.members.get(id);
+        return (!lock.owner || lock.owner === member?.principalId) && (!lock.team || lock.team === member?.team);
     }
     canDrive(id: string, object: string) {
         if (id === this.director) {
@@ -63,7 +82,8 @@ export class HostPermissions {
         }
         const role = this.members.get(id);
         const lock = this.locks.get(object);
-        return !!role && role.role !== 'Spectator' && (!lock || lock.drive && this.owns(id, lock));
+        return !!role && this.resolvePrincipal(id) === role.principalId && role.role !== 'Spectator' &&
+            (!lock || lock.drive && this.owns(id, lock));
     }
     allows(id: string, current: FjordWorld, next: FjordWorld) {
         if (!this.canEdit(id)) {
