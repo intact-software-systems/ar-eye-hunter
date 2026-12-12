@@ -53,6 +53,15 @@ describe('the priors a latest-wins copy names, per recipient, past the supersede
             .toEqual({ priorSeqByRecipient: { b: 1, d: 2 }, endedSends: [toEndedSend(copy, toB)] });
     });
 
+    it('names a recipient past a row whose send serving it was aborted before any submission, and ends nothing more (D1108)', () => {
+        const toB = send('send-b', EntityStatus.ABORTED, ['b', 'd']);
+        const toD = send('send-d', EntityStatus.NEW, ['d']);
+        const copy = latestWinsCopy(2, { b: 1, d: 1 });
+
+        expect(priorsPast({ b: 2, d: 2 }, [superseded(copy, [toB, toD])]))
+            .toEqual({ priorSeqByRecipient: { b: 1, d: 1 }, endedSends: [toEndedSend(copy, toD)] });
+    });
+
     it('reads a send whose plan stated no served recipients as serving every recipient the row records', () => {
         const toAll = send('send-all', EntityStatus.COMPLETED, null);
 

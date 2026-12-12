@@ -224,6 +224,30 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
     });
 
+    it.each<[string, ALAckMode | undefined]>([
+        ['after its send completed', undefined],
+        ['while it waited for its receipt', 'all-logical-recipients']
+    ])('keeps a recipient an RTC send reached at its sequence when the dequeue drops it from the handed-over copy, %s (D1108)', async (_, ack) => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2', { ack }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(2));
+        const sentTowardD = origin.channels.b!.sent[1]!;
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, {}]);
+        // RTC's 2 may still be on its way to d when 3 overtakes it: d waits for it, then takes it in order.
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
+        expect(observeAtRecipient(sentTowardD, 'd', 1).status).toBe('in-order');
+    });
+
     it('does not stall a recipient the dequeue dropped from a handed-over send once that send has expired (D1108)', async () => {
         const handedOver = new Set<string>();
         const { ws, origin } = createFallbackSession(handedOver);
@@ -780,15 +804,16 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
     );
 }
 
-/** What a test multicast states beyond its name: absent, it asks for its sequence, takes the default durability and lives 30 s. */
+/** What a test multicast states beyond its name: absent, it asks for its sequence and no receipt, takes the default durability and lives 30 s. */
 interface RoomMulticastOptions {
     readonly seq?: number;
+    readonly ack?: ALAckMode;
     readonly durability?: ALDurabilityAlgo;
     readonly ttlMs?: number;
 }
 
 /** The RTC room multicast of the session on the same track. */
-function createRoomMulticast(name: string, { seq, durability, ttlMs = 30_000 }: RoomMulticastOptions = {}): ALMessage {
+function createRoomMulticast(name: string, { seq, ack, durability, ttlMs = 30_000 }: RoomMulticastOptions = {}): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -801,6 +826,7 @@ function createRoomMulticast(name: string, { seq, durability, ttlMs = 30_000 }: 
                 ttlMs,
                 orderingKey: 'chat',
                 seq,
+                ack,
                 ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
             }
         }
