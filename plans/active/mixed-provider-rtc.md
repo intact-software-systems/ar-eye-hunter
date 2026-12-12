@@ -26,20 +26,22 @@ Scale and provider comparison both depend on the unattended pair. Scheduling wai
 - Estimate browser minutes including setup, GitHub job minutes, daily peak concurrency impact and relay traffic before dispatch. Use current account allowances and reject requests beyond configured budgets. Default to the pair. Larger runs and recurring spend require explicit opt-in.
 - Keep delivery, diagnostics and infrastructure outcomes separate. Classify each selected pair with a relay endpoint as TURN, two known non-relay endpoints as direct, and incomplete evidence as unknown. Preserve route changes. Measure application RTT using correlated echoes on one monotonic clock.
 
-## Implementation plan for the next two slices
+## Implementation plan for unattended dispatch
 
-### 1. Prepare one mixed pair without provisioning
+The [offline commands](../../scripts/hosted-rallar/mixed-rtc/README.md) prepare the isolated room and verify recorded results. The next two slices use those same boundaries. The scope is one pair with the deployed TURN policy.
 
-1. Add a TypeScript entry under scripts/hosted-rallar for a single run identifier. Validate a safe bounded identifier before writing. Reserve a fresh output directory and reject reuse.
-2. Materialize the existing 16-rtc-absence-wait-2-agent manifest using hosted scope translation. Bind the room and control ID to the run and use dist- plus the run ID for distribution. Enable native capture and allow 30 seconds for RTC readiness.
-3. Emit the manifest and a machine-readable roster for github-01 and cloudflare-02. The GitHub shard owns one browser. The controller expects two. Keep the positive-control send, inbound wait and failure checks intact.
-4. Test two independent runs, invalid IDs, repeated output, scoped member paths, room references and provider counts. Inspect generated files for unexpanded template scope. No provider credentials or network access should be needed.
+### 3. Own two browser lifetimes
 
-### 2. Verify the pair from recorded results
+1. Launch one Chromium locally on the GitHub runner and acquire one ephemeral Cloudflare browser via authenticated Playwright CDP. Use fixed service origins. Avoid passing the runner environment to Chromium.
+2. Register separate disposable Rallar identities. Request one ticket per identity, bound to its planned agent. Navigate to the hosted root with session storage and the ticket in the fragment. Never forward provider or control credentials to either page.
+3. Observe the active transport's selected candidate pair while the recipe runs. Retain candidate types and ICE RTT only. Preserve changes and unknowns. Keep sampling bounded by the run deadline.
+4. Close both sessions after success, partial startup, provider refusal, timeout or cancellation. Surface cleanup failure separately. Test the lifecycle using controlled browser ports and exercise the browser instrumentation.
 
-1. Add a focused reader under packages/shared-test alongside distributed artifact analysis and a hosted CLI consuming the run ID and results.jsonl. Match exact distributed start commands for the planned agents, ignoring staging and barrier rows.
-2. Check successful connection, send and positive wait per participant. Compare the observed topic, marker, actor and reciprocal peer identities to the other participant. Reject missing, failed, ambiguous, self, stale or mismatched evidence. Report each direction separately and exit nonzero on incomplete proof.
-3. Accept optional selected-pair observations tied to the run and planned agent. Report route and ICE RTT in milliseconds separately, preserving unknowns. Emit only a fixed summary without raw result objects.
-4. Test both directions, one-way loss, wrong sender, replay, failed send, stale run, malformed input, direct, relay and missing diagnostics. Replay sanitized pilot evidence where available. Run focused Vitest and shared-test type checks, review the complete diff and compare CLI output with the original observation.
+### 4. Dispatch one mixed recipe
 
-These increments automate preparation and verification around the existing manual launch. They leave provisioning and credential handling for the unattended run phase. Roll back by dropping the new commands. No hosted setting, production transport or schedule changes in these slices.
+1. Extend the existing GitHub dispatch selector with an isolated mixed mode. Use its production environment and concurrency group. Ignore fleet, rollout and URL overrides in this mode. Derive unique run and room IDs from the workflow run and attempt.
+2. Prepare the pair, poll the control snapshot for exactly the two connected agent IDs, then run the existing controller recipe over pinned SSH with the isolated manifest. Refuse missing or substituted participants. Keep controller administration on the controller.
+3. Read the recorded results, run the shared verifier and retain only a sanitized report. Separate provisioning, readiness, controller, delivery, selected route and teardown outcomes. Require both directions and usable ICE evidence for a green hosted pilot.
+4. Cover failures and success in focused tests, type-check the runner and shared analysis, and dispatch the feature branch. Inspect the resulting report and release checks. If production permission or capacity refuses launch, keep the failure visible and identify the precise prerequisite.
+
+Rollback by removing the new execution mode and hosted runner. The original GitHub, local and offline paths stay independently usable. No scheduled runs, fleet expansion, production rollout or TURN setting changes.
