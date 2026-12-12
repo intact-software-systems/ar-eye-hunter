@@ -36,8 +36,7 @@ import {
 import {
     computeALGapRenewalDelayMs,
     computeALInboundStillMissingRanges,
-    toALInboundGapRenewalEffectId,
-    toALInboundWorkEntryDueAt
+    toALInboundGapRenewalEffectId
 } from './compute-al-inbound-gap-renewal.ts';
 import { computeALInboundHeldTrackEntry, computeALInboundPassedTrack } from './compute-al-inbound-held-track-entry.ts';
 import { computeALOrderingHeldEntry, type ALOrderingHeldEntry } from './compute-al-ordering-held-entry.ts';
@@ -97,7 +96,7 @@ const HELD_END_COMMITTED: ALInboundGapRenewal.Result = { outcome: { status: 'com
 
 /**
  * Runs one `renew-gap` timer. While some of its range is still missing it asks again by one gap NACK, under the timer's
- * number, for exactly that, and arms the next number's timer; once nothing is missing, or the track is gone, it ends and
+ * number, for exactly that, and arms the next number's timer, due its interval after this one was due; once nothing is missing, or the track is gone, it ends and
  * writes nothing. The last timer of a held start range ends the bounded hold instead of asking, on a track that delivered
  * nothing, since the request before it went unanswered for its whole interval; it reads the track by its key, not the
  * copy the timer names, which is retained only for its own lifetime. An end that does not commit runs again. Every row
@@ -277,19 +276,24 @@ export class ALInboundGapRenewal {
         return status === 'committed' ? HELD_END_COMMITTED : HELD_ENTRY_RETRIED;
     }
 
-    /** The gap NACK, built as an admission builds its own, and the next number's timer. */
+    /**
+     * The gap NACK, built as an admission builds its own, and the next number's timer, due its interval after this one
+     * was due, however late this one ran.
+     */
     private computeRenewalWrites(run: ALInboundGapRenewalRun): readonly ALInboundDurableEffectWrite[] {
-        const { payload, facts } = run;
+        const { payload } = run;
         const nextDelayMs = computeALGapRenewalDelayMs(payload.requestNumber + 1, this.dependencies.stretch);
-        const successor: ALInboundGapRenewalEffect = { ...payload, requestNumber: payload.requestNumber + 1 };
+        if (nextDelayMs === undefined) {
+            return [this.computeNackWrite(run)];
+        }
+        const successor: ALInboundGapRenewalEffect = {
+            ...payload,
+            requestNumber: payload.requestNumber + 1,
+            dueAtMs: payload.dueAtMs + nextDelayMs
+        };
         return [
             this.computeNackWrite(run),
-            ...(nextDelayMs === undefined ? [] : [
-                toALInboundWorkEntryDueAt(
-                    this.computeWrite(run, toALInboundGapRenewalEffectId(successor), successor, false),
-                    facts.observedAtEpochMs + nextDelayMs
-                )
-            ])
+            this.computeWrite(run, toALInboundGapRenewalEffectId(successor), successor, false)
         ];
     }
 

@@ -14,6 +14,7 @@ import {
     computeALInboundStillMissingRanges,
     isALInboundMessageRetainingWork
 } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
+import { resolveALWorkEntryDueAtMs } from '@shared/alm/work/read-al-work-ready-at.ts';
 
 function toSnapshot(lastContiguousSeq: number, bufferedSeqs: readonly number[]): ALOrderingTrackSnapshot {
     return { lastContiguousSeq, bufferedSeqs, updatedAtMs: 0 };
@@ -65,7 +66,8 @@ describe('a stored gap renewal', () => {
         message: { senderId: 'sender', msgId: '2' },
         traceId: 'trace-gap-renewal-decoding',
         signsForRecipient: false,
-        heldStart: true
+        heldStart: true,
+        dueAtMs: 1_000
     } as const;
     const toStoredRenewal = (requestNumber: number | string, payload: Partial<ALInboundGapRenewalEffect> = RENEWAL) =>
         computeALInboundWorkEntry({
@@ -92,6 +94,14 @@ describe('a stored gap renewal', () => {
         expect(decodeALInboundWorkEntry(toStoredRenewal(2), NAMESPACE).payload).toMatchObject({ heldStart: true });
         expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, unsaid), NAMESPACE)).toThrow();
     });
+    it('decodes when the timer is due, makes the row claimable then, and refuses a renewal that does not say', () => {
+        const { dueAtMs: _dueAtMs, ...unsaid } = RENEWAL;
+        const stored = toStoredRenewal(2);
+
+        expect(decodeALInboundWorkEntry(stored, NAMESPACE).payload).toMatchObject({ dueAtMs: 1_000 });
+        expect(resolveALWorkEntryDueAtMs(stored)).toBe(1_000);
+        expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, unsaid), NAMESPACE)).toThrow();
+    });
 });
 
 describe('the work that keeps the message it names retained', () => {
@@ -105,7 +115,8 @@ describe('the work that keeps the message it names retained', () => {
         message: { senderId: 'sender', msgId: '2' },
         traceId: 'trace-gap-renewal-retention',
         signsForRecipient: false,
-        heldStart
+        heldStart,
+        dueAtMs: 1_000
     });
     /** Message `2`'s provenance, retained to 1 s, and `work` naming it, retained to 5 s. */
     const toBundle = (work: ALInboundDurableEffect): ALInboundCommitBundle => ({

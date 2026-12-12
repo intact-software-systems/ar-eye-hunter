@@ -340,6 +340,7 @@ async function admitMessage(
         prePlan: planIncomingMessage(msg, source, { nowMs })
     });
     const bundle = computeALInboundAdmission({
+        gapRenewalStretch: 1,
         read,
         plan: planIncomingMessage(msg, source, computeALInboundPlanningObservations(read)),
         canForward: false,

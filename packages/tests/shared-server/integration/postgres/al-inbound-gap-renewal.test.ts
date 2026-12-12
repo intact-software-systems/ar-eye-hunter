@@ -208,7 +208,8 @@ function toTimerKey(stores: ALInboundRuntimeStores, revealing: ALMessage, reques
             message: toALInboundMessageReference(revealing),
             traceId: revealing.id.traceId,
             signsForRecipient: false,
-            heldStart: false
+            heldStart: false,
+            dueAtMs: 0
         })
     );
 }

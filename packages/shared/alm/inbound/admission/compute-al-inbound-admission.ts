@@ -82,6 +82,8 @@ export interface ComputeALInboundAdmissionInput {
     /** The DTO's `retriedCopyNextHopPeerIds`, which only a lane that forwards a retried copy names. */
     readonly retriedCopyNextHopPeerIds: readonly string[];
     readonly facts: ALInboundEffectFacts;
+    /** The factor the admitting lane stretches every gap renewal interval by. */
+    readonly gapRenewalStretch: number;
 }
 
 export interface ComputeALInboundBufferedReleaseInput {
@@ -191,7 +193,8 @@ function computeALInboundAdmissionChanges(
         read,
         gapNack: delivery.find(isALInboundGapNackIntent),
         selfPeerId: input.facts.selfPeerId,
-        reportedRanges
+        reportedRanges,
+        stretch: input.gapRenewalStretch
     });
     return {
         read,

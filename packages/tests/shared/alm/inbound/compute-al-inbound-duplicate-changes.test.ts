@@ -229,6 +229,7 @@ async function computeArrival(
     const plan = peer.planner(msg, source, computeALInboundPlanningObservations(read));
     const facts = readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT);
     return computeALInboundAdmission({
+        gapRenewalStretch: 1,
         read,
         plan,
         facts,

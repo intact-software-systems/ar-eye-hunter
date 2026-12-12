@@ -245,6 +245,7 @@ async function readDecision(store: ALInboundAdmissionStore, message: ALMessage):
         read,
         plan,
         bundle: computeALInboundAdmission({
+            gapRenewalStretch: 1,
             read,
             plan,
             facts,

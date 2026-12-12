@@ -563,6 +563,41 @@ describe('a receiver whose ordered track has a gap', () => {
         ]);
     });
 
+    // Ruling "Time from due time (Recommended)": each renewal is due its interval after the one before it was due, not
+    // after it ran, so claims that each run late do not add up. Timed from the run, the reporter's fourth request, due
+    // at 10.5 s, would come due three delays late, at or past its 10.65 s end, and never run, after the reporter
+    // vouched for the copy at 6.9 s.
+    it.each([50, LATE_CLAIM_MS])('runs the fourth request of a reporter of 10,650 ms when every claim is %i ms late', async (lateMs) => {
+        const fixture = createRenewalFixture('memory', { random: () => MAXIMUM_STRETCH_DRAW });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: 10_650 }), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 0);
+        await advancePastNextRenewal(fixture, lateMs);
+        await advancePastNextRenewal(fixture, lateMs);
+        await advanceTo(fixture, 6_900);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4, { ttlMs: 60_000 }), INBOUND_TEST_SOURCE);
+        await advanceTo(fixture, 6_900);
+
+        await advancePastNextRenewal(fixture, lateMs);
+
+        expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
+            ['3', 1],
+            ['3', 2],
+            ['3', 3],
+            ['3', 4]
+        ]);
+    });
+
+    it('arms each renewal its interval after the one before it was due, however late that one ran', async () => {
+        const fixture = createRenewalFixture('memory');
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3), INBOUND_TEST_SOURCE);
+
+        await advanceTo(fixture, 1_000 + LATE_CLAIM_MS);
+        expect(await readRenewalTimer(fixture, 3)).toMatchObject({ dueAtMs: START_MS + 3_000 });
+
+        await advanceTo(fixture, 3_000 + LATE_CLAIM_MS);
+        expect(await readRenewalTimer(fixture, 4)).toMatchObject({ dueAtMs: START_MS + 7_000 });
+    });
+
     it('reports the gap again at once from a later copy when the reporter, with no deadline, keeps its timers only for the durable-effect retention', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 4_000 } });
         await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);
@@ -1436,6 +1471,14 @@ async function advanceTo(fixture: InboundTestRuntime, ms: number): Promise<void>
     await runInboundWorkDueNow(fixture);
 }
 
+/**
+ * Runs the work `lateMs` after the pending timer's row becomes claimable, as a lane that claims every timer late. A
+ * chain holds one pending timer, the latest of its rows; a row that ran no longer states when it was due.
+ */
+async function advancePastNextRenewal(fixture: InboundTestRuntime, lateMs: number): Promise<void> {
+    await advanceTo(fixture, Math.max(...await readRenewalDueTimes(fixture)) - START_MS + lateMs);
+}
+
 /** Runs the work due at each instant in turn, as the renewal schedule's own timers fall due. */
 async function advanceThrough(fixture: InboundTestRuntime, instantsMs: readonly number[]): Promise<void> {
     for (const ms of instantsMs) {
@@ -1604,7 +1647,7 @@ async function readRenewalTimer(fixture: InboundTestRuntime, requestNumber: numb
         effect.payload.kind === 'renew-gap' && effect.payload.requestNumber === requestNumber
     );
     return timer?.payload.kind === 'renew-gap'
-        ? { toPeerId: timer.payload.toPeerId, dueAtMs: resolveALWorkEntryDueAtMs(timer.entry) }
+        ? { toPeerId: timer.payload.toPeerId, dueAtMs: timer.payload.dueAtMs }
         : undefined;
 }
 

@@ -1,5 +1,3 @@
-import { Temporal } from '@js-temporal/polyfill';
-
 import {
     AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
     AL_MESSAGE_RESOURCE_LIMITS
@@ -9,7 +7,6 @@ import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
 import type {
-    ALInboundCommitBundle,
     ALInboundDurableEffect,
     ALInboundGapRenewalEffect,
     ALInboundMessageReadDto
@@ -18,12 +15,19 @@ import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts'
 import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
 import type { ALInboundGapReport } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
-import { toALInboundEffectId, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
+import { toALInboundEffectId } from '../al-inbound-work-entry.ts';
 import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
 } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { isALOrderingHeldStartRange } from './compute-al-ordering-held-entry.ts';
+
+const { gapRenewalIntervalsMs, gapRenewalMaxStretch, gapRenewalClaimMarginMs } = AL_MESSAGE_RESOURCE_LIMITS;
+
+/** How long after its report each renewal of a chain is due, unstretched: 1 s, 3 s and 7 s. */
+const AL_GAP_RENEWAL_OFFSETS_MS = gapRenewalIntervalsMs.map((_, index) =>
+    gapRenewalIntervalsMs.slice(0, index + 1).reduce((sum, intervalMs) => sum + intervalMs, 0)
+);
 
 /** The gap NACK an admission planned for an arrival that revealed a gap. */
 export type ALInboundGapNackIntent = ALInboundEffectIntent & {
@@ -38,6 +42,8 @@ export interface ToALInboundGapRenewalEffectsInput {
     readonly selfPeerId: string;
     /** The ranges the arrival reports (`computeALInboundUnvouchedRanges`), one timer each. */
     readonly reportedRanges: readonly ALSeqRange[];
+    /** The factor the admitting lane stretches every renewal interval by. */
+    readonly stretch: number;
 }
 
 /**
@@ -102,13 +108,6 @@ function isALInboundGapReportAskingOn(reportedAtMs: number, timersEndAtMs: numbe
     );
 }
 
-const { gapRenewalIntervalsMs, gapRenewalMaxStretch, gapRenewalClaimMarginMs } = AL_MESSAGE_RESOURCE_LIMITS;
-
-/** How long after its report each renewal of a chain is due, unstretched: 1 s, 3 s and 7 s. */
-const AL_GAP_RENEWAL_OFFSETS_MS = gapRenewalIntervalsMs.map((_, index) =>
-    gapRenewalIntervalsMs.slice(0, index + 1).reduce((sum, intervalMs) => sum + intervalMs, 0)
-);
-
 function toALSeqs(range: ALSeqRange): readonly number[] {
     return Array.from({ length: range.to - range.from + 1 }, (_, index) => range.from + index);
 }
@@ -127,13 +126,12 @@ export function computeALInboundStillMissingRanges(
 
 /** The factor this receiver stretches every renewal interval by, between 1 and the most a stretch may be. */
 export function computeALGapRenewalStretch(random: () => number): number {
-    return 1 + (AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch - 1) * random();
+    return 1 + (gapRenewalMaxStretch - 1) * random();
 }
 
 /** How long the request numbered `requestNumber` waits after the one before it; none past the last interval. */
 export function computeALGapRenewalDelayMs(requestNumber: number, stretch: number): number | undefined {
-    const intervalMs: number | undefined =
-        AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs[requestNumber - AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER];
+    const intervalMs: number | undefined = gapRenewalIntervalsMs[requestNumber - AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER];
     return intervalMs === undefined ? undefined : Math.ceil(intervalMs * stretch);
 }
 
@@ -158,14 +156,16 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): intent 
  * One timer per range an admitted gap reports with no buffered copy vouching for it, toward the peer its gap NACK goes
  * to and expiring with that NACK. The timer of a held start range lives at least as long as the track's ordering
  * snapshot does from the reveal, whatever the copy's own lifetime, so its last timer runs however late it is claimed
- * and the bounded hold always ends; it names the copy without retaining it.
+ * and the bounded hold always ends; it names the copy without retaining it. Each is due the first renewal's interval
+ * after the arrival.
  */
 export function toALInboundGapRenewalEffects(
     input: ToALInboundGapRenewalEffectsInput
 ): readonly ALInboundEffectIntent[] {
     const { read, gapNack } = input;
     const trackKey = read.plan.orderingRuntime.trackKey;
-    if (gapNack === undefined || trackKey === undefined) {
+    const delayMs = computeALGapRenewalDelayMs(AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, input.stretch);
+    if (gapNack === undefined || trackKey === undefined || delayMs === undefined) {
         return [];
     }
     const { toPeerId } = gapNack.payload;
@@ -193,7 +193,8 @@ export function toALInboundGapRenewalEffects(
             message: toALInboundMessageReference(read.msg),
             traceId: read.msg.id.traceId,
             signsForRecipient: isALInboundRecipientReceiptIntent(gapNack, standing),
-            heldStart: holdsStart && isALOrderingHeldStartRange({ range, start })
+            heldStart: holdsStart && isALOrderingHeldStartRange({ range, start }),
+            dueAtMs: read.nowMs + delayMs
         };
         return {
             effectId: toALInboundGapRenewalEffectId(payload),
@@ -202,37 +203,4 @@ export function toALInboundGapRenewalEffects(
             payload
         };
     });
-}
-
-/** The same row, first claimable at `dueAtMs`. */
-export function toALInboundWorkEntryDueAt(
-    write: ALInboundDurableEffectWrite,
-    dueAtMs: number
-): ALInboundDurableEffectWrite {
-    const { entry } = write;
-    return {
-        ...write,
-        entry: {
-            ...entry,
-            dequeueAudit: { ...entry.dequeueAudit, nextTs: Temporal.Instant.fromEpochMilliseconds(dueAtMs) }
-        }
-    };
-}
-
-/** Each timer the bundle writes, due its request's interval after `armedAtMs`. */
-export function toALInboundGapRenewalsDueAt(
-    bundle: ALInboundCommitBundle,
-    armedAtMs: number,
-    stretch: number
-): ALInboundCommitBundle {
-    return {
-        ...bundle,
-        durableEffects: bundle.durableEffects.flatMap((effect) => {
-            if (effect.payload.kind !== 'renew-gap') {
-                return [effect];
-            }
-            const delayMs = computeALGapRenewalDelayMs(effect.payload.requestNumber, stretch);
-            return delayMs === undefined ? [] : [toALInboundWorkEntryDueAt(effect, armedAtMs + delayMs)];
-        })
-    };
 }
