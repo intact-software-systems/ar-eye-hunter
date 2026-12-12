@@ -274,6 +274,35 @@ it('advances the initial run phase across all accepted frames during a slow down
     expect(actor.model?.grip?.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(expected.z, 5);
 });
 
+it('keeps the walk after a jump in phase even when the model arrives mid-blend', async () => {
+    const slow = Promise.withResolvers<Response>();
+    const waiting = createModels(async () => slow.promise);
+    const actor = waiting.place('explorer', parent, 1.88);
+    const reference = models.place('explorer', parent, 1.88);
+    models.update(camera, 0);
+    await expect.poll(() => reference.level).toBe(0);
+    for (
+        const motion of [
+            { action: 'Jump', speed: 4, elapsedSeconds: 0.15 },
+            { speed: 4, elapsedSeconds: 0.35 },
+            { speed: 0, elapsedSeconds: 0.5 },
+            { speed: 1.5, elapsedSeconds: 0.1 }
+        ] as const
+    ) {
+        for (const placement of [actor, reference]) {
+            placement.update(motion);
+        }
+        models.update(camera, motion.elapsedSeconds);
+        waiting.update(camera, motion.elapsedSeconds);
+    }
+    slow.resolve(response(0));
+    await expect.poll(() => actor.level).toBe(0);
+    expect(actor.model?.clip).toBe('Walk');
+    const pose = reference.model?.grip?.computeWorldMatrix(true);
+    expect(pose).toBeDefined();
+    expect(actor.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
+});
+
 it('does not keep displaying an oversized model after a compatible replacement fails', async () => {
     const cache = createModels(async (url) => String(url).endsWith('/0') ? response(0) : new Response('broken'));
     const actor = cache.place('tiered', parent, 1.88);

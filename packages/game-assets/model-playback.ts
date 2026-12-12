@@ -3,6 +3,8 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.j
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
+import type { SceneModel } from './scene-models.ts';
+
 export interface ModelMotion {
     readonly elapsedSeconds: number;
     /** Accepted horizontal movement in metres per second. */
@@ -26,20 +28,48 @@ interface PoseChannel {
 
 const fadeSeconds = 0.16;
 
-/** Before the clips load, preserve the current loop's distance without retaining every frame. */
-export function accumulateInitialMotion(previous: ModelMotion, motion: ModelMotion): ModelMotion {
-    if (motion.action) {
-        return motion;
+/** Bound the history while a model downloads, retaining the action clock and the latest loop transition. */
+export class PendingModelMotion {
+    private readonly history: ModelMotion[] = [];
+
+    record(motion: ModelMotion): void {
+        const history = this.history;
+        const previous = history.at(-1);
+        if (
+            previous && !motion.action && !previous.action &&
+            resolveLocomotion(previous.speed) === resolveLocomotion(motion.speed)
+        ) {
+            const elapsedSeconds = previous.elapsedSeconds + motion.elapsedSeconds;
+            const distance = previous.elapsedSeconds * previous.speed + motion.elapsedSeconds * motion.speed;
+            history[history.length - 1] = elapsedSeconds
+                ? { elapsedSeconds, speed: distance / elapsedSeconds }
+                : motion;
+            return;
+        }
+
+        history.push(motion);
+        if (history.length <= 3) {
+            return;
+        }
+        const oldest = history.shift()!;
+        const next = history[0];
+        if (oldest.action && !next.action) {
+            history[0] = {
+                ...next,
+                action: oldest.action,
+                elapsedSeconds: oldest.elapsedSeconds + next.elapsedSeconds
+            };
+        }
     }
-    const elapsedSeconds = previous.elapsedSeconds + motion.elapsedSeconds;
-    if (previous.action) {
-        return { elapsedSeconds, speed: motion.speed, action: previous.action };
+
+    applyTo(model: SceneModel): void {
+        const latest = this.history.pop();
+        for (const motion of this.history) {
+            model.update(motion, Infinity);
+        }
+        this.history.length = 0;
+        model.update(latest ?? { elapsedSeconds: 0, speed: 0 });
     }
-    if (elapsedSeconds === 0 || resolveLocomotion(previous.speed) !== resolveLocomotion(motion.speed)) {
-        return motion;
-    }
-    const distance = previous.elapsedSeconds * previous.speed + motion.elapsedSeconds * motion.speed;
-    return { elapsedSeconds, speed: distance / elapsedSeconds };
 }
 
 export class ModelPlayback {
@@ -90,10 +120,10 @@ export class ModelPlayback {
         if (this.playingAction && this.current) {
             const remaining = this.current.duration - this.seconds;
             if (elapsedSeconds < remaining) {
-                this.advance(this.seconds + elapsedSeconds, elapsedSeconds, due);
+                this.advance(this.current, this.seconds + elapsedSeconds, elapsedSeconds, due);
                 return;
             }
-            this.advance(this.current.duration, remaining, false);
+            this.advance(this.current, this.current.duration, remaining, false);
             elapsedSeconds -= remaining;
             this.playingAction = false;
         }
@@ -104,6 +134,7 @@ export class ModelPlayback {
         }
         const rate = loop.name === 'Walk' ? speed / 1.5 : loop.name === 'Run' ? speed / 4 : 1;
         this.advance(
+            loop,
             (this.seconds + elapsedSeconds * rate) % loop.duration,
             elapsedSeconds,
             due || (changed && visible)
@@ -125,7 +156,7 @@ export class ModelPlayback {
         this.playingAction = previous.playingAction;
         this.fade = previous.fade;
         this.poseSamples = previous.poseSamples;
-        this.advance(previous.seconds, 0, true);
+        this.advance(clip, previous.seconds, 0, true);
         return true;
     }
 
@@ -139,11 +170,7 @@ export class ModelPlayback {
         this.seconds = 0;
     }
 
-    private advance(seconds: number, elapsedSeconds: number, sample: boolean): void {
-        const clip = this.current;
-        if (!clip) {
-            return;
-        }
+    private advance(clip: Clip, seconds: number, elapsedSeconds: number, sample: boolean): void {
         this.seconds = seconds;
         this.fade = Math.min(1, this.fade + elapsedSeconds / fadeSeconds);
         if (!sample) {

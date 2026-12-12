@@ -2,7 +2,7 @@ import type { Camera } from '@babylonjs/core/Cameras/camera.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
-import { accumulateInitialMotion, type ModelMotion } from './model-playback.ts';
+import { PendingModelMotion, type ModelMotion } from './model-playback.ts';
 import {
     computeModelProjection,
     ProjectedModelBounds,
@@ -157,7 +157,7 @@ class Placement implements AdaptiveModel {
     private pending: AbortController | undefined;
     private motion: ModelMotion | undefined;
     private lastSpeed = 0;
-    private initialMotion: ModelMotion = { elapsedSeconds: 0, speed: 0 };
+    private readonly initialMotion = new PendingModelMotion();
     private pixels = 0;
     model: SceneModel | undefined;
     level: number | undefined;
@@ -194,7 +194,7 @@ class Placement implements AdaptiveModel {
         }
         if (!this.model || this.level === undefined) {
             if (motion) {
-                this.initialMotion = accumulateInitialMotion(this.initialMotion, motion);
+                this.initialMotion.record(motion);
             }
             return;
         }
@@ -267,7 +267,7 @@ class Placement implements AdaptiveModel {
                 this.model.dispose();
             }
             else {
-                next.update(this.initialMotion);
+                this.initialMotion.applyTo(next);
             }
             this.model = next;
             this.level = level;
