@@ -1,0 +1,131 @@
+import { AREA, computeVolume, type Sketch } from '../drawing/extrusion.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
+import type { AnimationClip, Axis, PartPose } from './animation.ts';
+import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
+
+export const partAbilities = ['Manual', 'Automatic', 'Interact', 'Light up'] as const;
+export interface ObjectPart {
+    readonly id: string;
+    readonly name: string;
+    readonly blocks: readonly number[];
+    readonly locked: boolean;
+    readonly hidden: boolean;
+    readonly pivot: number;
+    readonly axis: Axis;
+    readonly travel: number;
+    readonly light: string;
+    readonly ability: typeof partAbilities[number];
+    readonly clip?: AnimationClip;
+}
+export interface PartTool {
+    readonly object: string;
+    readonly part: string;
+    readonly blocks: readonly number[];
+    readonly isolate: boolean;
+    readonly pose?: PartPose;
+    readonly subtract: boolean;
+    readonly shape: SelectionStroke['tool'] | 'Orbit';
+}
+export function validateParts(item: WorldObject): string[] {
+    const issues: string[] = [];
+    if (!item.parts) {
+        return issues;
+    }
+    const cells = computeVolume(item.sketch).cells;
+    const used = new Set<number>();
+    const ids = new Set<string>();
+    for (const part of item.parts) {
+        if (ids.has(part.id)) {
+            issues.push('Part IDs must be unique.');
+        }
+        ids.add(part.id);
+        if (part.blocks.some((block) => !cells[block])) {
+            issues.push('A part includes empty blocks.');
+        }
+        if (part.blocks.some((block) => used.has(block))) {
+            issues.push('A block can belong to only one part.');
+        }
+        for (const block of part.blocks) {
+            used.add(block);
+        }
+        const clip = part.clip;
+        if (!clip && (part.ability === 'Automatic' || part.ability === 'Interact')) {
+            issues.push('Choose a clip for this part ability.');
+        }
+        if (
+            clip && clip.keys.some((key, i) => key.time > clip.duration || (i > 0 && key.time <= clip.keys[i - 1].time))
+        ) {
+            issues.push('Choose distinct, increasing key times within the clip.');
+        }
+    }
+    return issues;
+}
+
+export function computeSketchEdit(item: WorldObject, sketch: Sketch): WorldObject | undefined {
+    if (!item.parts) {
+        return { ...item, sketch };
+    }
+    const before = computeVolume(item.sketch).cells;
+    const after = computeVolume(sketch).cells;
+    const parts: ObjectPart[] = [];
+    for (const part of item.parts) {
+        if ((part.locked || part.hidden) && part.blocks.some((block) => before[block] !== after[block])) {
+            return;
+        }
+        const blocks = part.blocks.filter((block) => after[block]);
+        if (blocks.length) {
+            parts.push({ ...part, blocks });
+        }
+    }
+    const { parts: removed, ...rest } = item;
+    return parts.length ? { ...rest, sketch, parts } : { ...rest, sketch };
+}
+
+export function computeCellSelection(item: WorldObject, tool: PartTool, block: number) {
+    return computeSelection(item, tool, [block]);
+}
+export function computeColumnSelection(item: WorldObject, tool: PartTool, stroke: SelectionStroke) {
+    const mask = computeMask(stroke);
+    const blocks: number[] = [];
+    for (let i = 0; i < item.sketch.depth * AREA; i++) {
+        if (mask[i % AREA]) {
+            blocks.push(i);
+        }
+    }
+    return computeSelection(item, tool, blocks);
+}
+
+function computeSelection(item: WorldObject, tool: PartTool, blocks: readonly number[]) {
+    const selected = new Set(tool.blocks);
+    const cells = computeVolume(item.sketch).cells;
+    for (const part of item.parts ?? []) {
+        if (part.id !== tool.part || part.locked || part.hidden) {
+            for (const block of part.blocks) {
+                cells[block] = 0;
+            }
+        }
+    }
+    for (const block of blocks) {
+        if (!cells[block]) {
+            continue;
+        }
+        if (tool.subtract) {
+            selected.delete(block);
+        }
+        else {
+            selected.add(block);
+        }
+    }
+    return [...selected].sort((a, b) => a - b);
+}
+
+export function computeFaceSelection(item: WorldObject, tool: PartTool, hits: readonly FacePoint[]) {
+    if (!hits.length || tool.shape === 'Orbit') {
+        return tool.blocks;
+    }
+    const { block } = hits[0];
+    if (hits.length === 1) {
+        return computeCellSelection(item, tool, block);
+    }
+    return computeSelection(item, tool, computeFaceMask(tool.shape, hits));
+}

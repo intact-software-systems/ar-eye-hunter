@@ -1,7 +1,13 @@
+import type { SceneHit } from '../drawing/extrusion.ts';
+import { computeFaceSelection, type PartTool } from '../parts/part-selection.ts';
 import { SELF } from '../rules/object-rule.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Studio } from '../world/studio.ts';
 
+interface FaceStroke {
+    readonly tool: PartTool;
+    readonly hits: SceneHit[];
+}
 function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
     const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
@@ -19,6 +25,9 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         }
         return;
     }
+    if (view.partTool) {
+        return;
+    }
     if (view.tool === 'Orbit' || hit?.id !== view.selected) {
         studio.select(hit?.id ?? '');
     }
@@ -26,40 +35,73 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         studio.sculpt(hit);
     }
 }
+function extendStroke(stroke: FaceStroke, event: PointerEvent, scene: FjordScene) {
+    const hit = scene.pick({ x: event.clientX, z: event.clientY });
+    if (hit?.id === stroke.tool.object && hit.block !== stroke.hits.at(-1)?.block) {
+        stroke.hits.push(hit);
+    }
+}
+function orbitGesture(previous: PointerEvent, event: PointerEvent, other: PointerEvent | undefined) {
+    const dx = event.clientX - previous.clientX, dy = event.clientY - previous.clientY;
+    const range = (point: PointerEvent) =>
+        other ? Math.max(1, Math.hypot(other.clientX - point.clientX, other.clientY - point.clientY)) : 1;
+    return { dx, dy, zoom: range(previous) / range(event) };
+}
 export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, studio: Studio) {
     const contacts = new Map<number, PointerEvent>();
     const controller = new AbortController();
     const options = { signal: controller.signal };
     let distance = 0;
+    let stroke: FaceStroke | undefined;
     canvas.addEventListener('pointerdown', (event) => {
         canvas.setPointerCapture(event.pointerId);
         contacts.set(event.pointerId, event);
         distance = contacts.size === 1 ? 0 : Infinity;
+        const tool = studio.snapshot().partTool;
+        stroke = tool && tool.shape !== 'Orbit' && !tool.pose && contacts.size === 1 ? { tool, hits: [] } : undefined;
+        if (stroke) {
+            extendStroke(stroke, event, scene);
+        }
     }, options);
     canvas.addEventListener('pointermove', (event) => {
         const previous = contacts.get(event.pointerId);
         if (!previous) {
             return;
         }
-        const dx = event.clientX - previous.clientX, dy = event.clientY - previous.clientY;
-        distance += Math.hypot(dx, dy);
         const other = [...contacts.values()].find((point) => point.pointerId !== event.pointerId);
         contacts.set(event.pointerId, event);
+        if (stroke) {
+            extendStroke(stroke, event, scene);
+            return;
+        }
+        const { dx, dy, zoom } = orbitGesture(previous, event, other);
+        distance += Math.hypot(dx, dy);
         if (other) {
-            const range = (p: PointerEvent) =>
-                Math.max(1, Math.hypot(other.clientX - p.clientX, other.clientY - p.clientY));
-            scene.pinch(dx / 2, dy / 2, range(previous) / range(event));
+            scene.pinch(dx / 2, dy / 2, zoom);
         }
         else if (distance > 4) {
             scene.orbit(-dx / 150, dy / 150, 1);
         }
     }, options);
     canvas.addEventListener('pointerup', (event) => {
-        if (contacts.delete(event.pointerId) && distance <= 4) {
+        if (!contacts.delete(event.pointerId)) {
+            return;
+        }
+        const item = studio.selection;
+        if (stroke && item && studio.snapshot().partTool === stroke.tool) {
+            extendStroke(stroke, event, scene);
+            studio.partTool({ ...stroke.tool, blocks: computeFaceSelection(item, stroke.tool, stroke.hits) });
+        }
+        else if (!stroke && distance <= 4) {
             tap(event, scene, studio);
         }
+        stroke = undefined;
     }, options);
-    canvas.addEventListener('lostpointercapture', (event) => contacts.delete(event.pointerId), options);
+    canvas.addEventListener('lostpointercapture', (event) => {
+        if (contacts.delete(event.pointerId)) {
+            stroke = undefined;
+        }
+    }, options);
     canvas.addEventListener('wheel', (event) => {
         event.preventDefault();
         scene.orbit(0, 0, Math.exp(event.deltaY / 600));
