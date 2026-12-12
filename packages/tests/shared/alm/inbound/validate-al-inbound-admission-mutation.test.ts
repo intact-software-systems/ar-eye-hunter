@@ -203,7 +203,8 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
                 plan,
                 carrier: 'rtc',
                 copyCarriers: [{ carrier: 'rtc', ackToPeerId: msg.id.senderId }],
-                completesThrough: 9
+                completesThrough: 9,
+                gapReport: null
             },
             expireAtTimestamp: 1_000
         };
@@ -232,7 +233,8 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
                 plan,
                 carrier: 'rtc',
                 copyCarriers: [{ carrier: 'rtc', ackToPeerId: msg.id.senderId }],
-                completesThrough
+                completesThrough,
+                gapReport: null
             },
             expireAtTimestamp: 1_000
         });
@@ -273,6 +275,7 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
                 carrier: 'rtc' as const,
                 copyCarriers: [{ carrier: 'rtc' as const, ackToPeerId: SENDER_ID }],
                 completesThrough: 4,
+                gapReport: null,
                 ownerRetainUntilMs: 1_000
             };
             return { ...bundle, observations: { ...bundle.observations, ordering: { ...bundle.observations.ordering!, buffered: [slot] } } };

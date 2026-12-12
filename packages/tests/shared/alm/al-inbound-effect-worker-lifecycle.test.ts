@@ -1001,7 +1001,8 @@ describe('inbound durable effect worker lifecycle', () => {
                     plan: read.prePlan,
                     carrier: 'ws',
                     copyCarriers: [{ carrier: 'ws', ackToPeerId: buffered.id.senderId }],
-                    completesThrough: 2
+                    completesThrough: 2,
+                    gapReport: null
                 },
                 expireAtTimestamp: Date.now() + 60_000
             }],

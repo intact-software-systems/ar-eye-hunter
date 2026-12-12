@@ -93,7 +93,7 @@ describe('inbound admission preparation boundary', () => {
             });
             expect(result.left).toBeUndefined();
             await expect.poll(() => controls.map((control) => decodeALControlMessage(control).right!.type))
-                .toEqual(expect.arrayContaining(seq === 1 ? ['ack'] : ['nack', 'repair']));
+                .toEqual(seq === 1 ? ['ack'] : ['nack']);
             const parsed = controls.map((control) => decodeALControlMessage(control).right!);
             for (const control of parsed) {
                 expect(control.payload).toMatchObject(control.type === 'ack' ? { ackedMsgId: message.id.msgId } : { msgId: message.id.msgId });
@@ -187,6 +187,7 @@ describe('inbound admission preparation boundary', () => {
                 carrier: 'ws' as const,
                 copyCarriers: [{ carrier: 'ws' as const, ackToPeerId: message.id.senderId }],
                 completesThrough: 1,
+                gapReport: null,
                 ownerRetainUntilMs: prepared.read.nowMs + prepared.read.retention.msgOwnerTtlMs
             },
             supersedence: {},
@@ -745,6 +746,7 @@ function toBufferedReleaseRead(
             carrier: 'ws',
             copyCarriers: [{ carrier: 'ws', ackToPeerId: message.id.senderId }],
             completesThrough: 1,
+            gapReport: null,
             ownerRetainUntilMs: prepared.read.nowMs + prepared.read.retention.msgOwnerTtlMs
         },
         supersedence: {},

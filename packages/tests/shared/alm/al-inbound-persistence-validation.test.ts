@@ -14,6 +14,7 @@ import {
 } from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
+import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
     createALInboundAdmissionStore,
@@ -138,13 +139,14 @@ function createBufferedSnapshot(): ALStoredInboundBufferedSnapshot {
         plan: planMessage(message),
         carrier: 'ws' as const,
         copyCarriers: [{ carrier: 'ws' as const, ackToPeerId: message.id.senderId }],
-        completesThrough: 2
+        completesThrough: 2,
+        gapReport: null
     };
 }
 
 /** The release read of a buffered slot stored as `slot` at seq 2, beside its message and owner rows. */
-async function readStoredBufferedSlot(slot: object) {
-    const { backend, store } = createFixture();
+async function readStoredBufferedSlot(slot: object, storage: 'memory' | 'indexeddb' = 'memory') {
+    const { backend, store } = storage === 'memory' ? createFixture() : toIndexedDbFixture();
     const trackKey = toALOrderingTrackKey(message)!;
     await backend.write(async (transaction) => {
         await writeCanonicalMessage(transaction);
@@ -159,6 +161,16 @@ async function readStoredBufferedSlot(slot: object) {
         });
     });
     return store.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });
+}
+
+/** An IndexedDB backend and its admission store, in the namespace the memory fixture's rows use. */
+function toIndexedDbFixture(): { readonly backend: ALAdmissionWorkBackend; readonly store: ALInboundAdmissionStore; } {
+    const { backend, stores } = createInboundTestBackendStores({
+        namespace: 'inbound',
+        storage: 'indexeddb',
+        observer: createCountingIndexedDbOperationObserver()
+    });
+    return { backend, store: stores.admissionStore };
 }
 
 function toMessageReference(candidate: ALMessage): ALInboundMessageReference {
@@ -617,6 +629,41 @@ describe('inbound admission persisted values', () => {
 
         await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 3, nowMs: Date.now() })).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         await expect(readIncoming(store, message)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+
+    // D1101, ruling "Add a field to the row (Recommended)": no migration; an older slot reads as no chain running.
+    it.each<[string, 'memory' | 'indexeddb', Partial<Pick<ALStoredInboundBufferedSnapshot, 'gapReport'>>, ALStoredInboundBufferedSnapshot['gapReport']]>(
+        (['memory', 'indexeddb'] as const).flatMap((storage) =>
+            [
+                ['a slot written before the gap report was recorded', storage, {}, null],
+                ['a slot whose arrival reported nothing', storage, { gapReport: null }, null],
+                [
+                    'a slot whose arrival reported a gap',
+                    storage,
+                    { gapReport: { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 } },
+                    { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 }
+                ]
+            ] as const
+        )
+    )('reads %s, on %s, with the gap report it holds', async (_name, storage, report, expected) => {
+        const { gapReport: _gapReport, ...unreported } = createBufferedSnapshot();
+
+        const read = await readStoredBufferedSlot({ ...unreported, ...report }, storage);
+
+        expect(read?.snapshot.gapReport).toEqual(expected);
+    });
+
+    it('rejects a buffered snapshot whose gap report names no missing range, at its own slot', async () => {
+        const { backend, store } = createFixture();
+        const snapshot = createBufferedSnapshot();
+        const key = `inbound:buffered:${snapshot.trackKey}:2`;
+        await backend.write(async (transaction) => {
+            await writeCanonicalMessage(transaction);
+            await transaction.set(key, { ...snapshot, gapReport: { missingRanges: [], chainEndsAtMs: 10_500 } });
+        });
+
+        await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 2, nowMs: Date.now() }))
+            .rejects.toMatchObject({ name: 'ALAdmissionCorruptionError', key });
     });
 
     it.each<[string, Readonly<{ completesThrough?: number; }>]>([

@@ -5,7 +5,6 @@ import { computeALOrderingEntry } from '../../compute-al-ordering-observation.ts
 import { toALInboundBufferedPriorSeqs, type ALInboundBufferedCopy } from '../admission/al-inbound-delivery-progress.ts';
 import {
     isALOrderingTrackStartOwed,
-    toALOrderingTrackStartSeq,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
@@ -52,13 +51,17 @@ export type ALOrderingHeldEntry =
     | Readonly<{ kind: 'passed'; trackKey: string; nextSnapshot: ALOrderingTrackSnapshot; }>;
 
 /**
- * Whether a gap timer holds a track's start: the range from the start's first sequence (`toALOrderingTrackStartSeq`)
- * that the first copy of a track revealed where it owed the peer the start: `1..p` at a session, the carrier prior's
- * one WS send at the WS server. The admission that arms the timer decides it once and the timer carries it; that timer lives
- * for the track's ordering TTL, whatever its copy's lifetime, so the hold always ends, and it retains no message.
+ * Whether a gap timer holds a track's start: a range that a copy owing the peer the start revealed. At a session that
+ * is `1..p`, from the track's first sequence. At the WS server it is every range such a copy reveals, each a round of
+ * the one start: the WS send its carrier prior names, one further down that a buffered copy names, or the sends from
+ * the position where that chain of buffered copies reaches one naming no prior (D1101). Only a track that has
+ * delivered nothing holds a start, which the caller reads. The admission that arms the timer decides it once and the
+ * timer carries it; that timer lives for the track's ordering TTL, whatever its copy's lifetime, so the hold always
+ * ends, and it retains no message.
  */
 export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput): boolean {
-    return input.range.from === toALOrderingTrackStartSeq(input.start) && isALOrderingTrackStartOwed(input.start);
+    return (input.start.observer === 'every-track' || input.range.from === 1) &&
+        isALOrderingTrackStartOwed(input.start);
 }
 
 /**
@@ -96,7 +99,8 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         observer: input.observer,
         lastContiguousSeq: snapshot.lastContiguousSeq
     });
-    // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
+    // The timer holds a start only where its copy owed one (`isALOrderingTrackStartOwed`): a plan that repairs gaps and
+    // is not latest-wins, on a track the store did not evict.
     const { observation, nextSnapshot } = computeALOrderingEntry({
         msg: lowest.msg,
         selfPeerId: input.selfPeerId,

@@ -51,6 +51,8 @@ export interface GapChain {
 /** Every track of the chain is `at-least-once`, so the origin repairs it whatever receipt it asks for. */
 interface GapChainInput {
     readonly ack: 'none' | 'receiver';
+    /** The receipt a sequence asks for; absent, `ack` for every sequence. */
+    readonly ackBySeq?: Readonly<Record<number, 'none' | 'receiver'>>;
     /** The relay's children; absent, the leaf alone. */
     readonly relayChildPeerIds?: readonly string[];
     /** The grants the origin's room holds as it freezes a sequence; absent, the chain's own for every sequence. */
@@ -170,7 +172,7 @@ export async function createGapChain(input: GapChainInput): Promise<GapChain> {
             await publishOrderedFromOrigin({
                 origin: chain.origin,
                 seq,
-                ack: input.ack,
+                ack: input.ackBySeq?.[seq] ?? input.ack,
                 reliability: 'at-least-once',
                 ttlMs: input.ttlMsBySeq?.[seq]
             })

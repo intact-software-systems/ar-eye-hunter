@@ -348,6 +348,7 @@ function toDeliveryOwnerMutation(
             carrier: snapshot.carrier,
             copyCarriers: snapshot.copyCarriers,
             completesThrough: snapshot.completesThrough,
+            gapReport: snapshot.gapReport,
             delivery: { effectId: effect.effectId }
         },
         expireAtTimestamp

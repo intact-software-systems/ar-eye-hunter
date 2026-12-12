@@ -77,6 +77,8 @@ export interface OrderedOriginPublicationInput {
     readonly reliability?: 'best-effort' | 'at-least-once';
     /** How long the send lives; absent, 30 s. */
     readonly ttlMs?: number;
+    /** The next hop whose copy is returned; absent, `r`. */
+    readonly nextHopPeerId?: string;
 }
 
 export const GRANTED_TYPE_ID = 'room.granted-feed.v1';
@@ -175,11 +177,12 @@ export async function signTrack(chain: RelayChain, frames: readonly TrackFrameIn
     return signed;
 }
 
-/** The transport copy the signing origin sends `r` for one granted room multicast on its recorded track, at `seq`. */
+/** The transport copy the signing origin sends a next hop for one granted room multicast on its recorded track, at `seq`. */
 export async function publishOrderedFromOrigin(input: OrderedOriginPublicationInput): Promise<ALMessage> {
     const { origin, seq } = input;
     const ack = input.ack ?? 'none';
-    const sentBefore = origin.channels.r!.sent.length;
+    const channel = origin.channels[input.nextHopPeerId ?? 'r']!;
+    const sentBefore = channel.sent.length;
     const admitted = await origin.manager.enqueueLegIfAbsent(
         newALMulticastMessage(
             {
@@ -201,9 +204,9 @@ export async function publishOrderedFromOrigin(input: OrderedOriginPublicationIn
         ),
         'hold'
     );
-    await drainUntil(() => origin.channels.r!.sent.length > sentBefore);
+    await drainUntil(() => channel.sent.length > sentBefore);
     expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-    return origin.channels.r!.sent[sentBefore]!;
+    return channel.sent[sentBefore]!;
 }
 
 /** The chain's room at `snapshotVersion`, each principal `grantsByPrincipal` names holding that grant on the topic. */

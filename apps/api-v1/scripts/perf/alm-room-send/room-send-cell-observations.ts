@@ -153,9 +153,10 @@ export interface RoomSendCellReceipt {
 
 /**
  * A session's socket read a NACK or a repair request: the server's word to the sender of the message `msgId` names,
- * with the reason it gave. Of a gap in a track the server tells the sender twice, by a `gap` NACK and by a
- * `missing-seq` repair request, and both name the message whose arrival showed the gap, never one that is missing. A
- * send that names no ordering key is on no track, so neither is about one.
+ * with the reason it gave. Of a gap in a track the server tells the sender once, by a `gap` NACK (D1101), and a
+ * `missing-seq` repair request comes only beside a NACK refusing a copy that opened a gap; both name the message whose
+ * arrival showed the gap, never one that is missing. A send that names no ordering key is on no track, so neither is
+ * about one.
  * Under the sender recovery `none` a session of the cell answers neither and sends nothing again; under
  * `client-stand-in` its publisher answers both as `RoomSendClientStandIn` states: each send it offers again is in
  * `resends`, and each it declines to, for a send that has ended or expired, is in `declinedRepairs`.

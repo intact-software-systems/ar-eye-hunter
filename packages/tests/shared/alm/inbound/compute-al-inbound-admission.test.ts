@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -13,6 +13,7 @@ import {
     computeALInboundAdmission,
     computeALInboundBufferedRelease
 } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionStore,
     ALInboundCommitBundle,
@@ -101,23 +102,32 @@ function createFrozenReceiptedMessage(msgId: string, options: Readonly<{ seq?: n
     };
 }
 
+/** How a copy reaches the peer: its source, and the observer the peer orders it as. */
+interface ArrivalPath {
+    readonly source: ALInboundMessageRuntime.Source;
+    readonly orderingObserver: ALOrderingObserver;
+}
+
+const RTC_ARRIVAL: ArrivalPath = { source: RTC_SOURCE, orderingObserver: 'addressed' };
+
 async function computeArrival(
     store: ALInboundAdmissionStore,
     msg: ALMessage,
-    peer: ReceivingPeer
+    peer: ReceivingPeer,
+    { source, orderingObserver }: ArrivalPath = RTC_ARRIVAL
 ): Promise<ALInboundCommitBundle> {
     const nowMs = Date.now();
     const read = await store.readIncomingMessage({
         selfPeerId: INBOUND_TEST_SELF_PEER_ID,
-        orderingObserver: 'addressed',
+        orderingObserver,
         msg,
-        source: RTC_SOURCE,
+        source,
         nowMs,
-        prePlan: peer.planner(msg, RTC_SOURCE, { nowMs, copy: 'arriving' })
+        prePlan: peer.planner(msg, source, { nowMs, copy: 'arriving' })
     });
     return computeALInboundAdmission({
         read,
-        plan: peer.planner(msg, RTC_SOURCE, computeALInboundPlanningObservations(read)),
+        plan: peer.planner(msg, source, computeALInboundPlanningObservations(read)),
         facts: readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT),
         canForward: peer.canForward,
         recordedParentPresent: true,
@@ -198,13 +208,10 @@ describe('a frozen recipient that is not subscribed', () => {
 });
 
 describe('the gap request number an arrival states', () => {
-    it('numbers a gap admission\'s NACK and its repair request 1', async () => {
+    it('numbers a gap admission\'s NACK 1, and sends it as the gap\'s one report', async () => {
         const [first] = await computeArrivals(createFrozenReceiptedMessage('gap', { seq: 3 }), SUBSCRIBED_LEAF);
 
-        expect(toControls(first!)).toEqual(expect.arrayContaining([
-            { type: 'nack', payload: expect.objectContaining({ reason: 'gap', gapRequestNumber: 1 }) },
-            { type: 'repair', payload: expect.objectContaining({ reason: 'missing-seq', gapRequestNumber: 1 }) }
-        ]));
+        expect(toGapReports(first!)).toEqual([{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }]);
     });
 
     it('states no number on an expired NACK', async () => {
@@ -216,6 +223,264 @@ describe('the gap request number an arrival states', () => {
 
         expect(nacks).toEqual([{ type: 'nack', payload: expect.objectContaining({ reason: 'expired' }) }]);
         expect(nacks[0]!.payload).not.toHaveProperty('gapRequestNumber');
+    });
+});
+
+// D1101: a gap is reported once. An arrival that reveals nothing missing for the first time reports it again only when
+// a copy whose arrival reported it can no longer vouch that its renewal still asks: the renewal then covers nothing.
+describe('the arrival that reports its track\'s gap', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(Date.UTC(2026, 11, 11, 12));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('reports nothing for a later copy behind a gap a buffered copy reported, and arms no timer', async () => {
+        const store = await commitArrivals([ordered('reveals', 3)]);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    // Ruling "Next arrival restarts (Recommended)": the report's renewal chain ends 10.5 s after it at the latest.
+    it('reports nothing for a later copy while the reporting copy\'s renewal chain may still run', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+        vi.setSystemTime(Date.now() + 10_499);
+        const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    it('stores the gap it reported on the slot, with the chain ending 10.5 s after the report at the latest', async () => {
+        const reportedAtMs = Date.now();
+        const reveals = withLifetime(ordered('reveals', 3), 60_000);
+        const store = await commitArrivals([reveals]);
+        const release = await store.readBufferedRelease({
+            trackKey: toALOrderingTrackKey(reveals)!,
+            seq: 3,
+            nowMs: reportedAtMs
+        });
+
+        expect(release?.snapshot.gapReport).toEqual({
+            missingRanges: [{ from: 1, to: 2 }],
+            chainEndsAtMs: reportedAtMs + 10_500
+        });
+    });
+
+    it('reports again, and arms a fresh chain, from the first copy once the reporting copy\'s chain has ended, 10.5 s after the report (S1)', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+        vi.setSystemTime(Date.now() + 10_500);
+        const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    it('keeps one chain at a time: the copy after a restarted report reports nothing', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+        vi.setSystemTime(Date.now() + 20_000);
+        expect(
+            await store.commitBundle(
+                await computeArrival(store, withLifetime(ordered('restarts', 4), 60_000), SUBSCRIBED_LEAF)
+            )
+        ).toBe('committed');
+        vi.setSystemTime(Date.now() + 1_000);
+        const after = await computeArrival(store, withLifetime(ordered('after', 5), 60_000), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(after)).toEqual([]);
+        expect(toRenewedRanges(after)).toEqual([]);
+    });
+
+    it('reports a copy that fills part of the gap by nothing: the renewal asks for what is left', async () => {
+        const store = await commitArrivals([ordered('reveals', 5)]);
+        const splitting = await computeArrival(store, ordered('splits', 3), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(splitting)).toEqual([]);
+        expect(toRenewedRanges(splitting)).toEqual([]);
+    });
+
+    // m4: the vouched range is the buffered copy's to ask for; the report names only what this arrival arms.
+    it('reports a copy that widens the gap by the new range alone, and arms a timer for it', async () => {
+        const store = await commitArrivals([ordered('reveals', 3)]);
+        const widening = await computeArrival(store, ordered('widens', 6), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(widening)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 4, to: 5 }] }
+        ]);
+        expect(toRenewedRanges(widening)).toEqual([{ from: 4, to: 5 }]);
+    });
+
+    it('reports again once the copy that revealed the gap is past its deadline, and arms the timers that expired with it', async () => {
+        const store = await commitArrivals([withLifetime(ordered('short-lived', 3), 500)]);
+        vi.setSystemTime(Date.now() + 500);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    // I1: the revealing copy's timers expire with it, so a copy that ends before its first renewal is due vouches for
+    // nothing; a later copy that would wait behind its gap asks and keeps the renewal alive.
+    it('reports a later copy, and arms the timer, when the copy that reported the gap ends before its first renewal', async () => {
+        const store = await commitArrivals([withLifetime(ordered('short-lived', 3), 800)]);
+        vi.setSystemTime(Date.now() + 100);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    // I2, N1: a reporter vouches while a renewal of its chain is certainly still to come before its timers end.
+    it('reports nothing for a later copy while a renewal of the reporter is certainly still due before it ends', async () => {
+        const store = await commitArrivals([withLifetime(ordered('lives-past-first', 3), 1_600)]);
+        vi.setSystemTime(Date.now() + 100);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    it.each([
+        ['ends when its third request is due at the longest stretch', 4_500, [
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]],
+        ['ends just after its third request is due at the longest stretch', 4_501, []]
+    ])('at 2.9 s, reports a later copy behind a reporter that %s, or nothing', async (_name, lifetimeMs, expected) => {
+        const store = await commitArrivals([withLifetime(ordered('reporter', 3), lifetimeMs)]);
+        vi.setSystemTime(Date.now() + 2_900);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual(expected);
+    });
+
+    it('reports a later copy at 3.2 s behind a reporter of 5 s, whose next renewal could not come before it ends', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reporter', 3), 5_000)]);
+        vi.setSystemTime(Date.now() + 3_200);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+    });
+
+    it('reports nothing for a later copy after 7 s while the reporter outlives its chain', async () => {
+        const store = await commitArrivals([withLifetime(ordered('lives-through', 3), 10_501)]);
+        vi.setSystemTime(Date.now() + 7_100);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([]);
+        expect(toRenewedRanges(later)).toEqual([]);
+    });
+
+    it('reports a later copy after 7 s behind a reporter that ends exactly as its chain does', async () => {
+        const store = await commitArrivals([withLifetime(ordered('ends-with-chain', 3), 10_500)]);
+        vi.setSystemTime(Date.now() + 7_100);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+    });
+
+    // Re-review 4, I1: a reporter that outlives the arrival vouches for nothing by that alone. Its chain may already have
+    // asked for the last time it can, and then nobody would ask for the arrival's gap again.
+    it.each([
+        ['3.2 s behind a reporter of 5 s', 5_000, 3_200],
+        ['7.1 s behind a reporter of 9 s', 9_000, 7_100]
+    ])('reports a later copy at %s that ends before the reporter does', async (_name, lifetimeMs, arrivalMs) => {
+        const store = await commitArrivals([withLifetime(ordered('lives-longer', 3), lifetimeMs)]);
+        vi.setSystemTime(Date.now() + arrivalMs);
+        const later = await computeArrival(store, withLifetime(ordered('later', 4), 1_500), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    // At the shortest stretch the third request runs at 3 s exactly, so from then on it is no longer certainly to come.
+    it('reports a later copy that arrives as the reporter\'s last possible request is due at the earliest', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reporter', 3), 5_000)]);
+        vi.setSystemTime(Date.now() + 3_000);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+    });
+
+    it('reports again a copy behind a buffered copy whose plan reported no gap, which armed no timer', async () => {
+        const silent = ordered('silent', 3);
+        const store = await commitArrivals([silent], toPeerReportingNoGapFor(silent.id.msgId));
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    it('reports again the first copy over another carrier than the copy that revealed the gap, whose lane runs its timers', async () => {
+        const store = await commitArrivals([ordered('over-rtc', 3)]);
+        const firstOverWs = await computeArrival(store, ordered('over-ws', 4), SUBSCRIBED_LEAF, WS_LEG_ARRIVAL);
+        expect(await store.commitBundle(firstOverWs)).toBe('committed');
+        const secondOverWs = await computeArrival(store, ordered('over-ws-again', 5), SUBSCRIBED_LEAF, WS_LEG_ARRIVAL);
+
+        expect(toGapReports(firstOverWs)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(firstOverWs)).toEqual([{ from: 1, to: 2 }]);
+        expect(toGapReports(secondOverWs)).toEqual([]);
+    });
+
+    // C1: at the WS server a WS-leg copy names the one send it is owed, its carrier prior, so a copy below the held
+    // ones names a missing send no held copy asked for.
+    it('at the WS server, reports and arms the send a copy below the held one is owed', async () => {
+        const store = await commitArrivals([fromWsLeg('three', 3, 2)], SUBSCRIBED_LEAF, WS_SERVER_ARRIVAL);
+        const two = await computeArrival(store, fromWsLeg('two', 2, 1), SUBSCRIBED_LEAF, WS_SERVER_ARRIVAL);
+
+        expect(toGapReports(two)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 1 }] }
+        ]);
+        expect(toRenewedRanges(two)).toEqual([{ from: 1, to: 1 }]);
+    });
+
+    it('at the WS server, at a position, reports each owed send once as the stream walks back to it', async () => {
+        const store = await commitArrivals([fromWsLeg('one', 1, 0)], SUBSCRIBED_LEAF, WS_SERVER_ARRIVAL);
+        const six = await computeArrival(store, fromWsLeg('six', 6, 5), SUBSCRIBED_LEAF, WS_SERVER_ARRIVAL);
+        expect(await store.commitBundle(six)).toBe('committed');
+        const five = await computeArrival(store, fromWsLeg('five', 5, 4), SUBSCRIBED_LEAF, WS_SERVER_ARRIVAL);
+        expect(await store.commitBundle(five)).toBe('committed');
+        const seven = await computeArrival(store, fromWsLeg('seven', 7, 6), SUBSCRIBED_LEAF, WS_SERVER_ARRIVAL);
+
+        expect([six, five, seven].map(toGapReports)).toEqual([
+            [{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 5, to: 5 }] }],
+            [{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 4, to: 4 }] }],
+            []
+        ]);
+        expect([six, five, seven].map(toRenewedRanges)).toEqual([[{ from: 5, to: 5 }], [{ from: 4, to: 4 }], []]);
+    });
+
+    it('asks by a repair request beside an overloaded copy\'s NACK only for, and naming only, a range no buffered copy reported', async () => {
+        const store = await commitArrivals([ordered('reveals', 3)]);
+        const opensNothing = await computeArrival(store, ordered('overloaded-inside', 4), OVERLOADED_LEAF);
+        const opensMore = await computeArrival(store, ordered('overloaded-beyond', 6), OVERLOADED_LEAF);
+
+        expect(toGapReports(opensNothing)).toEqual([]);
+        expect(toGapReports(opensMore)).toEqual([
+            { type: 'repair', reason: 'missing-seq', gapRequestNumber: 1, missingRanges: [{ from: 4, to: 5 }] }
+        ]);
     });
 });
 
@@ -255,3 +520,98 @@ describe('the owner row a buffered release writes', () => {
         });
     });
 });
+
+/** A receipted copy on the sender's one ordered track, numbered `seq`. */
+function ordered(msgId: string, seq: number): ALMessage {
+    const message = createFrozenReceiptedMessage(msgId, { seq });
+    return { ...message, ordering: { ...message.ordering!, orderingKey: 'feed' } };
+}
+
+/** The copy the sender handed to the WS server, which names the one earlier send it is owed: its carrier prior. */
+function fromWsLeg(msgId: string, seq: number, carrierPriorSeq: number): ALMessage {
+    const message = ordered(msgId, seq);
+    return {
+        ...message,
+        ordering: { orderingKey: 'feed', epoch: 0, seq, priorSeqByRecipient: {}, originPriorSeqByRecipient: {}, carrierPriorSeq }
+    };
+}
+
+/** A copy the WS server handed this page. */
+const WS_LEG_ARRIVAL: ArrivalPath = { source: { kind: 'trusted-server' }, orderingObserver: 'addressed' };
+
+/** A copy a client sent the WS server, which observes every track. */
+const WS_SERVER_ARRIVAL: ArrivalPath = {
+    source: {
+        kind: 'ws-client',
+        peerId: INBOUND_TEST_SENDER_PEER_ID,
+        authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' }
+    },
+    orderingObserver: 'every-track'
+};
+
+function withLifetime(msg: ALMessage, lifetimeMs: number): ALMessage {
+    return { ...msg, constraints: { ...msg.constraints, expiresAtMs: Date.now() + lifetimeMs } };
+}
+
+/**
+ * The subscribed leaf, overloaded by the time it plans the copy it read: its final plan refuses the copy `overloaded`,
+ * so the gap the copy's track shows goes with no gap NACK.
+ */
+const OVERLOADED_LEAF: ReceivingPeer = {
+    planner: (msg, source, observations) => {
+        const plan = SUBSCRIBED_LEAF.planner(msg, source, observations);
+        return observations.orderingObservation === undefined ? plan : {
+            ...plan,
+            dropReason: 'Node overloaded and congestion policy rejects handling',
+            dropReasonCode: 'overloaded',
+            localDelivery: { ...plan.localDelivery, enabled: false, deferred: false },
+            nack: { enabled: true, toPeerId: INBOUND_TEST_SENDER_PEER_ID, reason: 'overloaded', missingRanges: [] },
+            repair: { enabled: false, algo: 'none' }
+        };
+    },
+    canForward: false
+};
+
+/** The subscribed leaf, except that its plan of `msgId` names no NACK, as a copy whose plan repairs no gap. */
+function toPeerReportingNoGapFor(msgId: string): ReceivingPeer {
+    return {
+        planner: (msg, source, observations) => {
+            const plan = SUBSCRIBED_LEAF.planner(msg, source, observations);
+            return msg.id.msgId === msgId ? { ...plan, nack: { enabled: false, missingRanges: [] } } : plan;
+        },
+        canForward: false
+    };
+}
+
+async function commitArrivals(
+    arrivals: readonly ALMessage[],
+    peer: ReceivingPeer = SUBSCRIBED_LEAF,
+    path: ArrivalPath = RTC_ARRIVAL
+): Promise<ALInboundAdmissionStore> {
+    const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+    for (const msg of arrivals) {
+        expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, peer, path))).toBe('committed');
+    }
+    return admissionStore;
+}
+
+/** Every control of the bundle that asks for a gap: a gap NACK or a `missing-seq` request. */
+function toGapReports(bundle: ALInboundCommitBundle) {
+    return toControls(bundle).flatMap((control) => {
+        const asksGap = control.type === 'nack' ? control.payload.reason === 'gap' : control.type === 'repair' &&
+            control.payload.reason === 'missing-seq';
+        return asksGap && control.type !== 'ack'
+            ? [{
+                type: control.type,
+                reason: control.payload.reason,
+                gapRequestNumber: control.payload.gapRequestNumber,
+                missingRanges: control.payload.missingRanges
+            }]
+            : [];
+    });
+}
+
+/** The range of each renewal timer the bundle arms. */
+function toRenewedRanges(bundle: ALInboundCommitBundle) {
+    return bundle.durableEffects.flatMap((effect) => effect.payload.kind === 'renew-gap' ? [effect.payload.range] : []);
+}

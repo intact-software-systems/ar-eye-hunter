@@ -838,6 +838,13 @@ Until the sweep runs, every admission on that ordered track, which reads every b
 `ALAdmissionCorruptionError`; other tracks and every other row are untouched. Memory pairs start empty after a reload or
 a restart, so they hold no such row. Nothing is migrated.
 
+**The gap-report field.** The buffered slot's `gapReport` (D1101, ruled 2026-12-11 "Add a field to the row
+(Recommended)") is required in the contract and nullable. A slot the previous build wrote has no such field, and every
+reader (the admission read and the volatile eviction sweep) decodes its absence as null, a copy whose renewal chain runs
+no more: the next arrival behind that gap reports it and starts a chain. The field is part of the same JSON state row on
+memory, IndexedDB and PostgreSQL stores, so no schema changes, no row is migrated or backfilled, and
+`AL_ADMISSION_SCHEMA_ID` is not bumped. A gap report naming no range fails strict decoding.
+
 **The envelope-version window.** PostgreSQL rows carry no schema identity, so the roster-fence bump
 (D147) made older browser schemas incompatible, which current opening refuses without resetting them.
 The trace bump (D447) moved the envelope from `v: 3` to `v: 4` with a required `id.traceId`. On the
@@ -859,7 +866,7 @@ Web and API deploy together.
 | Control ingress                 | [`ALInboundControlAdmission`](./control/al-inbound-control-admission.ts) reads the tracked message and expected control peer, then [`computeALInboundControlAdmission`](./control/compute-al-inbound-control-admission.ts) and [`validateALInboundControlAdmission`](./control/validate-al-inbound-control-admission.ts) decide the candidate before a conditional commit of its state and effects. Unknown controls cannot create a pending data message.                                                                                                                                                                                       | A commit that wrote work announces it, and the configured control callback receives the acceptance. A commit conflict retains `admit-control` work, answers `pending-admission`, and the worker's replay reports the acceptance through the same callback.                             |
 | Admitted delivery               | `ALInboundAdmittedDelivery` decides on the surface its eligibility read carried, and reads that surface itself — the retained message and its stored planning state, from one session — for a claim that carries none. It then re-checks expiry and ordering before it dispatches locally or forwards through the supplied port.                                                                                                                                                                                                                                                                                                                 | The worker completes or reschedules the claimed QueueBox entry.                                                                                                                                                                                                                        |
 | Buffered release                | [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) reads progress and buffered work, computes a permitted release or resynchronization result, and commits the observed transition. A held copy is released after a layout change or its relay's departure too ("Room authority and the membership fence"). A release whose write is lost reads the slot and the progress and decides again in the same claim, three attempts in all with no wait; only when all three lose does it hand its work back (`retry`).                                                                                                                    | Local dispatch occurs only after the required release decision; the batch that completes it hands on the track's next delivery, a release or a dispatch (D190, D785), and later work becomes eligible through the same worker.                                                         |
-| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
+| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                                          | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
 
 **A delivery's completion.** After the application is handed an ordered message, its completion moves the track's
 delivery progress and deletes the slot in one write guarded on its position and its slot alone
@@ -1016,12 +1023,50 @@ obligation short-circuits, because the remaining checks read that obligation.
 arrives early inside a window of `AL_MESSAGE_RESOURCE_LIMITS.repairWindow` (256) sequences and at
 most `bufferedMessages` (256) and `bufferedBytes` (1 MiB) per track. An in-window gap is a `gap`
 observation whose `missingRanges` are the inclusive ranges between the contiguous head and the
-buffered set; the planner's NACK (`al.control.nack.v5`) and repair request
-(`al.control.repair.v3`) carry them, and the sender retransmits them by range. A copy held behind a gap stays
+buffered set; the planner's gap NACK (`al.control.nack.v5`) carries them, and the sender retransmits them by range. A copy held behind a gap stays
 held across a layout change and the departure of the relay it arrived through: its release and the end of a bounded
 hold judge its sender and its room again, not the hop it arrived over ("Room authority and the membership fence"). A
 release whose plan hands the application nothing completes the slot and states a `dispatch-decision` (`plan-dropped`
-or `local-disabled`) naming the message it read. A receiver asks again while a gap stands. The admission that reveals a newly missing range writes one `renew-gap` timer row for it
+or `local-disabled`) naming the message it read.
+
+A receiver reports a gap once (D1101, amending D679 and D680): the gap NACK is the gap's one report, sent with no
+`missing-seq` repair request beside it, since the origin folds both into one hint and a relay passes on only the NACK.
+An admission reports, and arms a renewal timer for, every missing sequence no buffered copy vouches for
+([`computeALInboundUnvouchedRanges`](./gap-renewal/compute-al-inbound-gap-renewal.ts)). Each buffered slot records
+what its own arrival reported (`gapReport`: the ranges it armed timers for and `chainEndsAtMs`, when that chain asks
+for the last time at the latest, 10.5 s after the report), or null when it reported nothing; a slot written before the
+record holds no field and reads as null. A buffered copy vouches for the ranges it reported while its chain is still
+to ask for them: it arrived over this arrival's carrier, whose lane runs its timers, its chain has not ended, and its
+timers, which expire with it (or, with no deadline of its own, a durable-effect retention after its report), run past
+that chain's end, or still have a renewal due after now at its earliest and before they expire at its latest
+(`isALInboundGapReportAskingOn`), so a burst of copies that live as long as their reporter rides its chain. A reporter
+that only outlives the arrival vouches for nothing: its chain may have asked for the last time it can, and nobody
+would ask for the arrival's gap again. A later copy behind a gap that stands therefore reports nothing, and a lost
+report is asked again by a timer about a second later. Three limits follow from the rule. A copy that lives 1.5 s or
+less never vouches, since its first renewal, due 1 to 1.5 s after its report, is not certain to run before it expires:
+every such copy behind a standing gap reports it, as before D1101 but by one control, and one that lives past 1 s may
+renew once as well. The rule reads each due time with no claim latency, so a renewal the lane claims after its reporter
+expired was vouched for and never ran; the next arrival reports. And the timer of a held start range outlives its copy
+(below), which the rule does not read, so an arrival after that copy's own lifetime arms a second chain beside the
+held one until the hold ends. An arrival's gap NACK names only the ranges it reports itself. A copy that reveals a
+missing sequence below every copy that reported one, as a WS server's `every-track` observer finds through a copy's
+carrier prior, reports that sequence and arms its timer. After a carrier hand-over the first copy over the new
+carrier reports the gap again and arms its timers there; the copies after it on that carrier report nothing. A copy
+the receiver refuses (`overloaded`, say) while its track shows a gap asks for it by a `missing-seq` request beside its
+refusal NACK under the same rule, and arms no timer. A counted RTC recipient whose page cannot sign its gap NACK
+sends the unsigned `missing-seq` request in its place, which its origin admits from a recipient its receipt expects,
+and every renewal does the same ([`signALInboundReceiptControls`](./receipt-proof/sign-al-inbound-receipt-controls.ts)):
+the missing send may have asked for no receipt, so no receipt timer of the origin's retries it. Once a chain has asked
+for the last time unanswered, the next arrival reports the gap once more and arms a fresh chain, so a route that
+dropped every request still gets one more after a reshape. One chain asks for a sequence at a time, except where a newer
+copy of a supersedence key replaces the copy that reported it: that copy's chain keeps asking with its own timers, but
+the report leaves with its slot, so the next arrival reports again and two chains ask until the older one ends. A
+previous build that reads a slot this one wrote refuses its unknown `gapReport` key as corrupt, so that track stalls
+until the slot goes. That holds after a rollback across this change, and while builds before and after it share one
+store during a deploy: a cluster in a rolling deploy, or two tabs of one session on different builds. It costs those
+tracks, not the store.
+
+A receiver asks again while a gap stands. The admission that reports a range writes one `renew-gap` timer row for it
 ([`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts)), keyed by the track, the range, the next request
 number and the revealing message (`toALInboundGapRenewalEffectId`) and due when the range went missing plus an
 interval ([`toALInboundWorkEntryDueAt`](./gap-renewal/compute-al-inbound-gap-renewal.ts) moves the planned row's due
@@ -1030,7 +1075,7 @@ time; every other inbound row is due at once). The intervals are
 7 s after the range went missing, each interval stretched by a factor between 1 and `gapRenewalMaxStretch` (1.5) that
 each inbound lane draws once from the runtime's `random`, so receivers behind one gap do not all ask at once. A run
 reads the track's ordering snapshot, asks again under its own number for exactly the part of its range still missing,
-with the gap NACK and `missing-seq` request an arrival would send (signed as that report is), and arms the next
+with the gap NACK an arrival would send (signed as that report is), and arms the next
 number; once nothing is missing, the track is gone or the row has expired it ends and writes nothing, and there is no
 request past 4. The last timer ends a bounded hold instead of asking a fourth time, on a track the entry rule below
 opened at `0` that has delivered nothing ("Entry, omission and witness"). Every row has a fixed id written if absent, so a run a lease recovery repeats finds what the first
@@ -1095,7 +1140,7 @@ cursor ([`ALInboundResyncCursor`](./al-inbound-resync-required.ts)) is where the
 track. Without the sink -- the WS server's case -- the message is dropped as before and the
 diagnostics state the refusal. A WS client admits every server frame as `trusted-server`, so a
 server publication that carries a sequence is ordered on the track
-`<orderingKey>:<serverPeerId>:<epoch>` (the default server peer id is `default-qbox-server`), and the NACK and repair request for its gap go to the server, since a
+`<orderingKey>:<serverPeerId>:<epoch>` (the default server peer id is `default-qbox-server`), and the gap NACK for its gap goes to the server, since a
 `trusted-server` source's `fromPeerId` is the message's `senderId`; the server repairs its own
 publication (D153). The recovery owner of a server track is the typed channel the publication's
 topic and type name, found as for any sender (D142). A receiver remembers a server track for its ordering-track TTL, by default the repository
@@ -1123,10 +1168,15 @@ ordering hop of every track, is never in an RTC copy's frozen audience, so the R
 over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
 that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
 buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
-server's receipt already answered for them or the origin can no longer write them again
-([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
-under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
-prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
+server's receipt already answered for them or the origin can no longer write them again, under the same repair-plan
+and eviction rules and the same bounded hold. A latest-wins copy owes it no start, here as at a session (D712): a send
+can be superseded, or end, after its frame leaves, so the send a latest-wins copy's carrier prior names may be one the
+origin will never write again (D1101). Every range a copy that owes the start reveals on a track still at `0` holds the
+start ([`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)): the WS send its carrier prior
+names, one further down that a buffered copy names, or the sends from the position where that chain of buffered copies
+reaches one naming no prior. So the hold ends 7 to 10.5 s after the last round, however many rounds the start walks
+down. A lower WS send that a latest-wins copy reveals holds no start, so the track waits after that range's fourth
+request, a stated limit. The WS send it waits for follows its own carrier prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
 alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
 named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
 pending admission keeps the first copy's `carrierPriorSeq` in that row
@@ -1180,7 +1230,8 @@ for a pending report, and only past that bound does the record raise the joiner 
 README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
 **Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
-most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
+most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p` at a
+session, each round of the start at the WS server,
 [`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)) to live at least as long as the
 track's ordering snapshot does from the reveal (`orderingTrackTtlMs`), whatever the copy's own lifetime, so the last
 timer runs however late the engine claims it; every other gap timer still expires with its message. The admission

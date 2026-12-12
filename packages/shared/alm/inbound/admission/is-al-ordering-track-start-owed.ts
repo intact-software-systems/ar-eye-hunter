@@ -47,7 +47,8 @@ export function toALOrderingTrackStartInput(input: ToALOrderingTrackStartInput):
  * record never names, a WS-leg copy's carrier prior speaks: the one WS send before it. Neither is owed where the copy's
  * plan repairs no gap, since the peer could never ask for the start, where the store evicted the track at its cap,
  * since its delivered past is forgotten, not absent, nor for a latest-wins copy, whose predecessor may have been
- * superseded before it was ever sent.
+ * superseded before it was ever sent, or, at the WS server, superseded or ended after the copy's frame left (D712,
+ * D1101).
  */
 export function isALOrderingTrackStartOwed(input: ALOrderingTrackStartInput): boolean {
     const seq = input.msg.ordering?.seq;
@@ -61,14 +62,6 @@ export function isALOrderingTrackStartOwed(input: ALOrderingTrackStartInput): bo
     const prior = { priorSeq: resolveALOrderingPriorSeq(input.msg, input.selfPeerId), lastContiguousSeq: 0, seq };
     return isALOrderingInformativePrior(prior) && prior.priorSeq <= AL_MESSAGE_RESOURCE_LIMITS.repairWindow &&
         isALFrozenMulticastRecipient(input.msg.targets, input.selfPeerId);
-}
-
-/**
- * The first sequence of the start a copy owes: the track's first at a session, the carrier prior at the WS server,
- * whose gap asks for that one WS send alone.
- */
-export function toALOrderingTrackStartSeq(input: Pick<ALOrderingTrackStartInput, 'msg' | 'observer'>): number {
-    return input.observer === 'every-track' ? input.msg.ordering?.carrierPriorSeq ?? 1 : 1;
 }
 
 /** A recipient's position on a track, and a copy above it with the prior its record names, if any. */

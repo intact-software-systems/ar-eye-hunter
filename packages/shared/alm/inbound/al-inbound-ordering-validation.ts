@@ -2,7 +2,7 @@ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-code
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
-import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, type ALOrderingTrackSnapshot, type ALSeqRange } from '../../al-contracts/al-runtime.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALAdmissionBackend } from '../al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
@@ -11,6 +11,7 @@ import {
     decodeALAdmissionCarrier,
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
+    decodeALAdmissionSeqRanges,
     decodeALAdmissionString
 } from '../al-admission-value-validation.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
@@ -39,6 +40,12 @@ export interface ALInboundBufferedCopyCarrier {
     readonly ackToPeerId: string | null;
 }
 
+/** The gap a buffered copy's arrival reported, and when the renewal chain that arrival armed asks for the last time. */
+export interface ALInboundGapReport {
+    readonly missingRanges: readonly ALSeqRange[];
+    readonly chainEndsAtMs: number;
+}
+
 export interface ALInboundOrderedDeliverySnapshot extends ALBufferedOrderedMessageSnapshot {
     /** The carrier the buffered message arrived on: its release is claimed and dispatched by that runtime. */
     readonly carrier: ALDeliveryCarrier;
@@ -53,6 +60,8 @@ export interface ALInboundOrderedDeliverySnapshot extends ALBufferedOrderedMessa
      * bounded hold passed after the run this copy ends.
      */
     readonly completesThrough: number;
+    /** The gap the copy's own arrival reported and armed a renewal chain for; null when it reported none (D1101). */
+    readonly gapReport: ALInboundGapReport | null;
     readonly delivery?: ALInboundDeliveryOwner;
 }
 
@@ -70,19 +79,18 @@ export interface ALStoredInboundBufferedSnapshot {
     readonly carrier: ALDeliveryCarrier;
     readonly copyCarriers: readonly ALInboundBufferedCopyCarrier[];
     readonly completesThrough: number;
+    readonly gapReport: ALInboundGapReport | null;
     readonly delivery?: ALInboundDeliveryOwner;
 }
 
-/** The record fields of a stored buffered slot, which every reader of the row decodes. */
-export const AL_INBOUND_BUFFERED_SLOT_FIELDS = [
-    'trackKey',
-    'seq',
-    'message',
-    'plan',
-    'carrier',
-    'copyCarriers',
-    'completesThrough'
-] as const;
+/**
+ * The record fields of a stored buffered slot, which every reader of the row decodes. A slot may lack its gap report,
+ * which a slot written before the report was recorded never held, and its delivery owner.
+ */
+export const AL_INBOUND_BUFFERED_SLOT_FIELDS = {
+    required: ['trackKey', 'seq', 'message', 'plan', 'carrier', 'copyCarriers', 'completesThrough'],
+    optional: ['gapReport', 'delivery']
+} as const;
 
 export interface ALInboundBufferedSlot {
     readonly trackKey: string;
@@ -138,6 +146,7 @@ export function toALStoredInboundBufferedSnapshot(
         carrier: snapshot.carrier,
         copyCarriers: snapshot.copyCarriers,
         completesThrough: snapshot.completesThrough,
+        gapReport: snapshot.gapReport,
         ...(snapshot.delivery === undefined ? {} : { delivery: snapshot.delivery })
     };
 }
@@ -146,7 +155,11 @@ export function decodeALInboundBufferedSnapshot(
     value: unknown,
     slot: ALInboundBufferedSlot
 ): ALStoredInboundBufferedSnapshot {
-    const snapshot = decodeALAdmissionRecord(value, AL_INBOUND_BUFFERED_SLOT_FIELDS, ['delivery']);
+    const snapshot = decodeALAdmissionRecord(
+        value,
+        AL_INBOUND_BUFFERED_SLOT_FIELDS.required,
+        AL_INBOUND_BUFFERED_SLOT_FIELDS.optional
+    );
     const trackKey = decodeALAdmissionString(snapshot.trackKey);
     const seq = decodeALAdmissionNumber(snapshot.seq);
     const message = decodeALInboundMessageReference(snapshot.message);
@@ -160,6 +173,7 @@ export function decodeALInboundBufferedSnapshot(
         throw new TypeError('Persisted buffered copy carriers must name the slot carrier first, each pair once');
     }
     const completesThrough = decodeALAdmissionNumber(snapshot.completesThrough);
+    const gapReport = decodeALInboundGapReport(snapshot.gapReport);
     if (
         trackKey !== slot.trackKey || slot.key !== `${slot.prefix}${seq}` ||
         !isALInboundDeliveryReaching({ seq, completesThrough }, seq)
@@ -173,7 +187,7 @@ export function decodeALInboundBufferedSnapshot(
         throw new TypeError('Persisted buffered plan does not match its sequence');
     }
     if (snapshot.delivery === undefined) {
-        return { trackKey, seq, message, plan, carrier, copyCarriers, completesThrough };
+        return { trackKey, seq, message, plan, carrier, copyCarriers, completesThrough, gapReport };
     }
     const delivery = decodeALAdmissionRecord(snapshot.delivery, ['effectId']);
     return {
@@ -184,8 +198,22 @@ export function decodeALInboundBufferedSnapshot(
         carrier,
         copyCarriers,
         completesThrough,
+        gapReport,
         delivery: { effectId: decodeALAdmissionString(delivery.effectId) }
     };
+}
+
+/** A slot written before the report was recorded holds none, and reads as a copy whose chain runs no more. */
+function decodeALInboundGapReport(value: unknown): ALInboundGapReport | null {
+    if (value === undefined || value === null) {
+        return null;
+    }
+    const report = decodeALAdmissionRecord(value, ['missingRanges', 'chainEndsAtMs']);
+    const missingRanges = decodeALAdmissionSeqRanges(report.missingRanges);
+    if (missingRanges.length === 0) {
+        throw new TypeError('A persisted gap report must name the missing ranges it reported');
+    }
+    return { missingRanges, chainEndsAtMs: decodeALAdmissionNumber(report.chainEndsAtMs) };
 }
 
 function toBufferedCopyKey(copy: ALInboundBufferedCopyCarrier): string {
@@ -248,6 +276,7 @@ export async function readALInboundBufferedMessage(
         carrier: stored.carrier,
         copyCarriers: stored.copyCarriers,
         completesThrough: stored.completesThrough,
+        gapReport: stored.gapReport,
         ownerRetainUntilMs: owner.retainUntilMs,
         ...(stored.delivery === undefined ? {} : { delivery: stored.delivery })
     };

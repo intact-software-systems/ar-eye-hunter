@@ -734,8 +734,8 @@ sentence, or the question); its status.
 - [D676](alm/d477-d681.md#d676): The maintainer's rulings of 2026-11-19 on recovery under loss, part two (D675). Status: In force; confirmed by D922.
 - [D677](alm/d477-d681.md#d677): Part B as built: a WS client holds a first-hop wait until the server answers for its receipted send (D676). Status: In force.
 - [D678](alm/d477-d681.md#d678): The server answers a duplicate of a message it admitted with `admitted` again, and its limit (D676). Status: In force; confirmed by D922.
-- [D679](alm/d477-d681.md#d679): A gap request carries its request number, and the number is part of every identity a request is deduplicated … Status: In force; confirmed by D922.
-- [D680](alm/d477-d681.md#d680): The receiver asks again while a gap stands: one `renew-gap` timer row per newly revealed range (part A, D676). Status: In force; amended by D725.
+- [D679](alm/d477-d681.md#d679): A gap request carries its request number, and the number is part of every identity a request is deduplicated … Status: In force; confirmed by D922; amended by D1101.
+- [D680](alm/d477-d681.md#d680): The receiver asks again while a gap stands: one `renew-gap` timer row per newly revealed range (part A, D676). Status: In force; amended by D725, D1101.
 - [D681](alm/d477-d681.md#d681): The repair budget counts per requester, and is 4 by default (part A, D676). Status: In force; confirmed by D922.
 - [D682](alm/d682-d851.md#d682): The `repair-exhausted` cell restated with a budget of one, as ruled (D676), and the harness contracts split … Status: In force; confirmed by D922.
 - [D683](alm/d682-d851.md#d683): The cells: `seeded-loss-stream` returns and `seeded-loss-unreceipted-stream` is new, green in nine runs, with … Status: In force.
@@ -1156,6 +1156,7 @@ sentence, or the question); its status.
 - [D1098](alm/d962-onwards.md#d1098): T25: a held send is claimed once and not again before its hand-over deadline: where is the defect, and what is … Status: In force.
 - [D1099](alm/d962-onwards.md#d1099): Does an RTC send still wait 1 s for a pending ordering report, when a hosted run recorded a report later than that with the socket up? Status: In force.
 - [D1100](alm/d962-onwards.md#d1100): Which sessions does a manual formation `plan` cover, and what should the contract be? Status: In force.
+- [D1101](alm/d962-onwards.md#d1101): Should a receiver send one report per gap, instead of a gap NACK and a `missing-seq` request for every later message? Status: In force.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
 - [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.
 - [D1104](alm/d962-onwards.md#d1104): T6-1: what should a left member's RTC room send end as? Status: In force.

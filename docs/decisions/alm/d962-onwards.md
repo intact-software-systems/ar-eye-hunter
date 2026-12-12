@@ -4086,6 +4086,234 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ms normally and up to 0.8 s under load. Neither closes the `connect` way in.
 > - Answer: "Keep it, document it (Recommended)".
 
+### D1101
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D679; amends D680
+- Question: Should a receiver send one report per gap, instead of reporting the gap again, by a gap NACK
+  and a `missing-seq` repair request, for every later message that arrives while the gap stands? Asked in
+  the session of 2026-12-11; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "One report per gap (Recommended)". The gap NACK is a gap's one report: an arrival no longer
+  sends a `missing-seq` repair request beside it, and a renewal (D680) asks again by its gap NACK alone. An
+  arrival reports, and arms a renewal for, every missing sequence no buffered copy vouches for;
+  `computeALInboundUnvouchedRanges` answers that from the admission's read. A buffered copy vouches for the
+  ranges its own arrival reported while the renewal chain that arrival armed may still ask for them: it arrived
+  over the arrival's carrier, its chain has not yet reached its last renewal, and its renewals, which expire with it
+  (or, for a copy with no deadline, a durable-effect retention after its report), run past that chain's end, or still
+  have a renewal due after now at its earliest and before they expire at its latest (`isALInboundGapReportAskingOn`;
+  the lane's stretch is not recorded, so a renewal is read across the whole stretch range). The last clause lets a
+  burst of copies that live as long as their reporter ride its chain, as the re-review of round 3 asked: a rule that
+  required the reporter to outlive the arrival had every copy of a burst living under 10.5 s report again. A reporter
+  that only outlives the arrival vouches for nothing (re-review 4, below). So a later arrival
+  behind a gap that stands reports nothing, a lost first report is renewed even when the copy that revealed it
+  lives less than the first renewal's delay, a copy that reveals a sequence below every copy that reported one (a
+  WS server's `every-track` observer, through the carrier prior) reports and arms it, and after a carrier
+  hand-over the first arrival over the new carrier reports the gap and arms its renewals there. This amends D680,
+  which armed only the ranges an arrival found newly missing. The arrival's gap NACK names only the ranges it reports;
+  a range a buffered copy vouches for is that copy's to ask for. A
+  copy the receiver refuses while its track shows a gap still sends a `missing-seq` request beside its refusal
+  NACK, under the same rule, and arms no renewal. The gap NACK stays because every consumer reads it: the
+  origin folds both controls into one repair hint, a relay passes on only the gap NACK toward the origin, the
+  WS server repairs from it, and it alone carries the receiver's signature and `relayHopsLeft`. The request
+  number keeps D679's meaning: 1 for the report an arrival causes, one more at each renewal. The wire, the
+  control versions and the writes are unchanged; the decoders still accept a `missing-seq` request. The
+  buffered slot gains one field, below.
+- Amended the same day, ruling "Send the unsigned request (Recommended)": a counted RTC recipient whose page
+  cannot sign its gap NACK sends the unsigned `missing-seq` request as that gap's one report, renewed as the
+  NACK is (`signALInboundReceiptControls`). Never both from one arrival or one renewal. The origin admits the
+  request from a recipient its receipt expects. Without it nothing repaired a missing send that asked for no
+  receipt below a revealing copy that asked for one.
+- Amended the same day, rulings "Next arrival restarts (Recommended)" and "Add a field to the row
+  (Recommended)": once a gap's chain has asked for the last time unanswered, the next arrival reports the gap
+  once more and arms a fresh chain. One chain asks for a sequence at a time, except where a newer copy of a
+  supersedence key replaces the copy that reported it: that copy's chain keeps asking with its own timers, but the
+  report leaves with its slot, so the next arrival reports again and two chains ask until the older one ends.
+  Carrying the report to the newer slot would also need the older copy's timer end recorded. Each buffered slot
+  records the gap its own arrival reported, the ranges it armed renewals for and when that chain asks for the
+  last time at the latest (`gapReport`: `missingRanges` and `chainEndsAtMs`, 10.5 s after the report, the
+  intervals at their longest stretch), or null when it reported none. A slot written before the record holds no
+  field and reads as null, a copy whose chain runs no more: no migration and no backfill. The slot is the same
+  JSON state row on every store (memory, IndexedDB and PostgreSQL), so no schema changes. A restart can come up
+  to 3.5 s after a chain stretched less than the most actually ended.
+- Amended the same day, ruling "In #1172, test first (Recommended)", as corrected by ruling "Restore the exclusion
+  (Recommended)": every range a copy that owes the start reveals on a track still at position 0 holds it at the WS
+  server (`isALOrderingHeldStartRange`): the WS send its carrier prior names, one further down that a buffered copy
+  names, or the sends from the position where that chain of buffered copies reaches one naming no prior. So the
+  bounded hold ends 7 to 10.5 s after the last round, whichever such copy revealed it. Before, a range that began
+  below the revealing copy's carrier prior held no start, so a round asked down a chain of buffered copies did not
+  end the hold. A latest-wins copy still owes no start, at a session or at the WS server (D712,
+  `isALOrderingTrackStartOwed`). Round 2 removed that exclusion at the WS server on the claim that the origin never
+  names a superseded send as a carrier prior, so the exclusion guarded nothing there. The re-review disproved it: a
+  send can be superseded, or end, after its frame leaves, so a latest-wins copy can follow a send the origin no
+  longer owes. Without the exclusion the server held that copy for a send that never comes, delivered only part of
+  what main delivers, and could write a corrupt record; against main, 32 fuzz cases main handles cleanly stalled or
+  resynchronised. The stall the exclusion leaves stays on main and is a stated limit: at the WS server, a lower WS
+  send that a latest-wins copy reveals holds no start, so the track waits after that range's fourth request.
+- Corrected 2026-12-12, after re-review 4, with no new ruling: a reporter no longer vouches because its timers last
+  as long as the arrival's own would. Round 4 added that clause to hold back reports from short-lived copies behind a
+  longer-lived reporter, and no test pinned it. A reporter of 5 s asks at 0, 1 and 3 s and its request at 7 s never
+  runs; an arrival at 3.2 s living 1.5 s then asked for nothing, ever, where `main` asks at once (the same for a
+  reporter of 9 s and an arrival at 7.1 s). Now a reporter vouches only while its chain has not ended and its timers
+  run through that end (ruling "Next arrival restarts"), or while one of its renewals is certainly still to come.
+  Measured in the runtime, a reporter then an arrival, 1,872 cells (26 reporter lifetimes, 12 arrival times, both
+  ends of the stretch, arrivals living 1.5 s, 60 s or as long as the reporter): the arrival's gap is asked for
+  nothing where `main` asks in 18 cells, all of them the ruled restart window, a reporter that outlives 10.5 s and an
+  arrival 7.1 or 10.4 s after its report. Three limits stay, each on the limits page.
+  - A copy that lives 1.5 s or less never vouches, since its first renewal is due 1 to 1.5 s after its report and
+    is not certain to run. Twenty copies 50 ms apart behind one gap send 4 to 6 gap NACKs from 2 reporters when each
+    lives 1,501 ms to 4.4 s and 3 or 4 from 1 reporter from 4.6 s up, where `main` sends 22 to 24 gap NACKs and as many repair
+    requests; living 1,001 to 1,500 ms they send 42 at the shortest stretch (each reports and renews once) and 21 at
+    the longest, against 22 and 22 on `main`. Forty copies living 1.5 s behind a reporter of 5 s that has asked for
+    the last time send 80 gap NACKs at the shortest stretch and 40 at the longest, against 40 and 40 repair requests
+    on `main`; living 2 s they send 4. The removed clause sent none of those 80, and left the last of them unasked.
+  - The rule reads a renewal's due time with no claim latency. A reporter of 4.6 s whose third request is due at
+    4.5 s vouches for an arrival at 2.9 s; claimed 100 ms late, that request never runs, on `main` as here, and here
+    the arrival asked for nothing. A margin of `m` before the reporter's expiry would move the 1.5 s floor above to
+    1.5 s + `m`, and none is applied. Measured with one patched in: at 100 ms that arrival asks, and a burst of 20
+    copies living 1,501 to 1,600 ms sends 42 gap NACKs where it sends 4; at 3 s (the engine's idle ceiling) bursts
+    living up to 4.4 s send 42 to 63 and a stream of copies living 4.4 s sends 642 in 12 s, against 242 and 242
+    repair requests on `main`, and a request claimed 3.2 s late is still vouched for and lost.
+  - The timer of a held start range outlives its copy, and the rule reads the copy's own lifetime: a recorded copy of
+    5 s on a track at its start, then a copy at 3.2 s, sends 6 gap NACKs from two chains until the hold ends, where
+    `main` sends 4 and 4 repair requests.
+- Reason, as the question or the chosen option gives it: the question measured 20 later messages causing 40
+  reports and one resend in a local test, and one failed hosted T25 run in which the sender spent about 6.6 s
+  of a 9 s batch taking in 24 such reports, so the held message did not get its turn in time. The chosen
+  option: "Send one report instead of two, and only when something new is missing. Test first, own PR. It
+  does not add any write outside AppInbox. If the first report is lost, the resend waits for the renewal 1
+  to 1.5 s later, where today the next message repeats the report at once."
+- Code and tests: `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts`,
+  `packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordering-validation.ts`,
+  `packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
+  `packages/tests/shared/alm/lost-repair-frame-stream.test.ts`,
+  `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
+  `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-admission.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-gap-renewal-after-reshape.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-gap-renewal.test.ts`
+- Source: Maintainer answers in the session of 2026-12-11.
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> T25's slow batches: when a message is missing, the receiver reports the gap again for every later message
+> that arrives, and sends two reports each time: "I am missing this" and "please resend it". In a local
+> test, 20 later messages caused 40 reports and one resend. In one failed hosted run the sender spent about
+> 6.6 s of a 9 s batch taking in 24 such reports, which is why the held message did not get its turn in
+> time. Should the receiver send one report per gap instead? This changes the protocol behaviour recorded
+> in D679, so it needs your ruling. Skipping repeated work on the sender side needs none, and I have
+> started that.
+>
+> - Options:
+>   - "One report per gap (Recommended)": "Send one report instead of two, and only when something new is
+>     missing. Test first, own PR. It does not add any write outside AppInbox. If the first report is lost,
+>     the resend waits for the renewal 1 to 1.5 s later, where today the next message repeats the report at
+>     once."
+>   - "Only drop the double": "Send one report instead of two, but still for every later message. A lost
+>     report is still repeated at once. Removes about half of the reports. Estimated from records: up to
+>     3.8 s of one 9 s batch and 1.0 s of the other 7.3 s batch."
+>   - "Leave the protocol alone": "Only the sender-side skip lands, and T25 stays open. That skip helps with
+>     repeated repairs, not with the time spent taking in reports."
+> - Answer: "One report per gap (Recommended)".
+
+The amending question and its options, word for word as put to the maintainer on 2026-12-11, one question at a
+time:
+
+> One report per gap (#1172), case 1 of 2. A receiver's page sometimes can't sign its "I am missing this"
+> report. Today it sends an unsigned "please resend it" request instead, and the sender resends. With #1172 it
+> sends nothing and waits for the sender's own receipt timer, which retries about every 2 s. One case has no
+> backup: the missing message asked for no receipt but the message after it did. Then nothing ever repairs the
+> gap. What should a page that can't sign do?
+>
+> - Options:
+>   - "Send the unsigned request (Recommended)": "The unsigned "please resend it" becomes that gap's one report,
+>     renewed like the NACK. It is still one report per gap, and no gap is left without a repair."
+>   - "Send nothing, document it": "Keep #1172 as it is: rely on the sender's receipt timer, and list the
+>     no-receipt case on the limits page as a stated gap."
+> - Answer: "Send the unsigned request (Recommended)".
+>
+> One report per gap (#1172), case 2 of 2. A receiver repeats its gap report on a timer, four times over about 7
+> to 10.5 s. If all four go unanswered, #1172 stays silent about that gap until the message that revealed it
+> expires. Today every later message repeats the report, so after a route change, such as a relay leaving, the gap
+> can still be repaired over the new route. With #1172 it can't, as read from the code (not run). What should
+> happen once the renewals run out?
+>
+> - Options:
+>   - "Next arrival restarts (Recommended)": "After the fourth renewal goes unanswered, the next message that
+>     arrives reports the gap once more and starts a fresh chain of four renewals. A dead route still gets a
+>     retry, and reports stay bounded: at most one chain at a time."
+>   - "Stay silent, document it": "Keep #1172 as it is: no further report until the revealing message expires,
+>     and list it on the limits page as a stated gap."
+> - Answer: "Next arrival restarts (Recommended)".
+
+The question that followed, asked after the implementer found the ruling needs chain state the stored row lacked,
+and its options, word for word:
+
+> #1172, your ruling "Next arrival restarts": after four unanswered renewals, the next arriving message reports
+> the gap again. To do that, the receiver must know whether a renewal chain for that gap is still running. Its
+> stored data can't tell today: a held message's stored row doesn't record which message reported the gap or when
+> its chain ends. Either the stored row changes or the check costs extra reads. None of the options writes outside
+> AppInbox. Which way?
+>
+> - Options:
+>   - "Add a field to the row (Recommended)": "Each held message's stored row also records the gap ranges it
+>     reported and when its renewal chain ends (at most 10.5 s later). No extra reads. An existing row without the
+>     field reads as "no chain running", so no migration."
+>   - "Narrow an existing field": "Keep the row's shape, but its stored `nack` plan field records only what that
+>     message itself reported. The arrival then reads the reporters' pending renewal rows: at most 3 extra reads
+>     per reported range. Changes what an existing stored field means."
+>   - "Read every renewal row": "No stored change: check the renewal rows of every held message, up to about 768
+>     reads per arrival. Costly under load."
+> - Answer: "Add a field to the row (Recommended)".
+
+The question on the latest-wins stall (header "Defect 1"), asked after round 1, and its options, word for word:
+
+> Defect 1, the WS stall: when a WS sender has lost two messages in a row, the server asks for the second missing
+> one only once and starts no timer, so the room track can stay held for minutes. #1172 (open, one gap report per
+> gap) already fixes this when the message that exposes the gap is an ordinary one. When that message is
+> latest-wins, one rule (`isALOrderingTrackStartOwed`) refuses to treat it as a held start, so the track still
+> waits forever. The origin already leaves superseded sends out of what it says it owes, so that refusal looks
+> unneeded at the WS server. Where should the latest-wins case be fixed?
+>
+> - Options:
+>   - "In #1172, test first (Recommended)": "#1172 owns this rule and file and already fixes the ordinary case.
+>     Add the failing test, fix the latest-wins case, and correct the limits page's line 73 in the same PR,
+>     before its review. One owner, one review, no conflict between two PRs."
+>   - "Own PR after #1172 merges": "Keeps #1172's scope as reviewed so far. A second PR on the same file later,
+>     and the latest-wins stall stays on main until then."
+>   - "Own PR now": "Starts at once beside #1172, but both change the same gap-renewal files, so whichever merges
+>     second must resolve the conflict and re-validate."
+> - Answer: "In #1172, test first (Recommended)".
+
+The question after the re-review of that change, and its options, word for word:
+
+> #1172 round 2 removed the WS server's latest-wins exclusion, on my claim that it looked unneeded. The re-review
+> disproved that. A message can be replaced after its frame leaves, so a latest-wins first message now reaches a
+> case that writes a corrupt record. In the fuzz against main, 32 cases that main handles cleanly now stall or
+> resync, while 69 cases that fail on main are fixed. #1175 removes the corruption but not the stalls. How should
+> #1172 proceed?
+>
+> - Options:
+>   - "Restore the exclusion (Recommended)": "#1172 puts back main's latest-wins exclusion at the WS server and keeps
+>     the rest only where the fuzz against main shows no new stall. The latest-wins stall stays on main, stated on
+>     the limits page, and becomes its own PR once #1175 and #1138 have landed and their combined effect is
+>     measured against main. D1101 and the README are corrected. Lowest risk, and #1172 can land soon."
+>   - "Land #1175 and #1138 first": "Keep the round-2 change, but hold #1172 until #1175 and #1138 merge. Then pin
+>     the corrupt-record case and one stall case in #1172 and fix whatever remains there. Keeps one PR, but #1172
+>     waits, and the 32 regressions are not yet shown to disappear with #1138."
+>   - "Fix the stalls in #1172": "Keep the change and fix the new stalls inside #1172. The cause is replaced slots
+>     in the server's buffer, the same family as the 55 stalls. That likely needs a replaced slot's prior to outlive
+>     the slot, which may change a stored row and would come back to you as its own question. #1172 grows a lot."
+> - Answer: "Restore the exclusion (Recommended)".
+
 ### D1102
 
 - Date: 2026-12-09

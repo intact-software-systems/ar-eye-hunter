@@ -2867,8 +2867,20 @@ are served. A gap that stands is asked for again: the hop renews its request
 for the sequences still missing about 1 s, 3 s and 7 s after they went missing,
 each interval stretched by a random factor between 1 and 1.5 drawn per
 receiver, and numbers each request, so the sender answers a renewal with a new
-retransmission while the reports later arrivals make of the same gap draw
-nothing more. A frame that is only late, by well under a second, draws no
+retransmission. The hop reports a gap once, by one gap NACK, when an arrival
+reveals it; later arrivals behind the same gap report nothing, so a report
+lost on its way is asked again by the first renewal, about a second later
+(D1101). A later arrival reports a missing sequence again only when no
+buffered copy that reported it, over the same carrier, still has a renewal
+certainly due before its timers expire, or keeps them running past its
+chain: after a carrier hand-over the first arrival over the new carrier
+reports it, and a message that lives 1.5 s or less never spares a later one
+its report. Once the four requests went unanswered (10.5 s after the report
+at the latest), the next arrival reports the gap once more and starts a fresh
+chain of renewals, so a gap whose requests died on an old route is repaired
+over the new one. A counted RTC recipient that cannot sign its gap NACK sends
+an unsigned `missing-seq` repair request as the report. Reports of a gap the
+sender already answered draw nothing more. A frame that is only late, by well under a second, draws no
 renewal. Renewal holds on direct links and through RTC relays alike, on a
 receipted track and on an `ack: 'none'` one: a renewal asks the peer the gap was
 first reported to while that peer still forwards to the receiver, and the

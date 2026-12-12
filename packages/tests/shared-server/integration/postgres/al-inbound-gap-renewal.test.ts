@@ -15,7 +15,7 @@ import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-co
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -85,13 +85,13 @@ describe('Postgres inbound gap renewal', () => {
         await waitUntil(beforeMs + 900);
         expect((await readTimerRow(stores, second, 2)).status).toBe(EntityStatus.NEW);
         expect(readRenewalNumbers(controls)).toEqual([]);
-        await expect.poll(() => readRenewalNumbers(controls), { timeout: 5_000 }).toEqual([2, 2]);
+        await expect.poll(() => readRenewalNumbers(controls), { timeout: 5_000 }).toEqual([2]);
         expect((await readTimerRow(stores, second, 2)).status).toBe(EntityStatus.COMPLETED);
         expect((await readTimerRow(stores, second, 3)).status).toBe(EntityStatus.NEW);
         await runtime.admitIncomingMessage(createMessage('first', 1, 30_000), SCOPED_WS_SOURCE);
         await expect.poll(async () => (await readTimerRow(stores, second, 3)).status, { timeout: 5_000 })
             .toBe(EntityStatus.COMPLETED);
-        expect(readRenewalNumbers(controls)).toEqual([2, 2]);
+        expect(readRenewalNumbers(controls)).toEqual([2]);
     });
 
     postgresIt('never claims a timer that expires before it is due, and the expiry sweep removes it', async () => {
@@ -109,6 +109,28 @@ describe('Postgres inbound gap renewal', () => {
         expect(readRenewalNumbers(controls)).toEqual([]);
         await new PSqlResourceInboxMaintenance(database).deleteExpired();
         expect(await readStoredTimerStatuses(database, toTimerKey(stores, second, 2))).toEqual([]);
+    });
+
+    // D1101: no migration; a slot a build before the gap report wrote reads as no chain running, so the next copy reports.
+    postgresIt('reads a slot written with no gap report as one reporting nothing, so the next copy reports the gap again', async () => {
+        const database = requireSql(sql);
+        const stores = createStores(database, 'old-row');
+        const controls: ALMessage[] = [];
+        const runtime = createRuntime(stores, controls);
+        const third = createMessage('third', 3, 30_000);
+        await runtime.admitIncomingMessage(third, SCOPED_WS_SOURCE);
+        const trackKey = toALOrderingTrackKey(third)!;
+        const slotKey = `%${RUN_ID}-old-row%:buffered:${trackKey}:3`;
+        const stripped = await database`
+            update runtime_state_store set store_value = (store_value::jsonb - 'gapReport')::text
+            where store_key like ${slotKey} returning store_key`;
+        expect(stripped).toHaveLength(1);
+        const release = await stores.admissionStore.readBufferedRelease({ trackKey, seq: 3, nowMs: Date.now() });
+        expect(release?.snapshot.gapReport).toBeNull();
+
+        await runtime.admitIncomingMessage(createMessage('fourth', 4, 30_000), SCOPED_WS_SOURCE);
+
+        await expect.poll(() => readFirstGapReports(controls), { timeout: 5_000 }).toEqual([[{ from: 1, to: 2 }], [{ from: 1, to: 2 }]]);
     });
 });
 
@@ -210,6 +232,16 @@ async function readStoredTimerStatuses(sql: PostgresSql, key: Key): Promise<read
         where ri_topic_id = ${key.topicId} and ri_resource_id = ${key.resourceId} and fk_ext_bank_id = ${key.contextId}
     `;
     return rows.map((row) => row.ri_status);
+}
+
+/** The ranges of each first gap report this receiver sent, in send order. */
+function readFirstGapReports(controls: readonly ALMessage[]): readonly (readonly ALSeqRange[] | undefined)[] {
+    return controls.flatMap((message) => {
+        const control = decodeALPeerControlMessage(message).right;
+        return control?.type === 'nack' && control.payload.reason === 'gap' && control.payload.gapRequestNumber === 1
+            ? [control.payload.missingRanges]
+            : [];
+    });
 }
 
 /** The number of every renewal the runtime sent, NACK and repair request alike, in send order. */
