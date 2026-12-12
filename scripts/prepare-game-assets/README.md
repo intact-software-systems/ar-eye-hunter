@@ -397,7 +397,20 @@ the explorer, so its right foot appears on your left when facing you.
 Set one surface above the other. Choose Walk or Run, change direction, press
 Interact and pause. Change the step heights with playback paused. Switch
 quality to check that the pose and interaction count survive replacement.
-Choosing a different game starts a fresh actor and resets the count.
+Choosing another build or body starts a fresh placement and resets the count.
+
+Choose a **Scout** entry to try the transferred movements on wider shoulders
+and longer arms. [Transfer compatible Actions](../../assets/3d/rallar-scout/README.md)
+in Blender before preparing a different body. Both rigs use the same playback code.
+In Relic the local hunter uses Wayfinder and other hunters use Scout. Changing
+viewpoint retains the player anchor and loads the new body with fresh playback.
+
+Use **Helmet lamp** and **Shoulder guard** to dress either running rig. Toggle
+them with playback paused or during Interact. The field kit follows the head
+and arm through quality changes. Removing a piece releases it. For game code
+create one `ExplorerOutfit(actor, scene)` per placement and call
+`outfit.update({ headlamp: true, shoulderGuard: false })` when the kit changes.
+These rigid pieces do not simulate cloth or affect play. See [GA11](../../docs/decisions/game-assets/ga11.md#ga11).
 
 For a game, pass `ground: { left: 0.08, right: -0.06 }` in the motion input
 for an 8 cm rise and a 6 cm drop. Values are model-local metres relative to

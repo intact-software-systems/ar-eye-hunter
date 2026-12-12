@@ -11,6 +11,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 
 import { AdaptiveModels } from '../../packages/game-assets/adaptive-models.ts';
+import { ExplorerOutfit } from '../../packages/game-assets/explorer-outfit.ts';
 import { modelQualityChoices } from '../../packages/game-assets/model-quality.ts';
 import { placeExplorer } from '../../packages/game-assets/place-explorer.ts';
 
@@ -43,6 +44,8 @@ const count = document.querySelector('#count')!;
 const reachError = document.querySelector('#error')!;
 const reach = document.querySelector<HTMLInputElement>('#reach')!;
 const gaze = document.querySelector<HTMLInputElement>('#gaze')!;
+const lamp = document.querySelector<HTMLInputElement>('#lamp')!;
+const guard = document.querySelector<HTMLInputElement>('#guard')!;
 
 const canvas = document.querySelector('canvas')!;
 const engine = new Engine(canvas, true);
@@ -167,6 +170,10 @@ function selectGame(): void {
     models = collection;
     document.querySelector('h1')!.textContent = asset.title;
     const actor = placeExplorer(collection, origin, asset.id);
+    const outfit = new ExplorerOutfit(actor, scene);
+    const dress = () => outfit.update({ headlamp: lamp.checked, shoulderGuard: guard.checked });
+    lamp.onchange = guard.onchange = dress;
+    dress();
     quality.onchange = () => collection.setQuality(modelQualityChoices[quality.selectedIndex]);
     engine.runRenderLoop(() => {
         const elapsedSeconds = playing ? Math.min(0.1, engine.getDeltaTime() / 1000) : 0;
