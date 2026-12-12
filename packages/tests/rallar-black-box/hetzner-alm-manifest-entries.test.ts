@@ -270,6 +270,8 @@ describe('ALM conformance hosted lane families', () => {
             ...ALM_CONFORMANCE_SINGLE_HOP_CARRIERS.map((carrier) => `alm-${carrier}-fenced-delivery`),
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-fenced-catch-up`),
             'alm-ws-fenced-rejection',
+            'alm-rtc-left-sender-own-refusal',
+            'alm-rtc-with-ws-fallback-left-sender-own-refusal',
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-leader-confirms`),
             'alm-ws-no-leader-refused',
             'alm-rtc-no-leader-refused',

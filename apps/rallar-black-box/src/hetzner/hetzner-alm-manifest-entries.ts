@@ -61,6 +61,7 @@ import { noLeaderRefused } from '@shared-test/rallar-bb-test/conformance/alm/sce
 import { fencedCatchUp } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/membership-fence/fenced-catch-up.ts';
 import { fencedDelivery } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/membership-fence/fenced-delivery.ts';
 import { fencedRejection } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/membership-fence/fenced-rejection.ts';
+import { leftSenderOwnRefusal } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/membership-fence/left-sender-own-refusal.ts';
 import { pacedIsolationLists } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/publication/paced-isolation-lists.ts';
 import { orderingGapRepair } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/ordering-gap-repair.ts';
 import { repairExhausted } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/repair-exhausted.ts';
@@ -172,6 +173,8 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'fenced-catch-up', carriers: fencedCatchUp.carriers },
     // The same for the sender, which leaves before it sends.
     { scenarioKey: 'fenced-rejection', carriers: fencedRejection.carriers },
+    // And for its RTC sibling's sender, which leaves through its own page before it sends.
+    { scenarioKey: 'left-sender-own-refusal', carriers: leftSenderOwnRefusal.carriers },
     // The leader cells' lane evidence is local and the hosted full read's; manifest 22 stays as recorded.
     { scenarioKey: 'leader-confirms', carriers: leaderConfirms.carriers },
     { scenarioKey: 'no-leader-refused', carriers: noLeaderRefused.carriers },

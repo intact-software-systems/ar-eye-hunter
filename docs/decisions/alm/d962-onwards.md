@@ -4156,6 +4156,123 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
 
+### D1104
+
+- Date: 2026-12-09
+- Status: In force
+- Question: What should a left member's RTC room send end as? T6-1, asked in the session of
+  2026-12-09; the question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Rejected by own refusal (Recommended)". An RTC origin judges its own room send by its
+  own member row in its room snapshot: once that row reads `left`, `removed` or `banned`, the origin
+  refuses the send at its first admission, `rejected` with `failure: { kind: 'refused', reason:
+  'unauthorized' }` and no attempt, receipted or not, on an exact overlay and in a carrier gap
+  alike, and a peer-addressed send that names the room as well as a multicast. The refusal is the
+  origin's own, so `rtc-with-ws-fallback` hands the send to no carrier.
+  The page reads its departure from the answer of its own `rooms.leave`, which it already stores in
+  its room cache: no server change, no new wire value, no stored field. The second point the
+  question raised, a receiptless send that is never told, is resolved by the same option, and was
+  not asked separately.
+- Reason, as the question or the chosen option gives it: once the page has its leave's answer, the
+  refusal closes the delivery window from the sender's side for every send it admits after that
+  answer, and ends the receiptless silence for those sends, through the authority refusal that
+  already exists.
+- Limit: the refusal reaches only a send the origin admits after the page read its leave's answer.
+  - Sends made while the leave request is in flight still go out, and their receivers deliver or
+    fence them as before.
+  - A page that departs by another path (another tab, a removal by another member, a request the
+    server answers to someone else) does not read its departure. It still sends, and a receiver that
+    has read the departure fences the copy as before.
+  - A send the origin held in a carrier gap under `rtc` before the leave and dequeues after it is
+    never sent, but its handle ends `expired`, not `rejected`: the dispatch authority reads the
+    refusal, the dequeued plan drops the send `unauthorized`, and the row completes with no
+    settlement.
+  - A send the origin admitted before the page read its leave, but submits after it, meets the
+    refusal at send time: its attempts end `no-targets` and the handle `failed` (`attempt-failed`,
+    `no-targets`), not `rejected`, under both strategies, receipted or not.
+  - A send whose audience the origin froze before the page read its leave, but signs after it, fails
+    its signature `key-not-registered` (the room no longer names the page's key) and is refused
+    `unsupported`: `rejected` under `rtc`, handed to WS under the fallback strategy.
+  - These three post-admission ends are 1.0 limits, as ruled on 2026-12-11 ("State as limits now
+    (Recommended)", below). The question named the first two; the third is stated under the same
+    ruling and has the same character, since nothing goes out over RTC.
+  - A receipted send already sent before the leave stays `transport-accepted` and ends `expired` when
+    no receiver answers it. Under `rtc-with-ws-fallback`, a send handed to WS in a carrier gap before
+    the leave is carried by WS, whose server refuses a departed member's send `membership-fenced`.
+  - The origin's carriage refusals run before its room authority. An exclusive send, a
+    `local-checkpoint` send that asks for a sequence, and a send on a granted topic (the left page's
+    key is gone from the room) are refused `unsupported` first: `rejected` under `rtc`, handed to WS
+    under the fallback strategy. A `group-leader` send and an ordered send meet the departure
+    refusal.
+  - That the WS server fences each send handed to it here is traced from code and from the `ws`
+    cell `fenced-rejection`; no test hands these sends to a real server.
+  - A guest is refused like any member, as traced from code, not tested: the page's principal is its
+    client id (`initialise-browser-middleware.ts`), which is the principal of its member row
+    (`room-guest-request.ts`).
+
+  The limits page states these.
+- Code and tests: `packages/shared/multicast/compute-rtc-outbound-carrier-availability.ts`,
+  `packages/shared/multicast/room-authority/resolve-rtc-room-peer-denial.ts`,
+  `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`, and
+  `DEPARTED_GROUP_MEMBER_STATUSES` in `packages/shared/api/group-types.ts`;
+  `packages/tests/shared-web/messages/browser-left-sender-origin-end.test.ts`,
+  `packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts`; the lane cell
+  `left-sender-own-refusal` over `rtc` and `rtc-with-ws-fallback`, which leaves through the page's
+  own `rooms.leave` recipe command; the carrier matrix's `left-sender-send` row.
+- Source: Maintainer answers in the sessions of 2026-12-09 (T6-1) and 2026-12-11 (the post-admission
+  ends); #1173.
+
+The question and its options, word for word as put to the maintainer on 2026-12-09:
+
+> T6-1. When a member leaves a room, their page doesn't learn that it left: the server refuses its
+> room read and pushes the new state only to the members still in the room. So over RTC the left
+> page keeps sending room messages. Over WS the server refuses them at once as `membership-fenced`.
+> Over RTC, what happens is up to the receivers: (a) a receiver that hasn't applied the leave yet
+> (about 1 s locally) delivers and acknowledges the message, so a non-member's message reaches the
+> room; (b) once the receivers have the leave, plain `rtc` ends `failed` (`receipt-exhausted`, hop
+> refused) and the fallback strategy hands over to WS and ends `rejected` `membership-fenced`; (c) a
+> send without receipts stays `transport-accepted` forever, with no word. What should a left
+> member's RTC room send end as?
+>
+> - Options:
+>   - "Rejected by own refusal (Recommended)": The page learns its own leave (e.g. from its leave's
+>     mutation response) and refuses its own send before it goes out, through the existing
+>     authority refusal: `rejected`, reason `unauthorized`. This closes the delivery window from the
+>     sender's side and ends the receiptless silence. Cost: a way for the page to learn its leave, an
+>     origin-only check, a first-admission verdict for it.
+>   - "Rejected, membership-fenced": As above, but the reason reads `membership-fenced`, as WS says.
+>     Cost: everything above, plus a new refusal reason in the shared lifecycle contract, its
+>     decoders and the matrix vocabulary, and a rule that the strategy must not fall back on it.
+>   - "Keep it and state it": No product change. The matrix records today's ends, including that a
+>     left member's message is delivered while receivers lag, and that receiptless sends are never
+>     told. That is a security-relevant statement, so stating it is itself a ruling.
+> - Answer: "Rejected by own refusal (Recommended)".
+> - Second point (receiptless silence): resolved by option 1 — the origin refuses before sending, so
+>   no separate asking.
+
+The question on the post-admission ends and its options, word for word as put to the maintainer on
+2026-12-11:
+
+> T6 (#1173): after a page reads its own leave, a new RTC room send now ends `rejected`
+> (unauthorized) before anything goes out, as you ruled. A send admitted before the leave was read
+> ends differently. If it was waiting in a carrier gap, it is dropped when released and ends
+> `expired` at its deadline. If it was admitted but not yet sent, it ends `failed` (attempt-failed,
+> no-targets). In both cases nothing goes out, but the app sees `expired` or `failed` rather than
+> `rejected`. Should these end `rejected` too?
+>
+> - Options:
+>   1. "State as limits now (Recommended)": Keep #1173 as it is: both ends are pinned by tests and
+>      stated in D1104, the limits page and the API reference. Nothing is sent either way, so it
+>      only affects which end state the app reads. A refusal found at release time currently
+>      settles nothing for any cause, so changing it is a wider change to the outbound lane best
+>      done on its own later, if ever.
+>   2. "Fix in its own PR now": Make a refusal found after admission, at release or at send time,
+>      settle the handle `rejected` for every refusal cause, not only departure. A change to the
+>      outbound lane's dequeue settlement, test first, with its own review.
+>   3. "Fix it inside #1173": Same fix, but in T6's PR. #1173 grows into the outbound lane and needs
+>      another review round before it can land.
+> - Answer: "State as limits now (Recommended)".
+
 ### D1108
 
 - Date: 2026-12-09

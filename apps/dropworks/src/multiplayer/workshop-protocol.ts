@@ -11,8 +11,8 @@ import { decodeDrawingInk } from '../drawing/ink.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
-/** Bumped whenever a packet's shape changes; a peer on another protocol is asked to reload. */
-export const WORKSHOP_PROTOCOL = 6;
+/** Peers must understand the same board keys, drawing rules and packet shapes to share a round. */
+export const WORKSHOP_PROTOCOL = 7;
 
 export namespace WorkshopPacket {
     /** A guest asks the host for the state of its join; the host answers with state or a pulse. */

@@ -223,6 +223,7 @@ export const RALLAR_BLACK_BOX_COMMAND_FIELDS = {
         optional: ['roomId', 'applicationId', 'workspaceId', 'scope', 'roomRef', 'layout', 'landing', 'reason']
     },
     'formation.readiness': { required: [], optional: ['roomId', 'applicationId', 'workspaceId', 'scope', 'roomRef'] },
+    'rooms.leave': { required: [], optional: [] },
     health: { required: [], optional: ['includeRtcDiagnostics'] },
     stats: { required: [], optional: [] },
     close: { required: [], optional: ['targetCommandId'] },

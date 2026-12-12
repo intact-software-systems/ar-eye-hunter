@@ -2,11 +2,28 @@ import { expect, test } from '@playwright/test';
 
 import { readBoundingBox } from './board-browser.ts';
 
+for (const [width, height] of [[1366, 768], [1920, 1080], [3440, 1440], [5120, 1440]]) {
+    test(`the complete board and controls fit a ${width}×${height} desktop`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto('/');
+        await page.getByRole('button', { name: 'Chalk' }).waitFor();
+        const canvas = page.locator('#drawing');
+        const board = await readBoundingBox(canvas);
+        expect(board.width / board.height).toBeCloseTo(16 / 9, 2);
+        await expect(canvas).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: 'Drop shapes' })).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('#count')).toBeInViewport({ ratio: 1 });
+        await canvas.click({ position: { x: board.width / 2, y: board.height / 2 } });
+        await page.getByRole('button', { name: 'Drop shapes' }).click();
+        await expect(page.locator('#phase')).toHaveText('Under way');
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    });
+}
+
 test('a wide desktop board can fill the screen and return to the same drawing', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/');
     const canvas = page.locator('#drawing');
-    expect((await readBoundingBox(canvas)).width).toBeGreaterThan(1500);
     await canvas.click({ position: { x: 300, y: 200 } });
     await page.getByRole('button', { name: 'Full screen', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeInViewport();

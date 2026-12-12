@@ -247,10 +247,11 @@ test('a player invited before the first host arrives can return to solo and star
     const { room } = admission;
 
     await page.goto('/#' + new URLSearchParams({ room: room.groupId, invite }));
-    await page.getByRole('button', { name: 'Join shared workshop' }).click();
+    await page.getByRole('button', { name: 'Join game' }).click();
     await expect(page.locator('#room-status')).toContainText(/waiting/i);
     await page.getByRole('button', { name: 'Back to solo' }).click();
-    await page.getByRole('button', { name: 'Start shared workshop' }).click();
+    await page.getByRole('button', { name: 'Play with friends' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 25000 });
 });
 
@@ -320,7 +321,8 @@ test('the invitation is available only after the host saves the first board', as
         await route.continue();
     });
     try {
-        await page.locator('#multiplayer').click();
+        await page.getByRole('button', { name: 'Play with friends' }).click();
+        await page.getByRole('button', { name: 'Create room' }).click();
         await saving.promise;
         await expect(page.locator('#sharing')).toBeHidden({ timeout: 1000 });
     }
@@ -406,14 +408,14 @@ workshopTest(
         try {
             const refused = await context.newPage();
             await refused.goto(wrong.href);
-            await refused.getByRole('button', { name: 'Join shared workshop' }).click();
+            await refused.getByRole('button', { name: 'Join game' }).click();
             await expect(refused.locator('#room-status')).toHaveText(
                 'This workshop is full or the invitation has ended.'
             );
             await refused.close();
             const guest = await context.newPage();
             await guest.goto(invitation.href);
-            await guest.getByRole('button', { name: 'Join shared workshop' }).click();
+            await guest.getByRole('button', { name: 'Join game' }).click();
             await expect(guest.locator('#room-status')).toContainText('2/4 players', { timeout: 10000 });
         }
         finally {
