@@ -3,7 +3,7 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
 import { createTerrain, landscapes, sizes } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { chunkKey, editTerrain, groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { chunkKey, editTerrain, groundLevel, terrainCell, touchesCreation } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 for (const landscape of landscapes) {
@@ -65,4 +65,15 @@ it('refuses a footprint hanging off a terrain boundary and an unreachable game s
     expect(validateWorld({ ...world, objects: [item] })).not.toEqual([]);
     const game = { instructions: 'Play', seconds: 60, goal: 1, teams: false, spawn: { x: 150, z: 0 }, objectives: [] };
     expect(validateWorld({ ...world, game })).not.toEqual([]);
+});
+
+it('protects the full footprint and a custom spawn from terrain strokes', () => {
+    const world = createWorld('w');
+    const object = { ...createObject(world, 'gate', { x: 4, z: 0 }), sketch: createTrout() };
+    const brush = { center: { x: 3, y: 0, z: 0 }, radius: 1, mode: 'Raise', material: 'Rock' } as const;
+    expect(touchesCreation({ ...world, objects: [object] }, brush)).toBe(true);
+    expect(touchesCreation({ ...world, objects: [object] }, { ...brush, center: { x: 20, z: 0, y: 0 } })).toBe(false);
+    expect(touchesCreation({ ...world, game: { instructions: '', goal: 1, seconds: 10, teams: false, objectives: [], spawn: { x: 4, z: 0 } } }, brush)).toBe(
+        true
+    );
 });

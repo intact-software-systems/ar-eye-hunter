@@ -1,5 +1,6 @@
 import { Check, ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
+import type { SoundBank } from '../controls/sound-bank.ts';
 import { sounds } from '../rules/object-rule.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
 import { AbilityIcon } from './ability-icon.tsx';
@@ -26,7 +27,10 @@ const help: Record<Ability, string> = {
     Teleport: 'Step here to travel to another creation.',
     Spin: 'Turn around the centre of this creation.'
 };
-export function AbilityEditor(focus: RuleFocus) {
+interface AbilityFocus extends RuleFocus {
+    readonly audio: SoundBank;
+}
+export function AbilityEditor(focus: AbilityFocus) {
     const [choice, select] = useState<{ name: Ability; item: RuleFocus['item']; }>();
     if (choice && choice.item !== focus.item) {
         select(undefined);
@@ -79,11 +83,11 @@ export function AbilityEditor(focus: RuleFocus) {
         </>
     );
 }
-interface SettingsProps extends RuleFocus {
+interface SettingsProps extends AbilityFocus {
     readonly name: Ability;
     readonly close: () => void;
 }
-function Settings({ item, studio, name, close }: SettingsProps) {
+function Settings({ item, studio, name, close, audio }: SettingsProps) {
     const [draft, change] = useState(() => setAbility(item, name, true));
     const settings = draft.abilities!;
     const active = item.abilities?.enabled.includes(name);
@@ -135,12 +139,23 @@ function Settings({ item, studio, name, close }: SettingsProps) {
             {name === 'Play sound' && (
                 <label>
                     Sound<select
+                        aria-label="Sound"
                         value={settings.sound}
                         onChange={(e) => patch({ sound: e.target.value as AbilitySettings['sound'] })}
                     >
                         {sounds.map((sound) => <option key={sound}>{sound}</option>)}
                     </select>
                 </label>
+            )}
+            {name === 'Play sound' && (
+                <button
+                    onClick={() => {
+                        audio.unlock();
+                        audio.play(settings.sound);
+                    }}
+                >
+                    {audio.muted ? 'Muted' : 'Listen to ' + settings.sound}
+                </button>
             )}
             {name === 'Bounce' && (
                 <label>
@@ -236,7 +251,15 @@ function Settings({ item, studio, name, close }: SettingsProps) {
                 </button>
             )}
             <div className="row try-actions">
-                <button disabled={!!conflict} onClick={() => studio.tryObject(draft, name)}>Try {name}</button>
+                <button
+                    disabled={!!conflict}
+                    onClick={() => {
+                        audio.unlock();
+                        studio.tryObject(draft, name);
+                    }}
+                >
+                    Try {name}
+                </button>
                 <button
                     className="primary"
                     disabled={!!conflict}

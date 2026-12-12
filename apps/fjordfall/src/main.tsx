@@ -162,12 +162,12 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         return <div className="loading">Opening Fjordfall…</div>;
     }
     return (
-        <div onClickCapture={() => audio.unlock()} className={'studio ' + view.mode.toLowerCase()}>
+        <div className={'studio ' + view.mode.toLowerCase()}>
             {view.mode !== 'Play' && <Header studio={studio} audio={audio} />}
             {view.mode === 'Draw'
                 ? <DrawingTools studio={studio} />
                 : <Stage studio={studio} view={view} audio={audio} />}
-            {(view.mode === 'Build' || view.testing) && <Inspector studio={studio} />}
+            {(view.mode === 'Build' || view.testing) && <Inspector studio={studio} audio={audio} />}
             {view.notice && (
                 <button role="alert" className="notice" onClick={() => studio.message('')}>
                     {view.notice}

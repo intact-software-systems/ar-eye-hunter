@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Studio } from '../world/studio.ts';
 import { createTerrain, landscapes, sizes, terrainMaterials, type Terrain } from './landscapes.ts';
-import { editTerrain, modes, type Brush, type Cell } from './voxel-world.ts';
+import { editTerrain, modes, touchesCreation, type Brush, type Cell } from './voxel-world.ts';
 
 export interface TerrainTool extends Brush {
     readonly center: Cell;
@@ -101,7 +101,16 @@ export function TerrainEditor({ studio }: { studio: Studio; }) {
                             </label>
                         ))}
                     </div>
-                    <button className="primary" onClick={() => save(editTerrain(terrain, tool.center, tool))}>
+                    <button
+                        className="primary"
+                        onClick={() => {
+                            if (touchesCreation(world, tool)) {
+                                studio.message('Move the brush clear of creations and the spawn point.');
+                                return;
+                            }
+                            save(editTerrain(terrain, tool.center, tool));
+                        }}
+                    >
                         Apply brush
                     </button>
                     <label>

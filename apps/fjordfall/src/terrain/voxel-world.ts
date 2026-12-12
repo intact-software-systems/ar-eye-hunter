@@ -1,4 +1,5 @@
-import type { GroundPoint } from '../world/fjord-world.ts';
+import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import { computeFootprint, overlaps } from '../world/footprint.ts';
 import { baseLevel, type Terrain, type TerrainMaterial } from './landscapes.ts';
 export interface Cell extends GroundPoint {
     readonly y: number;
@@ -91,6 +92,25 @@ export function groundLevel(world: Terrain, point: GroundPoint) {
         level--;
     }
     return level;
+}
+export function touchesCreation(world: FjordWorld, brush: { center: Cell; radius: number; }) {
+    const protectedAreas = world.objects.map((item) => computeFootprint(item));
+    if (world.game) {
+        protectedAreas.push({ ...world.game.spawn, width: 2, depth: 2, yaw: 0 });
+    }
+    const { center, radius } = brush;
+    for (let x = -radius; x <= radius; x++) {
+        for (let z = -radius; z <= radius; z++) {
+            if (x * x + z * z > radius * radius) {
+                continue;
+            }
+            const column = { x: center.x + x + .5, z: center.z + z + .5, width: 1, depth: 1, yaw: 0 };
+            if (protectedAreas.some((area) => overlaps(area, column))) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 export function editTerrain(world: Terrain, center: Cell, brush: Brush): Terrain {
     const edits = { ...world.edits };

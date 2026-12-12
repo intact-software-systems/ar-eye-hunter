@@ -120,7 +120,7 @@ export function Stage({ studio, view, audio }: StageProps) {
                 <div className="failure">
                     {issue}
                     <button onClick={retry}>Retry graphics</button>
-                    {mode === 'Play'
+                    {mode === 'Play' || (studio.room && !studio.room.host)
                         ? <PlayControls studio={studio} />
                         : <button onClick={() => studio.mode('Draw')}>Draw</button>}
                 </div>

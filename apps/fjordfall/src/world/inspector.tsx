@@ -1,6 +1,7 @@
 import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import type { SoundBank } from '../controls/sound-bank.ts';
 import { GameEditor } from '../games/game-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
@@ -122,7 +123,7 @@ function Properties({ studio, item }: RuleFocus) {
         </details>
     );
 }
-function ObjectPanel(focus: RuleFocus) {
+function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
     const [tabName, openTab] = useState('Abilities');
     function tab(name: string) {
         focus.studio.tool('Orbit');
@@ -179,7 +180,7 @@ function Shape(focus: RuleFocus) {
         </>
     );
 }
-export function Inspector({ studio }: { studio: Studio; }) {
+export function Inspector({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     const { pending, selected, world } = studio.snapshot();
     const [collapsed, collapse] = useState(false);
     const item = studio.selection;
@@ -216,7 +217,7 @@ export function Inspector({ studio }: { studio: Studio; }) {
                         ))}
                     </div>
                     {item
-                        ? <ObjectPanel key={item.id} item={item} studio={studio} />
+                        ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
                         : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
                 </>
             ))}
