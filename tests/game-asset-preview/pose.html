@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rallar · Pose viewer</title>
+    <link rel="stylesheet" href="./studio.css">
+    <link rel="stylesheet" href="./pose.css">
+  </head>
+  <body>
+    <header>
+      <strong>Rallar</strong><span>Pose viewer</span>
+      <a href="./">Asset studio</a>
+    </header>
+    <main>
+      <aside>
+        <h2>Game build</h2>
+        <label>Selection <select id="game"></select></label>
+        <label>Quality <select id="quality"></select></label>
+        <section>
+          <h2>Movement</h2>
+          <label>Gait
+            <select id="gait">
+              <option value="0">Idle</option>
+              <option value="1.5">Walk</option>
+              <option value="4">Run</option>
+            </select>
+          </label>
+          <label for="direction">Travel angle</label>
+          <input id="direction" type="range" min="-180" max="180" step="5" value="0">
+          <button id="gesture">Interact</button>
+        </section>
+        <section>
+          <h2>Playback</h2>
+          <dl id="metrics">
+            <div><dt>Body</dt><dd id="body"></dd></div>
+            <div><dt>Interactions</dt><dd id="count"></dd></div>
+          </dl>
+        </section>
+      </aside>
+      <article>
+        <div id="stage">
+          <h1>Wayfinder explorer</h1>
+          <output id="status" role="status">Loading explorer…</output>
+          <canvas aria-label="Game pose"></canvas>
+          <div class="gesture">Drag to orbit · Scroll or pinch to zoom</div>
+        </div>
+        <footer>
+          <button id="play">Pause</button>
+          <button id="reset">Reset camera</button>
+        </footer>
+      </article>
+      <aside>
+        <h2>Foot placement</h2>
+        <p>Set the ground height under each foot in centimetres.</p>
+        <label for="left">Left foot</label>
+        <input id="left" type="range" min="-10" max="10" value="8">
+        <label for="right">Right foot</label>
+        <input id="right" type="range" min="-10" max="10" value="0">
+        <button id="level">Level ground</button>
+      </aside>
+    </main>
+    <script type="module" src="./pose.ts"></script>
+  </body>
+</html>

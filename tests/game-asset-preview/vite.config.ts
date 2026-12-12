@@ -29,7 +29,11 @@ export interface StudioAsset extends StudioEntry {
 const labels = new Map([['ar-eye-hunter-v1', 'AR Eye Hunter'], ['relic-hunters-v1', 'Relic Hunters']]);
 
 export default defineConfig(async ({ command }) => {
-    const build = { outDir: '../../tmp/game-asset-studio', emptyOutDir: true };
+    const build = {
+        outDir: '../../tmp/game-asset-studio',
+        emptyOutDir: true,
+        rolldownOptions: { input: ['index.html', 'pose.html'] }
+    };
     if (command !== 'build') {
         return { build, appType: 'mpa' as const };
     }

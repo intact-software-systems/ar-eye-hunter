@@ -1,0 +1,169 @@
+import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera.js';
+import { Engine } from '@babylonjs/core/Engines/engine.js';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
+import '@babylonjs/core/Materials/PBR/pbrMaterial.js';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { Scene } from '@babylonjs/core/scene.js';
+
+import { AdaptiveModels } from '../../packages/game-assets/adaptive-models.ts';
+import { modelQualityChoices } from '../../packages/game-assets/model-quality.ts';
+import { placeExplorer } from '../../packages/game-assets/place-explorer.ts';
+
+import type { StudioAsset, StudioLayout } from './vite.config.ts';
+
+declare const STUDIO_ASSETS: readonly (StudioAsset | StudioLayout)[];
+
+const explorers = STUDIO_ASSETS.filter((asset): asset is StudioAsset =>
+    'levels' in asset && asset.id === 'rallar-explorer'
+);
+const game = document.querySelector<HTMLSelectElement>('#game')!;
+const quality = document.querySelector<HTMLSelectElement>('#quality')!;
+const gait = document.querySelector<HTMLSelectElement>('#gait')!;
+const play = document.querySelector<HTMLButtonElement>('#play')!;
+const gesture = document.querySelector<HTMLButtonElement>('#gesture')!;
+const status = document.querySelector<HTMLOutputElement>('#status')!;
+const body = document.querySelector('#body')!;
+const count = document.querySelector('#count')!;
+
+const canvas = document.querySelector('canvas')!;
+const engine = new Engine(canvas, true);
+const scene = new Scene(engine);
+scene.clearColor = new Color4(0, 0, 0, 0);
+const camera = new ArcRotateCamera('orbit', 1.2, 1.34, 3.18, new Vector3(0, 0.94, 0), scene);
+camera.minZ = 0.05;
+camera.lowerRadiusLimit = 0.6;
+camera.upperRadiusLimit = 7;
+camera.upperBetaLimit = Math.PI / 2;
+camera.wheelDeltaPercentage = 0.08;
+camera.panningSensibility = 0;
+camera.attachControl(false);
+camera.storeState();
+document.querySelector<HTMLButtonElement>('#reset')!.onclick = () => camera.restoreState();
+const resize = new ResizeObserver(() => engine.resize());
+resize.observe(canvas);
+new HemisphericLight('sky', new Vector3(0, 1, 0.4), scene).intensity = 1.2;
+new DirectionalLight('key', new Vector3(0.6, -0.8, -1), scene).intensity = 1.6;
+const rim = new DirectionalLight('rim', new Vector3(-0.6, -0.3, 1), scene);
+rim.diffuse = new Color3(0.2, 0.9, 1);
+rim.intensity = 2;
+
+function createStep(side: number, accent: string) {
+    const surface = MeshBuilder.CreateBox('support', { width: 0.82, depth: 1.34, height: 0.25 }, scene);
+    surface.position.x = side * 0.416;
+    const material = new StandardMaterial('stone', scene);
+    material.diffuseColor = Color3.FromHexString('#19212b');
+    material.specularColor = Color3.Black();
+    surface.material = material;
+    const stripe = MeshBuilder.CreateBox('stripe', { width: 0.76, depth: 0.01, height: 0.016 }, scene);
+    stripe.parent = surface;
+    stripe.position.set(0, 0.08, 0.67);
+    const trim = new StandardMaterial('trim', scene);
+    trim.diffuseColor = Color3.Black();
+    trim.specularColor = Color3.Black();
+    trim.emissiveColor = Color3.FromHexString(accent);
+    stripe.material = trim;
+    return surface;
+}
+
+function slider(id: string, unit: string): HTMLInputElement {
+    const input = document.querySelector<HTMLInputElement>('#' + id)!;
+    const output = document.createElement('output');
+    input.labels![0].append(output);
+    const update = () => output.value = input.value + unit;
+    input.oninput = update;
+    update();
+    return input;
+}
+
+const left = slider('left', ' cm');
+const right = slider('right', ' cm');
+const direction = slider('direction', '°');
+const leftStep = createStep(-1, '#ffaf70');
+const rightStep = createStep(1, '#75e4ce');
+document.querySelector<HTMLButtonElement>('#level')!.onclick = () => {
+    for (const input of [left, right]) {
+        input.value = '0';
+        input.dispatchEvent(new Event('input'));
+    }
+};
+
+const origin = new TransformNode('feet', scene);
+let playing = true;
+let interact = false;
+play.onclick = () => {
+    playing = !playing;
+    play.textContent = playing ? 'Pause' : 'Play';
+};
+gesture.onclick = () => {
+    if (!playing) {
+        play.click();
+    }
+    interact = true;
+};
+
+let models: AdaptiveModels | undefined;
+function updateLabel(element: Element, value: string): void {
+    if (element.textContent !== value) {
+        element.textContent = value;
+    }
+}
+
+function selectGame(): void {
+    engine.stopRenderLoop();
+    models?.dispose();
+    delete canvas.dataset.level;
+    const asset = explorers[game.selectedIndex];
+    if (!asset) {
+        status.value = 'No game includes the explorer.';
+        return;
+    }
+    const collection = new AdaptiveModels(scene, {
+        files: { [asset.id]: asset.levels },
+        baseUrl: './' + asset.game + '/',
+        quality: modelQualityChoices[quality.selectedIndex],
+        fetch,
+        requestRedraw: () => {} // The orbit camera already draws continuously.
+    });
+    models = collection;
+    const actor = placeExplorer(collection, origin);
+    quality.onchange = () => collection.setQuality(modelQualityChoices[quality.selectedIndex]);
+    engine.runRenderLoop(() => {
+        const elapsedSeconds = playing ? Math.min(0.1, engine.getDeltaTime() / 1000) : 0;
+        const ground = { left: left.valueAsNumber / 100, right: right.valueAsNumber / 100 };
+        leftStep.position.y = ground.left - 0.125;
+        rightStep.position.y = ground.right - 0.125;
+        actor.update({
+            elapsedSeconds,
+            speed: Number(gait.value),
+            direction: direction.valueAsNumber * Math.PI / 180,
+            action: interact ? 'Interact' : undefined,
+            ground
+        });
+        interact = false;
+        collection.update(camera, elapsedSeconds);
+        scene.render();
+        if (actor.level !== undefined && canvas.dataset.level !== String(actor.level)) {
+            canvas.dataset.level = String(actor.level);
+        }
+        status.value = actor.error?.message ??
+            (actor.model ? asset.label + ' · LOD ' + actor.level : 'Loading explorer…');
+        updateLabel(body, actor.baseClip ?? '—');
+        updateLabel(count, String(actor.interactions));
+    });
+}
+
+game.replaceChildren(...explorers.map((asset) => new Option(asset.label, asset.game)));
+quality.replaceChildren(...modelQualityChoices.map((choice) => new Option(choice)));
+game.onchange = selectGame;
+selectGame();
+window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) {
+        resize.disconnect();
+        engine.dispose();
+    }
+});

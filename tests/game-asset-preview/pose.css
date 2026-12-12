@@ -1,0 +1,11 @@
+header a { margin-left: auto; }
+input[type=range] { width: 100%; margin: 0 0 16px; }
+label[for] { justify-content: space-between; }
+label output { color: var(--accent); font-variant-numeric: tabular-nums; }
+#stage canvas { touch-action: none; }
+#play { min-width: 76px; }
+#game { max-width: 66%; }
+@media (max-width: 560px) {
+    article { height: 62dvh; }
+    header a { font-size: 13px; }
+}

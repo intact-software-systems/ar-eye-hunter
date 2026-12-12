@@ -28,6 +28,7 @@ header svg { width: 29px; }
 strong { font-size: 21px; letter-spacing: -0.7px; }
 header span { color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; margin-left: 6px; }
 header button { margin-left: auto; }
+a { color: var(--accent); text-underline-offset: 4px; }
 button, select {
     background: #1d2937;
     border: 1px solid #3a4b5e;
