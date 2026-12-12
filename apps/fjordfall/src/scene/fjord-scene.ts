@@ -73,7 +73,7 @@ export class FjordScene {
             entry.light = item.light;
             const mesh = entry.surface.mesh;
             mesh.position.set(item.x, 0, item.z);
-            mesh.rotation.y = item.turns * Math.PI / 2;
+            mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
             mesh.visible = true;
             mesh.material.emissive.setHex(0);
             mesh.updateMatrixWorld();
@@ -174,7 +174,7 @@ export class FjordScene {
             mesh.visible = pose.id !== frame.occupied ||
                 Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > 0.2;
             mesh.position.set(pose.x, pose.y, pose.z);
-            mesh.rotation.y = pose.yaw;
+            mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             mesh.material.emissive.set(pose.lit && !this.reducedMotion.matches ? entry.light : 0);
         }
         this.draw();

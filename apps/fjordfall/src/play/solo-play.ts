@@ -1,4 +1,5 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import { destinationFor } from './autonomy.ts';
 
 import {
     SELF,
@@ -68,6 +69,8 @@ interface Pose extends GroundPoint {
     readonly id: string;
     readonly y: number;
     readonly yaw: number;
+    readonly rx: number;
+    readonly rz: number;
     readonly lit: boolean;
 }
 
@@ -297,26 +300,18 @@ export class SoloPlay {
                 body.altitude = 0;
             }
             const options = body.item.abilities;
-            if (!options || space.occupied.has(body)) {
+            if (body.carrier || body.broken || space.occupied.has(body)) {
                 continue;
             }
             const { x, z, yaw } = body.box;
             let to = body.box;
-            if (options.enabled.includes('Spin') && options.axis === 'y') {
+            if (options?.enabled.includes('Spin') && options.axis === 'y') {
                 to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
             }
-            const follow = options.enabled.includes('Follow');
-            const goal = follow
-                ? players.map((p) => p.driver?.box ?? p.pedestrian).sort((a, b) =>
-                    Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)
-                )[0]
-                : options.enabled.includes('Move')
-                ? [...options.route, body.item][body.waypoint]
-                : undefined;
+            const goal = destinationFor(body, { players, space, tick: this.tick });
             if (goal) {
                 const range = Math.hypot(goal.x - x, goal.z - z);
-                if (range <= (follow ? 2 : 0.05)) {
-                    body.waypoint = (body.waypoint + 1) % (options.route.length + 1);
+                if (range <= 0.00001) {
                     continue;
                 }
                 const fraction = Math.min(1, step * body.item.speed / range);
@@ -350,6 +345,12 @@ export class SoloPlay {
         target.open = open;
     }
 
+    private spin(item: FjordWorld['objects'][number], axis: 'x' | 'z') {
+        const settings = item.abilities;
+        return settings?.enabled.includes('Spin') && settings.axis === axis
+            ? this.tick * step * settings.spin * Math.PI / 180
+            : 0;
+    }
     private frames(players: readonly Participant[]) {
         const space = computePlaySpace(this.objects, this.players.values());
         const poses = this.objects.filter((object) => !object.broken).map((
@@ -360,6 +361,8 @@ export class SoloPlay {
             z: box.z,
             yaw: box.yaw,
             y: elevation,
+            rx: this.spin(item, 'x'),
+            rz: this.spin(item, 'z'),
             lit: lit || this.tick - flashTick < 15
         }));
         const walkers = players.filter((player) => !player.driver).map(({ id, pedestrian, yaw }) => ({

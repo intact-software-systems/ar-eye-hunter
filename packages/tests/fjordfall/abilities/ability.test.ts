@@ -29,7 +29,7 @@ it('rejects malformed configuration, duplicate abilities and incompatible pose o
     for (
         const abilities of [{ enabled: ['Drive', 'Drive'], horn: true, lights: true }, { enabled: ['Fly'] }, { enabled: ['Script'], horn: true, lights: true }]
     ) {
-        expect(validateWorld({ ...world, objects: [{ ...drive, abilities }] } as unknown as typeof world)).not.toEqual([]);
+        expect(validateWorld(JSON.parse(JSON.stringify({ ...world, objects: [{ ...drive, abilities }] })))).not.toEqual([]);
     }
     expect(abilityConflict(setAbility(drive, 'Follow', true))).toMatch(/Drive.*Follow/);
 });
@@ -68,4 +68,23 @@ it('never bypasses an Interact condition during preview', () => {
     } as const;
     const play = new SoloPlay({ ...world, objects: [locked] }, locked.id);
     expect(play.advance(1 / 60, idleInput).occupied).toBeUndefined();
+});
+it('flashes and spins around a chosen axis consistently at different render rates', () => {
+    const spinner = setAbility(fish, 'Spin', true);
+    const item = { ...spinner, abilities: { ...spinner.abilities!, axis: 'x' as const, spin: 90 } };
+    for (const hz of [30, 60, 144]) {
+        const play = new SoloPlay({ ...world, objects: [item] });
+        for (let tick = 0; tick < hz; tick++) {
+            play.advance(1 / hz, idleInput);
+        }
+        expect(play.advance(0, idleInput).poses[0].rx).toBeCloseTo(Math.PI / 2);
+    }
+});
+it('moves to a waypoint and follows a player at a distance', () => {
+    const path = setAbility(fish, 'Move', true);
+    const moving = { ...path, abilities: { ...path.abilities!, route: [{ x: 4, z: 7.6 }] } };
+    const move = new SoloPlay({ ...world, objects: [moving] });
+    expect(move.advance(1 / 60, idleInput).poses[0].x).toBeGreaterThan(0);
+    const follow = new SoloPlay({ ...world, objects: [setAbility(fish, 'Follow', true)] });
+    expect(follow.advance(1 / 60, idleInput).poses[0].z).toBeGreaterThan(7.6);
 });

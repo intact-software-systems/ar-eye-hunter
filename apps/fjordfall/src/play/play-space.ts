@@ -30,6 +30,7 @@ export class PlayObject {
     lit = false;
     altitude = 0;
     heldBy = '';
+    carrier?: PlayObject;
     waypoint = 0;
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
@@ -127,7 +128,8 @@ export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { h
         }
     }
     return space.objects.some((object) =>
-        !object.open && !object.broken && !object.heldBy && height < object.altitude + object.bounds.height &&
+        !object.open && !object.broken && !object.heldBy && !object.carrier &&
+        height < object.altitude + object.bounds.height &&
         height + 1.8 > object.altitude && (object.item.solid || space.occupied.has(object)) &&
         intersects(body, object.box, !driving)
     );

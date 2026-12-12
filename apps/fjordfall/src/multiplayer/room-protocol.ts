@@ -67,7 +67,11 @@ const position = { x: number, z: number, yaw: number };
 const frame = fields({
     players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, id }) },
     camera: fields({ ...position, y: number, pitch: number }),
-    poses: { type: 'array', maxItems: 64, items: fields({ ...position, id, y: number, lit: flag }) },
+    poses: {
+        type: 'array',
+        maxItems: 64,
+        items: fields({ ...position, id, y: number, rx: number, rz: number, lit: flag })
+    },
     occupied: id,
     prompt: id,
     speed: number,

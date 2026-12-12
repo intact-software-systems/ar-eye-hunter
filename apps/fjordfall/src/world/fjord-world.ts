@@ -1,5 +1,6 @@
 import type { AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
+import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
 import type { ObjectRule } from '../rules/object-rule.ts';
 
@@ -19,6 +20,7 @@ export interface WorldObject extends GroundPoint {
     readonly material?: keyof typeof materials;
     readonly physics?: Physics;
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
+    readonly behavior?: Behavior;
     readonly abilities?: AbilitySettings;
     readonly rules: readonly ObjectRule[];
 }

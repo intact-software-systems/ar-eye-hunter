@@ -1,6 +1,7 @@
 import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { PhysicalProperties } from './physical-properties.tsx';
 
 import { Swatches } from '../drawing/drawing-tools.tsx';
@@ -160,6 +161,7 @@ function Shape(focus: RuleFocus) {
             )}
             <Properties {...focus} />
             <PhysicalProperties {...focus} />
+            <BehaviorEditor {...focus} />
         </>
     );
 }

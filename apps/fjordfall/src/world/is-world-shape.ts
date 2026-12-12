@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
 
 import { abilities } from '../abilities/ability.ts';
@@ -68,6 +69,8 @@ const rule = {
         record({ ...sequence, trigger: { const: 'Proximity' }, radius: integer(1, 100) }, { condition })
     ]
 };
+const coordinate = { type: 'number', minimum: -1000, maximum: 1000 };
+const point = record({ x: coordinate, z: coordinate });
 const worldObject = record({
     id,
     name,
@@ -88,6 +91,16 @@ const worldObject = record({
         grip: { type: 'number', minimum: 0, maximum: 2 },
         restitution: { type: 'number', minimum: 0, maximum: 1 },
         gravity: { type: 'number', minimum: 0, maximum: 30 }
+    }),
+    behavior: record({
+        kind: { enum: behaviors },
+        range: integer(1, 50),
+        spacing: integer(1, 50),
+        target: { anyOf: [id, { const: '' }] },
+        destination: { anyOf: [id, { const: '' }] },
+        home: point,
+        route: list(point, 32),
+        effect: { enum: ['Light up', 'Open'] }
     }),
     abilities: record({
         enabled: { ...list({ enum: abilities }, 12, 1), uniqueItems: true },
