@@ -35,7 +35,7 @@ export function checkAnimation(root: Root, nodes: readonly Node[], description: 
     const failures = [
         ...validateTransforms(nodes, movable),
         ...timing.failures,
-        ...validateNames(nodes, movable, animation.attachments)
+        ...validateNames(nodes, movable, animation)
     ];
     for (const target of targets) {
         if (!target || !nodes.includes(target) || !target.getParentNode() || !movable.has(target)) {
@@ -69,10 +69,10 @@ function validateTransforms(nodes: readonly Node[], movable: ReadonlySet<Node | 
 function validateNames(
     nodes: readonly Node[],
     movable: ReadonlySet<Node | null>,
-    attachments: readonly string[]
+    animation: AssetAnimation
 ): string[] {
     const failures: string[] = [];
-    const names = new Set(attachments);
+    const names = new Set(animation.attachments);
     for (const node of movable) {
         if (node) {
             names.add(node.getName());
@@ -82,6 +82,9 @@ function validateNames(
         const matches = nodes.filter((node) => node.getName() === name);
         if (!name.trim() || matches.length !== 1) {
             failures.push(`node "${name}" actual ${matches.length} matches, expected unique nonblank name in scene`);
+        }
+        else if (animation.kind === 'skinned' && !movable.has(matches[0])) {
+            failures.push(`attachment "${name}" expected a skin joint`);
         }
     }
     return failures;

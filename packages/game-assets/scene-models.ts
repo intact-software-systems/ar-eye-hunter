@@ -118,7 +118,13 @@ export class SceneModel extends TransformNode {
             mesh.isPickable = false;
             mesh.checkCollisions = false;
         }
-        this.grip = nodes.skeletons[0]?.bones.find((bone) => bone.name === 'Grip.R')?.getTransformNode() ?? undefined;
+        for (const skeleton of nodes.skeletons) {
+            const grip = skeleton.bones.find((bone) => bone.name === 'Grip.R')?.getTransformNode();
+            if (grip) {
+                this.grip = grip;
+                break;
+            }
+        }
         this.playback = new ModelPlayback(nodes.animationGroups);
     }
 

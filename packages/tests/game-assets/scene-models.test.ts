@@ -4,6 +4,8 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { GLTFFileLoader, GLTFLoaderState } from '@babylonjs/loaders/glTF/glTFFileLoader.js';
+import { NodeIO } from '@gltf-transform/core';
+import { mergeDocuments, unpartition } from '@gltf-transform/functions';
 import {
     beforeAll,
     beforeEach,
@@ -126,6 +128,32 @@ it('keeps the skinned soles near the ground throughout walk and run cycles', asy
         }
         actor.dispose();
     }
+});
+
+it('finds the hand socket on a second skeleton', async () => {
+    const io = new NodeIO();
+    const bytes = prepared.get(explorer)!;
+    const pair = await io.readBinary(bytes);
+    const second = await io.readBinary(bytes);
+    const root = pair.getRoot();
+    root.listNodes().find((node) => node.getName() === 'Grip.R')!.setName('Palm');
+    for (const node of second.getRoot().listNodes()) {
+        if (node.getName() !== 'Grip.R') {
+            node.setName(node.getName() + '-second');
+        }
+    }
+    for (const clip of second.getRoot().listAnimations()) {
+        clip.dispose();
+    }
+    mergeDocuments(pair, second);
+    const [main, extra] = root.listScenes();
+    main.listChildren()[0].addChild(extra.listChildren()[0]);
+    extra.dispose();
+    await pair.transform(unpartition());
+    prepared.set('pair', await io.writeBinary(pair));
+
+    const actor = await attach('pair', parent);
+    expect(actor.grip?.parent?.name).toBe('Hand.R-second');
 });
 
 it('retains a held item and a partially blended action when changing model detail', async () => {
