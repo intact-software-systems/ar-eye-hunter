@@ -156,20 +156,6 @@ export function toALInboundObservationPastDeleted(
     return priorSeq === waitedSeq ? observation : { ...observation, status: 'omitted', priorSeq };
 }
 
-/**
- * A released slot's observation, waiting on the position `releasedAt` its release reached it from where it waited on a
- * higher sequence: that sequence will never be delivered. Unchanged when it was not released, or waited no higher.
- */
-export function toALInboundObservationReleasedAt(
-    observation: ALOrderingObservation,
-    seq: number,
-    releasedAt: number | undefined
-): ALOrderingObservation {
-    return releasedAt !== undefined && computeALInboundWaitedSeq(observation, seq) > releasedAt
-        ? { ...observation, status: 'omitted', priorSeq: releasedAt }
-        : observation;
-}
-
 export interface ALInboundWitnessedProgressInput {
     readonly completedThrough: number;
     /** The track position before the witness, `0` when the receiver held none. */

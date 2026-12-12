@@ -5,6 +5,7 @@ import type {
     ALEffectiveAlgorithm,
     ALQosEffectivePolicy
 } from '../../../al-contracts/al-policy.ts';
+import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type {
@@ -20,11 +21,7 @@ import {
     computeALInboundSlotExpiryMs,
     toALInboundRecordedCopyMutation
 } from './al-inbound-buffered-copy-carriers.ts';
-import {
-    computeALInboundWaitedSeq,
-    toALInboundObservationPastDeleted,
-    toALInboundObservationReleasedAt
-} from './al-inbound-delivery-progress.ts';
+import { computeALInboundWaitedSeq, toALInboundObservationPastDeleted } from './al-inbound-delivery-progress.ts';
 import { isALInboundDeliveringPlan } from './al-inbound-not-subscribed-plan.ts';
 
 export interface ComputeALInboundDedupExpiryInput {
@@ -237,6 +234,20 @@ function toALInboundRewrittenSlots(
             expireAtTimestamp: computeALInboundSlotExpiryMs(read, rewritten, ownerRetainUntilMs)
         }];
     });
+}
+
+/**
+ * A released slot's observation, waiting on the position `releasedAt` its release reached it from where it waited on a
+ * higher sequence: that sequence will never be delivered. Unchanged when it was not released, or waited no higher.
+ */
+function toALInboundObservationReleasedAt(
+    observation: ALOrderingObservation,
+    seq: number,
+    releasedAt: number | undefined
+): ALOrderingObservation {
+    return releasedAt !== undefined && computeALInboundWaitedSeq(observation, seq) > releasedAt
+        ? { ...observation, status: 'omitted', priorSeq: releasedAt }
+        : observation;
 }
 
 /** The position each buffered sequence this admission releases is released at: the copy, or the release before it. */
