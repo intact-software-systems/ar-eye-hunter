@@ -251,15 +251,20 @@ function toALInboundObservationReleasedAt(
 }
 
 /**
- * The position each sequence this commit releases is released at: the one released before it, or the track's position
- * for the lowest. The copy itself is one of them, after any stored copy the WS server releases before it (D1106).
+ * The position each copy this commit releases is released at: the copy released before it, or the track's position for
+ * the lowest. The arriving copy is one of them, after any stored copy the WS server releases before it (D1106). A
+ * released sequence whose slot a newer message of its key deleted is no position: no delivery will complete it. A held
+ * copy releases nothing, so no slot this commit replaces is among them.
  */
 function toALInboundReleasePositions(read: ALInboundMessageReadDto): ReadonlyMap<number, number> {
     const { observation } = read.orderingAcceptance;
     if (read.plan.localDelivery.deferred || observation.seq === undefined) {
         return new Map();
     }
-    const releasedSeqs = [...new Set([...observation.releasableSeqs, observation.seq])].sort((a, b) => a - b);
+    const storedSeqs = new Set([...read.bufferedSnapshots.map((buffered) => buffered.seq), observation.seq]);
+    const releasedSeqs = [...new Set([...observation.releasableSeqs, observation.seq])]
+        .filter((seq) => storedSeqs.has(seq))
+        .sort((a, b) => a - b);
     const fromSeq = read.orderingSnapshot?.lastContiguousSeq ?? 0;
     return new Map(releasedSeqs.map((released, index) => [released, index === 0 ? fromSeq : releasedSeqs[index - 1]!]));
 }
