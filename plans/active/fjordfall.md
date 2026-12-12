@@ -216,20 +216,50 @@ sound mute, reduced motion and clear save/error messages.
   Any required compatibility retention needs explicit approval and registry entry.
   Keep a navigation map once the repository's feature thresholds apply.
 
-## After solo acceptance
+## Multiplayer • trusted rooms
 
-Let players author together and then explore the same accepted world. Preserve
-local worlds and require an explicit share action. Use [Rallar CRDT](../../examples/room-crdt-document/README.md)
-for shared authored state, with bounded edits and visible rejection recovery.
-Keep playing from a known revision. Resolve driver ownership and simulation in
-one authority, initially a Rallar Game browser director for trusted groups.
-Reassess server authority before public or competitive play. Motion smooths
-accepted presentation only.
+The requested multiplayer work starts on this PR while solo hardware verification
+remains open. Keep solo startup offline. Use registered Rallar identities for
+shared sessions. Anyone admitted to the room can see and edit the copy. Explain
+that boundary at Share. No public matchmaking or server game authority.
 
-Reuse initial setup, call rallar.start after login, retain full roomRef and
-validate incoming targets with isSameGroupRef. Use room-bound commands for
-seat and action requests and [live channels](../../examples/room-live-channel/README.md)
-for replaceable cursors and poses. Require multi-browser convergence, room
-isolation, reconnect and driver contention evidence before enabling shared play.
-Leave terrain editing, expanded logic, public sharing and advanced physics for
-later product decisions.
+### Slice 1 • co-author a copy
+
+1. Add a Together entry to the studio. Reuse setup, authenticate, then call
+   rallar.start. Create a scoped room and appoint the host via Rallar's browser
+   director API. Join using the room ID within the Fjordfall application and
+   workspace. Keep the original slot, save history and unsaved drawing private
+   until explicit share. Joining never publishes the joiner's local world.
+2. Use a room-scoped Rallar CRDT document for accepted authored revisions.
+   Let the director validate proposals against their base before publication.
+   Merge independent cell and object changes. Reject conflicting changes,
+   malformed rules, collisions and oversized updates with visible recovery.
+   Respect Rallar's message limits and keep solo export available. Never mix
+   play positions into the authored document. Show peer pointers on the canvas.
+3. Bind typed room commands and paced live channels to the full roomRef, verify
+   incoming targets and sender session, fence old runs and release subscriptions
+   on exit. Show connection loss. Allow rejoining and catching up after
+   disconnection. When the host leaves, stop play and offer recovery by export.
+   Leaving restores local work. Keep explicit export available for a local copy.
+
+### Slice 2 • explore together
+
+1. Share one fixed-step simulation between solo and the appointed browser.
+   Start from an accepted revision. Keep one player state per session and one
+   shared set of objects. Resolve simultaneous seat claims in stable order,
+   prevent raising or closing gates onto players, release seats on departure
+   and reset, and render other players. Keep rules and collision in one owner.
+2. Send movement and views as replaceable live values and discrete actions as
+   commands. Bound traffic, expire held movement and discard stale frames.
+   End the round together, returning to the accepted edit document. Preserve
+   keyboard, touch, audio and reduced-motion controls.
+3. Test with the actual in-memory Rallar API and isolated browser profiles.
+   Prove independent edits converge, a different room stays isolated, reconnect
+   restores the accepted document, a simultaneous claim produces one driver,
+   and leaving keeps both solo worlds intact. Exercise rejection, cleanup,
+   stale messages and seat release with focused deterministic tests. Run the
+   solo suites, workspace typecheck and build, style, structure and reachability.
+   Keep the PR in draft without starting a release gate.
+
+Future work includes host migration, public matchmaking and stronger server
+authority. Rallar Motion may smooth accepted poses but cannot decide collisions.
