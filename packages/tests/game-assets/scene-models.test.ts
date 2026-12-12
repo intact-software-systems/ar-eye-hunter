@@ -98,6 +98,19 @@ it('advances by distance across loop boundaries, crossfades poses, and consumes 
     }
 });
 
+it('returns from culling mid-blend with the same pose as a continuously visible explorer', async () => {
+    const visible = await attach(explorer, parent);
+    const hidden = await attach(explorer, parent);
+    for (const actor of [visible, hidden]) {
+        actor.update({ elapsedSeconds: 0.1, speed: 1.5 });
+        const interval = actor === hidden ? Infinity : 0;
+        actor.update({ elapsedSeconds: 0.4, speed: 1.5 }, interval);
+        actor.update({ elapsedSeconds: 0.08, speed: 0 }, interval);
+    }
+    hidden.update({ elapsedSeconds: 0, speed: 0 });
+    expect(thigh(hidden)).toEqual(thigh(visible));
+});
+
 it('keeps the skinned soles near the ground throughout walk and run cycles', async () => {
     for (const speed of [1.5, 4]) {
         const actor = await attach(explorer, parent);

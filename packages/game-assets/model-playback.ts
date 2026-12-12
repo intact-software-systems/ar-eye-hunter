@@ -80,9 +80,6 @@ export class ModelPlayback {
         }
         const oneShot = action && this.clips.get(action);
         const visible = interval !== Infinity;
-        if (visible && this.deferredSeconds > 0 && (oneShot || (!this.playingAction && loop !== this.current))) {
-            this.advance(this.seconds, 0, true);
-        }
         this.deferredSeconds += elapsedSeconds;
         const due = visible && (this.deferredSeconds >= interval || !!oneShot);
         if (oneShot) {
@@ -96,7 +93,7 @@ export class ModelPlayback {
                 this.advance(this.seconds + elapsedSeconds, elapsedSeconds, due);
                 return;
             }
-            this.advance(this.current.duration, remaining, visible);
+            this.advance(this.current.duration, remaining, false);
             elapsedSeconds -= remaining;
             this.playingAction = false;
         }
@@ -133,10 +130,11 @@ export class ModelPlayback {
     }
 
     private startClip(clip: Clip): void {
-        this.fade = this.current ? 0 : 1;
-        for (const channel of this.channels.values()) {
-            channel.previous = channel.value.clone();
+        // A culled or throttled actor's last rendered pose can predate the transition.
+        if (this.current) {
+            this.samplePose(this.current, 'previous');
         }
+        this.fade = this.current ? 0 : 1;
         this.current = clip;
         this.seconds = 0;
     }
@@ -153,8 +151,14 @@ export class ModelPlayback {
         }
         this.deferredSeconds = 0;
         this.poseSamples++;
-        const frame = clip.group.from + (clip.group.to - clip.group.from) * seconds / clip.duration;
-        for (const { tracks, value, previous, rest } of this.channels.values()) {
+        this.samplePose(clip, 'value');
+    }
+
+    private samplePose(clip: Clip, destination: 'previous' | 'value'): void {
+        const frame = clip.group.from + (clip.group.to - clip.group.from) * this.seconds / clip.duration;
+        for (const channel of this.channels.values()) {
+            const { previous, tracks, rest } = channel;
+            const value = channel[destination];
             const next = tracks.get(clip.name)?.evaluate(frame) ?? rest;
             if (value instanceof Quaternion && previous instanceof Quaternion) {
                 Quaternion.SlerpToRef(previous, next, this.fade, value);
