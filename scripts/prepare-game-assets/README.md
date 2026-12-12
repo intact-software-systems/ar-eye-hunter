@@ -43,6 +43,7 @@ Leave the scene root fixed at identity. On rigid scenery, only animated descenda
 local transforms. On characters, animate joints only. Keep the mesh transforms applied and
 export inverse bind matrices that cancel each joint's world rest transform. Keep the skeleton
 root at its rest translation throughout every clip. Put vertical movement on the pelvis.
+Keep horizontal translation fixed on every bone shared by all weighted joint chains.
 
 Start each track at zero. Set `animationSeconds` in both budgets to cover the sum of each
 clip's final key time, counting each clip once. Every clip must have positive duration.

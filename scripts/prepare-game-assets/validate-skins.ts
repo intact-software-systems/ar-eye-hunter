@@ -4,6 +4,8 @@ import type {
     Root
 } from '@gltf-transform/core';
 
+import { computeWeightedAncestors } from './compute-weighted-ancestors.ts';
+
 export function validateSkins(root: Root, nodes: readonly Node[], jointLimit: number | undefined): string[] {
     const skins = root.listSkins();
     if (!skins.length) {
@@ -27,7 +29,8 @@ export function validateSkins(root: Root, nodes: readonly Node[], jointLimit: nu
             if (!nodes.includes(joint) || !joint.getParentNode() || joint.getMesh()) {
                 failures.push(`joint ${joint.getName()} expected reachable child bone without mesh`);
             }
-            if (!joints.some((parent) => parent === joint.getParentNode())) {
+            const parent = joint.getParentNode();
+            if (!parent || !joints.includes(parent)) {
                 skeletonRoots.add(joint);
             }
             if (!matchesBindPose(joint, binds.getElement(index, []))) {
@@ -38,26 +41,28 @@ export function validateSkins(root: Root, nodes: readonly Node[], jointLimit: nu
     if (!jointLimit || total > jointLimit) {
         failures.push(`joints actual ${total}, expected <= budget.joints (${jointLimit})`);
     }
-    return [...failures, ...validateRootMotion(root, skeletonRoots)];
+    const ancestors = new Set(skins.flatMap((skin) => computeWeightedAncestors(skin, nodes)));
+    return [...failures, ...validateRootMotion(root, skeletonRoots, ancestors)];
 }
 
-function validateRootMotion(root: Root, skeletonRoots: Set<Node>): string[] {
+function validateRootMotion(root: Root, skeletonRoots: Set<Node>, ancestors: Set<Node>): string[] {
     const failures: string[] = [];
     for (const clip of root.listAnimations()) {
         for (const channel of clip.listChannels()) {
             const target = channel.getTargetNode();
-            if (
-                target && skeletonRoots.has(target) && channel.getTargetPath() === 'translation' &&
-                !isStationary(target, channel.getSampler())
-            ) {
-                failures.push(`${clip.getName()} expected in-place translation at skeleton root ${target.getName()}`);
+            if (!target || channel.getTargetPath() !== 'translation') {
+                continue;
+            }
+            const fixed = skeletonRoots.has(target);
+            if ((fixed || ancestors.has(target)) && !isStationary(target, channel.getSampler(), fixed)) {
+                failures.push(`${clip.getName()} expected in-place translation at ${target.getName()}`);
             }
         }
     }
     return failures;
 }
 
-function isStationary(target: Node, sampler: AnimationSampler | null): boolean {
+function isStationary(target: Node, sampler: AnimationSampler | null, fixed: boolean): boolean {
     const output = sampler?.getOutput();
     if (!output) {
         return false;
@@ -67,7 +72,11 @@ function isStationary(target: Node, sampler: AnimationSampler | null): boolean {
         // Cubic keys contain incoming tangent, position, outgoing tangent.
         const tangent = sampler?.getInterpolation() === 'CUBICSPLINE' && index % 3 !== 1;
         const value: number[] = output.getElement(index, []);
-        if (value.some((component, axis) => Math.abs(component - (tangent ? 0 : rest[axis])) > 0.00001)) {
+        if (
+            value.some((component, axis) =>
+                (fixed || axis !== 1) && Math.abs(component - (tangent ? 0 : rest[axis])) > 0.00001
+            )
+        ) {
             return false;
         }
     }

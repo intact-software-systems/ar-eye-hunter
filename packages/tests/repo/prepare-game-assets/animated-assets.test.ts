@@ -98,9 +98,31 @@ it.each([
 });
 
 it.each([
+    { clip: 'Idle', joint: 'Root' },
+    { clip: 'Walk', joint: 'Pelvis' }
+])('rejects five metres of horizontal drift on $joint during $clip', async ({ clip, joint }) => {
+    const document = await io.read(source(explorer));
+    const action = document.getRoot().listAnimations().find((candidate) => candidate.getName() === clip);
+    const translation = action?.listChannels().find((channel) => channel.getTargetPath() === 'translation' && channel.getTargetNode()?.getName() === joint);
+    const output = translation?.getSampler()?.getOutput();
+    if (!output) {
+        throw new Error(`Missing ${clip} translation for ${joint}`);
+    }
+    const last = output.getCount() - 1;
+    const position: number[] = output.getElement(last, []);
+    position[0] += 5;
+    output.setElement(last, position);
+    await io.write(source(explorer), document);
+    writeSelection([explorer]);
+    const failure = (await prepareGameAssets(root, app)).left;
+    expect(failure).toContain(clip);
+    expect(failure).toContain(joint);
+    expect(failure).toContain('in-place');
+});
+
+it.each([
     { defect: 'invalid joint', issue: /ACCESSOR_JOINTS_INDEX_OOB/ },
     { defect: 'invalid weights', issue: /ACCESSOR_WEIGHTS_NON_NORMALIZED/ },
-    { defect: 'root motion', issue: /Idle.*in-place/ },
     { defect: 'wrong bind pose', issue: /bind.*Root/i },
     { defect: 'missing bind pose', issue: /bind/i },
     { defect: 'duplicate clip', issue: /clips.*Idle/ },
@@ -168,13 +190,6 @@ function corruptRig(document: Document, defect: string) {
             break;
         case 'invalid weights':
             primitive.getAttribute('WEIGHTS_0')?.setElement(0, [0.5, 0, 0, 0]);
-            break;
-        case 'root motion':
-            const idle = model.listAnimations().find((clip) => clip.getName() === 'Idle');
-            const translation = idle?.listChannels().find((channel) =>
-                channel.getTargetPath() === 'translation' && channel.getTargetNode()?.getName() === 'Root'
-            );
-            translation?.getSampler()?.getOutput()?.setElement(1, [1, 0, 0]);
             break;
         case 'wrong bind pose':
             skin.getInverseBindMatrices()?.setElement(0, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1]);
