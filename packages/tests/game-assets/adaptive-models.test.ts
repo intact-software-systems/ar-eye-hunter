@@ -1,0 +1,223 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { Scene } from '@babylonjs/core/scene.js';
+import {
+    beforeAll,
+    beforeEach,
+    expect,
+    it
+} from 'vitest';
+
+import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
+import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
+
+import { prepareModelLevels } from './prepare-model-levels.ts';
+
+let scene: Scene;
+let camera: FreeCamera;
+let parent: TransformNode;
+let levels: PreparedAssetLevel[];
+let models: AdaptiveModels;
+let downloads: string[];
+let redraws: number;
+
+beforeAll(async () => {
+    levels = await prepareModelLevels('rallar-explorer');
+});
+
+beforeEach(() => {
+    const engine = new NullEngine();
+    engine.getCaps().maxTextureSize = 8192;
+    scene = new Scene(engine);
+    camera = new FreeCamera('camera', new Vector3(0, 0.94, 0), scene);
+    camera.minZ = 0.1;
+    camera.fov = Math.PI / 2;
+    parent = new TransformNode('owner', scene);
+    parent.position.z = 0.8;
+    downloads = [];
+    redraws = 0;
+    models = createModels(async (url) => response(Number(String(url).slice(-1))));
+    return () => engine.dispose();
+});
+
+function createModels(fetch: typeof globalThis.fetch): AdaptiveModels {
+    return new AdaptiveModels(scene, {
+        files: { explorer: levels.map(({ textureSize }, index) => ({ file: 'art/' + index, textureSize })) },
+        baseUrl: '/nested/',
+        quality: 'ultra',
+        fetch: (url, init) => {
+            downloads.push(String(url));
+            return fetch(url, init);
+        },
+        requestRedraw: () => {
+            redraws++;
+        }
+    });
+}
+
+function response(index: number): Response {
+    return new Response(Uint8Array.from(levels[index].bytes));
+}
+
+it('projects the scaled owner into the camera viewport, suppresses jitter and wakes after culling', async () => {
+    const placement = models.place('explorer', parent, 1.88);
+    parent.position.z = -5;
+    models.update(camera, 0);
+    expect(downloads).toEqual([]);
+    parent.position.z = 2;
+    models.update(camera, 0);
+    await expect.poll(() => placement.level).toBe(1);
+    expect(redraws).toBe(1);
+    expect(models.diagnostics().placements[0].pixels).toBeCloseTo(120.32);
+    parent.position.z = 2.28;
+    models.update(camera, 0);
+    expect(downloads).toEqual(['/nested/art/1']);
+    camera.viewport.height = 0.5;
+    models.update(camera, 0);
+    await expect.poll(() => placement.level).toBe(2);
+    parent.scaling.setAll(0.5);
+    models.update(camera, 0);
+    await expect.poll(() => placement.level).toBe(3);
+    camera.position.x = 100;
+    models.update(camera, 1);
+    expect(placement.model?.isEnabled()).toBe(false);
+    camera.position.x = 0;
+    models.update(camera, 0);
+    expect(placement.model?.isEnabled()).toBe(true);
+    parent.dispose();
+    expect(models.diagnostics().placements).toHaveLength(0);
+    expect(scene.skeletons).toHaveLength(0);
+});
+
+it('retains the blended grip pose and clock when independent explorers cross detail bands', async () => {
+    const other = new TransformNode('other', scene);
+    other.position.z = 10;
+    const near = models.place('explorer', parent, 1.88);
+    const far = models.place('explorer', other, 1.88);
+    models.update(camera, 0);
+    await expect.poll(() => [near.level, far.level]).toEqual([0, 3]);
+    const held = new TransformNode('held', scene);
+    if (!far.model?.grip) {
+        throw new Error('Missing attachment');
+    }
+    held.parent = far.model.grip;
+    for (let i = 0; i < 60; i++) {
+        const speed = i < 12 ? 1.5 : 4;
+        near.update({ speed, elapsedSeconds: 1 / 60 });
+        far.update({ speed, elapsedSeconds: 1 / 60 });
+        models.update(camera, 1 / 60);
+    }
+    const [close, distant] = models.diagnostics().placements;
+    expect(close.samples).toBeGreaterThanOrEqual(60);
+    expect(distant.samples).toBeLessThanOrEqual(16);
+    for (const actor of [near, far]) {
+        actor.update({ speed: 0, elapsedSeconds: 0.06, action: 'Jump' });
+    }
+    models.update(camera, 0.06);
+    const previous = held.computeWorldMatrix(true).clone();
+    const original = far.model;
+    models.setQuality('low');
+    models.update(camera, 0);
+    await expect.poll(() => near.level).toBe(3);
+    models.setQuality('ultra');
+    parent.position.z = 10;
+    other.position.z = 0.8;
+    models.update(camera, 0);
+    await expect.poll(() => far.level).toBe(0);
+    expect(original.isDisposed()).toBe(true);
+    expect(held.parent).toBe(far.model.grip);
+    expect(held.computeWorldMatrix(true).getTranslation().z).toBeCloseTo(previous.getTranslation().z - 9.2);
+    expect(far.model.clip).toBe('Jump');
+    expect(far.model.grip.computeWorldMatrix(true).getTranslation().x).toBeCloseTo(near.model?.grip?.computeWorldMatrix(true).getTranslation().x ?? NaN);
+    expect(scene.skeletons).toHaveLength(2);
+    expect(downloads).toEqual(['/nested/art/0', '/nested/art/3']);
+    parent.setEnabled(false);
+    const before = models.diagnostics().placements[0].samples;
+    for (let i = 0; i < 30; i++) {
+        models.update(camera, 1 / 60);
+    }
+    expect(models.diagnostics().placements[0].samples).toBe(before);
+    parent.setEnabled(true);
+    models.update(camera, 0);
+    expect(near.model?.clip).toBe('Idle');
+    expect(far.model.clip).toBe('Idle');
+    models.dispose();
+    expect(scene.skeletons).toHaveLength(0);
+    expect(scene.meshes).toHaveLength(0);
+});
+
+it('ignores superseded downloads and keeps the current actor after a corrupt replacement without retry storms', async () => {
+    const slow = Promise.withResolvers<Response>();
+    const cache = createModels(async (url) => {
+        if (String(url).endsWith('/0')) {
+            return slow.promise;
+        }
+        return String(url).endsWith('/3') ? response(3) : new Response('broken');
+    });
+    const actor = cache.place('explorer', parent, 1.88);
+    cache.update(camera, 0);
+    cache.setQuality('low');
+    cache.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(3);
+    slow.resolve(response(0));
+    cache.setQuality('medium');
+    cache.update(camera, 0);
+    await expect.poll(() => actor.error).toBeInstanceOf(Error);
+    for (let i = 0; i < 60; i++) {
+        cache.update(camera, 1 / 60);
+    }
+    expect(actor.level).toBe(3);
+    expect(scene.skeletons).toHaveLength(1);
+    expect(downloads).toEqual(['/nested/art/0', '/nested/art/3', '/nested/art/2']);
+    cache.setQuality('ultra');
+    cache.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(0);
+    expect(actor.error).toBeUndefined();
+    expect(downloads).toHaveLength(3);
+});
+
+it('cancels live downloads on scene destruction without waking the dead scene', async () => {
+    const slow = Promise.withResolvers<Response>();
+    const signals: AbortSignal[] = [];
+    const cache = createModels(async (_, init) => {
+        if (init?.signal) {
+            signals.push(init.signal);
+        }
+        return slow.promise;
+    });
+    cache.place('explorer', parent, 1.88);
+    cache.update(camera, 0);
+    scene.dispose();
+    expect(signals[0].aborted).toBe(true);
+    slow.resolve(response(0));
+    await slow.promise;
+    expect(redraws).toBe(0);
+    expect(cache.diagnostics().placements).toHaveLength(0);
+});
+
+it('recovers if the parent is disabled between draws while its initial download finishes', async () => {
+    const first = models.place('explorer', parent, 1.88);
+    const other = new TransformNode('also waiting', scene);
+    other.position.z = 0.8;
+    const witness = models.place('explorer', other, 1.88);
+    models.update(camera, 0);
+    parent.setEnabled(false);
+    await expect.poll(() => witness.level).toBe(0);
+    expect(first.model).toBeUndefined();
+    parent.setEnabled(true);
+    models.update(camera, 0);
+    await expect.poll(() => first.level).toBe(0);
+    expect(downloads).toHaveLength(1);
+});
+
+it('opens on the accepted movement and keeps its pose on an idle redraw', async () => {
+    const actor = models.place('explorer', parent, 1.88);
+    actor.update({ speed: 4, elapsedSeconds: 0.1 });
+    models.update(camera, 0.1);
+    await expect.poll(() => actor.level).toBe(0);
+    expect(actor.model?.clip).toBe('Run');
+    models.update(camera, 0);
+    expect(actor.model?.clip).toBe('Run');
+});

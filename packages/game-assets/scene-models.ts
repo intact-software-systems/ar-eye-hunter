@@ -125,9 +125,13 @@ export class SceneModel extends TransformNode {
         return this.playback.clip;
     }
 
-    update(motion: ModelMotion): void {
+    get samples(): number {
+        return this.playback.samples;
+    }
+
+    update(motion: ModelMotion, poseIntervalSeconds = 0): void {
         if (!this.isDisposed()) {
-            this.playback.update(motion);
+            this.playback.update(motion, poseIntervalSeconds);
         }
     }
 

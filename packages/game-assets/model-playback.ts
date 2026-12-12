@@ -33,6 +33,8 @@ export class ModelPlayback {
     private seconds = 0;
     private fade = 0;
     private playingAction = false;
+    private deferredSeconds = 0;
+    private poseSamples = 0;
 
     constructor(groups: readonly AnimationGroup[]) {
         for (const group of groups) {
@@ -51,7 +53,11 @@ export class ModelPlayback {
         return this.current?.name;
     }
 
-    update({ elapsedSeconds, speed, action }: ModelMotion): void {
+    get samples(): number {
+        return this.poseSamples;
+    }
+
+    update({ elapsedSeconds, speed, action }: ModelMotion, interval: number): void {
         if (!this.clips.size) {
             return;
         }
@@ -60,6 +66,12 @@ export class ModelPlayback {
             return;
         }
         const oneShot = action && this.clips.get(action);
+        const visible = interval !== Infinity;
+        if (visible && this.deferredSeconds > 0 && (oneShot || (!this.playingAction && loop !== this.current))) {
+            this.advance(this.seconds, 0, true);
+        }
+        this.deferredSeconds += elapsedSeconds;
+        const due = visible && (this.deferredSeconds >= interval || !!oneShot);
         if (oneShot) {
             this.playingAction = true;
             this.startClip(oneShot);
@@ -68,19 +80,24 @@ export class ModelPlayback {
         if (this.playingAction && this.current) {
             const remaining = this.current.duration - this.seconds;
             if (elapsedSeconds < remaining) {
-                this.sample(this.seconds + elapsedSeconds, elapsedSeconds);
+                this.advance(this.seconds + elapsedSeconds, elapsedSeconds, due);
                 return;
             }
-            this.sample(this.current.duration, remaining);
+            this.advance(this.current.duration, remaining, visible);
             elapsedSeconds -= remaining;
             this.playingAction = false;
         }
 
-        if (loop !== this.current) {
+        const changed = loop !== this.current;
+        if (changed) {
             this.startClip(loop);
         }
         const rate = loop.name === 'Walk' ? speed / 1.5 : loop.name === 'Run' ? speed / 4 : 1;
-        this.sample((this.seconds + elapsedSeconds * rate) % loop.duration, elapsedSeconds);
+        this.advance(
+            (this.seconds + elapsedSeconds * rate) % loop.duration,
+            elapsedSeconds,
+            due || (changed && visible)
+        );
     }
 
     resumeFrom(previous: ModelPlayback): boolean {
@@ -97,7 +114,8 @@ export class ModelPlayback {
         this.current = clip;
         this.playingAction = previous.playingAction;
         this.fade = previous.fade;
-        this.sample(previous.seconds, 0);
+        this.poseSamples = previous.poseSamples;
+        this.advance(previous.seconds, 0, true);
         return true;
     }
 
@@ -110,13 +128,18 @@ export class ModelPlayback {
         this.seconds = 0;
     }
 
-    private sample(seconds: number, elapsedSeconds: number): void {
+    private advance(seconds: number, elapsedSeconds: number, sample: boolean): void {
         const clip = this.current;
         if (!clip) {
             return;
         }
         this.seconds = seconds;
         this.fade = Math.min(1, this.fade + elapsedSeconds / fadeSeconds);
+        if (!sample) {
+            return;
+        }
+        this.deferredSeconds = 0;
+        this.poseSamples++;
         const frame = clip.group.from + (clip.group.to - clip.group.from) * seconds / clip.duration;
         for (const { tracks, value, previous, rest } of this.channels.values()) {
             const next = tracks.get(clip.name)?.evaluate(frame) ?? rest;

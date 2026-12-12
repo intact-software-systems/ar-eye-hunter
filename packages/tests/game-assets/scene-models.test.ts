@@ -1,7 +1,9 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { SceneLoader } from '@babylonjs/core/Loading/sceneLoader.js';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
-import { readFileSync } from 'node:fs';
+import { GLTFFileLoader, GLTFLoaderState } from '@babylonjs/loaders/glTF/glTFFileLoader.js';
 import {
     beforeAll,
     beforeEach,
@@ -9,8 +11,9 @@ import {
     it
 } from 'vitest';
 
-import { optimizeAsset } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 import { SceneModels, type SceneModel } from '../../game-assets/scene-models.ts';
+
+import { prepareModelLevels } from './prepare-model-levels.ts';
 
 const explorer = 'rallar-explorer';
 const beacon = 'atlas-beacon';
@@ -22,13 +25,7 @@ let parent: TransformNode;
 
 beforeAll(async () => {
     for (const id of [explorer, beacon, pillar]) {
-        const directory = 'assets/3d/' + id;
-        const description = JSON.parse(readFileSync(directory + '/asset.json', 'utf8'));
-        const result = await optimizeAsset(readFileSync(directory + '/' + id + '.glb'), description, description.budget);
-        if (!result.right) {
-            throw new Error(result.left);
-        }
-        prepared.set(id, result.right[0].bytes);
+        prepared.set(id, (await prepareModelLevels(id))[0].bytes);
     }
 });
 
@@ -226,3 +223,21 @@ function thigh(actor: SceneModel): number[] {
     }
     return rotation.asArray();
 }
+
+it('releases decoded meshes when the cache closes between loader readiness and publication', async () => {
+    const decoded: AbstractMesh[] = [];
+    SceneLoader.OnPluginActivatedObservable.addOnce((loader) => {
+        if (loader instanceof GLTFFileLoader) {
+            loader.onMeshLoadedObservable.add((mesh) => decoded.push(mesh));
+            loader.onLoaderStateChangedObservable.add((state) => {
+                if (state === GLTFLoaderState.READY) {
+                    models.dispose();
+                }
+            });
+        }
+    });
+    expect((await models.attach(explorer, parent)).left?.name).toBe('AbortError');
+    expect(decoded.length).toBeGreaterThan(0);
+    await expect.poll(() => decoded.every((mesh) => mesh.isDisposed())).toBe(true);
+    expect(scene.meshes).toHaveLength(0);
+});
