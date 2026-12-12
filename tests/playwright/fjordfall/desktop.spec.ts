@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, picture, place, worldFile } from './studio-controls.ts';
+import { button, loseGraphicsContext, picture, place, worldFile } from './studio-controls.ts';
 async function drawBarrier(page: Page, z: number) {
     await button(page, 'Draw').last().click();
     await button(page, 'Rectangle').click();
@@ -88,12 +88,6 @@ test('a save finishing during the next stroke preserves both gestures', async ({
     const { world } = await worldFile(page);
     expect(world.sketch.grid.filter(Boolean).length).toBeGreaterThan(10);
 });
-
-function loseGraphicsContext(node: HTMLCanvasElement) {
-    const extension = node.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
-    document.addEventListener('recover', () => extension.restoreContext(), { once: true });
-    extension.loseContext();
-}
 
 test('cancelled drag and graphics recovery preserve the document', async ({ page }) => {
     await page.goto('/');

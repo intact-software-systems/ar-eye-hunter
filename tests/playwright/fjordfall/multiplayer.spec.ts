@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-import { button, place, worldFile } from './studio-controls.ts';
+import { button, loseGraphicsContext, place, worldFile } from './studio-controls.ts';
 
 interface Player {
     readonly page: Page;
@@ -179,5 +179,23 @@ test('four players including phone and tablet share one canvas and a fifth canno
         await expect(button(guest, 'Guest · 2')).toBeVisible();
     }
     await Promise.all(guests.map(leave));
+    await leave(page);
+});
+
+test('a guest can leave during graphics loss without ending play for the host', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await button(guest.page, 'Try the trout').click();
+    await expect(button(guest.page, 'Saved')).toBeVisible();
+    const original = await exported(guest.page);
+    await together(guest, await share(host));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(button(guest.page, 'Leave room')).toBeVisible();
+    await guest.page.getByLabel('Fjordfall landscape').evaluate(loseGraphicsContext);
+    await expect(button(guest.page, 'Retry graphics')).toBeVisible();
+    await button(guest.page, 'Leave room').click();
+    expect(await exported(guest.page)).toEqual(original);
+    await button(page, 'Edit world').click();
     await leave(page);
 });

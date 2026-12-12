@@ -121,6 +121,22 @@ function Stick({ input }: { input: PlayerInput; }) {
         </button>
     );
 }
+export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => void; }) {
+    if (studio.room && !studio.room.host) {
+        return <button onClick={() => void studio.leave()}>Leave room</button>;
+    }
+    return (
+        <>
+            <button onClick={() => studio.mode('Build')}>Edit world</button>
+            {reset && (
+                <button aria-label="Reset" onClick={reset}>
+                    <RotateCcw />
+                </button>
+            )}
+        </>
+    );
+}
+
 export function PlaySession(props: SessionProps) {
     const { audio, studio, canvas, scene } = props;
     const [input] = useState(() => new PlayerInput());
@@ -145,17 +161,10 @@ export function PlaySession(props: SessionProps) {
     return (
         <>
             <div className="hud top">
-                {studio.room && !studio.room.host ? <button onClick={() => void studio.leave()}>Leave room</button> : (
-                    <>
-                        <button onClick={() => studio.mode('Build')}>Edit world</button>
-                        <button
-                            aria-label="Reset"
-                            onClick={() => studio.room ? studio.room.setPlaying(true) : setReset(reset + 1)}
-                        >
-                            <RotateCcw />
-                        </button>
-                    </>
-                )}
+                <PlayControls
+                    studio={studio}
+                    reset={() => studio.room ? studio.room.setPlaying(true) : setReset(reset + 1)}
+                />
                 <button
                     aria-label="Mute"
                     aria-pressed={muted}

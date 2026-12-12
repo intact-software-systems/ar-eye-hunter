@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
-import { PlaySession } from '../controls/play-session.tsx';
+import { PlayControls, PlaySession } from '../controls/play-session.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -86,7 +86,9 @@ export function Stage({ studio, view, audio }: StageProps) {
                 <div className="failure">
                     {issue}
                     <button onClick={retry}>Retry graphics</button>
-                    <button onClick={() => studio.mode('Draw')}>Draw</button>
+                    {mode === 'Play'
+                        ? <PlayControls studio={studio} />
+                        : <button onClick={() => studio.mode('Draw')}>Draw</button>}
                 </div>
             )}
             {scene && mode === 'Play' && canvas.current && (

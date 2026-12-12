@@ -22,3 +22,9 @@ export async function worldFile(page: Page) {
     const world: FjordWorld = JSON.parse(await readFile(file, 'utf8'));
     return { file, world };
 }
+
+export function loseGraphicsContext(node: HTMLCanvasElement) {
+    const extension = node.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    document.addEventListener('recover', () => extension.restoreContext(), { once: true });
+    extension.loseContext();
+}
