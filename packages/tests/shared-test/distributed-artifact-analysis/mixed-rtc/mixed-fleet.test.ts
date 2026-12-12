@@ -1,0 +1,87 @@
+import { expect, it } from 'vitest';
+
+import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+
+it('limits each provider independently and computes the resource envelope', () => {
+    for (const count of ['', '0', '-1', '6', '1.5', '02', 'NaN']) {
+        expect(computeMixedFleet(count, '1')).toBeUndefined();
+        expect(computeMixedFleet('1', count)).toBeUndefined();
+    }
+    const plan = computeMixedFleet('5', '5');
+    expect(plan?.roster.github).toHaveLength(5);
+    expect(plan?.roster.cloudflare).toHaveLength(5);
+    expect(plan?.budget).toMatchObject({ cloudflarePeak: 5, maxDirectedMessages: 90, jobMinutes: 15 });
+});
+
+function createTree() {
+    const plan = computeMixedFleet('2', '1');
+    if (!plan) {
+        throw new Error('Invalid fixture');
+    }
+    const agents = [...plan.roster.github, ...plan.roster.cloudflare];
+    const edges = [[1], [0, 2], [1]];
+    const rows = agents.map((agentId, index) => {
+        const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
+        const peerIds = edges[index].map((peer) => 'session-' + peer);
+        const results = [
+            { ok: true, commandId: 'rtc-absence-connect', value: { clientId: 'client-' + index, sessionId: 'session-' + index, roomId: 'trial' } },
+            {
+                ok: true,
+                commandId: 'rtc-absence-send-control',
+                value: {
+                    roomId: 'trial',
+                    actor: 'client-' + index,
+                    status: 'sent',
+                    peerIds,
+                    results: peerIds.map((peerId) => ({ peerId, result: { status: 'sent' } }))
+                }
+            }
+        ];
+        return { agentId, commandId, replayed: false, status: 'SUCCESS', ok: true, fullResult: { commandId, ok: true, value: { results } } };
+    });
+    const events = edges.flatMap((peers, sender) =>
+        peers.map((receiver) => ({
+            agentId: agents[receiver],
+            value: {
+                kind: 'message',
+                transport: 'realtime',
+                connection: 'absenceRtc',
+                topic: 'rallar.browser.realtime.message',
+                payload: {
+                    roomId: 'trial',
+                    peerId: 'session-' + receiver,
+                    remotePeerId: 'session-' + sender,
+                    data: { marker: 'same-room-positive-control', topic: 'black-box.absence.control', actor: 'client-' + sender }
+                }
+            }
+        }))
+    );
+    return { runId: 'trial', roster: plan.roster, rows, events };
+}
+
+it('checks every targeted neighbor in both directions without assuming a complete mesh', () => {
+    const trial = createTree();
+    const report = computeFleetReceipts(trial);
+    expect(report.passed).toBe(true);
+    expect(report.delivery.githubToGithub).toEqual({ planned: 2, sent: 2, received: 2, missing: 0, duplicates: 0 });
+    expect(report.delivery.githubToCloudflare.received).toBe(1);
+    expect(report.delivery.cloudflareToGithub.received).toBe(1);
+    expect(JSON.stringify(report)).not.toMatch(/client-|session-/);
+});
+
+it('never lets a duplicate mask a missing receipt, a failed send or a different room', () => {
+    const trial = createTree();
+    const events = [...trial.events.slice(0, -1), trial.events[2]];
+    const report = computeFleetReceipts({ ...trial, events });
+    expect(report.passed).toBe(false);
+    expect(report.delivery.githubToCloudflare.duplicates).toBe(1);
+    expect(report.delivery.cloudflareToGithub.missing).toBe(1);
+    expect(computeFleetReceipts({ ...trial, rows: [...trial.rows, trial.rows[0]] }).passed).toBe(false);
+    expect(computeFleetReceipts({ ...trial, rows: trial.rows.slice(1) }).passed).toBe(false);
+    trial.rows[0].ok = false;
+    expect(computeFleetReceipts(trial).passed).toBe(false);
+    trial.rows[0].ok = true;
+    trial.events[0].value.payload.roomId = 'other';
+    expect(computeFleetReceipts(trial).passed).toBe(false);
+});

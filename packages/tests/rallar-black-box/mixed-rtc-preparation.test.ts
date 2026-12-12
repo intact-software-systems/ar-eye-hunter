@@ -46,3 +46,19 @@ it('prepares separate rooms with one browser per provider and refuses unsafe or 
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+it('materializes the complete fleet in one isolated room and rejects unbounded counts', () => {
+    const root = mkdtempSync(join(tmpdir(), 'fleet-'));
+    const prepare = (count: string) =>
+        spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/prepare.ts', 'trial', root, count, '5'], { encoding: 'utf8' });
+    try {
+        expect(prepare('6').status).toBe(2);
+        expect(prepare('5').status).toBe(0);
+        const manifest = JSON.parse(readFileSync(join(root, 'trial', 'manifest.json'), 'utf8'));
+        expect(manifest.targetPolicy.expectedParticipantCount).toBe(10);
+        expect(manifest.recipes[0].recipe.commands.map((command: { kind: string; }) => command.kind)).toContain('loop');
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});

@@ -1,5 +1,6 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
+import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { mixedRtcRoster, validateMixedRtcRunId } from './mixed-rtc-pair.ts';
 
 export interface MixedRtcReceipts {
@@ -9,7 +10,7 @@ export interface MixedRtcReceipts {
     readonly observations: readonly MixedRtcObservation[];
 }
 
-interface MixedRtcObservation {
+export interface MixedRtcObservation {
     readonly agentId: string;
     readonly route: 'direct' | 'TURN' | 'unknown';
     readonly iceRttMs: number | undefined;
@@ -22,7 +23,7 @@ interface Participant {
     readonly succeeded: boolean;
 }
 
-interface Receipt {
+export interface Receipt {
     readonly peerId: string;
     readonly remotePeerId: string;
     readonly actor: string;
@@ -35,7 +36,7 @@ export function computeMixedRtcReceipts(
 ): MixedRtcReceipts {
     const github = decodeParticipant(runId, mixedRtcRoster.github[0], rows);
     const cloudflare = decodeParticipant(runId, mixedRtcRoster.cloudflare[0], rows);
-    const observations = samples.flatMap((sample) => decodeObservation(runId, sample));
+    const observations = samples.flatMap((sample) => decodeObservation(runId, sample, mixedRtcRoster));
     if (
         !github || !cloudflare || github.clientId === cloudflare.clientId ||
         validateMixedRtcRunId(runId).length || !rows.every(isJsonObject)
@@ -57,7 +58,11 @@ function computeDelivery(sender: Participant, receiver: Participant): boolean {
     return receipt.remotePeerId === senderPeer && receipt.peerId !== senderPeer;
 }
 
-function decodeParticipant(runId: string, agentId: string, rows: readonly JsonValue[]): Participant | undefined {
+interface MixedStart {
+    readonly results: readonly JsonComparisonObject[];
+    readonly succeeded: boolean;
+}
+export function decodeMixedStart(runId: string, agentId: string, rows: readonly JsonValue[]): MixedStart | undefined {
     const commandId = 'distributed-dist-' + runId + '-start-' + agentId + '-rtc-absence-wait-recipe';
     const starts = rows.filter(isJsonObject).filter((row) => row.commandId === commandId);
     const start = starts[0];
@@ -72,6 +77,19 @@ function decodeParticipant(runId: string, agentId: string, rows: readonly JsonVa
         return undefined;
     }
     const results = full.value.results.filter(isJsonObject);
+    return {
+        results,
+        succeeded: start.ok === true && start.status === 'SUCCESS' && full.ok === true &&
+            results.length === full.value.results.length && results.every((result) => result.ok === true)
+    };
+}
+
+function decodeParticipant(runId: string, agentId: string, rows: readonly JsonValue[]): Participant | undefined {
+    const start = decodeMixedStart(runId, agentId, rows);
+    if (!start) {
+        return undefined;
+    }
+    const { results, succeeded } = start;
     const connection = decodeCommand(results, 'rtc-absence-connect');
     const send = decodeCommand(results, 'rtc-absence-send-control');
     const wait = decodeCommand(results, 'rtc-absence-positive-control');
@@ -85,12 +103,11 @@ function decodeParticipant(runId: string, agentId: string, rows: readonly JsonVa
         clientId: connection.clientId,
         sentTo: decodeSentPeer(send, connection.clientId),
         receipt: decodeReceipt(runId, wait?.event),
-        succeeded: start.ok === true && start.status === 'SUCCESS' && full.ok === true &&
-            results.length === full.value.results.length && results.every((result) => result.ok === true)
+        succeeded
     };
 }
 
-function decodeReceipt(runId: string, event: JsonValue | undefined): Receipt | undefined {
+export function decodeReceipt(runId: string, event: JsonValue | undefined): Receipt | undefined {
     if (!isJsonObject(event) || !isJsonObject(event.payload)) {
         return undefined;
     }
@@ -104,7 +121,7 @@ function decodeReceipt(runId: string, event: JsonValue | undefined): Receipt | u
     return received && typeof data.actor === 'string' ? { peerId, remotePeerId, actor: data.actor } : undefined;
 }
 
-function decodeCommand(
+export function decodeCommand(
     results: readonly JsonComparisonObject[],
     commandId: string
 ): JsonComparisonObject | undefined {
@@ -124,10 +141,11 @@ function decodeSentPeer(send: JsonComparisonObject | undefined, clientId: string
         : undefined;
 }
 
-function decodeObservation(runId: string, sample: JsonValue): MixedRtcObservation[] {
+export function decodeObservation(runId: string, sample: JsonValue, roster: MixedRoster): MixedRtcObservation[] {
     if (
         !isJsonObject(sample) || sample.runId !== runId || sample.selected !== true ||
-        (sample.agentId !== mixedRtcRoster.github[0] && sample.agentId !== mixedRtcRoster.cloudflare[0])
+        typeof sample.agentId !== 'string' ||
+        (!roster.github.includes(sample.agentId) && !roster.cloudflare.includes(sample.agentId))
     ) {
         return [];
     }
@@ -142,6 +160,6 @@ function decodeObservation(runId: string, sample: JsonValue): MixedRtcObservatio
     }];
 }
 
-function isJsonObject(value: JsonValue | undefined): value is JsonComparisonObject {
+export function isJsonObject(value: JsonValue | undefined): value is JsonComparisonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
