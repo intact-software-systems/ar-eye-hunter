@@ -44,10 +44,13 @@ export function createObject(world: FjordWorld, id: string, point: GroundPoint):
 export function replaceObject(world: FjordWorld, object: WorldObject): FjordWorld {
     return { ...world, objects: world.objects.map((item) => item.id === object.id ? object : item) };
 }
+export function targetsObject(rule: ObjectRule, id: string) {
+    return rule.actions.some((action) => action.target === id);
+}
 export function deleteObject(world: FjordWorld, id: string): FjordWorld {
     const objects = world.objects.filter((item) => item.id !== id).map((item) => ({
         ...item,
-        rules: item.rules.filter((rule) => !rule.actions.some((action) => action.target === id))
+        rules: item.rules.filter((rule) => !targetsObject(rule, id))
     }));
     return { ...world, objects };
 }

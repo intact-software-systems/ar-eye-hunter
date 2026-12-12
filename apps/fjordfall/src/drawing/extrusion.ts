@@ -53,7 +53,12 @@ export function computeVolume(sketch: Sketch): Volume {
     }
     return { cells, count, hidden, minX, maxX, minRow, maxRow, minZ, maxZ };
 }
-export function computeSize(volume: Volume) {
+interface BlockDimensions {
+    readonly width: number;
+    readonly height: number;
+    readonly depth: number;
+}
+export function computeSize(volume: Volume): BlockDimensions {
     return {
         width: (volume.maxX - volume.minX + 1) * BLOCK_SIZE,
         height: (volume.maxRow - volume.minRow + 1) * BLOCK_SIZE,
