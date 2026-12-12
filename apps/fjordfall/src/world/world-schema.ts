@@ -1,0 +1,59 @@
+import Ajv from 'ajv';
+
+import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
+import { palette } from '../drawing/palette.ts';
+import { actions, SELF, sounds, triggers } from '../rules/object-rule.ts';
+import type { FjordWorld } from './fjord-world.ts';
+
+function record(properties: Record<string, object>) {
+    return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
+}
+function integer(minimum: number, maximum: number) {
+    return { type: 'integer', minimum, maximum };
+}
+function list(items: object, maxItems: number, minItems = 0) {
+    return { type: 'array', items, maxItems, minItems };
+}
+const id = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$', not: { const: SELF } };
+const name = { type: 'string', pattern: '\\S', maxLength: 48 };
+const ink = integer(0, palette.length);
+const sketch = record({
+    grid: list(ink, AREA, AREA),
+    depth: integer(1, MAX_DEPTH),
+    palette: { const: palette },
+    overrides: {
+        type: 'object',
+        propertyNames: { pattern: '^(0|[1-9][0-9]{0,4})$' },
+        additionalProperties: ink,
+        maxProperties: AREA * MAX_DEPTH
+    }
+});
+const target = { anyOf: [id, { const: SELF }] };
+const action = {
+    oneOf: [
+        record({ kind: { enum: actions.filter((kind) => kind !== 'Play sound') }, target }),
+        record({ kind: { const: 'Play sound' }, target, sound: { enum: sounds } })
+    ]
+};
+const rule = record({ id, trigger: { enum: triggers }, actions: list(action, 4, 1) });
+const worldObject = record({
+    id,
+    name,
+    sketch,
+    x: { type: 'number' },
+    z: { type: 'number' },
+    turns: integer(0, 3),
+    forward: integer(0, 3),
+    speed: integer(1, 16),
+    solid: { type: 'boolean' },
+    light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+    rules: list(rule, 8)
+});
+export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record({
+    version: { const: 1 },
+    landscape: { const: 'cove' },
+    id,
+    name,
+    sketch,
+    objects: list(worldObject, 64)
+}));

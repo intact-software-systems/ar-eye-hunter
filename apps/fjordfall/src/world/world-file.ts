@@ -1,0 +1,98 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { Either } from '@shared/resilience/Either.ts';
+
+import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
+import { validateRules } from '../rules/object-rule.ts';
+import type { FjordWorld } from './fjord-world.ts';
+import { computeFootprint, onGround, overlaps, spawnPad, type Footprint } from './footprint.ts';
+import { isWorldShape } from './world-schema.ts';
+
+export const FILE_LIMIT = 4 * 1024 * 1024;
+const encoder = new TextEncoder();
+
+export async function readWorldFile(file: File, slotId?: string): Promise<Either<string, FjordWorld>> {
+    if (file.size > FILE_LIMIT) {
+        return Either.ofLeft('File exceeds 4 MiB.');
+    }
+    try {
+        const value: ApiJsonValue = JSON.parse(await file.text());
+        const result = inspectWorld(value, slotId);
+        return result.world && !result.issues.length
+            ? Either.ofRight(result.world)
+            : Either.ofLeft(result.issues.join(' '));
+    }
+    catch {
+        return Either.ofLeft('Cannot read this world file.');
+    }
+}
+export function validateWorld(value: ApiJsonValue | FjordWorld) {
+    return inspectWorld(value).issues;
+}
+
+function placementIssue(box: Footprint, bounds: readonly Footprint[]) {
+    if (box.width <= 0) {
+        return 'Draw some blocks first.';
+    }
+    if (!onGround(box)) {
+        return 'Place entirely on the banks or bridge.';
+    }
+    if (overlaps(box, spawnPad)) {
+        return 'Keep the spawn pad clear.';
+    }
+    if (bounds.some((other) => overlaps(other, box))) {
+        return 'Objects cannot overlap.';
+    }
+}
+
+// Only placement conflicts have a safe, useful preview.
+export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) {
+    if (!isWorldShape(value)) {
+        return {
+            world: undefined,
+            issues: ['Invalid world, unsupported version or limit exceeded (64 objects, 8 rules, 4 actions).']
+        };
+    }
+    const world = slotId ? { ...value, id: slotId } : value;
+    if (encoder.encode(JSON.stringify(world)).length > FILE_LIMIT) {
+        return { world: undefined, issues: ['World exceeds 4 MiB. Remove a creation.'] };
+    }
+    const issues: string[] = [];
+    const ids = new Set(world.objects.map((item) => item.id));
+    if (ids.size !== world.objects.length) {
+        issues.push('Object IDs must be unique.');
+    }
+    const bounds: Footprint[] = [];
+    let blocks = 0, faces = 0;
+    for (const item of [...world.objects, undefined]) {
+        const sketch = item?.sketch ?? world.sketch;
+        if (Object.keys(sketch.overrides).some((key) => Number(key) >= AREA * MAX_DEPTH)) {
+            return { world: undefined, issues: ['Block outside the grid.'] };
+        }
+        const volume = computeVolume(sketch);
+        blocks += volume.count;
+        if (blocks > 250000) {
+            return { world: undefined, issues: ['Too many blocks. Reduce depth or remove an object.'] };
+        }
+        for (const _face of exposedFaces(volume.cells)) {
+            if (++faces > 160000) {
+                return { world: undefined, issues: ['Too many exposed faces. Fill gaps or reduce depth.'] };
+            }
+        }
+        if (item) {
+            issues.push(...validateRules(item.rules, ids));
+            bounds.push(computeFootprint(item, volume));
+        }
+    }
+    if (issues.length) {
+        return { world: undefined, issues };
+    }
+    const placed: Footprint[] = [];
+    for (const box of bounds) {
+        const issue = placementIssue(box, placed);
+        if (issue) {
+            issues.push(issue);
+        }
+        placed.push(box);
+    }
+    return { world, issues };
+}

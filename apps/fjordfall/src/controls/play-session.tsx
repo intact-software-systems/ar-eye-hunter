@@ -1,0 +1,176 @@
+import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useState, type PointerEvent } from 'react';
+
+import { SoloPlay } from '../play/solo-play.ts';
+import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { Studio } from '../world/studio.ts';
+import { PlayerInput } from './player-input.ts';
+import type { SoundBank } from './sound-bank.ts';
+
+interface SessionProps {
+    readonly scene: FjordScene;
+    readonly canvas: HTMLCanvasElement;
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+}
+interface Display {
+    prompt: string;
+    speed: number;
+    driving: boolean;
+    message: string;
+    lit: boolean;
+}
+function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
+    const { scene, studio, canvas, audio } = props;
+    const play = new SoloPlay(studio.snapshot().world);
+    const detach = input.bind(canvas);
+    let then = performance.now();
+    let handle = 0;
+    let driving = false;
+    let previous = '';
+    function render(now: number) {
+        const elapsed = Math.max(0, (now - then) / 1000);
+        const frame = play.advance(elapsed, input.sample(driving));
+        then = now;
+        driving = !!frame.occupied;
+        scene.play(frame, elapsed);
+        for (const sound of frame.sounds) {
+            audio.play(sound);
+        }
+        const display = {
+            prompt: frame.prompt,
+            message: frame.message,
+            speed: Math.round(Math.abs(frame.speed) * 3.6),
+            driving,
+            lit: frame.poses.some((p) => p.lit)
+        };
+        const signature = JSON.stringify(display);
+        if (signature !== previous) {
+            publish(display);
+            previous = signature;
+        }
+        handle = requestAnimationFrame(render);
+    }
+    handle = requestAnimationFrame(render);
+    return () => {
+        cancelAnimationFrame(handle);
+        detach();
+        audio.stop();
+    };
+}
+function Stick({ input }: { input: PlayerInput; }) {
+    function move(event: PointerEvent<HTMLButtonElement>) {
+        const target = event.currentTarget;
+        if (!target.hasPointerCapture(event.pointerId)) {
+            return;
+        }
+        const rect = target.getBoundingClientRect();
+        const x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
+        const range = Math.max(38, Math.hypot(x, y));
+        input.stick(x / range, -y / range);
+        target.style.setProperty('--offset', 'translate(' + x / range * 30 + 'px,' + y / range * 30 + 'px)');
+    }
+    return (
+        <button
+            className="stick"
+            aria-label="Movement stick"
+            onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                move(event);
+            }}
+            onPointerMove={move}
+            onLostPointerCapture={(event) => {
+                input.stick(0, 0);
+                event.currentTarget.style.removeProperty('--offset');
+            }}
+        >
+            <span />
+        </button>
+    );
+}
+export function PlaySession(props: SessionProps) {
+    const { audio, studio, canvas, scene } = props;
+    const [input] = useState(() => new PlayerInput());
+    const [reset, setReset] = useState(0);
+    const [muted, setMuted] = useState(audio.muted);
+    const [hud, setHud] = useState<Display>({ prompt: '', message: '', driving: false, lit: false, speed: 0 });
+    useEffect(() => startSession({ audio, studio, canvas, scene }, input, setHud), [
+        audio,
+        studio,
+        canvas,
+        scene,
+        input,
+        reset
+    ]);
+    return (
+        <>
+            <div className="hud top">
+                <button onClick={() => studio.mode('Build')}>Edit world</button>
+                <button aria-label="Reset" onClick={() => setReset(reset + 1)}>
+                    <RotateCcw />
+                </button>
+                <button
+                    aria-label="Mute"
+                    aria-pressed={muted}
+                    onClick={() => {
+                        audio.muted = !muted;
+                        setMuted(!muted);
+                        if (audio.muted) {
+                            audio.stop();
+                        }
+                        else {
+                            audio.unlock();
+                        }
+                    }}
+                >
+                    {muted ? <VolumeX /> : <Volume2 />}
+                </button>
+            </div>
+            <span className="reticle" />
+            <div className="play-status" role="status">{hud.message || (hud.lit ? 'Lights on' : '')}</div>
+            <Stick input={input} />
+            <ActionButtons input={input} hud={hud} />{' '}
+            {!hud.driving && (
+                <span className="key-hint">WASD move · Drag to look · Double-click to lock · Esc release</span>
+            )}
+        </>
+    );
+}
+
+function ActionButtons({ input, hud }: { input: PlayerInput; hud: Display; }) {
+    function button(code: string, label: string) {
+        return (
+            <button
+                key={code}
+                aria-label={label}
+                onPointerDown={(event) => {
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    input.press(code);
+                }}
+                onLostPointerCapture={() => input.release(code)}
+                onClick={(event) => {
+                    if (!event.detail) {
+                        input.press(code);
+                        input.release(code);
+                    }
+                }}
+            >
+                <kbd>{code.slice(-1)}</kbd>
+                {label}
+            </button>
+        );
+    }
+    return (
+        <div className="hud bottom">
+            {hud.driving && (
+                <>
+                    <strong>{hud.speed} km/h</strong>
+                    {button('KeyH', 'Honk')}
+                    {button('KeyF', 'Lights')}
+                    <span className="pedals">{button('KeyW', 'Gas')}{button('KeyS', 'Brake')}</span>
+                </>
+            )}
+            {hud.prompt && button('KeyE', hud.prompt)}
+        </div>
+    );
+}

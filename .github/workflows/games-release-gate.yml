@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments']
+        lane: ['fjordfall', 'dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments']
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -93,8 +93,15 @@ jobs:
           playwright: 'true'
 
       - name: Record room journey source
-        if: ${{ matrix.lane != 'dropworks' }}
+        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'fjordfall' }}
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Run Fjordfall solo browser tests
+        if: ${{ matrix.lane == 'fjordfall' }}
+        run: |
+          npx playwright install --with-deps webkit
+          npm --workspace fjordfall run typecheck
+          npx playwright test --config apps/fjordfall/playwright.config.ts --workers=1 --trace=retain-on-failure
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
@@ -229,7 +236,7 @@ jobs:
           retention-days: 7
 
       - name: Upload room journey observations
-        if: ${{ always() && matrix.lane != 'dropworks' }}
+        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'fjordfall' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-journeys-${{ matrix.lane }}
@@ -266,5 +273,6 @@ jobs:
             apps/ar-eye-hunter-v1/test-results
             apps/relic-hunters-v1/test-results
             tmp/dropworks-playwright
+            tmp/fjordfall-playwright
           if-no-files-found: warn
           retention-days: 7
