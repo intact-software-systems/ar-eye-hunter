@@ -229,6 +229,29 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(5);
         expect(resyncs).toEqual([]);
     });
+
+    // The track holds its start for 2, 3's WS send. 5 waits on 4, which ended; 6 names 3. The bounded hold's commit
+    // enters at 3 and releases 5 before 6, its slot rewritten to wait on 3. The queue runs on the database's clock.
+    it('ends the bounded hold at the held copy and delivers a stored copy below one released there, in order', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:stored-below-hold`),
+            effectWorkerId: `al-inbound:${RUN_ID}:stored-below-hold`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('third', 3, 2));
+        await admit(fixture, toWsLegCopy('fifth', 5, 4));
+        await admit(fixture, toWsLegCopy('sixth', 6, 3));
+
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }, { timeout: 20_000, interval: 250 }).toEqual(['third', 'fifth', 'sixth']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(6);
+        expect(resyncs).toEqual([]);
+    }, 30_000);
 });
 
 /** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */
