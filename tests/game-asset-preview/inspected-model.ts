@@ -29,8 +29,16 @@ export class InspectedModel {
         if (!Array.isArray(this.skeleton.material)) {
             this.skeleton.material.depthTest = false;
         }
+        const linearMaps = new Map<THREE.Texture, THREE.Texture>();
+        const joints: THREE.Object3D[] = [];
         scene.traverse((node) => {
+            // Three sanitizes and disambiguates display names, e.g. Grip.R can become GripR_1.
+            const index = model.parser.associations.get(node)?.nodes;
+            if (index !== undefined && attachments.includes(model.parser.json.nodes[index].name)) {
+                joints.push(node);
+            }
             if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
+                separateLinearMaps(node.material, linearMaps);
                 const maps = toTextureMaps(node.material);
                 for (const [label, map] of maps) {
                     this.maps.set(label, map);
@@ -38,17 +46,14 @@ export class InspectedModel {
                 this.surfaces.push({ mesh: node, material: node.material, flat: new THREE.MeshBasicMaterial(), maps });
             }
         });
-        for (const name of attachments) {
-            const joint = scene.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
-            if (joint) {
-                const marker = new THREE.Mesh(
-                    new THREE.OctahedronGeometry(.07),
-                    new THREE.MeshBasicMaterial({ color: 0xffa760, depthTest: false })
-                );
-                marker.renderOrder = 7;
-                joint.add(marker);
-                this.markers.push(marker);
-            }
+        for (const joint of joints) {
+            const marker = new THREE.Mesh(
+                new THREE.OctahedronGeometry(.07),
+                new THREE.MeshBasicMaterial({ color: 0xffa760, depthTest: false })
+            );
+            marker.renderOrder = 7;
+            joint.add(marker);
+            this.markers.push(marker);
         }
     }
 
@@ -92,6 +97,23 @@ export class InspectedModel {
             mesh.material = material;
         }
         scene.traverse(disposeMesh);
+    }
+}
+
+function separateLinearMaps(material: THREE.MeshStandardMaterial, linearMaps: Map<THREE.Texture, THREE.Texture>) {
+    // GLTFLoader shares one texture across slots after image deduplication. Only colour slots decode sRGB.
+    for (const slot of ['aoMap', 'normalMap', 'metalnessMap', 'roughnessMap'] as const) {
+        const map = material[slot];
+        if (map?.colorSpace !== THREE.SRGBColorSpace) {
+            continue;
+        }
+        let linear = linearMaps.get(map);
+        if (!linear) {
+            linear = map.clone();
+            linear.colorSpace = THREE.NoColorSpace;
+            linearMaps.set(map, linear);
+        }
+        material[slot] = linear;
     }
 }
 

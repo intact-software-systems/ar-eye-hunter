@@ -272,7 +272,7 @@ function showMeasurements(loaded: InspectedModel, cost: StudioAsset['levels'][nu
 
 function restoreAnimation(loaded: InspectedModel) {
     const previous = clip.value;
-    clip.replaceChildren(...loaded.model.animations.map((action) => new Option(action.name)));
+    clip.replaceChildren(...loaded.model.animations.map((action) => new Option(action.name, action.name)));
     if (loaded.model.animations.some((action) => action.name === previous)) {
         clip.value = previous;
     }

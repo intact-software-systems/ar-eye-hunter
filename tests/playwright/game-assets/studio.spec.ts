@@ -1,8 +1,56 @@
-import { expect, test } from '@playwright/test';
+import { NodeIO, type Document } from '@gltf-transform/core';
+import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 
 const studio = 'http://127.0.0.1:5718/';
+
+async function openExplorer(page: Page, edit: (document: Document) => void) {
+    const io = new NodeIO();
+    await page.route(/\/rallar-explorer\..*glb$/, async (route) => {
+        const response = await route.fetch();
+        const document = await io.readBinary(await response.body());
+        edit(document);
+        await route.fulfill({ contentType: 'model/gltf-binary', body: Buffer.from(await io.writeBinary(document)) });
+    }, { times: 1 });
+    await page.goto(studio);
+    const model = page.getByLabel('Three.js model');
+    await expect(model).toHaveAttribute('data-bounds', /.+/);
+    return model;
+}
+
+test('sharing a colour image with a linear occlusion map preserves shading', async ({ page }) => {
+    const separate = await openExplorer(page, (document) => {
+        const material = document.getRoot().listMaterials()[0];
+        material.setOcclusionTexture(material.getBaseColorTexture()!.clone());
+    });
+    const expected = await separate.screenshot();
+    const shared = await openExplorer(page, (document) => {
+        const material = document.getRoot().listMaterials()[0];
+        material.setOcclusionTexture(material.getBaseColorTexture());
+    });
+    expect((await shared.screenshot()).equals(expected)).toBe(true);
+});
+
+test('attachment markers follow the authored joint despite a colliding display name', async ({ page }) => {
+    await page.goto(studio);
+    await page.getByLabel('Attachments').check();
+    const expected = await page.getByLabel('Three.js model').screenshot();
+    const model = await openExplorer(page, (document) => {
+        document.getRoot().listNodes().find((node) => node.getName() === 'Root')!.setName('GripR');
+    });
+    await page.getByLabel('Attachments').check();
+    expect((await model.screenshot()).equals(expected)).toBe(true);
+});
+
+test('a clip with consecutive spaces in its name remains playable', async ({ page }) => {
+    await openExplorer(page, (document) => {
+        document.getRoot().listAnimations()[0].setName('Idle  Relaxed');
+    });
+    await expect(page.getByLabel('Animation')).toHaveValue('Idle  Relaxed');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByLabel('Clip time')).not.toHaveValue('0');
+});
 
 test('inspect a moving rig across builds, profiles and detail levels', async ({ page }, info) => {
     const errors: string[] = [];
