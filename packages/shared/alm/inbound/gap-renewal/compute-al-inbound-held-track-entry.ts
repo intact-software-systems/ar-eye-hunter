@@ -63,7 +63,19 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
                 ...buffered,
                 completesThrough: entry.completesThrough[buffered.seq] ?? buffered.completesThrough
             };
-            return buffered.seq === entry.observation.seq ? { ...reached, msg: read.msg, plan } : reached;
+            if (buffered.seq === entry.observation.seq) {
+                return { ...reached, msg: read.msg, plan };
+            }
+            const priorSeq = entry.passedPriorSeqs[buffered.seq];
+            // A copy released past expired ones waits on the released copy before it, as an omission waits on its prior,
+            // even where it waited lower: a sequence before the entry is never delivered.
+            return priorSeq === undefined ? reached : {
+                ...reached,
+                plan: {
+                    ...buffered.plan,
+                    orderingRuntime: { ...buffered.plan.orderingRuntime, status: 'omitted', priorSeq }
+                }
+            };
         }),
         supersedence: read.supersedence,
         pendingAck: read.pendingAck,
@@ -80,7 +92,8 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
         bundle: prepareALInboundCommitBundle({
             read: entered,
             facts: input.facts,
-            // A copy released past expired or stored ones waits on the released copy before it.
+            // A copy released past a stored one waits on the released copy before it too; a slot both rules reach is
+            // already rewritten by the first, so each slot gets one row.
             mutations: [
                 { kind: 'set-ordering', trackKey: entry.trackKey, snapshot: entry.nextSnapshot },
                 ...toALInboundRewrittenSlots(entered, [])

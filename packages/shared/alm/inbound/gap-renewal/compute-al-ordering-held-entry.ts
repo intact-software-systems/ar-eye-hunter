@@ -44,6 +44,8 @@ export type ALOrderingHeldEntry =
         msg: ALMessage;
         observation: ALOrderingObservation;
         nextSnapshot: ALOrderingTrackSnapshot;
+        /** Each released copy reached past expired ones, by its sequence: the released copy it now follows. */
+        passedPriorSeqs: Readonly<Record<number, number>>;
         /** The run's last copy, by its sequence, where expired copies follow it: the sequence its completion reaches. */
         completesThrough: Readonly<Record<number, number>>;
     }>
@@ -128,6 +130,9 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
             releasableSeqs: [observation.seq, ...observation.releasableSeqs]
         },
         nextSnapshot: { ...nextSnapshot, lastContiguousSeq },
+        passedPriorSeqs: Object.fromEntries(
+            Object.entries(passed).filter(([seq]) => observation.releasableSeqs.includes(Number(seq)))
+        ),
         completesThrough: lastContiguousSeq > releasedThrough ? { [releasedThrough]: lastContiguousSeq } : {}
     };
 }
