@@ -1043,6 +1043,34 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3, 4]);
     });
 
+    // 9 replaces 3, a held message of its key that the stored 4 waits on, so 4 waits on 1, 3's predecessor. The hold enters
+    // at 2 and passes the deleted 3: 4 then waits on 2, the copy released before it, not on 1, which comes before the entry,
+    // so it waits while 2's consumer is absent.
+    it('makes a copy released past a deleted slot wait on the released copy before it, though it waited lower', async () => {
+        let consumersPresent = false;
+        const fixture = createRenewalFixture('memory', {
+            canDispatchMessage: (msg) => consumersPresent || msg.ordering?.seq !== 2
+        });
+        for (
+            const msg of [
+                skippingMessage(7, 4),
+                skippingMessage(3, 1, { supersedenceKey: 'B' }),
+                skippingMessage(4, 3),
+                skippingMessage(9, 7, { supersedenceKey: 'B' }),
+                skippingMessage(2, 1)
+            ]
+        ) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000, 7_000, 8_000]);
+
+        consumersPresent = true;
+        await advanceThrough(fixture, [18_000, 28_000, 38_000]);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 4, 7, 9]);
+        expect(await readPendingInboundWork(fixture)).toEqual([]);
+    });
+
     it('passes an expired copy between live ones and releases the run past it', async () => {
         const fixture = createRenewalFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
