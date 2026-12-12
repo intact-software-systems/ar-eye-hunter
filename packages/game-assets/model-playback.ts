@@ -3,6 +3,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.j
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
+import type { MotionSample } from './model-blend.ts';
 import {
     computeModelMotion,
     type ModelMotion,
@@ -19,11 +20,12 @@ export class ModelPlayback {
     private readonly groups = new Map<string, AnimationGroup>();
     private readonly durations: Record<string, number> = Object.create(null);
     private readonly channels = new Map<string, PoseChannel>();
+    private readonly upperBody: PoseChannel[] = [];
     private state: ModelMotionState | undefined;
     private deferredSeconds = 0;
     private poseSamples = 0;
 
-    constructor(groups: readonly AnimationGroup[]) {
+    constructor(groups: readonly AnimationGroup[], chest: TransformNode | undefined) {
         for (const group of groups) {
             const fps = group.targetedAnimations[0].animation.framePerSecond;
             this.groups.set(group.name, group);
@@ -33,12 +35,19 @@ export class ModelPlayback {
                 const channel = this.channels.get(key) ?? createChannel(target, animation);
                 channel.tracks.set(group.name, animation);
                 this.channels.set(key, channel);
+                if (chest && group.name === 'Interact' && (target === chest || target.isDescendantOf(chest))) {
+                    this.upperBody.push(channel);
+                }
             }
         }
     }
 
+    get layered(): boolean {
+        return this.upperBody.length > 0;
+    }
+
     get clip(): string | undefined {
-        return this.state?.clip;
+        return this.state?.interaction?.phase !== undefined ? 'Interact' : this.state?.clip;
     }
 
     get samples(): number {
@@ -47,14 +56,16 @@ export class ModelPlayback {
 
     update(motion: ModelMotion, interval: number): void {
         const previous = this.state;
-        const next = computeModelMotion(previous, motion, this.durations);
+        const next = computeModelMotion(previous, motion, { durations: this.durations, layered: this.layered });
         if (!next) {
             return;
         }
         this.state = next;
         this.deferredSeconds += motion.elapsedSeconds;
         if (
-            interval !== Infinity && (this.deferredSeconds >= interval || next.clip !== previous?.clip || motion.action)
+            interval !== Infinity &&
+            (this.deferredSeconds >= interval || next.clip !== previous?.clip || motion.action ||
+                (previous?.interaction && !next.interaction))
         ) {
             this.samplePose(next);
         }
@@ -65,13 +76,16 @@ export class ModelPlayback {
         if (!state) {
             return true;
         }
-        return this.restore(state, previous);
+        return this.layered === previous.layered && this.restore(state, previous);
     }
 
     restore(state: ModelMotionState, previous?: ModelPlayback): boolean {
         const compatible = ({ clip }: Pick<ModelMotionState, 'clip'>) =>
             this.groups.has(clip) && (!previous || this.durations[clip] === previous.durations[clip]);
-        if (!compatible(state) || !state.samples.every(compatible)) {
+        if (
+            !compatible(state) || !state.samples.every(compatible) ||
+            (state.interaction && !compatible({ clip: 'Interact' }))
+        ) {
             return false;
         }
         this.poseSamples = previous?.poseSamples ?? 0;
@@ -83,23 +97,35 @@ export class ModelPlayback {
     private samplePose(state: ModelMotionState): void {
         this.deferredSeconds = 0;
         this.poseSamples++;
-        let total = 0;
-        for (const { clip, phase, weight } of state.samples) {
-            const group = this.groups.get(clip)!;
-            const frame = group.from + (group.to - group.from) * phase;
+        this.sampleBlend(state.samples, 0);
+        if (state.interaction) {
+            const samples = state.interaction.samples;
+            const coverage = samples.reduce((sum, sample) => sum + sample.weight, 0);
+            this.sampleBlend(samples, Math.max(0, 1 - coverage));
+        }
+    }
+
+    private sampleBlend(samples: readonly MotionSample[], total: number): void {
+        for (const { clip, phase, weight } of samples) {
             total += weight;
-            const blend = weight / total;
-            for (const { tracks, value, rest } of this.channels.values()) {
-                const next = tracks.get(clip)?.evaluate(frame) ?? rest;
-                if (blend === 1) {
-                    value.copyFrom(next);
-                }
-                else if (value instanceof Quaternion) {
-                    Quaternion.SlerpToRef(value, next, blend, value);
-                }
-                else {
-                    Vector3.LerpToRef(value, next, blend, value);
-                }
+            this.sampleClip(clip, phase, weight / total);
+        }
+    }
+
+    private sampleClip(clip: string, phase: number, blend: number): void {
+        const group = this.groups.get(clip)!;
+        const frame = group.from + (group.to - group.from) * phase;
+        const channels = clip === 'Interact' && this.layered ? this.upperBody : this.channels.values();
+        for (const { tracks, value, rest } of channels) {
+            const next = tracks.get(clip)?.evaluate(frame) ?? rest;
+            if (blend === 1) {
+                value.copyFrom(next);
+            }
+            else if (value instanceof Quaternion) {
+                Quaternion.SlerpToRef(value, next, blend, value);
+            }
+            else {
+                Vector3.LerpToRef(value, next, blend, value);
             }
         }
     }

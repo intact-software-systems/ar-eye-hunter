@@ -259,7 +259,7 @@ it('restores the current running pose when a camera-only redraw unculls an actor
     expect(actor.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
 });
 
-it('preserves a mid-stride fade through rapid switches while downloading, culled and changing detail', async () => {
+it.each([undefined, 'Interact'] as const)('preserves mid-stride switches with action %s during download, culling and detail changes', async (action) => {
     const slow = Promise.withResolvers<Response>();
     const waiting = createModels(async () => slow.promise);
     const delayed = waiting.place('explorer', parent);
@@ -271,10 +271,10 @@ it('preserves a mid-stride fade through rapid switches while downloading, culled
     await expect.poll(() => [visible.level, hidden.level]).toEqual([0, 0]);
 
     owner.position.x = 100;
-    for (const speed of [0, 1.5, 4, 1.5, 4, 1.5, 4]) {
+    for (const [index, speed] of [0, 1.5, 4, 1.5, 4, 1.5, 4].entries()) {
         const elapsedSeconds = speed ? 0.06 : 0.2;
         for (const actor of [visible, delayed, hidden]) {
-            actor.update({ speed, elapsedSeconds });
+            actor.update({ speed, elapsedSeconds, action: index === 1 || index === 5 ? action : undefined });
         }
         models.update(camera, elapsedSeconds);
         waiting.update(camera, elapsedSeconds);
@@ -285,6 +285,7 @@ it('preserves a mid-stride fade through rapid switches while downloading, culled
     await expect.poll(() => delayed.level).toBe(0);
     const pose = visible.model?.grip?.computeWorldMatrix(true).clone();
     expect(pose).toBeDefined();
+    expect(delayed.model?.clip).toBe(action ?? 'Run');
     expect(delayed.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
     expect(hidden.model?.grip?.computeWorldMatrix(true).m).toEqual(pose?.m);
     models.setQuality('low');

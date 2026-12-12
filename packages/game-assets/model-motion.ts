@@ -1,45 +1,99 @@
+import {
+    advance,
+    fadeSeconds,
+    freezeSample,
+    sharesPhase,
+    type Action,
+    type Clip,
+    type Loop,
+    type MotionBlend,
+    type MotionSample
+} from './model-blend.ts';
+
 export interface ModelMotion {
     readonly elapsedSeconds: number;
     /** Accepted horizontal movement in metres per second. */
     readonly speed: number;
     /** Supply only on the frame that starts the action. */
-    readonly action?: 'Jump' | 'Land' | 'Interact';
+    readonly action?: Action;
 }
 
-type Loop = 'Idle' | 'Walk' | 'Run' | 'Orbit';
-type Clip = Loop | NonNullable<ModelMotion['action']>;
-
-interface MotionPhase {
-    readonly clip: Clip;
-    readonly phase: number;
-}
-
-interface MotionSample extends MotionPhase {
-    readonly weight: number;
-    readonly frozen: boolean;
-}
-
-export interface ModelMotionState extends MotionPhase {
+interface Interaction {
+    readonly phase: number | undefined;
     readonly fadeRemaining: number;
     readonly samples: readonly MotionSample[];
 }
 
-const fadeSeconds = 0.16;
+export interface ModelMotionState extends MotionBlend {
+    readonly interaction?: Interaction;
+}
+
+interface Rig {
+    readonly durations: Readonly<Record<string, number>>;
+    readonly layered: boolean;
+}
+
 // Allow roundoff from thousands of subdivisions of a clip, independent of the clip's duration.
 const phaseTolerance = 1e-12;
 
-/** Uses the same clock with prepared durations during download and decoded durations after attachment. */
+/** Uses prepared durations during download and decoded durations after attachment. */
 export function computeModelMotion(
     previous: ModelMotionState | undefined,
+    motion: ModelMotion,
+    { durations, layered }: Rig
+): ModelMotionState | undefined {
+    let action = motion.action;
+    if (action === 'Interact' && (previous?.clip === 'Jump' || previous?.clip === 'Land')) {
+        action = undefined;
+    }
+    const gesture = layered && action === 'Interact';
+    const body = advanceBody(previous, { ...motion, action: gesture ? undefined : action }, durations);
+    if (!body || (!gesture && !previous?.interaction)) {
+        return body;
+    }
+    const interaction = advanceInteraction(previous?.interaction, { ...motion, action }, durations.Interact);
+    return { ...body, interaction };
+}
+
+function advanceInteraction(
+    previous: Interaction | undefined,
+    { action, elapsedSeconds }: ModelMotion,
+    duration: number
+): Interaction | undefined {
+    const samples: MotionSample[] = [];
+    const remaining = action ? fadeSeconds : previous?.fadeRemaining ?? 0;
+    const fadeRemaining = Math.max(0, remaining - elapsedSeconds);
+    // Keep an interrupted hand pose while its replacement fades in, even on a zero-time pulse.
+    if (previous && fadeRemaining > 0) {
+        for (const sample of previous.samples) {
+            if (sample.frozen || action) {
+                freezeSample(samples, { ...sample, frozen: true, weight: sample.weight * fadeRemaining / remaining });
+            }
+        }
+    }
+    const start = action === 'Interact' ? 0 : action ? undefined : previous?.phase;
+    const phase = start === undefined ? undefined : start + elapsedSeconds / duration;
+    if (phase === undefined || phase >= 1 - phaseTolerance) {
+        return samples.length ? { phase: undefined, samples, fadeRemaining } : undefined;
+    }
+    const weight = Math.min(1, Math.min(phase, 1 - phase) * duration / fadeSeconds);
+    if (weight > 0) {
+        samples.push({ clip: 'Interact', phase, weight, frozen: false });
+    }
+    return { phase, samples, fadeRemaining };
+}
+
+function advanceBody(
+    previous: MotionBlend | undefined,
     { elapsedSeconds, speed, action }: ModelMotion,
     durations: Readonly<Record<string, number>>
-): ModelMotionState | undefined {
+): MotionBlend | undefined {
     const loop = durations.Orbit ? 'Orbit' : resolveLocomotion(speed);
     if (!durations[loop]) {
         return previous;
     }
 
-    const active = previous && isAction(previous.clip) ? previous.clip : undefined;
+    const active = isAction(previous?.clip) ? previous.clip : undefined;
     const pulse = action && durations[action] ? action : undefined;
     const oneShot = pulse ?? active;
     if (oneShot) {
@@ -47,7 +101,12 @@ export function computeModelMotion(
         const duration = durations[oneShot];
         const remaining = (1 - phase) * duration;
         if (remaining - elapsedSeconds > duration * phaseTolerance) {
-            return advance(previous, { clip: oneShot, phase: phase + elapsedSeconds / duration }, elapsedSeconds);
+            const restart = pulse === 'Interact' && active === pulse;
+            return advance(
+                previous,
+                { clip: oneShot, phase: phase + elapsedSeconds / duration, restart },
+                elapsedSeconds
+            );
         }
         previous = advance(previous, { clip: oneShot, phase: 1 }, remaining);
         elapsedSeconds = Math.max(0, elapsedSeconds - remaining);
@@ -59,66 +118,7 @@ export function computeModelMotion(
     return advance(previous, { clip: loop, phase }, elapsedSeconds);
 }
 
-function advance(
-    previous: ModelMotionState | undefined,
-    { clip, phase }: MotionPhase,
-    elapsedSeconds: number
-): ModelMotionState {
-    const remaining = previous?.clip === clip ? previous.fadeRemaining : fadeSeconds;
-    if (!previous || elapsedSeconds >= remaining) {
-        return { clip, phase, fadeRemaining: 0, samples: [{ clip, phase, weight: 1, frozen: false }] };
-    }
-
-    // Walk and Run share a live stride. Once interrupted by idle or an action the
-    // outgoing stride has to stay frozen, even when the same gait starts again.
-    const fadeRemaining = remaining - elapsedSeconds;
-    const samples: MotionSample[] = [];
-    let added = false;
-    for (const sample of previous.samples) {
-        const frozen = sample.frozen || !sharesPhase(sample.clip, clip);
-        const target = !frozen && sample.clip === clip;
-        const weight = sample.weight * (fadeRemaining / remaining) + (target ? elapsedSeconds / remaining : 0);
-        if (weight > 0) {
-            const next = { clip: sample.clip, phase: frozen ? sample.phase : phase, weight, frozen };
-            if (frozen && !sample.frozen) {
-                freezeSample(samples, next);
-            }
-            else {
-                samples.push(next);
-            }
-        }
-        added ||= target;
-    }
-    if (!added && elapsedSeconds > 0) {
-        samples.push({ clip, phase, weight: elapsedSeconds / remaining, frozen: false });
-    }
-    return { clip, phase, fadeRemaining, samples };
-}
-
-// Keep the original outgoing pose and one interrupted restart per clip. Further
-// rapid restarts merge into the latter instead of recording an unbounded history.
-function freezeSample(samples: MotionSample[], next: MotionSample): void {
-    const first = samples.findIndex((sample) => sample.clip === next.clip);
-    const last = samples.findLastIndex((sample) => sample.clip === next.clip);
-    if (first === last) {
-        samples.push(next);
-        return;
-    }
-    const earlier = samples[last];
-    const weight = earlier.weight + next.weight;
-    const phase = (earlier.phase * earlier.weight + next.phase * next.weight) / weight;
-    samples[last] = { ...next, phase, weight };
-}
-
-function sharesPhase(from: Clip, to: Clip): boolean {
-    return from === to || (isGait(from) && isGait(to));
-}
-
-function isGait(clip: Clip): boolean {
-    return clip === 'Walk' || clip === 'Run';
-}
-
-function isAction(clip: Clip): clip is NonNullable<ModelMotion['action']> {
+function isAction(clip: Clip | undefined): clip is Action {
     return clip === 'Jump' || clip === 'Land' || clip === 'Interact';
 }
 

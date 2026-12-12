@@ -118,8 +118,10 @@ export class SceneModel extends TransformNode {
             mesh.isPickable = false;
             mesh.checkCollisions = false;
         }
-        this.grip = nodes.skeletons[0]?.bones.find((bone) => bone.name === 'Grip.R')?.getTransformNode() ?? undefined;
-        this.playback = new ModelPlayback(nodes.animationGroups);
+        const joint = (name: string) =>
+            nodes.skeletons[0]?.bones.find((bone) => bone.name === name)?.getTransformNode() ?? undefined;
+        this.grip = joint('Grip.R');
+        this.playback = new ModelPlayback(nodes.animationGroups, joint('Chest'));
     }
 
     get clip(): string | undefined {
@@ -136,7 +138,8 @@ export class SceneModel extends TransformNode {
         }
     }
 
-    startMotion(state: ModelMotionState | undefined): boolean {
+    startMotion(whole: ModelMotionState | undefined, layered?: ModelMotionState): boolean {
+        const state = this.playback.layered && layered ? layered : whole;
         if (state) {
             return this.playback.restore(state);
         }

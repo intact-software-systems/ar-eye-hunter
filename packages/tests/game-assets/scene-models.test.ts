@@ -4,6 +4,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { GLTFFileLoader, GLTFLoaderState } from '@babylonjs/loaders/glTF/glTFFileLoader.js';
+import { NodeIO } from '@gltf-transform/core';
 import {
     beforeAll,
     beforeEach,
@@ -17,6 +18,7 @@ import { SceneModels, type SceneModel } from '../../game-assets/scene-models.ts'
 import { prepareModelLevels } from './prepare-model-levels.ts';
 
 const explorer = 'rallar-explorer';
+const alternate = 'alternate-rig';
 const beacon = 'atlas-beacon';
 const pillar = 'signal-pillar';
 const prepared = new Map<string, PreparedAssetLevel>();
@@ -28,6 +30,11 @@ beforeAll(async () => {
     for (const id of [explorer, beacon, pillar]) {
         prepared.set(id, (await prepareModelLevels(id))[0]);
     }
+    const io = new NodeIO();
+    const level = prepared.get(explorer)!;
+    const document = await io.readBinary(level.bytes);
+    document.getRoot().listNodes().find((node) => node.getName() === 'Chest')!.setName('Torso');
+    prepared.set(alternate, { ...level, bytes: await io.writeBinary(document) });
 });
 
 beforeEach(() => {
@@ -90,7 +97,7 @@ it('advances by distance across loop boundaries, crossfades poses, and consumes 
     expect(thigh(actor)[3]).toBeCloseTo(0.10019, 3);
     actor.update({ elapsedSeconds: 0.08, speed: 0 });
     expect(thigh(actor)[3]).toBeCloseTo(0, 4);
-    for (const [action, duration] of [['Jump', 0.5], ['Land', 10 / 24], ['Interact', 26 / 24]] as const) {
+    for (const [action, duration] of [['Jump', 0.5], ['Land', 10 / 24]] as const) {
         actor.update({ elapsedSeconds: 0.2, speed: 1.5, action });
         expect(actor.clip).toBe(action);
         actor.update({ elapsedSeconds: duration + 0.3, speed: 1.5 });
@@ -99,7 +106,7 @@ it('advances by distance across loop boundaries, crossfades poses, and consumes 
     }
 });
 
-it.each([['Jump', 30], ['Land', 10]] as const)('finishes %s at the same instant across %i frames', async (action, frames) => {
+it.each([['Jump', 30], ['Land', 10], ['Interact', 65]] as const)('finishes %s at the same instant across %i frames', async (action, frames) => {
     const duration = prepared.get(explorer)!.clipSeconds[action];
     const whole = await attach(explorer, parent);
     const split = await attach(explorer, parent);
@@ -130,6 +137,86 @@ it.each([
     actor.update({ speed: from, elapsedSeconds: 0.3 });
     fresh.update({ speed: from, elapsedSeconds: 0.3 });
     expect(thigh(actor)).toEqual(thigh(fresh));
+});
+
+it('keeps the walking and running legs in phase while the upper body gestures and returns to gait', async () => {
+    const actor = await attach(explorer, parent);
+    const control = await attach(explorer, parent);
+    const duration = prepared.get(explorer)!.clipSeconds.Interact;
+    const advance = (elapsedSeconds: number, speed: number, action?: 'Interact') => {
+        actor.update({ elapsedSeconds, speed, action });
+        control.update({ elapsedSeconds, speed });
+        for (const bone of ['Root', 'Pelvis', 'Foot.R', 'Foot.L']) {
+            expect(world(actor, bone)).toEqual(world(control, bone));
+        }
+    };
+    advance(0.25, 1.5);
+    advance(0, 1.5, 'Interact');
+    expect(world(actor, 'Grip.R')).toEqual(world(control, 'Grip.R'));
+    advance(0.2, 1.5);
+    advance(0.08, 4);
+    expect(actor.clip).toBe('Interact');
+    expect(world(actor, 'Grip.R')).not.toEqual(world(control, 'Grip.R'));
+    advance(0.2, 4, 'Interact');
+    advance(duration - 0.201, 4);
+    expect(actor.clip).toBe('Interact');
+    const grip = world(control, 'Grip.R');
+    expect(world(actor, 'Grip.R')).toEqual(grip.map((value) => expect.closeTo(value, 1)));
+    advance(0.001, 4);
+    expect(actor.clip).toBe('Run');
+    expect(world(actor, 'Grip.R')).toEqual(world(control, 'Grip.R'));
+});
+
+function world(actor: SceneModel, name: string): number[] {
+    const bone = actor.nodes.skeletons[0].bones.find((bone) => bone.name === name);
+    return Array.from(bone!.getTransformNode()!.computeWorldMatrix(true).m);
+}
+
+it.each([[explorer, 'Jump'], [explorer, 'Land'], [alternate, 'Jump'], [alternate, 'Land']] as const)(
+    '%s cancels and ignores gestures during %s',
+    async (id, action) => {
+        const actor = await attach(id, parent);
+        actor.update({ speed: 1.5, elapsedSeconds: 0.2, action: 'Interact' });
+        actor.update({ speed: 1.5, elapsedSeconds: 0.05, action });
+        expect(actor.clip).toBe(action);
+        actor.update({ speed: 1.5, elapsedSeconds: 0.05, action: 'Interact' });
+        expect(actor.clip).toBe(action);
+        actor.update({ speed: 1.5, elapsedSeconds: 0.4 });
+        expect(actor.clip).toBe('Walk');
+    }
+);
+
+it.each([[explorer, 'Interact'], [explorer, 'Jump'], [explorer, 'Land'], [alternate, 'Interact']] as const)(
+    '%s starts %s from the exact interrupted grip, then clears the old gesture',
+    async (id, action) => {
+        const actor = await attach(id, parent);
+        const reference = await attach(id, parent);
+        actor.update({ speed: 1.5, elapsedSeconds: 0.3 });
+        actor.update({ speed: 1.5, elapsedSeconds: 0.5, action: 'Interact' });
+        reference.update({ speed: 1.5, elapsedSeconds: 0.8 });
+        const grip = world(actor, 'Grip.R');
+        actor.update({ speed: 1.5, elapsedSeconds: 0, action });
+        expect(actor.clip).toBe(action);
+        expect(world(actor, 'Grip.R')).toEqual(grip);
+        actor.update({ speed: 1.5, elapsedSeconds: 0.001 });
+        expect(world(actor, 'Grip.R')).toEqual(grip.map((value) => expect.closeTo(value, 1)));
+        actor.update({ speed: 1.5, elapsedSeconds: 0.159 });
+        reference.update({ speed: 1.5, elapsedSeconds: 0.16, action });
+        expect(world(actor, 'Grip.R')).toEqual(world(reference, 'Grip.R').map((value) => expect.closeTo(value, 5)));
+    }
+);
+
+it('uses the whole interaction clip when the skeleton has no Chest subtree', async () => {
+    const actor = await attach(alternate, parent);
+    const walker = await attach(explorer, parent);
+    actor.update({ elapsedSeconds: 0.25, speed: 1.5 });
+    actor.update({ elapsedSeconds: 0.2, speed: 1.5, action: 'Interact' });
+    walker.update({ elapsedSeconds: 0.45, speed: 1.5 });
+    expect(actor.clip).toBe('Interact');
+    expect(world(actor, 'Foot.R')).not.toEqual(world(walker, 'Foot.R'));
+    actor.update({ elapsedSeconds: prepared.get(alternate)!.clipSeconds.Interact, speed: 1.5 });
+    walker.update({ elapsedSeconds: 0.75, speed: 1.5 });
+    expect(thigh(actor)).toEqual(thigh(walker).map((value) => expect.closeTo(value, 5)));
 });
 
 it('fades from the interrupted pose when walking resumes halfway into idle', async () => {
@@ -177,7 +264,7 @@ it('keeps the skinned soles near the ground throughout walk and run cycles and t
     }
 });
 
-it('retains a held item and a partially blended action when changing model detail', async () => {
+it.each(['Jump', 'Interact'] as const)('retains a held item during a partially blended %s when changing detail', async (action) => {
     const actor = await attach(explorer, parent);
     const replacement = await attach(explorer, parent);
     const item = new TransformNode('item', scene);
@@ -186,7 +273,7 @@ it('retains a held item and a partially blended action when changing model detai
     }
     item.parent = actor.grip;
     actor.update({ elapsedSeconds: 0.35, speed: 4 });
-    actor.update({ elapsedSeconds: 0.065, speed: 0, action: 'Jump' });
+    actor.update({ elapsedSeconds: 0.065, speed: 0, action });
     const matrix = item.computeWorldMatrix(true).clone();
     expect(replacement.resumeFrom(actor)).toBe(true);
     expect(item.parent).toBe(replacement.grip);

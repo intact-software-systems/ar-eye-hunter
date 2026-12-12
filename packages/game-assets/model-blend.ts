@@ -1,0 +1,79 @@
+export type Action = 'Jump' | 'Land' | 'Interact';
+export type Loop = 'Idle' | 'Walk' | 'Run' | 'Orbit';
+export type Clip = Loop | Action;
+
+interface MotionPhase {
+    readonly clip: Clip;
+    readonly phase: number;
+}
+
+export interface MotionSample extends MotionPhase {
+    readonly weight: number;
+    readonly frozen: boolean;
+}
+
+export interface MotionBlend extends MotionPhase {
+    readonly fadeRemaining: number;
+    readonly samples: readonly MotionSample[];
+}
+
+export const fadeSeconds = 0.16;
+
+export function advance(
+    previous: MotionBlend | undefined,
+    { clip, phase, restart = false }: MotionPhase & { readonly restart?: boolean; },
+    elapsedSeconds: number
+): MotionBlend {
+    const remaining = !restart && previous?.clip === clip ? previous.fadeRemaining : fadeSeconds;
+    if (!previous || elapsedSeconds >= remaining) {
+        return { clip, phase, fadeRemaining: 0, samples: [{ clip, phase, weight: 1, frozen: false }] };
+    }
+
+    // Walk and Run share a live stride. Once interrupted by idle or an action the
+    // outgoing stride has to stay frozen, even when the same gait starts again.
+    const fadeRemaining = remaining - elapsedSeconds;
+    const samples: MotionSample[] = [];
+    let added = false;
+    for (const sample of previous.samples) {
+        const frozen = restart || sample.frozen || !sharesPhase(sample.clip, clip);
+        const target = !frozen && sample.clip === clip;
+        const weight = sample.weight * (fadeRemaining / remaining) + (target ? elapsedSeconds / remaining : 0);
+        if (weight > 0) {
+            const next = { clip: sample.clip, phase: frozen ? sample.phase : phase, weight, frozen };
+            if (frozen && !sample.frozen) {
+                freezeSample(samples, next);
+            }
+            else {
+                samples.push(next);
+            }
+        }
+        added ||= target;
+    }
+    if (!added && elapsedSeconds > 0) {
+        samples.push({ clip, phase, weight: elapsedSeconds / remaining, frozen: false });
+    }
+    return { clip, phase, fadeRemaining, samples };
+}
+
+// Keep the original outgoing pose and one interrupted restart per clip. Further
+// rapid restarts merge into the latter instead of recording an unbounded history.
+export function freezeSample(samples: MotionSample[], next: MotionSample): void {
+    const first = samples.findIndex((sample) => sample.clip === next.clip);
+    const last = samples.findLastIndex((sample) => sample.clip === next.clip);
+    if (first === last) {
+        samples.push(next);
+        return;
+    }
+    const earlier = samples[last];
+    const weight = earlier.weight + next.weight;
+    const phase = (earlier.phase * earlier.weight + next.phase * next.weight) / weight;
+    samples[last] = { ...next, phase, weight };
+}
+
+export function sharesPhase(from: Clip, to: Clip): boolean {
+    return from === to || (isGait(from) && isGait(to));
+}
+
+function isGait(clip: Clip): boolean {
+    return clip === 'Walk' || clip === 'Run';
+}

@@ -52,6 +52,7 @@ export class ModelPlacement implements AdaptiveModel {
     private motion: ModelMotion | undefined;
     private lastSpeed = 0;
     private initialMotion: ModelMotionState | undefined;
+    private layeredMotion: ModelMotionState | undefined;
     private pixels = 0;
     model: SceneModel | undefined;
     level: number | undefined;
@@ -90,11 +91,7 @@ export class ModelPlacement implements AdaptiveModel {
         }
         if (!this.model || this.level === undefined) {
             if (levels.length && (motion || !this.initialMotion)) {
-                this.initialMotion = computeModelMotion(
-                    this.initialMotion,
-                    motion ?? { elapsedSeconds: 0, speed: 0 },
-                    levels[0].clipSeconds
-                );
+                this.advancePending(motion ?? { elapsedSeconds: 0, speed: 0 }, levels[0].clipSeconds);
             }
             return;
         }
@@ -132,6 +129,17 @@ export class ModelPlacement implements AdaptiveModel {
         this.config.remove(this);
     }
 
+    private advancePending(motion: ModelMotion, durations: ModelLevel['clipSeconds']): void {
+        // Only the decoded skeleton tells us whether the first interaction can be layered.
+        if (this.layeredMotion || (motion.action === 'Interact' && durations.Interact)) {
+            this.layeredMotion = computeModelMotion(this.layeredMotion ?? this.initialMotion, motion, {
+                durations,
+                layered: true
+            });
+        }
+        this.initialMotion = computeModelMotion(this.initialMotion, motion, { durations, layered: false });
+    }
+
     private select(wanted: number | undefined): void {
         this.pending?.abort();
         this.wanted = wanted;
@@ -157,7 +165,10 @@ export class ModelPlacement implements AdaptiveModel {
             next?.dispose();
             return;
         }
-        if (!next || !(this.model ? next.resumeFrom(this.model) : next.startMotion(this.initialMotion))) {
+        if (
+            !next ||
+            !(this.model ? next.resumeFrom(this.model) : next.startMotion(this.initialMotion, this.layeredMotion))
+        ) {
             next?.dispose();
             this.error = result.left ?? new Error('Incompatible playback for ' + url);
             this.failures.set(level, this.error);
@@ -165,6 +176,7 @@ export class ModelPlacement implements AdaptiveModel {
         else {
             this.model?.dispose();
             this.initialMotion = undefined;
+            this.layeredMotion = undefined;
             this.model = next;
             this.level = level;
         }

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { InstantiatedEntries } from '@babylonjs/core/assetContainer.js';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Scene } from '@babylonjs/core/scene.js';
@@ -16,6 +17,7 @@ import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { createTournamentArena, type TournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
 import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
+import { SceneModel } from '../../game-assets/scene-models.ts';
 
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
@@ -363,6 +365,43 @@ it('keeps attack warnings visible without surrounding the local eye with geometr
             mesh.computeWorldMatrix(true);
             expect(mesh.getBoundingInfo().boundingBox.intersectsPoint(runtime.camera.position)).toBe(false);
         }
+    }
+    finally {
+        fixture.dispose();
+    }
+});
+
+it('cues exactly one greeting on the first moving frame of a two-walker entrance', () => {
+    const greetings: string[] = [];
+    const seconds = new Map<string, number>();
+    const place = AdaptiveModels.prototype.place;
+    vi.spyOn(AdaptiveModels.prototype, 'place').mockImplementation(function (this: AdaptiveModels, id, parent) {
+        if (id !== 'rallar-explorer') {
+            return place.call(this, id, parent);
+        }
+        const model = new SceneModel(id, new InstantiatedEntries(), parent);
+        return {
+            model,
+            level: 0,
+            error: undefined,
+            dispose: () => model.dispose(),
+            update({ elapsedSeconds, action }) {
+                const elapsed = seconds.get(parent.name) ?? 0;
+                if (action === 'Interact') {
+                    expect(elapsed).toBe(0);
+                    expect(elapsedSeconds).toBeGreaterThan(0);
+                    greetings.push(parent.name);
+                }
+                seconds.set(parent.name, elapsed + elapsedSeconds);
+            }
+        };
+    });
+    const fixture = new PreviewFixture();
+    try {
+        fixture.frames(120);
+        expect(greetings).toHaveLength(1);
+        expect([...seconds.values()]).toEqual([expect.closeTo(1.6), expect.closeTo(1.6)]);
+        expect(fixture.engine.activeRenderLoops).toHaveLength(0);
     }
     finally {
         fixture.dispose();

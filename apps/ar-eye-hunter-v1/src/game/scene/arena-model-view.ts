@@ -100,9 +100,11 @@ export class ArenaModelView {
     };
 }
 
+const entranceSeconds = 1.6;
+
 class ArenaPreview {
     private readonly walkers: Walker[];
-    private remainingSeconds = 1.6;
+    private remainingSeconds = entranceSeconds;
 
     constructor({ scene, models, spawn: [x, , z], shadows }: PreviewInput) {
         this.walkers = [[3.05, 7.45], [-0.4, 11.9]].map(([side, depth], index) => {
@@ -117,15 +119,20 @@ class ArenaPreview {
 
     // The short entrance runs only once, after a walker arrives, then yields the idle frame.
     advance(elapsedSeconds: number): boolean {
-        const visible = this.walkers.some(({ explorer }) => explorer.model?.isEnabled());
-        const step = visible ? Math.min(this.remainingSeconds, elapsedSeconds) : 0;
+        const leader = this.walkers.find(({ explorer }) => explorer.model?.isEnabled());
+        const step = leader ? Math.min(this.remainingSeconds, elapsedSeconds) : 0;
+        const greeting = step > 0 && this.remainingSeconds === entranceSeconds ? leader?.explorer : undefined;
         for (const { root, explorer } of this.walkers) {
             root.position.x += Math.sin(root.rotation.y) * 1.5 * step;
             root.position.z += Math.cos(root.rotation.y) * 1.5 * step;
-            explorer.update({ elapsedSeconds: step, speed: 1.5 });
+            explorer.update({
+                elapsedSeconds: step,
+                speed: 1.5,
+                action: explorer === greeting ? 'Interact' : undefined
+            });
         }
         this.remainingSeconds -= step;
-        return visible && this.remainingSeconds > 0;
+        return !!leader && this.remainingSeconds > 0;
     }
 
     dispose(): void {
