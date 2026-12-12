@@ -6,6 +6,7 @@ import type { PlayFrame } from '../play/solo-play.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { BuildCamera } from './build-camera.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
+import { PlayerAvatars } from './player-avatars.ts';
 import { createAtlas, createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
 
 interface DisplayObject {
@@ -18,6 +19,7 @@ export class FjordScene {
     private readonly scene = new THREE.Scene();
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, 0.025, 300);
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
+    private readonly avatars = new PlayerAvatars(disposeTree);
     private readonly objects = new Map<string, DisplayObject>();
     private readonly material = createAtlas();
     private readonly build = new BuildCamera(this.camera);
@@ -31,7 +33,7 @@ export class FjordScene {
             this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
             createLandscape(this.scene);
             this.fog = this.scene.fog;
-            this.scene.add(this.selection);
+            this.scene.add(this.selection, this.avatars);
             this.resize();
         }
         catch (error) {
@@ -52,6 +54,7 @@ export class FjordScene {
         }
     }
     show(objects: readonly WorldObject[], selected: string, invalid: boolean) {
+        this.avatars.show([]);
         const current = new Map(objects.map((item) => [item.id, item]));
         for (const [id, entry] of this.objects) {
             if (entry.sketch !== current.get(id)?.sketch) {
@@ -72,15 +75,20 @@ export class FjordScene {
             mesh.material.emissive.setHex(0);
             mesh.updateMatrixWorld();
             if (selected === item.id) {
-                this.selection.visible = true;
-                this.selection.box.setFromObject(mesh).expandByScalar(0.025);
-                if (this.selection.material instanceof THREE.LineBasicMaterial) {
-                    this.selection.material.color.setHex(invalid ? 0xff523e : 0x50ffd2);
-                }
+                this.showSelection(mesh, invalid);
             }
         }
         this.orbit(0, 0, 1);
     }
+
+    private showSelection(mesh: THREE.Mesh, invalid: boolean) {
+        this.selection.visible = true;
+        this.selection.box.setFromObject(mesh).expandByScalar(0.025);
+        if (this.selection.material instanceof THREE.LineBasicMaterial) {
+            this.selection.material.color.setHex(invalid ? 0xff523e : 0x50ffd2);
+        }
+    }
+
     private add(item: WorldObject) {
         const surface = createVoxelMesh(item.sketch, this.material.clone());
         this.scene.add(surface.mesh);
@@ -135,6 +143,9 @@ export class FjordScene {
         return result;
     }
     play(frame: PlayFrame, elapsed: number) {
+        if (this.disposed) {
+            return;
+        }
         if (this.renderer.getPixelRatio() > 0.65) {
             this.slowFrames = elapsed > 0.04 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
             if (this.slowFrames >= 20) {
@@ -144,6 +155,7 @@ export class FjordScene {
         }
         this.scene.fog = this.fog;
         this.selection.visible = false;
+        this.avatars.show(frame.players);
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -160,6 +172,7 @@ export class FjordScene {
         }
         this.draw();
     }
+
     draw() {
         if (!this.disposed) {
             this.renderer.render(this.scene, this.camera);
@@ -170,19 +183,25 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
-        const textures = new Set<THREE.Texture>();
-        if (this.material.map) {
-            textures.add(this.material.map);
-        }
-        this.scene.traverse((node) => disposePart(node, textures));
-        for (const texture of textures) {
-            texture.dispose();
-        }
+        disposeTree(this.scene, this.material.map);
+        this.avatars.clear();
         this.material.dispose();
         this.objects.clear();
         this.renderer.dispose();
     }
 }
+
+function disposeTree(root: THREE.Object3D, atlas?: THREE.Texture | null) {
+    const textures = new Set<THREE.Texture>();
+    if (atlas) {
+        textures.add(atlas);
+    }
+    root.traverse((node) => disposePart(node, textures));
+    for (const texture of textures) {
+        texture.dispose();
+    }
+}
+
 function disposePart(node: THREE.Object3D, textures: Set<THREE.Texture>) {
     if (node instanceof THREE.InstancedMesh) {
         node.dispose();
