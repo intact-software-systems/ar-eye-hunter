@@ -251,6 +251,78 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(observeAtRecipient(sentTowardD, 'd', 1).status).toBe('in-order');
     });
 
+    it('keeps a recipient the dequeue dropped at a sequence whose RTC send still waits, when the RTC pair never ended the message (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin, stores } = createFallbackSession(handedOver);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const health = origin.channels.b!.channel.readHealth();
+        vi.mocked(origin.channels.b!.channel.readHealth).mockReturnValue({ ...health, readyState: 'connecting' });
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        // The fallback admits on WS although the RTC pair's hand-over did not land: the RTC send still waits.
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect((await stores.rtc.admissionStore.readStoredMessage(rtc.message.id.msgId))?.ended).toBe(false);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        vi.mocked(origin.channels.b!.channel.readHealth).mockReturnValue({ ...health, readyState: 'open' });
+        await vi.waitFor(() => expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq)).toContain(2));
+        const sentTowardD = origin.channels.b!.sent.find((sent) => sent.ordering?.seq === 2)!;
+        const third = await sendOnRtcSeq(origin, 'rtc-3', 3);
+
+        // RTC sent 2 toward d after the report: 3 must not tell d that 2 is not owed, or d drops 2 as stale.
+        expect([third.ordering?.seq, third.ordering?.priorSeqByRecipient]).toEqual([3, {}]);
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
+        expect(observeAtRecipient(sentTowardD, 'd', 1).status).toBe('in-order');
+    });
+
+    it('keeps every recipient the WS report named reached at a latest-wins sequence handed over before RTC submitted it, when an RTC send supersedes it (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('pose-1', { supersedenceKey: 'pose' }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('pose-2', { supersedenceKey: 'pose' }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        expect(await ws.acceptServerControl(createServerOrderingReport(copy, ['b', 'c', 'd'], ['d'])))
+            .toEqual({ kind: 'committed' });
+
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('pose-3', { supersedenceKey: 'pose' }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq)).toContain(3));
+        const third = origin.channels.b!.sent.find((sent) => sent.ordering?.seq === 3)!;
+
+        // The server sent b and c the WS copy of 2, so 3 leaves them there: one still at 1 waits for that copy. RTC
+        // submitted 2 to nobody and the server dropped d, so d alone is owed nothing of 2.
+        expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq)).toEqual([1, 3]);
+        expect(third.ordering?.priorSeqByRecipient).toEqual({ d: 1 });
+        expect(observeAtRecipient(third, 'b', 1).status).toBe('gap');
+        expect(observeAtRecipient(third, 'd', 1).status).toBe('omitted');
+    });
+
+    it('names every recipient past a latest-wins sequence handed over before RTC submitted it while no report says the WS leg sent it (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const { ws, origin } = createFallbackSession(handedOver);
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('pose-1', { supersedenceKey: 'pose' }), 'hand-over');
+        await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('pose-2', { supersedenceKey: 'pose' }), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        await enqueueMinted(ws, rtc.message);
+
+        // No report lands: the WS leg's copy of 2 was itself superseded before the server sent it.
+        await origin.manager.enqueueLegIfAbsent(createRoomMulticast('pose-3', { supersedenceKey: 'pose' }), 'hand-over');
+        await vi.waitFor(
+            () => expect(origin.channels.b!.sent.map((sent) => sent.ordering?.seq)).toContain(3),
+            { timeout: AL_ORDERING_REPORT_WAIT_MS + 1_000 }
+        );
+        const third = origin.channels.b!.sent.find((sent) => sent.ordering?.seq === 3)!;
+
+        // Nobody carried 2 to anyone as far as the origin knows: 3 tells every recipient it is not owed.
+        expect(third.ordering?.priorSeqByRecipient).toEqual({ b: 1, c: 1, d: 1 });
+        expect(observeAtRecipient(third, 'b', 1).status).toBe('omitted');
+    });
+
     it('reads the handed-over message\'s sent row and each of its sends in the RTC pair, which a WS-minted sequence\'s report does not (D1108)', async () => {
         const handedOver = new Set<string>();
         const backend = createReadLoggingBackend(createMemoryBackend());
@@ -878,10 +950,15 @@ interface RoomMulticastOptions {
     readonly ack?: ALAckMode;
     readonly durability?: ALDurabilityAlgo;
     readonly ttlMs?: number;
+    /** Stated, the send is latest-wins under this key. */
+    readonly supersedenceKey?: string;
 }
 
 /** The RTC room multicast of the session on the same track. */
-function createRoomMulticast(name: string, { seq, ack, durability, ttlMs = 30_000 }: RoomMulticastOptions = {}): ALMessage {
+function createRoomMulticast(
+    name: string,
+    { seq, ack, durability, ttlMs = 30_000, supersedenceKey }: RoomMulticastOptions = {}
+): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -895,7 +972,12 @@ function createRoomMulticast(name: string, { seq, ack, durability, ttlMs = 30_00
                 orderingKey: 'chat',
                 seq,
                 ack,
-                ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
+                qos: {
+                    ...(durability === undefined ? {} : { durability: { algo: durability } }),
+                    ...(supersedenceKey === undefined
+                        ? {}
+                        : { supersedence: { algo: 'latest-wins' as const, opts: { supersedenceKey } } })
+                }
             }
         }
     );
