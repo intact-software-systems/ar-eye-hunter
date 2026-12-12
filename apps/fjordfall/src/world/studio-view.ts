@@ -52,10 +52,11 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
     ) {
         return {};
     }
-    const mode = change.playing === undefined ? view.mode : change.playing ? 'Play' : 'Build';
-
-    const next: Partial<StudioView> = { ...editView(view, change.world), mode, notice: change.notice ?? '' };
-    if (!view.pending || change.playing !== undefined) {
+    const next = { ...editView(view, change.world), notice: change.notice ?? '' };
+    if (change.playing !== undefined) {
+        return { ...next, mode: change.playing ? 'Play' : 'Build', tool: 'Orbit' };
+    }
+    if (!view.pending) {
         return next;
     }
     const { pending, placement } = view;

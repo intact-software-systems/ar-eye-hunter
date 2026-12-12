@@ -236,3 +236,39 @@ it('keeps an independent copy after its original is removed', async () => {
     expect(copy.id).not.toBe(source.id);
     await studio.dispose();
 });
+
+it('returns a guest to Orbit when a host round interrupts Move and rejects a stray sculpt hit', async () => {
+    const studio = await openStudio();
+    const fish = createObject(studio.snapshot().world, 'fish', { x: 3, z: 3 });
+    const world = { ...createWorld('shared'), objects: [fish] };
+    const report = await joinRoom(studio, world);
+    studio.select(fish.id);
+    studio.beginPlacement('move');
+    studio.placeAt({ x: 6, z: 3 });
+    expect(studio.snapshot().pending?.x).toBe(6);
+
+    report({ world, playing: true });
+    report({ world, playing: false });
+    const hit = { id: fish.id, block: 0, face: 5 };
+    studio.sculpt(hit);
+    expect(studio.selection?.sketch.overrides).toEqual({});
+    expect(studio.canUndo).toBe(false);
+    expect(studio.snapshot()).toMatchObject({ mode: 'Build', tool: 'Orbit', pending: undefined, selected: fish.id });
+
+    studio.tool('Paint');
+    studio.sculpt(hit);
+    expect(studio.selection?.sketch.overrides[0]).toBe(3);
+    await studio.dispose();
+});
+
+it('never treats a placement hit as a paint command', async () => {
+    const studio = await openStudio();
+    studio.beginPlacement('new');
+    studio.place();
+    const fish = studio.selection!;
+    studio.beginPlacement('move');
+    studio.sculpt({ id: fish.id, block: 0, face: 5 });
+    expect(studio.selection?.sketch.overrides).toEqual({});
+    expect(studio.snapshot().pending).toEqual(fish);
+    await studio.dispose();
+});

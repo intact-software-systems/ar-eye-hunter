@@ -217,6 +217,9 @@ export class Studio {
     }
     sculpt(hit: SceneHit) {
         const { tool, ink } = this.view;
+        if (tool !== 'Add' && tool !== 'Remove' && tool !== 'Paint') {
+            return;
+        }
         const sketch = this.sketch;
         const index = tool === 'Add' ? adjacentCell(hit.block, hit.face) : hit.block;
         if (index < 0 || index >= AREA * sketch.depth) {
