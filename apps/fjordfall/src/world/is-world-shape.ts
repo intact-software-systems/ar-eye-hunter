@@ -1,12 +1,18 @@
 import Ajv from 'ajv';
-import { abilities } from '../abilities/ability.ts';
 
+import { abilities } from '../abilities/ability.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
-import { actions, SELF, sounds, triggers } from '../rules/object-rule.ts';
+import {
+    inputTriggers,
+    namedActions,
+    SELF,
+    simpleActions,
+    sounds
+} from '../rules/object-rule.ts';
 import type { FjordWorld } from './fjord-world.ts';
 
-function record(properties: Record<string, object>, optional: Record<string, object> = {}) {
+export function record(properties: Record<string, object>, optional: Record<string, object> = {}) {
     return {
         type: 'object',
         properties: { ...properties, ...optional },
@@ -35,13 +41,32 @@ const sketch = record({
     }
 });
 const target = { anyOf: [id, { const: SELF }] };
+const seconds = integer(1, 3600);
+const amount = integer(-9999, 9999);
 const action = {
     oneOf: [
-        record({ kind: { enum: actions.filter((kind) => kind !== 'Play sound') }, target }),
+        record({ kind: { enum: simpleActions }, target }),
+        record({ kind: { enum: namedActions }, target, name }),
+        record({ kind: { const: 'Wait' }, target, seconds }),
+        record({ kind: { const: 'Add count' }, target, amount }),
         record({ kind: { const: 'Play sound' }, target, sound: { enum: sounds } })
     ]
 };
-const rule = record({ id, trigger: { enum: triggers }, actions: list(action, 4, 1) });
+const condition = {
+    oneOf: [
+        record({ kind: { enum: ['Has item', 'On team', 'State is'] }, name }),
+        record({ kind: { const: 'Count at least' }, amount }),
+        record({ kind: { enum: ['Open', 'Closed', 'Driving'] } })
+    ]
+};
+const sequence = { id, actions: list(action, 4, 1) };
+const rule = {
+    oneOf: [
+        record({ ...sequence, trigger: { enum: inputTriggers } }, { condition }),
+        record({ ...sequence, trigger: { const: 'Timer' }, seconds }, { condition }),
+        record({ ...sequence, trigger: { const: 'Proximity' }, radius: integer(1, 100) }, { condition })
+    ]
+};
 const worldObject = record({
     id,
     name,

@@ -5,6 +5,7 @@ import {
     type RuleAction,
     type sounds
 } from '../rules/object-rule.ts';
+import { RuleTimeline } from '../rules/rule-timeline.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { Participant, step } from './participant.ts';
 import {
@@ -75,6 +76,7 @@ export class SoloPlay {
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
     private readonly clock = new FixedStepClock({ stepSeconds: step, maxFrameSeconds: 5 * step }, -0.000001);
     private elapsedMs = 0;
+    private readonly timeline = new RuleTimeline();
     private tick = 0;
     private readonly objects: PlayObject[];
     private readonly byId: Map<string, PlayObject>;
@@ -116,6 +118,7 @@ export class SoloPlay {
             for (const player of players) {
                 player.interactWith(computePlaySpace(this.objects, this.players.values()), this.tick);
             }
+            this.timeline.beginTick(this.tick);
             for (const source of this.objects) {
                 this.evaluate(source, players);
             }
@@ -164,15 +167,12 @@ export class SoloPlay {
             const events = player.events(source);
             if (events.Interact && players.some((other) => other.driver === source)) {
                 player.hint('Someone else is driving ' + source.item.name + '.', this.tick);
-                continue;
+                events.Interact = false;
             }
-            for (const rule of source.item.rules) {
-                if (!events[rule.trigger]) {
-                    continue;
-                }
-                for (const action of rule.actions) {
-                    this.apply(player, source, action);
-                }
+            for (
+                const action of this.timeline.actions({ source, player, events, firstPlayer: player === players[0] })
+            ) {
+                this.apply(player, source, action);
             }
         }
     }
@@ -186,21 +186,33 @@ export class SoloPlay {
             case 'Drive':
                 player.enter(target, computePlaySpace(this.objects, this.players.values(), player), this.tick);
                 break;
-            case 'Toggle open': {
-                const space = computePlaySpace(this.objects, this.players.values());
-                if (space.occupied.has(target)) {
-                    return;
-                }
-                if (blocksTransition(target, space)) {
-                    player.hint(
-                        'Move clear of ' + target.item.name + ' to ' + (target.open ? 'close' : 'open') + ' it.',
-                        this.tick
-                    );
-                    return;
-                }
-                target.open = !target.open;
+            case 'Pick up':
+            case 'Bounce':
+            case 'Teleport':
+            case 'Light up':
+                this.performAbility(player, target, action.kind);
                 break;
-            }
+            case 'Start animation':
+            case 'Stop animation':
+                this.animate(target, action.name, action.kind === 'Start animation');
+                break;
+            case 'Give item':
+                player.inventory.add(action.name);
+                break;
+            case 'Join team':
+                player.team = action.name;
+                break;
+            case 'Set state':
+                this.timeline.setState(target, action.name);
+                break;
+            case 'Add count':
+                this.timeline.addCount(target, action.amount);
+                break;
+            case 'Open':
+            case 'Close':
+            case 'Toggle open':
+                this.changeGate(player, target, action.kind === 'Toggle open' ? !target.open : action.kind === 'Open');
+                break;
             case 'Play sound':
                 this.cues.push(action.sound);
                 break;
@@ -209,6 +221,23 @@ export class SoloPlay {
                     target.flashTick = this.tick;
                 }
         }
+    }
+    private changeGate(player: Participant, target: PlayObject, open: boolean) {
+        if (target.open === open) {
+            return;
+        }
+        const space = computePlaySpace(this.objects, this.players.values());
+        if (space.occupied.has(target)) {
+            return;
+        }
+        if (blocksTransition(target, space)) {
+            player.hint(
+                'Move clear of ' + target.item.name + ' to ' + (target.open ? 'close' : 'open') + ' it.',
+                this.tick
+            );
+            return;
+        }
+        target.open = open;
     }
 
     private frames(players: readonly Participant[]) {

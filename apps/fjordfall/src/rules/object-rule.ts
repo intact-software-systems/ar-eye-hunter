@@ -1,35 +1,75 @@
-export const triggers = ['Interact', 'Touch begins', 'Honk input', 'Lights input'] as const;
-export const actions = ['Toggle open', 'Play sound', 'Flash lights', 'Drive'] as const;
+export const inputTriggers = ['Interact', 'Touch begins', 'Honk input', 'Lights input'] as const;
+export const triggers = [...inputTriggers, 'Timer', 'Proximity'] as const;
+export const simpleActions = [
+    'Open',
+    'Close',
+    'Toggle open',
+    'Flash lights',
+    'Drive',
+    'Bounce',
+    'Pick up',
+    'Teleport',
+    'Light up'
+] as const;
+export const namedActions = ['Give item', 'Join team', 'Set state', 'Start animation', 'Stop animation'] as const;
+export const actions = [...simpleActions, 'Play sound', ...namedActions, 'Add count', 'Wait'] as const;
 export const sounds = ['Horn', 'Bell', 'Chime'] as const;
 export const SELF = 'self';
+
 export type RuleAction =
-    | { readonly kind: 'Play sound'; readonly target: string; readonly sound: typeof sounds[number]; }
-    | { readonly kind: Exclude<typeof actions[number], 'Play sound'>; readonly target: string; };
-export interface ObjectRule {
+    | { readonly kind: typeof simpleActions[number]; readonly target: string; }
+    | { readonly kind: typeof namedActions[number]; readonly target: string; readonly name: string; }
+    | { readonly kind: 'Wait'; readonly target: string; readonly seconds: number; }
+    | { readonly kind: 'Add count'; readonly target: string; readonly amount: number; }
+    | { readonly kind: 'Play sound'; readonly target: string; readonly sound: typeof sounds[number]; };
+
+export type RuleCondition =
+    | { readonly kind: 'Has item' | 'On team' | 'State is'; readonly name: string; }
+    | { readonly kind: 'Count at least'; readonly amount: number; }
+    | { readonly kind: 'Open' | 'Closed' | 'Driving'; };
+
+export type RuleTrigger =
+    | { readonly trigger: typeof inputTriggers[number]; }
+    | { readonly trigger: 'Timer'; readonly seconds: number; }
+    | { readonly trigger: 'Proximity'; readonly radius: number; };
+
+export type ObjectRule = RuleTrigger & {
     readonly id: string;
-    readonly trigger: typeof triggers[number];
+    readonly condition?: RuleCondition;
     readonly actions: readonly RuleAction[];
-}
+};
+
 export function validateRules(rules: readonly ObjectRule[], ids: ReadonlySet<string>): string[] {
     const issues: string[] = [];
     if (new Set(rules.map((rule) => rule.id)).size !== rules.length) {
         issues.push('Rule IDs must be unique on each object.');
     }
     for (const rule of rules) {
+        if (rule.actions.at(-1)?.kind === 'Wait') {
+            issues.push('Add an action after the wait.');
+        }
         for (const [index, action] of rule.actions.entries()) {
             if (action.target !== SELF && !ids.has(action.target)) {
                 issues.push('Choose an existing target.');
             }
             if (
                 action.kind === 'Drive' &&
-                (action.target !== SELF || rule.trigger !== 'Interact' || index !== rule.actions.length - 1)
+                (action.target !== SELF || rule.trigger !== 'Interact' || index !== rule.actions.length - 1 ||
+                    rule.actions.some((action) => action.kind === 'Wait'))
             ) {
-                issues.push('Drive must finish an Interact rule on Self.');
+                issues.push('Drive must finish an Interact rule on Self without waiting.');
+            }
+            if (
+                (action.kind === 'Wait' || action.kind === 'Give item' || action.kind === 'Join team') &&
+                action.target !== SELF
+            ) {
+                issues.push(action.kind + ' belongs on this creation.');
             }
         }
     }
     return issues;
 }
+
 export function drivingPreset(nextId: () => string): ObjectRule[] {
     return [
         { id: nextId(), trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] },

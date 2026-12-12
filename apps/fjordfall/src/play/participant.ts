@@ -1,4 +1,4 @@
-import type { ObjectRule } from '../rules/object-rule.ts';
+import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
 import type { Footprint } from '../world/footprint.ts';
 import {
     computePrompt,
@@ -19,6 +19,9 @@ export const step = 1 / 60;
 
 export class Participant {
     readonly id: string;
+    readonly near = new Set<ObjectRule>();
+    readonly inventory = new Set<string>();
+    team = '';
     driver: PlayObject | undefined;
     pedestrian: Footprint;
     aspect = 1;
@@ -109,7 +112,7 @@ export class Participant {
         this.speed = 0;
     }
 
-    events(source: PlayObject): Record<ObjectRule['trigger'], boolean> {
+    events(source: PlayObject): Record<typeof inputTriggers[number], boolean> {
         return {
             'Touch begins': this.contacts.has(source) && !this.previousContacts.has(source),
             Interact: source === this.interaction,

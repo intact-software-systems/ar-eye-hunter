@@ -1,0 +1,131 @@
+import { step, type Participant } from '../play/participant.ts';
+import { computeDistance, type PlayObject } from '../play/play-space.ts';
+import type {
+    inputTriggers,
+    ObjectRule,
+    RuleAction,
+    RuleCondition
+} from './object-rule.ts';
+
+interface RuleEvent {
+    readonly source: PlayObject;
+    readonly player: Participant;
+    readonly events: Record<typeof inputTriggers[number], boolean>;
+    readonly firstPlayer: boolean;
+}
+
+interface Continuation {
+    readonly player: Participant;
+    readonly rule: ObjectRule;
+    readonly index: number;
+}
+
+const maxPending = 1024;
+
+export class RuleTimeline {
+    private tick = 0;
+    private pending = 0;
+    private readonly waits = new Map<number, Continuation[]>();
+    private readonly due = new Map<ObjectRule, Continuation[]>();
+    private readonly states = new Map<PlayObject, string>();
+    private readonly counts = new Map<PlayObject, number>();
+
+    beginTick(tick: number) {
+        this.tick = tick;
+        this.due.clear();
+        const ready = this.waits.get(tick);
+        if (!ready) {
+            return;
+        }
+        this.waits.delete(tick);
+        this.pending -= ready.length;
+        for (const next of ready) {
+            const entries = this.due.get(next.rule) ?? [];
+            entries.push(next);
+            this.due.set(next.rule, entries);
+        }
+    }
+
+    // Resume at the rule's original position so concurrent actions still see earlier changes.
+    *actions(event: RuleEvent): Generator<RuleAction> {
+        for (const rule of event.source.item.rules) {
+            for (const next of this.due.get(rule) ?? []) {
+                if (next.player === event.player) {
+                    yield* this.sequence(next);
+                }
+            }
+            if (this.triggered(rule, event) && this.matches(rule.condition, event)) {
+                yield* this.sequence({ player: event.player, rule, index: 0 });
+            }
+        }
+    }
+
+    setState(target: PlayObject, name: string) {
+        this.states.set(target, name);
+    }
+
+    addCount(target: PlayObject, amount: number) {
+        this.counts.set(target, (this.counts.get(target) ?? 0) + amount);
+    }
+
+    private triggered(rule: ObjectRule, { source, player, events, firstPlayer }: RuleEvent) {
+        switch (rule.trigger) {
+            case 'Timer':
+                return firstPlayer && this.tick % Math.round(rule.seconds / step) === 0;
+            case 'Proximity': {
+                const inside = computeDistance(player.driver?.box ?? player.pedestrian, source.box) <= rule.radius;
+                const previous = player.near.has(rule);
+                if (inside) {
+                    player.near.add(rule);
+                }
+                else {
+                    player.near.delete(rule);
+                }
+                return inside && !previous;
+            }
+            default:
+                return events[rule.trigger];
+        }
+    }
+
+    private matches(condition: RuleCondition | undefined, { source, player }: RuleEvent) {
+        switch (condition?.kind) {
+            case undefined:
+                return true;
+            case 'Open':
+                return source.open;
+            case 'Closed':
+                return !source.open;
+            case 'Driving':
+                return !!player.driver;
+            case 'Has item':
+                return player.inventory.has(condition.name);
+            case 'On team':
+                return player.team === condition.name;
+            case 'State is':
+                return this.states.get(source) === condition.name;
+            case 'Count at least':
+                return (this.counts.get(source) ?? 0) >= condition.amount;
+        }
+    }
+
+    private *sequence({ player, rule, index }: Continuation): Generator<RuleAction> {
+        for (; index < rule.actions.length; index++) {
+            const action = rule.actions[index];
+            if (action.kind !== 'Wait') {
+                yield action;
+                continue;
+            }
+            if (this.pending >= maxPending) {
+                player.hint('Too many waiting rules. Try fewer timers.', this.tick);
+                return;
+            }
+            const dueTick = this.tick + Math.round(action.seconds / step);
+            const entries = this.waits.get(dueTick) ?? [];
+            entries.push({ player, rule, index: index + 1 });
+            this.waits.set(dueTick, entries);
+            this.pending++;
+            return;
+        }
+    }
+}
