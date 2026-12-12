@@ -43,24 +43,20 @@ export interface ToALInboundGapRenewalEffectsInput {
 /**
  * The missing ranges this arrival reports, by its gap NACK alone, and arms a renewal for (D1101): every missing sequence
  * no buffered copy vouches for. A copy vouches for the ranges its own arrival reported while the renewal chain that
- * arrival armed may still ask for them: it arrived on this arrival's carrier, whose lane runs its timers; its chain has
- * not yet asked for the last time; and its timers, which end with it or a durable-effect retention after its report
- * where it has no deadline, run through that chain's end, or outlast this arrival's own, or still have a renewal
- * certainly due before they end (`isALInboundGapReportAskingOn`). Once no copy vouches, as after an unanswered chain
- * or a reporter that ends before it asks again, the next arrival reports again and arms a fresh chain. A copy that a
- * newer copy of its key supersedes takes its report with its slot while its chain still runs, so the next arrival
- * reports again and two chains can ask for one sequence until the older one ends.
+ * arrival armed is still to ask for them (`isALInboundGapReportAskingOn`), and it arrived on this arrival's carrier,
+ * whose lane runs its timers. Once no copy vouches, as after an unanswered chain or a reporter that ends before it asks
+ * again, the next arrival reports again and arms a fresh chain. A copy that a newer copy of its key supersedes takes its
+ * report with its slot while its chain still runs, so the next arrival reports again and two chains can ask for one
+ * sequence until the older one ends.
  */
 export function computeALInboundUnvouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const observation = read.plan.orderingRuntime;
     if (observation.status !== 'gap') {
         return [];
     }
-    const vouched = toALInboundVouchedRanges(read);
-    return toALSeqRuns(
-        observation.missingRanges.flatMap((range) => toALSeqs(range)).filter((seq) =>
-            !vouched.some((range) => range.from <= seq && seq <= range.to)
-        )
+    const vouchedSeqs = new Set(toALInboundVouchedRanges(read).flatMap((range) => toALSeqs(range)));
+    return observation.missingRanges.flatMap((range) =>
+        computeALOrderingMissingRanges(range.from, range.to + 1, vouchedSeqs)
     );
 }
 
@@ -75,15 +71,9 @@ export function toALInboundGapReport(
     return missingRanges.length === 0 ? null : { missingRanges, chainEndsAtMs: nowMs + AL_GAP_RENEWAL_CHAIN_LATEST_MS };
 }
 
-/** The ranges buffered copies reported whose chains still ask for them while this arrival needs them asked. */
+/** The ranges buffered copies reported over this arrival's carrier whose chains are still to ask for them. */
 function toALInboundVouchedRanges(read: ALInboundMessageReadDto): readonly ALSeqRange[] {
     const carrier = toALDeliveryCarrier(read.source);
-    const { durableEffectTtlMs } = read.retention;
-    const ownTimersEndAtMs = computeALGapTimersEndAtMs(
-        { msg: read.msg, plan: read.plan },
-        read.nowMs,
-        durableEffectTtlMs
-    );
     return read.bufferedSnapshots.flatMap((copy) => {
         const report = copy.gapReport;
         if (report === null || copy.carrier !== carrier) {
@@ -91,9 +81,10 @@ function toALInboundVouchedRanges(read: ALInboundMessageReadDto): readonly ALSeq
         }
         const reportedAtMs = report.chainEndsAtMs - AL_GAP_RENEWAL_CHAIN_LATEST_MS;
         const asking = isALInboundGapReportAskingOn({
+            reportedAtMs,
             chainEndsAtMs: report.chainEndsAtMs,
-            timersEndAtMs: computeALGapTimersEndAtMs(copy, reportedAtMs, durableEffectTtlMs),
-            ownTimersEndAtMs,
+            timersEndAtMs: resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) ??
+                reportedAtMs + read.retention.durableEffectTtlMs,
             nowMs: read.nowMs
         });
         return asking ? report.missingRanges : [];
@@ -101,40 +92,35 @@ function toALInboundVouchedRanges(read: ALInboundMessageReadDto): readonly ALSeq
 }
 
 interface ALInboundGapReportAskingInput {
+    readonly reportedAtMs: number;
+    /** The latest the chain's last renewal is due. */
     readonly chainEndsAtMs: number;
-    /** When the reporter's timers expire; a renewal due then never runs. */
+    /**
+     * When the reporter's timers expire, where a renewal due then never runs: with the reporter, or a durable-effect
+     * retention after its report where it has no deadline.
+     */
     readonly timersEndAtMs: number;
-    /** When this arrival's own timers would expire. */
-    readonly ownTimersEndAtMs: number;
     readonly nowMs: number;
 }
 
 /**
- * Whether a reporter's chain still asks while this arrival needs it to: the chain has not ended, and the reporter's
- * timers run through its end, or outlast this arrival's own, or have a renewal still due after now at its earliest and
- * before they end at its latest. The lane's stretch is not recorded, so each renewal is read across the whole stretch
- * range; a reporter that may already have asked for the last time vouches for nothing, and a burst of copies that live
- * as long as their reporter rides its chain.
+ * Whether a reporter's chain is still to ask. Its timers run through the chain's end, which has not come: ruling "Next
+ * arrival restarts" has the next arrival report only once the chain has asked for the last time, so the reporter
+ * vouches through the up to 3.5 s in which a chain stretched less than the most has already ended. Or one of its
+ * renewals is certainly still to come: due after now at the shortest stretch and before the timers end at the longest,
+ * since the lane's stretch is not recorded. A reporter that outlives the arrival vouches for nothing by that alone:
+ * it may have asked for the last time it can, and nobody would ask for the arrival's gap again. The due times are read
+ * with no claim latency, so a renewal claimed after the reporter's expiry was vouched for and never ran.
  */
 function isALInboundGapReportAskingOn(input: ALInboundGapReportAskingInput): boolean {
-    const { chainEndsAtMs, timersEndAtMs, nowMs } = input;
+    const { reportedAtMs, chainEndsAtMs, timersEndAtMs, nowMs } = input;
     if (chainEndsAtMs <= nowMs) {
         return false;
     }
-    const reportedAtMs = chainEndsAtMs - AL_GAP_RENEWAL_CHAIN_LATEST_MS;
-    return timersEndAtMs > chainEndsAtMs || timersEndAtMs >= input.ownTimersEndAtMs ||
+    return timersEndAtMs > chainEndsAtMs ||
         AL_GAP_RENEWAL_OFFSETS_MS.some((offsetMs) =>
             reportedAtMs + offsetMs > nowMs && reportedAtMs + offsetMs * gapRenewalMaxStretch < timersEndAtMs
         );
-}
-
-/** When the gap timers a copy armed at `reportedAtMs` expire: with the copy, or a durable-effect retention later. */
-function computeALGapTimersEndAtMs(
-    copy: Pick<ALInboundMessageReadDto, 'msg' | 'plan'>,
-    reportedAtMs: number,
-    durableEffectTtlMs: number
-): number {
-    return resolveALMessageExpireAtMs(copy.msg, copy.plan.effective) ?? reportedAtMs + durableEffectTtlMs;
 }
 
 const { gapRenewalIntervalsMs, gapRenewalMaxStretch } = AL_MESSAGE_RESOURCE_LIMITS;
@@ -150,16 +136,6 @@ const AL_GAP_RENEWAL_CHAIN_LATEST_MS = AL_GAP_RENEWAL_OFFSETS_MS[AL_GAP_RENEWAL_
 
 function toALSeqs(range: ALSeqRange): readonly number[] {
     return Array.from({ length: range.to - range.from + 1 }, (_, index) => range.from + index);
-}
-
-/** Ascending sequences as their inclusive runs. */
-function toALSeqRuns(seqs: readonly number[]): readonly ALSeqRange[] {
-    return seqs.reduce<ALSeqRange[]>((runs, seq) => {
-        const last = runs.at(-1);
-        return last !== undefined && last.to + 1 === seq
-            ? [...runs.slice(0, -1), { from: last.from, to: seq }]
-            : [...runs, { from: seq, to: seq }];
-    }, []);
 }
 
 /** The runs of `range` the track has neither passed nor buffered; none without a live track. */

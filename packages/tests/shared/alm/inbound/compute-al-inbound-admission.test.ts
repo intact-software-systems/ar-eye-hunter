@@ -393,12 +393,31 @@ describe('the arrival that reports its track\'s gap', () => {
         ]);
     });
 
-    it('reports nothing for a later copy that ends before the reporter, which lives as long as that copy needs', async () => {
-        const store = await commitArrivals([withLifetime(ordered('lives-longer', 3), 5_000)]);
-        vi.setSystemTime(Date.now() + 100);
-        const later = await computeArrival(store, withLifetime(ordered('later', 4), 2_000), SUBSCRIBED_LEAF);
+    // Re-review 4, I1: a reporter that outlives the arrival vouches for nothing by that alone. Its chain may already have
+    // asked for the last time it can, and then nobody would ask for the arrival's gap again.
+    it.each([
+        ['3.2 s behind a reporter of 5 s', 5_000, 3_200],
+        ['7.1 s behind a reporter of 9 s', 9_000, 7_100]
+    ])('reports a later copy at %s that ends before the reporter does', async (_name, lifetimeMs, arrivalMs) => {
+        const store = await commitArrivals([withLifetime(ordered('lives-longer', 3), lifetimeMs)]);
+        vi.setSystemTime(Date.now() + arrivalMs);
+        const later = await computeArrival(store, withLifetime(ordered('later', 4), 1_500), SUBSCRIBED_LEAF);
 
-        expect(toGapReports(later)).toEqual([]);
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
+        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+    });
+
+    // At the shortest stretch the third request runs at 3 s exactly, so from then on it is no longer certainly to come.
+    it('reports a later copy that arrives as the reporter\'s last possible request is due at the earliest', async () => {
+        const store = await commitArrivals([withLifetime(ordered('reporter', 3), 5_000)]);
+        vi.setSystemTime(Date.now() + 3_000);
+        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+
+        expect(toGapReports(later)).toEqual([
+            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+        ]);
     });
 
     it('reports again a copy behind a buffered copy whose plan reported no gap, which armed no timer', async () => {

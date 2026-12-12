@@ -508,6 +508,25 @@ describe('a receiver whose ordered track has a gap', () => {
         }
     );
 
+    // Re-review 4, I1: the reporter's third request ran at 3 s and its fourth, due at 7 s, never runs. A copy that ends
+    // before the reporter does still asks, as nothing else would ask for its gap again.
+    it.each([
+        [5_000, 3_200, [['3', 1], ['3', 2], ['3', 3], ['4', 1], ['4', 2]]],
+        [9_000, 7_100, [['3', 1], ['3', 2], ['3', 3], ['3', 4], ['4', 1], ['4', 2]]]
+    ])(
+        'asks from a later copy that ends before its reporter of %i ms does, once the reporter has asked for the last time by %i ms',
+        async (ttlMs, arrivalMs, expected) => {
+            const fixture = createRenewalFixture('memory');
+            await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs }), INBOUND_TEST_SOURCE);
+            await advanceThrough(fixture, [0, 1_000, 3_000, 7_000].filter((ms) => ms < arrivalMs).concat(arrivalMs));
+            await fixture.runtime.admitIncomingMessage(orderedMessage(4, { ttlMs: 1_500 }), INBOUND_TEST_SOURCE);
+
+            await advanceThrough(fixture, [arrivalMs, arrivalMs + 1_000, 14_000]);
+
+            expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual(expected);
+        }
+    );
+
     // m1: at the longest stretch the fourth request is due at the reporter's own expiry, where it never runs.
     it('reports again from a later copy when the reporter\'s retention ends exactly as its chain does', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 10_500 }, random: () => 1 });
