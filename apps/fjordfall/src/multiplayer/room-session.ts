@@ -82,7 +82,7 @@ export class RoomSession {
         return this.document.head!;
     }
     private async submit(proposal: Proposal) {
-        const intent = { kind: 'edit', proposal } as const;
+        const intent = { kind: 'edit', round: this.round, proposal } as const;
         if (this.host) {
             const result = await this.command(this.identity.own, intent);
             if (result) {
@@ -107,7 +107,10 @@ export class RoomSession {
             this.play?.command(sender, command);
             return;
         }
-        const error = await this.document.propose(command.proposal, () => !this.offline && !this.play);
+        const error = await this.document.propose(
+            command.proposal,
+            () => !this.offline && !this.play && command.round === this.round
+        );
         return { id: command.proposal.id, revision: this.head.revision, error: error ?? '' };
     }
     signal(sender: string, data: Signal) {

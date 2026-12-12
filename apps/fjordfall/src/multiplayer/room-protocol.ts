@@ -6,7 +6,7 @@ import type { Proposal } from './room-document.ts';
 import { packetLimit } from './world-packet.ts';
 
 export type Command =
-    | { kind: 'edit'; proposal: Proposal; }
+    | { kind: 'edit'; round: number; proposal: Proposal; }
     | { kind: 'action'; round: number; seq: number; interact: boolean; lights: boolean; honk: boolean; }
     | { kind: 'depart'; round: number; };
 
@@ -83,6 +83,7 @@ export const isCommand = validator.compile<Command>({
     oneOf: [
         fields({
             kind: { const: 'edit' },
+            round: seq,
             proposal: fields({ base: seq, data: { type: 'string', maxLength: packetLimit }, id })
         }),
         fields({ kind: { const: 'action' }, round: seq, seq, interact: flag, lights: flag, honk: flag }),
