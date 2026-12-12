@@ -7,9 +7,12 @@ const durable = process.env.FJORDFALL_STORAGE === 'postgres';
 if (
     durable &&
     (!process.env.DATABASE_URL || !process.env.RALLAR_AUTH_CREDENTIAL_SECRET ||
-        !process.env.RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET)
+        !process.env.RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET ||
+        !process.env.RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS?.trim())
 ) {
-    throw new Error('Postgres needs a migrated DATABASE_URL and stable authentication and operator secrets.');
+    throw new Error(
+        'Postgres needs a migrated DATABASE_URL, stable RALLAR_AUTH_CREDENTIAL_SECRET and RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET, and a RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS allowlist.'
+    );
 }
 const scope = { applicationId: 'fjordfall', workspaceId: 'default', rollout: 'production' };
 const server = spawn('bun', ['--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {

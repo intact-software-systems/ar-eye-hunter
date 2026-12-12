@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import { CloudLibrary, type CloudDocument, type CloudStorage } from '../../../../apps/fjordfall/src/library/cloud-library.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { compressFile } from '../../../../apps/fjordfall/src/world/compressed-file.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const version: LibraryVersion = { format: 1, id: 'river', parent: '', kind: 'World', folder: 'Maps', world: createWorld('delta') };
@@ -86,6 +87,56 @@ it('keeps both device branches, rejects cyclic ancestry and never appends a part
 });
 it('does not report a read or refused write as an uploaded revision', async () => {
     const cloud = new CloudLibrary({ read: async () => ({}), append: async () => false }, 'alice');
+    cloud.enable();
+    expect((await cloud.sync([version])).left).toMatch(/retry/i);
+});
+
+it('returns the merged account after concurrent uploads cross the write cap and permits read-only recovery', async () => {
+    const accounts = new Accounts();
+    const east = new CloudLibrary(accounts, 'alice');
+    const west = new CloudLibrary(accounts, 'alice');
+    east.enable();
+    west.enable();
+    const initial = Array.from({ length: 127 }, (_, index) => ({ ...version, id: 'map' + index }));
+    expect((await east.sync(initial)).right).toHaveLength(127);
+    const first = { ...version, id: 'east' };
+    const second = { ...version, id: 'west' };
+    const receipts = await Promise.all([east.sync([first]), west.sync([second])]);
+    expect(receipts.every((receipt) => receipt.right)).toBe(true);
+    expect(receipts.some((receipt) => receipt.right?.length === 129)).toBe(true);
+    const refreshed = await west.sync([]);
+    expect(refreshed.right).toHaveLength(129);
+    expect(refreshed.right?.map((entry) => entry.id)).toEqual(expect.arrayContaining(['east', 'west']));
+    expect((await east.sync([first])).right).toHaveLength(129);
+    expect((await west.sync([version])).left).toMatch(/full/i);
+    expect((await east.sync([])).right).toHaveLength(129);
+}, 20000);
+
+it('keeps bounded expanded-byte overflow readable without admitting additional versions', async () => {
+    const accounts = new Accounts();
+    const cloud = new CloudLibrary(accounts, 'alice');
+    cloud.enable();
+    const remote: Record<string, string> = {};
+    const document = { kind: 'principal', principalId: 'alice' } as const;
+    const peer = new CloudLibrary(accounts, 'alice');
+    peer.enable();
+    const east = { ...version, id: 'east' };
+    const west = { ...version, id: 'west' };
+    const spare = new TextEncoder().encode(JSON.stringify(east)).length;
+    for (let index = 0; index < 8; index++) {
+        const id = 'overshoot' + index;
+        remote[id] = await compressFile(JSON.stringify({ ...version, id }).padEnd(4 * 1024 * 1024 - (index === 0 ? spare : 0)));
+    }
+    accounts.entries.set(JSON.stringify(document), remote);
+    const receipts = await Promise.all([cloud.sync([east]), peer.sync([west])]);
+    expect(receipts.some((receipt) => receipt.right?.length === 10)).toBe(true);
+    expect((await cloud.sync([])).right).toHaveLength(10);
+    expect((await cloud.sync([version])).left).toMatch(/full/i);
+    expect(Object.keys(await accounts.read(document))).toHaveLength(10);
+}, 20000);
+
+it('does not report success when an admitted update disappears before readback', async () => {
+    const cloud = new CloudLibrary({ read: async () => ({}), append: async () => true }, 'alice');
     cloud.enable();
     expect((await cloud.sync([version])).left).toMatch(/retry/i);
 });

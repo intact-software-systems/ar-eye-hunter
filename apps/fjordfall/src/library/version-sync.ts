@@ -6,9 +6,18 @@ import { isVersion, readVersionFile, validAncestry, type LibraryVersion } from '
 
 export const compressedLimit = 10000;
 export const tooLarge = 'Too large for cloud storage. Export a library file instead.';
-const sizeLimit = 32 * 1024 * 1024;
+const uploadBytes = 32 * 1024 * 1024;
 const invalid = 'Cannot read the account library. No local versions changed.';
-const limit = 128;
+const uploadCount = 128;
+// Two devices can both pass admission before seeing the other's append.
+const recoveryCount = uploadCount * 2;
+const recoveryBytes = uploadBytes * 2;
+const full = 'Account full. Keep this version on your device.';
+
+interface RemoteLibrary {
+    readonly versions: Map<string, LibraryVersion>;
+    readonly bytes: number;
+}
 
 interface VersionSync {
     readonly writes: ReadonlyMap<string, string>;
@@ -19,10 +28,11 @@ export async function computeVersionSync(
     remote: Record<string, string>,
     local: readonly LibraryVersion[]
 ): Promise<Either<string, VersionSync>> {
-    const merged = await readVersions(remote);
-    if (!merged) {
+    const stored = await readVersions(remote);
+    if (!stored) {
         return Either.ofLeft(invalid);
     }
+    const merged = stored.versions;
     const pending: LibraryVersion[] = [];
     for (const entry of local) {
         if (!isVersion(entry)) {
@@ -37,23 +47,22 @@ export async function computeVersionSync(
             merged.set(entry.id, entry);
         }
     }
-    if (merged.size > limit) {
-        return Either.ofLeft('Account full. Keep this version on your device.');
+    if (pending.length && merged.size > uploadCount) {
+        return Either.ofLeft(full);
     }
     if (!validAncestry(merged)) {
         return Either.ofLeft(invalid);
     }
 
     const writes = new Map<string, string>();
-    let bytes = 0;
-    for (const entry of merged.values()) {
-        bytes += new TextEncoder().encode(JSON.stringify(entry)).length;
-    }
-    if (bytes > sizeLimit) {
-        return Either.ofLeft(tooLarge);
-    }
+    let bytes = stored.bytes;
     for (const entry of pending) {
-        const compressed = await compressFile(JSON.stringify(entry));
+        const json = JSON.stringify(entry);
+        bytes += new TextEncoder().encode(json).length;
+        if (bytes > uploadBytes) {
+            return Either.ofLeft(full);
+        }
+        const compressed = await compressFile(json);
         if (compressed.length > compressedLimit) {
             return Either.ofLeft(tooLarge);
         }
@@ -63,8 +72,8 @@ export async function computeVersionSync(
     return Either.ofRight({ writes, versions: [...merged.values()] });
 }
 
-async function readVersions(remote: Record<string, string>) {
-    if (!remote || typeof remote !== 'object' || Array.isArray(remote) || Object.keys(remote).length > limit) {
+async function readVersions(remote: Record<string, string>): Promise<RemoteLibrary | undefined> {
+    if (!remote || typeof remote !== 'object' || Array.isArray(remote) || Object.keys(remote).length > recoveryCount) {
         return;
     }
     const versions = new Map<string, LibraryVersion>();
@@ -78,7 +87,7 @@ async function readVersions(remote: Record<string, string>) {
             return;
         }
         total += file.right.size;
-        if (total > sizeLimit) {
+        if (total > recoveryBytes) {
             return;
         }
         const entry = (await readVersionFile(file.right)).right;
@@ -87,5 +96,5 @@ async function readVersions(remote: Record<string, string>) {
         }
         versions.set(id, entry);
     }
-    return validAncestry(versions) ? versions : undefined;
+    return validAncestry(versions) ? { versions, bytes: total } : undefined;
 }

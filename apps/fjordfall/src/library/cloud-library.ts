@@ -48,7 +48,15 @@ export class CloudLibrary {
             if (this.closed) {
                 return Either.ofLeft(interrupted);
             }
-            return Either.ofRight(result.right.versions);
+            if (!result.right.writes.size) {
+                return Either.ofRight(result.right.versions);
+            }
+            const latest = await this.storage.read(this.document);
+            const confirmed = await computeVersionSync(latest, local);
+            if (this.closed || !confirmed.right || confirmed.right.writes.size) {
+                return Either.ofLeft(interrupted);
+            }
+            return Either.ofRight(confirmed.right.versions);
         }
         catch {
             return Either.ofLeft(interrupted);
