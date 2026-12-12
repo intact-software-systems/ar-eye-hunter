@@ -1,5 +1,6 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState, type PointerEvent } from 'react';
+import { HostControls } from '../multiplayer/host-controls.tsx';
 
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
@@ -58,6 +59,9 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     let handle = 0;
     let driving = false;
     let previous = '';
+    let lightUntil = 0;
+    let glow: string | undefined;
+    let lastFrame: PlayFrame | undefined;
     function render(now: number) {
         const elapsed = Math.max(0, (now - then) / 1000);
         then = now;
@@ -82,11 +86,22 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
             return;
         }
 
-        scene.play(frame, elapsed);
+        if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
+            scene.play(frame, elapsed);
+            lastFrame = frame;
+        }
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
         const display = computeDisplay(frame, colours);
+        if (display.lit) {
+            lightUntil = performance.now() + 550;
+            glow = display.glow;
+        }
+        else if (performance.now() < lightUntil) {
+            display.lit = true;
+            display.glow = glow;
+        }
         driving = display.driving;
         const signature = JSON.stringify(display);
         if (signature !== previous) {
@@ -211,6 +226,11 @@ export function PlaySession(props: SessionProps) {
                     {muted ? <VolumeX /> : <Volume2 />}
                 </button>
             </div>
+            {studio.room?.host && studio.room.access.paused && (
+                <div className="paused-host">
+                    <HostControls room={studio.room} />
+                </div>
+            )}
             {hud.game && (
                 <section className="game-score">
                     <strong>{hud.game.result || hud.game.instruction}</strong>

@@ -6,6 +6,7 @@ import {
     Trash2
 } from 'lucide-react';
 import { useState } from 'react';
+import { AREA, computeVolume } from '../drawing/extrusion.ts';
 
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
@@ -161,6 +162,7 @@ function RuleForm(props: RuleFormProps) {
 
 function ActionList({ studio, item, editing: { draft }, change }: RuleFormProps) {
     const actions = draft.actions;
+    const animated = studio.snapshot().world.objects.some((other) => other.parts?.some((p) => p.clip));
     function move(from: number, to: number) {
         const reordered = actions.slice();
         reordered.splice(to, 0, ...reordered.splice(from, 1));
@@ -175,7 +177,7 @@ function ActionList({ studio, item, editing: { draft }, change }: RuleFormProps)
                 return (
                     <div key={index} className="action">
                         <ActionFields
-                            animated={studio.snapshot().world.objects.some((other) => other.parts?.some((p) => p.clip))}
+                            animated={animated}
                             parts={(action?.target === SELF
                                 ? item
                                 : studio.snapshot().world.objects.find((o) => o.id === action?.target))?.parts}
@@ -262,7 +264,21 @@ function TargetPicker({ studio, item, action, change }: TargetPickerProps) {
     );
 }
 export function Thumbnail({ item }: { item: WorldObject; }) {
-    const { grid, palette } = item.sketch;
+    const { palette } = item.sketch;
+    const grid = new Uint8Array(AREA);
+    const { cells } = computeVolume(item.sketch);
+    for (const part of item.parts ?? []) {
+        if (part.hidden) {
+            for (const block of part.blocks) {
+                cells[block] = 0;
+            }
+        }
+    }
+    for (let i = 0; i < cells.length; i++) {
+        if (cells[i]) {
+            grid[i % AREA] = cells[i];
+        }
+    }
     const paths = new Map<number, string>();
     grid.forEach((ink, index) => {
         if (ink) {

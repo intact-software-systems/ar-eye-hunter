@@ -23,10 +23,12 @@ the original scene. A new rule can address any creation.
    Use a different temporary account per player. Restarting this API clears rooms and accounts.
 2. Select **Worlds → Together**, enter credentials and check **Create account** on first use.
    Leave the code blank and select **Share copy**. Open **Host** to select the room code.
-   Up to three friends can enter the code under **Together → Join room**.
+   Choose 2–16 seats including the host. Friends enter the code under **Together → Join room**.
 3. Draw together. The badge shows the revision. Independent edits merge. A conflicting
    edit rolls back with a notice. **Enter world**, **Reset** and **Edit world** affect
    everyone and belong to the host. One avatar can drive a creation at a time.
+   Open **Host controls** in the room menu or during **Pause** to set roles, teams, late
+   joining, edit locks and driving permissions. Spectators can explore without scoring.
    Each avatar entering a touch trigger runs its actions.
 4. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
    **Leave room** restores the private studio. Rejoin with the same account and code
@@ -36,10 +38,26 @@ the original scene. A new rule can address any creation.
 Use only with trusted collaborators. Rooms are unlisted and open to signed-in players
 with the code. The host validates normal edits and runs play. Room members have
 document write access. A modified client can bypass the editor. The room transport
-accepts a maximum of 12,000 base64url characters per compressed world. Solo file
+accepts up to 128 chunks of 12,000 base64url characters per compressed world. Solo file
 limits still apply. For a separate deployment, serve the SPA and proxy `/api`
 including WebSocket upgrades on the same secure origin. Configure the room-scoped
 document policy shown in [the local launcher](start-rallar.ts).
+
+## Save and share
+
+**Worlds → My library** saves creations, worlds and editable game templates in named folders.
+Restoring an earlier version creates another revision. Other users of this browser profile
+can see device saves. Use **Library account** to sign in, opt in and sync specific versions.
+A private code contains the key to a snapshot. Anyone with the code and an account can
+preview and copy it. Keep it private. A remix has its own history.
+
+The default API is disposable. For a persistent test deployment use a dedicated PostgreSQL
+database, set `DATABASE_URL`, run `npm run db:migrate`, and set `FJORDFALL_STORAGE=postgres`.
+Provide stable `RALLAR_AUTH_CREDENTIAL_SECRET` and `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
+values and an explicit `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS` allowlist on the server only.
+The launcher binds to loopback. Account sync accepts up to 128 revisions and 32 MiB
+expanded, with a 10,000-character compressed limit per network version. Export larger
+creations as files. Keep local backups before switching builds.
 
 ## Edit a creation or landscape
 
@@ -86,6 +104,16 @@ map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
   [RoomDocument](src/multiplayer/room-document.ts) serializes proposals and CRDT updates.
   [RoomPlay](src/multiplayer/room-play.ts) feeds player inputs to the same simulation.
   Unmount cancels input and animation, disposes graphics and audio and drains pending saves.
+
+- [Abilities](src/abilities/ability-editor.tsx) and [advanced rules](src/rules/rule-editor.tsx)
+  edit candidates. [RuleTimeline](src/rules/rule-timeline.ts) schedules their effects.
+- [PartEditor](src/parts/part-editor.tsx) and [animation](src/parts/animation.ts) share
+  local block IDs with [CreationMesh](src/scene/creation-mesh.ts).
+- [Terrain cells](src/terrain/voxel-world.ts) feed [streamed chunks](src/scene/terrain-mesh.ts).
+  [Templates](src/games/templates.ts) create editable [games](src/games/game-session.ts).
+- [LibraryPanel](src/library/library-panel.tsx) presents local versions.
+  [CloudLibrary](src/library/cloud-library.ts) coordinates [sync](src/library/version-sync.ts)
+  and [private copies](src/library/private-copy.ts) through [RallarStorage](src/library/rallar-storage.ts).
 
 ## Verification
 

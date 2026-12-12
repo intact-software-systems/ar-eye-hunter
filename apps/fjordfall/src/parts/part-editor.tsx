@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
-import { SelectionTools } from './column-picker.tsx';
 import { MotionSettings } from './motion-settings.tsx';
 import { type ObjectPart, type PartTool } from './part-selection.ts';
 import { focusTool, reconcileTool } from './selection-draft.ts';
+import { SelectionTools } from './selection-tools.tsx';
 import { Timeline } from './timeline.tsx';
 
 interface PartFocus extends RuleFocus {

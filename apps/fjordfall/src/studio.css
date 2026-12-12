@@ -834,3 +834,16 @@ dialog input {
 .game-score {position:absolute;right:12px;top:78px;padding:12px;background:#101821e8;border-radius:12px;max-width:min(280px,80vw);max-height:34vh;overflow:auto}
 .game-score strong {color:var(--mint)}
 .game-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+
+.paused-host {
+    position: absolute;
+    z-index: 3;
+    top: 76px;
+    left: 12px;
+    max-height: calc(100% - 100px);
+    overflow: auto;
+    width: min(340px, calc(100% - 24px));
+    padding: 12px;
+    border-radius: 12px;
+    background: #101821ef;
+}

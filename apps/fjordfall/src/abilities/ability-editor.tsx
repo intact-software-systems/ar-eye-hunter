@@ -199,9 +199,10 @@ function Settings({ item, studio, name, close }: SettingsProps) {
                                         value={point[axis]}
                                         onChange={(e) =>
                                             patch({
-                                                route: settings.route.map((p, i) =>
-                                                    i === index ? { ...p, [axis]: Number(e.target.value) } : p
-                                                )
+                                                route: settings.route.toSpliced(index, 1, {
+                                                    ...point,
+                                                    [axis]: Number(e.target.value)
+                                                })
                                             })}
                                     />
                                 </label>

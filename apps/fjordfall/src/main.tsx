@@ -5,6 +5,7 @@ import { HostControls } from './multiplayer/host-controls.tsx';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
+import { LibraryPanel } from './library/library-panel.tsx';
 import { Together } from './multiplayer/together.tsx';
 import { Stage } from './scene/stage.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
@@ -65,7 +66,9 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
                     )
                     : (
                         <>
-                            <Together studio={studio} />
+                            <LibraryPanel studio={studio} close={() => menu.current?.close()}>
+                                <Together studio={studio} />
+                            </LibraryPanel>
                             <p>
                                 Saved in this browser, visible to anyone using this profile. Export to back up or play
                                 elsewhere.
@@ -159,7 +162,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         return <div className="loading">Opening Fjordfall…</div>;
     }
     return (
-        <div className={'studio ' + view.mode.toLowerCase()}>
+        <div onClickCapture={() => audio.unlock()} className={'studio ' + view.mode.toLowerCase()}>
             {view.mode !== 'Play' && <Header studio={studio} audio={audio} />}
             {view.mode === 'Draw'
                 ? <DrawingTools studio={studio} />

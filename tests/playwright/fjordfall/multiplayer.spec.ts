@@ -133,6 +133,10 @@ test('simultaneous seat claims produce one driver and ending play restores the a
     for (const player of players) {
         await expect(button(player, 'Drive Creation 1')).toBeVisible();
     }
+    await button(page, 'Pause').click();
+    await page.getByText(/Host controls/).click();
+    await page.getByLabel('Allow late joins').uncheck();
+    await button(page, 'Resume').click();
     await Promise.all(players.map((player) => player.keyboard.press('e')));
     for (const player of players) {
         await expect(button(player, 'Drive Creation 1')).toBeHidden();

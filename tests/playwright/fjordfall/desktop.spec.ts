@@ -33,7 +33,7 @@ test('a touch rule opens another object and lets the fish through a closed gate'
     await button(page, 'Edit world').click();
     await drawBarrier(page, 6);
     await button(page, 'Shape').click();
-    await page.locator('summary').click();
+    await page.getByText('Properties', { exact: true }).click();
     await page.getByLabel('Solid').uncheck();
     await button(page, 'Abilities').click();
     await button(page, 'Advanced rules · 0').click();
@@ -122,7 +122,7 @@ test('seated lights show the chosen colour and respect reduced motion', async ({
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Shape').click();
-    await page.locator('summary').click();
+    await page.getByText('Properties', { exact: true }).click();
     await page.getByLabel('Light colour').fill('#22ccee');
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
