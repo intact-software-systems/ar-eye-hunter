@@ -1,10 +1,25 @@
 {
   "id": "vault-bay",
-  "sourceRevision": "1",
+  "sourceRevision": "2",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "placements": [
-    { "id": "west", "anchor": "PillarWest", "model": "signal-pillar" },
-    { "id": "east", "anchor": "PillarEast", "model": "signal-pillar" }
+    {
+      "id": "west",
+      "anchor": "PillarWest",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "east",
+      "anchor": "PillarEast",
+      "model": "signal-pillar"
+    }
+  ],
+  "interactions": [
+    {
+      "id": "search-kiosk",
+      "anchor": "SearchKiosk",
+      "action": "search"
+    }
   ]
 }

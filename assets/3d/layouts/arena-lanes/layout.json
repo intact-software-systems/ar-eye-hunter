@@ -1,6 +1,6 @@
 {
   "id": "arena-lanes",
-  "sourceRevision": "2",
+  "sourceRevision": "3",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "referenceSpanMetres": 120,
@@ -110,6 +110,53 @@
     {
       "id": "spawn-6",
       "anchor": "Spawn6"
+    }
+  ],
+  "interactions": [
+    {
+      "id": "pickup-north",
+      "anchor": "PickupNorth",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-south",
+      "anchor": "PickupSouth",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-east",
+      "anchor": "PickupEast",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-west",
+      "anchor": "PickupWest",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-core",
+      "anchor": "PickupCore",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-tax-office",
+      "anchor": "PickupTaxOffice",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-hr-portal",
+      "anchor": "PickupHrPortal",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-compliance",
+      "anchor": "PickupCompliance",
+      "action": "pickup"
+    },
+    {
+      "id": "pickup-committee",
+      "anchor": "PickupCommittee",
+      "action": "pickup"
     }
   ]
 }
