@@ -54,20 +54,40 @@ for `Orbit`.
 ## Check the output
 
 The index maps sorted IDs to nonempty arrays, highest detail first. Each entry gives a relative
-filename, SHA-256 digest, file size in bytes, drawn triangle count, longest texture edge (zero without maps) and estimated texture bytes
-including mipmaps. Repeating the command on unchanged inputs should print the same index.
+filename, SHA-256 digest, file size in bytes, drawn triangle count, longest texture edge (zero
+without maps) and estimated texture bytes including mipmaps. Repeating the command on unchanged
+inputs should print the same index.
 Only ship files in the current index. Preparation publishes that index last and reuses existing
 files only when the digest matches. Older files can remain in the ignored directory so a failed
 batch leaves the previous index usable. A staging cleanup warning leaves publication unchanged.
 
 Level zero keeps the full geometry. Each lower level starts from that master and simplifies each
-material primitive separately, locking vertices on its extreme planes and protecting disjoint UV bands. The targets are 50%, 20%
-and 8% of the original triangles with relative error limits of 0.015, 0.035 and 0.054. The
+material primitive separately, locking vertices on its extreme planes and protecting disjoint UV
+bands. The targets are 50%, 20% and 8% of the original triangles with relative error limits of 0.015, 0.035 and 0.054. The
 skinned target stops at 12% to retain small features such as the explorer's backpack. Maps start
 at the smaller of the original edge, the game limit and 4096 pixels. Their longest edge halves
 per step down to one pixel. Preparation skips optional levels outside the declared bounds or
 file budget and levels that save neither triangles nor texture memory. A tiny untextured mesh
 can have just one level. Check silhouettes, UV seams and animated poses at every available level.
+
+## Inspect the prepared models
+
+Run the studio from the repository root. It prepares both game selections and serves a local
+Three.js viewer at [127.0.0.1:5718](http://127.0.0.1:5718/). Blender is only needed to edit
+or export the original artwork.
+
+```sh
+npm run assets:studio
+```
+
+Choose a game under **Selection** and select a model. Drag to orbit, scroll or pinch to zoom
+and use **Reset view** to frame it again. Inspect the material under different lighting.
+Choose a map to view it without lighting and return to **Material** to see the combined surface.
+For the explorer, show the skeleton and attachment, play Interact and drag the timeline to
+pause at the reach. Compare **Detail** levels at the same pose. **Quality** shows the closest
+view allowed by a device profile. In a game, moving the camera away may reduce detail further.
+Restart the studio after changing a selection or export. Stop it before the browser suite,
+which uses the same port.
 
 ## Review a change
 
@@ -79,10 +99,12 @@ rights statement current. Review the source against the export, then restart run
 
 ```sh
 npm run assets:prepare -- ar-eye-hunter-v1
+npm run assets:prepare -- relic-hunters-v1
 API_BASE_URL=http://127.0.0.1:8080 npm --workspace ar-eye-hunter-v1 run dev
 ```
 
-Use your development API address. For a production build replace `run dev` with `run build`.
+Substitute `relic-hunters-v1` to preview the vault. Use your development API address.
+For a production build replace `run dev` with `run build`.
 Inspect the service hatch and luminous bands from the front, feet against the floor during
 locomotion and the hand attachment during Interact. Walk away and return. Simplification protects
 axis-separated texture regions, but narrow details may disappear and some triangles can collapse
