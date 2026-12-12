@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import {
@@ -91,6 +92,24 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
         expect(delivered).toEqual([1, 2, 3, 6, 7, 8, 9]);
     });
 
+    // 3 waits on 2 and expires before 2 arrives; 4 names 3. 2's release passes 3, which has no stored slot, and releases
+    // 4 at 2. Released at 3, 4 waited on a sequence no delivery completes: 4 and 5 ended resync-required, as on main.
+    it('delivers a stored copy released past a slot that expired, and keeps the track', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-expired-slot');
+        for (const msg of [copy(1, 0), copy(3, 2, undefined, 2_000), copy(4, 3)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_003_000);
+        for (const msg of [copy(2, 1), copy(5, 4)]) {
+            await admitAndRun(fixture, msg);
+        }
+        fixture.runtime.dispose();
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2, 4, 5]);
+    });
+
     // 6 names 3 and expires before 2 arrives, so 2's release passes the deleted 3 and stops there: the track rests on a
     // sequence no delivery completes. 8 names 3 and releases the stored 5 and 7 first. The arriving copy waits on that
     // position, as on every track the WS server orders; the lowest copy released before it waits there with it.
@@ -116,6 +135,52 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
                 ? [[mutation.snapshot.seq, mutation.snapshot.plan.orderingRuntime.status, mutation.snapshot.plan.orderingRuntime.priorSeq]]
                 : []
         )).toEqual([[8, 'omitted', 3], [5, 'omitted', 3], [7, 'omitted', 5]]);
+    });
+
+    // The track rests on a sequence with no stored slot, which no delivery completes: 2's release steps over it last,
+    // where the copy that waited on it expired first, or it is the copy that expired. Every copy after it waits on it,
+    // so nothing more is delivered and the strict gate ends each `resync-required`, as on main. On the deleted form the
+    // stored 5 and 7 released with 8 end so too, where main keeps them held until they expire (pinned above).
+    it.each([
+        {
+            form: 'a slot a newer copy of its key deleted',
+            held: () => [copy(1, 0), copy(3, 2, 'K'), copy(6, 3, undefined, 2_000), copy(7, 6, 'K'), copy(5, 4)],
+            later: () => [copy(2, 1), copy(8, 3), copy(9, 8)],
+            delivered: [1, 2],
+            ended: [8, 9]
+        },
+        {
+            form: 'a held copy that expired, which the next copy names',
+            held: () => [copy(1, 0), copy(3, 2), copy(4, 3, undefined, 2_000)],
+            later: () => [copy(2, 1), copy(5, 4), copy(6, 5)],
+            delivered: [1, 2, 3],
+            ended: [5, 6]
+        },
+        {
+            form: 'a held copy that expired, which the origin\'s walk passed',
+            held: () => [copy(1, 0), copy(3, 2), copy(4, 3, undefined, 2_000)],
+            later: () => [copy(2, 1), copy(5, 3), copy(6, 5)],
+            delivered: [1, 2, 3],
+            ended: [5, 6]
+        }
+    ])('ends each copy after a position resting on $form resync-required, and delivers nothing past it', async ({ held, later, delivered, ended }) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-no-slot-position', undefined, (resync) => {
+            resyncs.push(resync);
+        });
+        for (const msg of held()) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_003_000);
+        for (const msg of later()) {
+            await admitAndRun(fixture, msg);
+        }
+        fixture.runtime.dispose();
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual(delivered);
+        expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(expect.arrayContaining(ended));
     });
 
     it('refuses an arrival whose track took a copy after its read, and releases that copy on the retry', async () => {
@@ -199,7 +264,11 @@ async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (num
 }
 
 /** The inbound runtime as the WS server runs it: it orders every track it admits. */
-function createEveryTrackRuntime(name: string, retention?: ALRuntimeStoreRetentionConfig): InboundTestRuntime {
+function createEveryTrackRuntime(
+    name: string,
+    retention?: ALRuntimeStoreRetentionConfig,
+    onResyncRequired?: (resync: ALInboundResyncRequired) => void
+): InboundTestRuntime {
     return createInboundTestRuntime({
         carrier: 'ws',
         orderingObserver: 'every-track',
@@ -212,7 +281,7 @@ function createEveryTrackRuntime(name: string, retention?: ALRuntimeStoreRetenti
         }),
         random: () => 0,
         effectWorkerId: name,
-        onResyncRequired: undefined
+        onResyncRequired
     });
 }
 
