@@ -30,6 +30,10 @@ test('inspect the game rig on steps, change quality mid-gesture and switch game 
     await page.getByLabel('Selection').selectOption({ label: 'Relic Hunters' });
     await expect(status).toHaveText('Relic Hunters · LOD 3');
     await expect(page.locator('#count')).toHaveText('0');
+    await page.getByLabel('Selection').selectOption({ label: 'Relic Hunters · Scout' });
+    await expect(page.getByRole('heading', { name: 'Ridgeline scout' })).toBeVisible();
+    await expect(status).toHaveText('Relic Hunters · LOD 3');
+    await expect(page.locator('#body')).toHaveText('Walk');
     await page.getByRole('link', { name: 'Asset studio' }).click();
     await expect(page.getByLabel('Three.js model')).toBeVisible();
 });

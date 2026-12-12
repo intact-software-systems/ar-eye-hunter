@@ -31,5 +31,17 @@
       "animationSeconds": 8,
       "joints": 17
     }
+  },
+  {
+    "id": "rallar-scout",
+    "budget": {
+      "bytes": 1258291,
+      "triangles": 6500,
+      "materials": 1,
+      "textureSize": 256,
+      "textureBytes": 1398100,
+      "animationSeconds": 8,
+      "joints": 17
+    }
   }
 ]

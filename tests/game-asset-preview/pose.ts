@@ -18,9 +18,20 @@ import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
 declare const STUDIO_ASSETS: readonly (StudioAsset | StudioLayout)[];
 
-const explorers = STUDIO_ASSETS.filter((asset): asset is StudioAsset =>
-    'levels' in asset && asset.id === 'rallar-explorer'
-);
+const explorers = STUDIO_ASSETS.flatMap((asset) => {
+    if (!('levels' in asset) || (asset.id !== 'rallar-explorer' && asset.id !== 'rallar-scout')) {
+        return [];
+    }
+    const scout = asset.id === 'rallar-scout';
+    return [
+        {
+            ...asset,
+            id: asset.id,
+            title: scout ? 'Ridgeline scout' : 'Wayfinder explorer',
+            option: scout ? asset.label + ' · Scout' : asset.label
+        } as const
+    ];
+});
 const game = document.querySelector<HTMLSelectElement>('#game')!;
 const quality = document.querySelector<HTMLSelectElement>('#quality')!;
 const gait = document.querySelector<HTMLSelectElement>('#gait')!;
@@ -154,7 +165,8 @@ function selectGame(): void {
         requestRedraw: () => {} // The orbit camera already draws continuously.
     });
     models = collection;
-    const actor = placeExplorer(collection, origin);
+    document.querySelector('h1')!.textContent = asset.title;
+    const actor = placeExplorer(collection, origin, asset.id);
     quality.onchange = () => collection.setQuality(modelQualityChoices[quality.selectedIndex]);
     engine.runRenderLoop(() => {
         const elapsedSeconds = playing ? Math.min(0.1, engine.getDeltaTime() / 1000) : 0;
@@ -189,7 +201,7 @@ function selectGame(): void {
     });
 }
 
-game.replaceChildren(...explorers.map((asset) => new Option(asset.label, asset.game)));
+game.replaceChildren(...explorers.map((asset) => new Option(asset.option, asset.game + '/' + asset.id)));
 quality.replaceChildren(...modelQualityChoices.map((choice) => new Option(choice)));
 game.onchange = selectGame;
 selectGame();
