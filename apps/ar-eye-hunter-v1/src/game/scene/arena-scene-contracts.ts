@@ -69,6 +69,7 @@ export interface RemoteAvatar {
     readonly healthMaterial: StandardMaterial;
     readonly accentMaterial: StandardMaterial;
     observedAtMs: number;
+    greeted: boolean;
     readonly labelTexture: DynamicTexture;
 }
 

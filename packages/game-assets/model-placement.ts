@@ -1,5 +1,6 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
+import type { Clip } from './model-blend.ts';
 import { computeModelMotion, type ModelMotion, type ModelMotionState } from './model-motion.ts';
 import { ProjectedModelBounds, type ModelProjection } from './model-projection.ts';
 import {
@@ -11,6 +12,8 @@ import {
 import type { SceneModel, SceneModels } from './scene-models.ts';
 
 export interface AdaptiveModel {
+    /** While loading, report the whole-body state until the rig confirms support for layers. */
+    readonly baseClip: Clip | undefined;
     /** Cosmetic Interact midpoints reached over this placement's lifetime. */
     readonly interactions: number;
     readonly model: SceneModel | undefined;
@@ -32,7 +35,8 @@ export interface ModelStatus {
     readonly level: number | undefined;
     readonly wanted: number | undefined;
     readonly pixels: number;
-    readonly clip: string | undefined;
+    readonly clip: Clip | undefined;
+    readonly baseClip: Clip | undefined;
     readonly samples: number;
     readonly interactions: number;
     readonly visible: boolean;
@@ -72,6 +76,10 @@ export class ModelPlacement implements AdaptiveModel {
     constructor(config: ModelPlacement.Config) {
         this.config = config;
         config.parent.onDisposeObservable.addOnce(this.onParentDisposed);
+    }
+
+    get baseClip(): Clip | undefined {
+        return this.model?.baseClip ?? this.initialMotion?.clip;
     }
 
     get interactions(): number {
@@ -146,6 +154,7 @@ export class ModelPlacement implements AdaptiveModel {
             wanted: this.wanted,
             pixels: this.pixels,
             clip: this.model?.clip,
+            baseClip: this.baseClip,
             samples: this.model?.samples ?? 0,
             interactions: this.interactions,
             visible: this.model?.isEnabled() ?? false,

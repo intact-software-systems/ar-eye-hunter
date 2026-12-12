@@ -6,6 +6,7 @@ import { Either } from '../shared/resilience/Either.ts';
 import { SingleFlight } from '../shared/resilience/single-flight.ts';
 import { toError } from '../shared/resilience/to-error.ts';
 
+import type { Clip } from './model-blend.ts';
 import type { InteractionMarker, ModelMotion, ModelMotionState } from './model-motion.ts';
 import { ModelPlayback } from './model-playback.ts';
 
@@ -124,7 +125,11 @@ export class SceneModel extends TransformNode {
         return this.nodes.skeletons[0]?.bones.find((bone) => bone.name === name)?.getTransformNode() ?? undefined;
     }
 
-    get clip(): string | undefined {
+    get baseClip(): Clip | undefined {
+        return this.playback.baseClip;
+    }
+
+    get clip(): Clip | undefined {
         return this.playback.clip;
     }
 

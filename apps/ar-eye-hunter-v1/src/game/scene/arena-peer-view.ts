@@ -3,6 +3,8 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { clamp } from '@ar-eye-hunter/arena-math.ts';
+import type { Action } from '../../../../../packages/game-assets/model-blend.ts';
+import { canStartInteraction, resolveLocomotion } from '../../../../../packages/game-assets/model-motion.ts';
 import { placeExplorer } from '../../../../../packages/game-assets/place-explorer.ts';
 
 import type {
@@ -44,12 +46,23 @@ export function syncRemoteAvatars(
         const wasAirborne = previous.y > 0.06;
         const height = Math.max(0, position[1] - 1.72);
         const airborne = height > 0.06;
-        const action = airborne === wasAirborne || !elapsedSeconds ? undefined : airborne ? 'Jump' : 'Land';
+        const alive = (pose.vitals?.deadUntilEpochMs ?? 0) <= now;
+        let action: Action | undefined;
+        if (elapsedSeconds && airborne !== wasAirborne) {
+            action = airborne ? 'Jump' : 'Land';
+        }
+        else if (
+            alive && avatar.root.isEnabled() && !airborne && !avatar.greeted &&
+            resolveLocomotion(speed) !== 'Idle' && canStartInteraction(avatar.explorer.baseClip)
+        ) {
+            avatar.greeted = true;
+            action = 'Interact';
+        }
         avatar.explorer.update({ elapsedSeconds, speed, action });
         avatar.observedAtMs = now;
         avatar.root.position.set(position[0], height, position[2]);
         avatar.root.rotation.y = rotation[1];
-        avatar.root.setEnabled((pose.vitals?.deadUntilEpochMs ?? 0) <= now);
+        avatar.root.setEnabled(alive);
         updatePeerIdentity(avatar, pose);
     }
 
@@ -143,7 +156,14 @@ function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPos
     ring.material = accentMaterial;
 
     const status = createPeerStatus(runtime, root, sessionId);
-    const avatar = { root, explorer, accentMaterial, ...status, observedAtMs: runtime.clock.nowEpochMs() };
+    const avatar = {
+        root,
+        explorer,
+        accentMaterial,
+        ...status,
+        observedAtMs: runtime.clock.nowEpochMs(),
+        greeted: false
+    };
     runtime.avatars.set(sessionId, avatar);
     return avatar;
 }

@@ -3,7 +3,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.j
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
-import type { MotionSample } from './model-blend.ts';
+import type { Clip, MotionSample } from './model-blend.ts';
 import {
     computeModelMotion,
     type InteractionMarker,
@@ -47,8 +47,12 @@ export class ModelPlayback {
         return this.upperBody.length > 0;
     }
 
-    get clip(): string | undefined {
-        return this.state?.interaction?.phase !== undefined ? 'Interact' : this.state?.clip;
+    get baseClip(): Clip | undefined {
+        return this.state?.clip;
+    }
+
+    get clip(): Clip | undefined {
+        return this.state?.interaction?.phase !== undefined ? 'Interact' : this.baseClip;
     }
 
     get samples(): number {

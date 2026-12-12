@@ -23,7 +23,7 @@ import { syncAvatars } from '../../src/game/scene/neon/relic-avatars.ts';
 import { rebuildFacility } from '../../src/game/scene/neon/relic-facility.ts';
 import { createFacilityMaterials } from '../../src/game/scene/neon/relic-materials.ts';
 import { updateRelicMeshes, type RelicPickupPrompt } from '../../src/game/scene/neon/relic-relics.ts';
-import { syncReviewPlayback } from '../../src/game/scene/neon/relic-review.ts';
+import { syncReviewPlayback, updateReviewPlayback } from '../../src/game/scene/neon/relic-review.ts';
 import { RelicSceneInput } from '../../src/game/scene/neon/relic-scene-input.ts';
 import { RelicSceneLifecycle, renderRelicFrame } from '../../src/game/scene/neon/relic-scene-lifecycle.ts';
 import { RelicSceneRuntime } from '../../src/game/scene/neon/relic-scene-runtime.ts';
@@ -469,6 +469,50 @@ function createFinishedSnapshot(): RelicSceneRuntime.Input['snapshot'] {
         winnerIds: []
     };
 }
+
+it.each(
+    [
+        ['hall', 750, 'Interact'],
+        ['vault', 750, undefined],
+        ['missing', 750, undefined],
+        ['hall', 0, undefined]
+    ] as const
+)('signals a journey from %s over %i ms only once and only if moving', (fromRoomId, durationMs, action) => {
+    const { runtime, lifecycle } = createFixture(() => undefined);
+    try {
+        showVaultHunters(runtime, 'alice');
+        const event = {
+            id: 'arrive',
+            round: 1,
+            type: 'player_moved',
+            message: 'Alice moved to the vault.',
+            tone: 'neutral',
+            createdAtEpochMs: 1,
+            animationCue: { type: 'camera_move', playerId: 'alice', roomId: 'vault', fromRoomId, durationMs }
+        } as const;
+        runtime.snapshot.value = {
+            ...runtime.snapshot.value,
+            phase: 'review',
+            map: [...runtime.snapshot.value.map, { id: 'hall', name: 'Hall', kind: 'hallway', x: 1, z: 0, neighbors: ['vault'] }],
+            events: [event, event]
+        };
+        const alice = runtime.avatars.get('alice')!;
+        syncReviewPlayback(runtime, runtime.snapshot.value);
+        updateReviewPlayback(runtime);
+        expect(alice.action).toBe(action);
+        expect(runtime.avatars.get('bob')?.action).toBeUndefined();
+        renderRelicFrame(runtime, 16);
+        syncReviewPlayback(runtime, runtime.snapshot.value);
+        updateReviewPlayback(runtime);
+        expect(alice.action).toBeUndefined();
+        runtime.review.cueStartedAtMs = performance.now() - 1000;
+        updateReviewPlayback(runtime);
+        expect(runtime.review.completed).toBe(true);
+    }
+    finally {
+        lifecycle.dispose();
+    }
+});
 
 it('shows the local hunter in tactical review and restores the selected visor when the cue ends', () => {
     const fixture = createFixture(() => undefined);

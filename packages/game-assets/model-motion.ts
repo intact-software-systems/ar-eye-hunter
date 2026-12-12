@@ -49,7 +49,7 @@ export function computeModelMotion(
         return previous;
     }
     let action = motion.action && durations[motion.action] ? motion.action : undefined;
-    if (action === 'Interact' && (previous?.clip === 'Jump' || previous?.clip === 'Land')) {
+    if (action === 'Interact' && !canStartInteraction(previous?.clip)) {
         action = undefined;
     }
     const gesture = layered && action === 'Interact';
@@ -121,7 +121,11 @@ function isAction(clip: Clip | undefined): clip is Action {
     return clip === 'Jump' || clip === 'Land' || clip === 'Interact';
 }
 
-function resolveLocomotion(speed: number): Loop {
+export function canStartInteraction(baseClip: Clip | undefined): boolean {
+    return baseClip !== 'Jump' && baseClip !== 'Land';
+}
+
+export function resolveLocomotion(speed: number): Loop {
     if (speed < 0.05) {
         return 'Idle';
     }

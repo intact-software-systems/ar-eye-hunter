@@ -82,7 +82,7 @@ export function resetReviewPlayback(runtime: RelicSceneRuntime): void {
 function computeReviewQueue(snapshot: RelicPublicSnapshot): ReviewPlaybackCue[] {
     const seen = new Set<string>();
     return snapshot.events
-        .filter((event) => event.round === snapshot.round && !!event.animationCue)
+        .filter((event) => event.round === snapshot.round)
         .sort((left, right) =>
             left.createdAtEpochMs === right.createdAtEpochMs
                 ? left.id.localeCompare(right.id)
@@ -163,11 +163,11 @@ function startReviewCue(runtime: RelicSceneRuntime, item: ReviewPlaybackCue, sta
     runtime.focusRoomId.value = cue.roomId ?? roomIdForCuePlayer(runtime.snapshot.value, cue.playerId);
     const position = cuePosition(runtime, cue);
     const appearance = computeReviewCueAppearance(cue);
-    if (cue.type === 'camera_move') {
-        startReviewAvatarMotion(runtime, item, startedAtMs);
-    }
+    const signal = cue.type === 'camera_move'
+        ? startReviewAvatarMotion(runtime, item, startedAtMs)
+        : INTERACTION_CUES.has(cue.type);
     const actor = cue.playerId && runtime.avatars.get(cue.playerId);
-    if (actor && INTERACTION_CUES.has(cue.type)) {
+    if (actor && signal) {
         actor.action = 'Interact';
     }
     spawnPulseEffect({
@@ -198,15 +198,15 @@ function startReviewCue(runtime: RelicSceneRuntime, item: ReviewPlaybackCue, sta
     }
 }
 
-function startReviewAvatarMotion(runtime: RelicSceneRuntime, item: ReviewPlaybackCue, startedAtMs: number): void {
+function startReviewAvatarMotion(runtime: RelicSceneRuntime, item: ReviewPlaybackCue, startedAtMs: number): boolean {
     const cue = item.cue;
     if (!cue.playerId || !cue.fromRoomId || !cue.roomId) {
-        return;
+        return false;
     }
     const fromRoom = runtime.snapshot.value.map.find((room) => room.id === cue.fromRoomId);
     const toRoom = runtime.snapshot.value.map.find((room) => room.id === cue.roomId);
     if (!fromRoom || !toRoom) {
-        return;
+        return false;
     }
     const from = facilityRoomPosition(fromRoom).add(new Vector3(0, AVATAR_Y, 0));
     const to = facilityRoomPosition(toRoom).add(new Vector3(0, AVATAR_Y, 0));
@@ -218,6 +218,7 @@ function startReviewAvatarMotion(runtime: RelicSceneRuntime, item: ReviewPlaybac
         durationMs: item.durationMs
     });
     spawnBeamEffect({ runtime, from, to, material: runtime.materials.cyan, durationMs: item.durationMs });
+    return item.durationMs > 0 && !from.equals(to);
 }
 
 function computeReviewCueAppearance(cue: RelicAnimationCue): ReviewCueAppearance {

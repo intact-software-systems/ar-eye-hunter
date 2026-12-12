@@ -385,6 +385,7 @@ it('cues exactly one greeting on the first moving frame of a two-walker entrance
             level: 0,
             error: undefined,
             attachItem: () => false,
+            baseClip: undefined,
             interactions: 0,
             dispose: () => model.dispose(),
             update({ elapsedSeconds, action }) {
