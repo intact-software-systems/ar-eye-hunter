@@ -8,6 +8,7 @@ import {
     type vec3
 } from '@gltf-transform/core';
 import {
+    cloneDocument,
     dedup,
     getGLPrimitiveCount,
     prune
@@ -17,41 +18,96 @@ import { validateBytes } from 'gltf-validator';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import type { AssetBudget, AssetDescription } from './asset-description.ts';
-import { prepareTextures } from './prepare-textures.ts';
+import { prepareTextures, type TextureResize } from './prepare-textures.ts';
+import { simplifyGeometry } from './simplify-geometry.ts';
 import { validateAnimation } from './validate-animation.ts';
 
+export interface PreparedAssetLevel {
+    readonly bytes: Uint8Array;
+    readonly triangles: number;
+    readonly textureBytes: number;
+}
+
 const tolerance = 0.01;
+
+interface CheckedAsset extends PreparedAssetLevel {
+    readonly document: Document;
+}
 
 interface AssetRead {
     readonly io: NodeIO;
     readonly bytes: Uint8Array;
     readonly description: AssetDescription;
-    readonly resizeTo: number | undefined;
+    readonly resize: TextureResize | undefined;
 }
 
 export async function optimizeAsset(
     raw: Uint8Array,
     description: AssetDescription,
     gameBudget: AssetBudget
-): Promise<Either<string, Uint8Array>> {
+): Promise<Either<string, PreparedAssetLevel[]>> {
     const io = new NodeIO();
-    const source = await readCheckedAsset({ io, bytes: raw, description, resizeTo: gameBudget.textureSize });
+    const maxEdge = Math.min(4096, gameBudget.textureSize ?? 4096);
+    const source = await readCheckedAsset({ io, bytes: raw, description, resize: { maxEdge, divisor: 1 } });
     if (!source.right) {
         return Either.ofLeft(`raw ${source.left}`);
     }
 
-    await source.right.transform(prune({ keepLeaves: true, keepSolidTextures: true }), dedup());
-    const bytes = await io.writeBinary(source.right);
-    const prepared = await readCheckedAsset({
+    const master = source.right.document;
+    await master.transform(prune({ keepLeaves: true, keepSolidTextures: true }), dedup());
+    const prepared = { ...description, budget: gameBudget };
+    const base = await readCheckedAsset({
         io,
-        bytes,
-        description: { ...description, budget: gameBudget },
-        resizeTo: undefined
+        bytes: await io.writeBinary(master),
+        description: prepared,
+        resize: undefined
     });
-    return prepared.right ? Either.ofRight(bytes) : Either.ofLeft(`prepared ${prepared.left}`);
+    if (!base.right) {
+        return Either.ofLeft(`prepared ${base.left}`);
+    }
+
+    const targets = [
+        { ratio: 0.5, error: 0.015 },
+        { ratio: 0.2, error: 0.035 },
+        { ratio: description.animation?.kind === 'skinned' ? 0.12 : 0.08, error: 0.054 }
+    ];
+    const levels: PreparedAssetLevel[] = [toPreparedLevel(base.right)];
+    for (const [index, target] of targets.entries()) {
+        const document = cloneDocument(master);
+        await simplifyGeometry(document, target);
+        if (validateBounds(getBounds(document.getRoot().listScenes()[0]), description).length) {
+            continue;
+        }
+        const resized = await prepareTextures(document, gameBudget, { maxEdge, divisor: 2 ** (index + 1) });
+        if (resized.left) {
+            return Either.ofLeft(`prepared level ${index + 1} ${resized.left}`);
+        }
+        await document.transform(dedup());
+        const bytes = await io.writeBinary(document);
+        if (bytes.length > gameBudget.bytes) {
+            continue;
+        }
+        const candidate = await readCheckedAsset({ io, bytes, description: prepared, resize: undefined });
+        if (!candidate.right) {
+            return Either.ofLeft(`prepared level ${index + 1} ${candidate.left}`);
+        }
+        if (reducesCost(candidate.right, levels[levels.length - 1])) {
+            levels.push(toPreparedLevel(candidate.right));
+        }
+    }
+    return Either.ofRight(levels);
 }
 
-async function readCheckedAsset({ io, bytes, description, resizeTo }: AssetRead): Promise<Either<string, Document>> {
+function reducesCost(candidate: PreparedAssetLevel, previous: PreparedAssetLevel): boolean {
+    return candidate.triangles < previous.triangles ||
+        (candidate.triangles === previous.triangles && candidate.textureBytes < previous.textureBytes);
+}
+
+function toPreparedLevel({ bytes, triangles, textureBytes }: CheckedAsset): PreparedAssetLevel {
+    return { bytes, triangles, textureBytes };
+}
+
+async function readCheckedAsset({ io, bytes, description, resize }: AssetRead): Promise<Either<string, CheckedAsset>> {
     if (bytes.byteLength > description.budget.bytes) {
         return Either.ofLeft(`bytes actual ${bytes.byteLength}, expected <= ${description.budget.bytes}`);
     }
@@ -75,36 +131,42 @@ async function readCheckedAsset({ io, bytes, description, resizeTo }: AssetRead)
     }
 
     const document = await io.readJSON(binary);
-    const failures = validateGeometry(document, description);
-    return failures.length
-        ? Either.ofLeft(failures.join('\n'))
-        : prepareTextures(document, description.budget, resizeTo);
+    const geometry = checkGeometry(document, description);
+    if (!geometry.right) {
+        return Either.ofLeft(String(geometry.left));
+    }
+    const textures = await prepareTextures(document, description.budget, resize);
+    if (textures.right === undefined) {
+        return Either.ofLeft(String(textures.left));
+    }
+    return Either.ofRight({ bytes, document, triangles: geometry.right, textureBytes: textures.right });
 }
 
-function validateGeometry(document: Document, description: AssetDescription): string[] {
+function checkGeometry(document: Document, description: AssetDescription): Either<string, number> {
     const scenes = document.getRoot().listScenes();
     const roots = scenes.flatMap((scene) => scene.listChildren());
     if (scenes.length !== 1 || roots.length !== 1 || roots[0].getName() !== description.id) {
-        return [
+        return Either.ofLeft(
             `scene roots actual ${
                 JSON.stringify(roots.map((node) => node.getName()))
             }, expected one scene rooted at ${description.id}`
-        ];
+        );
     }
 
     const nodes: Node[] = [];
     roots[0].traverse((node) => nodes.push(node));
     const primitives = nodes.flatMap((node) => node.getMesh()?.listPrimitives() ?? []);
-    return [
+    const triangles = primitives.reduce((count, primitive) => count + getGLPrimitiveCount(primitive), 0);
+    const failures = [
         ...validateAnimation(document.getRoot(), nodes, description),
-        ...validatePrimitives(primitives, description.budget),
+        ...validatePrimitives(primitives, triangles, description.budget),
         ...validateBounds(getBounds(roots[0]), description)
     ];
+    return failures.length ? Either.ofLeft(failures.join('\n')) : Either.ofRight(triangles);
 }
 
-function validatePrimitives(primitives: Primitive[], budget: AssetBudget): string[] {
+function validatePrimitives(primitives: Primitive[], triangles: number, budget: AssetBudget): string[] {
     const failures: string[] = [];
-    const triangles = primitives.reduce((count, primitive) => count + getGLPrimitiveCount(primitive), 0);
     if (!triangles || triangles > budget.triangles) {
         failures.push(`triangles actual ${triangles}, expected 1–${budget.triangles}`);
     }

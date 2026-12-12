@@ -10,20 +10,25 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import type { AssetBudget } from './asset-description.ts';
 
+export interface TextureResize {
+    readonly maxEdge: number;
+    readonly divisor: number;
+}
+
 interface TextureLimits {
     readonly textureSize: number;
     readonly textureBytes: number;
-    readonly resizeTo: number | undefined;
+    readonly resize: TextureResize | undefined;
 }
 
 export async function prepareTextures(
     document: Document,
     budget: AssetBudget,
-    resizeTo: number | undefined
-): Promise<Either<string, Document>> {
+    resize: TextureResize | undefined
+): Promise<Either<string, number>> {
     const textures = document.getRoot().listTextures();
     if (!textures.length) {
-        return Either.ofRight(document);
+        return Either.ofRight(0);
     }
     const { textureSize, textureBytes } = budget;
     if (!textureSize || !textureBytes) {
@@ -32,13 +37,13 @@ export async function prepareTextures(
 
     let total = 0;
     for (const [index, texture] of textures.entries()) {
-        const result = await decodeTexture(texture, total, { textureSize, textureBytes, resizeTo });
+        const result = await decodeTexture(texture, total, { textureSize, textureBytes, resize });
         if (result.right === undefined) {
             return Either.ofLeft(`image ${index} ${result.left}`);
         }
         total = result.right;
     }
-    return Either.ofRight(document);
+    return Either.ofRight(total);
 }
 
 async function decodeTexture(texture: Texture, total: number, limits: TextureLimits): Promise<Either<string, number>> {
@@ -48,7 +53,7 @@ async function decodeTexture(texture: Texture, total: number, limits: TextureLim
         return Either.ofLeft(`expected embedded PNG or JPEG matching declared type ${mime}`);
     }
 
-    const { textureSize, textureBytes, resizeTo } = limits;
+    const { textureSize, textureBytes, resize } = limits;
     try {
         const decoder = sharp(image, { ignoreIcc: true, failOn: 'warning', limitInputPixels: textureSize ** 2 });
         const { width, height, hasAlpha } = await decoder.metadata();
@@ -61,6 +66,7 @@ async function decodeTexture(texture: Texture, total: number, limits: TextureLim
             return Either.ofLeft(`textureBytes actual ${required}, expected <= ${textureBytes} including mipmaps`);
         }
 
+        const resizeTo = resize && Math.max(1, Math.floor(Math.min(edge, resize.maxEdge) / resize.divisor));
         if (!resizeTo || edge <= resizeTo) {
             await decoder.raw().toBuffer();
             return Either.ofRight(required);

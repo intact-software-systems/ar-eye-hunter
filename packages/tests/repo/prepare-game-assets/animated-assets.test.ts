@@ -1,4 +1,9 @@
-import { NodeIO, type Document } from '@gltf-transform/core';
+import {
+    getBounds,
+    NodeIO,
+    type Document,
+    type Root
+} from '@gltf-transform/core';
 import {
     copyFileSync,
     mkdirSync,
@@ -38,38 +43,61 @@ beforeEach(() => {
 
 it('retains the rig, hand socket, rigid rest transform and both kinds of keyframes across optimisation', async () => {
     const result = await prepareGameAssets(root, app);
-    expect(result.left).toBeUndefined();
     if (!result.right) {
         throw new Error(result.left);
     }
     const { directory, index } = result.right;
     expect((await prepareGameAssets(root, app)).right?.index).toEqual(index);
-    const actor = (await io.read(join(directory, index[explorer.id].file))).getRoot();
-    expect(actor.listAnimations().map((clip) => clip.getName()).sort()).toEqual(['Idle', 'Interact', 'Jump', 'Land', 'Run', 'Walk']);
-    const joints = actor.listSkins()[0].listJoints();
-    expect(joints).toHaveLength(17);
-    expect(joints.find((joint) => joint.getName() === 'Grip.R')?.getParentNode()?.getName()).toBe('Hand.R');
-
-    const scenery = (await io.read(join(directory, index[beacon.id].file))).getRoot();
-    const orbit = scenery.listAnimations()[0];
-    expect(orbit.getName()).toBe('Orbit');
-    expect(orbit.listChannels()[0].getTargetNode()?.getTranslation()[1]).toBeCloseTo(2.18);
-    for (const [asset, output] of [[explorer, actor], [beacon, scenery]] as const) {
+    for (const asset of [explorer, beacon]) {
         const original = (await io.read(source(asset))).getRoot();
-        for (const clip of original.listAnimations()) {
-            const prepared = output.listAnimations().find((candidate) => candidate.getName() === clip.getName());
-            expect(prepared?.listChannels()).toHaveLength(clip.listChannels().length);
-            for (const channel of clip.listChannels()) {
-                const track = prepared?.listChannels().find((candidate) =>
-                    candidate.getTargetPath() === channel.getTargetPath() &&
-                    candidate.getTargetNode()?.getName() === channel.getTargetNode()?.getName()
-                );
-                expect(track?.getSampler()?.getInput()?.getArray()).toEqual(channel.getSampler()?.getInput()?.getArray());
-                expect(track?.getSampler()?.getOutput()?.getArray()).toEqual(channel.getSampler()?.getOutput()?.getArray());
+        const levels = index[asset.id];
+        expect(levels).toHaveLength(4);
+        const base = levels[0];
+        expect(base.triangles).toBe(asset === explorer ? 6164 : 4596);
+        for (const [level, entry] of levels.entries()) {
+            const output = (await io.read(join(directory, entry.file))).getRoot();
+            expect(getBounds(output.listScenes()[0])).toEqual(getBounds(original.listScenes()[0]));
+            const primitives = output.listMeshes().flatMap((mesh) => mesh.listPrimitives());
+            expect(primitives.reduce((sum, p) => sum + (p.getIndices()?.getCount() ?? 0), 0)).toBe(entry.triangles * 3);
+            if (level > 0) {
+                expect(entry.triangles / base.triangles).toBeLessThan([0.6, 0.25, 0.15][level - 1]);
+                expect(entry.bytes).toBeLessThan(levels[level - 1].bytes);
+                expect(entry.textureBytes).toBeLessThan(levels[level - 1].textureBytes);
             }
+            if (asset === explorer) {
+                const joints = output.listSkins()[0].listJoints();
+                expect(joints).toHaveLength(17);
+                expect(joints.find((joint) => joint.getName() === 'Grip.R')?.getParentNode()?.getName()).toBe('Hand.R');
+                for (const primitive of primitives) {
+                    expect(primitive.getAttribute('JOINTS_0')).toBeTruthy();
+                    expect(primitive.getAttribute('WEIGHTS_0')).toBeTruthy();
+                }
+            }
+            else {
+                const orbit = output.listAnimations()[0];
+                expect(orbit.getName()).toBe('Orbit');
+                expect(orbit.listChannels()[0].getTargetNode()?.getTranslation()[1]).toBeCloseTo(2.18);
+            }
+            expectUnchangedClips(original, output);
         }
     }
 });
+
+function expectUnchangedClips(original: Root, output: Root) {
+    expect(output.listAnimations()).toHaveLength(original.listAnimations().length);
+    for (const clip of original.listAnimations()) {
+        const prepared = output.listAnimations().find((candidate) => candidate.getName() === clip.getName());
+        expect(prepared?.listChannels()).toHaveLength(clip.listChannels().length);
+        for (const channel of clip.listChannels()) {
+            const track = prepared?.listChannels().find((candidate) =>
+                candidate.getTargetPath() === channel.getTargetPath() &&
+                candidate.getTargetNode()?.getName() === channel.getTargetNode()?.getName()
+            );
+            expect(track?.getSampler()?.getInput()?.getArray()).toEqual(channel.getSampler()?.getInput()?.getArray());
+            expect(track?.getSampler()?.getOutput()?.getArray()).toEqual(channel.getSampler()?.getOutput()?.getArray());
+        }
+    }
+}
 
 it.each([
     { phase: 'raw', limit: { joints: 16 }, issue: /raw.*joints.*17.*16/ },

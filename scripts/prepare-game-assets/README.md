@@ -10,7 +10,7 @@ cat apps/ar-eye-hunter-v1/.artifacts/game-assets/index.json
 
 [The selection](../../apps/ar-eye-hunter-v1/game-assets.json) lists objects with a unique `id` and
 the game's `budget` for that prop. Each ID selects `assets/3d/<id>/asset.json` and `<id>.glb`.
-The budget in `asset.json` limits the source GLB. The game budget limits the prepared GLB.
+The budget in `asset.json` limits the source GLB. The game budget limits each prepared GLB.
 Both specify `bytes`, `triangles` and `materials`. A second game can set a smaller budget
 without changing the shared prop. An empty list produces an empty index. See the
 [pillar description](../../assets/3d/signal-pillar/asset.json) for the expected bounds in metres,
@@ -19,7 +19,7 @@ base-centred pivot, source revision, rights and per-prop limits.
 Export one scene rooted at the ID with applied transforms, opaque triangle meshes and no external
 resources, extensions, morph targets or cameras. Omit `animation` for static props and export them
 without clips or skins. Preparation checks both the export
-and the optimised GLB against the description, allowing 0.01 m for each bound, dimension and pivot
+and every prepared GLB against the description, allowing 0.01 m for each bound, dimension and pivot
 coordinate. It measures the geometry in the scene, including repeated mesh instances.
 
 For embedded PNG or JPEG maps, provide the referenced UV sets and add both limits to each budget.
@@ -53,10 +53,21 @@ for `Orbit`.
 
 ## Check the output
 
-Each index entry gives a relative filename, SHA-256 digest and byte count. Only ship files in the
-current index. Older files can remain in the ignored directory so a failed batch leaves the previous
-index usable. A warning about removing a staging directory leaves the publication result unchanged.
-Repeating the command on unchanged inputs should print the same digest.
+The index maps sorted IDs to nonempty arrays, highest detail first. Each entry gives a relative
+filename, SHA-256 digest, file size in bytes, drawn triangle count and estimated texture bytes
+including mipmaps. Repeating the command on unchanged inputs should print the same index.
+Only ship files in the current index. Preparation publishes that index last and reuses existing
+files only when the digest matches. Older files can remain in the ignored directory so a failed
+batch leaves the previous index usable. A staging cleanup warning leaves publication unchanged.
+
+Level zero keeps the full geometry. Each lower level starts from that master and simplifies each
+material primitive separately, locking vertices on its extreme planes. The targets are 50%, 20%
+and 8% of the original triangles with relative error limits of 0.015, 0.035 and 0.054. The
+skinned target stops at 12% to retain small features such as the explorer's backpack. Maps start
+at the smaller of the original edge, the game limit and 4096 pixels. Their longest edge halves
+per step down to one pixel. Preparation skips optional levels outside the declared bounds or
+file budget and levels that save neither triangles nor texture memory. A tiny untextured mesh
+can have just one level. Check silhouettes, UV seams and animated poses at every available level.
 
 For an art change, follow the [Blender instructions](../../assets/3d/signal-pillar/README.md).
 A changed hatch should give the same ID a new filename. Check the front and lighting in both
@@ -93,6 +104,11 @@ its own TypeScript project to isolate Three.js and Babylon's incompatible ambien
    choose that game's own limits. A second game can reuse an existing ID without copying the art.
 2. Register [createGameAssetPlugin](create-game-asset-plugin.ts) in the game's Vite config with
    the absolute app directory. It prepares the selection on startup and emits only indexed GLBs.
-3. Read the ID from `import.meta.env.GAME_ASSET_FILES` and prepend `import.meta.env.BASE_URL` to
-   its relative path. Keep the loader and its cleanup inside the renderer. Avoid storing engine
-   objects in shared state or using visual geometry to determine game rules.
+3. Choose an available relative path from the ID's array. Prepend the Vite base for nested
+   deployments. Keep loading and cleanup in the renderer and game rules independent of detail.
+
+```ts
+const levels: readonly string[] = import.meta.env.GAME_ASSET_FILES['signal-pillar'];
+const highestDetail = import.meta.env.BASE_URL + levels[0];
+const lowestDetail = import.meta.env.BASE_URL + levels[levels.length - 1];
+```

@@ -56,7 +56,9 @@ beforeEach(async () => {
 it('publishes only selected assets by stable ID, with reproducible bytes and new URLs after edits', async () => {
     const original = await readPrepared();
     expect(Object.keys(original.index)).toEqual(['marker']);
-    const { file, digest, bytes } = original.index.marker;
+    expect(original.index.marker).toHaveLength(1);
+    const [{ file, digest, bytes, triangles, textureBytes }] = original.index.marker;
+    expect({ triangles, textureBytes }).toEqual({ triangles: 2, textureBytes: 0 });
     const glb = readFileSync(join(original.directory, file));
     expect(bytes).toBe(glb.length);
     expect(digest).toBe(createHash('sha256').update(glb).digest('hex'));
@@ -70,9 +72,27 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
 
     await writeMarker(1, 0.5);
     const edited = await readPrepared();
-    expect(edited.index.marker.file).not.toBe(file);
+    expect(edited.index.marker[0].file).not.toBe(file);
     writeSelection([]);
     expect((await readPrepared()).index).toEqual({});
+});
+
+it('keeps an untextured base that fits exactly even if indexing the same triangles costs more', async () => {
+    const original = await readPrepared();
+    writeSelection([{ id: 'marker', budget: { ...marker.budget, bytes: original.index.marker[0].bytes } }]);
+    expect((await readPrepared()).index).toEqual(original.index);
+});
+
+it('does not overwrite an occupied digest path or publish a selection pointing to different bytes', async () => {
+    const original = await readPrepared();
+    writeSelection([]);
+    await readPrepared();
+    const path = join(original.directory, original.index.marker[0].file);
+    writeFileSync(path, 'occupied');
+    writeSelection([selectedMarker]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(/marker.*digest/i);
+    expect(readFileSync(path, 'utf8')).toBe('occupied');
+    expect(readIndex(original.directory)).toEqual({});
 });
 
 it('preserves the arena pillar vertex colours and sorts additional props by ID', async () => {
@@ -81,9 +101,25 @@ it('preserves the arena pillar vertex colours and sorts additional props by ID',
     const selection = arena.filter(({ id }: SelectedAsset) => id === 'signal-pillar');
     writeSelection(selection);
     const prepared = await readPrepared();
-    const pillar = await io.read(join(prepared.directory, prepared.index['signal-pillar'].file));
-    const primitive = pillar.getRoot().listMeshes()[0].listPrimitives()[0];
-    expect(primitive.getAttribute('COLOR_0')).toBeTruthy();
+    const levels = prepared.index['signal-pillar'];
+    expect(levels).toHaveLength(4);
+    expect(levels[0].triangles).toEqual(642);
+    expect(levels[3].triangles).toBeLessThan(100);
+    for (const [level, entry] of levels.entries()) {
+        const glb = readFileSync(join(prepared.directory, entry.file));
+        expect(entry.digest).toBe(createHash('sha256').update(glb).digest('hex'));
+        const pillar = await io.readBinary(glb);
+        const primitive = pillar.getRoot().listMeshes()[0].listPrimitives()[0];
+        expect(primitive.getAttribute('COLOR_0')).toBeTruthy();
+        expect(primitive.getAttribute('TEXCOORD_0')).toBeTruthy();
+        expect(primitive.getIndices()?.getCount()).toBe(entry.triangles * 3);
+        const emission = primitive.getMaterial()?.getEmissiveTexture();
+        expect(emission?.getSize()).toEqual([512 >> level, 512 >> level]);
+        if (level > 0) {
+            expect(entry.triangles).toBeLessThan(levels[level - 1].triangles);
+            expect(entry.textureBytes).toBeLessThan(levels[level - 1].textureBytes);
+        }
+    }
 
     writeSelection([...selection, selectedMarker]);
     expect(Object.keys((await readPrepared()).index)).toEqual(['marker', 'signal-pillar']);
@@ -94,8 +130,8 @@ it('resamples colour and emission in linear light, preserves linear channels, sh
     const raw = readFileSync(join(root, 'assets/3d/marker/marker.glb'));
     writeSelection([{ id: marker.id, budget: { ...gameBudget, bytes: raw.length - 1 } }]);
     const original = await readPrepared();
-    expect(original.index.marker.bytes).toBeLessThan(raw.length);
-    const prepared = await io.read(join(original.directory, original.index.marker.file));
+    expect(original.index.marker[0].bytes).toBeLessThan(raw.length);
+    const prepared = await io.read(join(original.directory, original.index.marker[0].file));
     const material = prepared.getRoot().listMaterials()[0];
     expect(material.getMetallicRoughnessTexture()).toBe(material.getOcclusionTexture());
     expect(await readPixel(material.getOcclusionTexture()?.getImage())).toEqual([128, 80, 240]);
@@ -108,7 +144,7 @@ it('resamples colour and emission in linear light, preserves linear channels, sh
     expect((await readPrepared()).index).toEqual(original.index);
     await writeMarker(1);
     await writeTexturedMarker(100);
-    expect((await readPrepared()).index.marker.file).not.toBe(original.index.marker.file);
+    expect((await readPrepared()).index.marker[0].file).not.toBe(original.index.marker[0].file);
 });
 
 it.each([
@@ -219,7 +255,7 @@ it.each([
     { selection: [selectedMarker, missing], failure: /missing.*ENOENT/i }
 ])('rejects $selection without replacing a working batch', async ({ selection, failure }) => {
     const original = await readPrepared();
-    const path = join(original.directory, original.index.marker.file);
+    const path = join(original.directory, original.index.marker[0].file);
     const glb = readFileSync(path);
     await writeMarker(1, 0.5);
     writeSelection(selection);
@@ -246,7 +282,7 @@ it('reports a committed batch as successful even when staging cleanup fails', as
     vi.mocked(rm).mockRejectedValueOnce(new Error('cleanup denied'));
     const result = await prepareGameAssets(root, app);
     const published = readIndex(original.directory);
-    expect(published.marker.file).not.toBe(original.index.marker.file);
+    expect(published.marker[0].file).not.toBe(original.index.marker[0].file);
     expect(result.right?.index).toEqual(published);
 });
 
