@@ -2,24 +2,16 @@ import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
 import {
     SELF,
-    type ObjectRule,
     type RuleAction,
     type sounds
 } from '../rules/object-rule.ts';
-import { SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
-import type { Footprint } from '../world/footprint.ts';
+import { Participant, step } from './participant.ts';
 import {
-    computePrompt,
-    eyeHeight,
-    nearestInteraction
-} from './nearest-interaction.ts';
-import {
-    blocksClosing,
+    blocksTransition,
+    computePlaySpace,
     PlayObject,
-    resolveExit,
-    sweep,
-    walkingFootprint
+    resolveSpawn
 } from './play-space.ts';
 
 export interface PlayInput {
@@ -33,7 +25,19 @@ export interface PlayInput {
     readonly lights: boolean;
 }
 
+export const idleInput: PlayInput = {
+    move: 0,
+    turn: 0,
+    strafe: 0,
+    lookX: 0,
+    lookY: 0,
+    interact: false,
+    honk: false,
+    lights: false
+};
+
 export interface PlayFrame {
+    readonly players: readonly Avatar[];
     readonly camera: Camera;
     readonly poses: readonly Pose[];
     readonly occupied: string | undefined;
@@ -55,7 +59,10 @@ interface Pose extends GroundPoint {
     readonly lit: boolean;
 }
 
-const step = 1 / 60;
+interface Avatar extends GroundPoint {
+    readonly id: string;
+    readonly yaw: number;
+}
 
 export class SoloPlay {
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
@@ -64,21 +71,10 @@ export class SoloPlay {
     private tick = 0;
     private readonly objects: PlayObject[];
     private readonly byId: Map<string, PlayObject>;
-    private driver: PlayObject | undefined;
-    private pedestrian = walkingFootprint(SPAWN);
-    private contacts = new Set<PlayObject>();
-    private speed = 0;
-    private yaw = 0;
-    private pitch = -0.25;
-    private pendingLookX = 0;
-    private pendingLookY = 0;
+
+    private readonly players = new Map<string, Participant>();
     private pendingLookSeconds = 0;
-    private message = '';
-    private messageUntil = 0;
     private cues: typeof sounds[number][] = [];
-    private interact = false;
-    private honk = false;
-    private lights = false;
 
     constructor(world: FjordWorld) {
         this.clock.advance(0);
@@ -87,140 +83,100 @@ export class SoloPlay {
     }
 
     advance(elapsedSeconds: number, input: PlayInput): PlayFrame {
+        const frames = this.advanceRoom(elapsedSeconds, new Map([['solo', input]]));
+        return frames.get('solo')!;
+    }
+
+    advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput>): ReadonlyMap<string, PlayFrame> {
+        const players = this.syncParticipants(inputs);
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
         this.cues = [];
-        this.interact ||= input.interact;
-        this.honk ||= input.honk;
-        this.lights ||= input.lights;
-        this.pendingLookX += input.lookX;
-        this.pendingLookY += input.lookY;
         this.pendingLookSeconds += frameSeconds;
-
         while (this.clock.consumeStep()) {
             // Keep only the portion of this frame's pointer movement after the tick boundary.
             this.pendingLookSeconds = Math.max(0, this.pendingLookSeconds - step);
             const tail = frameSeconds > 0 ? this.pendingLookSeconds / frameSeconds : 0;
-            const remainingX = input.lookX * tail;
-            const remainingY = input.lookY * tail;
-            this.yaw -= this.pendingLookX - remainingX;
-            this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - this.pendingLookY + remainingY));
-            this.pendingLookX = remainingX;
-            this.pendingLookY = remainingY;
-
             this.tick++;
-            this.simulate(input);
-            this.interact = false;
-            this.honk = false;
-            this.lights = false;
-        }
-        return this.frame();
-    }
-
-    private simulate(input: PlayInput) {
-        const driver = this.driver;
-        const from = driver?.box ?? this.pedestrian;
-        const to = driver ? this.drive(input, driver) : this.walk(input);
-        const { box, contacts, stopped } = sweep({ from, to, driver, objects: this.objects });
-        if (driver) {
-            driver.box = box;
-            this.yaw += box.yaw - from.yaw;
-            if (stopped) {
-                this.speed = 0;
+            for (const player of players) {
+                player.move(inputs.get(player.id)!, tail, computePlaySpace(this.objects, players, player));
+            }
+            for (const player of players) {
+                player.interactWith(computePlaySpace(this.objects, this.players.values()), this.tick);
+            }
+            for (const source of this.objects) {
+                this.evaluate(source, players);
+            }
+            for (const player of players) {
+                player.clearEdges();
             }
         }
-        else {
-            this.pedestrian = box;
+        return this.frames(players);
+    }
+
+    private syncParticipants(inputs: ReadonlyMap<string, PlayInput>) {
+        const ids = [...inputs.keys()].sort();
+        for (const id of this.players.keys()) {
+            if (!inputs.has(id)) {
+                this.players.delete(id);
+            }
+        }
+        const players: Participant[] = [];
+        for (const id of ids) {
+            let player = this.players.get(id);
+            if (!player) {
+                player = new Participant(id, resolveSpawn(computePlaySpace(this.objects, this.players.values())));
+                this.players.set(id, player);
+            }
+            players.push(player);
+            player.collect(inputs.get(id)!);
         }
 
-        const interaction = this.interact && !driver ? this.nearby() : undefined;
-        if (driver && this.interact) {
-            this.exit(driver);
-        }
-        for (const source of this.objects) {
-            const events: Record<ObjectRule['trigger'], boolean> = {
-                'Touch begins': contacts.has(source) && !this.contacts.has(source),
-                Interact: source === interaction,
-                'Honk input': source === driver && this.honk,
-                'Lights input': source === driver && this.lights
-            };
+        return players;
+    }
+
+    private evaluate(source: PlayObject, players: readonly Participant[]) {
+        for (const player of players) {
+            const events = player.events(source);
+            if (events.Interact && players.some((other) => other.driver === source)) {
+                player.hint('Someone else is driving ' + source.item.name + '.', this.tick);
+                continue;
+            }
             for (const rule of source.item.rules) {
                 if (!events[rule.trigger]) {
                     continue;
                 }
                 for (const action of rule.actions) {
-                    this.apply(source, action);
+                    this.apply(player, source, action);
                 }
             }
         }
-        this.contacts = contacts;
     }
 
-    private nearby() {
-        return nearestInteraction(this.pedestrian, { yaw: this.yaw, pitch: this.pitch }, this.objects);
-    }
-
-    private walk(input: PlayInput): Footprint {
-        this.yaw -= input.turn * 2.4 * step;
-        const distance = 4 * step / Math.max(1, Math.hypot(input.move, input.strafe));
-        return walkingFootprint({
-            x: this.pedestrian.x + distance * (input.strafe * Math.cos(this.yaw) - input.move * Math.sin(this.yaw)),
-            z: this.pedestrian.z - distance * (input.strafe * Math.sin(this.yaw) + input.move * Math.cos(this.yaw))
-        });
-    }
-
-    private drive(input: PlayInput, driver: PlayObject): Footprint {
-        const limit = driver.item.speed;
-        const target = Math.max(-limit / 2, Math.min(limit, limit * input.move));
-        const acceleration = input.move === 0 ? 6 : this.speed * input.move < 0 ? 18 : 9;
-        this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), acceleration * step);
-        const turn = Math.max(-1, Math.min(1, input.turn));
-        const yaw = driver.box.yaw - 2 * step * turn * Math.sign(this.speed);
-        const facing = yaw + driver.item.forward * Math.PI / 2;
-        return {
-            ...driver.box,
-            yaw,
-            x: driver.box.x - this.speed * step * Math.sin(facing),
-            z: driver.box.z - this.speed * step * Math.cos(facing)
-        };
-    }
-
-    private exit(driver: PlayObject) {
-        const point = resolveExit(driver, this.objects);
-        if (!point) {
-            this.hint('No space to exit. Drive to a clear spot.');
-            return;
-        }
-        this.pedestrian = point;
-        this.driver = undefined;
-        this.speed = 0;
-    }
-
-    private apply(source: PlayObject, action: RuleAction) {
+    private apply(player: Participant, source: PlayObject, action: RuleAction) {
         const target = action.target === SELF ? source : this.byId.get(action.target);
         if (!target) {
             return;
         }
         switch (action.kind) {
             case 'Drive':
-                if (target.open) {
-                    this.hint('Close ' + target.item.name + ' before driving.');
-                    return;
-                }
-                this.driver = target;
-                this.yaw = target.box.yaw + target.item.forward * Math.PI / 2;
-                this.pitch = 0;
+                player.enter(target, computePlaySpace(this.objects, this.players.values(), player), this.tick);
                 break;
-            case 'Toggle open':
-                if (target === this.driver) {
+            case 'Toggle open': {
+                const space = computePlaySpace(this.objects, this.players.values());
+                if (space.occupied.has(target)) {
                     return;
                 }
-                if (target.open && blocksClosing(target, this.objects, this.driver ? undefined : this.pedestrian)) {
-                    this.hint('Move clear of ' + target.item.name + ' to close it.');
+                if (blocksTransition(target, space)) {
+                    player.hint(
+                        'Move clear of ' + target.item.name + ' to ' + (target.open ? 'close' : 'open') + ' it.',
+                        this.tick
+                    );
                     return;
                 }
                 target.open = !target.open;
                 break;
+            }
             case 'Play sound':
                 this.cues.push(action.sound);
                 break;
@@ -231,31 +187,31 @@ export class SoloPlay {
         }
     }
 
-    private hint(message: string) {
-        this.message = message;
-        this.messageUntil = this.tick + 120;
-    }
-
-    private frame(): PlayFrame {
-        const { x, z } = this.driver?.box ?? this.pedestrian;
-        const y = this.driver ? this.driver.height + 0.35 : eyeHeight;
-        return {
-            camera: { x, y, z, yaw: this.yaw, pitch: this.pitch },
-            poses: this.objects.map(({ box, elevation, item, flashTick }) => ({
-                id: item.id,
-                x: box.x,
-                z: box.z,
-                yaw: box.yaw,
-                y: elevation,
-                lit: this.tick - flashTick < 15
-            })),
-            occupied: this.driver?.item.id,
-            speed: this.speed,
-            prompt: this.driver
-                ? 'Exit ' + this.driver.item.name
-                : computePrompt(this.nearby()),
-            message: this.tick < this.messageUntil ? this.message : '',
-            sounds: this.cues
-        };
+    private frames(players: readonly Participant[]) {
+        const space = computePlaySpace(this.objects, this.players.values());
+        const poses = this.objects.map(({ box, elevation, item, flashTick }) => ({
+            id: item.id,
+            x: box.x,
+            z: box.z,
+            yaw: box.yaw,
+            y: elevation,
+            lit: this.tick - flashTick < 15
+        }));
+        const walkers = players.filter((player) => !player.driver).map(({ id, pedestrian, yaw }) => ({
+            id,
+            x: pedestrian.x,
+            z: pedestrian.z,
+            yaw
+        }));
+        const frames = new Map<string, PlayFrame>();
+        for (const player of players) {
+            frames.set(player.id, {
+                ...player.view(space, this.tick),
+                poses,
+                sounds: this.cues,
+                players: walkers.filter((walker) => walker.id !== player.id)
+            });
+        }
+        return frames;
     }
 }

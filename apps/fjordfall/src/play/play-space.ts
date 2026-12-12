@@ -4,6 +4,7 @@ import {
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
+import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
     computeFootprint,
@@ -11,6 +12,8 @@ import {
     overlaps,
     type Footprint
 } from '../world/footprint.ts';
+
+import type { Participant } from './participant.ts';
 
 export class PlayObject {
     readonly item: Pick<WorldObject, 'id' | 'name' | 'rules' | 'solid' | 'forward' | 'speed'>;
@@ -31,11 +34,17 @@ export class PlayObject {
     }
 }
 
+export interface PlaySpace {
+    readonly objects: readonly PlayObject[];
+    readonly walkers: readonly Footprint[];
+    readonly occupied: ReadonlySet<PlayObject>;
+}
+
 export interface Travel {
     readonly from: Footprint;
     readonly to: Footprint;
     readonly driver: PlayObject | undefined;
-    readonly objects: readonly PlayObject[];
+    readonly space: PlaySpace;
 }
 export interface TravelResult {
     readonly box: Footprint;
@@ -46,6 +55,28 @@ export interface TravelResult {
 const radius = 0.32;
 const stride = BLOCK_SIZE / 3;
 
+export function computePlaySpace(
+    objects: readonly PlayObject[],
+    players: Iterable<Participant>,
+    exclude?: Participant
+): PlaySpace {
+    const walkers = [];
+    const occupied = new Set<PlayObject>();
+    for (const player of players) {
+        if (player === exclude) {
+            continue;
+        }
+        if (player.driver) {
+            occupied.add(player.driver);
+        }
+        else {
+            walkers.push(player.pedestrian);
+        }
+    }
+    const obstacles = exclude?.driver ? objects.filter((object) => object !== exclude.driver) : objects;
+    return { objects: obstacles, occupied, walkers };
+}
+
 export function walkingFootprint(point: GroundPoint): Footprint {
     return { x: point.x, z: point.z, yaw: 0, width: 2 * radius, depth: 2 * radius };
 }
@@ -54,20 +85,53 @@ function intersects(body: Footprint, box: Footprint, walking: boolean) {
     return walking ? computeDistance(body, box) < radius : overlaps(body, box);
 }
 
-export function blocksClosing(target: PlayObject, objects: readonly PlayObject[], pedestrian: Footprint | undefined) {
-    if (pedestrian && intersects(pedestrian, target.box, true)) {
+export function blocksTransition(target: PlayObject, space: PlaySpace) {
+    if (space.walkers.some((point) => intersects(point, target.box, true))) {
         return true;
     }
-    return objects.some((other) => other !== target && !other.open && overlaps(other.box, target.box));
+    return space.objects.some((other) =>
+        other !== target && !other.open && (target.open || space.occupied.has(other)) && overlaps(other.box, target.box)
+    );
 }
 
-export function sweep({ from, to, driver, objects }: Travel): TravelResult {
+function blocked(body: Footprint, space: PlaySpace, driving: boolean) {
+    if (!onGround(body)) {
+        return true;
+    }
+    for (const walker of space.walkers) {
+        if (driving ? intersects(walker, body, true) : Math.hypot(body.x - walker.x, body.z - walker.z) < 2 * radius) {
+            return true;
+        }
+    }
+    return space.objects.some((object) =>
+        !object.open && (object.item.solid || space.occupied.has(object)) && intersects(body, object.box, !driving)
+    );
+}
+
+export function resolveSpawn(space: PlaySpace) {
+    const spacing = 2 * radius + 0.04;
+    const bank = COVE_GROUND[0];
+    const columns = Math.ceil((bank.maxX - bank.minX) / spacing);
+    for (let row = 0; row < 2 * (bank.maxZ - bank.minZ) / spacing; row++) {
+        const z = SPAWN.z + spacing * Math.ceil(row / 2) * (row % 2 ? -1 : 1);
+        for (let col = 0; col < columns; col++) {
+            const x = SPAWN.x + spacing * Math.ceil(col / 2) * (col % 2 ? 1 : -1);
+            const point = walkingFootprint({ x, z });
+            if (!blocked(point, space, false)) {
+                return point;
+            }
+        }
+    }
+    throw new Error('No room for a player on the spawn bank.');
+}
+
+export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
     // Bound even the outer corner's travel to less than one painted cell per sample.
     const cornerTravel = Math.hypot(dx, dz) + Math.abs(turn) * Math.hypot(from.width, from.depth) / 2;
     const steps = Math.max(1, Math.ceil(cornerTravel / stride));
     const contacts = new Set<PlayObject>();
-    const active = objects.filter((object) => object !== driver && !object.open);
+    const active = space.objects.filter((object) => !object.open);
     const path: Footprint[] = [];
     let box = from;
     let stopped = false;
@@ -78,10 +142,7 @@ export function sweep({ from, to, driver, objects }: Travel): TravelResult {
             z: from.z + dz * i / steps,
             yaw: from.yaw + turn * i / steps
         };
-        if (
-            !onGround(candidate) ||
-            active.some((object) => object.item.solid && intersects(candidate, object.box, !driver))
-        ) {
+        if (blocked(candidate, space, !!driver)) {
             stopped = true;
             break;
         }
@@ -103,7 +164,7 @@ export function sweep({ from, to, driver, objects }: Travel): TravelResult {
     return { box, contacts, stopped };
 }
 
-export function resolveExit(driver: PlayObject, objects: readonly PlayObject[]): Footprint | undefined {
+export function resolveExit(driver: PlayObject, space: PlaySpace): Footprint | undefined {
     const { x, z, width, depth, yaw } = driver.box;
     const right = width / 2 + radius + 0.05;
     const back = depth / 2 + radius + 0.05;
@@ -112,10 +173,7 @@ export function resolveExit(driver: PlayObject, objects: readonly PlayObject[]):
             x: x + dx * Math.cos(yaw) + dz * Math.sin(yaw),
             z: z - dx * Math.sin(yaw) + dz * Math.cos(yaw)
         });
-        if (
-            onGround(exit) &&
-            !objects.some((object) => !object.open && object.item.solid && intersects(exit, object.box, true))
-        ) {
+        if (!blocked(exit, space, false)) {
             return exit;
         }
     }

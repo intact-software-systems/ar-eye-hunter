@@ -3,7 +3,8 @@ import { projectedRadius } from '../world/footprint.ts';
 import {
     computeDistance,
     toLocal,
-    type PlayObject
+    type PlayObject,
+    type PlaySpace
 } from './play-space.ts';
 
 export const verticalFovDegrees = 58;
@@ -27,12 +28,12 @@ export function computePrompt(target: PlayObject | undefined) {
 export function nearestInteraction(
     player: GroundPoint,
     view: ViewAngles,
-    objects: readonly PlayObject[]
+    { objects, occupied }: PlaySpace
 ): PlayObject | undefined {
     let nearest: PlayObject | undefined;
     let range = 3;
     for (const object of objects) {
-        if (!object.item.rules.some((rule) => rule.trigger === 'Interact')) {
+        if (occupied.has(object) || !object.item.rules.some((rule) => rule.trigger === 'Interact')) {
             continue;
         }
         const distance = computeDistance(player, object.box);
