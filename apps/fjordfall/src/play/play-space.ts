@@ -6,7 +6,7 @@ import {
     GRID_SIZE
 } from '../drawing/extrusion.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
-import { inside, supportAt } from '../terrain/voxel-world.ts';
+import { inside, supportAt, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -25,6 +25,7 @@ export class PlayObject {
     readonly material;
     readonly physics;
     readonly mount?: number[];
+    readonly cameraPart?: { part: NonNullable<WorldObject['parts']>[number]; pivot: number[]; };
     broken = false;
     readonly bounds: OccupiedBounds;
     box: Footprint;
@@ -47,7 +48,17 @@ export class PlayObject {
         this.material = materialFor(item);
         this.physics = physicsFor(item);
         if (item.camera) {
-            this.mount = blockCenter(volume, item.camera.block).map((value) => value * BLOCK_SIZE);
+            const block = item.camera.block;
+            const part = item.parts?.find((p) => p.blocks.includes(block));
+            if (!part?.hidden) {
+                this.mount = blockCenter(volume, block).map((value) => value * BLOCK_SIZE);
+                if (part) {
+                    this.cameraPart = {
+                        part,
+                        pivot: blockCenter(volume, part.pivot).map((value) => value * BLOCK_SIZE)
+                    };
+                }
+            }
         }
         for (const part of item.parts ?? []) {
             if (part.ability === 'Automatic') {
@@ -59,7 +70,11 @@ export class PlayObject {
                 }
             }
         }
-        this.bounds = occupiedBounds(volume);
+        const count = volume.cells.reduce((n, cell) => n + Number(!!cell), 0);
+        if (!count) {
+            this.broken = true;
+        }
+        this.bounds = occupiedBounds({ ...volume, count: count || volume.count });
         this.box = computeFootprint(item, volume);
     }
 }
@@ -175,6 +190,25 @@ export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN) {
     throw new Error('No room for a player on the spawn bank.');
 }
 
+function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpace) {
+    if (driver.altitude >= 0.1) {
+        return true;
+    }
+    const terrain = space.terrain;
+    const floor = terrain ? supportAt(terrain, box, driver.floor) : 0;
+    if (floor === undefined) {
+        return false;
+    }
+    const water = terrain
+        ? terrainCell(terrain, { x: Math.floor(box.x), z: Math.floor(box.z), y: floor - 1 }) === 'Water'
+        : !onGround(box);
+    const enabled = driver.item.abilities?.enabled;
+    if (water) {
+        return driver.material === 'Wood' || enabled?.includes('Float');
+    }
+    return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');
+}
+
 export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
     // Bound even the outer corner's travel to less than one painted cell per sample.
@@ -196,6 +230,7 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
             (driver?.item.abilities?.enabled.includes('Float') || driver?.material === 'Wood') &&
             !onGround(candidate);
         if (
+            driver && !surfaceAllows(driver, candidate, space) ||
             !space.terrain && (Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42) ||
             blocked(
                 candidate,

@@ -1,4 +1,4 @@
-import type { AbilitySettings } from '../abilities/ability.ts';
+import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
@@ -62,11 +62,22 @@ export function targetsObject(rule: ObjectRule, id: string) {
     return rule.actions.some((action) => action.target === id);
 }
 export function deleteObject(world: FjordWorld, id: string): FjordWorld {
-    const objects = world.objects.filter((item) => item.id !== id).map((item) => ({
-        ...item,
-        rules: item.rules.filter((rule) => !targetsObject(rule, id))
-    }));
-    return { ...world, objects };
+    const objects = world.objects.filter((item) => item.id !== id).map((item) => {
+        let next = item;
+        if (item.abilities?.destination === id) {
+            next = setAbility({ ...item, abilities: { ...item.abilities, destination: '' } }, 'Teleport', false);
+        }
+        if (next.behavior?.target === id || next.behavior?.destination === id) {
+            const { behavior, ...rest } = next;
+            next = rest;
+        }
+        return { ...next, rules: next.rules.filter((rule) => !targetsObject(rule, id)) };
+    });
+    if (!world.game) {
+        return { ...world, objects };
+    }
+    const objectives = world.game.objectives.filter((goal) => goal.object !== id);
+    return { ...world, objects, game: { ...world.game, objectives } };
 }
 
 export type PlacementKind = 'new' | 'copy' | 'move';

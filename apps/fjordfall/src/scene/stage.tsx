@@ -84,7 +84,16 @@ export function Stage({ studio, view, audio }: StageProps) {
         }
     }, [scene, mode, studio, canvas]);
     const pendingId = pending?.id;
+    const preview = useRef(false);
     useEffect(() => {
+        if (mode === 'Play') {
+            preview.current = !!view.testing;
+            return;
+        }
+        if (preview.current) {
+            preview.current = false;
+            return;
+        }
         if (mode === 'Build' && scene) {
             if (pendingId || picking) {
                 scene.focus(undefined);
@@ -93,7 +102,7 @@ export function Stage({ studio, view, audio }: StageProps) {
                 scene.focus(studio.selection);
             }
         }
-    }, [scene, mode, studio, selected, pendingId, picking]);
+    }, [scene, mode, studio, selected, pendingId, picking, view.testing]);
     return (
         <div className="stage">
             {world.terrain && world.terrain.weather !== 'Clear' && (

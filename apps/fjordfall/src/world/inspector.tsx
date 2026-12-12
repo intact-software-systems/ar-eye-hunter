@@ -232,9 +232,20 @@ function ObjectCommands({ studio, item }: RuleFocus) {
                 source.name + ' · ' + rule.trigger
             )
         );
+        for (const source of world.objects) {
+            if (source.abilities?.destination === item.id) {
+                affected.push(source.name + ' · Teleport');
+            }
+            if (source.behavior?.target === item.id || source.behavior?.destination === item.id) {
+                affected.push(source.name + ' · ' + source.behavior.kind);
+            }
+        }
+        if (world.game?.objectives.some((goal) => goal.object === item.id)) {
+            affected.push('Game objective');
+        }
         if (
             !affected.length ||
-            window.confirm('Delete ' + item.name + ' and these linked rules?\n' + affected.join('\n'))
+            window.confirm('Delete ' + item.name + ' and these links?\n' + affected.join('\n'))
         ) {
             studio.remove();
         }

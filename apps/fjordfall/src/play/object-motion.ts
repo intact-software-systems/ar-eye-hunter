@@ -1,0 +1,48 @@
+import { destinationFor } from './autonomy.ts';
+import { step, type Participant } from './participant.ts';
+import { sweep, type PlaySpace } from './play-space.ts';
+export function moveObjects(players: readonly Participant[], space: PlaySpace, tick: number) {
+    for (const body of space.objects) {
+        const holder = players.find((player) => player.id === body.heldBy);
+        if (holder) {
+            const range = Math.hypot(body.box.width, body.box.depth) / 2 + 0.75;
+            body.box = {
+                ...body.box,
+                x: holder.pedestrian.x - Math.sin(holder.yaw) * range,
+                z: holder.pedestrian.z - Math.cos(holder.yaw) * range
+            };
+            body.altitude = 1;
+            continue;
+        }
+        if (body.heldBy) {
+            body.heldBy = '';
+            body.altitude = 0;
+        }
+        const options = body.item.abilities;
+        if (body.carrier || body.broken || space.occupied.has(body)) {
+            continue;
+        }
+        const { x, z, yaw } = body.box;
+        let to = body.box;
+        if (options?.enabled.includes('Spin') && options.axis === 'y') {
+            to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
+        }
+        const goal = destinationFor(body, { players, space, tick });
+        if (goal) {
+            const range = Math.hypot(goal.x - x, goal.z - z);
+            if (range <= 0.00001) {
+                continue;
+            }
+            const fraction = Math.min(1, step * body.item.speed / range);
+            to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
+        }
+        if (to !== body.box) {
+            body.box = sweep({
+                from: body.box,
+                to,
+                driver: body,
+                space: { ...space, objects: space.objects.filter((o) => o !== body) }
+            }).box;
+        }
+    }
+}

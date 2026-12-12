@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
 import { createTerrain, landscapes, sizes } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { chunkKey, editTerrain, groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
-import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 for (const landscape of landscapes) {
     it('generates ' + landscape + ' at all four sizes without allocating terrain', () => {
@@ -56,4 +57,12 @@ it('walks beyond the old bank and through a two-block-high tunnel', () => {
     const frame = play.advance(0, idleInput);
     expect(frame.camera.x).toBeGreaterThan(23);
     expect(frame.camera.y).toBeLessThan(2);
+});
+
+it('refuses a footprint hanging off a terrain boundary and an unreachable game spawn', () => {
+    const world = { ...createWorld('w'), terrain: createTerrain('Blank world', 256, 1) };
+    const item = { ...createObject(world, 'edge', { x: 127.99, z: 0 }), sketch: createTrout() };
+    expect(validateWorld({ ...world, objects: [item] })).not.toEqual([]);
+    const game = { instructions: 'Play', seconds: 60, goal: 1, teams: false, spawn: { x: 150, z: 0 }, objectives: [] };
+    expect(validateWorld({ ...world, game })).not.toEqual([]);
 });

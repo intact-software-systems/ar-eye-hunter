@@ -3,7 +3,7 @@ import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
-import { destinationFor } from './autonomy.ts';
+import { moveObjects } from './object-motion.ts';
 
 import {
     SELF,
@@ -18,8 +18,7 @@ import {
     computePlaySpace,
     PlayObject,
     resolveExit,
-    resolveSpawn,
-    sweep
+    resolveSpawn
 } from './play-space.ts';
 
 export interface PlayInput {
@@ -161,7 +160,7 @@ export class SoloPlay {
             for (const player of players) {
                 player.interactWith(this.space(), this.tick);
             }
-            this.moveObjects(players);
+            moveObjects(players, this.space(), this.tick);
             this.game?.advance(this.tick, players, this.byId);
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
@@ -305,6 +304,7 @@ export class SoloPlay {
             return;
         }
         if (kind === 'Bounce') {
+            player.gravity = target.physics.gravity;
             player.impulse = target.item.abilities?.strength ?? 6;
             return;
         }
@@ -334,52 +334,6 @@ export class SoloPlay {
         }
         else {
             target.animations.delete(name);
-        }
-    }
-    private moveObjects(players: readonly Participant[]) {
-        const space = this.space();
-        for (const body of this.objects) {
-            const holder = this.players.get(body.heldBy);
-            if (holder) {
-                const range = Math.hypot(body.box.width, body.box.depth) / 2 + 0.75;
-                body.box = {
-                    ...body.box,
-                    x: holder.pedestrian.x - Math.sin(holder.yaw) * range,
-                    z: holder.pedestrian.z - Math.cos(holder.yaw) * range
-                };
-                body.altitude = 1;
-                continue;
-            }
-            if (body.heldBy) {
-                body.heldBy = '';
-                body.altitude = 0;
-            }
-            const options = body.item.abilities;
-            if (body.carrier || body.broken || space.occupied.has(body)) {
-                continue;
-            }
-            const { x, z, yaw } = body.box;
-            let to = body.box;
-            if (options?.enabled.includes('Spin') && options.axis === 'y') {
-                to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
-            }
-            const goal = destinationFor(body, { players, space, tick: this.tick });
-            if (goal) {
-                const range = Math.hypot(goal.x - x, goal.z - z);
-                if (range <= 0.00001) {
-                    continue;
-                }
-                const fraction = Math.min(1, step * body.item.speed / range);
-                to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
-            }
-            if (to !== body.box) {
-                body.box = sweep({
-                    from: body.box,
-                    to,
-                    driver: body,
-                    space: { ...space, objects: this.objects.filter((o) => o !== body) }
-                }).box;
-            }
         }
     }
     private changeGate(player: Participant, target: PlayObject, open: boolean) {

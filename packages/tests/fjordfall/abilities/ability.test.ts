@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { abilityConflict, abilityRules, setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld, deleteObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 const world = createWorld('bay');
 const fish = { ...createObject(world, 'fish', { x: 0, z: 7.6 }), sketch: createTrout() };
@@ -87,4 +87,21 @@ it('moves to a waypoint and follows a player at a distance', () => {
     expect(move.advance(1 / 60, idleInput).poses[0].x).toBeGreaterThan(0);
     const follow = new SoloPlay({ ...world, objects: [setAbility(fish, 'Follow', true)] });
     expect(follow.advance(1 / 60, idleInput).poses[0].z).toBeGreaterThan(7.6);
+});
+
+it('removes linked objectives and teleport without discarding unrelated abilities', () => {
+    const portal = setAbility(setAbility(fish, 'Light up', true), 'Teleport', true);
+    const source = { ...portal, abilities: { ...portal.abilities!, destination: 'gate' } };
+    const game = {
+        instructions: '',
+        seconds: 60,
+        goal: 1,
+        teams: false,
+        spawn: { x: 0, z: 0 },
+        objectives: [{ object: 'gate', kind: 'Finish', points: 1, item: '' }]
+    } as const;
+    const result = deleteObject({ ...world, objects: [source, { ...fish, id: 'gate', x: 5 }], game }, 'gate');
+    expect(result.game?.objectives).toEqual([]);
+    expect(result.objects[0].abilities?.enabled).toEqual(['Light up']);
+    expect(result.objects[0].abilities?.destination).toBe('');
 });

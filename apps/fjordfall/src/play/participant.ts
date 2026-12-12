@@ -1,3 +1,6 @@
+import { Euler, Quaternion, Vector3 } from 'three';
+import { BLOCK_SIZE } from '../drawing/extrusion.ts';
+import { sampleAnimation } from '../parts/animation.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
 import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/footprint.ts';
@@ -37,6 +40,7 @@ export class Participant {
     floor = 0;
     altitude = 0;
     impulse = 0;
+    gravity = 9.81;
     teleportUntil = 0;
     thirdPerson = false;
     mounted = false;
@@ -109,7 +113,7 @@ export class Participant {
             driver.altitude = Math.min(256, Math.max(0, driver.altitude + (input.lift ?? 0) * 6 * step));
         }
         this.altitude = Math.max(0, this.altitude + this.impulse * step);
-        this.impulse = this.altitude > 0 ? this.impulse - 9.81 * step : 0;
+        this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.drive(input, driver) : this.walk(input);
         const { box, contacts, stopped } = sweep({ from, to, driver, space });
@@ -140,7 +144,10 @@ export class Participant {
                     this.hint('Glass broke. Reset to repair it.', 0);
                 }
                 else {
-                    this.speed = -this.speed * driver.physics.restitution || 0;
+                    this.speed = driver.item.abilities?.enabled.includes('Fly') && driver.altitude < 0.1 &&
+                            !driver.item.abilities.enabled.includes('Drive')
+                        ? 0
+                        : -this.speed * driver.physics.restitution || 0;
                 }
             }
         }
@@ -243,7 +250,7 @@ export class Participant {
             offset = d;
         }
         const camera = this.mounted && this.driver?.mount && this.driver.item.camera
-            ? this.mountedView(this.driver)
+            ? this.mountedView(this.driver, tick)
             : undefined;
         return {
             camera: camera ?? {
@@ -262,16 +269,35 @@ export class Participant {
         };
     }
 
-    private mountedView(driver: PlayObject) {
-        const [x, y, z] = driver.mount!;
+    private mountedView(driver: PlayObject, tick: number) {
         const camera = driver.item.camera!;
-        const angle = driver.box.yaw;
+        const radians = Math.PI / 180;
+        const position = new Vector3().fromArray(driver.mount!);
+        const orientation = new Quaternion().setFromEuler(
+            new Euler(camera.pitch * radians, camera.yaw * radians, 0, 'YXZ')
+        );
+        const anchor = driver.cameraPart;
+        const start = anchor && driver.animations.get(anchor.part.id);
+        if (anchor?.part.clip && start !== undefined) {
+            const pose = sampleAnimation(anchor.part.clip, (tick - start) * step);
+            const pivot = new Vector3().fromArray(anchor.pivot);
+            const [x, y, z] = pose.rotation;
+            const turn = new Quaternion().setFromEuler(new Euler(x * radians, y * radians, z * radians));
+            position.sub(pivot).multiplyScalar(pose.scale).applyQuaternion(turn).add(pivot).addScaledVector(
+                new Vector3(...pose.translation),
+                BLOCK_SIZE
+            );
+            orientation.premultiply(turn);
+        }
+        const parent = new Quaternion().setFromEuler(new Euler(0, driver.box.yaw, 0));
+        position.applyQuaternion(parent);
+        const angles = new Euler().setFromQuaternion(orientation.premultiply(parent), 'YXZ');
         return {
-            x: driver.box.x + x * Math.cos(angle) + z * Math.sin(angle),
-            z: driver.box.z + z * Math.cos(angle) - x * Math.sin(angle),
-            y: driver.elevation + y,
-            yaw: angle + camera.yaw * Math.PI / 180,
-            pitch: camera.pitch * Math.PI / 180
+            x: driver.box.x + position.x,
+            z: driver.box.z + position.z,
+            y: driver.elevation + position.y,
+            yaw: angles.y,
+            pitch: angles.x
         };
     }
     private walk(input: PlayInput): Footprint {

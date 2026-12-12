@@ -19,6 +19,7 @@ export class FjordScene {
     private chunks?: TerrainMesh;
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
     private pendingChunk = 0;
+    private readonly lamps: THREE.PointLight[] = [];
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
@@ -88,12 +89,15 @@ export class FjordScene {
             return;
         }
         this.chunks.update(this.terrain, point, this.renderer.getPixelRatio() < 0.9 ? 2 : 3);
+        this.scheduleChunk();
+    }
+    private scheduleChunk() {
         if (!this.pendingChunk) {
             this.pendingChunk = requestAnimationFrame(() => {
                 this.pendingChunk = 0;
                 if (this.chunks?.buildNext()) {
                     this.draw();
-                    this.stream(point);
+                    this.scheduleChunk();
                 }
             });
         }
@@ -115,6 +119,9 @@ export class FjordScene {
     }
     partTool?: PartTool;
     show(objects: readonly WorldObject[], selected: string, invalid: boolean) {
+        for (const lamp of this.lamps) {
+            lamp.intensity = 0;
+        }
         this.avatars.show([]);
         const current = new Map(objects.map((item) => [item.id, item]));
         for (const [id, entry] of this.objects) {
@@ -238,6 +245,7 @@ export class FjordScene {
         for (const entry of this.objects.values()) {
             entry.root.visible = false;
         }
+        let lights = 0;
         for (const pose of frame.poses) {
             const entry = this.objects.get(pose.id);
             if (!entry) {
@@ -249,6 +257,20 @@ export class FjordScene {
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             entry.play(pose, frame.tick, this.reducedMotion.matches);
+            if (pose.lit && !this.reducedMotion.matches && lights < 4) {
+                if (!this.lamps[lights]) {
+                    const light = new THREE.PointLight(0xffffff, 0, 7);
+                    this.scene.add(light);
+                    this.lamps.push(light);
+                }
+                const lamp = this.lamps[lights++];
+                lamp.position.set(pose.x, pose.y + 1.5, pose.z);
+                lamp.color.set(entry.item.light);
+                lamp.intensity = 9;
+            }
+        }
+        for (let index = lights; index < this.lamps.length; index++) {
+            this.lamps[index].intensity = 0;
         }
         this.draw();
     }

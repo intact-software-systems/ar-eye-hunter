@@ -1,14 +1,12 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { abilityConflict } from '../abilities/ability.ts';
 import { gameIssues } from '../games/game-definition.ts';
-import { validateParts } from '../parts/part-selection.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
+import { objectIssues } from './object-issues.ts';
 
 import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
-import { teleportIssue, validateRules } from '../rules/object-rule.ts';
 import type { FjordWorld } from './fjord-world.ts';
-import { computeFootprint, onGround, overlaps, spawnPad, type Footprint } from './footprint.ts';
+import { computeFootprint, onGround, overlaps, projectedRadius, spawnPad, type Footprint } from './footprint.ts';
 import { isWorldShape } from './is-world-shape.ts';
 
 export const FILE_LIMIT = 4 * 1024 * 1024;
@@ -33,11 +31,25 @@ export function validateWorld(value: ApiJsonValue | FjordWorld) {
     return inspectWorld(value).issues;
 }
 
+function supported(terrain: FjordWorld['terrain'], box: Footprint) {
+    if (!terrain) {
+        return onGround(box);
+    }
+    const dx = projectedRadius(box, 0), dz = projectedRadius(box, Math.PI / 2);
+    for (let x = Math.floor(box.x - dx); x < Math.ceil(box.x + dx); x++) {
+        for (let z = Math.floor(box.z - dz); z < Math.ceil(box.z + dz); z++) {
+            if (groundLevel(terrain, { x, z }) <= -256) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
 function placementIssue(box: Footprint, bounds: readonly Footprint[], terrain?: FjordWorld['terrain']) {
     if (box.width <= 0) {
         return 'Draw some blocks first.';
     }
-    if (terrain ? groundLevel(terrain, box) <= -256 : !onGround(box)) {
+    if (!supported(terrain, box)) {
         return 'Place entirely on the banks or bridge.';
     }
     if (overlaps(box, spawnPad)) {
@@ -68,6 +80,9 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
         }
     }
     if (world.game) {
+        if (!supported(world.terrain, { ...world.game.spawn, width: 0.64, depth: 0.64, yaw: 0 })) {
+            issues.push('Choose a spawn point on the map.');
+        }
         issues.push(...gameIssues(world.game, world.objects));
     }
     const ids = new Set(world.objects.map((item) => item.id));
@@ -92,41 +107,7 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
             }
         }
         if (item) {
-            if (item.camera && !volume.cells[item.camera.block]) {
-                issues.push('Choose a solid block for the camera.');
-            }
-            const options = item.abilities;
-            if (
-                options?.enabled.includes('Teleport') &&
-                (!ids.has(options.destination) || options.destination === item.id)
-            ) {
-                issues.push('Choose another destination for Teleport.');
-            }
-            if (options?.enabled.includes('Move') && !options.route.length) {
-                issues.push('Add a point to the path.');
-            }
-            issues.push(...validateParts(item));
-            for (const rule of item.rules) {
-                for (const action of rule.actions) {
-                    if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
-                        const target = action.target === 'self'
-                            ? item
-                            : world.objects.find((other) => other.id === action.target);
-                        if (!target?.parts?.some((part) => part.id === action.name && part.clip)) {
-                            issues.push('Choose an animated part.');
-                        }
-                    }
-                }
-            }
-            const issue = teleportIssue(item, world.objects);
-            if (issue) {
-                issues.push(issue);
-            }
-            const conflict = abilityConflict(item);
-            if (conflict) {
-                issues.push(conflict);
-            }
-            issues.push(...validateRules(item.rules, ids));
+            issues.push(...objectIssues(item, volume.cells, world));
             bounds.push(computeFootprint(item, volume));
         }
     }
