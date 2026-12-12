@@ -10,3 +10,10 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ6](fjordfall/fj1-onwards.md#fj6) Cross-object targets — In force
 - [FJ7](fjordfall/fj1-onwards.md#fj7) Desktop, tablet and phone — In force
 - [FJ8](fjordfall/fj1-onwards.md#fj8) Local worlds and file transfer — In force
+- [FJ9](fjordfall/fj1-onwards.md#fj9) Abilities before advanced rules — In force
+- [FJ10](fjordfall/fj1-onwards.md#fj10) Automatic movement and cameras — In force
+- [FJ11](fjordfall/fj1-onwards.md#fj11) Parts and autonomous motion — In force
+- [FJ12](fjordfall/fj1-onwards.md#fj12) Conditional rules and game creation — In force
+- [FJ13](fjordfall/fj1-onwards.md#fj13) Editable voxel landscapes — In force
+- [FJ14](fjordfall/fj1-onwards.md#fj14) Host-managed multiplayer — In force
+- [FJ15](fjordfall/fj1-onwards.md#fj15) Private reusable creations — In force

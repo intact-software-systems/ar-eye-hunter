@@ -111,3 +111,80 @@
 - Reason: Reason not recorded
 - Code and tests (intended paths): `apps/fjordfall/src/world/`, `packages/tests/fjordfall/world/`
 - Source: Maintainer design conversation, 2026-12-12, transcribed above.
+
+### FJ9
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How does a player give a drawing behavior?
+- Options: Six, twelve or a custom selection. Integrated or separate advanced rules.
+- Decision: “Yes, abilities first and advanced rules separately.” “B. All twelve abilities.” “Start with a fixed set of abilities, but allow players to create, save and share their own later.”
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/abilities/`, `packages/tests/fjordfall/abilities/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ10
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How do combinations, physics and perspective work?
+- Options: Exclusive, automatic or manual modes. Arcade, material or full simulation. First, third, switchable or authored cameras.
+- Decision: “B” automatic transitions, “B” playful material physics with overrides, “D” switchable perspectives and a positionable camera block.
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/play/`, `packages/tests/fjordfall/play/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ11
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How are independent parts, animation and behaviors authored?
+- Options: Whole, selectable or modular. 3D, both views or layers. Presets, keyframes or skeletons. Movement, configurable behaviors or needs.
+- Decision: “B” for each. Choose parts in both views, bind them to their parent, use simple keyframes and eight deterministic autonomous behaviors.
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/parts/`, `packages/tests/fjordfall/parts/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ12
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How much game logic can creators express?
+- Options: Simple, conditional or programmable rules. Sandbox, game tools or game tools with templates.
+- Decision: “B” conditional rules. “C” ten mechanics and six editable game templates.
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/games/`, `packages/tests/fjordfall/games/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ13
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How large and editable are worlds?
+- Options: Existing cove, landscape editing or full voxels. Fixed, configurable or unbounded extent.
+- Decision: “C” fully editable voxels. “B” seven landscapes with four sizes through 2 km and 512 m of vertical space.
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/terrain/`, `packages/tests/fjordfall/terrain/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ14
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How are sessions controlled and sized?
+- Options: Shared sandbox, host roles or persistent worlds. Four, sixteen, thirty-two or more players.
+- Decision: “B” host roles and lifecycle controls. “B” configurable capacity up to sixteen including the host.
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/multiplayer/`, `packages/tests/fjordfall/multiplayer/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
+
+### FJ15
+
+- Date: 2026-12-12
+- Status: In force
+- Question: How are creations kept and shared?
+- Options: Local folders, optional private sync or public marketplace.
+- Decision: “B” personal library, optional account sync, private copies and version history. Keep offline use.
+- Reason: Reason not recorded
+- Code and tests (intended paths): `apps/fjordfall/src/library/`, `packages/tests/fjordfall/library/`
+- Source: Maintainer design conversation for #1181, [creation tools plan](../../../plans/active/fjordfall.md#fjordfall-creation-tools-implementation-plan).
