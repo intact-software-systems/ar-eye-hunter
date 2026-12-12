@@ -52,9 +52,8 @@ import { toALOutboundEndedSendSettlements } from './supersedence/to-al-outbound-
 import {
     toALOutboundAckTimeoutEffectId,
     toALOutboundAttemptIdentity,
-    toALOutboundSendEffectId
+    toALOutboundAttemptSends
 } from './to-al-outbound-effect-id.ts';
-import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-fingerprint.ts';
 import {
     isALOutboundAckTrackingWritable,
     toALOutboundTrackedReceiptAlgo,
@@ -318,30 +317,22 @@ function computePreparedEffects<TPrepared>(
     const reference = toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg);
     const attemptIdentity = toALOutboundAttemptIdentity(options);
     const sentPositions = toALOutboundRecordedSentPositions(read);
-    const { servedRecipientPeerIds } = read.plan;
-    return read.plan.preparedMessages.map((prepared, index) => {
-        const preparedFingerprint = toALOutboundPreparedFingerprint(prepared);
-        return {
-            effectId: toALOutboundSendEffectId({
-                msgId: read.msg.id.msgId,
-                phase,
-                attemptIdentity,
-                index,
-                preparedFingerprint
-            }),
-            expireAtTimestamp: reference.expiresAtMs,
-            payload: {
-                kind: 'send-prepared',
-                message: reference,
-                prepared,
-                preparedFingerprint,
-                attemptIdentity,
-                phase,
-                sentPositions,
-                servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null
-            }
-        };
-    });
+    const { servedRecipientPeerIds, preparedMessages } = read.plan;
+    const sends = toALOutboundAttemptSends({ msgId: read.msg.id.msgId, phase, attemptIdentity, preparedMessages });
+    return sends.map(({ effectId, prepared, preparedFingerprint }, index) => ({
+        effectId,
+        expireAtTimestamp: reference.expiresAtMs,
+        payload: {
+            kind: 'send-prepared',
+            message: reference,
+            prepared,
+            preparedFingerprint,
+            attemptIdentity,
+            phase,
+            sentPositions,
+            servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null
+        }
+    }));
 }
 
 function toEarlyDispatchResult<TPrepared>(

@@ -24,7 +24,7 @@ import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import {
-    toALOutboundAttemptSendEffectIds,
+    toALOutboundAttemptSends,
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairHintEffectId,
     toALOutboundRepairRequesterKey
@@ -69,12 +69,12 @@ export function isALOutboundRepairDispatchServed<TPrepared>(
     if (isALOutboundPlanWritingBeyondSends(plan)) {
         return false;
     }
-    return toALOutboundAttemptSendEffectIds({
+    return toALOutboundAttemptSends({
         msgId: stored.msgId,
         phase: AL_OUTBOUND_REPAIR_DISPATCH_PHASE,
         attemptIdentity,
         preparedMessages: plan.preparedMessages
-    }).every((effectId) => stored.sendEffectIds.includes(effectId));
+    }).every(({ effectId }) => stored.sendEffectIds.includes(effectId));
 }
 
 function isALOutboundPlanWritingBeyondSends<TPrepared>(plan: ALOutboundDispatchPlan<TPrepared>): boolean {

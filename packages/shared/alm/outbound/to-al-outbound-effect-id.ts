@@ -2,19 +2,9 @@ import type { PersistedALRecord } from '../../al-contracts/al-message-persistenc
 import { toALSeqRangesText } from '../../al-contracts/al-seq-range.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { ALOutboundRepairHint, ALOutboundSendAttemptIdentity } from './admission/al-outbound-admission-store.ts';
-import type { ALOutboundDispatchPhase } from './al-outbound-message-runtime.ts';
 import type { ALOutboundCommitDispatchOptions } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-fingerprint.ts';
-
-/** What names one prepared copy's send: the attempt it belongs to and the copy's place and content in it. */
-export interface ALOutboundSendEffectIdentity {
-    readonly msgId: string;
-    readonly phase: ALOutboundDispatchPhase;
-    readonly attemptIdentity: string;
-    readonly index: number;
-    readonly preparedFingerprint: string;
-}
 
 export function toALOutboundEffectId(
     parts: readonly (number | string)[]
@@ -27,12 +17,12 @@ export function toALOutboundAttemptIdentity(options: Pick<ALOutboundCommitDispat
     return options.attemptIdentity ?? 'initial';
 }
 
-/** The message, phase and attempt identity that begin the effect id of every send of one attempt. */
-type ALOutboundAttemptOfMessage = Pick<ALOutboundSendEffectIdentity, 'msgId' | 'phase' | 'attemptIdentity'>;
-
-/** The send of one prepared copy; a re-executed attempt names the same sends, which are written once. */
-export function toALOutboundSendEffectId(identity: ALOutboundSendEffectIdentity): string {
-    return toALOutboundEffectId([...toAttemptSendParts(identity), identity.index, identity.preparedFingerprint]);
+/**
+ * One attempt of a message: its message, phase and attempt identity begin the effect id of every send of it, which
+ * goes on with the copy's place and fingerprint.
+ */
+export interface ALOutboundMessageSendAttempt extends ALOutboundSendAttemptIdentity {
+    readonly msgId: string;
 }
 
 /**
@@ -41,35 +31,41 @@ export function toALOutboundSendEffectId(identity: ALOutboundSendEffectIdentity)
  */
 export function hasALOutboundAttemptSend(
     sendEffectIds: readonly string[],
-    attempt: ALOutboundAttemptOfMessage
+    attempt: ALOutboundMessageSendAttempt
 ): boolean {
     const prefix = `${toALOutboundEffectId(toAttemptSendParts(attempt))}:`;
     return sendEffectIds.some((effectId) => effectId.startsWith(prefix));
 }
 
-function toAttemptSendParts(attempt: ALOutboundAttemptOfMessage): readonly string[] {
+function toAttemptSendParts(attempt: ALOutboundMessageSendAttempt): readonly string[] {
     return ['send', attempt.msgId, attempt.phase, attempt.attemptIdentity];
 }
 
 /** One attempt of a message, with the copies the message is planned with. */
-export interface ALOutboundPlannedSendAttempt<TPrepared> extends ALOutboundSendAttemptIdentity {
-    readonly msgId: string;
+export interface ALOutboundPlannedSendAttempt<TPrepared> extends ALOutboundMessageSendAttempt {
     readonly preparedMessages: readonly TPrepared[];
 }
 
-/** The sends of one attempt: one per copy the message is planned with, named by the copy's place and content. */
-export function toALOutboundAttemptSendEffectIds<TPrepared>(
+/** The send of one planned copy: its effect id, which the copy's place and content name within its attempt. */
+export interface ALOutboundAttemptSend<TPrepared> {
+    readonly effectId: string;
+    readonly prepared: TPrepared;
+    readonly preparedFingerprint: string;
+}
+
+/** The sends of one attempt, one per copy the message is planned with; a re-executed attempt names the same sends. */
+export function toALOutboundAttemptSends<TPrepared>(
     attempt: ALOutboundPlannedSendAttempt<TPrepared>
-): readonly string[] {
-    return attempt.preparedMessages.map((prepared, index) =>
-        toALOutboundSendEffectId({
-            msgId: attempt.msgId,
-            phase: attempt.phase,
-            attemptIdentity: attempt.attemptIdentity,
-            index,
-            preparedFingerprint: toALOutboundPreparedFingerprint(prepared)
-        })
-    );
+): readonly ALOutboundAttemptSend<TPrepared>[] {
+    const attemptParts = toAttemptSendParts(attempt);
+    return attempt.preparedMessages.map((prepared, index) => {
+        const preparedFingerprint = toALOutboundPreparedFingerprint(prepared);
+        return {
+            effectId: toALOutboundEffectId([...attemptParts, index, preparedFingerprint]),
+            prepared,
+            preparedFingerprint
+        };
+    });
 }
 
 /** A persisted record's attempt: a non-empty identity and the phase of a dispatch; `label` names the row in the error. */
