@@ -14,16 +14,19 @@ export function isSlot(slot: WorldSlot) {
 
 export namespace WorldLibrary {
     export interface Dependencies {
-        readonly open: () => Promise<Pick<RallarDataStore<WorldSlot>, 'set' | 'getAll' | 'close'>>;
+        readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
+        readonly open: (
+            hydrate: 'eager' | 'lazy'
+        ) => Promise<Pick<RallarDataStore<WorldSlot>, 'get' | 'set' | 'getAll' | 'close'>>;
         readonly nextId: () => string;
         readonly now: () => number;
     }
-    export type Status = 'Saving' | 'Saved' | 'Retry';
+    export type Status = 'Saving' | 'Saved' | 'Retry' | 'Conflict';
 }
 export class WorldLibrary {
     private readonly runs = new KeyedSerialRuns<string>();
     private readonly dependencies: WorldLibrary.Dependencies;
-    private store: Awaited<ReturnType<WorldLibrary.Dependencies['open']>> | undefined;
+    private readonly savedAt = new Map<string, number>();
     private revision = 0;
     private disposed = false;
     private lastTime = 0;
@@ -31,19 +34,52 @@ export class WorldLibrary {
         this.dependencies = dependencies;
     }
     async readSlots() {
-        const store = await this.dependencies.open();
-        if (this.disposed) {
+        const store = await this.dependencies.open('eager');
+        try {
+            if (this.disposed) {
+                return [];
+            }
+            const slots = await store.getAll();
+            if (!slots.every(isSlot)) {
+                throw new Error('Invalid saved data');
+            }
+            slots.sort((a, b) => b.savedAt - a.savedAt);
+            this.lastTime = slots[0]?.savedAt ?? 0;
+            for (const slot of slots) {
+                this.savedAt.set(slot.world.id, slot.savedAt);
+            }
+            return slots.map((slot) => slot.world);
+        }
+        finally {
             await store.close();
-            return [];
         }
-        this.store = store;
-        const slots = await store.getAll();
-        if (!slots.every(isSlot)) {
-            throw new Error('Invalid saved data');
+    }
+    async openWorld(destination: FjordWorld | string) {
+        if (typeof destination !== 'string') {
+            const status = await this.save(destination, () => {});
+            return status === 'Saved' ? destination : undefined;
         }
-        slots.sort((a, b) => b.savedAt - a.savedAt);
-        this.lastTime = slots[0]?.savedAt ?? 0;
-        return slots.map((slot) => slot.world);
+        try {
+            return await this.readWorld(destination);
+        }
+        catch {
+            return undefined;
+        }
+    }
+    private async readWorld(id: string) {
+        const store = await this.dependencies.open('lazy');
+        try {
+            const slot = await store.get(id);
+            if (!slot || !isSlot(slot) || slot.world.id !== id) {
+                return undefined;
+            }
+            this.lastTime = Math.max(this.lastTime, slot.savedAt);
+            this.savedAt.set(id, slot.savedAt);
+            return slot.world;
+        }
+        finally {
+            await store.close();
+        }
     }
     create() {
         return createWorld(this.dependencies.nextId());
@@ -54,9 +90,7 @@ export class WorldLibrary {
         return this.runs.run('slots', async () => {
             let status: WorldLibrary.Status = 'Saved';
             try {
-                this.store ??= await this.dependencies.open();
-                this.lastTime = Math.max(this.lastTime + 1, this.dependencies.now());
-                await this.store.set(world.id, { world, savedAt: this.lastTime });
+                status = await this.dependencies.exclusive(() => this.writeWorld(world));
             }
             catch {
                 status = 'Retry';
@@ -67,12 +101,31 @@ export class WorldLibrary {
             return status;
         });
     }
+    private async writeWorld(world: FjordWorld): Promise<WorldLibrary.Status> {
+        // A write-through store reads its cache first. Reopen inside the cross-tab lock so the revision comes from disk.
+        const store = await this.dependencies.open('lazy');
+        try {
+            const previous = await store.get(world.id);
+            if (previous && (!isSlot(previous) || previous.world.id !== world.id)) {
+                return 'Retry';
+            }
+            if (previous?.savedAt !== this.savedAt.get(world.id)) {
+                return 'Conflict';
+            }
+            this.lastTime = Math.max(this.lastTime + 1, this.dependencies.now());
+            await store.set(world.id, { world, savedAt: this.lastTime });
+            this.savedAt.set(world.id, this.lastTime);
+            return 'Saved';
+        }
+        finally {
+            await store.close();
+        }
+    }
     async dispose() {
         if (this.disposed) {
             return;
         }
         this.disposed = true;
         await this.runs.whenIdle('slots');
-        await this.store?.close();
     }
 }

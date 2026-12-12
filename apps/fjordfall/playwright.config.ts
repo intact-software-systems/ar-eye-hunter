@@ -28,6 +28,7 @@ export default defineConfig({
         },
         {
             name: 'phone',
+            grepInvert: /@chromium-touch/,
             testIgnore: 'desktop.spec.ts',
             use: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }
         }

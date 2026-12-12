@@ -2,12 +2,25 @@ import { expect, it } from 'vitest';
 
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
+import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 async function openStudio() {
     let next = 0;
     const nextId = () => String(++next);
-    const library = new WorldLibrary({ nextId, now: () => 1, open: async () => ({ set: async () => {}, getAll: async () => [], close: async () => true }) });
+    const slots = new Map<string, WorldSlot>();
+    const library = new WorldLibrary({
+        nextId,
+        now: () => 1,
+        exclusive: (operation) => operation(),
+        open: async () => ({
+            get: async (id) => slots.get(id),
+            set: async (id, slot) => {
+                slots.set(id, slot);
+            },
+            getAll: async () => [...slots.values()],
+            close: async () => true
+        })
+    });
     const studio = new Studio({ library, nextId });
     await studio.start();
     studio.paint({ ...studio.sketch, grid: studio.sketch.grid.map((_, index) => Number(index === 0)) });

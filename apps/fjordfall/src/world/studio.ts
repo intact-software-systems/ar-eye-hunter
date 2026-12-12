@@ -142,11 +142,18 @@ export class Studio {
     }
     save() {
         const { world } = this.view;
-        return this.dependencies.library.save(world, (status) => {
-            const worlds = status === 'Saved'
-                ? [world, ...this.view.worlds.filter((item) => item.id !== world.id)]
-                : this.view.worlds;
-            this.publish({ status, worlds });
+        return this.dependencies.library.save(world, (status) => this.reportSave(world, status));
+    }
+    private reportSave(world: FjordWorld, status: WorldLibrary.Status) {
+        const worlds = status === 'Saved'
+            ? [world, ...this.view.worlds.filter((item) => item.id !== world.id)]
+            : this.view.worlds;
+        this.publish({
+            status,
+            worlds,
+            notice: status === 'Conflict'
+                ? 'Changed in another tab. Export your edits before reloading.'
+                : this.view.notice
         });
     }
     private accept(world: FjordWorld) {
@@ -164,9 +171,7 @@ export class Studio {
             return false;
         }
         this.past.push(this.view.world);
-        if (this.past.length > 50) {
-            this.past.shift();
-        }
+        this.past.splice(0, Math.max(0, this.past.length - 50));
         this.future.length = 0;
         this.accept(world);
         return true;
@@ -233,14 +238,14 @@ export class Studio {
             this.select(pending.id);
         }
     }
-    async switchWorld(world: FjordWorld) {
+    async switchWorld(destination: FjordWorld | string) {
         if (this.view.busy || this.view.status !== 'Saved') {
             return;
         }
         this.publish({ busy: true });
-        const status = await this.dependencies.library.save(world, () => {});
-        if (status === 'Retry') {
-            this.publish({ busy: false, notice: 'Cannot save this world. Check available storage.' });
+        const world = await this.dependencies.library.openWorld(destination);
+        if (!world) {
+            this.publish({ busy: false, notice: 'Cannot open this world. Check available storage.' });
             return;
         }
         this.past.length = 0;
