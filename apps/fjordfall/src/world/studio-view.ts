@@ -1,6 +1,9 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
-import type { FjordWorld, PlacementKind, WorldObject } from './fjord-world.ts';
+import { placeObject, type FjordWorld, type PlacementKind, type WorldObject } from './fjord-world.ts';
+import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
 export type StudioMode = 'Draw' | 'Build' | 'Play';
@@ -48,7 +51,45 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
         return {};
     }
     const mode = change.playing === undefined ? view.mode : change.playing ? 'Play' : 'Build';
-    return { ...editView(view, change.world), mode, notice: change.notice ?? '' };
+
+    const next: Partial<StudioView> = { ...editView(view, change.world), mode, notice: change.notice ?? '' };
+    if (!view.pending || change.playing !== undefined) {
+        return next;
+    }
+    const { pending, placement } = view;
+    const world = change.world;
+    if (placement === 'move') {
+        const source = view.world.objects.find((item) => item.id === pending.id);
+        const current = world.objects.find((item) => item.id === pending.id);
+        if (!current || !jsonEquals(source, current)) {
+            return {
+                ...next,
+                tool: 'Orbit',
+                notice: change.notice || 'The creation changed or was removed. Choose a creation to move again.'
+            };
+        }
+    }
+    if (placement === 'new' && !jsonEquals(view.world.sketch, world.sketch)) {
+        return {
+            ...next,
+            tool: 'Orbit',
+            notice: change.notice || 'The shared drawing changed. Open Draw and try Make 3D again.'
+        };
+    }
+    const preview = computePlacementPreview(world, placement, pending);
+    return { ...next, ...preview, tool: preview.pending ? 'Move' : 'Orbit', notice: change.notice || preview.notice };
+}
+
+export function computePlacementPreview(
+    world: FjordWorld,
+    placement: PlacementKind,
+    pending: WorldObject
+): Partial<StudioView> {
+    const result = inspectWorld(placeObject(world, pending, placement));
+    if (!result.world) {
+        return { notice: result.issues[0] };
+    }
+    return { pending, invalid: result.issues[0] ?? '', notice: '' };
 }
 export function updateStudioView(view: StudioView, change: Partial<StudioView>) {
     const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;

@@ -1,11 +1,14 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
-import type { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
-import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { createObject, createWorld, type FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
+
+const openSession = vi.hoisted(() => vi.fn());
+vi.mock('../../../../apps/fjordfall/src/multiplayer/room-session.ts', () => ({ RoomSession: { open: openSession } }));
 
 async function openStudio() {
     let next = 0;
@@ -124,20 +127,24 @@ it('keeps private slots locked throughout an in-flight room connection', async (
     await studio.dispose();
 });
 
+async function joinRoom(studio: Studio, world: FjordWorld) {
+    await studio.files.save();
+    const attached = Promise.withResolvers<(change: RoomChange) => void>();
+    openSession.mockResolvedValueOnce({
+        head: { world, revision: 1, author: 'host' },
+        edits: { edit: () => {}, saving: false },
+        attach: attached.resolve,
+        close: async () => {}
+    });
+    await studio.join((local) => RoomSession.open({ username: 'guest', password: '', register: false, roomId: 'cove' }, local));
+    return attached.promise;
+}
+
 it('ignores late edit refusals from a room after leaving', async () => {
     const studio = await openStudio();
-    await studio.files.save();
     const original = studio.snapshot().world;
     const world = { ...createWorld('shared'), sketch: original.sketch };
-    let report: (change: RoomChange) => void = () => {};
-    const session = {
-        head: { world },
-        attach(listener: typeof report) {
-            report = listener;
-        },
-        close: async () => {}
-    } as RoomSession;
-    await studio.join(async () => session);
+    const report = await joinRoom(studio, world);
     expect(studio.snapshot().world).toBe(world);
     studio.beginPlacement('new');
     const pending = studio.snapshot().pending;
@@ -147,5 +154,85 @@ it('ignores late edit refusals from a room after leaving', async () => {
     await studio.leave();
     report({ world, notice: 'Edit refused' });
     expect(studio.snapshot().world).toBe(original);
+    await studio.dispose();
+});
+
+it('keeps a rotated move through an unrelated remote pixel and rechecks the destination', async () => {
+    const studio = await openStudio();
+    const source = createObject(studio.snapshot().world, 'fish', { x: 3, z: 3 });
+    const world = { ...createWorld('shared'), objects: [source] };
+    const report = await joinRoom(studio, world);
+    studio.select(source.id);
+    studio.beginPlacement('move');
+    const moved = { ...source, x: 5, turns: 1 };
+    studio.preview(moved);
+
+    const painted = structuredClone({ ...world, sketch: source.sketch });
+    report({ world: painted, resetHistory: true });
+    expect(studio.snapshot().pending).toEqual(moved);
+    expect(studio.snapshot().world.sketch.grid[0]).toBe(1);
+    const obstacle = { ...source, id: 'stone', x: 5 };
+    report({ world: { ...painted, objects: [source, obstacle] }, resetHistory: true });
+    expect(studio.snapshot().invalid).toContain('overlap');
+    expect(studio.snapshot().pending).toEqual(moved);
+    studio.place();
+    expect(studio.selection?.x).toBe(3);
+
+    report({ world: painted, resetHistory: true });
+    expect(studio.snapshot().invalid).toBe('');
+    studio.place();
+    expect(studio.selection).toEqual(moved);
+    expect(studio.snapshot().world.sketch.grid[0]).toBe(1);
+    await studio.dispose();
+});
+
+it.each(['moves', 'removes'])('cancels a move with a visible conflict when the room %s its source', async (action) => {
+    const studio = await openStudio();
+    const source = createObject(studio.snapshot().world, 'fish', { x: 3, z: 3 });
+    const world = { ...createWorld('shared'), objects: [source] };
+    const report = await joinRoom(studio, world);
+    studio.select(source.id);
+    studio.beginPlacement('move');
+    studio.placeAt({ x: 5, z: 3 });
+    const objects = action === 'moves' ? [{ ...source, x: -3 }] : [];
+    report({ world: { ...world, objects }, resetHistory: true });
+    expect(studio.snapshot().pending).toBeUndefined();
+    expect(studio.snapshot().notice).toBeTruthy();
+    expect(studio.snapshot().tool).toBe('Orbit');
+    studio.place();
+    expect(studio.snapshot().world.objects).toEqual(objects);
+    await studio.dispose();
+});
+
+it('keeps preview depth on independent updates but cannot consume another player’s changed sketch', async () => {
+    const studio = await openStudio();
+    const world = { ...createWorld('shared'), sketch: studio.sketch };
+    const report = await joinRoom(studio, world);
+    studio.beginPlacement('new');
+    const pending = studio.snapshot().pending!;
+    studio.preview({ ...pending, sketch: { ...pending.sketch, depth: 2 } });
+    const remote = { ...world, objects: [createObject(world, 'fish', { x: 3, z: 3 })] };
+    report({ world: structuredClone(remote), resetHistory: true });
+    expect(studio.snapshot().pending?.sketch.depth).toBe(2);
+    report({ world: { ...remote, sketch: { ...remote.sketch, depth: 4 } }, resetHistory: true });
+    expect(studio.snapshot().notice).toBeTruthy();
+    expect(studio.snapshot().pending).toBeUndefined();
+    studio.place();
+    expect(studio.snapshot().world.sketch.depth).toBe(4);
+    await studio.dispose();
+});
+
+it('keeps an independent copy after its original is removed', async () => {
+    const studio = await openStudio();
+    const source = createObject(studio.snapshot().world, 'fish', { x: 3, z: 3 });
+    const world = createWorld('shared');
+    const report = await joinRoom(studio, { ...world, objects: [source] });
+    studio.select(source.id);
+    studio.beginPlacement('copy');
+    const copy = studio.snapshot().pending!;
+    report({ world, resetHistory: true });
+    studio.place();
+    expect(studio.snapshot().world.objects).toEqual([copy]);
+    expect(copy.id).not.toBe(source.id);
     await studio.dispose();
 });

@@ -14,6 +14,7 @@ import {
 } from './fjord-world.ts';
 import { StudioFiles } from './studio-files.ts';
 import {
+    computePlacementPreview,
     editView,
     openStudioView,
     receiveRoomView,
@@ -22,7 +23,7 @@ import {
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
-import { inspectWorld, validateWorld } from './world-file.ts';
+import { validateWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
 export namespace Studio {
@@ -242,12 +243,7 @@ export class Studio {
         this.preview(pending);
     }
     preview(pending: WorldObject) {
-        const result = inspectWorld(placeObject(this.view.world, pending, this.view.placement));
-        if (!result.world) {
-            this.message(result.issues[0]);
-            return;
-        }
-        this.publish({ pending, invalid: result.issues[0] ?? '', notice: '' });
+        this.publish(computePlacementPreview(this.view.world, this.view.placement, pending));
     }
     placeAt(point: GroundPoint) {
         if (this.view.pending) {
