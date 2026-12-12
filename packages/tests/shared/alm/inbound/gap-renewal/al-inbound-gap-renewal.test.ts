@@ -46,6 +46,7 @@ import {
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     planInboundTestMessage,
+    readInboundTestDecisionSurface,
     readInboundTestWorkRows,
     runInboundWorkDueNow,
     setNextInboundCommitConflicted,
@@ -564,6 +565,39 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         await advanceTo(fixture, 7_000);
 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6, 7]);
+    });
+
+    // 5 names no deadline: its owner row keeps the work retention from its admission, and the release's work row the
+    // same retention from the end, later.
+    it('keeps the stored copy the end rewrites and releases within the retention of that copy\'s owner row', async () => {
+        const fixture = createRenewalFixture('memory', {
+            orderingObserver: 'every-track',
+            retention: { msgOwnerTtlMs: 60_000, durableEffectTtlMs: 6 * 3_600_000 }
+        });
+        for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4, { ttlMs: null }), wsLegMessage(6, 3)]) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000]);
+        const timer = await readLastRenewalTimer(fixture);
+        vi.setSystemTime(START_MS + 7_000);
+        const admissionStore = fixture.stores.admissionStore;
+        const stored = (await readInboundTestDecisionSurface(admissionStore, wsLegMessage(7, 6))).bufferedSnapshots
+            .find((slot) => slot.seq === 5);
+        const bundles: ALInboundCommitBundle[] = [];
+        const { renewal } = createDirectRenewal(fixture, {
+            commitBundle: async (bundle) => {
+                bundles.push(bundle);
+                return await admissionStore.commitBundle(bundle);
+            }
+        }, { orderingObserver: 'every-track' });
+
+        await renewal.renew(timer, timer.payload);
+
+        const rewritten = bundles.flatMap((bundle) => bundle.mutations)
+            .find((mutation) => mutation.kind === 'set-buffered' && mutation.snapshot.seq === 5);
+        expect(rewritten).toMatchObject({ snapshot: { plan: { orderingRuntime: { status: 'omitted', priorSeq: 3 } } } });
+        expect(rewritten?.kind === 'set-buffered' ? rewritten.expireAtTimestamp : undefined)
+            .toBeLessThanOrEqual(stored!.ownerRetainUntilMs);
     });
 
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
