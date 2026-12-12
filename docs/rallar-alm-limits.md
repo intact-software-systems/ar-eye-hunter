@@ -217,6 +217,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
   - Removed by: Nothing planned.
   - Source: [inbound README](../packages/shared/alm/inbound/README.md) on the superseded held slot; #1132; #1138. Ruled 2026-12-09, on the rewrite of the waiting slot of another message: "Approve, in store entry (Recommended)" ([D1102](decisions/alm/d962-onwards.md#d1102)); 2026-12-09, on the delivery gate's stalls on a record that contradicts itself: "Keep strict gate (Recommended)" ([D1103](decisions/alm/d962-onwards.md#d1103)). [R20]
+- **Stated; not ruled.** An ordered track whose position rests on a sequence with no stored slot delivers nothing more. A held copy at the top of the run a release delivers can expire first: 3 held, 4 held with a 2 s lifetime that ends, then 2 arrives, and 1, 2 and 3 are delivered with the position at 4. A release can also step over, last, a sequence a newer message of its `supersedenceKey` deleted, once the copy that waited on it expired. No delivery completes that sequence, every later copy waits on it, and the strict delivery gate ends each `resync-required`: 5 and 6 above, and at a real origin and the WS server, after `chat-1` to `chat-3`, `chat-5` to `chat-7`. The track recovers only through the application's resync. Where the WS server releases stored copies with such a copy (#1176), they end `resync-required` too, where before they stayed held until they expired.
+  - Applies to: Every carrier, at a session and at the WS server; hop-ordered tracks. No `supersedenceKey` is needed.
+  - Removed by: Nothing planned; a backlog item.
+  - Source: [D1106](decisions/alm/d962-onwards.md#d1106); [inbound README](../packages/shared/alm/inbound/README.md) on the stored copy the WS server's release would pass; `al-inbound-carrier-prior-below-position.test.ts`, which passes on `main` too; the second review of #1176. [R26]
 - **Stated; not ruled.** A later message of a `supersedenceKey` replaces an older held message of the key only when the receiver already holds the copy that waits on the older one, or the later message is that copy. Otherwise the older message is kept and delivered in its turn, the later one after it. Which older messages of a key reach the application therefore depends on the order their copies arrive; the newest always does, last among them.
   - Applies to: Every carrier; hop-ordered tracks with a `supersedenceKey`.
   - Removed by: Nothing planned. Dropping the older message in that case too would be a new write in the gap-closing commit, asked separately.
@@ -743,12 +747,10 @@ who looks for it finds where it went.
   carrier-prior walk then passes the confirmed 4 and the ended 3, so 5 names 2, and the peer
   received 1, 2 and 5, never 4. On all three paths the WS server now delivers each such copy first,
   lowest first, and rewrites its slot to wait on the position it was released at, the stored or
-  arriving copy released before it, in the approved store `alm-inbound-admission`; a sequence whose
-  slot a newer message of its key deleted is no such position. What is left: where the track's
-  position rests on a sequence no delivery completes, which a release stepped over last because the
-  copy that waited on it expired first, an arriving copy waits on it, as on `main`, and so does each
-  stored copy released with it; the delivery gate ends them all `resync-required`, where `main` ends
-  the arriving copy so and keeps the stored ones held until they expire. Ruled 2026-12-11: "Own PR now, test first (Recommended)";
+  arriving copy released before it, in the approved store `alm-inbound-admission`; a sequence with
+  no stored slot (deleted by a newer message of its key, or expired) is no such position. A track
+  whose position rests on such a sequence is not closed here: it is stated under
+  [Delivery and repeats](#delivery-and-repeats). Ruled 2026-12-11: "Own PR now, test first (Recommended)";
   2026-12-12: "Deliver both in order (Recommended)" and "Extend #1176 now (Recommended)"
   ([D1106](decisions/alm/d962-onwards.md#d1106)). [R26]
 - **Closed by #1138.** On an ordered track, a later message of a `supersedenceKey` that arrived

@@ -332,14 +332,16 @@ after each stored copy between the position and it, lowest first: 4, then 5. Tha
 in [`compute-al-ordering-observation.ts`](../compute-al-ordering-observation.ts): a release past a copy when 2 arrives
 after 5; an arriving 5 admitted in order when 2 was delivered first; and the bounded hold's entry, which releases a
 stored 5 waiting on 4 before a 6 naming 3. Every stored copy has an entry in the offered positions there, empty when it
-offers none, so the WS server tells a stored copy from a sequence a newer message of its key deleted, which it still
-steps over. The same commit rewrites 4's slot to wait on 2, the position it was released at
+offers none, so the WS server tells a stored copy from a sequence with no stored slot (a newer message of its key
+deleted it, or it expired), which it still steps over. The same commit rewrites 4's slot to wait on 2, the position it was released at
 ([`toALInboundRewrittenSlots`](./admission/al-inbound-delivery-mutations.ts)): its delivery would otherwise wait on 3,
 which no delivery completes, and every later delivery of the track with it. A copy is released at the stored or arriving
-copy released before it, or at the track's position for the lowest; a sequence the release steps over because a newer
-message of its key deleted its slot is no position, as no delivery completes it either. Where the track's position
-itself rests on such a sequence, an arriving copy waits on it and so does each stored copy released with it: the strict
-gate ends them `resync-required`. The arrival writes it in its admission
+copy released before it, or at the track's position for the lowest; a sequence with no stored slot is no position, as
+no delivery completes it either. Where the track's position itself rests on such a sequence, at the WS server or at a
+session, which a held copy at the top of a released run reaches when it expires first, nothing more is delivered on the
+track: every later copy waits on it, an arriving one as it is read at the position, and the strict gate ends each
+`resync-required`, the stored copies the WS server releases with it included. That is a stated limit
+([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)), not changed by D1106. The arrival writes it in its admission
 commit, the bounded hold in its own ([`compute-al-inbound-held-track-entry.ts`](./gap-renewal/compute-al-inbound-held-track-entry.ts)),
 merged with its rewrite of a copy released past expired ones, which waits on the released copy before it even where it
 waited lower, so each slot gets one row. Each commit's

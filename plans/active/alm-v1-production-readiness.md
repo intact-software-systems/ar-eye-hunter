@@ -1390,12 +1390,14 @@ Notes on the rows that need them:
   let such a copy go too, as `main` does. Ruled 2026-12-12 "Extend #1176 now (Recommended)"
   (D1106): both release it first by the same rule and write the same slot rewrite, the arrival in
   its admission commit and the bounded hold in its own commit. A stored copy released after a
-  sequence a newer message of its key deleted waits on the copy released before it, not on that
-  sequence, which no delivery completes (review of 2026-12-12); the fuzz against `main` on seeds 1
-  to 4 faults no case `main` handles cleanly and takes `every-track` stalls above 0 from 14 to 0. Each stored copy released on the
-  three paths is delivered in order, but where the track's position rests on such a sequence, which
-  a release stepped over last because the copy that waited on it expired: the arriving copy waits on
-  it, as on `main`, and so does each stored copy released with it, all ended `resync-required`.
+  sequence with no stored slot (deleted by a newer message of its key, or expired) waits on the copy
+  released before it, not on that sequence, which no delivery completes (review of 2026-12-12); the
+  fuzz against `main` on seeds 1 to 4 faults no case `main` handles cleanly and takes `every-track`
+  stalls above 0 from 14 to 0. Each stored copy released on the three paths is delivered in order.
+  Not closed by #1176, at the WS server or a session, as on `main`: a track whose position rests on
+  a sequence with no stored slot, which a held copy at the top of a released run reaches when it
+  expires first, delivers nothing more, and each later copy ends `resync-required`. It is its own
+  limits entry ("Stated; not ruled", under Delivery and repeats) and backlog item.
 
 ### 5.2 Security and trust
 

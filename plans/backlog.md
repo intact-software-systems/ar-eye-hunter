@@ -83,6 +83,15 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
+- An ordered ALM track whose position rests on a sequence with no stored
+  slot delivers nothing more: a held copy at the top of a released run that
+  expired first, or a sequence a newer message of its `supersedenceKey`
+  deleted that a release stepped over last. No delivery completes it, every
+  later copy waits on it, and the strict gate (D1103) ends each
+  `resync-required`, at a session and at the WS server, as on `main` before
+  #1176 (D1106; stated in `docs/rallar-alm-limits.md`, "Delivery and
+  repeats"). Letting the track move past such a position needs a ruling on
+  what replaces the wait, and any new write it brings asked separately.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
