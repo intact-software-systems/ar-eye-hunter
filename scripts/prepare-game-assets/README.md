@@ -100,12 +100,12 @@ which uses the same port.
    Keep the origin at floor centre with one unit per metre. Move `PillarWest` under `VaultBay`.
    Use translation, rotation about the vertical axis and positive uniform scale. Nested groups
    compose in parent order. Save the editable source.
-2. Select only the `VaultBay` empty and both child empties. Leave the wire bounds in
+2. Select the `VaultBay` root and all descendant empties. Leave the wire guides in
    **Reference only - exclude from export** unselected. Use **File → Export → glTF 2.0**,
    **glTF Binary**, **Selected Objects**, **+Y Up**. Disable animations, skinning, cameras
    and lights. Replace [vault-bay.glb](../../assets/3d/layouts/vault-bay/vault-bay.glb).
 3. Run `npm run assets:prepare -- relic-hunters-v1`, then restart `npm run assets:studio`.
-   Choose **Vault bay** and switch **Placement** between PillarWest and PillarEast. The
+   Choose **Vault bay** and switch **Inspect** between PillarWest and PillarEast. The
    outline follows the selected object. Check the metre grid, axes, position, yaw and scale.
    The layout uses the game's full-detail models at rest. **Reset view** frames all placements.
    The studio reports glTF poses. A half-turn about local Y on the displayed model compensates
@@ -142,23 +142,43 @@ such as Vault bay omit the reference span.
 
 ## Inspect proposed spawns
 
-In **Arena lanes**, select `Spawn1` under **Inspect**. Turn off **Models** to isolate
-the six arrows. Turn models back on and hide **Proposed spawns** to check the scenery
-alone. The reference grid spans 120 m with 5 m between lines. The pose panel reports
+In **Arena lanes**, select `Spawn1` under **Inspect**. Leave only **Proposed spawns**
+checked to isolate the six arrows. Leave only **Models** checked to see the scenery.
+The reference grid spans 120 m with 5 m between lines. The pose panel reports
 right-handed glTF metres and yaw in degrees. For example, the first proposal at
 (−45, 1.72, 45) in Studio corresponds to (−45, 1.72, −45) in the left-handed arena.
 
 In Blender, move a spawn empty or rotate it around Z. The wire arrow points along
 local −Y, which exports as glTF +Z. Keep the arrow mesh in the excluded reference
-collection. Export the root and all model and spawn empties together. To add a new
+collection. Export the root and all descendant empties together. To add a new
 proposal, give its leaf a unique name and add an entry such as
 `{ "id": "spawn-7", "anchor": "Spawn7" }` to the optional `spawns` array.
-IDs and leaf names must be unique across placements and spawns. Rebuild Studio
+IDs and leaf names must be unique across all layers in one layout. Rebuild Studio
 and compare the arrows with the walkable space.
 
 These markers are for visual review. Game builds omit them. AR Eye Hunter still
 gets spawn points from its [arena layout](../../packages/ar-eye-hunter/arena-layout.ts).
 The viewer does not certify clearance or reachability. See [GA4](../../docs/decisions/game-assets/ga4.md#ga4).
+
+## Inspect interactions
+
+Choose **Vault bay** and select `SearchKiosk` under **Inspect**. The diamond marks
+the proposed centre of the search target, 1.5 m above the room floor. Its pointer
+shows local +Z. Turn off the other layers to see it alone. Compare this with
+`PickupNorth` in **Arena lanes**. The same **Interactions** layer shows nine pickup
+locations at the authored arena size. Drag to orbit before judging height.
+
+To propose another interaction, add a named empty under the root. Point local −Y
+towards the intended approach and use a positive uniform scale. Add an entry such as
+`{ "id": "search-desk", "anchor": "Desk", "action": "search" }` to the optional
+`interactions` array in `layout.json`. Give the action a lowercase kebab-case ID.
+Multiple anchors can describe the same action. Save the source, export all empties
+and restart Studio. Select the new name and check the action and pose.
+
+The action is a label for review. Editing it cannot register a game command.
+Relic still creates the [search target](../../apps/relic-hunters-v1/src/game/scene/neon/relic-facility.ts)
+in each room. AR Eye Hunter still supplies its own pickup locations. Review the
+proposal against the game after changing either source.
 
 ## Review a change
 
