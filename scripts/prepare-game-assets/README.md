@@ -334,8 +334,26 @@ continue sending elapsed time and speed. The inspector in Three.js plays the
 source clip. Babylon blends its upper body over the moving legs. A new pulse
 restarts the gesture. Jump and Land cancel it and ignore gestures while active.
 The reported clip is Interact during a gesture even as the stride advances.
-Rigs without the mask play the full action. Parent a held item to the loaded
-model's `grip` for transfer on detail changes.
+Rigs without the mask play the full action.
+
+Give the explorer an item with `actor.attachItem('Grip.R', item)` on the
+placement returned by `models.place`. Use an unparented node from the same
+scene. Set its position, orientation and scale relative to the palm. A false
+return leaves ownership with the caller. On success the placement manages
+visibility and disposal, even during download. An absent joint hides the item.
+Dispose the item to remove it early. For pose inspection use
+`actor.model?.joint('Hand.R')`. A joint belongs to one detail level.
+Direct children added by hand retire with that rig. Release any materials
+you created when the item is disposed.
+
+For the shared explorer and its palm light, call
+[`placeExplorer(models, parent)`](../../packages/game-assets/place-explorer.ts).
+The light turns from teal to amber at the midpoint of Interact, then fades.
+Read `actor.interactions` or the placement's `interactions` in diagnostics
+for the cumulative crossing count. A restart before halfway cancels that
+crossing. A frame spanning the entire action counts once. The clock can
+advance while hidden, so returning to view shows only the current pulse.
+Use this for presentation only. See [GA8](../../docs/decisions/game-assets/ga8.md#ga8).
 
 Watch the two walkers at the arena entrance. One gestures before both settle.
 In Relic, review a search to see the same action on the hunter. Changing quality
