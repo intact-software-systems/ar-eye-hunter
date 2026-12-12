@@ -198,6 +198,12 @@ export class Participant {
             this.hint('No space to exit. Drive to a clear spot.', tick);
             return;
         }
+        this.leaveSeat(exit);
+    }
+
+    leaveSeat(exit: WalkingPosition) {
+        this.altitude = 0;
+        this.impulse = 0;
         this.floor = exit.floor;
         this.pedestrian = exit.point;
         this.driver = undefined;

@@ -178,13 +178,16 @@ export class SoloPlay {
         const ids = [...inputs.keys()].sort();
         for (const [id, player] of this.players) {
             const spectating = this.access?.members.get(id)?.role === 'Spectator';
-            const revoked = player.driver && this.access && !this.access.canDrive(id, player.driver.item.id);
-            if (!inputs.has(id) || player.spectating !== spectating || revoked) {
+            if (!inputs.has(id) || player.spectating !== spectating) {
                 if (player.held) {
                     player.held.heldBy = '';
                     player.held.altitude = 0;
                 }
                 this.players.delete(id);
+            }
+            else if (player.driver && this.access && !this.access.canDrive(id, player.driver.item.id)) {
+                player.leaveSeat(resolveSpawn(this.space(), this.spawn));
+                player.clearEdges();
             }
         }
         const players: Participant[] = [];

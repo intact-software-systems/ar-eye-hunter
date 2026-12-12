@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -82,4 +83,38 @@ it('promotes a spectator at spawn without collecting treasure at their explorati
     expect(frame.game?.scores).toEqual([{ name: 'Red', points: 0 }]);
     access.assign('guest', { role: 'Player', team: '' });
     expect(play.advanceRoom(0, inputs).get('guest')!.game?.scores).toEqual([{ name: 'Together', points: 0 }]);
+});
+
+it('keeps the collected Escape key when the host revokes driving', () => {
+    const scene = instantiate(createWorld('shared'), 'Escape');
+    const [key, exit] = scene.objects;
+    const play = new SoloPlay({
+        ...scene,
+        objects: [key, {
+            ...exit,
+            rules: [{ id: 'enter', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] }]
+        }]
+    });
+    const access = new HostPermissions('host', 2, (id) => id);
+    play.access = access;
+    access.admit('guest', false);
+    const walk = new Map([['guest', { ...idleInput, move: 1 }]]);
+    for (let i = 0; i < 120; i++) {
+        const frame = play.advanceRoom(1 / 60, walk).get('guest')!;
+        if (frame.prompt === 'Drive Exit' && frame.game?.inventory.includes('Key')) {
+            break;
+        }
+    }
+    const enter = new Map([['guest', { ...idleInput, interact: true }]]);
+    const driving = play.advanceRoom(1 / 60, enter).get('guest')!;
+    expect(driving.occupied).toBe(exit.id);
+    expect(driving.game?.inventory).toEqual(['Key']);
+    access.lock(exit.id, { owner: 'host', team: '', drive: true });
+    const walking = play.advanceRoom(1 / 60, walk).get('guest')!;
+    expect(walking.occupied).toBeUndefined();
+    expect(walking.game?.inventory).toEqual(['Key']);
+    for (let i = 0; i < 180; i++) {
+        play.advanceRoom(1 / 60, walk);
+    }
+    expect(play.advanceRoom(0, walk).get('guest')!.game?.result).toContain('won');
 });
