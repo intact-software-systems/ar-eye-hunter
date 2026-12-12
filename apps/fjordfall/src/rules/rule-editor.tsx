@@ -1,74 +1,252 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import {
+    ArrowDown,
+    ArrowUp,
+    Check,
+    Plus,
+    Trash2
+} from 'lucide-react';
 import { useState } from 'react';
 
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { actions, drivingPreset, SELF, sounds, triggers, type ObjectRule, type RuleAction } from './object-rule.ts';
+import { SELF, type RuleAction } from './object-rule.ts';
+import {
+    computeRuleCandidate,
+    createRuleDraft,
+    targetLabel,
+    toRuleSentence,
+    type RuleDraft
+} from './rule-draft.ts';
+import { ActionFields, RuleFields } from './rule-fields.tsx';
 
 export interface RuleFocus {
     readonly studio: Studio;
     readonly item: WorldObject;
 }
-function targetLabel(action: RuleAction, objects: readonly WorldObject[]) {
-    if (action.target === SELF) {
-        return 'Self';
-    }
-    const index = objects.findIndex((item) => item.id === action.target);
-    const object = objects[index];
-    if (!object) {
-        return 'Missing';
-    }
-    return objects.some((other) => other.id !== object.id && other.name === object.name)
-        ? object.name + ' · ' + (index + 1)
-        : object.name;
+
+interface Editing {
+    readonly draft: RuleDraft;
+    readonly source: WorldObject;
+    readonly preview?: WorldObject;
 }
-function TargetPicker(
-    { focus, action, change }: { focus: RuleFocus; action: RuleAction; change: (action: RuleAction) => void; }
-) {
+
+interface RuleFormProps extends RuleFocus {
+    readonly editing: Editing;
+    readonly preview: (candidate: WorldObject) => void;
+    readonly close: () => void;
+    readonly change: (draft: RuleDraft) => void;
+}
+
+interface TargetPickerProps extends RuleFocus {
+    readonly action: RuleAction;
+    readonly change: (action: RuleAction) => void;
+}
+
+export function RuleEditor({ studio, item }: RuleFocus) {
+    const [editing, edit] = useState<Editing>();
+    const { objects } = studio.snapshot().world;
+    function close() {
+        studio.pickTarget();
+        edit(undefined);
+    }
+    if (editing?.preview === item) {
+        edit(undefined);
+    }
+    if (editing) {
+        return (
+            <RuleForm
+                studio={studio}
+                item={item}
+                editing={editing}
+                preview={(candidate) => {
+                    edit({ ...editing, preview: candidate });
+                    studio.tryObject(candidate, 'rule');
+                }}
+                close={close}
+                change={(draft) => {
+                    studio.pickTarget();
+                    edit({ ...editing, draft });
+                }}
+            />
+        );
+    }
+    return (
+        <section className="rules">
+            <button
+                disabled={item.rules.length >= 8}
+                onClick={() => edit({ draft: createRuleDraft(studio.nextId()), source: item })}
+            >
+                <Plus />Add rule
+            </button>
+            {item.rules.length >= 8 && <p>Remove a rule to add another.</p>}
+            {item.rules.map((rule) => (
+                <fieldset key={rule.id}>
+                    <p className="sentence">{toRuleSentence(rule, item, objects)}</p>
+                    <div className="row">
+                        <button onClick={() => edit({ draft: createRuleDraft(rule), source: item })}>
+                            Edit rule
+                        </button>
+                        <button
+                            onClick={() =>
+                                studio.update({ ...item, rules: item.rules.filter((old) => old.id !== rule.id) })}
+                        >
+                            <Trash2 />Delete rule
+                        </button>
+                    </div>
+                </fieldset>
+            ))}
+        </section>
+    );
+}
+
+function RuleForm(props: RuleFormProps) {
+    const { studio, item, editing, close, change } = props;
+    const { draft, source } = editing;
+    const { target, world } = studio.snapshot();
+    const { item: candidate, issue } = computeRuleCandidate(draft, item, world.objects);
+    const rule = candidate?.rules.find((entry) => entry.id === draft.id);
+    const message = source !== item
+        ? 'This creation changed. Cancel and try again.'
+        : target
+        ? 'Confirm your target.'
+        : issue;
+    return (
+        <section
+            className="rules"
+            onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    if (target) {
+                        studio.pickTarget();
+                    }
+                    else {
+                        close();
+                    }
+                }
+            }}
+        >
+            <h3>Rule for {item.name}</h3>
+            <fieldset>
+                <RuleFields draft={draft} change={change} />
+                <ActionList {...props} />
+                {draft.actions.length < 4 && (
+                    <button onClick={() => change({ ...draft, actions: [...draft.actions, undefined] })}>
+                        <Plus />Add another action
+                    </button>
+                )}
+            </fieldset>
+            <p aria-live="polite" className="sentence">
+                {message || (rule && toRuleSentence(rule, item, world.objects))}
+            </p>
+            <div className="rule-controls row">
+                <button onClick={close}>Cancel</button>
+                <button disabled={!!message} onClick={() => candidate && props.preview(candidate)}>
+                    Try rule
+                </button>
+                <button
+                    className="primary"
+                    disabled={!!message}
+                    onClick={() => {
+                        if (candidate && studio.update(candidate)) {
+                            close();
+                        }
+                    }}
+                >
+                    <Check />Save rule
+                </button>
+            </div>
+        </section>
+    );
+}
+
+function ActionList({ studio, item, editing: { draft }, change }: RuleFormProps) {
+    const actions = draft.actions;
+    function move(from: number, to: number) {
+        const reordered = actions.slice();
+        reordered.splice(to, 0, ...reordered.splice(from, 1));
+        change({ ...draft, actions: reordered });
+    }
+    return (
+        <>
+            {actions.map((action, index) => {
+                function replace(next: RuleAction | undefined) {
+                    change({ ...draft, actions: actions.toSpliced(index, 1, next) });
+                }
+                return (
+                    <div key={index} className="action">
+                        <ActionFields action={action} change={replace} />
+                        {action && !['Drive', 'Wait', 'Give item', 'Join team'].includes(action.kind) &&
+                            <TargetPicker studio={studio} item={item} action={action} change={replace} />}
+                        {actions.length > 1 && (
+                            <div className="row">
+                                <button aria-label="Earlier" disabled={!index} onClick={() => move(index, index - 1)}>
+                                    <ArrowUp />
+                                </button>
+                                <button
+                                    aria-label="Later"
+                                    disabled={index === actions.length - 1}
+                                    onClick={() => move(index, index + 1)}
+                                >
+                                    <ArrowDown />
+                                </button>
+                                <button
+                                    aria-label="Delete action"
+                                    onClick={() => change({ ...draft, actions: actions.toSpliced(index, 1) })}
+                                >
+                                    <Trash2 />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+        </>
+    );
+}
+
+function TargetPicker({ studio, item, action, change }: TargetPickerProps) {
     const [search, setSearch] = useState('');
-    const { studio, item: source } = focus;
     const { world: { objects }, target } = studio.snapshot();
     const active = target?.action === action;
+    const selected = target?.candidate === SELF ? item : objects.find((object) => object.id === target?.candidate);
     return (
         <div className="target">
-            <button
-                disabled={action.kind === 'Drive'}
-                aria-expanded={active}
-                onClick={() => studio.pickTarget(active ? undefined : action)}
-            >
-                Target · {targetLabel(action, objects)}
+            <button aria-expanded={active} onClick={() => studio.pickTarget(active ? undefined : action)}>
+                Which object · {targetLabel(action.target, item, objects)}
             </button>
             {active && (
                 <>
                     <p>Tap a creation on the map or choose below.</p>
-                    <button className="primary" onClick={() => change({ ...action, target: target.candidate })}>
-                        Confirm · {targetLabel({ ...action, target: target.candidate }, objects)}
+                    <button
+                        className="primary"
+                        disabled={!selected}
+                        onClick={() => change({ ...action, target: target.candidate })}
+                    >
+                        Confirm · {targetLabel(target.candidate, item, objects)}
                     </button>
                     <div className="targets">
                         <input
+                            autoFocus
                             aria-label="Find target"
                             placeholder="Find object"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                         />
-                        <button
-                            aria-pressed={target.candidate === SELF}
-                            onClick={() => studio.pickTarget(action, SELF)}
-                        >
-                            Self
-                        </button>
-                        {objects.map((item, index) =>
-                            item.id !== source.id && item.name.toLowerCase().includes(search.toLowerCase()) &&
-                            (
-                                <button
-                                    key={item.id}
-                                    aria-pressed={target.candidate === item.id}
-                                    onClick={() => studio.pickTarget(action, item.id)}
-                                >
-                                    <Thumbnail item={item} />
-                                    {item.name} · {index + 1}
-                                </button>
-                            )
+                        {objects.filter((object) => object.name.toLowerCase().includes(search.toLowerCase())).map(
+                            (object) => {
+                                const id = object.id === item.id ? SELF : object.id;
+                                return (
+                                    <button
+                                        key={id}
+                                        aria-pressed={object === selected}
+                                        onClick={() => studio.pickTarget(action, id)}
+                                    >
+                                        <Thumbnail item={object} />
+                                        {targetLabel(id, item, objects)}
+                                        {object === selected && <Check />}
+                                    </button>
+                                );
+                            }
                         )}
                     </div>
                 </>
@@ -88,182 +266,5 @@ export function Thumbnail({ item }: { item: WorldObject; }) {
         <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden>
             {Array.from(paths, ([ink, d]) => <path key={ink} d={d} fill={palette[ink - 1].colour} />)}
         </svg>
-    );
-}
-interface RuleRowProps {
-    readonly focus: RuleFocus;
-    readonly rule: ObjectRule;
-    readonly update: (rule: ObjectRule | undefined) => void;
-}
-function nextAction(kind: string, target: string): RuleAction {
-    switch (kind) {
-        case 'Play sound':
-            return { kind, target, sound: 'Bell' };
-        case 'Drive':
-            return { kind, target: SELF };
-        case 'Flash lights':
-            return { kind, target };
-        default:
-            return { kind: 'Toggle open', target };
-    }
-}
-function RuleRow({ focus, rule, update }: RuleRowProps) {
-    const objects = focus.studio.snapshot().world.objects;
-    return (
-        <fieldset>
-            <div className="row">
-                <label>
-                    When{' '}
-                    <select
-                        value={rule.trigger}
-                        onChange={(event) => {
-                            const trigger = triggers.find((value) => value === event.target.value);
-                            if (trigger) {
-                                update({ ...rule, trigger });
-                            }
-                        }}
-                    >
-                        {triggers.map((value) => <option key={value}>{value}</option>)}
-                    </select>
-                </label>
-                <button aria-label="Delete rule" onClick={() => update(undefined)}>
-                    <Trash2 />
-                </button>
-            </div>
-            <ActionList focus={focus} rule={rule} update={update} />{' '}
-            <p>
-                {rule.trigger} →{' '}
-                {rule.actions.map((action) => action.kind + ' on ' + targetLabel(action, objects)).join(', then ')}
-            </p>
-            {rule.actions.length < 4 && (
-                <button
-                    onClick={() =>
-                        update({
-                            ...rule,
-                            actions: rule.actions.toSpliced(
-                                rule.actions.at(-1)?.kind === 'Drive' ? -1 : rule.actions.length,
-                                0,
-                                nextAction('Flash lights', SELF)
-                            )
-                        })}
-                >
-                    <Plus />Add action
-                </button>
-            )}
-        </fieldset>
-    );
-}
-export function RuleEditor(focus: RuleFocus) {
-    const { studio, item } = focus;
-    function append(rules: readonly ObjectRule[]) {
-        studio.update({ ...item, rules: [...item.rules, ...rules] });
-    }
-    return (
-        <section className="rules">
-            <h3>Rules</h3>
-            <div className="row">
-                <button
-                    onClick={() =>
-                        append([{
-                            id: crypto.randomUUID(),
-                            trigger: 'Interact',
-                            actions: [nextAction('Toggle open', SELF)]
-                        }])}
-                >
-                    <Plus />Add rule
-                </button>
-                <button onClick={() => append(drivingPreset(() => crypto.randomUUID()))}>Drive preset</button>
-            </div>
-            {item.rules.map((rule) => (
-                <RuleRow
-                    key={rule.id}
-                    focus={focus}
-                    rule={rule}
-                    update={(next) => {
-                        studio.update({
-                            ...item,
-                            rules: next
-                                ? item.rules.map((old) => old.id === next.id ? next : old)
-                                : item.rules.filter((old) => old.id !== rule.id)
-                        });
-                    }}
-                />
-            ))}
-        </section>
-    );
-}
-
-function ActionList({ focus, rule, update }: RuleRowProps) {
-    function change(index: number, action: RuleAction) {
-        update({ ...rule, actions: rule.actions.map((old, i) => index === i ? action : old) });
-    }
-    function reorder(from: number, to: number) {
-        const list = rule.actions.slice();
-        list.splice(to, 0, ...list.splice(from, 1));
-        update({ ...rule, actions: list });
-    }
-    return (
-        <>
-            {rule.actions.map((action, index) => (
-                <div key={index} className="action">
-                    <TargetPicker
-                        focus={focus}
-                        action={action}
-                        change={(value) => change(index, value)}
-                    />
-                    <label>
-                        Do{' '}
-                        <select
-                            value={action.kind}
-                            onChange={(event) => change(index, nextAction(event.target.value, action.target))}
-                        >
-                            {actions.map((value) => <option key={value}>{value}</option>)}
-                        </select>
-                    </label>
-                    <SoundChoice action={action} change={(value) => change(index, value)} />{' '}
-                    {rule.actions.length > 1 && (
-                        <div className="row">
-                            <button aria-label="Earlier" disabled={!index} onClick={() => reorder(index, index - 1)}>
-                                <ArrowUp />
-                            </button>
-                            <button
-                                aria-label="Later"
-                                disabled={index === rule.actions.length - 1}
-                                onClick={() => reorder(index, index + 1)}
-                            >
-                                <ArrowDown />
-                            </button>
-                            <button
-                                aria-label="Delete action"
-                                onClick={() => update({ ...rule, actions: rule.actions.filter((_, i) => i !== index) })}
-                            >
-                                <Trash2 />
-                            </button>
-                        </div>
-                    )}
-                </div>
-            ))}
-        </>
-    );
-}
-function SoundChoice({ action, change }: { action: RuleAction; change: (value: RuleAction) => void; }) {
-    return (
-        <>
-            {action.kind === 'Play sound' && (
-                <label>
-                    Sound<select
-                        value={action.sound}
-                        onChange={(event) => {
-                            const sound = sounds.find((value) => value === event.target.value);
-                            if (sound) {
-                                change({ ...action, sound });
-                            }
-                        }}
-                    >
-                        {sounds.map((value) => <option key={value}>{value}</option>)}
-                    </select>
-                </label>
-            )}
-        </>
     );
 }

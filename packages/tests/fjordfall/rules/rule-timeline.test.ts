@@ -18,10 +18,12 @@ const proximity: ObjectRule = {
     trigger: 'Proximity',
     radius: 3,
     condition: { kind: 'Has item', name: 'Key' },
-    actions: [{ kind: 'Open', target: SELF }, { kind: 'Play sound', sound: 'Bell', target: SELF }, { kind: 'Wait', seconds: 5, target: SELF }, {
-        kind: 'Close',
-        target: SELF
-    }]
+    actions: [
+        { kind: 'Open', target: SELF },
+        { kind: 'Play sound', sound: 'Bell', target: SELF },
+        { kind: 'Wait', seconds: 5, target: SELF },
+        { kind: 'Close', target: SELF }
+    ]
 };
 const step = 1 / 60;
 const interact = { ...idleInput, interact: true };
@@ -71,11 +73,11 @@ it('orders deferred work alongside new timers by source and authored position wi
             {
                 id: 'first',
                 trigger: 'Interact',
-                actions: [{ kind: 'Join team', name: 'Blue', target: SELF }, { kind: 'Wait', seconds: 1, target: SELF }, {
-                    kind: 'Set state',
-                    name: 'Ready',
-                    target: 'b'
-                }]
+                actions: [
+                    { kind: 'Join team', name: 'Blue', target: SELF },
+                    { kind: 'Wait', seconds: 1, target: SELF },
+                    { kind: 'Set state', name: 'Ready', target: 'b' }
+                ]
             },
             { id: 'second', trigger: 'Interact', condition: { kind: 'On team', name: 'Blue' }, actions: [{ kind: 'Add count', amount: 1, target: 'b' }] }
         ]
@@ -103,9 +105,8 @@ it('orders deferred work alongside new timers by source and authored position wi
     };
     const route = { ...world, objects: [other, source] };
     const play = new SoloPlay(route);
-    play.advance(step, interact);
-    advance(play, 58);
-    expect(play.advance(step, idleInput).sounds).toEqual(['Horn']);
+    advance(play, 59);
+    expect(play.advance(step, interact).sounds).toEqual(['Horn']);
     advance(play, 59);
     expect(play.advance(step, idleInput).sounds).toEqual(['Horn', 'Chime']);
     const reset = new SoloPlay(route);
@@ -146,4 +147,43 @@ it('rejects unbounded, recursive, incomplete and irrelevant rule fields at impor
     ) {
         expect(validateWorld(JSON.parse(JSON.stringify({ ...world, objects: [{ ...gate, rules: [rule] }] })))).not.toEqual([]);
     }
+});
+
+it('does not deliver deferred rewards to a new participant using the same ID', () => {
+    const source: WorldObject = {
+        ...gate,
+        rules: [{
+            id: 'after',
+            trigger: 'Interact',
+            actions: [
+                { kind: 'Wait', seconds: 1, target: SELF },
+                { kind: 'Play sound', target: SELF, sound: 'Bell' }
+            ]
+        }]
+    };
+    const play = new SoloPlay({ ...world, objects: [source] });
+    play.advance(step, interact);
+    play.advanceRoom(0, new Map());
+    advance(play, 59);
+    expect(play.advance(step, idleInput).sounds).toEqual([]);
+});
+
+it('runs a shared timer once per room and refuses excess pending work', () => {
+    const source: WorldObject = {
+        ...gate,
+        rules: [
+            { id: 'ring', trigger: 'Timer', seconds: 1, actions: [{ kind: 'Play sound', target: SELF, sound: 'Bell' }] },
+            { id: 'wait', trigger: 'Interact', actions: [{ kind: 'Wait', seconds: 3600, target: SELF }, { kind: 'Play sound', target: SELF, sound: 'Horn' }] }
+        ]
+    };
+    const play = new SoloPlay({ ...world, objects: [source] });
+    const inputs = new Map([['b', idleInput], ['a', interact]]);
+    for (let tick = 0; tick < 59; tick++) {
+        play.advanceRoom(step, inputs);
+    }
+    expect(play.advanceRoom(step, inputs).get('b')?.sounds).toEqual(['Bell']);
+    for (let tick = 60; tick < 1024; tick++) {
+        play.advanceRoom(step, inputs);
+    }
+    expect(play.advanceRoom(step, inputs).get('a')?.message).toContain('Too many waiting rules');
 });

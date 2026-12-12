@@ -1,0 +1,147 @@
+import { abilityConflict } from '../abilities/ability.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
+import {
+    SELF,
+    validateRules,
+    type ObjectRule,
+    type RuleAction,
+    type RuleCondition,
+    type RuleTrigger
+} from './object-rule.ts';
+
+export interface RuleDraft {
+    readonly id: string;
+    readonly when: RuleTrigger | undefined;
+    readonly condition: RuleCondition | undefined;
+    readonly actions: readonly (RuleAction | undefined)[];
+}
+
+export const triggerLabels: Record<ObjectRule['trigger'], string> = {
+    'Honk input': 'I honk',
+    'Lights input': 'I use the lights',
+    'Touch begins': 'I touch this creation',
+    Interact: 'I interact',
+    Timer: 'A timer rings',
+    Proximity: 'I get near'
+};
+
+interface RuleCandidate {
+    readonly item: WorldObject | undefined;
+    readonly issue: string;
+}
+
+export function createRuleDraft(rule: ObjectRule | string): RuleDraft {
+    if (typeof rule === 'string') {
+        return { id: rule, when: undefined, condition: undefined, actions: [undefined] };
+    }
+    const { condition, actions, id, ...when } = rule;
+    return { id, condition, actions, when };
+}
+
+export function computeRuleCandidate(
+    draft: RuleDraft,
+    item: WorldObject,
+    objects: readonly WorldObject[]
+): RuleCandidate {
+    const { when, condition, id } = draft;
+    if (!when) {
+        return { issue: 'Choose when this rule starts.', item: undefined };
+    }
+    const actions = draft.actions.filter((action) => action !== undefined);
+    if (!actions.length || actions.length !== draft.actions.length) {
+        return { issue: 'Choose what happens next.', item: undefined };
+    }
+    const fields = [when, condition, ...actions];
+    for (const field of fields) {
+        if (field && 'name' in field && !field.name.trim()) {
+            return { issue: 'Enter a name for ' + field.kind + '.', item: undefined };
+        }
+        if (field && 'seconds' in field && !inRange(field.seconds, 1, 3600)) {
+            return { issue: 'Use 1 to 3600 whole seconds.', item: undefined };
+        }
+        if (field && 'amount' in field && !inRange(field.amount, -9999, 9999)) {
+            return { issue: 'Use a whole count from −9999 to 9999.', item: undefined };
+        }
+    }
+    if (when.trigger === 'Proximity' && !inRange(when.radius, 1, 100)) {
+        return { issue: 'Choose a whole distance from 1 to 100 metres.', item: undefined };
+    }
+    const rule = { id, ...when, ...(condition ? { condition } : {}), actions };
+    const rules = item.rules.some((old) => old.id === id)
+        ? item.rules.map((old) => old.id === id ? rule : old)
+        : [...item.rules, rule];
+    const candidate = { ...item, rules };
+    const [issue] = validateRules(rules, new Set(objects.map((object) => object.id)));
+    const problem = issue || abilityConflict(candidate);
+    return { item: problem ? undefined : candidate, issue: problem };
+}
+
+function inRange(value: number, min: number, max: number) {
+    return Number.isInteger(value) && value >= min && value <= max;
+}
+
+export function targetLabel(target: string, item: WorldObject, objects: readonly WorldObject[]) {
+    const index = objects.findIndex((object) => object.id === (target === SELF ? item.id : target));
+    const object = objects[index];
+    if (!object) {
+        return 'Missing';
+    }
+    return objects.some((other) => other.id !== object.id && other.name === object.name)
+        ? object.name + ' · ' + (index + 1)
+        : object.name;
+}
+
+export function toRuleSentence(rule: ObjectRule, item: WorldObject, objects: readonly WorldObject[]) {
+    const when = rule.trigger === 'Timer'
+        ? 'Every ' + rule.seconds + ' s'
+        : rule.trigger === 'Proximity'
+        ? 'When I get within ' + rule.radius + ' m of ' + item.name
+        : 'When ' + triggerLabels[rule.trigger];
+    const condition = rule.condition ? ', if ' + conditionPhrase(rule.condition, item.name) : '';
+    const phrases = rule.actions.map((action) => actionPhrase(action, targetLabel(action.target, item, objects)));
+    return when + condition + ', ' + phrases.join(', then ') + '.';
+}
+
+function conditionPhrase(condition: RuleCondition, name: string) {
+    switch (condition.kind) {
+        case 'Has item':
+            return 'I have ' + condition.name;
+        case 'On team':
+            return 'I am on ' + condition.name;
+        case 'Driving':
+            return 'I am driving';
+        case 'Count at least':
+            return name + ' has a count of at least ' + condition.amount;
+        case 'State is':
+            return name + ' is ' + condition.name;
+        default:
+            return name + ' is ' + condition.kind.toLowerCase();
+    }
+}
+
+function actionPhrase(action: RuleAction, name: string) {
+    switch (action.kind) {
+        case 'Wait':
+            return 'wait ' + action.seconds + ' s';
+        case 'Play sound':
+            return 'play ' + action.sound + ' on ' + name;
+        case 'Set state':
+            return 'set ' + name + ' to ' + action.name;
+        case 'Add count':
+            return 'add ' + action.amount + ' to the count on ' + name;
+        case 'Give item':
+            return 'give me ' + action.name;
+        case 'Join team':
+            return 'join ' + action.name;
+        case 'Start animation':
+            return 'start ' + action.name + ' on ' + name;
+        case 'Stop animation':
+            return 'stop ' + action.name + ' on ' + name;
+        case 'Flash lights':
+            return 'flash the lights on ' + name;
+        case 'Toggle open':
+            return 'open or close ' + name;
+        default:
+            return action.kind.toLowerCase() + ' ' + name;
+    }
+}
