@@ -96,12 +96,12 @@ it('resamples colour and emission in linear light, preserves linear channels, sh
     const original = await readPrepared();
     expect(original.index.marker.bytes).toBeLessThan(raw.length);
     const prepared = await io.read(join(original.directory, original.index.marker.file));
-    expect(prepared.getRoot().listTextures()).toHaveLength(4);
     const material = prepared.getRoot().listMaterials()[0];
     expect(material.getMetallicRoughnessTexture()).toBe(material.getOcclusionTexture());
+    expect(await readPixel(material.getOcclusionTexture()?.getImage())).toEqual([128, 80, 240]);
     expect(await readPixel(material.getBaseColorTexture()?.getImage())).toEqual([188, 188, 188]);
     expect(await readPixel(material.getEmissiveTexture()?.getImage())).toEqual([188, 0, 0]);
-    expect(await readPixel(material.getOcclusionTexture()?.getImage())).toEqual([128, 80, 240]);
+    expect(prepared.getRoot().listTextures()).toHaveLength(4);
     const normal = await readPixel(material.getNormalTexture()?.getImage());
     expect(normal[0]).toBeCloseTo(128, -1);
     expect(normal[2]).toBeGreaterThan(250);
@@ -197,14 +197,14 @@ async function writeTexturedMarker(roughness: number) {
     );
     primitive.setAttribute('NORMAL', document.createAccessor().setBuffer(buffer).setType('VEC3').setArray(new Float32Array(Array(6).fill([0, 1, 0]).flat())));
     const material = document.getRoot().listMaterials()[0];
-    const raw = { width: 2, height: 2, channels: 3 } as const;
+    const raw = { width: 2, height: 2, channels: 4 } as const;
     async function createMap(row: number[]) {
         const image = await sharp(Buffer.from([...row, ...row]), { raw }).png().toBuffer();
         return document.createTexture().setImage(image).setMimeType('image/png');
     }
-    material.setBaseColorTexture(await createMap([0, 0, 0, 255, 255, 255]));
-    material.setEmissiveTexture(await createMap([0, 0, 0, 255, 0, 0])).setEmissiveFactor([1, 1, 1]);
-    const packed = [0, roughness, 240, 255, roughness, 240];
+    material.setBaseColorTexture(await createMap([0, 0, 0, 255, 255, 255, 255, 0]));
+    material.setEmissiveTexture(await createMap([0, 0, 0, 255, 255, 0, 0, 0])).setEmissiveFactor([1, 1, 1]);
+    const packed = [0, roughness, 240, 255, 255, roughness, 240, 0];
     material.setOcclusionTexture(await createMap(packed));
     material.setMetallicRoughnessTexture(await createMap(packed));
     const normal = await sharp({ create: { ...raw, background: { r: 128, g: 128, b: 255 } } }).jpeg().toBuffer();

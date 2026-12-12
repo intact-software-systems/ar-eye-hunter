@@ -4,7 +4,7 @@ import {
     type Texture
 } from '@gltf-transform/core';
 import { listTextureSlots } from '@gltf-transform/functions';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
@@ -51,7 +51,7 @@ async function decodeTexture(texture: Texture, total: number, limits: TextureLim
     const { textureSize, textureBytes, resizeTo } = limits;
     try {
         const decoder = sharp(image, { ignoreIcc: true, failOn: 'warning', limitInputPixels: textureSize ** 2 });
-        const { width, height } = await decoder.metadata();
+        const { width, height, hasAlpha } = await decoder.metadata();
         const edge = Math.max(width, height);
         if (edge > textureSize) {
             return Either.ofLeft(`actual ${width}x${height}, expected <= ${textureSize}px`);
@@ -70,17 +70,24 @@ async function decodeTexture(texture: Texture, total: number, limits: TextureLim
         if (colour.length && colour.length !== slots.length) {
             return Either.ofLeft('cannot resize a shared sRGB and linear image. Export separate maps.');
         }
+        const pixels = hasAlpha ? await readOpaquePixels(decoder) : decoder;
         // Filter colours in linear light and encode back to sRGB. Data channels already contain linear values.
         if (colour.length) {
-            decoder.pipelineColourspace('scrgb');
+            pixels.pipelineColourspace('scrgb');
         }
-        const resized = await decoder.resize({ width: resizeTo, height: resizeTo, fit: 'inside' }).png().toBuffer();
+        const resized = await pixels.resize({ width: resizeTo, height: resizeTo, fit: 'inside' }).png().toBuffer();
         texture.setImage(resized).setMimeType('image/png');
         return Either.ofRight(required);
     }
     catch (error) {
         return Either.ofLeft(`expected decodable ${mime} <= ${textureSize}px, actual ${String(error)}`);
     }
+}
+
+async function readOpaquePixels(decoder: Sharp): Promise<Sharp> {
+    // Sharp removes alpha after resizing. Finish this decode first so ignored alpha cannot weight RGB samples.
+    const { data, info } = await decoder.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } });
 }
 
 function computeMipBytes(width: number, height: number): number {
