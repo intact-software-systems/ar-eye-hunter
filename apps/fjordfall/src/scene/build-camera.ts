@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { verticalFovDegrees } from '../play/nearest-interaction.ts';
+import { verticalFovDegrees } from '../play/visibility.ts';
 import { COVE_GROUND } from '../world/cove.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 

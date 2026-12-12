@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 
 import {
-    AREA,
     BLOCK_SIZE,
+    blockCenter,
     computeVolume,
     exposedFaces,
-    GRID_SIZE,
     type Sketch,
     type Volume
 } from '../drawing/extrusion.ts';
@@ -65,11 +64,7 @@ interface Surface {
 function appendFace(surface: Surface, volume: Volume, cell: { i: number; face: number; }) {
     const { i, face } = cell;
     const tile = volume.cells[i] - 1;
-    const center = [
-        i % GRID_SIZE - (volume.minX + volume.maxX) / 2,
-        volume.maxRow - Math.floor(i % AREA / GRID_SIZE) + 0.5,
-        Math.floor(i / AREA) - (volume.minZ + volume.maxZ) / 2
-    ];
+    const center = blockCenter(volume, i);
     const axis = axes[face];
     const base = surface.positions.length / 3;
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {

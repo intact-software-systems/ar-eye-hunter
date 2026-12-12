@@ -73,6 +73,27 @@ test(
     }
 );
 
+test('a visible vehicle can be driven through the gap in a sparse drawing', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const field = page.getByLabel('Drawing canvas');
+    await field.tap();
+    await place(page);
+    await button(page, 'Drive preset').tap();
+    await button(page, 'Draw').last().tap();
+    const { width, height } = (await field.boundingBox())!;
+    await field.tap({ position: { x: width * 0.1, y: height * 0.3 } });
+    await field.tap({ position: { x: width * 0.9, y: height * 0.7 } });
+    await button(page, 'Make 3D').tap();
+    await page.getByRole('spinbutton', { name: 'Z' }).fill('8.5');
+    await button(page, 'Place').tap();
+    await button(page, 'Drive preset').tap();
+    await button(page, 'Enter world').tap();
+    await expect(button(page, 'Drive Creation 1')).toBeVisible();
+    await button(page, 'Drive Creation 1').tap();
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+});
+
 test('interaction follows the visible landscape when rotating during play', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/');

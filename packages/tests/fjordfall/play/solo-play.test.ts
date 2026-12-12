@@ -374,3 +374,35 @@ it('does not offer a tall column entirely beyond the bottom-right corner of the 
     expect(play.advance(0, landscape).prompt).toBe('');
     expect(play.advance(1 / 60, { ...landscape, interact: true }).occupied).toBeUndefined();
 });
+
+const portrait = { ...idleInput, aspect: 390 / 844 };
+const islands = {
+    ...fish,
+    id: 'islands',
+    name: 'Islands',
+    z: 7.7,
+    sketch: { ...fish.sketch, depth: 6, grid: fish.sketch.grid.map((_, i) => Number(i < 24 * 64 && (i % 64 === 0 || i % 64 === 63))) }
+};
+
+it('ignores a disconnected drawing when only the empty gap is in view', () => {
+    const play = new SoloPlay({ ...world, objects: [islands] });
+    expect(play.advance(0, portrait).prompt).toBe('');
+    expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBeUndefined();
+    expect(play.advance(1 / 60, { ...portrait, lookX: 0.95 }).prompt).toBe('Drive Islands');
+});
+
+it('allows interaction through a gap in a solid creation', () => {
+    const play = new SoloPlay({ ...world, objects: [{ ...islands, rules: [] }, { ...fish, z: 7.1 }] });
+    expect(play.advance(0, portrait).prompt).toBe('Drive Fish');
+    expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBe('Fish');
+});
+
+it('keeps a target hidden behind touching blocks of a sculpted wall', () => {
+    const wall = block('Wall', 8.5, 22);
+    const grid = wall.sketch.grid.map((_, i) => Number(i !== 0 && i % 64 < 22 && i < 21 * 64));
+    const obstacle = { ...wall, x: 0.01, sketch: { ...wall.sketch, grid } };
+    const vehicle = { ...fish, z: 7.6, sketch: { ...fish.sketch, depth: 6 } };
+    const play = new SoloPlay({ ...world, objects: [obstacle, vehicle] });
+    expect(play.advance(0, portrait).prompt).toBe('');
+    expect(play.advance(1 / 60, { ...portrait, interact: true }).occupied).toBeUndefined();
+});

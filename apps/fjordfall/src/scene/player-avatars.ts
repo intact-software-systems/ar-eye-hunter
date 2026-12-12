@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { eyeHeight } from '../play/nearest-interaction.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
+import { eyeHeight } from '../play/visibility.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
 type ReleaseAvatar = (avatar: THREE.Object3D) => void;

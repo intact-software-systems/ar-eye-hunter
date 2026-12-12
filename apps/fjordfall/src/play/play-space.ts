@@ -1,6 +1,5 @@
 import {
     BLOCK_SIZE,
-    computeSize,
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
@@ -13,11 +12,12 @@ import {
     type Footprint
 } from '../world/footprint.ts';
 
+import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
 
 export class PlayObject {
     readonly item: Pick<WorldObject, 'id' | 'name' | 'rules' | 'solid' | 'forward' | 'speed'>;
-    readonly height: number;
+    readonly bounds: OccupiedBounds;
     box: Footprint;
     open = false;
     flashTick = -Infinity;
@@ -29,7 +29,7 @@ export class PlayObject {
         const { id, name, rules, solid, forward, speed } = item;
         this.item = { id, name, rules: structuredClone(rules), solid, forward, speed };
         const volume = computeVolume(item.sketch);
-        this.height = computeSize(volume).height;
+        this.bounds = occupiedBounds(volume);
         this.box = computeFootprint(item, volume);
     }
 }

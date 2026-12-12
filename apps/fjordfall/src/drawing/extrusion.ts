@@ -65,6 +65,14 @@ export function computeSize(volume: Volume): BlockDimensions {
         depth: (volume.maxZ - volume.minZ + 1) * BLOCK_SIZE
     };
 }
+// Local block coordinates in grid units, anchored at the bottom centre.
+export function blockCenter(volume: Volume, i: number) {
+    return [
+        i % GRID_SIZE - (volume.minX + volume.maxX) / 2,
+        volume.maxRow - Math.floor(i % AREA / GRID_SIZE) + 0.5,
+        Math.floor(i / AREA) - (volume.minZ + volume.maxZ) / 2
+    ];
+}
 export function* exposedFaces(cells: Uint8Array) {
     for (let i = 0; i < cells.length; i++) {
         if (!cells[i]) {

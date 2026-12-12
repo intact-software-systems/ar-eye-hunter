@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 import { type SceneHit, type Sketch } from '../drawing/extrusion.ts';
-import { nearClip, verticalFovDegrees } from '../play/nearest-interaction.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
+import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { BuildCamera } from './build-camera.ts';
 import { createLandscape } from './landscape/create-landscape.ts';

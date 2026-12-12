@@ -2,7 +2,6 @@ import type { ObjectRule } from '../rules/object-rule.ts';
 import type { Footprint } from '../world/footprint.ts';
 import {
     computePrompt,
-    eyeHeight,
     nearestInteraction
 } from './nearest-interaction.ts';
 import {
@@ -14,6 +13,7 @@ import {
     type PlaySpace
 } from './play-space.ts';
 import type { PlayFrame, PlayInput } from './solo-play.ts';
+import { eyeHeight } from './visibility.ts';
 
 export const step = 1 / 60;
 
@@ -135,7 +135,7 @@ export class Participant {
 
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'poses' | 'players' | 'sounds'> {
         const { x, z } = this.driver?.box ?? this.pedestrian;
-        const y = this.driver ? this.driver.height + 0.35 : eyeHeight;
+        const y = this.driver ? this.driver.bounds.height + 0.35 : eyeHeight;
         return {
             camera: { x, y, z, yaw: this.yaw, pitch: this.pitch },
             occupied: this.driver?.item.id,
