@@ -5,9 +5,10 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "erasableSyntaxOnly": true,
-    "types": ["vite/client"],
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node"],
     "lib": ["ES2024", "DOM"],
     "noEmit": true
   },
-  "include": ["preview.ts"]
+  "include": ["*.ts"]
 }

@@ -31,10 +31,20 @@ test('a late pillar reaches the idle arena and renders from the same bytes in Th
     expect(new Set(requests).size).toBe(requests.length);
 
     const body = await asset.body();
-    await page.route('**/preview.glb', (route) => route.fulfill({ body, contentType: 'model/gltf-binary' }));
+    const name = new URL(asset.url()).pathname.split('/').pop();
     await page.goto('http://127.0.0.1:5718/');
-    const preview = page.getByLabel('Three.js signal pillar');
-    await expect(preview).toBeVisible();
+    const preview = page.getByLabel('Three.js model');
+    const detail = page.getByLabel('Detail');
+    let next = page.waitForResponse(model);
+    await page.getByRole('button', { name: 'Signal pillar' }).click();
+    let prepared = await next;
+    for (let i = 1; !prepared.url().endsWith('/' + name) && i < await detail.getByRole('option').count(); i++) {
+        next = page.waitForResponse(model);
+        await detail.selectOption({ index: i });
+        prepared = await next;
+    }
+    expect(new URL(prepared.url()).pathname).toBe('/ar-eye-hunter-v1/' + name);
+    expect((await prepared.body()).equals(body)).toBe(true);
     await expect(preview).toHaveAttribute('data-bounds', '-0.675,0,-0.585,0.675,4.8,0.585');
     await preview.screenshot({ path: testInfo.outputPath('three.png') });
 });

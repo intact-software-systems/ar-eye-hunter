@@ -1,28 +1,382 @@
-import {
-    Box3,
-    DirectionalLight,
-    HemisphereLight,
-    PerspectiveCamera,
-    WebGLRenderer
-} from 'three';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const { scene } = await new GLTFLoader().loadAsync('/preview.glb');
-const bounds = new Box3().setFromObject(scene, true);
-const camera = new PerspectiveCamera(33, 400 / 680, 0.1, 50);
-camera.position.set(3, 4, 9);
-camera.lookAt(0, 2.4, 0);
-const light = new DirectionalLight(0xfffaff, 3);
-light.position.set(5, 7, 3);
-scene.add(light, new HemisphereLight(0xeeeeff, 0x91bbcc, 2.4));
+import {
+    modelProfiles,
+    modelQualityChoices,
+    resolveModelLevel,
+    resolveModelQuality
+} from '../../packages/game-assets/model-quality.ts';
 
-const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setSize(400, 680);
-renderer.setClearColor(0x10151f);
-renderer.render(scene, camera);
+import { InspectedModel } from './inspected-model.ts';
+import { startLighting } from './start-lighting.ts';
+import type { StudioAsset } from './vite.config.ts';
+
+declare const STUDIO_ASSETS: readonly StudioAsset[];
+
+const stage = document.querySelector<HTMLElement>('#stage')!;
+const status = document.querySelector<HTMLOutputElement>('#status')!;
+const game = document.querySelector<HTMLSelectElement>('#game')!;
+const quality = document.querySelector<HTMLSelectElement>('#quality')!;
+const level = document.querySelector<HTMLSelectElement>('#level')!;
+
+const surface = document.querySelector<HTMLSelectElement>('#surface')!;
+const wire = document.querySelector<HTMLInputElement>('#wire')!;
+const bones = document.querySelector<HTMLInputElement>('#bones')!;
+const sockets = document.querySelector<HTMLInputElement>('#sockets')!;
+const clip = document.querySelector<HTMLSelectElement>('#clip')!;
+const play = document.querySelector<HTMLButtonElement>('#play')!;
+const scrub = document.querySelector<HTMLInputElement>('#scrub')!;
+const time = document.querySelector<HTMLOutputElement>('#time')!;
+const metrics = document.querySelector('#metrics')!;
+const maps = document.querySelector('#maps div')!;
+const collection = document.querySelector('nav')!;
+
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const canvas = renderer.domElement;
-canvas.setAttribute('aria-label', 'Three.js signal pillar');
-canvas.dataset.bounds = [...bounds.min.toArray(), ...bounds.max.toArray()].map((value) =>
-    Math.round(value * 1000) / 1000
-).join(',');
-document.body.append(canvas);
+canvas.setAttribute('aria-label', 'Three.js model');
+stage.append(canvas);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, .01, 120);
+const controls = new OrbitControls(camera, canvas);
+controls.maxPolarAngle = Math.PI * .91;
+const grid = new THREE.GridHelper(22, 44, 0x628692, 0x344856);
+scene.add(grid);
+
+let current: InspectedModel | undefined;
+let selection: StudioAsset | undefined;
+let request = 0;
+let playing = false;
+let last = 0;
+let needsFraming = true;
+
+function startStudio() {
+    showCollection();
+
+    level.onchange = () => {
+        quality.value = 'custom';
+        document.querySelector('#profile')!.textContent = 'Manual detail';
+        void loadLevel();
+    };
+    const light = document.querySelector<HTMLSelectElement>('#light')!;
+    startLighting(light, scene);
+    for (const control of [wire, surface, bones, sockets]) {
+        control.onchange = inspect;
+    }
+    clip.onchange = () => {
+        current?.pose(clip.value, 0);
+        updateTimeline();
+    };
+    play.onclick = () => togglePlayback(!playing);
+    scrub.oninput = () => {
+        togglePlayback(false);
+        current?.pose(clip.value, scrub.valueAsNumber);
+        updateTimeline();
+    };
+    document.querySelector<HTMLButtonElement>('#reset')!.onclick = resetView;
+
+    const observer = new ResizeObserver(resize);
+    observer.observe(stage);
+    renderer.setAnimationLoop(render);
+    window.addEventListener('pagehide', (event) => {
+        if (event.persisted) {
+            return;
+        }
+        request++;
+        observer.disconnect();
+        renderer.setAnimationLoop(null);
+        current?.dispose();
+        controls.dispose();
+        grid.dispose();
+        renderer.dispose();
+    });
+}
+
+function showCollection() {
+    for (const choice of modelQualityChoices) {
+        quality.add(new Option(toTitle(choice), choice));
+    }
+    quality.add(new Option('Custom', 'custom'));
+    quality.options[quality.length - 1].disabled = true;
+    quality.value = 'ultra';
+    const ids = new Set(STUDIO_ASSETS.map((asset) => asset.id));
+    for (const id of ids) {
+        const button = document.createElement('button');
+        button.textContent = toTitle(id);
+        button.value = id;
+        button.onclick = () => selectAsset(id);
+        collection.append(button);
+    }
+    const initial = STUDIO_ASSETS.find((asset) => asset.attachments.length) ?? STUDIO_ASSETS[0];
+    if (initial) {
+        selectAsset(initial.id);
+    }
+    else {
+        status.textContent = 'No assets selected by any game.';
+    }
+}
+
+function selectAsset(id: string) {
+    const consumers = STUDIO_ASSETS.filter((asset) => asset.id === id);
+    const previous = game.value;
+    game.replaceChildren(...consumers.map((asset) => new Option(asset.label, asset.game)));
+    if (consumers.some((asset) => asset.game === previous)) {
+        game.value = previous;
+    }
+    for (const button of collection.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.value === id));
+    }
+    document.querySelector('h1')!.textContent = toTitle(id);
+    document.querySelector('#consumers')!.textContent = 'Used in ' +
+        consumers.map((asset) => asset.label).join(' and ');
+    if (selection?.id !== id) {
+        togglePlayback(false);
+        needsFraming = true;
+        clip.replaceChildren();
+        scrub.value = '0';
+        surface.replaceChildren();
+        bones.checked = sockets.checked = false;
+    }
+    game.onchange = () => selectBuild(id);
+    selectBuild(id);
+}
+
+function selectBuild(id: string) {
+    const asset = STUDIO_ASSETS.find((asset) => asset.id === id && asset.game === game.value);
+    if (!asset) {
+        return;
+    }
+    selection = asset;
+    quality.onchange = () => selectProfile(asset);
+    const previous = level.selectedIndex;
+    level.replaceChildren(...asset.levels.map((_, i) => new Option('LOD ' + i)));
+    if (quality.value === 'custom' && previous < level.length) {
+        level.selectedIndex = previous;
+        void loadLevel();
+    }
+    else {
+        selectProfile(asset);
+    }
+}
+
+function selectProfile(asset: StudioAsset) {
+    const choice = modelQualityChoices.find((choice) => choice === quality.value) ?? 'ultra';
+    quality.value = choice;
+    const maxTextureSize = renderer.capabilities.maxTextureSize;
+    const memoryGB = 'deviceMemory' in navigator && typeof navigator.deviceMemory === 'number'
+        ? navigator.deviceMemory
+        : undefined;
+    const profile = resolveModelQuality(choice, { maxTextureSize, cores: navigator.hardwareConcurrency, memoryGB });
+    document.querySelector('#profile')!.textContent = `${toTitle(profile)} close-up · ${
+        modelProfiles[profile].textureSize
+    }px limit`;
+    const index = resolveModelLevel({
+        levels: asset.levels,
+        quality: profile,
+        pixels: Infinity,
+        previous: undefined,
+        maxTextureSize
+    });
+    level.selectedIndex = index ?? -1;
+    void loadLevel();
+}
+
+async function loadLevel() {
+    const token = ++request;
+    clearModel();
+    const index = level.selectedIndex;
+    const asset = selection;
+    const cost = asset?.levels[index];
+    if (!asset || !cost) {
+        status.textContent = 'No compatible level. Choose a different profile.';
+        return;
+    }
+    status.textContent = 'Loading…';
+    try {
+        const model = await new GLTFLoader().loadAsync(`./${asset.game}/${cost.file}`);
+        const loaded = new InspectedModel(model, asset.attachments);
+        if (token !== request) {
+            loaded.dispose();
+            return;
+        }
+        current = loaded;
+        scene.add(loaded.model.scene, loaded.skeleton);
+        if (needsFraming) {
+            resetView();
+            needsFraming = false;
+        }
+        showModel(loaded, cost);
+        status.textContent = `LOD ${index} · ${
+            cost.triangles.toLocaleString('en-US')
+        } triangles · ${loaded.skeleton.bones.length} joints`;
+    }
+    catch (error) {
+        if (token !== request) {
+            return;
+        }
+        clearModel();
+        status.textContent = `Cannot load ${toTitle(asset.id)}. Choose the model to retry.`;
+        console.error(error);
+    }
+}
+
+function clearModel() {
+    current?.dispose();
+    current = undefined;
+    delete canvas.dataset.bounds;
+    metrics.replaceChildren();
+    time.textContent = '';
+    maps.replaceChildren();
+    for (const control of [play, clip, scrub, bones, sockets, surface, wire]) {
+        control.disabled = true;
+    }
+}
+
+function showModel(loaded: InspectedModel, cost: StudioAsset['levels'][number]) {
+    showMeasurements(loaded, cost);
+    restoreAnimation(loaded);
+    bones.disabled = !loaded.skeleton.bones.length;
+    sockets.disabled = !loaded.markers.length;
+    wire.disabled = false;
+    showMaps(loaded);
+    inspect();
+}
+
+function showMeasurements(loaded: InspectedModel, cost: StudioAsset['levels'][number]) {
+    const { bounds } = loaded;
+    canvas.dataset.bounds = [...bounds.min.toArray(), ...bounds.max.toArray()].map((value) =>
+        Math.round(value * 1000) / 1000
+    ).join(',');
+    const measures = {
+        Triangles: cost.triangles.toLocaleString('en-US'),
+        Joints: loaded.skeleton.bones.length,
+        GLB: toSize(cost.bytes),
+        'Textures + mips': toSize(cost.textureBytes),
+        'Max edge': cost.textureSize + ' px',
+        Height: (bounds.max.y - bounds.min.y).toFixed(3) + ' m'
+    };
+    for (const [label, value] of Object.entries(measures)) {
+        const row = document.createElement('div');
+        const term = document.createElement('dt');
+        const detail = document.createElement('dd');
+        term.textContent = label;
+        detail.textContent = String(value);
+        row.append(term, detail);
+        metrics.append(row);
+    }
+}
+
+function restoreAnimation(loaded: InspectedModel) {
+    const previous = clip.value;
+    clip.replaceChildren(...loaded.model.animations.map((action) => new Option(action.name)));
+    if (loaded.model.animations.some((action) => action.name === previous)) {
+        clip.value = previous;
+    }
+    else {
+        scrub.value = '0';
+    }
+    loaded.pose(clip.value, scrub.valueAsNumber);
+    play.disabled = clip.disabled = scrub.disabled = !loaded.action;
+    updateTimeline();
+}
+
+function showMaps(loaded: InspectedModel) {
+    const previous = surface.value;
+    surface.replaceChildren(new Option('Material'));
+    surface.disabled = !loaded.maps.size;
+    for (const [label, map] of loaded.maps) {
+        const thumb = document.createElement('canvas');
+        thumb.width = 144;
+        thumb.height = 84;
+        if (map.image instanceof ImageBitmap || map.image instanceof HTMLImageElement) {
+            thumb.getContext('2d')?.drawImage(map.image, 0, 0, 144, 84);
+        }
+        const button = document.createElement('button');
+        button.append(thumb, label);
+        button.onclick = () => {
+            surface.value = label;
+            inspect();
+        };
+        maps.append(button);
+        surface.add(new Option(label));
+    }
+    if (!loaded.maps.size) {
+        maps.textContent = 'No maps';
+    }
+    if (loaded.maps.has(previous)) {
+        surface.value = previous;
+    }
+}
+
+function inspect() {
+    if (!current) {
+        return;
+    }
+    current.inspectSurface(surface.value, wire.checked);
+    current.skeleton.visible = bones.checked;
+    for (const marker of current.markers) {
+        marker.visible = sockets.checked;
+    }
+    for (const button of maps.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.textContent === surface.value));
+    }
+}
+
+function togglePlayback(active: boolean) {
+    playing = active;
+    play.textContent = playing ? 'Pause' : 'Play';
+}
+
+function updateTimeline() {
+    const action = current?.action;
+    if (!action) {
+        time.textContent = 'Static';
+        return;
+    }
+    const duration = action.getClip().duration;
+    scrub.value = String(action.time / duration);
+    time.textContent = action.time.toFixed(2) + ' / ' + duration.toFixed(2) + ' s';
+}
+
+function resetView() {
+    if (!current) {
+        return;
+    }
+    const size = current.bounds.getSize(new THREE.Vector3());
+    const distance = Math.max(size.y * 2.38, Math.hypot(size.x, size.z) * 2.3 / camera.aspect);
+    camera.position.set(distance * .4, size.y * .81, distance * .92);
+    controls.target.set(0, size.y * .51, 0);
+    controls.update();
+}
+
+function resize() {
+    const { clientWidth, clientHeight } = stage;
+    if (!clientWidth || !clientHeight) {
+        return;
+    }
+    renderer.setSize(clientWidth, clientHeight, false);
+    camera.aspect = clientWidth / clientHeight;
+    camera.updateProjectionMatrix();
+    resetView();
+}
+
+function render(now: number) {
+    if (playing && current) {
+        current.mixer.update((now - last) * .001);
+        updateTimeline();
+    }
+    last = now;
+    renderer.render(scene, camera);
+}
+
+function toSize(bytes: number) {
+    return bytes < 1000000 ? (bytes / 1000).toFixed(1) + ' kB' : (bytes / 1000000).toFixed(2) + ' MB';
+}
+
+function toTitle(id: string) {
+    return id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
+}
+
+startStudio();

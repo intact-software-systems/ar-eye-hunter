@@ -1,0 +1,108 @@
+import { expect, test } from '@playwright/test';
+
+const studio = 'http://127.0.0.1:5718/';
+
+test('inspect a moving rig across builds, profiles and detail levels', async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(studio);
+    await expect(page.getByRole('button', { name: 'Rallar explorer' })).toBeVisible({ timeout: 3000 });
+    await page.getByRole('button', { name: 'Rallar explorer' }).click();
+    await expect(page.getByText('Used in AR Eye Hunter and Relic Hunters')).toBeVisible();
+    await expect(page.getByText('17 joints', { exact: false })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('studio.png') });
+    await page.getByLabel('Animation').selectOption('Walk');
+    await page.getByRole('button', { name: 'Play' }).click();
+    const scrub = page.getByLabel('Clip time');
+    await expect(scrub).not.toHaveValue('0');
+    await scrub.press('Home');
+    await scrub.press('PageUp');
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    const position = await scrub.inputValue();
+    expect(Number(position)).toBeGreaterThan(0);
+    const model = page.getByLabel('Three.js model');
+    for (const name of ['Skeleton', 'Attachments', 'Wireframe']) {
+        const before = await model.screenshot();
+        await page.getByLabel(name).check();
+        await expect.poll(async () => !(await model.screenshot()).equals(before)).toBe(true);
+    }
+    await page.getByLabel('Wireframe').uncheck();
+    await page.getByLabel('Quality').selectOption('low');
+    await expect(page.getByRole('status').first()).toContainText('LOD 3');
+    await expect(scrub).toHaveValue(position);
+    await page.getByLabel('Detail').selectOption({ label: 'LOD 1' });
+    await expect(page.getByRole('status').first()).toContainText('LOD 1');
+    const relic = page.waitForResponse(/\/relic-hunters-v1\/rallar-explorer\..*glb$/);
+    await page.getByLabel('Selection').selectOption({ label: 'Relic Hunters' });
+    expect((await relic).ok()).toBe(true);
+    await expect(scrub).toBeEnabled();
+    await expect(scrub).toHaveValue(position);
+    await expect(page.getByLabel('Animation')).toHaveValue('Walk');
+    await page.getByLabel('Lighting').selectOption('Dusk');
+    await page.getByRole('button', { name: 'Normal' }).click();
+    await expect(page.getByLabel('Surface')).toHaveValue('Normal');
+    await page.screenshot({ path: info.outputPath('rig.png') });
+    await page.getByRole('button', { name: 'Atlas beacon' }).click();
+    await expect(page.getByLabel('Animation')).toHaveValue('Orbit');
+    await expect(page.getByLabel('Skeleton')).toBeDisabled();
+    await expect(page.getByLabel('Attachments')).toBeDisabled();
+    expect(errors).toEqual([]);
+});
+
+test('phone users can orbit, reset, light and inspect a static model', async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(studio);
+    const model = page.getByLabel('Three.js model');
+    await expect(model).toHaveAttribute('data-bounds', /.+/);
+    await page.screenshot({ path: info.outputPath('phone.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Signal pillar' }).click();
+    await expect(page.getByText('Static', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Clip time')).toBeDisabled();
+    await page.getByRole('button', { name: 'Reset view' }).click();
+    const before = await model.screenshot();
+    await model.dragTo(model, { sourcePosition: { x: 120, y: 160 }, targetPosition: { x: 250, y: 250 } });
+    await expect.poll(async () => (await model.screenshot()).equals(before)).toBe(false);
+    await page.getByRole('button', { name: 'Reset view' }).click();
+    await expect.poll(async () => (await model.screenshot()).equals(before)).toBe(true);
+    await page.getByLabel('Lighting').selectOption('Side light');
+    await expect.poll(async () => (await model.screenshot()).equals(before)).toBe(false);
+    const lit = await model.screenshot();
+    await page.getByRole('button', { name: 'Base colour' }).click();
+    await expect.poll(async () => (await model.screenshot()).equals(lit)).toBe(false);
+    await page.getByLabel('Surface').selectOption('Material');
+    await expect.poll(async () => (await model.screenshot()).equals(lit)).toBe(true);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375);
+    expect(errors).toEqual([]);
+});
+
+test('load failure can be retried and late completions never replace a new choice', async ({ page }) => {
+    const beacon = /\/atlas-beacon\..*glb$/;
+    await page.route(beacon, (route) => route.abort(), { times: 1 });
+    await page.goto(studio);
+    const button = page.getByRole('button', { name: 'Atlas beacon' });
+    await button.click();
+    await expect(page.getByText(/Cannot load Atlas beacon/)).toBeVisible();
+    await button.click();
+    await expect(page.getByLabel('Animation')).toHaveValue('Orbit');
+    const release = Promise.withResolvers<void>();
+    const pillar = /\/signal-pillar\..*glb$/;
+    await page.route(pillar, async (route) => {
+        await release.promise;
+        await route.continue();
+    });
+    const pending = page.waitForRequest(pillar);
+    await page.getByRole('button', { name: 'Signal pillar' }).click();
+    await pending;
+    await page.getByRole('button', { name: 'Rallar explorer' }).click();
+    await expect(page.getByLabel('Animation')).toHaveValue('Idle');
+    const late = page.waitForResponse(pillar);
+    release.resolve();
+    await (await late).finished();
+    await page.getByLabel('Animation').selectOption('Interact');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByLabel('Clip time')).not.toHaveValue('0');
+    await expect(page.getByText(/17 joints/)).toBeVisible();
+    expect((await page.request.get(studio + 'ar-eye-hunter-v1/unselected.glb')).status()).toBe(404);
+});
