@@ -15,8 +15,6 @@ import {
     updateRelicSceneMotion
 } from './relic-scene-runtime.ts';
 
-import { syncRelicAvatarPresentation } from './sync-relic-avatar-presentation.ts';
-
 /** Owns one graphics lifetime; React and room/network state stay subscribed outside it. */
 export class RelicSceneLifecycle {
     readonly runtime: RelicSceneRuntime;
@@ -152,12 +150,6 @@ export function renderRelicFrame(runtime: RelicSceneRuntime, frameTimeMs: number
     else {
         updateRelicSceneMotion(runtime, frameTimeMs);
     }
-    syncRelicAvatarPresentation({
-        avatars: runtime.avatars,
-        firstPersonRig: runtime.firstPersonRig,
-        localPlayerId: runtime.localPlayerId.value,
-        cameraMode: runtime.cameraMode.value
-    });
     const elapsedSeconds = runtime.terminal ? 0 : frameTimeMs / 1000;
     for (const avatar of runtime.avatars.values()) {
         const position = avatar.root.position;

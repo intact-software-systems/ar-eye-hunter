@@ -23,7 +23,7 @@ it('reconciles Visor entry and Overview redraw before a requested terminal image
     hand.parent = root;
     trail.setEnabled(false);
     const avatars = new Map([['alice', { feet: body, label, trail }]]);
-    let cameraMode: 'first-person' | 'overview' = 'first-person';
+    let firstPersonPlayerId: string | undefined = 'alice';
     let nowMs = 0;
     let scheduled: (() => void) | undefined;
     let frames = 0;
@@ -39,7 +39,7 @@ it('reconciles Visor entry and Overview redraw before a requested terminal image
         },
         nowMs: () => nowMs,
         renderFrame: () => {
-            syncRelicAvatarPresentation({ avatars, firstPersonRig: { root }, localPlayerId: 'alice', cameraMode });
+            syncRelicAvatarPresentation({ avatars, firstPersonRig: { root }, firstPersonPlayerId });
             scene.render();
             frames += 1;
             return 'ready';
@@ -54,7 +54,7 @@ it('reconciles Visor entry and Overview redraw before a requested terminal image
         expect(label.isEnabled()).toBe(false);
         expect(hand.isEnabled()).toBe(true);
         expect(scheduled).toBeUndefined();
-        cameraMode = 'overview';
+        firstPersonPlayerId = undefined;
         loop.invalidate();
         expect(body.isEnabled()).toBe(true);
         expect(label.isEnabled()).toBe(true);
@@ -85,15 +85,15 @@ it('preserves stationary and moving/review trail decisions while Visor suppresse
     try {
         localTrail.setEnabled(false);
         remoteTrail.setEnabled(true);
-        syncRelicAvatarPresentation({ avatars, firstPersonRig, localPlayerId: 'alice', cameraMode: 'overview' });
+        syncRelicAvatarPresentation({ avatars, firstPersonRig, firstPersonPlayerId: undefined });
         expect(localTrail.isEnabled(), 'stationary trail must remain disabled').toBe(false);
         expect(remoteTrail.isEnabled(), 'moving/review trail must retain its owner decision').toBe(true);
         localTrail.setEnabled(true);
-        syncRelicAvatarPresentation({ avatars, firstPersonRig, localPlayerId: 'alice', cameraMode: 'first-person' });
+        syncRelicAvatarPresentation({ avatars, firstPersonRig, firstPersonPlayerId: 'alice' });
         expect(localTrail.isEnabled()).toBe(false);
         expect(remoteTrail.isEnabled()).toBe(true);
         remoteTrail.setEnabled(false);
-        syncRelicAvatarPresentation({ avatars, firstPersonRig, localPlayerId: 'alice', cameraMode: 'overview' });
+        syncRelicAvatarPresentation({ avatars, firstPersonRig, firstPersonPlayerId: undefined });
         expect(localBody.isEnabled()).toBe(true);
         expect(firstPersonRig.root.isEnabled()).toBe(false);
         expect(localTrail.isEnabled()).toBe(false);

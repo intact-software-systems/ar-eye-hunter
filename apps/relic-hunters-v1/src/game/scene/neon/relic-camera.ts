@@ -13,6 +13,7 @@ import {
 } from '../relic-scene-model.ts';
 import { roomIdForCuePlayer } from './relic-review.ts';
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
+import { syncRelicAvatarPresentation } from './sync-relic-avatar-presentation.ts';
 
 const RELIC_SCENE_CAMERA_MODES: readonly RelicCameraMode[] = [
     'avatar',
@@ -110,6 +111,7 @@ export function readReducedMotionPreference(): boolean {
 
 interface RelicCameraFrame {
     readonly pose: NeonCameraPose;
+    readonly firstPersonPlayerId?: string;
     readonly smoothing: number;
 }
 
@@ -125,6 +127,11 @@ export function updateCamera(runtime: RelicSceneRuntime): void {
         : Vector3.Lerp(runtime.camera.position, frame.pose.position, frame.smoothing);
     runtime.camera.fov += (frame.pose.fov - runtime.camera.fov) * (snap ? 1 : 0.14);
     runtime.camera.setTarget(frame.pose.target);
+    syncRelicAvatarPresentation({
+        avatars: runtime.avatars,
+        firstPersonRig: runtime.firstPersonRig,
+        firstPersonPlayerId: frame.firstPersonPlayerId
+    });
 }
 
 function updateCameraFrame(
@@ -159,7 +166,7 @@ function updateCameraFrame(
             cameraPitch: runtime.cameraPitch.value
         };
         return runtime.cameraMode.value === 'first-person'
-            ? { pose: planNeonFirstPersonCameraPose(input), smoothing: 0.56 }
+            ? { pose: planNeonFirstPersonCameraPose(input), smoothing: 0.56, firstPersonPlayerId: localAvatar.playerId }
             : { pose: planNeonAvatarCameraPose(input), smoothing: 0.28 };
     }
     return runtime.cameraMode.value === 'flyover' && !runtime.terminal

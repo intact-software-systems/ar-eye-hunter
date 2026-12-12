@@ -17,6 +17,7 @@ import { computeRelicTerminalPresentationKey } from '../../src/game/scene/neon/c
 import { syncAvatars } from '../../src/game/scene/neon/relic-avatars.ts';
 import { createFacilityMaterials } from '../../src/game/scene/neon/relic-materials.ts';
 import { updateRelicMeshes, type RelicPickupPrompt } from '../../src/game/scene/neon/relic-relics.ts';
+import { syncReviewPlayback } from '../../src/game/scene/neon/relic-review.ts';
 import { RelicSceneInput } from '../../src/game/scene/neon/relic-scene-input.ts';
 import { RelicSceneLifecycle, renderRelicFrame } from '../../src/game/scene/neon/relic-scene-lifecycle.ts';
 import { RelicSceneRuntime } from '../../src/game/scene/neon/relic-scene-runtime.ts';
@@ -456,6 +457,43 @@ function createFinishedSnapshot(): RelicSceneRuntime.Input['snapshot'] {
     };
 }
 
+it('shows the local hunter in tactical review and restores the selected visor when the cue ends', () => {
+    const fixture = createFixture(() => undefined);
+    const { runtime } = fixture;
+    try {
+        showVaultHunters(runtime, 'alice');
+        runtime.cameraMode.value = 'first-person';
+        runtime.snapshot.value = {
+            ...runtime.snapshot.value,
+            phase: 'review',
+            events: [{
+                id: 'search',
+                round: 1,
+                type: 'player_searched',
+                message: 'Alice searched the vault.',
+                tone: 'mystery',
+                createdAtEpochMs: 1,
+                animationCue: { type: 'search_altar', playerId: 'alice', roomId: 'vault', durationMs: 700 }
+            }]
+        };
+        syncReviewPlayback(runtime, runtime.snapshot.value);
+        renderRelicFrame(runtime, 16);
+        const hunter = runtime.avatars.get('alice');
+        expect(runtime.camera.position.y).toBeGreaterThan(12);
+        expect(hunter?.feet.isEnabled()).toBe(true);
+        expect(runtime.firstPersonRig.root.isEnabled()).toBe(false);
+
+        runtime.review.cueStartedAtMs = performance.now() - 1000;
+        renderRelicFrame(runtime, 16);
+        expect(runtime.review.completed).toBe(true);
+        expect(hunter?.feet.isEnabled()).toBe(false);
+        expect(runtime.firstPersonRig.root.isEnabled()).toBe(true);
+    }
+    finally {
+        fixture.lifecycle.dispose();
+    }
+});
+
 it.each(
     [
         ['alice', 'bob', undefined],
@@ -467,13 +505,6 @@ it.each(
 )('separates %s from %s on the same pad with peer x offset %s', (local, remote, offset) => {
     const fixture = createFixture(() => undefined);
     const { runtime } = fixture;
-    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
-    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
-        clearRect: vi.fn(),
-        fillRect: vi.fn(),
-        strokeRect: vi.fn(),
-        fillText: vi.fn()
-    });
     try {
         showVaultHunters(runtime, local);
         const now = Date.now();
@@ -510,7 +541,6 @@ it.each(
         }
     }
     finally {
-        labelContext.mockRestore();
         fixture.lifecycle.dispose();
     }
 });
@@ -532,5 +562,17 @@ function showVaultHunters(runtime: RelicSceneRuntime, local: string): void {
             relicIds: []
         }))
     };
-    syncAvatars(runtime, runtime.snapshot.value);
+    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
+    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
+        clearRect: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn()
+    });
+    try {
+        syncAvatars(runtime, runtime.snapshot.value);
+    }
+    finally {
+        labelContext.mockRestore();
+    }
 }
