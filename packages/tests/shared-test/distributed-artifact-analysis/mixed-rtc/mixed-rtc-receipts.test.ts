@@ -1,0 +1,87 @@
+import { expect, it } from 'vitest';
+
+import { computeMixedRtcReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+
+function createStart(agentId: string, local: string, remote: string) {
+    const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
+    const event = {
+        connection: 'absenceRtc',
+        kind: 'message',
+        transport: 'realtime',
+        topic: 'rallar.browser.realtime.message',
+        payload: {
+            roomId: 'trial',
+            peerId: local,
+            remotePeerId: remote,
+            data: {
+                topic: 'black-box.absence.control',
+                marker: 'same-room-positive-control',
+                actor: 'actor-' + remote
+            }
+        }
+    };
+    const send = { actor: 'actor-' + local, results: [{ peerId: remote, result: { status: 'sent' } }] };
+    const results = [
+        { commandId: 'rtc-absence-connect', ok: true, value: { clientId: 'actor-' + local, roomId: 'trial' } },
+        { commandId: 'rtc-absence-send-control', ok: true, value: send },
+        { commandId: 'rtc-absence-positive-control', ok: true, value: { event } }
+    ];
+    const row = { agentId, commandId, ok: true, status: 'SUCCESS', replayed: false, fullResult: { commandId, ok: true, value: { results } } };
+    return { row, event, send };
+}
+
+it('reports each direction independently and keeps route observations in order', () => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    const rows = [github.row, cloudflare.row];
+    const sample = { runId: 'trial', agentId: 'cloudflare-02', selected: true, local: 'prflx', remote: 'relay', currentRoundTripTime: 0.171 };
+    expect(computeMixedRtcReceipts('trial', rows, [sample, { ...sample, remote: 'host' }, { ...sample, selected: false }])).toEqual({
+        githubToCloudflare: true,
+        cloudflareToGithub: true,
+        passed: true,
+        observations: [{ agentId: 'cloudflare-02', route: 'TURN', iceRttMs: 171 }, { agentId: 'cloudflare-02', route: 'direct', iceRttMs: 171 }]
+    });
+    cloudflare.event.payload.data.actor = 'actor-b';
+    expect(computeMixedRtcReceipts('trial', rows, [])).toEqual({
+        githubToCloudflare: false,
+        cloudflareToGithub: true,
+        passed: false,
+        observations: []
+    });
+});
+
+it('refuses replay, stale runs, ambiguous starts, invalid evidence and failed sends', () => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    const rows = [github.row, cloudflare.row];
+    for (const invalid of [[github.row], [...rows, github.row], [null, ...rows], [{ ...github.row, replayed: true }, cloudflare.row]]) {
+        expect(computeMixedRtcReceipts('trial', invalid, []).passed).toBe(false);
+    }
+    expect(computeMixedRtcReceipts('other', rows, []).passed).toBe(false);
+    github.send.results[0].result.status = 'failed';
+    expect(computeMixedRtcReceipts('trial', rows, []).githubToCloudflare).toBe(false);
+    github.send.results[0].result.status = 'sent';
+    cloudflare.event.payload.remotePeerId = 'b';
+    expect(computeMixedRtcReceipts('trial', rows, []).passed).toBe(false);
+    cloudflare.event.payload.remotePeerId = 'a';
+    github.event.payload.data.marker = 'stale';
+    expect(computeMixedRtcReceipts('trial', rows, []).cloudflareToGithub).toBe(false);
+});
+
+it('never infers direct from partial, unrelated or unselected evidence', () => {
+    const sample = { runId: 'trial', agentId: 'github-01', selected: true, local: 'host' };
+    expect(computeMixedRtcReceipts('trial', [], [sample, { ...sample, runId: 'old' }, { ...sample, agentId: 'extra' }]).observations)
+        .toEqual([{ agentId: 'github-01', route: 'unknown', iceRttMs: undefined }]);
+});
+
+it('preserves the confirmed direction when the opposite wait times out', () => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    cloudflare.row.fullResult.value.results.pop();
+    cloudflare.row.ok = false;
+    expect(computeMixedRtcReceipts('trial', [github.row, cloudflare.row], [])).toMatchObject({
+        githubToCloudflare: false,
+        cloudflareToGithub: true,
+        passed: false
+    });
+});
