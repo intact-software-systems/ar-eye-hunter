@@ -13,3 +13,4 @@
 | [GA9](game-assets/ga9.md#ga9) | Direct strides independently of avatar facing       | In force                 |
 | [GA10](game-assets/ga10.md#ga10) | Apply visual pose targets in the game renderer    | In force                 |
 | [GA11](game-assets/ga11.md#ga11) | Transfer compatible motion and dress a live actor | In force                 |
+| [GA12](game-assets/ga12.md#ga12) | Preserve opacity and offer local floor shadows | In force                 |

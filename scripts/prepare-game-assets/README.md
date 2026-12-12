@@ -16,7 +16,7 @@ without changing the shared prop. An empty list produces an empty index. See the
 [pillar description](../../assets/3d/signal-pillar/asset.json) for the expected bounds in metres,
 base-centred pivot, source revision, rights and per-prop limits.
 
-Export one scene rooted at the ID with applied transforms, opaque triangle meshes and no external
+Export one scene rooted at the ID with applied transforms, triangle meshes and no external
 resources, extensions, morph targets or cameras. Omit `animation` for static props and export them
 without clips or skins. Preparation checks both the export
 and every prepared GLB against the description, allowing 0.01 m for each bound, dimension and pivot
@@ -30,6 +30,26 @@ Preparation decodes every image and scales maps above the game's edge limit to f
 aspect ratio and writing resized pixels as PNG. Export sRGB base colour and emission separately
 from linear normals and packed occlusion (R), roughness (G) and metallic (B). Reference the same
 packed map from both occlusion and metallic-roughness. Untextured props can omit both limits.
+
+## Cutouts and tinted surfaces
+
+Use **OPAQUE** for solid surfaces, **MASK** for hard openings and **BLEND** for a
+thin translucent pane. The [fern screen](../../assets/3d/fern-screen/README.md)
+shows both with the same frame. Inspect **Fern screen** in Studio at Ultra and
+Low, then open **Pose viewer** and enable **Fern screen**. Rotate the camera
+to see the hunter through the gaps and the blue tint. Both views load the
+prepared game files. Neither game requests the screen unless a scene uses it.
+
+Use a straight-alpha PNG for leaves. Keep cutoff in [0, 1] and inspect
+coverage at the smallest size. Broaden features that merge or vanish. For a
+constant tint use base colour alpha. Keep alpha-sensitive images separate
+from opaque, emission and linear data maps. Resize filters visible colours
+with opacity as a weight. Opaque maps ignore unused alpha. Preparation
+rejects conflicting uses when a resize would alter one surface.
+
+Keep glass panes apart. Intersecting blended triangles and multiple layers
+can sort differently between renderers. This workflow provides blended
+colour, without physical refraction.
 
 ## Export animation
 
@@ -448,3 +468,19 @@ and available processor and memory hints. From low to ultra the maximum texture 
 also caps geometry. Camera coverage chooses among eligible levels with a 10% margin around
 240, 110 and 45 pixels. Distant actors sample poses less often while their clocks continue.
 Use `models.diagnostics()` to inspect actual levels, projected sizes, sample counts and errors.
+
+### Local floor shadows
+
+Choose **Ultra** explicitly in the arena or vault to add directional shadows
+on supported WebGL 2 devices. Auto leaves them off even when it chooses the
+finest models. Return to another setting to release the shadow map and restore
+the original floor appearance. Camera movement changes which objects cast.
+The lighting markers remain independent proposals.
+
+In a new scene, create the directional key first. Register each receiver
+with `models.addShadowFloor(floor)` after creating the key. The renderer uses
+one 1024 px depth map around the view and up to 16 nearby caster meshes.
+A strongly emissive floor can hide the shadow. The arena supplies a temporary
+material adjustment. Avoid sharing an adjusted material with unrelated meshes.
+See [GA12](../../docs/decisions/game-assets/ga12.md#ga12) for colour, compression
+and lighting comparisons.
