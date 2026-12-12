@@ -5,6 +5,14 @@ import {
     type PlayObject
 } from './play-space.ts';
 
+export const verticalFovDegrees = 58;
+
+interface ViewAngles {
+    readonly yaw: number;
+    readonly pitch: number;
+}
+
+const halfFov = verticalFovDegrees * Math.PI / 360;
 export const eyeHeight = 1.6;
 
 export function computePrompt(target: PlayObject | undefined) {
@@ -17,7 +25,7 @@ export function computePrompt(target: PlayObject | undefined) {
 
 export function nearestInteraction(
     player: GroundPoint,
-    yaw: number,
+    { yaw, pitch }: ViewAngles,
     objects: readonly PlayObject[]
 ): PlayObject | undefined {
     let nearest: PlayObject | undefined;
@@ -31,7 +39,15 @@ export function nearestInteraction(
             continue;
         }
         const dx = object.box.x - player.x, dz = object.box.z - player.z;
-        if (distance > 0 && -dx * Math.sin(yaw) - dz * Math.cos(yaw) < Math.hypot(dx, dz) * 0.5) {
+        const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+        if (distance > 0 && forward < Math.hypot(dx, dz) * 0.5) {
+            continue;
+        }
+        const bottom = object.elevation - eyeHeight;
+        const depth = Math.max(0, forward);
+        if (
+            Math.atan2(bottom, depth) > pitch + halfFov || Math.atan2(bottom + object.height, depth) < pitch - halfFov
+        ) {
             continue;
         }
         if (

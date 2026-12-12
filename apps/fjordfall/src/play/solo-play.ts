@@ -1,6 +1,5 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
-import { BLOCK_SIZE, GRID_SIZE } from '../drawing/extrusion.ts';
 import {
     SELF,
     type ObjectRule,
@@ -57,7 +56,6 @@ interface Pose extends GroundPoint {
 }
 
 const step = 1 / 60;
-const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export class SoloPlay {
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
@@ -71,7 +69,10 @@ export class SoloPlay {
     private contacts = new Set<PlayObject>();
     private speed = 0;
     private yaw = 0;
-    private pitch = 0;
+    private pitch = -0.25;
+    private pendingLookX = 0;
+    private pendingLookY = 0;
+    private pendingLookSeconds = 0;
     private message = '';
     private messageUntil = 0;
     private cues: typeof sounds[number][] = [];
@@ -80,21 +81,33 @@ export class SoloPlay {
     private lights = false;
 
     constructor(world: FjordWorld) {
+        this.clock.advance(0);
         this.objects = world.objects.map((item) => new PlayObject(item)).sort((a, b) => a.item.id < b.item.id ? -1 : 1);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
     }
 
     advance(elapsedSeconds: number, input: PlayInput): PlayFrame {
         this.elapsedMs += elapsedSeconds * 1000;
-        this.clock.advance(this.elapsedMs);
+        const frameSeconds = this.clock.advance(this.elapsedMs);
         this.cues = [];
         this.interact ||= input.interact;
         this.honk ||= input.honk;
         this.lights ||= input.lights;
-        this.yaw -= input.lookX;
-        this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - input.lookY));
+        this.pendingLookX += input.lookX;
+        this.pendingLookY += input.lookY;
+        this.pendingLookSeconds += frameSeconds;
 
         while (this.clock.consumeStep()) {
+            // Keep only the portion of this frame's pointer movement after the tick boundary.
+            this.pendingLookSeconds = Math.max(0, this.pendingLookSeconds - step);
+            const tail = frameSeconds > 0 ? this.pendingLookSeconds / frameSeconds : 0;
+            const remainingX = input.lookX * tail;
+            const remainingY = input.lookY * tail;
+            this.yaw -= this.pendingLookX - remainingX;
+            this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - this.pendingLookY + remainingY));
+            this.pendingLookX = remainingX;
+            this.pendingLookY = remainingY;
+
             this.tick++;
             this.simulate(input);
             this.interact = false;
@@ -120,7 +133,7 @@ export class SoloPlay {
             this.pedestrian = box;
         }
 
-        const interaction = this.interact && !driver ? nearestInteraction(box, this.yaw, this.objects) : undefined;
+        const interaction = this.interact && !driver ? this.nearby() : undefined;
         if (driver && this.interact) {
             this.exit(driver);
         }
@@ -141,6 +154,10 @@ export class SoloPlay {
             }
         }
         this.contacts = contacts;
+    }
+
+    private nearby() {
+        return nearestInteraction(this.pedestrian, { yaw: this.yaw, pitch: this.pitch }, this.objects);
     }
 
     private walk(input: PlayInput): Footprint {
@@ -224,19 +241,19 @@ export class SoloPlay {
         const y = this.driver ? this.driver.height + 0.35 : eyeHeight;
         return {
             camera: { x, y, z, yaw: this.yaw, pitch: this.pitch },
-            poses: this.objects.map(({ box, open, item, flashTick }) => ({
+            poses: this.objects.map(({ box, elevation, item, flashTick }) => ({
                 id: item.id,
                 x: box.x,
                 z: box.z,
                 yaw: box.yaw,
-                y: open ? gateLift : 0,
+                y: elevation,
                 lit: this.tick - flashTick < 15
             })),
             occupied: this.driver?.item.id,
             speed: this.speed,
             prompt: this.driver
                 ? 'Exit ' + this.driver.item.name
-                : computePrompt(nearestInteraction(this.pedestrian, this.yaw, this.objects)),
+                : computePrompt(this.nearby()),
             message: this.tick < this.messageUntil ? this.message : '',
             sounds: this.cues
         };

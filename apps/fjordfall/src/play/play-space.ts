@@ -1,7 +1,8 @@
 import {
     BLOCK_SIZE,
     computeSize,
-    computeVolume
+    computeVolume,
+    GRID_SIZE
 } from '../drawing/extrusion.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -17,6 +18,10 @@ export class PlayObject {
     box: Footprint;
     open = false;
     flashTick = -Infinity;
+    get elevation() {
+        return this.open ? GRID_SIZE * BLOCK_SIZE + 1 : 0;
+    }
+
     constructor(item: WorldObject) {
         const { id, name, rules, solid, forward, speed } = item;
         this.item = { id, name, rules: structuredClone(rules), solid, forward, speed };
