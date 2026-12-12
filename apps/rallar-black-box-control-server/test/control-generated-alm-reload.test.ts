@@ -591,6 +591,30 @@ test('the ws fenced-rejection trio reads the trusted server\'s membership-fenced
     }]]);
 });
 
+for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
+    test(`the ${carrier} left-sender-own-refusal trio reads both sends refused at their origin and delivers nothing`, async () => {
+        const { sender, receiver, recipientB } = findCatalogScenario(toCatalogInput(carrier), 'left-sender-own-refusal');
+        assert(recipientB);
+        const ports = new AlmReloadPorts(true, createFixtureParticipants(true));
+
+        const results = [
+            await ports.sender.run(toRecipeRun(sender)),
+            await ports.receiver.run(toRecipeRun(receiver)),
+            await ports.recipientB.run(toRecipeRun(recipientB))
+        ];
+
+        for (const result of results) {
+            expect(result.ok).toEqual(true);
+        }
+        expect([...ports.group.left]).toEqual(['sender']);
+        expect(findMarked(ports, 'left-sender-own-refusal').map((message) => [message.state, message.submitted, message.failure]))
+            .toEqual([
+                ['rejected', false, { kind: 'refused', reason: 'unauthorized' }],
+                ['rejected', false, { kind: 'refused', reason: 'unauthorized' }]
+            ]);
+    });
+}
+
 /** The sender's recipe before its read of the kept send's handle, and that read with what follows it, if it has one. */
 function splitAtKeptSendRead(sender: RallarBlackBoxTestRecipe): readonly [RallarBlackBoxTestRecipe, RallarBlackBoxTestRecipe | undefined] {
     const read = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-observe-acknowledged-1`);

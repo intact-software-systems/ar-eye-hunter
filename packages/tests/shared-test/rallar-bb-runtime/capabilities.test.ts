@@ -515,6 +515,54 @@ describe('rallar-bb runtime capabilities', () => {
         );
     });
 
+    it('delegates rooms.leave to the browser Rallar runtime, which leaves the room its connection names', async () => {
+        const leaves: AdapterMethodInput[] = [];
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+            readSession: () => undefined,
+            rallarRuntime: {
+                ...createBrowserRallarRequiredMethodsTestDouble(),
+                connect: async () => ({ connected: true }),
+                send: async () => ({ sent: true }),
+                refreshRoom: async () => undefined,
+                close: async () => ({ closed: true }),
+                health: async () => ({ connected: true }),
+                rooms: {
+                    leave: async (input) => {
+                        leaves.push(input);
+                        return { roomId: 'room-1', memberStatus: 'left' };
+                    }
+                }
+            }
+        });
+
+        const result = await runtime.run({ kind: 'rooms.leave', commandId: 'leave-room' });
+
+        expect(result.ok, result.error?.message).toBe(true);
+        expect(result.value).toEqual({ roomId: 'room-1', memberStatus: 'left' });
+        expect(leaves).toEqual([{}]);
+        expect(toRallarBlackBoxDiagnostics(runtime.state()).map((event) => event.topic)).toContain('rallar.bb.rooms.left');
+    });
+
+    it('reports a browser runtime without rooms commands clearly', async () => {
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+            readSession: () => undefined,
+            rallarRuntime: {
+                ...createBrowserRallarRequiredMethodsTestDouble(),
+                connect: async () => ({ connected: true }),
+                send: async () => ({ sent: true }),
+                refreshRoom: async () => undefined,
+                close: async () => ({ closed: true }),
+                health: async () => ({ connected: true })
+            }
+        });
+
+        const result = await runtime.run({ kind: 'rooms.leave', commandId: 'leave-room-unsupported' });
+
+        expect(result.ok).toBe(false);
+        expect(result.error?.message).toContain('does not support rooms commands');
+        expect(toRallarBlackBoxDiagnostics(runtime.state()).map((event) => event.topic)).toContain('rallar.bb.rooms.failed');
+    });
+
     it('honors local browser command delays before live adapter execution', async () => {
         const sendCallEpochMs: number[] = [];
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({

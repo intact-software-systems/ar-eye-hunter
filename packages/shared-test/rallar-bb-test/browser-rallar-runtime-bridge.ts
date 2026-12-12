@@ -68,6 +68,7 @@ export function createSpaBrowserRallarRuntime(): RallarBlackBoxBrowserRallarRunt
         },
         director: createSpaBrowserRallarDirectorRuntime(),
         formation: createSpaBrowserRallarFormationRuntime(),
+        rooms: { leave: async () => await (await readBrowserRallarRuntime()).leaveRoom() },
         close: async () => await (await readBrowserRallarRuntime()).close(),
         health: async (input) => {
             const rtcDiagnosticsPeerIds = decodeRtcDiagnosticsPeerIds(input?.rtcDiagnosticsPeerIds);

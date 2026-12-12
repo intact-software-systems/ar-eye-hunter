@@ -31,7 +31,6 @@ export const RALLAR_FACADE_METHODS_NOT_RECIPE_COMMANDS = [
     'auth.onChange',
     'rooms.create',
     'rooms.join',
-    'rooms.leave',
     'rooms.updateMetadata',
     'rooms.refresh',
     'rooms.onChange',

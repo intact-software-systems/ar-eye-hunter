@@ -158,6 +158,15 @@ formation command must name its room: an exact `roomRef`, or an
 `applicationId` together with a `roomId`. `workspaceId` defaults to `default`
 in the browser runtime's own room resolution, not in the control protocol.
 
+## Rooms Leave
+
+`rooms.leave` takes no field of its own: the page leaves the room its connection names through its own
+`rallar.rooms.leave`, as an application's page does, so the page's room cache holds the leave's answer. It
+returns `{ roomId, memberStatus }`, the page's own member status in that answer (`left`), or `null` when the
+answer names no snapshot or no member of the page. A leave the server writes for the page from outside it, such
+as the `http.request` self-membership write the ALM `fenced-rejection` cell sends, leaves the page unaware of its
+leave: the server refuses the left page's room read and pushes the room's state only to its members.
+
 ## Capability Metadata
 
 `RALLAR_BLACK_BOX_COMMAND_CAPABILITIES` has one entry for every

@@ -143,16 +143,59 @@ const RTC_ROOM_SNAPSHOT_ADMISSION_TEST =
     'packages/tests/shared/multicast/room-authority/rtc-room-snapshot-admission.test.ts';
 const AL_OUTBOUND_CONTROL_ADMISSION_TEST = 'packages/tests/shared/alm/al-outbound-control-admission.test.ts';
 
-/** The RTC cell of a room send from a member that left: what either RTC strategy shows of it. */
-const LEFT_SENDER_FENCED_BY_A_RECEIVER = {
+const BROWSER_LEFT_SENDER_ORIGIN_END_TEST = 'packages/tests/shared-web/messages/browser-left-sender-origin-end.test.ts';
+
+/**
+ * What either RTC strategy shows of a room send from a member that left (D1104). A page that read its own leave refuses
+ * the send at its origin. A page that has not read it sends, and a receiver that has read it fences the copy: these
+ * proofs show what the origin states of that fence.
+ */
+const LEFT_SENDER_REFUSED_AT_ITS_ORIGIN = {
     kind: 'stated',
-    outcome: { kind: 'refused', by: 'peer', reason: 'membership-fenced' },
+    outcome: { kind: 'refused', by: 'origin', reason: 'unauthorized' },
     proofs: [
+        { kind: 'lane-cell', scenarioKey: 'left-sender-own-refusal' },
+        {
+            kind: 'unit-test',
+            testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
+            testName: 'once the page read its own leave: rejected unauthorized before anything goes out',
+            because:
+                'A page whose room cache holds its own member `left` refuses its own room send at the first admission, receipted or not: `rejected`, `unauthorized`, with no attempt, so neither strategy hands it to WS.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
+            testName: 'room send to WS under rtc-with-ws-fallback after RTC refuses it unsupported',
+            because:
+                'The exception: an exclusive send, a `local-checkpoint` send that asks for a sequence and a send on a granted topic are refused `unsupported` before the departure is read, so the fallback strategy hands them to WS.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
+            testName: 'room-scoped unicast under %s once the page read its own leave: rejected unauthorized',
+            because:
+                'A peer-addressed send that names the room is a room send too: the origin reads the same refusal before it plans the direct hop.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: 'packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts',
+            testName: 'refuses the own send of an origin whose room holds its own member left',
+            because:
+                'The origin\'s room authority refuses only its own send once its room holds its own member departed, on an exact overlay and in a carrier gap alike; another sender\'s copy is left to the room authority.'
+        },
+        {
+            kind: 'unit-test',
+            testFile: 'packages/tests/shared/multicast/compute-rtc-outbound-carrier-availability.test.ts',
+            testName: 'refuses the own send of an origin whose own member in the room reads %s',
+            because:
+                'Each departed status refuses it, `left`, `removed` and `banned`; a departed row of another room does not.'
+        },
         {
             kind: 'unit-test',
             testFile: RTC_ROOM_SNAPSHOT_ADMISSION_TEST,
             testName: 'fences a sender with no live session in a roster beyond its stamp',
-            because: 'A receiver whose roster is beyond the copy\'s stamp fences a sender with no live session in it.'
+            because:
+                'A page that has not read its leave sends; a receiver whose roster is beyond the copy\'s stamp fences a sender with no live session in it.'
         },
         {
             kind: 'unit-test',
@@ -198,9 +241,11 @@ const LEFT_SENDER_FENCED_BY_A_RECEIVER = {
                 'The origin of a receiptless room send frozen to an audience refuses a frozen recipient\'s `membership-fenced` NACK and states nothing.'
         },
         {
-            kind: 'unproven',
-            closedBy:
-                'a left-sender cell over this carrier; a page that has read its own leave holds the send `pending-authority`, and nothing pins how that ends'
+            kind: 'unit-test',
+            testFile: BROWSER_LEFT_SENDER_ORIGIN_END_TEST,
+            testName: 'when every receiver fences it before the page read its leave',
+            because:
+                'A page that has not read its leave: a receiptless send every receiver fences stays `transport-accepted` past its deadline, and a receipted one ends its receipt `hop-refused`, which fails it under `rtc` and hands it to WS once under the fallback strategy, where the trusted server fences it as the `ws` cell shows.'
         }
     ]
 } as const satisfies AlmCarrierMatrixCell;
@@ -1234,25 +1279,15 @@ export const ALM_CARRIER_MATRIX = {
     },
     'left-sender-send': {
         statement:
-            'A room send from a member that left is refused by the first authority that has read the leave, the WS server or over RTC a receiver, and what its origin states of that refusal depends on what the send is owed.',
+            'A room send from a member that left is refused: over WS by the server, and over RTC by its own origin once its page read its leave. A page that has not read its leave sends, the first receiver that has read it fences the copy, and what the origin states of that fence depends on what the send is owed.',
         cells: {
             ws: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'trusted-server', reason: 'membership-fenced' },
                 proofs: [{ kind: 'lane-cell', scenarioKey: 'fenced-rejection' }]
             },
-            rtc: LEFT_SENDER_FENCED_BY_A_RECEIVER,
-            'rtc-with-ws-fallback': {
-                ...LEFT_SENDER_FENCED_BY_A_RECEIVER,
-                proofs: [
-                    ...LEFT_SENDER_FENCED_BY_A_RECEIVER.proofs,
-                    {
-                        kind: 'unproven',
-                        closedBy:
-                            'a receipted room send over this carrier: the receipt a fencing receiver ends is handed to WS as `receipt-exhausted`, where the server fences the send; nothing pins that end'
-                    }
-                ]
-            }
+            rtc: LEFT_SENDER_REFUSED_AT_ITS_ORIGIN,
+            'rtc-with-ws-fallback': LEFT_SENDER_REFUSED_AT_ITS_ORIGIN
         }
     },
     'resync-recovery-owner': {

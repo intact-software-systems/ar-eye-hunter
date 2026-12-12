@@ -29,6 +29,7 @@ import type {
     BlackBoxRallarSendInput,
     BlackBoxRallarWsSendDiagnostics
 } from './black-box-rallar-operation-contracts.ts';
+import type { BlackBoxRallarRoomLeaveDiagnostics } from './connection/black-box-rallar-room-leave.ts';
 import type { BlackBoxRallarTopicSubscriptions } from './messaging/black-box-rallar-topic-subscriptions.ts';
 
 export interface BlackBoxRallarRoomRefreshOptions {
@@ -110,6 +111,8 @@ export interface BlackBoxRallarRuntime {
     /** The congestion decisions the page counted since its last `close`; `undefined` until the facade's connect completes. */
     readCongestionCounters(): Promise<ALCongestionCounters | undefined>;
     refreshRoom(options: BlackBoxRallarRoomRefreshOptions): Promise<void>;
+    /** `rooms.leave`: the page leaves the room its connection names through its own `rallar.rooms.leave`. */
+    leaveRoom(): Promise<BlackBoxRallarRoomLeaveDiagnostics>;
     waitForRoom(
         options: BlackBoxRallarRoomWaitOptions
     ): Promise<RallarRoomTransportStatus>;

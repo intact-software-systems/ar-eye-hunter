@@ -17,7 +17,14 @@ import {
 import { MAX_GROUP_CONCURRENT_EDGE_SETUPS } from '@shared/api/group-lifecycle/to-normalized-group-lifecycle-policy.ts';
 import { readGroupRetentionState } from '@shared/api/group-retention.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import type { AuditStamp, Group, GroupMember, GroupRef, GroupStateCausalRevision } from '@shared/api/group-types.ts';
+import {
+    DEPARTED_GROUP_MEMBER_STATUSES,
+    type AuditStamp,
+    type Group,
+    type GroupMember,
+    type GroupRef,
+    type GroupStateCausalRevision
+} from '@shared/api/group-types.ts';
 import type { MutationActor } from '@shared/api/mutation-actor.ts';
 
 import type { ValidationRecord } from '../../protocol/validation-value.ts';
@@ -272,19 +279,13 @@ export function validateStoredMember(
         validateAuditStamp(value.joined, `${label} joined`);
     }
     validateAuditStamp(value.updated, `${label} updated`);
-    for (const key of ['left', 'removed', 'banned'] as const) {
+    for (const key of DEPARTED_GROUP_MEMBER_STATUSES) {
         if (value[key] !== null) {
             validateAuditStamp(value[key], `${label} ${key}`);
         }
     }
-    const lifecycleKey = value.status === 'left'
-        ? 'left'
-        : value.status === 'removed'
-        ? 'removed'
-        : value.status === 'banned'
-        ? 'banned'
-        : null;
-    for (const terminal of ['left', 'removed', 'banned'] as const) {
+    const lifecycleKey = DEPARTED_GROUP_MEMBER_STATUSES.find((terminal) => terminal === value.status) ?? null;
+    for (const terminal of DEPARTED_GROUP_MEMBER_STATUSES) {
         if ((terminal === lifecycleKey) !== (value[terminal] !== null)) {
             throw new TypeError(`${label} terminal lifecycle audits are inconsistent`);
         }

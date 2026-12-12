@@ -170,6 +170,7 @@ function availability() {
             }
         }),
         selfPeerId: 'sender',
+        selfPrincipalId: 'sender',
         observation: {
             overlayId,
             room: findGroupStateSnapshotByRef(roomRef),

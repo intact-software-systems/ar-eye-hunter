@@ -1,3 +1,4 @@
+import { isOneLine } from '../challenges/one-line.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { resolveChallenge } from '../challenges/challenge-catalog.ts';
@@ -129,6 +130,7 @@ function applyDrawingActivation(
     if (resolveChallenge(event.board) === undefined) {
         return Either.ofLeft('unknown-board');
     }
+    if (isOneLine(event.board) && event.seed.length > 1) return Either.ofLeft('board-full');
     if (new Set(event.seed.map((stroke) => stroke.strokeId)).size !== event.seed.length) {
         return Either.ofLeft('duplicate-stroke');
     }
@@ -163,7 +165,7 @@ function applyDrawingReservation(
     if (state.strokes.some((stroke) => stroke.strokeId === strokeId)) {
         return Either.ofLeft('duplicate-stroke');
     }
-    if (state.strokes.length + state.reservations.length >= MAX_SHAPES) {
+    if (state.strokes.length + state.reservations.length >= (isOneLine(state.board) ? 1 : MAX_SHAPES)) {
         return Either.ofLeft('board-full');
     }
     if (state.reservations.some((held) => held.principalId === principalId || held.strokeId === strokeId)) {

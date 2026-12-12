@@ -184,6 +184,7 @@ function validateCommandKindFields(
             return validateBooleanField(command, 'includeRtcDiagnostics', kind);
         case 'close':
             return validateStringField(command, 'targetCommandId', kind);
+        case 'rooms.leave':
         case 'stats':
         case 'reset':
             return [];

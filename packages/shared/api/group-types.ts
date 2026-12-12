@@ -24,6 +24,13 @@ export type GroupStatus = 'active' | 'archived' | 'deleted';
 
 export type GroupMemberStatus = 'invited' | 'pending' | 'active' | 'left' | 'removed' | 'banned';
 
+/** The statuses of a member that departed its group; each names the member row's own audit stamp of that departure. */
+export const DEPARTED_GROUP_MEMBER_STATUSES = [
+    'left',
+    'removed',
+    'banned'
+] as const satisfies readonly GroupMemberStatus[];
+
 export type GroupRole = 'owner' | 'admin' | 'member' | 'spectator';
 
 export type GroupJoinMode = 'invite-only' | 'code' | 'open';

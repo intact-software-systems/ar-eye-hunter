@@ -10,9 +10,7 @@ import type {
     BlackBoxRallarConnectionConfig
 } from '../black-box-rallar-operation-contracts.ts';
 import {
-    blackBoxRallarRoomRefOf,
     blackBoxRallarScopeDiagnosticsOf,
-    blackBoxRallarScopeOf,
     mergeBlackBoxRallarAuthenticationConfig
 } from '../black-box-rallar-operation-policy.ts';
 import {
@@ -27,6 +25,7 @@ import type { BlackBoxRallarAuthentication } from './black-box-rallar-authentica
 import { resolveBlackBoxRallarTransport } from './black-box-rallar-connection-policy.ts';
 import type { BlackBoxRallarConnectionState } from './black-box-rallar-connection-state.ts';
 import type { BlackBoxRallarConnectionSubscriptions } from './black-box-rallar-connection-subscriptions.ts';
+import { toBlackBoxRallarRoomLeaveOptions } from './black-box-rallar-room-leave.ts';
 
 interface TransportCloseResult {
     readonly logout: boolean;
@@ -183,18 +182,11 @@ export class BlackBoxRallarCloseOperation {
             });
             return false;
         }
-        const roomContext = {
-            roomId: config.roomId,
-            roomRef: blackBoxRallarRoomRefOf(config),
-            scope: blackBoxRallarScopeOf(config)
-        };
+        const leave = toBlackBoxRallarRoomLeaveOptions(config, config.roomId);
+        const roomContext = { roomId: leave.roomId, roomRef: leave.roomRef, scope: leave.scope };
         diagnostics.emitDiagnostic(config, 'rallar.browser.cleanup.room_leave_started', roomContext);
         try {
-            await this.#input.rallar.rooms.leave({
-                ...roomContext,
-                clearCurrent: true,
-                timeoutMs: config.rallar.timeoutMs
-            });
+            await this.#input.rallar.rooms.leave(leave);
             diagnostics.emitDiagnostic(config, 'rallar.browser.cleanup.room_leave_completed', roomContext);
             return true;
         }

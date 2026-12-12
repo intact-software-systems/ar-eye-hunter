@@ -6,7 +6,9 @@ import { readSavedDrawing } from './workshop-wire.ts';
 
 test('rapid strokes stay visible and survive a pending finish or undo', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#multiplayer').click();
+    await page.getByRole('button', { name: 'Play with friends' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    await page.getByRole('button', { name: 'Hide QR code' }).click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 20000 });
     const canvas = page.locator('#drawing');
     const rect = await readBoundingBox(canvas);
@@ -117,7 +119,9 @@ test('sixteen full-length strokes survive initial activation, freeze, retry and 
         await expect(page.locator('#count')).toHaveText(i === 0 ? '1 shape' : (i + 1) + ' shapes');
     }
     await expect(page.locator('#count')).toHaveText('16 shapes');
-    await page.locator('#multiplayer').click();
+    await page.getByRole('button', { name: 'Play with friends' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    await page.getByRole('button', { name: 'Hide QR code' }).click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 20000 });
     await expect.poll(() => seeds.get(1)?.map((stroke) => stroke.packed.length)).toEqual(Array(16).fill(288));
     await page.getByRole('button', { name: 'Ready to drop' }).click();
@@ -129,4 +133,24 @@ test('sixteen full-length strokes survive initial activation, freeze, retry and 
     await page.locator('#multiplayer').click();
     await expect(page.locator('#count')).toHaveText('16 shapes', { timeout: 20000 });
     await expect(page.locator('#phase')).toHaveText('Drawing');
+});
+
+test('a hard workshop keeps a failed line confirmation visible', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#challenge').selectOption('observatory');
+    await page.locator('#difficulty').selectOption('hard');
+    await page.getByRole('button', { name: 'Play with friends' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    await page.getByRole('button', { name: 'Hide QR code' }).click();
+    await expect(page.locator('#status')).toContainText('Your turn with the pen');
+    await page.route('**/groups/*/requests/*', async (route) => {
+        if (readSavedDrawing(route.request()) !== undefined) {
+            await route.abort('failed');
+        }
+        else {
+            await route.continue();
+        }
+    });
+    await page.locator('#drawing').click();
+    await expect(page.locator('#status')).toContainText('Shape not confirmed');
 });

@@ -345,8 +345,8 @@ const EXPECTED_OUTCOMES = {
     },
     'left-sender-send': {
         ws: toRefusedBy('trusted-server', 'membership-fenced'),
-        rtc: toRefusedBy('peer', 'membership-fenced'),
-        'rtc-with-ws-fallback': toRefusedBy('peer', 'membership-fenced')
+        rtc: toRefusedBy('origin', 'unauthorized'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'unauthorized')
     },
     'resync-recovery-owner': {
         ws: toRefusedBy('trusted-server', 'resync-required'),
@@ -391,19 +391,8 @@ const EXPECTED_OUTCOMES = {
     }
 } as const;
 
-const LEFT_SENDER_CELL =
-    'a left-sender cell over this carrier; a page that has read its own leave holds the send `pending-authority`, and nothing pins how that ends';
-
 /** Every cell some part of whose outcome nothing proves yet, and what will prove it. */
-const UNPROVEN_CELLS = [
-    ['left-sender-send', 'rtc', LEFT_SENDER_CELL],
-    ['left-sender-send', 'rtc-with-ws-fallback', LEFT_SENDER_CELL],
-    [
-        'left-sender-send',
-        'rtc-with-ws-fallback',
-        'a receipted room send over this carrier: the receipt a fencing receiver ends is handed to WS as `receipt-exhausted`, where the server fences the send; nothing pins that end'
-    ]
-] as const;
+const UNPROVEN_CELLS = [] as const;
 
 /** Every lane cell that shows only a part of its cell's outcome, and the part it shows. */
 const PARTIAL_LANE_CELLS = [
@@ -511,6 +500,7 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['reply-timeout-late', ['ws']],
     ['reply-first-wins', ['ws']],
     ['fenced-rejection', ['ws']],
+    ['left-sender-own-refusal', ['rtc', 'rtc-with-ws-fallback']],
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['fenced-catch-up', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']],

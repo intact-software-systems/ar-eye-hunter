@@ -21,7 +21,14 @@ import {
     decodeGroupPublicationGrantList,
     type GroupPublicationGrant
 } from './group-publication/group-publication-grants.ts';
-import type { Group, GroupEvent, GroupMember, GroupPresenceSession, GroupStateCausalRevision } from './group-types.ts';
+import {
+    DEPARTED_GROUP_MEMBER_STATUSES,
+    type Group,
+    type GroupEvent,
+    type GroupMember,
+    type GroupPresenceSession,
+    type GroupStateCausalRevision
+} from './group-types.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
 import type { StateScope } from './state-types.ts';
 
@@ -385,10 +392,8 @@ function validateDeltaMember(
     if (member.status === 'active' && member.joined === null) {
         fail(`${label} active member joined is required`);
     }
-    const expectedTerminal = member.status === 'left' || member.status === 'removed' || member.status === 'banned'
-        ? member.status
-        : null;
-    for (const terminal of ['left', 'removed', 'banned'] as const) {
+    const expectedTerminal = DEPARTED_GROUP_MEMBER_STATUSES.find((terminal) => terminal === member.status) ?? null;
+    for (const terminal of DEPARTED_GROUP_MEMBER_STATUSES) {
         if ((terminal === expectedTerminal) !== (member[terminal] !== null)) {
             fail(`${label} terminal lifecycle is invalid`);
         }

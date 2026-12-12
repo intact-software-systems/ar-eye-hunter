@@ -74,6 +74,7 @@ Where a send is handed to WS (`at`):
 - `unproven`: nothing proves this part of the outcome yet. `closedBy` names what will.
 
 A cell may list several proofs. An `unproven` proof beside others says which part is still open.
+Since #1173 no cell holds one, and the test's `UNPROVEN_CELLS` is empty.
 
 ## How the catalogue reads the matrix
 

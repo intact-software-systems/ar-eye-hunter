@@ -526,13 +526,13 @@ describe('the ALM lane plan', () => {
             resolveAlmLaneCellOrder({
                 scenarios: toFamilyCatalog('three-agent', 'rtc'),
                 order: 'shuffled',
-                seed: 39,
+                seed: 7,
                 only: [],
                 mintSeed: refuseMint
             }).scenarios
         );
         const plan = resolveAlmLanePlan({
-            ...toPlanInput('three-agent', { order: 'shuffled', seed: 39 }),
+            ...toPlanInput('three-agent', { order: 'shuffled', seed: 7 }),
             scenarios: toFamilyCatalog('three-agent', 'rtc')
         });
         const keys = plan.cells.map((cell) => cell.scenarioKey);
@@ -545,7 +545,7 @@ describe('the ALM lane plan', () => {
 
     it('a room per cell ignores the constraint', () => {
         const plan = resolveAlmLanePlan({
-            ...toPlanInput('three-agent', { order: 'shuffled', seed: 39, rooms: 'cell' }),
+            ...toPlanInput('three-agent', { order: 'shuffled', seed: 7, rooms: 'cell' }),
             scenarios: toFamilyCatalog('three-agent', 'rtc')
         });
 

@@ -151,7 +151,7 @@ export interface BlackBoxBrowserRoomsDependency {
         room: Parameters<BrowserRallarRooms['join']>[0],
         options?: Parameters<BrowserRallarRooms['join']>[1]
     ): Promise<void>;
-    leave(input?: Parameters<BrowserRallarRooms['leave']>[0]): Promise<void>;
+    leave(input?: Parameters<BrowserRallarRooms['leave']>[0]): ReturnType<BrowserRallarRooms['leave']>;
     formation(
         room: Parameters<BrowserRallarRooms['formation']>[0]
     ): RallarRoomFormation;
@@ -461,9 +461,7 @@ function toBlackBoxBrowserRuntimeDependency(
             join: async (room, options) => {
                 await rooms.rooms.join(room, options);
             },
-            leave: async (options) => {
-                await rooms.rooms.leave(options);
-            },
+            leave: async (options) => await rooms.rooms.leave(options),
             formation: (room) => rooms.rooms.formation(room)
         },
         messages: messaging.messages,

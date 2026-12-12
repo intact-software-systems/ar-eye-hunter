@@ -1003,6 +1003,7 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
     'formation.readiness': strictCommandSchema('formation.readiness', {
         ...commandRoomProperties
     }),
+    'rooms.leave': strictCommandSchema('rooms.leave', {}),
     health: strictCommandSchema('health', {
         includeRtcDiagnostics: booleanSchema
     }),

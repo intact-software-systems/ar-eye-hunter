@@ -36,7 +36,13 @@ export const workshopTest = test.extend<WorkshopFixtures & WorkshopOptions>({
                 if (setup) {
                     await setup(page);
                 }
+                if (url === '/') {
+                    await page.getByRole('button', { name: 'Play with friends' }).click();
+                }
                 await page.locator('#multiplayer').click();
+                if (url === '/') {
+                    await page.getByRole('button', { name: 'Hide QR code' }).click();
+                }
                 await expect(page.locator('#room-status')).toContainText('/4 players', { timeout: 25000 });
                 return page;
             });

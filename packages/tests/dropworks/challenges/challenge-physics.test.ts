@@ -11,6 +11,9 @@ import type {
     ChallengeWorld
 } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
 import { DrawbridgePhysics } from '../../../../apps/dropworks/src/challenges/drawbridge-physics.ts';
+import { LastFerryAcross } from '../../../../apps/dropworks/src/challenges/last-ferry-across.ts';
+import { LastMailAcross } from '../../../../apps/dropworks/src/challenges/last-mail-across.ts';
+import { MarbleMidway } from '../../../../apps/dropworks/src/challenges/marble-midway.ts';
 import { NightTrain } from '../../../../apps/dropworks/src/challenges/night-train.ts';
 import { PotteryShop } from '../../../../apps/dropworks/src/challenges/pottery-shop.ts';
 import type { BoardStroke } from '../../../../apps/dropworks/src/drawing/ink.ts';
@@ -35,6 +38,23 @@ describe('Dropworks fixed challenges', () => {
     it('a lowered bridge blocks the tug, a weight on its short arm lets it berth', () => {
         expect(play(DrawbridgePhysics, []).result).toBe('blocked');
         expect(play(DrawbridgePhysics, [[[2.6, 5.4], [3.3, 5.8], [3.4, 5.35], [2.7, 5.35]]]).result).toBe('berthed');
+    });
+
+    it('the postal van falls into the washout unless its wheels can carry it across', () => {
+        expect(play(LastMailAcross, []).result).toBe('stranded');
+        expect(play(LastMailAcross, [[[5, 3.7], [11, 3.7]]]).result).toBe('delivered');
+        expect(play(LastMailAcross, [[[5, 3.7], [7.8, 4.3], [11, 3.7]]]).result).toBe('delivered');
+    });
+
+    it('the ferry leaves the van behind without a ramp, and carries a van launched within the ink allowance', () => {
+        expect(play(LastFerryAcross, []).result).toBe('missed');
+        expect(play(LastFerryAcross, [[[4, 5], [13.5, 3]]]).result).toBe('ink-limit');
+        expect(play(LastFerryAcross, [[[3.9, 4.95], [7, 2.6]]]).result).toBe('delivered');
+    });
+
+    it('both marbles need a continuous route across the gap to reach the finish cup', () => {
+        expect(play(MarbleMidway, []).result).toBe('derailed');
+        expect(play(MarbleMidway, [[[4.65, 4.65], [8.85, 4.02]]]).result).toBe('finished');
     });
 
     it('train braking dislodges an unsecured case and a drawn hook holds it on the rack', () => {

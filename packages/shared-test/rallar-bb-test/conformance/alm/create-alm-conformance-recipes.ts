@@ -114,6 +114,7 @@ import { flushOnHide } from './scenarios/local-checkpoint/flush-on-hide.ts';
 import { fencedCatchUp } from './scenarios/membership-fence/fenced-catch-up.ts';
 import { fencedDelivery } from './scenarios/membership-fence/fenced-delivery.ts';
 import { fencedRejection } from './scenarios/membership-fence/fenced-rejection.ts';
+import { leftSenderOwnRefusal } from './scenarios/membership-fence/left-sender-own-refusal.ts';
 import { noFallbackAfterDeadline } from './scenarios/no-fallback-after-deadline.ts';
 import { notYetInSync } from './scenarios/not-yet-in-sync.ts';
 import { orderingResync } from './scenarios/ordering-resync.ts';
@@ -333,6 +334,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     fencedDelivery,
     fencedCatchUp,
     fencedRejection,
+    leftSenderOwnRefusal,
     handOverMidStream,
     handOverLeftOut,
     handOverLateJoiner,

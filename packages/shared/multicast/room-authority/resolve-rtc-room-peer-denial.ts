@@ -1,10 +1,11 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { isSameGroupRef } from '../../api/api-type-utils.ts';
-import type {
-    GroupMember,
-    GroupPresenceSession,
-    GroupRef,
-    GroupSnapshot
+import {
+    DEPARTED_GROUP_MEMBER_STATUSES,
+    type GroupMember,
+    type GroupPresenceSession,
+    type GroupRef,
+    type GroupSnapshot
 } from '../../api/group-types.ts';
 
 export type RtcRoomAuthorityDenial =
@@ -17,9 +18,10 @@ export type RtcRoomAuthorityDenial =
         readonly reason: string;
         /**
          * Current edge absence denies sending without declaring retained origin work permanently unroutable; a
-         * sender no longer in the roster it stamped is fenced, which the receiver tells its immediate hop.
+         * sender no longer in the roster it stamped is fenced, which the receiver tells its immediate hop. An origin
+         * whose own member row departed the room refuses its own room sends, a peer-addressed one included.
          */
-        readonly cause: 'authority-rejected' | 'edge-unavailable' | 'membership-fenced';
+        readonly cause: 'authority-rejected' | 'edge-unavailable' | 'membership-fenced' | 'sender-departed';
     };
 
 export interface RtcRoomSessionObservation {
@@ -68,6 +70,24 @@ export function resolveRtcRoomPeerDenial(
         cause: 'authority-rejected',
         reason: 'Room member authority is inactive or in another scope'
     };
+}
+
+/**
+ * An origin judges its own send by its own member row as well. A room snapshot holds no session of a member that left,
+ * was removed or was banned, so its session alone reads as awaited; the member row says the page departed, which it
+ * reads from its own leave's answer (D1104). A receiver never asks this: it fences a sender on the roster it stamped.
+ */
+export function resolveRtcRoomOwnDepartureDenial(
+    roomRef: GroupRef,
+    snapshot: GroupSnapshot,
+    selfPrincipalId: string
+): RtcRoomAuthorityDenial | undefined {
+    const member = snapshot.members.find((candidate) =>
+        candidate.principalId === selfPrincipalId && isSameGroupRef(candidate, roomRef)
+    );
+    return member !== undefined && DEPARTED_GROUP_MEMBER_STATUSES.some((status) => status === member.status)
+        ? { kind: 'unauthorized', cause: 'sender-departed', reason: 'Room sender has left the room' }
+        : undefined;
 }
 
 export function resolveRtcRoomRosterPosition(message: ALMessage, snapshot: GroupSnapshot): RtcRoomRosterPosition {

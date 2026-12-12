@@ -77,8 +77,7 @@ unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receip
 signs every ordinary RTC room send, #1006, #1030, #1114, #1122 and #1142 build continuity across a
 fallback hand-over, and #1109 makes the `full` scope over `ws` a required gate. Still open: the
 limits page's Blockers for 1.0 (the hand-over case left to T1's slice 5b, the first hosted load
-rung, and the reclaim of a browser store whose schema does not match); the matrix's three `unproven`
-proofs, each for a sender that left before it sent; the `full` scope as a required gate over `rtc`
+rung, and the reclaim of a browser store whose schema does not match); the `full` scope as a required gate over `rtc`
 and `rtc-with-ws-fallback`; the upgrade rule's reload signal and rehearsal; and a game consumer for
 each mode.
 
@@ -289,10 +288,9 @@ stage, and that a proof may stay `unproven` while it names what closes it and a 
 list. The [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md)
 states each such capability's outcome on each carrier with its proof, in
 [`alm-carrier-matrix.ts`](../packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts):
-31 capabilities, with 3 `unproven` proofs in 2 cells: `left-sender-send` under `rtc` and under
-`rtc-with-ws-fallback`
-(`UNPROVEN_CELLS` in
-[`alm-carrier-matrix.test.ts`](../packages/tests/shared-test/alm-carrier-matrix.test.ts)). Among
+31 capabilities, with no `unproven` proof (`UNPROVEN_CELLS` in
+[`alm-carrier-matrix.test.ts`](../packages/tests/shared-test/alm-carrier-matrix.test.ts) is empty
+since #1173). Among
 the rows: an exclusive claim is decided by the WS server alone; `world` is refused on RTC; a send to
 the server peer is refused on `rtc`; an RTC room audience over 256 sessions is refused on RTC;
 relays can read an RTC payload; a reply travels WS. The limits page lists what each costs under
@@ -419,6 +417,14 @@ the limits page states as 20 to 60 s ([Carriers](./rallar-alm-limits.md#carriers
   left the room or was removed; the copy carries its origin's signature, so the relay vouches only
   for when it handed it over ([Carriers](./rallar-alm-limits.md#carriers);
   [inbound README](../packages/shared/alm/inbound/README.md)).
+- Over RTC a member that left a room refuses its own room send, a room unicast included, once its
+  page read its departure from the answer of its own `rooms.leave`: `rejected`, `refused`
+  `unauthorized`, no attempt, and the fallback strategy hands it to no carrier. The exception: an
+  exclusive send, a `local-checkpoint` send that asks for a sequence and a send on a granted topic
+  are refused `unsupported` before the departure is read, so the fallback strategy hands them to WS,
+  whose server fences them. A send made before that answer, or by a page that departed by another
+  path, still goes out, and its receivers fence it (D1104; [Carriers](./rallar-alm-limits.md#carriers);
+  [Membership Fencing](./rallar-api-reference.md#membership-fencing)).
 
 ## Upgrades
 

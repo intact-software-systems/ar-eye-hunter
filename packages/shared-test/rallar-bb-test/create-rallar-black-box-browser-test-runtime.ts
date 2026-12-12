@@ -61,7 +61,7 @@ export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserComm
 const DEFAULT_WS_OPEN_TIMEOUT_MS = 5_000;
 const DEFAULT_HTTP_BODY_LIMIT = 64_000;
 
-const FEATURE_COMMAND_PREFIXES: readonly string[] = ['crdt.', 'director.', 'formation.'];
+const FEATURE_COMMAND_PREFIXES: readonly string[] = ['crdt.', 'director.', 'formation.', 'rooms.'];
 
 namespace BrowserCommandAdapter {
     export interface ClosedResources {
