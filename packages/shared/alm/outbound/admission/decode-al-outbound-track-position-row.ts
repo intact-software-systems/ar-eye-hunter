@@ -17,6 +17,11 @@ export function decodeALOutboundTrackPositionRow(value: unknown): ALOutboundTrac
     return { seq };
 }
 
+/** The row that holds `seq`; none for `0`, a recipient no carrier sent the track, whose row is removed. */
+export function toALOutboundTrackPositionRow(seq: number): ALOutboundTrackPositionRow | undefined {
+    return seq > 0 ? { seq } : undefined;
+}
+
 /**
  * The recipients' positions a sent row's first recording read, `0` for one never sent the track. Nothing recorded
  * reads `null`: a stored row or payload omits the field, and an effect payload not yet stored holds `null`, which the

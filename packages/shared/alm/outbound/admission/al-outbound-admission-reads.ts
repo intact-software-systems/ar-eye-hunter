@@ -132,7 +132,6 @@ import {
     type ALOutboundSequenceMintRead,
     type ALOutboundTrackRowReads
 } from './sequencing/read-al-outbound-sequence-mint.ts';
-import { toALOutboundSetBackRecipientPeerIds } from './sequencing/resolve-al-outbound-recorded-set-back-seq.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
@@ -983,9 +982,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
     /**
      * The rows an ordering report moves: each recipient it says the server sent the sequence, as last named on the
      * reported message's track, that track's room-wide sent position, and the recording carrier pair's own positions on
-     * it, with that pair's rows of the sequences a recipient it sets back stood at
-     * (`readALOutboundRecordedSetBack`). A report that names a sequence its message does not hold moves nothing, and
-     * a pair that shares no head has no other carrier to tell.
+     * it, with what a set-back reads of that pair (`readALOutboundRecordedSetBack`). A report that names a sequence its
+     * message does not hold moves nothing, and a pair that shares no head has no other carrier to tell.
      */
     async readReportTrackPositions(
         session: ALAdmissionReadSession,
@@ -1012,21 +1010,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
             recordedPositions,
             recordedSetBack: recording === undefined
                 ? undefined
-                : await readALOutboundRecordedSetBack(
-                    {
-                        ...this.toObservedSentRowReads(session, recording),
-                        listRecordedSequences: () => this.listTrackSequences(session, recording, trackKey),
-                        readOwnOrderingMessageId: (seq) => this.readOrderingMessageId(session, trackKey, seq)
-                    },
-                    {
-                        report,
-                        recipientPeerIds: toALOutboundSetBackRecipientPeerIds(
-                            recordedPositions,
-                            report.seq,
-                            recipientPeerIds
-                        )
-                    }
-                )
+                : await readALOutboundRecordedSetBack({
+                    ...this.toObservedSentRowReads(session, recording),
+                    listRecordedSequences: () => this.listTrackSequences(session, recording, trackKey),
+                    readOwnOrderingMessageId: (seq) => this.readOrderingMessageId(session, trackKey, seq)
+                }, { report, recordedPositions, reachedPeerIds: recipientPeerIds })
         };
     }
 

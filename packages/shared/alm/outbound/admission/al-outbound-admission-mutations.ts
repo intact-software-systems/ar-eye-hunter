@@ -48,6 +48,7 @@ import {
 } from './al-outbound-ordering-track-keys.ts';
 import {
     decodeALOutboundTrackPositionRow,
+    toALOutboundTrackPositionRow,
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
 import {
@@ -495,7 +496,7 @@ export class ALOutboundAdmissionMutations {
                 const key = toALOutboundSentPositionKey(namespace, mutation.trackKey, mutation.recipientPeerId);
                 return {
                     key,
-                    value: mutation.seq > 0 ? { seq: mutation.seq } : undefined,
+                    value: toALOutboundTrackPositionRow(mutation.seq),
                     expireAtTimestamp,
                     guard: { kind: 'recorded-sent-position', expected: { seq: mutation.observedSeq } }
                 };

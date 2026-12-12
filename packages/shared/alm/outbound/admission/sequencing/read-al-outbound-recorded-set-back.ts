@@ -7,6 +7,7 @@ import {
 import {
     AL_OUTBOUND_RECORDED_SET_BACK_WALK_LIMIT,
     resolveALOutboundRecordedSetBackSeq,
+    toALOutboundSetBackRecipientPeerIds,
     type ALOutboundRecordedSequence,
     type ALOutboundRecordedSetBackRead
 } from './resolve-al-outbound-recorded-set-back-seq.ts';
@@ -21,8 +22,10 @@ export interface ALOutboundRecordedSetBackReads<TPrepared> extends ALOutboundObs
 
 export interface ReadALOutboundRecordedSetBackInput {
     readonly report: Pick<ALOrderingReportPayload, 'msgId' | 'seq'>;
-    /** The recipients the recording pair holds at the report's sequence that the report does not name reached. */
-    readonly recipientPeerIds: readonly string[];
+    /** Every recipient's own sent position of the recording pair on the report's track. */
+    readonly recordedPositions: Readonly<Record<string, number>>;
+    /** The sessions the report names the server sent the sequence. */
+    readonly reachedPeerIds: readonly string[];
 }
 
 /**
@@ -39,7 +42,12 @@ export async function readALOutboundRecordedSetBack<TPrepared>(
     reads: ALOutboundRecordedSetBackReads<TPrepared>,
     input: ReadALOutboundRecordedSetBackInput
 ): Promise<ALOutboundRecordedSetBackRead | undefined> {
-    const { report, recipientPeerIds } = input;
+    const { report } = input;
+    const recipientPeerIds = toALOutboundSetBackRecipientPeerIds(
+        input.recordedPositions,
+        report.seq,
+        input.reachedPeerIds
+    );
     if (recipientPeerIds.length === 0) {
         return undefined;
     }
