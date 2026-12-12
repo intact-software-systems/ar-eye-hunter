@@ -3447,8 +3447,9 @@ and added one row to the matrix.
     (`rtc-two-route-repair-charge.test.ts`). One limit is stated, as the maintainer ruled on
     2026-12-12 ("State it as a limit"), and pinned by a case of that test: the cap counts a hint's
     claims, so a route whose hint's first two claims failed before they dispatched loses its copy
-    when another route's hint has already sent, until the receiver's next numbered request, 1, 2 or
-    4 s later.
+    when another route's hint has already sent, until the receiver's next numbered request, up to
+    1.5, 3 or 6 s later (1, 2 or 4 s, stretched by up to 1.5); a route capped at request 4 gets no
+    further request.
 12. **The small ruled fixes.** The fix for a grant holder the room authority does not admit
     reading `acknowledged` with zero recipients, test first, in a pull request of its own, and
     T2's other three stated as limits: #992 (T2), on `main`;

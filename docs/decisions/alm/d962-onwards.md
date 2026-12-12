@@ -4336,14 +4336,16 @@ The question on the post-admission ends and its options, word for word as put to
   - A second run that re-sent its first copy still spends the rerun: a new route at the third run
     is capped.
   - A claim that failed before it dispatched spends a run. A hint whose first two claims failed that
-    way (a storage error, a lost write race, a page reload) sends at its third
-    only while its attempt has no send. If another route's hint already sent for the attempt, it
-    sends nothing, so that route loses its copy, with no layout change; `main` sends it. The
-    maintainer ruled to state this as a limit rather than name the route in the send's stored
-    identity (the third question below). The receiver still has the other route's copy; if that is
-    lost too, its next numbered request, 1, 2 or 4 s later, brings a fresh one. With one failed
-    claim, or none, the route's hint sends. How often two claims fail this way in real use is not
-    measured.
+    way (a storage error, three lost write races in one claim (`AL_OUTBOUND_COMMIT_ATTEMPTS`), a
+    page reload) sends at its third only while its attempt has no send. If another route's hint
+    already sent for the attempt, it sends nothing, so that route loses its copy, with no layout
+    change; `main` sends it. The maintainer ruled to state this as a limit rather than name the
+    route in the send's stored identity (the third question below). The receiver still has the other
+    route's copy; if that is lost too, its next numbered request brings a fresh one. That request
+    comes 1, 2 or 4 s after the one before it, each interval stretched by up to 1.5
+    (`gapRenewalMaxStretch`), so up to 1.5, 3 or 6 s later. A route capped at request 4, the last of
+    the default budget, gets no further request and no copy. With one failed claim, or none, the
+    route's hint sends. How often two claims fail this way in real use is not measured.
   - One hint sends at most two runs' copies. Each reporting route's hint does, so a request reported
     on N routes writes at most 2N runs' copies.
   - A run past the second claim is capped only once its read of the sent row shows a send of the

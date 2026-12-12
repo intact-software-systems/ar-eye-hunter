@@ -117,18 +117,19 @@ message's sent row already names a send of its attempt, whatever copy that send 
 ([`hasALOutboundAttemptSend`](./to-al-outbound-effect-id.ts)), charges nothing, so a hint re-executed after a conflict
 or an expired lease charges nothing more, even when a changed layout re-plans its copy, which is still written up to
 the hint's cap (D1107). Each route's report is its own hint, so each reporting route draws its own frame; only a hint's
-re-plans are capped, with the one limit below. The lane hands each run its claim of the hint's work row, and a hint's first claim and its second
-send what they plan; a run past the second claim sends no copy its attempt has not sent, once the attempt has sent one
-([`isALOutboundRepairDispatchSkipped`](./al-outbound-repair-retransmission.ts)). The skipped copy writes no send row and
-no frame and is not charged. The cap counts claims, not sends: a second run that re-sent its first copy still spends the
-rerun, a claim that failed before it dispatched spends a run, and one hint sends at most two runs' copies. The limit,
-which the maintainer ruled to state (D1107): the sent row does not name the route of a send, so a route whose hint's
-first two claims failed before they dispatched (a storage error, a lost write race, a page reload)
-loses its copy when another route's hint has already sent for the attempt; its third claim sends nothing, where `main`
-sends. The receiver still has the other route's copy, and if that is lost too, its next numbered request, 1, 2 or 4 s
-later, brings a fresh one. A numbered
-request's receiver asks again under its next number, which is charged; an un-numbered request's repeat is a
-`duplicate`, so nothing more is sent for a capped copy of one.
+re-plans are capped, with the one limit below. The lane hands each run its claim of the hint's work row, and a hint's
+first claim and its second send what they plan; a run past the second claim sends no copy its attempt has not sent, once
+the attempt has sent one ([`isALOutboundRepairDispatchSkipped`](./al-outbound-repair-retransmission.ts)). The skipped
+copy writes no send row and no frame and is not charged. The cap counts claims, not sends: a second run that re-sent its
+first copy still spends the rerun, a claim that failed before it dispatched spends a run, and one hint sends at most two
+runs' copies. The limit, which the maintainer ruled to state (D1107): the sent row does not name the route of a send, so
+a route whose hint's first two claims failed before they dispatched (a storage error, three lost write races in one
+claim (`AL_OUTBOUND_COMMIT_ATTEMPTS`), a page reload) loses its copy when another route's hint has already sent for the
+attempt; its third claim sends nothing, where `main` sends. The receiver still has the other route's copy, and if that
+is lost too, its next numbered request brings a fresh one: 1, 2 or 4 s after the request before it, each interval
+stretched by up to 1.5 (`gapRenewalMaxStretch`), so up to 1.5, 3 or 6 s later. A route capped at request 4, the last of
+the default budget, gets no further request and no copy. A numbered request's receiver asks again under its next number,
+which is charged; an un-numbered request's repeat is a `duplicate`, so nothing more is sent for a capped copy of one.
 A ranged hint's sequences are charged per gap -- receiver, ordering track, sequence and request number
 ([`toALOutboundRepairGapAttemptIdentity`](./to-al-outbound-effect-id.ts)), never the hop that reported it -- so a
 later frame's report of the same gap, which repeats its number, charges nothing, and a renewal is a new attempt that

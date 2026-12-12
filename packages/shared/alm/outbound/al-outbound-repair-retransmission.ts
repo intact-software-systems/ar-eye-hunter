@@ -79,10 +79,12 @@ const AL_OUTBOUND_REPAIR_HINT_SENDING_CLAIMS = 2;
  * sent.
  *
  * A limit the maintainer ruled to state (D1107): the sent row does not name the route of a send, so the attempt's send
- * may be another route's. A hint whose first two claims failed before they dispatched (a storage error, a lost write
- * race, a page reload) sends nothing at its third once another route's hint has sent for the
- * attempt, so that route loses its copy, which `main` sends. The receiver has the other route's copy; if that is lost
- * too, its next numbered request brings a fresh one, 1, 2 or 4 s later.
+ * may be another route's. A hint whose first two claims failed before they dispatched (a storage error, three lost
+ * write races in one claim (`AL_OUTBOUND_COMMIT_ATTEMPTS`), a page reload) sends nothing at its third once another
+ * route's hint has sent for the attempt, so that route loses its copy, which `main` sends. The receiver has the other
+ * route's copy; if that is lost too, its next numbered request brings a fresh one: 1, 2 or 4 s after the request before
+ * it, each interval stretched by up to 1.5 (`gapRenewalMaxStretch`), so up to 1.5, 3 or 6 s later. A route capped at
+ * request 4, the last of the default budget, gets no further request and no copy.
  */
 export function isALOutboundRepairDispatchSkipped<TPrepared>(
     input: ALOutboundRepairDispatchSkipInput<TPrepared>
