@@ -25,6 +25,7 @@ import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-run
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
+import { toALOutboundSentMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALOutboundCommitBundle } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import {
     AL_ORDERING_REPORT_WAIT_MS,
@@ -38,9 +39,11 @@ import {
     decodeALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createInMemoryALAdmissionState } from '@shared/mod.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -246,6 +249,34 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         // RTC's 2 may still be on its way to d when 3 overtakes it: d waits for it, then takes it in order.
         expect(observeAtRecipient(third, 'd', 1).status).toBe('gap');
         expect(observeAtRecipient(sentTowardD, 'd', 1).status).toBe('in-order');
+    });
+
+    it('reads the handed-over message\'s sent row and each of its sends in the RTC pair, which a WS-minted sequence\'s report does not (D1108)', async () => {
+        const handedOver = new Set<string>();
+        const backend = createReadLoggingBackend(createMemoryBackend());
+        const { ws, origin, stores } = createFallbackSession(handedOver, backend);
+        await sendOnRtc(origin, 'rtc-1', 1);
+        const rtc = await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
+        await origin.manager.handOver(rtc.message.id.msgId);
+        handedOver.add(rtc.message.id.msgId);
+        const copy = await enqueueMinted(ws, rtc.message);
+        const minted = await enqueueMinted(ws, createRoomBroadcast('ws-3'));
+        const namespace = stores.rtc.admissionStore.namespace;
+        const sends = (await stores.rtc.admissionStore.readStoredMessage(rtc.message.id.msgId))!.sendEffectIds;
+        const positions = `L ${namespace}:sent-position:["chat:a:0",`;
+        const pairWork = toALOutboundWorkKey(namespace, '');
+        const isPairRead = (key: string) => key.includes(namespace) || key.startsWith(`W ${pairWork.topicId}/${pairWork.resourceId}/`);
+
+        const handedOverReads = await readReportKeys(stores, backend, copy);
+        const mintedReads = await readReportKeys(stores, backend, minted);
+
+        // Every report lists the pair's positions; one the pair recorded also reads its sent row and each send of it.
+        expect(handedOverReads.filter(isPairRead).sort()).toEqual([
+            positions,
+            `R ${toALOutboundSentMessageKey(namespace, rtc.message.id.msgId)}`,
+            ...sends.map((effectId) => `W ${toKeyAsString(toALOutboundWorkKey(namespace, effectId))}`)
+        ].sort());
+        expect(mintedReads.filter(isPairRead)).toEqual([positions]);
     });
 
     it('does not stall a recipient the dequeue dropped from a handed-over send once that send has expired (D1108)', async () => {
@@ -576,8 +607,8 @@ describe('one ordering head per session track, whichever carrier mints on it', (
  * The WS carrier runtime and the RTC origin of one session over their stores, minting on one head per track, sending
  * to b, c and d.
  */
-function createFallbackSession(handedOver: ReadonlySet<string> = new Set()) {
-    const stores = createSessionCarrierStores();
+function createFallbackSession(handedOver: ReadonlySet<string> = new Set(), backend = createMemoryBackend()) {
+    const stores = createSessionCarrierStores(backend);
     const origin = createRtcOriginOverlayFixture({
         snapshot: createOriginSnapshot(['a', 'b', 'c', 'd'], 1),
         nextHopPeerIds: ['b'],
@@ -650,6 +681,43 @@ async function sendOnRtc(
     await origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
     await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(count), { timeout: timeoutMs });
     return origin.channels.b!.sent[count - 1]!;
+}
+
+/** The keys the WS pair's admission read of `message`'s ordering report reads, dropping d. */
+async function readReportKeys(
+    stores: SharedHeadCarrierStores,
+    backend: ReturnType<typeof createReadLoggingBackend>,
+    message: ALMessage
+): Promise<readonly string[]> {
+    const report = parseALControlMessage(createServerOrderingReport(message, ['b', 'c', 'd'], ['d']));
+    if (report?.type !== 'ordering-report') {
+        throw new TypeError('Expected an ordering report');
+    }
+    return await backend.logReads(() => stores.ws.admissionStore.readOrderingReportAdmission(report.payload));
+}
+
+/** A backend that names each key its read sessions read while `logReads` runs: `R` a row, `L` a prefix, `W` a work row. */
+function createReadLoggingBackend(inner: ALAdmissionWorkBackend) {
+    let logged: string[] | undefined;
+    const log = (entry: string) => logged?.push(entry);
+    const backend: ALAdmissionWorkBackend = Object.create(inner);
+    backend.readWithin = (read) =>
+        inner.readWithin((session) =>
+            read({
+                read: (key, decode) => (log(`R ${key}`), session.read(key, decode)),
+                list: (prefix, decode) => (log(`L ${prefix}`), session.list(prefix, decode)),
+                readWork: (key) => (log(`W ${toKeyAsString(key)}`), session.readWork(key))
+            })
+        );
+    return Object.assign(backend, {
+        async logReads(run: () => Promise<unknown>): Promise<readonly string[]> {
+            logged = [];
+            await run();
+            const keys = logged;
+            logged = undefined;
+            return keys;
+        }
+    });
 }
 
 /** Holds the commit of `message`'s ordering report until released, and records the status of each of its commits. */

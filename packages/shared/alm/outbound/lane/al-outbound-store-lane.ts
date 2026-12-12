@@ -40,7 +40,7 @@ import type {
     ALOutboundEffectSnapshot
 } from '../admission/al-outbound-admission-store.ts';
 import { ALOutboundDispatchAdmission } from '../al-outbound-dispatch-admission.ts';
-import { ALOutboundMessageEffects } from '../al-outbound-message-effects.ts';
+import { ALOutboundMessageEffects, toALOutboundUnsubmittedSendOutcome } from '../al-outbound-message-effects.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsSink,
@@ -676,7 +676,9 @@ export class ALOutboundStoreLane<TPrepared> {
         if (endedReason !== undefined) {
             recordALOutboundClaimTerminalReason(observed, endedReason);
             observed.evidence?.recordStage('ended');
-            return { status: 'completed' };
+            return effect.payload.kind === 'send-prepared'
+                ? toALOutboundUnsubmittedSendOutcome(effect.attempts)
+                : { status: 'completed' };
         }
         if (effect.expireAtTimestamp <= this.readNowMs()) {
             recordALOutboundClaimTerminalReason(observed, 'expired');

@@ -14,6 +14,7 @@ import {
     computeALOutboundRoomSentFloorReport,
     toALOutboundRoomSentFloorExpiryMs
 } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
+import { mayALOutboundSendsReach } from '../admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 
 /** What one origin holds about the message an ordering report names, read in one session. */
 export interface ALOutboundOrderingReportAdmissionSurface {
@@ -44,8 +45,8 @@ export interface ALOutboundOrderingReportCommit {
  * The shared-head rows a report's commit writes: each recipient the server sent the sequence, moved to it as a
  * recording admission moves its own and never back, and the room-wide floor no longer waiting on it, so the other
  * carrier pair reads those recipients at their rows and everybody else at their own. A dropped session, and one outside
- * the audience, keeps its shared position; the recording carrier pair's own row of it is set back (D1108,
- * `toALOutboundRecordedSentPositionUnwinds`). The shared rows live as long as the message the report names, the floor as
+ * the audience, keeps its shared position; the recording carrier pair's own row of it is set back when no RTC send
+ * reached it either (D1108, `toALOutboundRecordedSentPositionUnwinds`). The shared rows live as long as the message the report names, the floor as
  * long as its longest wait. A report that moves nothing writes nothing.
  *
  * Only reports write the shared positions, as blind writes, so two reports of one track must never both commit over
@@ -87,23 +88,28 @@ export function toALOutboundOrderingReportCommit(
 }
 
 /**
- * A recipient the server did not send a sequence the WS leg took over is owed nothing of it: the recording carrier pair
- * recorded it there at its own admission, so its row is set back to the sequence before it the origin record of the
- * reported copy names, `0` for none, and the pair's next send states that prior for as long as the row lives, not only
- * while the message does. A row that has since moved on is the pair's own later send, and is left alone. A copy no
- * longer held sets nothing back.
+ * A recipient neither the server nor any RTC send reached with a sequence the WS leg took over is owed nothing of it:
+ * the recording carrier pair recorded it there at its own admission, so its row is set back to the sequence before it
+ * the origin record of the reported copy names, `0` for none, and the pair's next send states that prior for as long
+ * as the row lives, not only while the message does. An RTC send of the message that may have reached the recipient,
+ * completed or in flight, keeps it at the sequence, since the record never unwinds past a sequence transported to it
+ * (D795, ruled 2026-12-12 under D1108): that recipient waits for the frame. A row that has since moved on is the pair's
+ * own later send, and is left alone. A copy no longer held, or a pair row of it no longer read, sets nothing back.
  */
 export function toALOutboundRecordedSentPositionUnwinds(
     track: ALOutboundReportTrackPositions,
     expireAtTimestamp: number
 ): readonly ALOutboundAdmissionMutation[] {
     const { trackKey, seq, priorSeqByRecipient: reached } = track.positions;
-    const origin = track.originPriorSeqByRecipient;
-    if (origin === undefined) {
+    const { originPriorSeqByRecipient: origin, recordedSends: sends } = track;
+    if (origin === undefined || sends === undefined) {
         return [];
     }
     return Object.entries(track.recordedPositions)
-        .filter(([recipientPeerId, recordedSeq]) => recordedSeq === seq && !Object.hasOwn(reached, recipientPeerId))
+        .filter(([recipientPeerId, recordedSeq]) =>
+            recordedSeq === seq && !Object.hasOwn(reached, recipientPeerId) &&
+            !mayALOutboundSendsReach(sends, recipientPeerId)
+        )
         .map(([recipientPeerId]) => ({
             kind: 'unwind-recorded-sent-position',
             trackKey,

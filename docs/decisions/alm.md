@@ -850,7 +850,7 @@ sentence, or the question); its status.
 - [D792](alm/d682-d851.md#d792): As built (item 32 of the 1.0 plan, ruled 2026-12-02 with D645 and D646: "Confirm, fix the two … Status: In force.
 - [D793](alm/d682-d851.md#d793): As built (item 33, S8): a room presence connect is refused once its socket's close is recorded, where every … Status: In force.
 - [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force.
-- [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force.
+- [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force; amended by D1108.
 - [D796](alm/d682-d851.md#d796): Is every ordinary RTC room send signed in 1.0? Status: In force.
 - [D797](alm/d682-d851.md#d797): What does ALM 1.0 cover? Status: In force; confirmed by D1060.
 - [D798](alm/d682-d851.md#d798): Does 1.0 freeze the wire? Status: In force; amended by D974; confirmed by D1060.

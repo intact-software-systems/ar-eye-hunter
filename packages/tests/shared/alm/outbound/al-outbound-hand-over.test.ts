@@ -182,7 +182,11 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
 });
 
 describe('the status a hand-over or cancel leaves on a send row (D1108)', () => {
-    beforeEach(() => onTestFinished(() => vi.restoreAllMocks()));
+    beforeEach(() =>
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        })
+    );
 
     it.each(['hand-over', 'cancel'] as const)('stores a send it ended before any claim as aborted (%s)', async (end) => {
         const fixture = createHandOverFixture(true);

@@ -4160,38 +4160,61 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 
 - Date: 2026-12-09
 - Status: In force
-- Other entries: amends D878.
+- Other entries: amends D878 and D795.
 - Question: T1, ruling 17: a send handed from RTC to WS, from which the WS dequeue then drops one
   recipient, was already counted as sent to that recipient in the sender's RTC record, so the next
   RTC send on the track reads as a gap to it, held until its bounded hold ends. What should happen to
-  it?
+  it? Then, on 2026-12-12, two questions about a frame RTC already sent toward that recipient,
+  recorded below.
 - Options: in the record below.
-- Decision: "Reproduce, fix first (Recommended)". A red test on `main` first, then the fix. As
-  built in #1179: a sequence the RTC pair recorded and then handed over is the WS server's to state.
-  The WS leg's first admission of such a sequence, which asks the ordering report, adds it to the
-  track's room-wide floor as a fresh WS-leg send does, so the track's next RTC send waits for that
-  report (D878). The report's commit then sets each recipient the RTC pair's own sent-position row
-  holds at that sequence and the report does not name reached (one it names dropped, or one outside
-  its audience) back to its last RTC-carried sequence before it, `0` for none, from the origin record
-  the reported copy carries (`originPriorSeqByRecipient`). The row outlives the message, so the
-  recipient reads an omission on the next RTC send however late that send comes. The write is a
-  compare-and-set on the value the report read, in the RTC pair's existing row family in the
-  browser's own store: no row family, key or stored shape changes, and the WS server's pair, which
-  has no recording carrier, writes none. Left stated: a frame RTC already sent toward a recipient
-  the report names dropped can reach it after the next RTC send and be read stale there (the
-  outbound README's limit 8), which departs from D795 and awaits a ruling.
+- Decision: "Reproduce, fix first (Recommended)", then "Only unreached recipients (Recommended)" and
+  "New 'aborted' status (Recommended)". As built in #1179: a sequence the RTC pair recorded and then
+  handed over is the WS server's to state for a recipient no RTC attempt reached. The WS leg's first
+  admission of such a sequence, which asks the ordering report, adds it to the track's room-wide
+  floor as a fresh WS-leg send does, so the track's next RTC send waits for that report (D878). The
+  report's commit then sets each recipient the RTC pair's own sent-position row holds at that
+  sequence, the report does not name reached (one it names dropped, or one outside its audience), and
+  no RTC send of the message may have reached, back to its last RTC-carried sequence before it, `0`
+  for none, from the origin record the reported copy carries (`originPriorSeqByRecipient`). The row
+  outlives the message, so the recipient reads an omission on the next RTC send however late that
+  send comes. The write is a compare-and-set on the value the report read, in the RTC pair's existing
+  row family in the browser's own store: no row family, key or stored shape changes, and the WS
+  server's pair, which has no recording carrier, writes none. To tell which recipients an RTC send
+  reached, a send the page's cancel or hand-over ends before any attempt of its row submitted it to
+  the carrier now finishes its work row `ABORTED`, an existing queue status, instead of `COMPLETED`:
+  on a claim after the end, on an attempt the abort reached before its carrier ran, and on a carrier
+  that gave up with `submissionAttempted` false. A row an earlier attempt processed, and an attempt a
+  disposed runtime stopped, still finish `COMPLETED`. The report reads the RTC pair's sent row of the
+  message, the canonical row and each send row (served recipients and status), the read D795's
+  latest-wins rule uses (`readALOutboundObservedSentRow`), only when that pair recorded the reported
+  sequence: two reads and one per send more. A send reached nobody when it is `ABORTED`, or still
+  `NEW` or `RETRY` with no attempt run; one completed, failed, in flight under its lease, or gone may
+  have (`mayALOutboundSendsReach`). D795's latest-wins rule now also counts an `ABORTED` send as
+  unsent, and ends nothing for it. D795 holds whole: the record never unwinds past a sequence
+  transported to a recipient. Left stated: a recipient an RTC attempt of the send reached, or one
+  still in flight, keeps the stall until D713's hold, and so does a recipient of a handed-over send
+  whose row first runs after a page reload (the outbound README's limit 8).
 - Reason not recorded.
 - Code and tests: `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
   `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sequence-mint.ts`,
   `packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-admission-mutations.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-sent-position-record.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/work/al-work-queue-port.ts`, `packages/shared/alm/work/al-work-loop.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-shared-ordering-head.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-hand-over.test.ts`,
+  `packages/tests/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.test.ts`,
   `packages/tests/shared/alm/outbound/admission/al-outbound-sent-position.test.ts`,
   `packages/tests/shared/alm/outbound/al-outbound-sequence-minting.test.ts`
 - Source:
   `plans/active/alm-fallback-continuity.md` at
-  `95b78b32bf`, "Slice 2 as built", the open item and ruling 17, lines 885 to 899; #1179.
+  `95b78b32bf`, "Slice 2 as built", the open item and ruling 17, lines 885 to 899; #1179; the two
+  questions of 2026-12-12, put to the maintainer during #1179's review.
 
 Record, verbatim from the source:
 
@@ -4210,3 +4233,26 @@ Record, verbatim from the source:
 >   - "Queue as own item, close T1": The readiness plan gains a queue item. Cost: the same hole, tracked instead of
 >     stated.
 > - Answer: "Reproduce, fix first (Recommended)".
+
+Ruled on 2026-12-12. The first question, put word for word as drafted, with option 2 marked
+Recommended:
+
+> T1 slice 5b (#1179): the fix for a dropped recipient can lose a frame in one case. When the browser hands a send from RTC to WS, RTC may already have sent that frame toward a recipient: the receipt ran out after RTC sent it, or a later sequence took the leg over while it still waited for its receipt. If the WS server then drops that recipient, the fix tells the next RTC send that the recipient never got the frame. If that next send overtakes the frame (another path after a re-plan, or a relay that reorders), the recipient delivers it and later throws the frame away as stale. Without the fix it would wait and deliver both, but it stalls until its 7 to 10.5 s hold when the frame never comes, which is the case you asked to fix on 2026-12-09. This departs from D795: the RTC record never unwinds past a sequence transported to a recipient. Options:
+>
+> 1. Keep the set-back and state the in-flight case as a 1.0 limit. The stall closes; an overtaken in-flight frame can be lost.
+> 2. Set back only a recipient no RTC send reached. The report also reads the handed-over message's send rows (served recipients and status), as D795's latest-wins rule does, and leaves a recipient whose send completed. It costs a few more reads per report, and that recipient keeps the stall.
+> 3. Revert to main's behaviour. No loss; the dequeue-drop stall stays a stated limit.
+>
+> - Answer: "Only unreached recipients (Recommended)", option 2.
+
+The second question, after a probe showed that a hand-over closes an RTC send `COMPLETED` whether or
+not RTC transmitted it:
+
+> #1179: your ruling "set back only recipients no RTC send reached" can't be built on the read I named. When the browser hands a send from RTC to WS, it closes the RTC send as "completed" whether or not RTC actually transmitted it. A probe showed the two stored rows are identical apart from ids and times. So that read would treat every recipient as reached and never set one back, which is the same as reverting to main. To tell the two apart, something stored must change. Which way?
+>
+> - Options:
+>   - "New 'aborted' status (Recommended)": When a hand-over or cancel ends an attempt that never submitted to the carrier (the carrier already reports this), store it as aborted instead of completed. D795's read then counts it as unsent. No new row or field, but it changes what a stored status means and widens D795 to cancelled sends; the other D795 readers must be proven unaffected. Test first, fresh review.
+>   - "Record reached recipients": When an RTC attempt settles as sent, write which recipients it went to on the sender's sent row; the report sets back only those not listed. A stored-row shape change and one extra write per send.
+>   - "Keep set-back, state loss": Your earlier option 1: keep #1179 as it is now and state the in-flight case (an overtaken frame can be lost) as a 1.0 limit.
+>   - "Revert to main": Drop the set-back. No loss; the dequeue-drop stall (7-10.5 s) stays a stated limit.
+> - Answer: "New 'aborted' status (Recommended)".

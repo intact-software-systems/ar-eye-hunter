@@ -101,7 +101,10 @@ import type {
     ALOutboundRoomSentFloorChange,
     ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
-import type { ALOutboundEndedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
+import type {
+    ALOutboundEndedSend,
+    ALOutboundObservedSend
+} from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export type { ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 
@@ -299,6 +302,11 @@ export interface ALOutboundReportTrackPositions {
      * none; undefined for a copy no longer held or beside no recording carrier.
      */
     readonly originPriorSeqByRecipient: Readonly<Record<string, number>> | undefined;
+    /**
+     * The recording carrier pair's sends of the reported message, each with the recipients it serves and its status
+     * (D1108); undefined when that pair recorded nobody at the reported sequence, or its row of the message is gone.
+     */
+    readonly recordedSends: readonly ALOutboundObservedSend[] | undefined;
 }
 
 export interface ALOutboundMessageReadDto<TPrepared> {

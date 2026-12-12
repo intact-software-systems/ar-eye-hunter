@@ -1341,12 +1341,14 @@ recipient; a kept admission's pending row keeps each copy's set as its plan stat
 writes the sets a first admission would). It decides per recipient
 ([`toALOutboundPriorsPastSuperseded`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)): when every
 send serving a recipient of the superseded sequence that recipient is recorded at is still `NEW`, `RETRY` or
-`RESERVED` -- a held message, whose `sendEffectIds` is empty, has none -- the copy names that recipient the superseded
+`RESERVED`, or was stored `ABORTED` -- a held message, whose `sendEffectIds` is empty, has none -- the copy names that recipient the superseded
 copy's own stamped prior, and the commit ends those sends under the values it read and settles each `superseded`. A
 send observed `RESERVED`, or moved since, conflicts the commit, so the admission reads again once its carrier settles
 the send. A recipient with a serving send a carrier completed, or one whose send row is gone, keeps its place: the
-record never unwinds past a sequence transported to it (R7, D795), but for an ordering report's set-back of a
-handed-over sequence (D1108, limit 8 below). A commit that loses the fence retains the request without the
+record never unwinds past a sequence transported to it (R7, D795). A send is stored `ABORTED`, not `COMPLETED`, when
+the page's cancel or hand-over ended it before any attempt of its row submitted it to the carrier
+([`toALOutboundUnsubmittedSendOutcome`](./al-outbound-message-effects.ts), D1108): it reached nobody, and needs no
+end. A commit that loses the fence retains the request without the
 record (the captured policy keeps `recordsSentPositions`), and its replay reads the positions again. When both browser
 carriers share the head (`orderingHeadNamespace`), a first admission whose plan records no recipient -- the WS leg,
 which hands its audience to the server -- also moves the track's room-wide sent floor when it mints its sequence, or
@@ -1377,10 +1379,15 @@ recording admission reads each recipient's prior as the highest of its own carri
 highest live sequence (`toALOutboundSentPositionPriors`): the RTC record never lists a recipient behind a sequence the
 WS leg sent it, or one whose report is still pending, so a recipient whose WS copy is in flight asks a gap that copy
 closes instead of reading an omission, while a recipient a landed report left out reads its own prior. A sequence the
-RTC pair recorded and then handed over to the WS leg is the server's to state (D1108): the report's commit sets each
-recipient the RTC pair's own row holds at that sequence, and the report does not name reached, back to the prior the
-reported copy's `originPriorSeqByRecipient` names for it, its last RTC-carried sequence before it, `0` for none
-(`toALOutboundRecordedSentPositionUnwinds`). The row keeps its key, its shape and the repository TTL, so the pair's next
+RTC pair recorded and then handed over to the WS leg is the server's to state when RTC reached the recipient with none
+of it (D1108): the report's commit sets each recipient the RTC pair's own row holds at that sequence, the report does
+not name reached, and no RTC send of the message may have reached, back to the prior the reported copy's
+`originPriorSeqByRecipient` names for it, its last RTC-carried sequence before it, `0` for none
+(`toALOutboundRecordedSentPositionUnwinds`). A send reached nobody when it is stored `ABORTED`, or still waits with no
+attempt run; one completed, failed, in flight under its lease or gone may have
+([`mayALOutboundSendsReach`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)). The report reads them
+as D795's latest-wins rule reads a superseded row's (`readALOutboundObservedSentRow`): the RTC pair's sent row, the
+canonical row and one read per send, only when that pair recorded the reported sequence. The row keeps its key, its shape and the repository TTL, so the pair's next
 send states the omission however long after the message expired it comes. The write is a compare-and-set on the value
 the report read (guard `recorded-sent-position`): a row the pair's own later send moved since conflicts the commit, and
 the fresh read leaves it alone. Only a pair beside a recording carrier writes it, which only the browser composes (the
@@ -1427,14 +1434,14 @@ but for these limits:
    and the report wait before its admission plans it, and only that plan reads backpressure (D184), so a leg refused
    `congested` has waited up to 1 s behind a pending report first. Judging congestion before the turn would plan every
    such send twice; the wait applies only while a report is pending on the track.
-8. A handed-over frame still in flight. The hand-over can take a leg RTC already sent toward a recipient: a spent
-   receipt (`receipt-exhausted`) after RTC attempts went out, and a lower leg taken `track-order` while it still waits
-   for its receipt. When the server's report then names that recipient dropped, the report sets the recipient's row
-   back below the handed-over sequence (D1108), so the RTC pair's next send states the earlier prior. If that send
-   reaches the recipient before the frame still in flight does, the recipient delivers it as an omission past the
-   frame and reads the frame stale when it lands; without the set-back it would wait for the frame and deliver both.
-   This departs from D795's rule that the record never unwinds past a sequence transported to a recipient, and awaits
-   the maintainer's ruling.
+8. A recipient an RTC send reached keeps the stall. The hand-over can take a leg RTC already submitted toward a
+   recipient: a spent receipt (`receipt-exhausted`) after RTC attempts went out, and a lower leg taken `track-order`
+   while it still waits for its receipt. When the server's report then names that recipient dropped, the report leaves
+   its row at the handed-over sequence (D1108, ruled 2026-12-12), so the RTC pair's next send reads as a gap there:
+   the recipient takes the frame in order when it lands, and waits until its bounded hold ends (D713) when it never
+   does. So does a recipient of a handed-over send whose row first ran after a page reload: the stored end
+   (`readSendGuards`) finishes it `COMPLETED`, since that end does not say whether a cancel, a hand-over or a receipt
+   wrote it.
 
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:
 [`toALMessageWithAppliedSupersedence`](./supersedence/to-al-message-with-applied-supersedence.ts), called from

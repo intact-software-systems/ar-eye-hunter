@@ -2112,10 +2112,10 @@ ordering counters.
   send waits up to 1 s for a pending report (#1030). The WS leg states the origin's record of its RTC-carried sends
   (`originPriorSeqByRecipient`) and its carrier prior, and the server takes the higher of its own record and the
   origin's, so the two records no longer differ (#1006). A send handed over from RTC waits on its report the same
-  way, and its report sets the RTC record back, so a recipient the dequeue drops reads an omission (#1179, D1108). The
-  stated limits are the outbound README's "What the hand-over leaves stated (T1)": the wait bound, a lost report, an
-  audience past 256, the cross-instance drop, and a frame RTC already sent toward a dropped recipient, which awaits a
-  ruling.
+  way, and its report sets the RTC record back, so a recipient the dequeue drops, and no RTC attempt reached, reads an
+  omission (#1179, D1108). The stated limits are the outbound README's "What the hand-over leaves stated (T1)": the wait
+  bound, a lost report, an audience past 256, the cross-instance drop, and a recipient an RTC attempt reached, which
+  keeps the stall (ruled 2026-12-12).
 
 ### Release 12, Slice 5 design (2026-11-07)
 
