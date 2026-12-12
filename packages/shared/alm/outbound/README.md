@@ -135,7 +135,8 @@ still draws its own frame on that route. A receiver's requests numbered 1 to `ma
 number finds the budget spent whatever the count, so a request numbered past the budget cannot raise the count and
 make every lower number free. A request without a number adds one to the same count, once for its attempt, and a
 numbered request the count covers is free, so per message a requester draws at most `maxRepairs` numbered attempts and at most `maxRepairs`
-unnumbered ones, each one frame per route that reports it. At the defaults no gap request is past a budget on any number of routes; a
+unnumbered ones, each one frame per route that reports it, and one more uncharged frame for each copy that a re-executed
+hint re-plans (D1107). At the defaults no gap request is past a budget on any number of routes; a
 send that lowers `maxRepairs` meets one. When dispatch finds a requester's budget spent it answers
 `skipped`/`repair-exhausted`, and that commit ends the message: it marks the stored row ended and deletes the
 open receipt with its timer, the first-hop wait with its timer and the repair-attempt row

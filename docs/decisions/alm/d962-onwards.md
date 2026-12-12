@@ -4184,9 +4184,13 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   attempt and its sends handed down beside the flag, and one in the send's effect identity would
   change a stored identity and stop the re-planned copy from being written. No stored row, wire name
   or effect identity changes; the read drops one work-row read per planned copy and reads nothing
-  new. A re-executed hint no longer writes the repair-attempt row a second time, so the transport
-  admission path's writes (`alm-outbound-admission`) only shrink: nothing is written outside
-  AppInbox that was not before.
+  new. A re-executed hint no longer writes the repair-attempt row a second time, but it still writes
+  the send row of each copy it re-plans, now uncharged: on `main` each such copy of an un-numbered
+  attempt was charged, so the attempt wrote at most `maxRepairs` of them before `repair-exhausted`
+  ended the message, and now nothing but the hint's own executions bounds them. These are writes on
+  the transport admission path of the approved store `alm-outbound-admission`, beyond R10 question
+  C's count; a re-planned copy of a numbered attempt was already uncharged on `main`. Whether to
+  bound them is put to the maintainer as an AppInbox question.
 - Code and tests: `packages/shared/alm/outbound/to-al-outbound-effect-id.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
   `packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts`,
