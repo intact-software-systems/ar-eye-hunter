@@ -226,7 +226,7 @@
     "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.65.0",
     "@types/emscripten": "1.41.6",
-    "@types/three": "0.180.0",
+    "@types/three": "0.187.0",
     "@vitest/ui": "5.1.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
