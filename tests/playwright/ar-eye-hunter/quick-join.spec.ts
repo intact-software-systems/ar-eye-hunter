@@ -373,16 +373,23 @@ async function readModelLevels(canvas: Locator): Promise<readonly (number | unde
     return state.placements.map((entry) => entry.visible ? entry.level : undefined);
 }
 
+async function waitForIdleFrame(
+    canvas: Locator,
+    size?: Pick<RendererFrameInspection, 'width' | 'height'>
+): Promise<void> {
+    await expect(async () => {
+        await readModelLevels(canvas);
+        expect(await inspectRendererFrame(canvas.page())).toMatchObject({ loops: 0, ready: true, ...size });
+    }).toPass({ timeout: 8000 });
+}
+
 async function assertIdleResize(page: Page, initial: RendererFrameInspection): Promise<RendererFrameInspection> {
     const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
     const revision = await canvas.getAttribute('data-arena-snapshot-revision');
     const before = await readModelLevels(canvas);
     const resize = page.getByRole('button', { name: 'Resize arena', exact: true });
     await resize.click();
-    await expect(async () => {
-        await readModelLevels(canvas);
-        expect(await inspectRendererFrame(page)).toMatchObject({ loops: 0, ready: true, width: 720, height: 400 });
-    }).toPass({ timeout: 8000 });
+    await waitForIdleFrame(canvas, { width: 720, height: 400 });
     const after = await readModelLevels(canvas);
     const resized = await inspectRendererFrame(page);
     const changed = after.filter((level, index) => level !== undefined && level !== before[index]);
@@ -410,8 +417,8 @@ roomBrowserTest.describe('untouched mobile preview', () => {
                     .pathname;
             await page.goto(`/@fs${fixture}`);
             await page.getByRole('button', { name: 'Open untouched preview', exact: true }).click();
-            await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
             const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
+            await waitForIdleFrame(canvas);
             if (action === 'Gyro') {
                 await page.context().grantPermissions(['gyroscope', 'accelerometer', 'magnetometer']);
                 await page.getByRole('button', { name: 'Tune', exact: true }).click();
@@ -470,9 +477,8 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Open untouched preview', exact: true }).click();
         const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-        await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
+        await waitForIdleFrame(canvas);
         const initial = await inspectRendererFrame(page);
-        expect(initial.ready).toBe(true);
         await page.getByRole('textbox', { name: 'Ops note', exact: true }).pressSequentially('wasd');
         await page.waitForTimeout(250);
         expect(await inspectRendererFrame(page)).toEqual(initial);
@@ -516,10 +522,9 @@ roomBrowserTest(
         await page.keyboard.down('w');
         await page.getByRole('button', { name: 'Finish native match', exact: true }).click();
         // interaction: a terminal view submits its final frame, then owns no ongoing graphics loop.
-        await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
         await expect(canvas).toHaveAttribute('data-arena-snapshot-revision', '40');
+        await waitForIdleFrame(canvas);
         const terminal = await inspectRendererFrame(page);
-        expect(terminal.ready).toBe(true);
         await page.getByRole('button', { name: 'Poll unchanged native match', exact: true }).click();
         await page.getByRole('button', { name: 'Poll unchanged native match', exact: true }).click();
         // The absence of frame submissions is the graphics lifecycle contract, across decoded poll objects.
@@ -580,9 +585,8 @@ roomBrowserTest(
         expect((await inspectRendererFrame(page)).loops).toBe(0);
         await page.getByRole('button', { name: 'Mount arena', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-        await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
+        await waitForIdleFrame(canvas);
         const initial = await inspectRendererFrame(page);
-        expect(initial.ready).toBe(true);
         await page.getByRole('button', { name: 'Poll unchanged native match', exact: true }).click();
         await page.waitForTimeout(250);
         expect(await inspectRendererFrame(page)).toEqual(initial);

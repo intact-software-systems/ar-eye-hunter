@@ -1,6 +1,10 @@
 import { globSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import {
+    basename,
+    dirname,
+    resolve
+} from 'node:path';
 import { defineConfig } from 'vite';
 
 import type { AssetDescription } from '../../scripts/prepare-game-assets/asset-description.ts';
@@ -26,7 +30,7 @@ export default defineConfig(async ({ command }) => {
     const files = new Map<string, string>();
     const paths = globSync('apps/*/game-assets.json', { cwd: root });
     for (const path of paths.sort()) {
-        const game = path.split('/')[1];
+        const game = basename(dirname(path));
         const label = labels.get(game) ?? game;
         const prepared = await prepareGameAssets(root, game);
         if (!prepared.right) {

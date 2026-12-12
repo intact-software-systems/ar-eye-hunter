@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -9,13 +10,14 @@ import {
     it,
     vi
 } from 'vitest';
-import { createEyeBeamWindup } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-effects.ts';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { createTournamentArena, type TournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
+
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
+import { createEyeBeamWindup } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-effects.ts';
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
 import { applyLook } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { ArenaTouchInput } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-touch-input.ts';
@@ -371,6 +373,32 @@ it('shows a scenic pair only in preview and retires their placements before play
         runtime.beginInteraction();
         fixture.frames(1);
         expect(explorers()).toHaveLength(0);
+    }
+    finally {
+        fixture.dispose();
+    }
+});
+
+it('shows alternating floating lane rings at every pillar without model downloads', () => {
+    const fixture = new PreviewFixture();
+    try {
+        fixture.frames(10);
+        const { scene, arenaState } = fixture.runtime;
+        const size = arenaState.layout.halfSize * 2;
+        const rings = scene.meshes.filter((mesh) => mesh.isEnabled() && mesh.isVisible && mesh.position.y === 4.25);
+        expect(rings).toHaveLength(12);
+        for (const [column, x] of [-0.32, -0.12, 0.16, 0.34].entries()) {
+            for (const z of [-0.34, -0.08, 0.22]) {
+                const ring = rings.find(({ position }) => position.x === x * size && position.z === z * size);
+                expect(ring?.material).toMatchObject({
+                    diffuseColor: Color3.FromHexString(column % 2 === 0 ? '#49ff86' : '#ff3df2')
+                });
+                const bounds = ring?.getBoundingInfo().boundingBox.extendSizeWorld;
+                expect(bounds?.x).toBeCloseTo(1.03, 1);
+                expect(bounds?.y).toBeCloseTo(1.03, 1);
+                expect(bounds?.z).toBeLessThan(0.03);
+            }
+        }
     }
     finally {
         fixture.dispose();

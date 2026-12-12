@@ -5,6 +5,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import '@babylonjs/core/Meshes/instancedMesh.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -36,12 +37,24 @@ export function createArenaWorld({ scene, layout, models, nowMs }: ArenaWorldInp
     const size = layout.halfSize * 2;
     createArenaFloor(scene, size);
     createArenaWalls(scene, layout.halfSize);
+    const laneRings = new Map<string, Mesh>();
     for (const [column, x] of [-0.32, -0.12, 0.16, 0.34].entries()) {
+        const accent = column % 2 === 0 ? ARENA_SCENE_THEME.acid : ARENA_SCENE_THEME.magenta;
         for (const z of [-0.34, -0.08, 0.22]) {
             const pillar = new TransformNode('signal-' + column + '-' + z, scene);
             pillar.position.set(x * size, 0, z * size);
             pillar.rotation.y = column * 0.4;
             models.place('signal-pillar', pillar, 4.8);
+
+            const name = 'ring-' + pillar.name;
+            const source = laneRings.get(accent);
+            const ring = source ? source.createInstance(name) : createLaneRing(scene, name, accent);
+            ring.position.set(pillar.position.x, 4.25, pillar.position.z);
+            ring.rotation.x = Math.PI / 2;
+            ring.isPickable = false;
+            if (ring instanceof Mesh) {
+                laneRings.set(accent, ring);
+            }
         }
     }
     for (const [x, z] of [[-0.399, -0.289], [0.41, 0.29], [-0.36, 0.33], [0.35, -0.32]]) {
@@ -54,6 +67,20 @@ export function createArenaWorld({ scene, layout, models, nowMs }: ArenaWorldInp
     createArenaLights(scene);
     createLayoutProps(scene, layout, nowMs);
     return shadows;
+}
+
+function createLaneRing(scene: Scene, name: string, accent: string): Mesh {
+    const ring = MeshBuilder.CreateTorus(name, { diameter: 2, thickness: 0.055, tessellation: 24 }, scene);
+    const warning = accent === ARENA_SCENE_THEME.magenta;
+    ring.material = createMatrixMaterial({
+        scene,
+        name: name + '-mat',
+        diffuseHex: accent,
+        emissiveHex: accent,
+        emissiveScale: warning ? 0.86 : 1,
+        alpha: warning ? 0.86 : 0.88
+    });
+    return ring;
 }
 
 export class ArenaShadows {
