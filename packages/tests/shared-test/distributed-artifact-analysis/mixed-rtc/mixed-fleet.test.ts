@@ -142,3 +142,17 @@ it('summarizes measured ICE samples per route with a median and nearest-rank p95
     ]);
     expect(computeIceSummary([])).toEqual([]);
 });
+
+it('counts failed send targets while keeping unknown sessions out of the provider matrix', () => {
+    const trial = createTrial();
+    const send = trial.rows[0].fullResult.value.results[1];
+    send.ok = false;
+    send.value.status = 'no-peers';
+    send.value.results = [];
+    trial.events.shift();
+    const report = computeFleetReceipts(trial);
+    expect(report).toMatchObject({ passed: false, invalidParticipants: 1, unresolvedTargets: 0 });
+    expect(report.delivery.githubToGithub).toEqual({ planned: 2, sent: 1, received: 1, missing: 1, duplicates: 0 });
+    trial.rows.pop();
+    expect(computeFleetReceipts(trial)).toMatchObject({ passed: false, ready: 2, unresolvedTargets: 1 });
+});

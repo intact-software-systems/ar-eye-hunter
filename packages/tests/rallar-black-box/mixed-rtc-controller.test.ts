@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { readFleetEvents } from '../../../scripts/hosted-rallar/mixed-rtc/read-fleet-events.ts';
 import { computeMixedRosterState } from '../../../scripts/hosted-rallar/mixed-rtc/run-hosted-recipe.ts';
 
 it('admits only the exact connected pair from this run', () => {
@@ -18,4 +19,20 @@ it('admits only the exact connected pair from this run', () => {
     expect(state([cloudflare, { ...github, runId: 'other' }])).toBe('invalid');
     expect(state([cloudflare, github, { ...github, agentId: 'other' }])).toBe('invalid');
     expect(state([github, { ...cloudflare, agentId: 'other' }])).toBe('invalid');
+});
+
+it('streams message events across UTF-8 chunks and rejects incomplete evidence', async () => {
+    const message = { agentId: 'github-01', value: { kind: 'message', data: 'før' } };
+    const bytes = new TextEncoder().encode('{"value":{"kind":"stats"}}\r\n' + JSON.stringify(message) + '\n' + JSON.stringify(message));
+    const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+            for (const byte of bytes) {
+                controller.enqueue(Uint8Array.of(byte));
+            }
+            controller.close();
+        }
+    });
+    expect(await readFleetEvents(new Response(stream))).toEqual([message, message]);
+    await expect(readFleetEvents(new Response('{"value":'))).rejects.toThrow();
+    await expect(readFleetEvents(new Response('denied', { status: 403 }))).rejects.toThrow('Missing recorded events');
 });

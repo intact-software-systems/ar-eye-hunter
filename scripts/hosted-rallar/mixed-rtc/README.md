@@ -34,6 +34,8 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc --qual
 
 The CLI requires an empty active-session list both before dispatch and immediately before acquisition. This check cannot reserve capacity or read the billing plan. Only the workstation provisions remote browsers at this size. Plain numeric 15 15 is accepted for offline preparation only. Larger or uneven allocations beyond the small cohort are rejected. The runner waits up to four minutes for registration. Remote startup runs serially with a 225-second deadline. Cleanup attempts five deletions at a time. Check for residual sessions after interruption before authorizing another run.
 
+If collection fails after the controller returns, inspect ice.json for fleet observations saved before downloading the control logs. The evidence stage signals a collection failure. A controller failure can still have a partial delivery matrix. Participant results count usable runtime identities. Invalid participants include failed commands and incomplete target results. Targets without a known recipient session stay outside the matrix and appear as unresolved. A missing receipt can mean that the intended send itself failed.
+
 Fleet receipts include sample counts, measured RTT counts, median and nearest-rank p95 by route. Missing measurements remain null. Samples are pooled across observed transports, with longer connections contributing more observations. ICE RTT does not measure application round-trip time.
 
 ## Unattended GitHub dispatch

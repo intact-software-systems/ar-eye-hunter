@@ -1,5 +1,5 @@
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
-export type MixedRtcRunStage = 'readiness' | 'controller' | 'delivery' | 'ice' | 'complete';
+export type MixedRtcRunStage = 'readiness' | 'controller' | 'evidence' | 'delivery' | 'ice' | 'complete';
 
 export interface MixedRtcOutcome {
     readonly stage: 'github' | 'cloudflare' | 'join' | 'timeout' | 'cancelled' | MixedRtcRunStage;

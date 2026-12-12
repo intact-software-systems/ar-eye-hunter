@@ -1,0 +1,36 @@
+import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import { isJsonObject } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+
+export async function readFleetEvents(response: Response): Promise<JsonValue[]> {
+    if (!response.ok || !response.body) {
+        throw new Error('Missing recorded events');
+    }
+    const events: JsonValue[] = [];
+    const reader = response.body.pipeThrough(new TextDecoderStream('utf-8', { fatal: true })).getReader();
+    let partial = '';
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            const lines = (partial + (value ?? '')).split('\n');
+            partial = done ? '' : lines.pop() ?? '';
+            for (const line of lines) {
+                if (!line.trim()) {
+                    continue;
+                }
+                const row: JsonValue = JSON.parse(line);
+                if (!isJsonObject(row)) {
+                    throw new Error('Invalid recorded event');
+                }
+                if (isJsonObject(row.value) && row.value.kind === 'message') {
+                    events.push(row);
+                }
+            }
+            if (done) {
+                return events;
+            }
+        }
+    }
+    finally {
+        await reader.cancel();
+    }
+}

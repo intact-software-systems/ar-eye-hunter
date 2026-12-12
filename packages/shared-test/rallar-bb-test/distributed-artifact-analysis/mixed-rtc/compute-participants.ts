@@ -40,7 +40,9 @@ export function computeParticipants(evidence: FleetEvidence): FleetIndex {
             continue;
         }
         const connection = decodeCommand(start.results, 'rtc-absence-connect');
-        const send = decodeCommand(start.results, 'rtc-absence-send-control');
+        // Preserve declared targets on failed sends. The complete start must still succeed.
+        const sends = start.results.filter((command) => command.commandId === 'rtc-absence-send-control');
+        const send = sends.length === 1 && isJsonObject(sends[0].value) ? sends[0].value : undefined;
         if (!connection || connection.roomId !== evidence.runId) {
             continue;
         }

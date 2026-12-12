@@ -10,6 +10,8 @@ interface Received {
 export interface FleetReport {
     readonly planned: number;
     readonly ready: number;
+    readonly unresolvedTargets: number;
+    readonly invalidParticipants: number;
     readonly delivery: Record<Direction, Counts>;
     readonly passed: boolean;
 }
@@ -40,10 +42,13 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         row.commandId.startsWith('distributed-dist-' + evidence.runId + '-start-') &&
         row.commandId.endsWith('-rtc-absence-wait-recipe')
     );
+    let unresolvedTargets = 0;
+    let invalidParticipants = 0;
     let valid = starts.length === planned && received.valid && index.byId.size === planned &&
         !validateMixedRtcRunId(evidence.runId).length;
     for (const sender of index.byId.values()) {
         if (!sender.succeeded) {
+            invalidParticipants++;
             valid = false;
         }
         for (const session of sender.targets) {
@@ -52,6 +57,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
                 valid = false;
             }
             if (!receiver) {
+                unresolvedTargets++;
                 continue;
             }
             const counts = delivery[resolveDirection(sender, receiver)];
@@ -74,7 +80,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
             counts.sent === counts.planned && !counts.missing && !counts.duplicates
         ) &&
         computeReachableCount(index) === planned;
-    return { planned, ready: index.byId.size, delivery, passed };
+    return { planned, ready: index.byId.size, invalidParticipants, unresolvedTargets, delivery, passed };
 }
 
 function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {

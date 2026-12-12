@@ -27,6 +27,7 @@ import {
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import { readSelectedPairs, type MixedRtcAgent } from './join-mixed-rtc-agent.ts';
+import { readFleetEvents } from './read-fleet-events.ts';
 import type { MixedRtcRunStage } from './start-mixed-rtc-fleet.ts';
 
 export interface HostedRecipeConfig {
@@ -55,16 +56,10 @@ export async function runHostedRecipe(
     let stage: MixedRtcRunStage = 'controller';
     try {
         const success = await startController(config);
-        const response = await readControl(config, '/results.jsonl');
-        if (!response.ok) {
-            return 'controller';
-        }
-        const rows: JsonValue[] = (await response.text()).split(/\r?\n/).filter((line) => line.trim()).map((line) =>
-            JSON.parse(line)
-        );
+        stage = 'evidence';
         const readings = await Promise.allSettled(agents.map((agent) => readSelectedPairs(agent, config.runId)));
         const samples = readings.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-        const receipts = await readReceipts(config, rows, samples);
+        const receipts = await collectReceipts(config, samples);
         await writeFile(join(config.directory, 'receipts.json'), JSON.stringify(receipts), { flag: 'wx' });
         if (!success) {
             return 'controller';
@@ -88,25 +83,31 @@ interface FleetReceipts extends FleetReport {
     readonly observations: readonly MixedRtcObservation[];
 }
 
-async function readReceipts(
+async function collectReceipts(
     config: HostedRecipeConfig,
-    rows: JsonValue[],
     samples: JsonValue[]
 ): Promise<MixedRtcReceipts | FleetReceipts> {
     const { roster, runId } = config;
-    if (roster.github.length + roster.cloudflare.length === 2) {
+    const pair = roster.github.length + roster.cloudflare.length === 2;
+    const observations = pair ? [] : samples.flatMap((sample) => decodeObservation(runId, sample, roster));
+    const routes = computeIceSummary(observations);
+    if (!pair) {
+        await writeFile(join(config.directory, 'ice.json'), JSON.stringify({ routes, observations }), { flag: 'wx' });
+    }
+    const results = await readControl(config, '/results.jsonl');
+    if (!results.ok) {
+        throw new Error('Missing recorded results');
+    }
+    const rows: JsonValue[] = (await results.text()).split(/\r?\n/).filter((line) => line.trim()).map((line) =>
+        JSON.parse(line)
+    );
+    if (pair) {
         return computeMixedRtcReceipts(runId, rows, samples);
     }
     const response = await readControl(config, '/events.jsonl');
-    if (!response.ok) {
-        throw new Error('Missing recorded events');
-    }
-    const events: JsonValue[] = (await response.text()).split(/\r?\n/).filter((line) => line.trim()).map((line) =>
-        JSON.parse(line)
-    );
+    const events = await readFleetEvents(response);
     const report = computeFleetReceipts({ runId, roster, rows, events });
-    const observations = samples.flatMap((sample) => decodeObservation(runId, sample, roster));
-    return { ...report, observations, routes: computeIceSummary(observations) };
+    return { ...report, observations, routes };
 }
 
 export function computeMixedRosterState(
@@ -166,7 +167,7 @@ function readControl(config: HostedRecipeConfig, suffix: string): Promise<Respon
     return fetch('https://control.rallar.intactss.com/runs/' + config.runId + suffix, {
         headers: { authorization: 'Bearer ' + config.readToken },
         redirect: 'error',
-        signal: AbortSignal.any([config.signal, AbortSignal.timeout(15000)])
+        signal: AbortSignal.any([config.signal, AbortSignal.timeout(suffix ? 90000 : 15000)])
     });
 }
 
