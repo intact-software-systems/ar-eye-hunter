@@ -52,10 +52,9 @@ for (const failure of ['missing', 'corrupt']) {
         await expect.poll(() => warnings.length).toBe(1);
         const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-pillar-count', '0');
-        await page.getByRole('button', { name: 'Audio On' }).click();
-        await expect(page.getByRole('button', { name: 'Audio Off' })).toBeVisible();
-        await page.keyboard.press('w');
-        await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
+        await expect(canvas).toHaveAttribute('data-arena-shot-sequence', '0');
+        await canvas.click();
+        await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence'))).toBeGreaterThan(0);
         await page.screenshot({ path: testInfo.outputPath('rings.png') });
         expect(warnings).toHaveLength(1);
     });
