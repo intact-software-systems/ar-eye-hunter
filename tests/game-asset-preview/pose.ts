@@ -35,6 +35,7 @@ const explorers = STUDIO_ASSETS.flatMap((asset) => {
 });
 const game = document.querySelector<HTMLSelectElement>('#game')!;
 const quality = document.querySelector<HTMLSelectElement>('#quality')!;
+const screenControl = document.querySelector<HTMLInputElement>('#screen')!;
 const gait = document.querySelector<HTMLSelectElement>('#gait')!;
 const play = document.querySelector<HTMLButtonElement>('#play')!;
 const gesture = document.querySelector<HTMLButtonElement>('#gesture')!;
@@ -131,6 +132,10 @@ document.querySelector<HTMLButtonElement>('#level')!.onclick = () => {
 };
 
 const origin = new TransformNode('feet', scene);
+const foreground = new TransformNode('foreground', scene);
+foreground.position.z = 0.84;
+screenControl.onchange = () => foreground.setEnabled(screenControl.checked);
+foreground.setEnabled(false);
 let playing = true;
 let interact = false;
 play.onclick = () => {
@@ -160,14 +165,19 @@ function selectGame(): void {
         status.value = 'No game includes the explorer.';
         return;
     }
+    const screen = STUDIO_ASSETS.find((entry): entry is StudioAsset =>
+        entry.game === asset.game && 'levels' in entry && entry.id === 'fern-screen'
+    );
+    document.querySelector<HTMLElement>('#screen-control')!.hidden = !screen;
     const collection = new AdaptiveModels(scene, {
-        files: { [asset.id]: asset.levels },
+        files: { [asset.id]: asset.levels, ...screen ? { [screen.id]: screen.levels } : {} },
         baseUrl: './' + asset.game + '/',
         quality: modelQualityChoices[quality.selectedIndex],
         fetch,
         requestRedraw: () => {} // The orbit camera already draws continuously.
     });
     models = collection;
+    const panel = screen && collection.place(screen.id, foreground);
     document.querySelector('h1')!.textContent = asset.title;
     const actor = placeExplorer(collection, origin, asset.id);
     const outfit = new ExplorerOutfit(actor, scene);
@@ -196,7 +206,7 @@ function selectGame(): void {
         if (actor.level !== undefined && canvas.dataset.level !== String(actor.level)) {
             canvas.dataset.level = String(actor.level);
         }
-        status.value = actor.error?.message ??
+        status.value = actor.error?.message ?? (screenControl.checked ? panel?.error?.message : undefined) ??
             (actor.model ? asset.label + ' · LOD ' + actor.level : 'Loading explorer…');
         updateLabel(body, actor.baseClip ?? '—');
         updateLabel(count, String(actor.interactions));

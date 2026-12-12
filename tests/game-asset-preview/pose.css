@@ -9,3 +9,4 @@ label output { color: var(--accent); font-variant-numeric: tabular-nums; }
     article { height: 62dvh; }
     header a { font-size: 13px; }
 }
+#screen-control[hidden] { display: none; }

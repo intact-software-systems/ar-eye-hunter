@@ -49,3 +49,32 @@ test('inspect the game rig on steps, change quality mid-gesture and switch game 
     await page.getByRole('link', { name: 'Asset studio' }).click();
     await expect(page.getByLabel('Three.js model')).toBeVisible();
 });
+
+test('compare the fern screen in both renderers without loading it for a bare pose', async ({ page }) => {
+    const panels: string[] = [];
+    page.on('response', (response) => {
+        if (response.url().includes('/fern-screen.') && response.ok()) {
+            panels.push(response.url());
+        }
+    });
+    await page.goto('http://127.0.0.1:5718/');
+    await page.getByRole('button', { name: 'Fern screen' }).click();
+    await expect(page.getByRole('status').first()).toContainText('LOD 0');
+    await page.getByLabel('Quality').selectOption('low');
+    await expect(page.getByRole('status').first()).toContainText('LOD 3');
+    expect(new Set(panels).size).toBe(2);
+    await page.getByRole('link', { name: 'Pose viewer' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByLabel('Quality').selectOption('low');
+    await expect(page.locator('#status')).toHaveText('AR Eye Hunter · LOD 3');
+    const pose = page.getByLabel('Game pose');
+    const before = await pose.screenshot();
+    expect(panels).toHaveLength(2);
+    const show = page.getByLabel('Fern screen');
+    await show.check();
+    await expect.poll(() => panels.length).toBe(3);
+    expect(panels[2]).toBe(panels[1]);
+    await expect.poll(async () => (await pose.screenshot()).equals(before)).toBe(false);
+    await show.uncheck();
+    await expect.poll(async () => (await pose.screenshot()).equals(before)).toBe(true);
+});
