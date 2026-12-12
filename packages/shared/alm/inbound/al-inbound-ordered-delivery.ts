@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
@@ -9,6 +10,10 @@ import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
 } from './admission/compute-al-inbound-admission.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from './admission/record-al-inbound-ordering-skips.ts';
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
@@ -31,6 +36,8 @@ import {
 } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+
+const MISSING_WITHOUT_COMPLETION = 'Inbound buffered message is missing without durable completion evidence';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
@@ -76,6 +83,8 @@ export namespace ALInboundOrderedDelivery {
             | 'onResyncRequired'
             | 'receiptProofs'
             | 'diagnostics'
+            | 'orderingObserver'
+            | 'effectWorkerId'
         > {
         readonly signal: AbortSignal;
     }
@@ -84,6 +93,8 @@ export namespace ALInboundOrderedDelivery {
         readonly trackKey: string;
         readonly seq: number;
         readonly effectId: string;
+        /** The carrier of the release row, which a skip its pass states names. */
+        readonly carrier: ALDeliveryCarrier;
     }
 
     /**
@@ -167,7 +178,9 @@ export class ALInboundOrderedDelivery {
             nowMs: this.dependencies.clock.nowMs()
         });
         if (!read) {
-            return await this.confirmCompletion(trackKey, seq);
+            return this.dependencies.orderingObserver === 'every-track'
+                ? await this.confirmCompletion(trackKey, seq)
+                : await this.passGoneSlot(input);
         }
         const plan = await this.planRelease(read, effectId);
         const readiness = await this.readiness(read.snapshot.msg);
@@ -254,7 +267,8 @@ export class ALInboundOrderedDelivery {
         const read = await this.dependencies.admissionStore.readOrderedDelivery(trackKey, seq);
         return computeALInboundPredecessorReadiness({
             orderedDelivery: read,
-            seq
+            seq,
+            observer: this.dependencies.orderingObserver
         });
     }
 
@@ -425,12 +439,52 @@ export class ALInboundOrderedDelivery {
         return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
     }
 
+    /**
+     * A session's release whose slot is gone, its message expired or replaced since the release committed, passes it
+     * (D1109): once no delivery is owed below it, the progress steps over its sequence, guarded by the progress it read,
+     * and the skip is stated. A replaced copy was stated by the admission that deleted it, so a stored slot that already
+     * waits past it marks it. A sequence the position never passed ends as `confirmCompletion` does.
+     */
+    private async passGoneSlot(input: ALInboundOrderedDelivery.ReleaseInput): Promise<ALInboundReleaseAttempt> {
+        const { trackKey, seq } = input;
+        const gone = await this.dependencies.admissionStore.readGoneSlot(trackKey, seq);
+        switch (gone.kind) {
+            case 'completed':
+                return toALInboundCompleted(trackKey, gone.completedThrough);
+            case 'waiting':
+                return 'retry';
+            case 'unreleased':
+                throw new NonRetryableException(MISSING_WITHOUT_COMPLETION);
+        }
+        if (this.dependencies.signal.aborted) {
+            return 'retry';
+        }
+        const status = await this.dependencies.admissionStore.commitDeliveryCompletion({
+            trackKey,
+            seq,
+            observedSlot: null,
+            observedProgress: gone.progress,
+            undeliveredOwner: null
+        });
+        if (status === 'conflict') {
+            return 'conflict';
+        }
+        if (!gone.replaced) {
+            recordALInboundOrderingSkips(this.dependencies.diagnostics, {
+                workerId: this.dependencies.effectWorkerId,
+                carrier: input.carrier,
+                skips: toALInboundOrderingSkips(trackKey, [seq], 'held-message-expired')
+            });
+        }
+        return toALInboundCompleted(trackKey, seq);
+    }
+
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {
         const progress = await this.dependencies.admissionStore.readOrderedDelivery(trackKey, seq);
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
-        throw new NonRetryableException('Inbound buffered message is missing without durable completion evidence');
+        throw new NonRetryableException(MISSING_WITHOUT_COMPLETION);
     }
 }
 

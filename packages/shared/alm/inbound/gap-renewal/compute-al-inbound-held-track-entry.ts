@@ -98,8 +98,8 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
 }
 
 /**
- * The bundle that ends a track's bounded hold when every buffered copy expired: the position and the delivery progress
- * move past every buffered sequence, as a witness moves them, and nothing is released. It is bookkeeping on expired
+ * The bundle that ends a track's bounded hold when no buffered copy it reaches is live: the position and the delivery
+ * progress move past every sequence it passes, as a witness moves them, and nothing is released. It is bookkeeping on expired
  * copies, so it names no admission deadline; it is guarded by the track as read, as the entry is.
  */
 export function computeALInboundPassedTrack(
@@ -118,7 +118,7 @@ export function computeALInboundPassedTrack(
             value: {
                 completedThrough: computeALInboundWitnessedCompletedThrough({
                     completedThrough: progress?.completedThrough ?? 0,
-                    previousPosition: 0,
+                    previousPosition: entry.previousPosition,
                     witnessedPosition: entry.nextSnapshot.lastContiguousSeq
                 }),
                 expireAtTimestamp: Math.max(progress?.expireAtTimestamp ?? 0, track.nowMs + track.orderingTrackTtlMs)

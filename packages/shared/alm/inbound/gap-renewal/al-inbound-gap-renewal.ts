@@ -2,7 +2,12 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
+import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
 import { recordALInboundOrderingPosition } from '../admission/record-al-inbound-ordering-position.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from '../admission/record-al-inbound-ordering-skips.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionStore,
@@ -80,6 +85,15 @@ export namespace ALInboundGapRenewal {
     }
 }
 
+/** The last timer's run that ends a hold: the track's position and the timer's still-missing ranges as it read them. */
+interface ALInboundHoldEndRun {
+    readonly effect: ALPersistedInboundEffect;
+    readonly payload: ALInboundGapRenewalEffect;
+    readonly position: ALOrderingTrackSnapshot;
+    readonly missingRanges: readonly ALSeqRange[];
+    readonly facts: ALInboundEffectFacts;
+}
+
 /** What one run of a timer writes, before the counted recipient's NACK is signed. */
 interface ALInboundGapRenewalRun {
     readonly effect: ALPersistedInboundEffect;
@@ -94,14 +108,17 @@ interface ALInboundGapRenewalRun {
 const NOTHING_RENEWED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: false };
 const HELD_ENTRY_RETRIED: ALInboundGapRenewal.Result = { outcome: { status: 'retry' }, wroteWork: false };
 const HELD_END_COMMITTED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: true };
+const HELD_END_RETRIED_AFTER_COMMIT: ALInboundGapRenewal.Result = { outcome: { status: 'retry' }, wroteWork: true };
 
 /**
  * Runs one `renew-gap` timer. While some of its range is still missing it asks again, under the timer's number, for
  * exactly that, and arms the next number's timer; once nothing is missing, or the track is gone, it ends and writes
- * nothing. The last timer of a held start range ends the bounded hold instead of asking, on a track that delivered
- * nothing, since the request before it went unanswered for its whole interval; it reads the track by its key, not the
- * copy the timer names, which is retained only for its own lifetime. An end that does not commit runs again. Every row
- * has a fixed id, so a run that a lease recovery repeats finds what the first run wrote.
+ * nothing. A last timer that ends a hold (any at a browser session; at the WS server only a held start range's, on a
+ * track that delivered nothing) gives the range up instead of asking, since the request before it went unanswered for
+ * its whole interval, and the session states what it skipped (D1109); it reads the track by its key, not the copy the
+ * timer names, which is retained only for its own lifetime. An end that does not commit, or that leaves its range
+ * missing above the position it reached, runs again. Every row has a fixed id, so a run that a lease recovery repeats
+ * finds what the first run wrote.
  */
 export class ALInboundGapRenewal {
     private readonly dependencies: ALInboundGapRenewal.Dependencies;
@@ -125,8 +142,8 @@ export class ALInboundGapRenewal {
         const facts = readALInboundEffectFacts(nowMs, effectPreparation, () => this.readRelayHops(revealing));
         const lastTimer =
             computeALGapRenewalDelayMs(payload.requestNumber + 1, this.dependencies.stretch) === undefined;
-        if (lastTimer && payload.heldStart && position.lastContiguousSeq === 0) {
-            const ended = await this.endHold(payload, facts);
+        if (lastTimer && payload.heldStart) {
+            const ended = await this.endHold({ effect, payload, position, missingRanges, facts });
             if (ended !== undefined) {
                 return ended;
             }
@@ -172,29 +189,72 @@ export class ALInboundGapRenewal {
     }
 
     /**
-     * Ends the bounded hold from the track alone, read by its key: with no live copy the track passes its buffered
-     * sequences; otherwise the end reads the lowest live copy's admission surface and enters there. A commit refused as
-     * a conflict or for an expired copy runs the timer again. `undefined` when the track keeps today's behaviour, so the
-     * last request goes out as before.
+     * Ends the bounded hold from the track alone, read by its key: with no live copy it reaches, the track passes the
+     * buffered sequences; otherwise the end reads that copy's admission surface and enters there. A session's gap above
+     * a lower one waits for that one to end first, and a passing end waits for the delivery at the position. A commit
+     * refused as a conflict or for an expired copy runs the timer again, as does one that left more of the timer's range
+     * missing above the new position. `undefined` when the track keeps today's behaviour, so the last request goes out
+     * as before.
      */
-    private async endHold(
-        payload: ALInboundGapRenewalEffect,
-        facts: ALInboundEffectFacts
-    ): Promise<ALInboundGapRenewal.Result | undefined> {
-        const { trackKey, message } = payload;
+    private async endHold(run: ALInboundHoldEndRun): Promise<ALInboundGapRenewal.Result | undefined> {
+        const { payload, position, missingRanges, facts } = run;
+        const session = this.dependencies.orderingObserver !== 'every-track';
+        if (session && missingRanges[0]!.from > position.lastContiguousSeq + 1) {
+            return HELD_ENTRY_RETRIED;
+        }
         const track = await this.dependencies.admissionStore.readOrderingTrack({
-            trackKey,
-            message,
+            trackKey: payload.trackKey,
+            message: payload.message,
             nowMs: facts.observedAtEpochMs
         });
-        const [lowest] = track.observations.ordering?.buffered ?? [];
-        if (lowest !== undefined) {
-            return await this.enterHeldTrack(payload, lowest.msg, facts);
-        }
         const entry = this.computeHeldEntry(payload, track);
-        return entry?.kind === 'passed'
-            ? await this.commitHoldEnd(computeALInboundPassedTrack(track, entry))
-            : undefined;
+        if (entry === undefined) {
+            return undefined;
+        }
+        if (entry.kind === 'entered') {
+            const entered = await this.enterHeldTrack(payload, entry.msg, facts);
+            return entered === HELD_END_COMMITTED ? this.recordHoldEnd(run, entry, track) : entered;
+        }
+        const completedThrough = track.observations.deliveryProgress?.value?.completedThrough ?? 0;
+        if (completedThrough < entry.previousPosition) {
+            return HELD_ENTRY_RETRIED;
+        }
+        const passed = await this.commitHoldEnd(computeALInboundPassedTrack(track, entry));
+        return passed === HELD_END_COMMITTED ? this.recordHoldEnd(run, entry, track) : passed;
+    }
+
+    /**
+     * States, at a session, the sequences a committed end passed: the timer's missing ones it gave up, and each held copy
+     * that expired. A copy a newer message of its key replaced was stated by the admission that deleted it: a stored
+     * copy waits past it. The timer runs again while its range is still missing above the new position.
+     */
+    private recordHoldEnd(
+        run: ALInboundHoldEndRun,
+        entry: ALOrderingHeldEntry,
+        track: ALInboundOrderingTrackRead
+    ): ALInboundGapRenewal.Result {
+        const nextPosition = entry.nextSnapshot.lastContiguousSeq;
+        if (this.dependencies.orderingObserver !== 'every-track') {
+            const live = track.observations.ordering?.buffered ?? [];
+            const expiredSeqs = entry.passedSeqs.filter((seq) =>
+                !live.some((copy) =>
+                    computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq
+                )
+            );
+            const gaveUpSeqs = run.missingRanges.flatMap(({ from, to }) =>
+                Array.from({ length: Math.min(to, nextPosition) - from + 1 }, (_, offset) => from + offset)
+            );
+            recordALInboundOrderingSkips(this.dependencies.diagnostics, {
+                workerId: this.dependencies.effectWorkerId,
+                carrier: run.effect.carrier,
+                skips: [
+                    ...toALInboundOrderingSkips(entry.trackKey, gaveUpSeqs, 'gave-up'),
+                    ...toALInboundOrderingSkips(entry.trackKey, expiredSeqs, 'held-message-expired')
+                ]
+            });
+        }
+        const stillMissing = run.missingRanges.some((range) => range.to > nextPosition);
+        return stillMissing ? HELD_END_RETRIED_AFTER_COMMIT : HELD_END_COMMITTED;
     }
 
     /**
@@ -244,7 +304,8 @@ export class ALInboundGapRenewal {
         }
         const held = computeALInboundHeldTrackEntry({ read, entry, plan, facts });
         const ended = await this.commitHoldEnd(held.bundle);
-        if (ended === HELD_END_COMMITTED) {
+        // Above a position the end enters nothing new: the copy follows the one there, and the skip is stated instead.
+        if (ended === HELD_END_COMMITTED && entry.previousPosition === 0) {
             recordALInboundOrderingPosition(this.dependencies.diagnostics, {
                 workerId: this.dependencies.effectWorkerId,
                 ...held.entered

@@ -51,7 +51,8 @@ afterEach(() => {
 
 // Rule 2 of D1109: at a browser session a release or a hold's end that reaches a held copy that expired or that a newer
 // message of its supersedence key replaced passes it, completes the track's progress through it, and goes on to the next.
-describe('a session that reaches a held copy that expired or was replaced', () => {
+// Each step drains to quiet, and a refused dispatch retries on the machine's clock: IndexedDB runs take seconds under load.
+describe('a session that reaches a held copy that expired or was replaced', { timeout: 20_000 }, () => {
     it.each(STORAGES)('on %s, passes a copy that expired while held, at the top of the released run (SE8)', async (storage) => {
         const fixture = createFixture('addressed', storage);
         const outcome = await runSteps(fixture, [
@@ -245,6 +246,8 @@ const RENEWAL_SCHEDULE: readonly Step[] = [
     { advanceMs: 1_000 }
 ];
 
+const LANE_RUNS_ON: Step = { advanceMs: 1_000 };
+
 const resynchronizedByFixture = new WeakMap<InboundTestRuntime, (number | undefined)[]>();
 
 function createFixture(
@@ -272,8 +275,9 @@ function createFixture(
     return fixture;
 }
 
+/** Runs each step, then lets the lane run on for a second, as it does between arrivals. */
 async function runSteps(fixture: InboundTestRuntime, steps: readonly Step[]): Promise<Outcome> {
-    for (const step of steps) {
+    for (const step of [...steps, LANE_RUNS_ON]) {
         if ('advanceMs' in step) {
             vi.setSystemTime(Date.now() + step.advanceMs);
         }

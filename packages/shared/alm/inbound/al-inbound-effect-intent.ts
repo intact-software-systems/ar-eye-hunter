@@ -112,11 +112,13 @@ export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto)
         bufferedBySequence.has(seq) ||
         !read.bufferedSnapshots.some((snapshot) => isALInboundDeliveryPassing(snapshot, seq))
     );
+    // At a session the row outlives its message: a copy that expires before its release runs is passed there (D1109).
+    const outlivesMessage = read.orderingObserver !== 'every-track';
     return releasableSeqs.map((seq) => {
         const buffered = bufferedBySequence.get(seq);
         return {
             effectId: toALInboundReleaseEffectId(trackKey, seq),
-            expireAtTimestamp: buffered === undefined
+            expireAtTimestamp: buffered === undefined || outlivesMessage
                 ? undefined
                 : resolveALMessageExpireAtMs(buffered.msg, buffered.plan.effective),
             // A vanished slot names no carrier; its row only confirms completion and dispatches nothing.

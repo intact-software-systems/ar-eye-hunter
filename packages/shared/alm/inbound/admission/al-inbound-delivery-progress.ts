@@ -19,8 +19,12 @@ import { resolveALOrderingObserverPriorSeq, type ALOrderingObserver } from './re
 export interface ALInboundDeliveryCompletion {
     readonly trackKey: string;
     readonly seq: number;
-    /** The slot as the completion read it; the write requires the stored slot to equal it but for its recorded copies. */
-    readonly observedSlot: ALInboundResolvedDeliverySnapshot;
+    /**
+     * The slot as the completion read it; the write requires the stored slot to equal it but for its recorded copies.
+     * `null` for a session's release that passes a slot gone with its message (D1109): the write requires it still
+     * gone, and steps the progress over its sequence.
+     */
+    readonly observedSlot: ALInboundResolvedDeliverySnapshot | null;
     /** The progress as the completion read it; the write requires the stored `completedThrough` to equal its. */
     readonly observedProgress: ALInboundDeliveryProgress;
     /** The owner row of a message the completion hands the application nothing of; `null` after a delivery. */
@@ -42,6 +46,11 @@ export function computeALInboundDeliveryCompletionMutations(
     storedProgress: ALInboundDeliveryProgress | undefined
 ): Either<'conflict', readonly ALInboundAdmissionMutation[]> {
     const { trackKey, seq, observedProgress } = completion;
+    if (completion.observedSlot === null) {
+        return storedSlot === undefined && storedProgress?.completedThrough === observedProgress.completedThrough
+            ? Either.ofRight([toCompletedProgress(trackKey, seq, storedProgress, observedProgress)])
+            : Either.ofLeft('conflict');
+    }
     if (
         storedSlot === undefined || storedProgress === undefined ||
         storedProgress.completedThrough !== observedProgress.completedThrough ||
@@ -59,17 +68,27 @@ export function computeALInboundDeliveryCompletionMutations(
         return Either.ofLeft('conflict');
     }
     return Either.ofRight([
-        {
-            kind: 'set-delivery-progress',
-            trackKey,
-            value: {
-                completedThrough: completes,
-                expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
-            }
-        },
+        toCompletedProgress(trackKey, completes, storedProgress, observedProgress),
         { kind: 'delete-buffered', trackKey, seq },
         ...(completion.undeliveredOwner === null ? [] : [completion.undeliveredOwner])
     ]);
+}
+
+/** The progress moved to `completedThrough`, keeping the later of the stored and observed expiry. */
+function toCompletedProgress(
+    trackKey: string,
+    completedThrough: number,
+    storedProgress: ALInboundDeliveryProgress,
+    observedProgress: ALInboundDeliveryProgress
+): ALInboundAdmissionMutation {
+    return {
+        kind: 'set-delivery-progress',
+        trackKey,
+        value: {
+            completedThrough,
+            expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
+        }
+    };
 }
 
 /** Every fact of the slot the completion's guard compares: all but the pairs held copies recorded. */

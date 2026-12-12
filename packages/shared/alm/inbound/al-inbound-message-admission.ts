@@ -10,6 +10,10 @@ import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALWorkQueuePort } from '../work/al-work-queue-port.ts';
 import { computeALInboundAdmission } from './admission/compute-al-inbound-admission.ts';
 import { recordALInboundOrderingPosition } from './admission/record-al-inbound-ordering-position.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from './admission/record-al-inbound-ordering-skips.ts';
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundAdmissionRead, ALInboundCommitBundle, ALInboundPlanner } from './al-inbound-admission-store.ts';
@@ -270,6 +274,7 @@ export class ALInboundMessageAdmission {
         }
         this.recordResyncRequired(msg, source, plan);
         this.recordOrderingPosition(msg, source, plan);
+        this.recordReplacedHeldCopies(signed, source);
         return Either.ofRight({
             kind: 'completed',
             acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
@@ -304,6 +309,24 @@ export class ALInboundMessageAdmission {
             msg,
             carrier: toALDeliveryCarrier(source),
             plan
+        });
+    }
+
+    /**
+     * After the commit, at a session: each held copy the admission deleted because this newer message of its
+     * supersedence key replaced it is a sequence the track will pass (D1109). The WS server states none.
+     */
+    private recordReplacedHeldCopies(bundle: ALInboundCommitBundle, source: ALInboundMessageRuntime.Source): void {
+        if (this.dependencies.orderingObserver === 'every-track') {
+            return;
+        }
+        const deleted = bundle.mutations.flatMap((mutation) => mutation.kind === 'delete-buffered' ? [mutation] : []);
+        recordALInboundOrderingSkips(this.dependencies.diagnostics, {
+            workerId: this.dependencies.effectWorkerId,
+            carrier: toALDeliveryCarrier(source),
+            skips: deleted.flatMap((mutation) =>
+                toALInboundOrderingSkips(mutation.trackKey, [mutation.seq], 'held-message-replaced')
+            )
         });
     }
 

@@ -12,13 +12,15 @@ import {
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
-describe('the bounded hold: a track opened at its start whose last gap renewal went unanswered', () => {
+describe('the bounded hold: a track whose last gap renewal went unanswered', () => {
     it('enters at its lowest live copy and releases that copy and its contiguous live successors', () => {
         const result = endHold({ live: [recordedMessage(2, {}), recordedMessage(3, {})] });
 
         expect(result).toEqual({
             kind: 'entered',
             trackKey: expect.any(String),
+            previousPosition: 0,
+            passedSeqs: [],
             msg: recordedMessage(2, {}),
             observation: {
                 status: 'entered',
@@ -94,17 +96,53 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
         expect(endHold({ live: [] })).toEqual({
             kind: 'passed',
             trackKey: expect.any(String),
+            previousPosition: 0,
+            passedSeqs: [2, 3],
             nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001 }
         });
     });
 
     it.each<[string, Partial<EndHoldInput>]>([
-        ['a track that delivered something', { snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000 } }],
+        [
+            'a WS server track that delivered something',
+            { observer: 'every-track', snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000 } }
+        ],
         ['a timer that holds no start', { heldStart: false }],
         ['a track past its TTL', { snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: -60_000 } }],
         ['a track with nothing buffered', { snapshot: { lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: 1_000 } }]
     ])('holds no start for %s, which keeps today\'s behaviour', (_name, overrides) => {
         expect(endHold(overrides)).toBeUndefined();
+    });
+
+    // D1109: a session gives a gap up above a position too; the copy it enters at follows the one there.
+    it('ends a session\'s hold above a position, entering after the delivery there as an omission of it', () => {
+        const result = endHold({
+            snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3, 4], updatedAtMs: 1_000 },
+            live: [recordedMessage(3, {}), recordedMessage(4, {})]
+        });
+
+        expect(result).toMatchObject({
+            kind: 'entered',
+            previousPosition: 1,
+            passedSeqs: [],
+            observation: { status: 'omitted', priorSeq: 1, seq: 3, lastContiguousSeq: 4, releasableSeqs: [3, 4] },
+            nextSnapshot: { lastContiguousSeq: 4, bufferedSeqs: [] }
+        });
+    });
+
+    it('reaches, above a position, only the buffered run after the gap, so a later gap waits for its own end', () => {
+        const result = endHold({
+            snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3, 5], updatedAtMs: 1_000 },
+            live: [recordedMessage(5, {})]
+        });
+
+        expect(result).toEqual({
+            kind: 'passed',
+            trackKey: expect.any(String),
+            previousPosition: 1,
+            passedSeqs: [3],
+            nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [5], updatedAtMs: 1_001 }
+        });
     });
 
     it('releases a successor rewritten past a deleted copy at the prior the rewrite set, though its record names that copy', () => {

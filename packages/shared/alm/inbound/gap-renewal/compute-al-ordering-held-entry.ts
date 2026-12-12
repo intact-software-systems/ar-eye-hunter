@@ -40,6 +40,10 @@ export type ALOrderingHeldEntry =
     | Readonly<{
         kind: 'entered';
         trackKey: string;
+        /** The position the hold ended from: `0` at a start, the last sequence delivered in order above it. */
+        previousPosition: number;
+        /** The buffered sequences the end passed whose copies are gone: expired, or replaced by a newer message. */
+        passedSeqs: readonly number[];
         /** The lowest live copy, which the track enters at. */
         msg: ALMessage;
         observation: ALOrderingObservation;
@@ -49,7 +53,13 @@ export type ALOrderingHeldEntry =
         /** The run's last copy, by its sequence, where expired copies follow it: the sequence its completion reaches. */
         completesThrough: Readonly<Record<number, number>>;
     }>
-    | Readonly<{ kind: 'passed'; trackKey: string; nextSnapshot: ALOrderingTrackSnapshot; }>;
+    | Readonly<{
+        kind: 'passed';
+        trackKey: string;
+        previousPosition: number;
+        passedSeqs: readonly number[];
+        nextSnapshot: ALOrderingTrackSnapshot;
+    }>;
 
 /**
  * Whether a gap timer holds a track's start: the range from the start's first sequence (`toALOrderingTrackStartSeq`)
@@ -62,29 +72,40 @@ export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput)
 }
 
 /**
- * The bounded hold. When the start range's last renewal falls due unanswered on a track that has delivered nothing
- * (position `0`), the track passes every buffered sequence whose copy expired and enters at its lowest live copy,
- * releasing it and each live successor the run reaches across nothing but expired copies; with no live copy it passes
- * every buffered sequence and releases nothing, so its next copy follows in order. A copy below the new position that
- * arrives later is stale, as at any entry. `undefined`, keeping today's behaviour, for a track that delivered something
- * or a timer that holds no start. The track alone decides it: the admission that armed the timer decided the start was
- * owed, so the copy that revealed it need not be held any more.
+ * The bounded hold. When a gap's last renewal falls due unanswered, the track gives up the missing sequences above its
+ * position: it passes every buffered sequence whose copy is gone and enters at its lowest live copy, releasing it and
+ * each live successor the run reaches across nothing but gone copies; with no live copy it passes the buffered
+ * sequences and releases nothing, so its next copy follows in order. A copy below the new position that arrives later
+ * is stale, as at any entry.
+ *
+ * On a track that has delivered nothing (position `0`) the hold ends only for a timer that holds the start, and passes
+ * every buffered sequence (D713). Above a position only a browser session ends it (D1109): it reaches only across the
+ * buffered run that follows the gap, so a later gap waits for its own last renewal, and the copy it enters at waits on
+ * the delivery at the position, as an omission waits on its prior. `undefined`, keeping today's behaviour, for any
+ * other track or timer. The track alone decides it: the copy that revealed the gap need not be held any more.
  */
 export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInput): ALOrderingHeldEntry | undefined {
     const { trackKey } = input;
     const snapshot = isALOrderingSnapshotLive(input.snapshot, input.trackTtlMs, input.nowMs)
         ? input.snapshot
         : undefined;
-    const passedSeq = snapshot?.bufferedSeqs.at(-1);
-    if (!input.heldStart || snapshot?.lastContiguousSeq !== 0 || passedSeq === undefined) {
+    if (snapshot === undefined || snapshot.bufferedSeqs.length === 0 || !isALOrderingHoldEnding(input, snapshot)) {
         return undefined;
     }
-    const [lowest, ...successors] = input.live;
-    if (lowest === undefined) {
+    const previousPosition = snapshot.lastContiguousSeq;
+    const reachedThrough = computeReachedThrough(snapshot);
+    const [lowest, ...successors] = input.live.filter((copy) => copy.seq > previousPosition);
+    if (lowest === undefined || lowest.seq > reachedThrough) {
         return {
             kind: 'passed',
             trackKey,
-            nextSnapshot: { lastContiguousSeq: passedSeq, bufferedSeqs: [], updatedAtMs: input.nowMs }
+            previousPosition,
+            passedSeqs: snapshot.bufferedSeqs.filter((seq) => seq <= reachedThrough),
+            nextSnapshot: {
+                lastContiguousSeq: reachedThrough,
+                bufferedSeqs: snapshot.bufferedSeqs.filter((seq) => seq > reachedThrough),
+                updatedAtMs: input.nowMs
+            }
         };
     }
     const liveSeqs = input.live.map((copy) => copy.seq);
@@ -94,7 +115,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         bufferedSeqs: snapshot.bufferedSeqs,
         selfPeerId: input.selfPeerId,
         observer: input.observer,
-        lastContiguousSeq: snapshot.lastContiguousSeq
+        lastContiguousSeq: previousPosition
     });
     // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
     const { observation, nextSnapshot } = computeALOrderingEntry({
@@ -122,9 +143,13 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     return {
         kind: 'entered',
         trackKey,
+        previousPosition,
+        passedSeqs: snapshot.bufferedSeqs.filter((seq) => seq <= lastContiguousSeq && !liveSeqs.includes(seq)),
         msg: lowest.msg,
         observation: {
             ...observation,
+            // Above a position the entered copy is delivered after the one there, which it now follows.
+            ...(previousPosition === 0 ? {} : { status: 'omitted', priorSeq: previousPosition }),
             expectedSeq: lastContiguousSeq + 1,
             lastContiguousSeq,
             releasableSeqs: [observation.seq, ...observation.releasableSeqs]
@@ -135,6 +160,27 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         ),
         completesThrough: lastContiguousSeq > releasedThrough ? { [releasedThrough]: lastContiguousSeq } : {}
     };
+}
+
+/** Whether the timer ends the hold on the track as it stands: a held start at `0`, and any gap above it at a session. */
+function isALOrderingHoldEnding(input: ComputeALOrderingHeldEntryInput, snapshot: ALOrderingTrackSnapshot): boolean {
+    return input.heldStart && (snapshot.lastContiguousSeq === 0 || input.observer !== 'every-track');
+}
+
+/**
+ * The highest sequence the hold's end may pass: at `0` the top buffered sequence; above it the end of the run of
+ * consecutive buffered sequences that starts at the lowest one, beyond which another gap opens.
+ */
+function computeReachedThrough(snapshot: ALOrderingTrackSnapshot): number {
+    const buffered = [...snapshot.bufferedSeqs].sort((a, b) => a - b);
+    if (snapshot.lastContiguousSeq === 0) {
+        return buffered.at(-1)!;
+    }
+    let reachedThrough = buffered[0]!;
+    while (buffered.includes(reachedThrough + 1)) {
+        reachedThrough += 1;
+    }
+    return reachedThrough;
 }
 
 /** The released run's end moved past each expired buffered copy that follows it: none of them will be delivered. */

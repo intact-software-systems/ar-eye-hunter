@@ -82,8 +82,8 @@ export function toALInboundGapRenewalEffectId(payload: ALInboundGapRenewalEffect
 }
 
 /**
- * Whether a work row keeps the message it names retained: every row does but a held start range's timer, which ends the
- * hold from the track alone, so the ordering TTL it lives for never extends the message's own lifetime.
+ * Whether a work row keeps the message it names retained: every row does but a timer that ends a hold, which ends it
+ * from the track alone, so the ordering TTL it lives for never extends the message's own lifetime.
  */
 export function isALInboundMessageRetainingWork(payload: ALInboundDurableEffect): boolean {
     return payload.kind !== 'renew-gap' || !payload.heldStart;
@@ -94,10 +94,10 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): intent 
 }
 
 /**
- * One timer per range an admitted gap reveals, toward the peer its gap NACK goes to and expiring with that NACK. The
- * timer of a held start range lives at least as long as the track's ordering snapshot does from the reveal, whatever
- * the copy's own lifetime, so its last timer runs however late it is claimed and the bounded hold always ends; it
- * names the copy without retaining it.
+ * One timer per range an admitted gap reveals, toward the peer its gap NACK goes to and expiring with that NACK. A
+ * timer that ends a hold (every timer at a browser session, a held start range's at the WS server) lives at least as
+ * long as the track's ordering snapshot does from the reveal, whatever the copy's own lifetime, so its last timer runs
+ * however late it is claimed and the hold always ends; it names the copy without retaining it.
  */
 export function toALInboundGapRenewalEffects(
     input: ToALInboundGapRenewalEffectsInput
@@ -116,7 +116,9 @@ export function toALInboundGapRenewalEffects(
         observer: read.orderingObserver,
         evictedTrack: read.observations.ordering?.evicted ?? false
     });
-    // Only a track that has delivered nothing holds a start; a gap above a position is an ordinary one.
+    // At the WS server only a track that has delivered nothing holds its start; a browser session ends a hold at any
+    // gap (D1109).
+    const session = read.orderingObserver !== 'every-track';
     const holdsStart = (read.orderingSnapshot?.lastContiguousSeq ?? 0) === 0;
     const heldStartExpireAtMs = Math.max(
         gapNack.expireAtTimestamp ?? read.nowMs + read.retention.durableEffectTtlMs,
@@ -132,7 +134,7 @@ export function toALInboundGapRenewalEffects(
             message: toALInboundMessageReference(read.msg),
             traceId: read.msg.id.traceId,
             signsForRecipient: isALInboundRecipientReceiptIntent(gapNack, standing),
-            heldStart: holdsStart && isALOrderingHeldStartRange({ range, start })
+            heldStart: session || (holdsStart && isALOrderingHeldStartRange({ range, start }))
         };
         return {
             effectId: toALInboundGapRenewalEffectId(payload),

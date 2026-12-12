@@ -93,6 +93,7 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         lane: 'durable',
         effectWorkerId: 'worker',
+        orderingObserver: 'addressed',
         planIncomingMessage: input.planIncomingMessage ??
             ((msg) => planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })),
         canDispatchMessage,

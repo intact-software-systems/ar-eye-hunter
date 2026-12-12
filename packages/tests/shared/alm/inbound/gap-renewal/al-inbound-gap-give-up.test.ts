@@ -56,7 +56,7 @@ describe('a session whose ordered track has a gap its sender never fills', () =>
         await advanceTo(fixture, LAST_TIMER_MS);
 
         expect(readDelivered(fixture)).toEqual([1, 3, 4]);
-        expect(readGapRequestNumbers(fixture)).toEqual([1, 1, 1, 2, 3]);
+        expect(readGapRequestNumbers(fixture)).toEqual([1, 1, 2, 3]);
         expect(readSkips(fixture)).toEqual([{
             kind: 'ordering-skip',
             workerId: `gap-give-up-${fixtureCount}`,

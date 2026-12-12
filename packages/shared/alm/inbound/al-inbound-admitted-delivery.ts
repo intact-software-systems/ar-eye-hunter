@@ -89,6 +89,7 @@ export namespace ALInboundAdmittedDelivery {
             | 'receiptProofs'
             | 'diagnostics'
             | 'effectWorkerId'
+            | 'orderingObserver'
         > {
         readonly lane: ALStoreDurability;
     }
@@ -113,6 +114,8 @@ export class ALInboundAdmittedDelivery {
             onResyncRequired: dependencies.onResyncRequired,
             receiptProofs: dependencies.receiptProofs,
             diagnostics: dependencies.diagnostics,
+            orderingObserver: dependencies.orderingObserver,
+            effectWorkerId: dependencies.effectWorkerId,
             signal: this.shutdown.signal
         });
     }
@@ -277,7 +280,12 @@ export class ALInboundAdmittedDelivery {
                 });
             case 'release-buffered':
                 return await this.releaseBufferedMessage(
-                    { trackKey: effect.payload.trackKey, seq: effect.payload.seq, effectId: effect.effectId },
+                    {
+                        trackKey: effect.payload.trackKey,
+                        seq: effect.payload.seq,
+                        effectId: effect.effectId,
+                        carrier: effect.carrier
+                    },
                     effect
                 );
         }

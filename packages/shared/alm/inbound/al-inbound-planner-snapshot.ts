@@ -267,6 +267,8 @@ function canRetainOrderedMessage(read: ALInboundPlannerSnapshot): boolean {
 export interface ALInboundPredecessorRead {
     readonly orderedDelivery: ALInboundOrderedDeliveryRead;
     readonly seq: number;
+    /** A session waits for the release that passes a predecessor gone after its release (D1109); the WS server resyncs. */
+    readonly observer: ALOrderingObserver;
 }
 
 export function computeALInboundPredecessorReadiness(
@@ -280,7 +282,7 @@ export function computeALInboundPredecessorReadiness(
     if (predecessor === undefined) {
         return { kind: 'ready' };
     }
-    if (predecessor.kind === 'effect') {
+    if (predecessor.kind === 'effect' || (predecessor.kind === 'passed' && read.observer !== 'every-track')) {
         return { kind: 'waiting' };
     }
     return { kind: 'resync-required', completedThrough: orderedDelivery.completedThrough };

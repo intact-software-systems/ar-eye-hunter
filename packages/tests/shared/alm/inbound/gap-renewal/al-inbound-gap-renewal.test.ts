@@ -133,15 +133,16 @@ afterEach(() => {
 });
 
 describe('a receiver whose ordered track has a gap', () => {
+    // D1109: at a browser session the last timer gives the gap up instead of asking a fourth time.
     it.each(STORAGES)(
-        'on %s, asks again for a sequence that stays missing at 1 s, 3 s and 7 s, numbered 2, 3 and 4, and then stops',
+        'on %s, asks again for a sequence that stays missing at 1 s and 3 s, numbered 2 and 3, and gives it up at 7 s',
         async (storage) => {
             const fixture = createRenewalFixture(storage);
             const second = orderedMessage(2);
             await fixture.runtime.admitIncomingMessage(second, INBOUND_TEST_SOURCE);
             await advanceTo(fixture, 999);
             expect(gapControls(fixture).map((control) => control.gapRequestNumber)).toEqual([1, 1]);
-            for (const [atMs, number] of [[1_000, 2], [3_000, 3], [7_000, 4]] as const) {
+            for (const [atMs, number] of [[1_000, 2], [3_000, 3]] as const) {
                 await advanceTo(fixture, atMs - 1);
                 expect(gapControls(fixture).filter((control) => control.gapRequestNumber === number)).toEqual([]);
                 await advanceTo(fixture, atMs);
@@ -150,11 +151,25 @@ describe('a receiver whose ordered track has a gap', () => {
                     { type: 'repair', gapRequestNumber: number, missingRanges: [{ from: 1, to: 1 }], msgId: second.id.msgId, expectedSeq: 1 }
                 ]);
             }
+            await advanceTo(fixture, 6_999);
+            expect(fixture.deliveredMessages).toEqual([]);
+            await advanceTo(fixture, 7_000);
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2]);
             await advanceTo(fixture, 29_000);
-            expect(gapControls(fixture)).toHaveLength(8);
+            expect(gapControls(fixture)).toHaveLength(6);
             expect(await readPendingInboundWork(fixture)).toEqual([]);
         }
     );
+
+    it('on the WS server, above a delivered position, asks again at 1 s, 3 s and 7 s, numbered 2, 3 and 4, and then stops', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000, 29_000]);
+
+        expect(gapControls(fixture).map((control) => control.gapRequestNumber)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
+    });
 
     // Breaks when nothing wakes the lane for a timer that comes due with nothing else arriving: today the rotation's
     // per-round probe keeps the engine passing, and the due time it advertises at the end of a turn is the second path.
@@ -425,20 +440,37 @@ describe('a receiver whose ordered track has a gap', () => {
         );
     });
 
-    it('a message with no deadline of its own under a durable-effect retention shorter than the first interval draws no renewal and leaves no work due', async () => {
-        const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
-        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: null }), INBOUND_TEST_SOURCE);
+    // At a browser session every timer ends a hold, so it lives for the track's TTL and the gap is given up (D1109).
+    it('a message with no deadline of its own under a durable-effect retention shorter than the first interval draws no renewal above a WS server\'s position and leaves no work due', async () => {
+        const fixture = createRenewalFixture('memory', {
+            retention: { durableEffectTtlMs: 500 },
+            orderingObserver: 'every-track'
+        });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2, { ttlMs: null }), INBOUND_TEST_SOURCE);
         expect(await readRenewalExpiries(fixture)).toEqual([START_MS + 500]);
         await advanceTo(fixture, 29_000);
         expect(renewedRanges(fixture, 2)).toEqual([]);
         expect(await readInboundTestWorkDueAtMs(fixture.stores.workQueue)).toBeUndefined();
     });
 
-    it('no renewal follows the revealing message\'s deadline', async () => {
-        const fixture = createRenewalFixture('memory');
-        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: 500 }), INBOUND_TEST_SOURCE);
+    it('no renewal follows the revealing message\'s deadline above a WS server\'s position', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(1, 0), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2, { ttlMs: 500 }), INBOUND_TEST_SOURCE);
         await advanceTo(fixture, 29_000);
         expect(renewedRanges(fixture, 2)).toEqual([]);
+    });
+
+    it('a session renews past the revealing message\'s deadline and gives the gap up at its last timer', async () => {
+        const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: 500 }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+
+        expect(renewedRanges(fixture, 2)).toEqual([[{ from: 1, to: 1 }], [{ from: 1, to: 1 }]]);
+        expect(renewedRanges(fixture, 4)).toEqual([]);
+        await advanceTo(fixture, 29_000);
+        expect(await readInboundTestWorkDueAtMs(fixture.stores.workQueue)).toBeUndefined();
     });
 });
 
@@ -986,13 +1018,15 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         const fixture = createRenewalFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(4, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [1_000, 3_000]);
+        // 6 reveals 5 at 3 s, so 5's own last renewal (10 s) falls after the start's hold ends.
         await fixture.runtime.admitIncomingMessage(recordedMessage(6), INBOUND_TEST_SOURCE);
-        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+        await advanceTo(fixture, 7_000);
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
         const askedBefore = gapControls(fixture).length;
 
         await fixture.runtime.admitIncomingMessage(recordedMessage(5), INBOUND_TEST_SOURCE);
-        await advanceTo(fixture, 7_000);
+        await advanceThrough(fixture, [7_000, 10_000]);
 
         expect(gapControls(fixture).slice(askedBefore)).toEqual([]);
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
@@ -1023,7 +1057,13 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         await advanceThrough(fixture, [8_000, 10_000]);
 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
-        const drains = fixture.diagnostics.slice(before).flatMap((event) => event.kind === 'effect-drain' && event.claimedCount > 0 ? [event] : []);
+        // 5's own renewal timer, which finds the gap closed at 10 s, drains apart from the deliveries.
+        const drains = fixture.diagnostics.slice(before).flatMap((event) =>
+            event.kind === 'effect-drain' && event.claimedCount > 0 &&
+                !event.claimedEffectIds.every((effectId) => effectId.startsWith('renew-gap'))
+                ? [event]
+                : []
+        );
         const trackKey = toALOrderingTrackKey(recordedMessage(3))!;
         expect(drains.map((drain) => [drain.claimedEffectIds, drain.promoted])).toEqual([[
             [
@@ -1035,15 +1075,16 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         ]]);
     });
 
-    it('keeps asking, numbered 4, on a track that delivered something, and enters nowhere', async () => {
+    // D1109: a browser session ends the hold above a position too; the WS server keeps asking.
+    it('gives the gap up at its last timer on a session track that delivered something, asking no fourth time', async () => {
         const fixture = createRenewalFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(1), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
 
         await advanceThrough(fixture, [1_000, 3_000, 7_000, 29_000]);
 
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
-        expect(renewedRanges(fixture, 4)).toEqual([[{ from: 2, to: 2 }], [{ from: 2, to: 2 }]]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1, 3]);
+        expect(renewedRanges(fixture, 4)).toEqual([]);
     });
 });
 
@@ -1115,8 +1156,10 @@ async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehin
     });
     await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
     await fixture.runtime.admitIncomingMessage(recordedMessage(4, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
+    await advanceThrough(fixture, [1_000, 3_000]);
+    // 6 reveals 5 at 3 s, so 5's own last renewal (10 s) falls after the start's hold ends.
     await fixture.runtime.admitIncomingMessage(recordedMessage(6), INBOUND_TEST_SOURCE);
-    await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+    await advanceTo(fixture, 7_000);
     const askedBefore = gapControls(fixture).length;
     await fixture.runtime.admitIncomingMessage(recordedMessage(5), INBOUND_TEST_SOURCE);
     await advanceTo(fixture, 7_000);

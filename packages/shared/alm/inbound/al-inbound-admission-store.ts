@@ -62,6 +62,7 @@ import {
 } from './al-inbound-canonical-message.ts';
 import {
     ALInboundDurableEffectStore,
+    type ALInboundGoneSlotRead,
     type ALInboundOrderedDeliveryRead,
     type ALInboundOrderedSuccessor
 } from './al-inbound-durable-effect-store.ts';
@@ -438,9 +439,9 @@ export type ALInboundGapRenewalEffect = Readonly<{
     /** Whether the renewal's NACK is a counted recipient's own, which its writer signs, as the arrival's was. */
     signsForRecipient: boolean;
     /**
-     * Whether the timer holds the track's start (`isALOrderingHeldStartRange`, decided by the admission that armed it):
-     * it then lives for the ordering TTL, its last run ends the bounded hold from the track alone, and it never extends
-     * the retention of the message it names.
+     * Whether the timer ends a hold, decided by the admission that armed it: every timer at a browser session (D1109),
+     * only a held start range's (`isALOrderingHeldStartRange`) at the WS server. It then lives for the ordering TTL, its
+     * last run ends the hold from the track alone, and it never extends the retention of the message it names.
      */
     heldStart: boolean;
 }>;
@@ -492,6 +493,9 @@ export interface ALInboundAdmissionStore extends ALReadyable {
     readBufferedRelease(input: ReadALInboundBufferedReleaseInput): Promise<ALInboundBufferedReleaseReadDto | undefined>;
 
     readOrderedDelivery(trackKey: string, beforeSeq: number): Promise<ALInboundOrderedDeliveryRead>;
+
+    /** Where a release whose slot is gone, expired or deleted, stands on its track, in one read. */
+    readGoneSlot(trackKey: string, seq: number): Promise<ALInboundGoneSlotRead>;
 
     /**
      * The delivery row named by the track's slot after `completedThrough`, in one read; absent when no slot stands
@@ -815,6 +819,10 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 
     async readOrderedDelivery(trackKey: string, beforeSeq: number): Promise<ALInboundOrderedDeliveryRead> {
         return await this.effects.readOrderedDelivery(trackKey, beforeSeq);
+    }
+
+    async readGoneSlot(trackKey: string, seq: number): Promise<ALInboundGoneSlotRead> {
+        return await this.effects.readGoneSlot(trackKey, seq);
     }
 
     async readOrderedSuccessor(

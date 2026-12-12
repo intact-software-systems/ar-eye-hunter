@@ -19,6 +19,7 @@ import {
 } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALInboundAdmission, computeALInboundBufferedRelease } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundAdmissionRead,
@@ -29,6 +30,7 @@ import type {
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { isALInboundMessageRetainingWork } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
 import {
     readALInboundEffectFacts,
     type ALInboundEffectFacts,
@@ -39,6 +41,8 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { restoreInboundWritesOnRetention, toInboundTestCompetingCommit } from './inbound-runtime-test-fixture.ts';
+
+const TEST_DURABLE_EFFECT_TTL_MS = 60_000;
 
 describe('inbound admission preparation boundary', () => {
     afterEach(() => {
@@ -328,38 +332,46 @@ describe('inbound admission preparation boundary', () => {
             .toBe(deadline);
     });
 
-    it('uses the buffered message deadline for release work created by a later predecessor', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        const admittedAtMs = 1_800_000_000_000;
-        vi.setSystemTime(admittedAtMs);
-        const stores = createDefaultInMemoryALInboundRuntimeStores();
-        const message = { ...createMessage(2), constraints: { expiresAtMs: admittedAtMs + 1_000 } };
-        const waiting = await readAdmission({ store: stores.admissionStore, message });
-        expect(
-            await stores.admissionStore.commitBundle(
-                computeALInboundAdmission({
-                    ...waiting,
-                    canForward: false,
-                    recordedParentPresent: true,
-                    retriedCopyNextHopPeerIds: []
-                })
+    // A session passes a copy that expired before its release ran (D1109), so its release row outlives the message there
+    // and lives for the durable-effect retention; the WS server's keeps the message's deadline.
+    it.each([
+        { observer: 'every-track' as const, expiresAfterAdmissionMs: 1_000 },
+        { observer: 'addressed' as const, expiresAfterAdmissionMs: 500 + TEST_DURABLE_EFFECT_TTL_MS }
+    ])(
+        'as $observer, expires release work a later predecessor created $expiresAfterAdmissionMs ms after the buffered admission',
+        async ({ observer, expiresAfterAdmissionMs }) => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            const admittedAtMs = 1_800_000_000_000;
+            vi.setSystemTime(admittedAtMs);
+            const stores = createDefaultInMemoryALInboundRuntimeStores({ retention: { durableEffectTtlMs: TEST_DURABLE_EFFECT_TTL_MS } });
+            const message = { ...createMessage(2), constraints: { expiresAtMs: admittedAtMs + 1_000 } };
+            const waiting = await readAdmission({ store: stores.admissionStore, message, orderingObserver: observer });
+            expect(
+                await stores.admissionStore.commitBundle(
+                    computeALInboundAdmission({
+                        ...waiting,
+                        canForward: false,
+                        recordedParentPresent: true,
+                        retriedCopyNextHopPeerIds: []
+                    })
+                )
             )
-        )
-            .toBe('committed');
+                .toBe('committed');
 
-        vi.setSystemTime(admittedAtMs + 500);
-        const predecessor = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
-        const bundle = computeALInboundAdmission({
-            ...predecessor,
-            canForward: false,
-            recordedParentPresent: true,
-            retriedCopyNextHopPeerIds: []
-        });
-        const release = bundle.durableEffects.find((effect) => effect.payload.kind === 'release-buffered');
+            vi.setSystemTime(admittedAtMs + 500);
+            const predecessor = await readAdmission({ store: stores.admissionStore, message: createMessage(1), orderingObserver: observer });
+            const bundle = computeALInboundAdmission({
+                ...predecessor,
+                canForward: false,
+                recordedParentPresent: true,
+                retriedCopyNextHopPeerIds: []
+            });
+            const release = bundle.durableEffects.find((effect) => effect.payload.kind === 'release-buffered');
 
-        expect(release).toBeDefined();
-        expect(release?.expireAtTimestamp).toBe(admittedAtMs + 1_000);
-    });
+            expect(release).toBeDefined();
+            expect(release?.expireAtTimestamp).toBe(admittedAtMs + expiresAfterAdmissionMs);
+        }
+    );
 
     it('rejects a deadline-expanded envelope before it can poison buffered admission', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -488,7 +500,11 @@ describe('inbound admission preparation boundary', () => {
         Object.freeze(ownerMutation.value);
         Object.freeze(ownerMutation);
         expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
-        const ownedWorkExpiry = Math.max(...bundle.durableEffects.map((effect) => effect.expireAtTimestamp));
+        // A timer that ends a hold names its message without retaining it (D1109: every session timer).
+        const ownedWorkExpiry = Math.max(
+            ...bundle.durableEffects.filter((effect) => isALInboundMessageRetainingWork(effect.payload))
+                .map((effect) => effect.expireAtTimestamp)
+        );
         expect(ownerMutation?.expireAtTimestamp).toBeGreaterThanOrEqual(ownedWorkExpiry);
 
         vi.setSystemTime(admittedAtMs + 1_000);
@@ -640,6 +656,8 @@ interface AdmissionReadInput {
     readonly message: ALMessage;
     readonly source?: ALInboundMessageRuntime.Source;
     readonly nowMs?: number;
+    /** Absent reads as a browser session does. */
+    readonly orderingObserver?: ALOrderingObserver;
 }
 
 async function readAdmission(input: AdmissionReadInput): Promise<PreparedAdmission> {
@@ -647,10 +665,11 @@ async function readAdmission(input: AdmissionReadInput): Promise<PreparedAdmissi
         store,
         message,
         source = { kind: 'ws-client', peerId: 'sender', authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-        nowMs = Date.now()
+        nowMs = Date.now(),
+        orderingObserver = 'addressed'
     } = input;
     const prePlan = planIncomingMessage(message, source, { nowMs });
-    const read = await store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver: 'addressed', msg: message, source, nowMs, prePlan });
+    const read = await store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver, msg: message, source, nowMs, prePlan });
     const plan = planIncomingMessage(message, source, computeALInboundPlanningObservations(read));
     return {
         read,

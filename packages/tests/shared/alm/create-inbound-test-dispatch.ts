@@ -35,6 +35,7 @@ export function createInboundTestDispatch(
         admissionStore: stores.admissionStore,
         lane: 'durable',
         effectWorkerId: 'inbound-test-dispatch',
+        orderingObserver: 'addressed',
         diagnostics: undefined,
         planIncomingMessage: planInboundTestMessage,
         canDispatchMessage,

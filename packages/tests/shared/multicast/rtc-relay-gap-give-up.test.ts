@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 
 import { publishOrderedFromOrigin } from './rtc-relay-chain-test-support.ts';
@@ -40,21 +41,21 @@ afterEach(() => {
 // D1109, rule 1, over the real RTC origin, relay and leaf: a leaf that delivered 1 and misses 2 gives it up at its last
 // renewal timer and delivers the track's later sends in order, whatever stopped 2 from coming.
 describe('a leaf behind a relay that delivered 1 and misses 2, which its origin never fills', () => {
-    it.each([
+    it.each<{ readonly name: string; readonly ttlMsBySeq: Readonly<Record<number, number>>; readonly loss: Loss }>([
         {
             name: '2 lives 2 s and every copy of it is lost until then',
             ttlMsBySeq: { 2: 2_000 },
-            loss: { toLeaf: (seq: number, _copy: number, atMs: number) => seq === 2 && atMs < 2_500, toOrigin: () => false }
+            loss: { toLeaf: (seq, _copy, atMs) => seq === 2 && atMs < 2_500, toOrigin: () => false }
         },
         {
             name: 'every copy of 2 is lost, so the repair budget is spent',
             ttlMsBySeq: {},
-            loss: { toLeaf: (seq: number) => seq === 2, toOrigin: () => false }
+            loss: { toLeaf: (seq) => seq === 2, toOrigin: () => false }
         },
         {
             name: '2 is lost once and no gap request reaches the origin, which is gone or reloaded without its row',
             ttlMsBySeq: {},
-            loss: { toLeaf: (seq: number, copy: number) => seq === 2 && copy === 1, toOrigin: () => true }
+            loss: { toLeaf: (seq, copy) => seq === 2 && copy === 1, toOrigin: () => true }
         }
     ])('gives 2 up and delivers 3 to 6 in order when $name', async ({ ttlMsBySeq, loss }) => {
         const gap = await createGapChain({ ack: 'none', ttlMsBySeq });
@@ -64,18 +65,17 @@ describe('a leaf behind a relay that delivered 1 and misses 2, which its origin 
         expect(readDelivered(gap)).toEqual([1, 3, 4, 5, 6]);
     }, 180_000);
 
-    // The price of the bound (D1109, requirement 4): a copy of 2 that arrives after the give-up is dropped below the
-    // leaf's position, never delivered out of order.
-    it('drops the copy of 2 that its renewal draws after the give-up', async () => {
+    // The price of the bound (D1109): a copy of 2 that reaches the leaf after the give-up, by a slow route, is dropped
+    // below its position, never delivered out of order.
+    it('drops a copy of 2 that arrives after the give-up', async () => {
         const gap = await createGapChain({ ack: 'none' });
+        const lost = await runChain(gap, { toLeaf: (seq, copy) => seq === 2 && copy === 1, toOrigin: () => true });
 
-        const copiesOfSecond = await runChain(gap, {
-            toLeaf: (seq, _copy, atMs) => seq === 2 && atMs < 12_000,
-            toOrigin: () => false
-        });
+        await gap.leaf.receive(lost[0]!, 'r');
+        await drainChainUntilQuiet(gap);
 
         expect(readDelivered(gap)).toEqual([1, 3, 4, 5, 6]);
-        expect(copiesOfSecond).toBeGreaterThan(0);
+        expect(readAdmissionOutcomes(gap, lost[0]!.id.msgId)).toEqual(['rejected/Ordering runtime rejected message as stale']);
     }, 180_000);
 
     // What the sender's receipt reports for a message its recipient gave up: no `delivered` from the leaf, and the
@@ -92,11 +92,11 @@ describe('a leaf behind a relay that delivered 1 and misses 2, which its origin 
     }, 180_000);
 });
 
-/** Steps the chain for 20 s, the origin sending 4, 5 and 6 on the way; answers how many copies of 2 reached the leaf. */
-async function runChain(gap: GapChain, loss: Loss): Promise<number> {
+/** Steps the chain for 20 s, the origin sending 4, 5 and 6 on the way; answers the copies of 2 the leaf lost. */
+async function runChain(gap: GapChain, loss: Loss): Promise<readonly ALMessage[]> {
     const cursor: Cursor = { originToRelay: 0, relayToLeaf: 0, leafToRelay: 0, relayToOrigin: 0 };
     const copies = new Map<number, number>();
-    let copiesOfSecond = 0;
+    const lostSeconds: ALMessage[] = [];
     const pump = async (): Promise<void> => {
         for (let moved = true; moved;) {
             const before = { ...cursor };
@@ -111,9 +111,9 @@ async function runChain(gap: GapChain, loss: Loss): Promise<number> {
                 if (seq !== undefined) {
                     copies.set(seq, (copies.get(seq) ?? 0) + 1);
                     if (loss.toLeaf(seq, copies.get(seq)!, Date.now() - START_MS)) {
+                        lostSeconds.push(...(seq === 2 ? [message] : []));
                         continue;
                     }
-                    copiesOfSecond += seq === 2 ? 1 : 0;
                 }
                 await gap.leaf.receive(message, 'r');
             }
@@ -142,11 +142,16 @@ async function runChain(gap: GapChain, loss: Loss): Promise<number> {
         }
         await pump();
     }
-    return copiesOfSecond;
+    return lostSeconds;
 }
 
 function readDelivered(gap: GapChain): readonly (number | undefined)[] {
     return gap.leaf.delivered.map((message) => message.ordering?.seq);
+}
+
+/** Each admission outcome the leaf stated for the message `msgId`, as its outcome and reason. */
+function readAdmissionOutcomes(gap: GapChain, msgId: string): readonly string[] {
+    return gap.leaf.diagnostics.flatMap((event) => event.kind === 'admission-outcome' && event.msgId === msgId ? [`${event.outcome}/${event.reason}`] : []);
 }
 
 /** Each settlement the origin stated of the message `msgId`: its kind, and the recipients an acknowledgement confirms. */
