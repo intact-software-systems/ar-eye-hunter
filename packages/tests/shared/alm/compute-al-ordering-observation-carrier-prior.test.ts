@@ -125,6 +125,40 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 3 }] });
     });
 
+    it('releases, in order, a stored copy the release would pass before the copy released past it', () => {
+        // A consistent origin with receipted sends: the server confirmed 4 (waiting on 3), 3 ended, so 5's walk passed
+        // 4 and 3 and names 2. 5's carrier prior says the origin awaited no WS send between 2 and 5 when it sent 5, so 4
+        // waits on nothing that will come: it is released before 5, never let go.
+        const snapshot = { ...positionAt(1), bufferedSeqs: [4, 5] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(2, 0), { 4: [3], 5: [2] });
+
+        expect(acceptance.observation).toMatchObject({ releasableSeqs: [4, 5], lastContiguousSeq: 5 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
+    });
+
+    it('releases a stored copy that waits on a later WS send before the copy an arrival releases past it', () => {
+        // 12 names 8, so the origin awaited neither 9 nor 10 when it sent 12: 10, stored and waiting on 9, goes first.
+        const snapshot = { ...positionAt(6), bufferedSeqs: [10, 12] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 0), { 10: [9], 12: [8] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', releasableSeqs: [10, 12], lastContiguousSeq: 12 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 12, bufferedSeqs: [] });
+    });
+
+    it('keeps a session\'s held copy whose prior the release passed: a session releases at that prior alone', () => {
+        // The WS server releases 12 here (its carrier prior 9 is at or below the position the release reaches). A
+        // session admits a copy whose prior is behind its position as a gap from that position, so its release keeps
+        // the exact prior: 10 and 12 naming one prior contradict each other at a session.
+        const snapshot = { ...positionAt(8), bufferedSeqs: [10, 12] };
+
+        const acceptance = observeAt('addressed', snapshot, orderedCopy(9), { 10: [9], 12: [9] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'in-order', releasableSeqs: [10], lastContiguousSeq: 10 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 10, bufferedSeqs: [12] });
+    });
+
     it('never lets a session read a carrier prior: only the server orders a carrier\'s own sequences', () => {
         const acceptance = observeAt('addressed', positionAt(1), wsLegCopy(4, 1));
 
@@ -157,6 +191,12 @@ function observeAt(
 
 function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {
     return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS };
+}
+
+/** Origin `a`'s copy of `seq` on its track with no origin word, as a session receives it. */
+function orderedCopy(seq: number): ALMessage {
+    const { originPriorSeqByRecipient: _record, carrierPriorSeq: _carrierPriorSeq, ...ordering } = wsLegCopy(seq, 0).ordering!;
+    return { ...wsLegCopy(seq, 0), ordering };
 }
 
 /** Origin `a`'s WS-leg copy of `seq` on its track, naming the last sequence `a` sent the track over WS. */

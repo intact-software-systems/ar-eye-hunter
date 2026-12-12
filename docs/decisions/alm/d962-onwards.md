@@ -4272,3 +4272,137 @@ The question on the post-admission ends and its options, word for word as put to
 >   3. "Fix it inside #1173": Same fix, but in T6's PR. #1173 grows into the outbound lane and needs
 >      another review round before it can land.
 > - Answer: "State as limits now (Recommended)".
+
+### D1106
+
+- Date: 2026-12-11; changed 2026-12-12
+- Status: In force
+- Question: On `main`, an ordered WS stream can stall for good at the WS server's `every-track`
+  observer: its release lets a held copy go only when the delivered position equals the copy's
+  stated predecessor exactly, so a copy whose predecessor was already passed waits forever. How
+  should this be handled? Asked in the session of 2026-12-11; the question and its options, word for
+  word, are below. On 2026-12-12 a second question asked what the release does with a stored copy
+  it would pass; it and its options, word for word, are below too.
+- Options: as asked, below.
+- Decision: "Own PR now, test first (Recommended)", then, on 2026-12-12, "Deliver both in order
+  (Recommended)". At `every-track` the release (`resolveReleasableSeq` in
+  `compute-al-ordering-observation.ts`) lets a held copy above the position go once the position
+  reaches or passes any position the owner offers it at (`toALInboundBufferedPriorSeqs`), the next
+  sequence still first. Before the copy it releases that way, an admission's release releases each
+  stored copy between the position and it, lowest first: the releasing copy's carrier prior says
+  the origin awaited no WS send between that prior and it when it sent it, so a stored copy between
+  waits on nothing that will come. Every stored copy at the WS server has an entry in the offered
+  positions, empty when it offers none, so the release tells a stored copy from a sequence whose
+  slot a newer message of its key deleted, which it still steps over. In the same commit, each
+  stored copy released at a position below the sequence its slot waits on has that slot rewritten
+  to wait on the position it was released at (`toALInboundRewrittenSlots` in
+  `al-inbound-delivery-mutations.ts`, one `set-buffered` per slot, combined with item 17 slice C's
+  rewrite past a deleted slot); without it the copy's delivery would wait on a sequence no delivery
+  completes, and every later delivery of the track behind it. The commit's guard over the track's
+  buffered slots comes first: a copy committed on the track between the read and the commit
+  conflicts it, and the fresh attempt releases that copy too. A held copy below the position is one
+  the release stepped over and is never released: a first build released 5 at 2 and then 4, moving
+  the position back to 4 and ending both `resync-required`. The bounded hold's entry (`entered`)
+  shares the loop but keeps releasing only the lowest copy released at the position. A session
+  (`addressed`: the RTC receiver and the WS client) keeps the exact rule: it admits a copy whose
+  prior is behind its position as a gap from that position, so a prior behind the position says
+  nothing it does not know. No stored row changes shape. The slot rewrite is a write outside
+  AppInbox, in the approved transport store `alm-inbound-admission`, recorded in its registry entry
+  (`docs/app-inbox-direct-write-registry.md`) with the question word for word.
+- Reason, as the question or the chosen option gives it: the question names the cause, "it releases
+  a held message only when the delivered position equals its stated predecessor exactly, so a
+  message whose predecessor was already passed waits forever", and the fix, "release the lowest
+  held message whose predecessor is at or below the position". At the WS server it agrees with how
+  the same observer already reads an arriving copy (its carrier prior read no lower than the position,
+  `resolveALOrderingObserverPriorSeq`) and a buffered one in its missing span
+  (`computeALCarrierPriorMissingSpan`, a buffered copy whose lowest prior is at or below the
+  position waits on nothing below it), and with a delivery's readiness, which completes once its
+  predecessor is at or below the completed progress (`computeALInboundDeliveryCompletion`). The
+  second answer gives "No loss, no wait, and consistent with D1103": the strict delivery gate
+  delivers nothing past an undelivered stored lower copy, and the release no longer leaves one.
+- Evidence: red on `main` 196ad6bc1, green on #1176: the inbound runtime at the WS server's setting,
+  keyed and unkeyed, delivered `[1, 9, 10]` where `[1, 9, 10, 12]` is due; the bounded hold kept the
+  successor that names the carrier prior its entry passed; a real origin and the real WS server over
+  a wire that only loses frames delivered `chat-1` to `chat-3` and never `chat-5`, the newest value of
+  its key. The realistic-prior fuzz (seeds 1 and 2, 240 cases for each observer) has no case clean on
+  `main` that faults on #1176; `every-track` stalls above position 0 go from 7 to 0 on each leg, its
+  79 stalls at 0 are unchanged (#1172's), and `addressed` is identical. Three cases clean on both
+  deliver a different older message of a latest-wins key, in order, the newest of every key
+  delivered on both. A real origin's runs on #1176: the stall case delivers `chat-5`, and a sender
+  that keeps sending gets every message through `chat-40`. For the second ruling, red at #1176's
+  head 7c36c594c, as on `main`: the receipted step-over delivered `chat-1`, `chat-2` and `chat-5`,
+  never `chat-4`, at a running WS server with a real origin, and `[1, 2, 5]` in the inbound runtime;
+  green, `chat-1`, `chat-2`, `chat-4`, `chat-5`, then `chat-6` and `chat-7`. #1175's case of a
+  stored 10 waiting on 9 and an arriving 8 that 12 names releases `[10, 12]`.
+- Not changed: an arriving copy whose carrier prior is at or below the position is admitted in
+  order and steps over a stored copy below it, which is then never delivered, and the bounded
+  hold's entry does the same; both are as on `main`, and asked separately. A session's release is
+  unchanged.
+- Code and tests: `packages/shared/alm/compute-al-ordering-observation.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-carrier-prior-below-position.test.ts`,
+  `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
+- Source: Maintainer answers in the sessions of 2026-12-11 and 2026-12-12; #1176. Closes the limits
+  entries "two held WS-leg copies of one ordered track that name the same carrier prior" and, on the
+  release path, the stored copy the WS server's release steps over (R26).
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> On main, an ordered WS stream can stall for good. In a test with a real sender and the real WS
+> server, faults were only lost or delayed frames, never reordered or replayed ones. One message was
+> lost and one expired before the stall. After that the receiver got messages 1-3 but never message
+> 5, the newest value of its key, and kept receiving nothing for 40 s while the sender kept sending.
+> The stall clears only if the sender goes quiet past every held message's deadline, or after the
+> server buffers 256 messages, or the track's 60-minute lifetime ends. The cause is in the server's
+> release step: it releases a held message only when the delivered position equals its stated
+> predecessor exactly, so a message whose predecessor was already passed waits forever. This is a
+> known 'Stated; not ruled' limit; the run is the first proof of it at a real server, and it shows a
+> cause the limits page doesn't name. The proposed fix: release the lowest held message whose
+> predecessor is at or below the position. No stored-row change, and no write outside AppInbox. How
+> should this be handled?
+>
+> - Options:
+>   - "Own PR now, test first (Recommended)": A new PR fixes the release rule at the WS server,
+>     starting from the two red tests already written (unit and real-path). It is reviewed against
+>     main and fuzzed against main for new stalls. The limits entry is closed, citing the fix. It is
+>     independent of #1172 and #1175, except that #1175 must keep main's recovery path, which its
+>     implementer is checking now.
+>   - "Fold into #1172": #1172 already changes this file family. One fewer PR, but #1172 just came
+>     back from a critical review finding and would grow again before it can land.
+>   - "Keep it as a 1.0 limit": Rule the existing limits entry as a 1.0 limit and update it with this
+>     cause and the evidence. No code change. Ordered latest-wins streams over WS keep stalling in this
+>     case.
+> - Answer: "Own PR now, test first (Recommended)".
+
+The second question and its options, word for word as put to the maintainer on 2026-12-12:
+
+> #1176 and #1175 disagree on one WS server case. The server holds copy 4, waiting for send 3,
+> which the sender gave up on. Then copy 5 arrives, whose stated predecessor is 2. Copy 5's
+> predecessor shows the sender no longer waited on 3 or 4 when it sent 5, so delivering 4 then 5 in
+> order looks safe; no counter-case was found. #1176 (and main) deliver 5 and drop stored copy 4:
+> one message lost, no wait. #1175 delivers neither; in the real-path test both waited 70 s or more
+> and were then lost. Your strict-gate ruling (D1103) says nothing is delivered past an undelivered
+> stored lower copy. Delivering 4 then 5 needs a new write. This writes outside AppInbox: when a
+> copy is released this way, the WS server rewrites each released stored copy's slot row to the
+> position it was released at (a set-buffered write in the approved transport store
+> alm-inbound-admission, PostgreSQL), on the inbound release path of the transport admission path.
+> That departs from the rule that every incoming database mutation goes through AppInbox, and
+> widens that store's approved writes. What AppInbox would cost instead: not measured. Which should
+> the WS server do?
+>
+> - Options:
+>   - "Deliver both in order (Recommended)": Release 4 then 5, with the slot rewrite above (one
+>     write per stepped-over copy). No loss, no wait, and consistent with D1103. Covers the release
+>     path only. The arrival and bounded-hold paths also let a stored copy go, as main already does;
+>     that comes back to you as a separate question with evidence. Built test first in #1176, with a
+>     fresh review; #1175 then drops its own rule.
+>   - "Deliver 5, drop 4": #1176 as built, same as main: no new write, no wait; copy 4 is lost.
+>     Stated as a limit beside D1103.
+>   - "Hold both": #1175 as built: nothing is delivered past stored copy 4, but both wait until the
+>     next send and are then lost. No new write.
+> - Answer: "Deliver both in order (Recommended)".

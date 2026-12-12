@@ -1159,3 +1159,4 @@ sentence, or the question); its status.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
 - [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.
 - [D1104](alm/d962-onwards.md#d1104): T6-1: what should a left member's RTC room send end as? Status: In force.
+- [D1106](alm/d962-onwards.md#d1106): At the WS server, a held copy whose stated predecessor the release already passed waits forever: how should this be handled? Status: In force.

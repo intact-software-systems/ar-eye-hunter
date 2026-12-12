@@ -226,7 +226,8 @@ export interface ToALInboundBufferedPriorSeqsInput {
  * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
  * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
  * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
- * snapshot still lists each. A copy with no prior is absent.
+ * snapshot still lists each. A session's copy with no prior is absent. At the WS server every stored copy has an entry,
+ * empty for a copy with none, so its release tells a stored copy from a sequence whose slot is gone.
  */
 export function toALInboundBufferedPriorSeqs(
     input: ToALInboundBufferedPriorSeqsInput
@@ -246,7 +247,7 @@ export function toALInboundBufferedPriorSeqs(
             : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
         const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
             .filter((priorSeq) => priorSeq !== undefined);
-        return priorSeqs.length === 0 ? [] : [[copy.seq, priorSeqs]];
+        return priorSeqs.length === 0 && input.observer !== 'every-track' ? [] : [[copy.seq, priorSeqs]];
     }));
 }
 

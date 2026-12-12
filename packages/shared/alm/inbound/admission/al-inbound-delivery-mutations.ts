@@ -5,6 +5,7 @@ import type {
     ALEffectiveAlgorithm,
     ALQosEffectivePolicy
 } from '../../../al-contracts/al-policy.ts';
+import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type {
@@ -171,7 +172,7 @@ export function toALInboundDeliveryMutations(
             ackToPeerId: plan.ack.toPeerId ?? null,
             retainUntilMs: Number.POSITIVE_INFINITY
         }),
-        ...toALInboundSlotsPastReplaced(read, replaced)
+        ...toALInboundRewrittenSlots(read, replaced)
     );
     return mutations;
 }
@@ -204,15 +205,24 @@ function toALInboundReplacedHeldSlots(read: ALInboundMessageReadDto): readonly A
 }
 
 /**
- * The other slots of the track that waited on a replaced one, rewritten to wait on what it waited on: no delivery will
- * complete a deleted slot's sequence, so the slot after it steps over it when its own predecessor completes.
+ * The other slots of the track this commit rewrites to wait on what they now follow. A slot that waited on a replaced
+ * one waits on what that one waited on: no delivery will complete a deleted slot's sequence, so the slot after it steps
+ * over it when its own predecessor completes. A slot this admission releases at a position below what it waited on waits
+ * on that position: the WS server releases a stored copy below the one released past it (D1106), and the sequence it
+ * waited on will never be delivered.
  */
-function toALInboundSlotsPastReplaced(
+function toALInboundRewrittenSlots(
     read: ALInboundMessageReadDto,
     replaced: readonly ALInboundResolvedDeliverySnapshot[]
 ): readonly ALInboundAdmissionMutation[] {
+    const releasedAt = toALInboundReleasePositions(read);
     return read.bufferedSnapshots.flatMap((buffered): ALInboundAdmissionMutation[] => {
-        const orderingRuntime = toALInboundObservationPastDeleted(buffered.plan.orderingRuntime, replaced);
+        const pastDeleted = toALInboundObservationPastDeleted(buffered.plan.orderingRuntime, replaced);
+        const orderingRuntime = toALInboundObservationReleasedAt(
+            pastDeleted,
+            buffered.seq,
+            releasedAt.get(buffered.seq)
+        );
         if (replaced.includes(buffered) || orderingRuntime === buffered.plan.orderingRuntime) {
             return [];
         }
@@ -224,6 +234,30 @@ function toALInboundSlotsPastReplaced(
             expireAtTimestamp: computeALInboundSlotExpiryMs(read, rewritten, ownerRetainUntilMs)
         }];
     });
+}
+
+/**
+ * A released slot's observation, waiting on the position `releasedAt` its release reached it from where it waited on a
+ * higher sequence: that sequence will never be delivered. Unchanged when it was not released, or waited no higher.
+ */
+function toALInboundObservationReleasedAt(
+    observation: ALOrderingObservation,
+    seq: number,
+    releasedAt: number | undefined
+): ALOrderingObservation {
+    return releasedAt !== undefined && computeALInboundWaitedSeq(observation, seq) > releasedAt
+        ? { ...observation, status: 'omitted', priorSeq: releasedAt }
+        : observation;
+}
+
+/** The position each buffered sequence this admission releases is released at: the copy, or the release before it. */
+function toALInboundReleasePositions(read: ALInboundMessageReadDto): ReadonlyMap<number, number> {
+    const { observation } = read.orderingAcceptance;
+    if (read.plan.localDelivery.deferred || observation.seq === undefined) {
+        return new Map();
+    }
+    const { seq, releasableSeqs } = observation;
+    return new Map(releasableSeqs.map((released, index) => [released, index === 0 ? seq : releasableSeqs[index - 1]!]));
 }
 
 /** The stream a message's supersedence rows belong to: its sender's, under the key its plan names. */

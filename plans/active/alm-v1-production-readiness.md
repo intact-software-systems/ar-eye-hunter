@@ -841,6 +841,7 @@ Each item has an id for later reference, its source, and a class:
 | R20 | A relayed ordered copy was dropped at its release with a false `acknowledged`    | 2026-11-28, #965                      | Closed  |
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
+| R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1367,6 +1368,27 @@ Notes on the rows that need them:
   nothing. The WS server README's
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
+- **R26.** [Reproduced: red unit tests and a real-path test at a running WS server, 2026-12-11.] At
+  the WS server (`every-track`) the release let a held copy go only at a position equal to one of
+  its priors, and the buffered read takes a WS-leg copy's carrier prior no lower than the position
+  at the read. Two held copies that name one carrier prior, their sequences not adjacent, therefore
+  stalled: the release delivered the lower one and passed the prior the higher one names, which
+  then stayed held, with every later copy of the track, until the origin went quiet past every held
+  copy's deadline, the track buffered 256 copies or its lifetime ended. An origin names one carrier
+  prior on two copies when the server confirmed the lower, or a newer message of its key replaced
+  it, while the send below is awaited. Ruled "Own PR now, test first (Recommended)" (D1106): #1176
+  releases the lowest held copy above the position once the position reaches or passes one of its
+  priors, at `every-track` only. Against `main`, the realistic-prior fuzz (seeds 1 and 2, 240 cases
+  for each observer) faults no case `main` handles cleanly, takes `every-track` stalls above 0 from
+  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are R23's. A release
+  that stepped over a stored copy whose own prior is above the position, which a consistent origin
+  writes with receipted sends, let that copy go. Ruled 2026-12-12 "Deliver both in order
+  (Recommended)" (D1106): #1176 releases each stored copy below the one released past it first,
+  lowest first, and rewrites each such copy's slot to wait on the position it was released at, a
+  write outside AppInbox in the approved store `alm-inbound-admission`, recorded in its registry
+  entry. The arrival path (a copy admitted in order past a stored copy) and the bounded hold's entry
+  still let such a copy go, as `main` does: a separate question (limits page, Delivery and
+  repeats).
 
 ### 5.2 Security and trust
 
@@ -3559,8 +3581,8 @@ and added one row to the matrix.
     completed with no dispatch. A delivery whose own predecessor completed now also waits on a
     delivery still owed between the progress and its sequence, in the one readiness read. The
     stall of two held WS-leg copies that name one carrier prior, the same on `main`, is not fixed
-    here: it follows from the origin's carrier-prior walk and is its own item, a trace at a running
-    WS server first (`plans/backlog.md`). On a record that contradicts itself, which no consistent sender writes, the
+    here: it follows from the origin's carrier-prior walk and is its own item, R26 (#1176). On a
+    record that contradicts itself, which no consistent sender writes to a session, the
     let-go can step over a stored held slot, which then waits to expire undelivered where `main`
     stops the track with `ALAdmissionCorruptionError`. The rewrite of another message's
     slot was asked on 2026-12-09, in the rule's words, and ruled "Approve, in store entry

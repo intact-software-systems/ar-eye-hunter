@@ -128,6 +128,19 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
         expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] } });
         expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
     });
+
+    it('releases, at the WS server, a successor whose carrier prior the entry passed', () => {
+        // Both copies name the WS send 2, which never came: the server confirmed 3 before the origin sent 5, so 5's walk
+        // passed 3, and 4 went over RTC or ended. Entering at 3 passes 2, so 5 waits on nothing the track lacks.
+        const result = endHold({
+            observer: 'every-track',
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5], updatedAtMs: 1_000 },
+            live: [wsLegMessage(3, 2), wsLegMessage(5, 2)]
+        });
+
+        expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] } });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
+    });
 });
 
 describe('the timer of a held start range, as the admission that arms it decides', () => {
