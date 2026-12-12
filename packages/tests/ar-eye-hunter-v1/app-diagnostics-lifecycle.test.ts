@@ -58,6 +58,15 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         vi.unstubAllGlobals();
     });
 
+    it('keeps the spectator role in the status strip with Stats closed', async () => {
+        mockArena.current = createArenaConnection({ spectating: true });
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App)));
+        const status = container.querySelector('[aria-label="Arena status"]');
+        expect(status?.querySelector('[data-stat="Arena"] strong')?.textContent).toBe('Watching');
+        expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
+    });
+
     it('stops diagnostics polling when the arena network is disabled', async () => {
         root = createRoot(container);
         await act(async () => {

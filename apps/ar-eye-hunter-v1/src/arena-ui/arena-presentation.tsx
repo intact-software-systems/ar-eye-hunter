@@ -142,6 +142,7 @@ export function ArenaHud(
     const [linkDetailsOpen, setLinkDetailsOpen] = useState(false);
     const currentRoom = arena.rooms.find((room) => room.roomId === arena.roomId);
     const rows = toHudRows(arena, presentation);
+    const primary = arena.spectating ? ['Arena', 'Match', 'Threats'] : ['Score', 'Health', 'Match', 'Threats'];
     return (
         <section aria-label="Arena status" className="hud hud--top">
             <div className="brand">
@@ -151,11 +152,13 @@ export function ArenaHud(
                     <p>{currentRoom?.name ?? 'No arena room selected'}</p>
                 </div>
             </div>
-            <div className="status-strip">
-                {rows.filter(([key]) => ['Score', 'Health', 'Match', 'Threats'].includes(key)).map(([label, value]) => (
+            <div className="status-strip" data-spectating={arena.spectating}>
+                {rows.filter(([key]) => primary.includes(key)).map(([label, value]) => (
                     <div className="status-pill" key={label} data-stat={label}>
                         <span>{label}</span>
-                        <strong>{value}</strong>
+                        <strong role={label === 'Threats' && value === 'incoming' ? 'alert' : undefined}>
+                            {value}
+                        </strong>
                     </div>
                 ))}
                 <SquadLinkChip

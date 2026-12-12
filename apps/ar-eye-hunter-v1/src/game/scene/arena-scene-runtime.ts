@@ -332,7 +332,9 @@ export class ArenaSceneRuntime {
         if (
             !this.acceptsInput() ||
             event.target instanceof Element &&
-                event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+                event.target.closest(
+                    'button, summary, a[href], input, textarea, select, [role="button"], [contenteditable]:not([contenteditable="false"])'
+                )
         ) {
             return;
         }

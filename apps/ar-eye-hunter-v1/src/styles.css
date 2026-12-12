@@ -321,6 +321,16 @@ label {
     color: var(--matrix-acid);
 }
 
+.status-pill [role="alert"] {
+    color: var(--matrix-amber);
+}
+
+.status-pill[data-stat="Match"] strong {
+    max-width: 12ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .arena-quality {
     gap: 1px;
     position: relative;
@@ -1288,7 +1298,6 @@ label {
 }
 
 @media (max-width: 1110px) {
-    .status-pill[data-stat="Threats"],
     .brand p {
         display: none;
     }
@@ -1323,7 +1332,7 @@ label {
         font-size: 13px;
     }
 
-    .status-pill[data-stat="Match"] {
+    .status-strip[data-spectating="false"] [data-stat="Match"] {
         display: none;
     }
 
@@ -1371,9 +1380,18 @@ label {
     }
 }
 
+@media (max-width: 820px) {
+    .brand h1 {
+        display: none;
+    }
+}
+
 @media (max-width: 710px) {
-    .brand h1,
-    .status-pill,
+    .status-strip {
+        gap: 7px;
+    }
+
+    .status-pill[data-stat="Score"],
     .arena-blocker {
         display: none;
     }
