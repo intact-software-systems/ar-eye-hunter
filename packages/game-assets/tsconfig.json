@@ -11,10 +11,12 @@
     "strict": true,
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
     "types": []
   },
   "include": [
     "**/*.ts",
+    "**/*.tsx",
     "../../types/**/*.d.ts"
   ]
 }

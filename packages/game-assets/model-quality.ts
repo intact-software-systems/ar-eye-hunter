@@ -1,5 +1,6 @@
-export type ResolvedModelQuality = 'low' | 'medium' | 'high' | 'ultra';
-export type ModelQuality = 'auto' | ResolvedModelQuality;
+export const modelQualityChoices = ['auto', 'low', 'medium', 'high', 'ultra'] as const;
+export type ModelQuality = typeof modelQualityChoices[number];
+export type ResolvedModelQuality = Exclude<ModelQuality, 'auto'>;
 
 export interface ModelDevice {
     readonly maxTextureSize: number;

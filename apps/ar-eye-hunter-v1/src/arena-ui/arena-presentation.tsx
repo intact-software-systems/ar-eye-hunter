@@ -13,6 +13,7 @@ import type {
 } from '@ar-eye-hunter/arena-contracts.ts';
 import { createInitialCombatState, createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { createInitialLoadoutState, getWeaponStats } from '@ar-eye-hunter/arena-weapons.ts';
+import { ModelQualitySelect } from '../../../../packages/game-assets/model-quality-select.tsx';
 import type { ModelQuality } from '../../../../packages/game-assets/model-quality.ts';
 
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
@@ -172,7 +173,9 @@ export function ArenaHud(
                     directorLabel={toDirectorLabel(arena.directorStatus)}
                 />
                 <ArenaDetails arena={arena} rows={rows} />
-                <ArenaQuality presentation={presentation} />
+                <label className="arena-quality">
+                    Quality<ModelQualitySelect value={presentation.quality} onChange={presentation.chooseQuality} />
+                </label>
                 <button
                     type="button"
                     className="diagnostics-toggle"
@@ -206,28 +209,6 @@ function ArenaDetails({ arena, rows }: ArenaDetailsProps) {
                 ))}
             </dl>
         </details>
-    );
-}
-
-const qualities = ['auto', 'low', 'medium', 'high', 'ultra'] as const;
-
-function ArenaQuality({ presentation }: Pick<ArenaPresentationProps, 'presentation'>) {
-    return (
-        <label className="arena-quality">
-            Quality
-            <select
-                aria-label="Model quality"
-                value={presentation.quality}
-                onChange={(event) => {
-                    const selected = qualities.find((choice) => choice === event.currentTarget.value);
-                    if (selected) {
-                        presentation.chooseQuality(selected);
-                    }
-                }}
-            >
-                {qualities.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
-            </select>
-        </label>
     );
 }
 
