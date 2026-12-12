@@ -312,23 +312,18 @@ function computeDeliveryOwnerMutations(
             mutation.kind === 'set-buffered' && ownsDeliverySlot(payload, mutation.snapshot)
         );
         const pending = mutations[pendingIndex];
-        if (pending?.kind === 'set-buffered') {
-            // This bundle also writes the owner row of the slot it is creating, so its expiry already covers it.
-            mutations[pendingIndex] = toDeliveryOwnerMutation(pending.snapshot, effect, effect.expireAtTimestamp);
-            continue;
-        }
         const stored = snapshots.find((candidate) => ownsDeliverySlot(payload, candidate));
-        if (stored === undefined) {
-            continue;
+        // A slot must never outlive the owner row it names; only that row's own bundle re-extends it. This bundle writes
+        // the owner row of a slot it creates, so the effect's expiry covers that one; a stored slot it rewrites keeps its own.
+        const expireAtTimestamp = stored === undefined
+            ? effect.expireAtTimestamp
+            : Math.min(effect.expireAtTimestamp, stored.ownerRetainUntilMs);
+        if (pending?.kind === 'set-buffered') {
+            mutations[pendingIndex] = toDeliveryOwnerMutation(pending.snapshot, effect, expireAtTimestamp);
         }
-        // A slot must never outlive the owner row it names; only that row's own bundle re-extends it.
-        mutations.push(
-            toDeliveryOwnerMutation(
-                stored,
-                effect,
-                Math.min(effect.expireAtTimestamp, stored.ownerRetainUntilMs)
-            )
-        );
+        else if (stored !== undefined) {
+            mutations.push(toDeliveryOwnerMutation(stored, effect, expireAtTimestamp));
+        }
     }
     return mutations;
 }
