@@ -52,6 +52,9 @@ export function editView(view: StudioView, world: FjordWorld): Partial<StudioVie
     return { world, selected, notice: '', pending: undefined, invalid: '' };
 }
 export function receiveRoomView(view: StudioView, change: RoomChange): Partial<StudioView> {
+    if (!change.world) {
+        return {};
+    }
     // A matching acknowledgement updates only the badge. A different accepted order must reach the editor.
     if (
         !change.resetHistory && change.playing === undefined && !change.notice && jsonEquals(view.world, change.world)

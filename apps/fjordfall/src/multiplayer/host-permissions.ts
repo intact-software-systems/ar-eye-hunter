@@ -13,6 +13,7 @@ export interface ObjectAccess {
 export class HostPermissions {
     readonly director: string;
     readonly capacity: number;
+    private readonly assignments = new Map<string, Membership>();
     readonly members = new Map<string, Membership>();
     readonly locks = new Map<string, ObjectAccess>();
     lateJoin = true;
@@ -33,11 +34,12 @@ export class HostPermissions {
         if (this.members.size >= this.capacity || playing && !this.lateJoin) {
             return false;
         }
-        this.members.set(id, { role: 'Builder', team: '' });
+        this.members.set(id, this.assignments.get(id) ?? { role: 'Builder', team: '' });
         return true;
     }
     assign(id: string, role: Membership) {
         if (id !== this.director && this.members.has(id)) {
+            this.assignments.set(id, role);
             this.members.set(id, role);
         }
     }

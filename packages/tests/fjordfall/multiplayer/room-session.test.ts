@@ -195,3 +195,18 @@ it('refuses nonbuilder and locked edits before a revision is published', async (
         await host.close();
     }
 });
+
+it('refreshes participant controls without replacing an unconfirmed edit', async () => {
+    const world = createWorld('shared');
+    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    try {
+        const refresh = vi.fn();
+        host.attach(refresh);
+        host.edits.edit({ ...world, name: 'Draft' });
+        host.signal('guest', { kind: 'presence' });
+        expect(refresh).toHaveBeenCalledWith({});
+    }
+    finally {
+        await host.close();
+    }
+});

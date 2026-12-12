@@ -238,7 +238,7 @@ export class RoomSession {
         this.firstRound.resolve();
     }
     private refreshControls() {
-        this.changed({ world: this.head.world });
+        this.changed({});
     }
     pauseRound() {
         if (!this.host || !this.play) {

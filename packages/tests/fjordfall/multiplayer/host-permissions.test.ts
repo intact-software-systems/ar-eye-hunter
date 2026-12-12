@@ -27,3 +27,13 @@ it('counts the owner in the configured cap', () => {
     access.remove('member2');
     expect(access.admit('member16', false)).toBe(true);
 });
+
+it('keeps assigned restrictions when the same sender departs and sends again', () => {
+    const access = new HostPermissions('host', 2);
+    access.admit('guest', false);
+    access.assign('guest', { role: 'Spectator', team: 'Blue' });
+    access.remove('guest');
+    access.admit('guest', false);
+    expect(access.canEdit('guest')).toBe(false);
+    expect(access.canDrive('guest', 'boat')).toBe(false);
+});

@@ -13,7 +13,7 @@ interface PendingEdit {
     accepted?: number;
 }
 export interface RoomChange {
-    world: FjordWorld;
+    world?: FjordWorld;
     notice?: string;
     playing?: boolean;
     resetHistory?: boolean;

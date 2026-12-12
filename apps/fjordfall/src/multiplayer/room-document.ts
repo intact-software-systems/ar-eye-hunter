@@ -22,7 +22,15 @@ export interface Revision {
 }
 
 type Board =
-    & Partial<Record<'head', { revision: number; data: string; author: string; epoch: number; manifest?: Manifest; }>>
+    & Partial<
+        Record<'head', {
+            revision: number;
+            data: string;
+            author: string;
+            epoch: number;
+            manifest?: Pick<Manifest, 'count' | 'digest'>;
+        }>
+    >
     & Record<`chunk${number}`, string>;
 
 interface ExpectedHead {
@@ -121,7 +129,7 @@ export class RoomDocument {
             }
             const result = await combineTransfer(
                 head.manifest,
-                Array.from({ length: count }, (_, i) => board[`chunk${i}`] ?? '')
+                Array.from({ length: count }, (_, i) => board[`chunk${(head.revision % 2) * 128 + i}`] ?? '')
             );
             if (!result) {
                 return;
@@ -196,7 +204,12 @@ export class RoomDocument {
                     }
                     const chunk = await this.document.applyLocal({
                         kind: 'batch',
-                        operations: [{ kind: 'map.set', path: [], key: 'chunk' + index, value }]
+                        operations: [{
+                            kind: 'map.set',
+                            path: [],
+                            key: 'chunk' + ((revision % 2) * 128 + index),
+                            value
+                        }]
                     });
                     if (chunk.left || this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
                         return this.stopPublishing();

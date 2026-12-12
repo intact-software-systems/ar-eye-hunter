@@ -166,3 +166,23 @@ it('accepts a newer snapshot during catch-up and cancels a missing revision on c
     await replica.publish({ value: { head: { ...head, revision: 4 } } });
     expect(document.head?.revision).toBe(3);
 });
+
+it('stages the next large revision separately so a partial publication cannot corrupt the previous one', async () => {
+    const { replica, document } = await openDocument();
+    const keys: string[] = [];
+    replica.applyLocal = async (op?: { operations: { key: string; }[]; }) => {
+        keys.push(op!.operations[0].key);
+        return Either.ofRight({ updateId: 'one' });
+    };
+    const edits: Record<string, 'Grass'> = {};
+    for (let i = 0; i < 7500; i++) {
+        edits[(i % 100) + ',-1,' + (20 + Math.floor(i / 100))] = 'Grass';
+    }
+    const large = { ...world, terrain: { landscape: 'Grasslands', size: 256, seed: 1, night: false, weather: 'Clear', fog: 20, edits } } as const;
+    await document.seed(large);
+    const first = keys.splice(0).filter((key) => key !== 'head');
+    expect(first.length).toBeGreaterThan(1);
+    await document.seed({ ...large, name: 'Second' });
+    expect(keys.filter((key) => first.includes(key))).toEqual([]);
+    await document.close();
+});

@@ -8,7 +8,7 @@ import {
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
 import { RoomPlay } from '../../../../apps/fjordfall/src/multiplayer/room-play.ts';
-import type { Command, Signal } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
+import { isTransmission, type Command, type Signal } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { drivingPreset } from '../rules/driving-preset.ts';
@@ -137,7 +137,7 @@ it('bounds movement updates and sends action edges independently of the frame ca
     const link = new TestLink();
     const guest = new RoomPlay(empty, { ...identity, own: 'guest' }, { round: 3, link });
     for (let i = 0; i < 144; i++) {
-        guest.advance(1 / 144, { ...idleInput, lights: i === 1, interact: i === 2 });
+        guest.advance(1 / 144, { ...idleInput, move: 1, lights: i === 1, interact: i === 2 });
     }
     expect(link.signals.length).toBeGreaterThan(10);
     expect(link.signals.length).toBeLessThanOrEqual(25);
@@ -295,4 +295,86 @@ it('admits sixteen including host, excludes a seventeenth and freezes on pause',
     expect(frozen.camera).toEqual(start.camera);
     host.pause(false);
     expect(host.advance(tick, idleInput)!.tick).toBe(start.tick + 1);
+});
+
+it('sends a single validated snapshot with distinct controls to fifteen guests', () => {
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link, capacity: 16 });
+    for (let i = 1; i <= 15; i++) {
+        host.signal('guest' + i, move);
+    }
+    host.command('guest2', enter);
+    host.advance(tick, idleInput);
+    expect(link.signals).toHaveLength(1);
+    const { data, to } = link.signals[0];
+    expect(to).toBeUndefined();
+    expect(isTransmission({ epoch: 7, recipient: '', seq: 1, data })).toBe(true);
+    for (const own of ['guest2', 'guest14']) {
+        const guest = new RoomPlay(world, { ...identity, own }, { round: 3, link });
+        guest.signal('host', data);
+        const view = guest.advance(tick, idleInput)!;
+        expect(view.occupied).toBe(own === 'guest2' ? 'fish' : undefined);
+        expect(view.players.some((player) => player.id === own)).toBe(false);
+        expect(view.players.some((player) => player.id === 'host')).toBe(true);
+    }
+});
+
+it('paces idle guests independently of continuous controls', () => {
+    const link = new TestLink();
+    const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link });
+    for (let i = 0; i < 60; i++) {
+        guest.advance(tick, idleInput);
+    }
+    expect(link.signals.length).toBeGreaterThan(1);
+    expect(link.signals.length).toBeLessThanOrEqual(4);
+});
+
+it('paces distant poses, reconstructs them between sends and recovers from packet loss', () => {
+    const link = new TestLink();
+    const scene = { ...world, objects: [trout, { ...trout, id: 'far', z: -34 }] };
+    const host = new RoomPlay(scene, identity, { round: 3, link });
+    const guest = new RoomPlay(scene, { ...identity, own: 'guest' }, { round: 3, link });
+    host.signal('guest', move);
+    host.advance(tick, idleInput);
+    const first = link.signals[0].data;
+    guest.signal('host', first);
+    host.advance(.06, idleInput);
+    const second = link.signals[1].data;
+    expect(second).toMatchObject({ kind: 'frame', retained: ['far'] });
+    guest.signal('host', second);
+    expect(guest.advance(tick, idleInput)?.poses.map((p) => p.id).sort()).toEqual(['far', 'fish']);
+    const late = new RoomPlay(scene, { ...identity, own: 'guest' }, { round: 3, link });
+    late.signal('host', second);
+    expect(late.advance(tick, idleInput)).toBeUndefined();
+    for (let i = 0; i < 12; i++) {
+        host.advance(.06, idleInput);
+        late.signal('host', link.signals.at(-1)!.data);
+    }
+    expect(late.advance(tick, idleInput)?.poses).toHaveLength(2);
+});
+
+it('keeps guest seats and the frozen camera through a long pause while still consuming departures', () => {
+    vi.useFakeTimers();
+    const link = new TestLink();
+    const host = new RoomPlay(world, identity, { round: 3, link });
+    const guest = new RoomPlay(world, { ...identity, own: 'guest' }, { round: 3, link });
+    host.command('guest', enter);
+    host.advance(tick, idleInput);
+    guest.signal('host', link.signals[0].data);
+    host.pause(true);
+    guest.pause(true);
+    for (let i = 0; i < 10; i++) {
+        vi.advanceTimersByTime(500);
+        guest.advance(.5, idleInput);
+        const last = link.signals.at(-1)!;
+        if (last.to === 'host') {
+            host.signal('guest', last.data);
+        }
+        host.advance(.5, idleInput);
+        guest.signal('host', link.signals.at(-1)!.data);
+    }
+    expect(guest.advance(0, idleInput)?.occupied).toBe('fish');
+    host.command('guest', { kind: 'depart', round: 3 });
+    host.pause(false);
+    expect(host.advance(tick, idleInput)?.prompt).toBe('Drive Trout');
 });

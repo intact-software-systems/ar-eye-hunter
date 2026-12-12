@@ -1,5 +1,6 @@
 import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
 import type { HostPermissions } from './host-permissions.ts';
+import { PoseStream, recoverFrame } from './pose-stream.ts';
 
 import {
     idleInput,
@@ -14,7 +15,8 @@ import type { RoomLink } from './room-link.ts';
 import {
     maxSounds,
     type Command,
-    type Signal
+    type Signal,
+    type Snapshot
 } from './room-protocol.ts';
 
 const cadenceMs = 50;
@@ -119,6 +121,7 @@ export namespace RoomPlay {
 }
 
 export class RoomPlay {
+    private readonly stream = new PoseStream();
     private readonly capacity: number;
     private paused = false;
     private readonly identity: RoomIdentity;
@@ -136,6 +139,8 @@ export class RoomPlay {
     private seq = 0;
     private lookX = 0;
     private lookY = 0;
+    private lastIdle = -Infinity;
+    private lastAspect = 0;
     private issue = '';
     private issueUntil = 0;
 
@@ -158,11 +163,11 @@ export class RoomPlay {
         this.pendingSounds = [];
     }
     advance(elapsed: number, input: PlayInput): PlayFrame | undefined {
+        this.elapsedMs += elapsed * 1000;
         if (this.paused) {
             elapsed = 0;
             input = idleInput;
         }
-        this.elapsedMs += elapsed * 1000;
         if (this.elapsedMs >= this.issueUntil) {
             this.issue = '';
         }
@@ -179,26 +184,78 @@ export class RoomPlay {
         this.queueSounds(own.sounds);
         if (due) {
             const sounds = this.takeSounds();
-            for (const [sender, frame] of frames) {
-                if (sender !== this.identity.own) {
-                    void this.publish(
-                        { kind: 'frame', round: this.round, frame: { ...frame, sounds } },
-                        sender
-                    );
+            const { poses, retained } = this.stream.sample(own, [...frames.values()]);
+            if (frames.size > 4) {
+                void this.publish({ ...this.snapshot(frames, own, sounds), poses, retained });
+            }
+            else {
+                for (const [sender, frame] of frames) {
+                    if (sender !== this.identity.own) {
+                        void this.publish(
+                            { kind: 'frame', round: this.round, retained, frame: { ...frame, poses, sounds } },
+                            sender
+                        );
+                    }
                 }
             }
         }
         return this.issue ? { ...own, message: this.issue } : own;
     }
 
+    private snapshot(frames: ReadonlyMap<string, PlayFrame>, own: PlayFrame, sounds: PlayFrame['sounds']): Snapshot {
+        const players = new Map(own.players.map((player) => [player.id, player]));
+        const views = [];
+        for (const [id, frame] of frames) {
+            if (id === this.identity.own) {
+                continue;
+            }
+            const host = frame.players.find((player) => player.id === this.identity.own);
+            if (host) {
+                players.set(host.id, host);
+            }
+            const { camera, occupied, speed, prompt, message, game } = frame;
+            views.push({ id, camera, occupied, speed, prompt, message, game });
+        }
+        return {
+            kind: 'snapshot',
+            round: this.round,
+            tick: own.tick,
+            poses: own.poses,
+            sounds,
+            players: [...players.values()],
+            views
+        };
+    }
     signal(sender: string, data: Signal) {
         if (data.kind === 'move' && this.simulation && data.round === this.round) {
             this.guest(sender)?.move(data, performance.now());
         }
         if (
+            data.kind === 'snapshot' && !this.simulation && data.round === this.round &&
+            sender === this.identity.director
+        ) {
+            const view = data.views.find((candidate) => candidate.id === this.identity.own);
+            if (!view) {
+                return;
+            }
+            const { tick, poses, sounds } = data;
+            const players = data.players.filter((player) => player.id !== this.identity.own);
+            const next = recoverFrame(this.latest, { ...view, tick, poses, sounds, players }, data.retained);
+            if (!next) {
+                return;
+            }
+            this.latest = next;
+            this.lastFrameAtMs = performance.now();
+            this.queueSounds(sounds);
+        }
+        if (
             data.kind === 'frame' && !this.simulation && data.round === this.round && sender === this.identity.director
         ) {
-            this.latest = data.frame;
+            const next = recoverFrame(this.latest, data.frame, data.retained);
+            if (!next) {
+                return;
+            }
+            this.latest = next;
             this.lastFrameAtMs = performance.now();
             this.queueSounds(data.frame.sounds);
         }
@@ -224,7 +281,8 @@ export class RoomPlay {
 
     command(sender: string, data: Command) {
         if (
-            this.paused || !this.simulation || data.kind === 'chunk' || data.kind === 'edit' ||
+            (this.paused && data.kind !== 'depart') || !this.simulation || data.kind === 'chunk' ||
+            data.kind === 'edit' ||
             data.round !== this.round
         ) {
             return;
@@ -274,7 +332,15 @@ export class RoomPlay {
         this.lookX += input.lookX;
         this.lookY += input.lookY;
         const { aspect, move, turn, strafe, honk, lights, interact } = input;
-        if (due) {
+        const moving = move || turn || strafe || input.lift || input.lookX || input.lookY;
+        if (moving) {
+            this.lastIdle = -Infinity;
+        }
+        if (due && (moving || aspect !== this.lastAspect || this.elapsedMs - this.lastIdle >= 350)) {
+            this.lastAspect = aspect;
+            if (!moving) {
+                this.lastIdle = this.elapsedMs;
+            }
             void this.publish(
                 {
                     kind: 'move',
@@ -315,7 +381,7 @@ export class RoomPlay {
         this.issueUntil = this.elapsedMs + 1500;
     }
 
-    private async publish(data: Signal, to: string) {
+    private async publish(data: Signal, to?: string) {
         try {
             await this.link.send(data, to);
         }

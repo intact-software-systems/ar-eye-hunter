@@ -1,7 +1,10 @@
 import { toBase64Url } from '@shared/encoding/base64url.ts';
 import type { Proposal } from './room-document.ts';
 import { packetLimit, transferLimit } from './world-packet.ts';
-export type Manifest = { readonly count: number; readonly digest: string; };
+export interface Manifest {
+    readonly count: number;
+    readonly digest: string;
+}
 export interface ProposalChunk extends Proposal {
     readonly index: number;
     readonly manifest: Manifest;
