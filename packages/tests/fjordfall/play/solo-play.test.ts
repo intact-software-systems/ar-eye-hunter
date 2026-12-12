@@ -1,0 +1,187 @@
+import { expect, it } from 'vitest';
+
+import { SoloPlay, type PlayInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { drivingPreset, SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const world = createWorld('cove');
+const idle: PlayInput = { move: 0, strafe: 0, turn: 0, lookX: 0, lookY: 0, interact: false, honk: false, lights: false };
+
+function block(id: string, z: number, width: number): WorldObject {
+    const sketch = { ...world.sketch, depth: 1, grid: world.sketch.grid.map((_, i) => Number(i < width)) };
+    return { ...createObject(world, id, { x: 0, z }), name: id, sketch };
+}
+
+let ruleId = 0;
+const fish = { ...block('Fish', 8, 1), speed: 16, rules: drivingPreset(() => String(++ruleId)) };
+const gate = block('Gate', -10, 60);
+const button: WorldObject = {
+    ...block('Button', -7, 10),
+    solid: false,
+    rules: [{
+        id: 'press',
+        trigger: 'Touch begins',
+        actions: [{ kind: 'Toggle open', target: gate.id }, { kind: 'Play sound', target: SELF, sound: 'Bell' }]
+    }]
+};
+
+function replay(play: SoloPlay, frames: number, rate: number, input: PlayInput) {
+    let frame = play.advance(0, idle);
+    const sounds = [];
+    for (let i = 0; i < frames; i++) {
+        frame = play.advance(1 / rate, input);
+        sounds.push(...frame.sounds);
+    }
+    return { ...frame, sounds };
+}
+
+it('drives through the raised gate at every render rate and leaves the authored world intact', () => {
+    const route = { ...world, objects: [fish, gate, button] };
+    const original = structuredClone(route);
+    const arrivals = [30, 60, 144].map((rate) => {
+        const play = new SoloPlay(route);
+        expect(play.advance(0, idle).prompt).toContain('Fish');
+        expect(play.advance(1 / 60, { ...idle, interact: true }).occupied).toBe('Fish');
+        return replay(play, rate * 3, rate, { ...idle, move: 1 });
+    });
+    expect(arrivals[0].camera.z).toBeLessThan(-10);
+    expect(arrivals[0].sounds).toEqual(['Bell']);
+    expect(arrivals[0].poses.find((pose) => pose.id === gate.id)?.y).toBeGreaterThan(0);
+    expect(arrivals.slice(1)).toEqual([arrivals[0], arrivals[0]]);
+    expect(route).toEqual(original);
+});
+
+it('stops a single-block driver against a single-block-thick gate at full speed', () => {
+    const play = new SoloPlay({ ...world, objects: [fish, gate] });
+    play.advance(1 / 60, { ...idle, interact: true });
+    const arrival = replay(play, 180, 60, { ...idle, move: 1 });
+    expect(arrival.camera.z).toBeGreaterThanOrEqual(-9.90001);
+    expect(arrival.camera.z).toBeLessThan(-9.85);
+    expect(arrival.speed).toBe(0);
+});
+
+it('keeps contact while pushing against a wall on a button and fires again after leaving it', () => {
+    const play = new SoloPlay({ ...world, objects: [gate, { ...button, z: 8 }, block('Wall', 7.89, 10)] });
+    const press = replay(play, 60, 60, { ...idle, move: 1 });
+    expect(press.sounds).toEqual(['Bell']);
+    expect(replay(play, 10, 60, idle).sounds).toEqual([]);
+    replay(play, 20, 60, { ...idle, move: -1 });
+    const again = replay(play, 30, 60, { ...idle, move: 1 });
+    expect(again.sounds).toEqual(['Bell']);
+    expect(again.poses.find((pose) => pose.id === 'Gate')?.y).toBe(0);
+});
+
+it('limits catch-up, keeps edges between ticks and consumes them once, with a flash cooldown', () => {
+    const play = new SoloPlay({ ...world, objects: [fish] });
+    expect(play.advance(1 / 120, { ...idle, interact: true }).occupied).toBeUndefined();
+    expect(play.advance(1 / 120, idle).occupied).toBe(fish.id);
+    const frame = play.advance(10, { ...idle, honk: true, lights: true, move: 1 });
+    expect(frame.speed).toBeGreaterThan(0);
+    expect(frame.speed).toBeLessThan(1);
+    expect(frame.sounds).toEqual(['Horn']);
+    expect(frame.poses[0].lit).toBe(true);
+    replay(play, 20, 60, idle);
+    expect(play.advance(1 / 60, { ...idle, lights: true }).poses[0].lit).toBe(false);
+    replay(play, 40, 60, idle);
+    expect(play.advance(1 / 60, { ...idle, lights: true }).poses[0].lit).toBe(true);
+    const exit = play.advance(1 / 60, { ...idle, interact: true });
+    expect(exit.occupied).toBeUndefined();
+    expect(Math.hypot(exit.camera.x, exit.camera.z - exit.poses[0].z)).toBeGreaterThan(0.37);
+    expect(play.advance(1 / 60, { ...idle, honk: true }).sounds).toEqual([]);
+});
+
+it('applies simultaneous source triggers by ID, preserving rule and action order', () => {
+    const first: WorldObject = {
+        ...block('A', 8, 1),
+        x: 0.1,
+        solid: false,
+        rules: [
+            {
+                id: 'secondId',
+                trigger: 'Touch begins',
+                actions: [{ kind: 'Play sound', target: SELF, sound: 'Horn' }, { kind: 'Play sound', target: SELF, sound: 'Chime' }]
+            },
+            { id: 'firstId', trigger: 'Touch begins', actions: [{ kind: 'Play sound', target: SELF, sound: 'Horn' }] }
+        ]
+    };
+    const second = { ...button, x: -0.1, z: 8, sketch: first.sketch };
+    const play = new SoloPlay({ ...world, objects: [second, gate, first] });
+    expect(replay(play, 40, 60, { ...idle, move: 1 }).sounds).toEqual(['Horn', 'Chime', 'Horn', 'Bell']);
+});
+
+it('keeps an occupied gate down and an open creation undrivable', () => {
+    const toggle = { kind: 'Toggle open', target: SELF } as const;
+    const car: WorldObject = { ...fish, rules: [...fish.rules, { id: 'toggle', trigger: 'Honk input', actions: [toggle] }] };
+    const play = new SoloPlay({ ...world, objects: [car] });
+    play.advance(1 / 60, { ...idle, interact: true });
+    expect(play.advance(1 / 60, { ...idle, honk: true }).poses[0].y).toBe(0);
+    const opening: WorldObject = { ...fish, rules: [{ id: 'open', trigger: 'Interact', actions: [toggle, { kind: 'Drive', target: SELF }] }] };
+    const refused = new SoloPlay({ ...world, objects: [opening] }).advance(1 / 60, { ...idle, interact: true });
+    expect(refused.occupied).toBeUndefined();
+    expect(refused.message).toContain('Close');
+});
+
+it('refuses closing on a pedestrian and clears transient state on restart', () => {
+    const door: WorldObject = { ...block('Gate', 8, 10), rules: [{ id: 'open', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: SELF }] }] };
+    const route = { ...world, objects: [door] };
+    const play = new SoloPlay(route);
+    const start = play.advance(0, idle);
+    play.advance(1 / 60, { ...idle, interact: true });
+    replay(play, 29, 60, { ...idle, move: 1 });
+    const refused = play.advance(1 / 60, { ...idle, interact: true });
+    expect(refused.message).toContain('clear');
+    expect(refused.poses[0].y).toBeGreaterThan(0);
+    expect(new SoloPlay(route).advance(0, idle)).toEqual(start);
+});
+
+it('stays seated and explains when the four adjacent exit spots are occupied', () => {
+    const objects = [fish, { ...block('left', 8, 1), x: -0.45 }, { ...block('right', 8, 1), x: 0.45 }, block('front', 7.55, 1), block('back', 8.45, 1)];
+    const play = new SoloPlay({ ...world, objects });
+    play.advance(1 / 60, { ...idle, interact: true });
+    const exit = play.advance(1 / 60, { ...idle, interact: true });
+    expect(exit.occupied).toBe(fish.id);
+    expect(exit.message).toContain('exit');
+});
+
+it('requires a nearby unoccluded interaction ahead and respects the chosen forward rotation', () => {
+    const wall = block('wall', 8.5, 10);
+    const tall = { ...wall, sketch: { ...wall.sketch, grid: wall.sketch.grid.map((_, i) => Number(i < 1280)) } };
+    const blocked = new SoloPlay({ ...world, objects: [fish, tall] });
+    expect(blocked.advance(1 / 60, { ...idle, interact: true }).occupied).toBeUndefined();
+    const play = new SoloPlay({ ...world, objects: [{ ...fish, forward: 1 }, { ...fish, id: 'far', name: 'Far', z: 7.5 }] });
+    expect(play.advance(1 / 60, { ...idle, lookX: Math.PI }).prompt).toBe('');
+    const enter = play.advance(1 / 60, { ...idle, lookX: -Math.PI, interact: true });
+    expect(enter.camera.yaw).toBeCloseTo(Math.PI / 2);
+    const driven = replay(play, 30, 60, { ...idle, move: 1 });
+    expect(driven.camera.x).toBeLessThan(-1);
+    expect(driven.camera.z).toBeCloseTo(8);
+    expect(replay(play, 60, 60, { ...idle, move: -1 }).speed).toBeLessThan(0);
+});
+
+it('steers at the authored speed limit and stops off-centre travel at the shoreline', () => {
+    const play = new SoloPlay({ ...world, objects: [{ ...fish, speed: 3 }] });
+    play.advance(1 / 60, { ...idle, interact: true });
+    const curve = replay(play, 30, 60, { ...idle, turn: 1, move: 1 });
+    expect(curve.camera.x).toBeGreaterThan(0);
+    expect(curve.camera.yaw).toBeLessThan(0);
+    expect(curve.camera.yaw).toBeCloseTo(curve.poses[0].yaw);
+    expect(curve.speed).toBe(3);
+    const walker = new SoloPlay(world);
+    replay(walker, 60, 60, { ...idle, strafe: 1 });
+    const shore = replay(walker, 300, 60, { ...idle, move: 1 });
+    expect(shore.camera.z).toBeGreaterThan(-6);
+    expect(shore.camera.z).toBeLessThan(-5.5);
+});
+
+it('keeps the accepted rules and vehicle settings for the lifetime of one run', () => {
+    const authored = { ...fish, rules: [...fish.rules] };
+    const play = new SoloPlay({ ...world, objects: [authored] });
+    authored.rules.length = 0;
+    authored.speed = 1;
+    expect(play.advance(1 / 60, { ...idle, interact: true }).occupied).toBe('Fish');
+    expect(replay(play, 60, 60, { ...idle, move: 1 }).speed).toBeGreaterThan(1);
+});
