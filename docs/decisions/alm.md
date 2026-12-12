@@ -628,7 +628,7 @@ sentence, or the question); its status.
 - [D570](alm/d477-d681.md#d570): S7-R3, three lost fences. Status: In force.
 - [D571](alm/d477-d681.md#d571): S7-R4, 6b: A Postgres integration file beside `ws-outbound-dispatch-statements.test.ts` … Status: In force; confirmed by D1066.
 - [D572](alm/d477-d681.md#d572): S7-R5, the proof. Status: In force.
-- [D573](alm/d477-d681.md#d573): S7-R6, `buffered-track-drains` over ws. Status: In force.
+- [D573](alm/d477-d681.md#d573): S7-R6, `buffered-track-drains` over ws. Status: In force; amended by D1107.
 - [D574](alm/d477-d681.md#d574): S7-R7, the admin-audience append. Status: In force; confirmed by D1066.
 - [D575](alm/d477-d681.md#d575): S7-R8, the recorder. Status: In force; confirmed by D1066.
 - [D576](alm/d477-d681.md#d576): S7-R9, the landing. Status: In force.
@@ -1158,3 +1158,4 @@ sentence, or the question); its status.
 - [D1100](alm/d962-onwards.md#d1100): Which sessions does a manual formation `plan` cover, and what should the contract be? Status: In force.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
 - [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.
+- [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.

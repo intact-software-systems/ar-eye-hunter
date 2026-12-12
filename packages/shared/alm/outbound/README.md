@@ -112,15 +112,21 @@ hint and a hint without one keeps its identity. One execution of a hint retransm
 re-commits the remaining ranges as one follow-up hint whose identity is those ranges, so a wide gap
 costs a bounded page of indexed reads and dispatch commits per execution and no page is served
 twice. The repair budget (`maxRepairs`, 4 by default for an at-least-once multicast: the first report and three
-renewals) is charged by dispatch admission under the sender's fence, once per attempt identity, so a hint re-executed
-after a conflict or an expired lease finds its sends committed and charges nothing more. A ranged hint's sequences are
-charged per gap -- receiver, ordering track, sequence and request number
+renewals) is charged by dispatch admission under the sender's fence, once per attempt identity: a dispatch whose
+message's sent row already names a send of its attempt, whatever copy that send carried
+([`hasALOutboundAttemptSend`](./to-al-outbound-effect-id.ts)), charges nothing, so a hint re-executed after a conflict
+or an expired lease charges nothing more, even when a changed layout re-plans its copy, which is still written up to
+the attempt's cap: an attempt sends at most two plans' worth of copies, its first plan's and one re-plan's, and a hint
+skips a dispatch whose new copies would pass it, so that copy writes no send row and no frame and is not charged, and
+the receiver's next renewal covers the gap ([`isALOutboundRepairDispatchSkipped`](./al-outbound-repair-retransmission.ts),
+D1107).
+A ranged hint's sequences are charged per gap -- receiver, ordering track, sequence and request number
 ([`toALOutboundRepairGapAttemptIdentity`](./to-al-outbound-effect-id.ts)), never the hop that reported it -- so a
 later frame's report of the same gap, which repeats its number, charges nothing, and a renewal is a new attempt that
 writes a frame; a hint without a track or ranges keeps its own identity. A repair dispatch whose every planned copy
 the message's stored row already names in `sendEffectIds` is served: the hint still reads the sequence's message and
 plans its repair, but skips the dispatch's own read and its commit
-([`isALOutboundRepairDispatchServed`](./al-outbound-repair-retransmission.ts)). A send that tracks a receipt or a
+(the same [`isALOutboundRepairDispatchSkipped`](./al-outbound-repair-retransmission.ts)). A send that tracks a receipt or a
 supersedence key still dispatches, since that commit also moves the receipt's deadline or the key's last use. Each requester has its own count in the
 message's one repair-attempt row (`attemptsByRequester`), keyed by
 [`toALOutboundRepairRequesterKey`](./to-al-outbound-effect-id.ts): the receiver that misses the sequence, which is the logical recipient a request names or else the requesting peer, so a relay that
@@ -131,9 +137,10 @@ a receiver's count is the highest request number charged, so a request is charge
 receiver reported directly and through a relay spends one attempt per request number, while each route's report
 still draws its own frame on that route. A receiver's requests numbered 1 to `maxRepairs` are served, and a higher
 number finds the budget spent whatever the count, so a request numbered past the budget cannot raise the count and
-make every lower number free. A request without a number adds one to the same count, and a numbered request the count
-covers is free, so per message a requester draws at most `maxRepairs` numbered attempts and at most `maxRepairs`
-unnumbered ones, each one frame per route that reports it. At the defaults no gap request is past a budget on any number of routes; a
+make every lower number free. A request without a number adds one to the same count, once for its attempt, and a
+numbered request the count covers is free, so per message a requester draws at most `maxRepairs` numbered attempts and at most `maxRepairs`
+unnumbered ones, each one frame per route that reports it, and one more uncharged frame for each copy that a re-executed
+hint re-plans, up to two plans' send rows per attempt (D1107). At the defaults no gap request is past a budget on any number of routes; a
 send that lowers `maxRepairs` meets one. When dispatch finds a requester's budget spent it answers
 `skipped`/`repair-exhausted`, and that commit ends the message: it marks the stored row ended and deletes the
 open receipt with its timer, the first-hop wait with its timer and the repair-attempt row

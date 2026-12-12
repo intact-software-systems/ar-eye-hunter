@@ -4155,3 +4155,79 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     ready. Needs the lower slot's full readiness read inside the gate; the agent's one cheap attempt
 >     did not fix the reported case, so this is another fix round with no proof yet that it works.
 > - Answer: "Keep strict gate (Recommended)".
+
+### D1107
+
+- Date: 2026-12-11
+- Status: In force
+- Other entries: amends D573.
+- Question: T17: one un-numbered `retransmit` repair request is charged twice against the outbound
+  repair budget when its hint runs again after an expired lease across a layout change (#1152's
+  characterisation). Where does the second charge come from, and what is the rule, and what bounds
+  the uncharged resends?
+- Options: for the charge, not recorded; none was put to the maintainer. The maintainer's answer to
+  starting the fix, word for word: "Yes, start both". For the uncharged resends the charge rule
+  left, an AppInbox question put to the maintainer, word for word: "#1178 (T17) stops charging a
+  receiver twice for one retransmit request. Side effect: when the sender's repair work crashes and
+  reruns, each rerun that picks a different route for the frame now sends it again for free. Main
+  charged each such resend and ended the message after 4. Now up to 20 per request until the
+  message deadline; in practice about one per 10 s of message life. A receiver cannot cause these
+  alone (a repeated request is a duplicate); only the sender's own failures cause them. Numbered
+  requests already behaved this way on main. This writes outside AppInbox: each resend writes one
+  send row in the sender's store on the transport admission path (approved store
+  alm-outbound-admission; the WS server's PostgreSQL and the page's IndexedDB), departing from the
+  rule that every incoming database mutation goes through AppInbox, and beyond your R10 question C
+  count (4 per route). What AppInbox would cost instead: not measured. Which should #1178 do?" Its
+  options, word for word:
+  - "Cap free resends (Recommended)": "A request's first plan plus one re-planned route are sent; a
+    third distinct route is not sent, and the receiver's next renewal (charged) covers the gap.
+    Applied to every request, numbered too, so it also bounds main's existing numbered case. Reads
+    only rows the dispatch already holds; code, tests and a review round."
+  - "Keep as built": "Up to 20 uncharged send rows per request before the message deadline, only
+    after sender failures. No code change; stated as a limit."
+  - "Charge every k-th resend": "Bounds rows at k × 4 per requester, but the receiver pays for the
+    sender's failures again and can hit repair-exhausted, the end T17 removed, just k times less
+    often."
+- Decision: the charge was decided by the implementer within that fix: a repair attempt is charged
+  once, whatever copy its plan makes. The dispatch read answers `repairAttemptCommitted` from the
+  message's sent row: a send its `sendEffectIds` names under the attempt's message, phase and
+  identity (`hasALOutboundAttemptSend`) means the commit that wrote it charged the attempt. Before
+  this, the read looked for a work row of each copy the attempt plans now, named by the copy's place
+  and fingerprint; the RTC overlay planner re-plans the copy from the current layout, so a hint run
+  again after its lease expired across a layout change found no row of its new copy, and an
+  un-numbered request, which has no number its requester's count covers, was charged again.
+  Numbered requests are unchanged: a number the count covers was free before and still is. The
+  resends were decided by the maintainer, who answered "Cap free resends (Recommended)": a repair
+  attempt sends at most two plans' worth of copies, its first plan's and one re-plan's. A hint
+  skips a dispatch that plans a copy no commit of its attempt sent when the attempt's sends in the
+  sent row, with the copies the plan adds, would pass twice the plan's copies
+  (`isALOutboundRepairDispatchSkipped`, capped); the skipped copy writes no send row and no frame and is not
+  charged, and the receiver's next renewal, which is charged, covers the gap. The cap holds for
+  numbered and un-numbered attempts alike, on every executor that commits requested repairs through
+  `ALOutboundRepairRetransmission`: the RTC page and the WS server. A dispatch whose copies are all
+  sent is never capped, so a repeat is left to the served half of the same check, and a receipt retry
+  (`ack-timeout`) is not a requested repair and is not capped.
+- Reason, as the implementer gives it for the charge: the sent row names every send its commits
+  wrote and never drops one, so the attempt's identity holds for the message's repairable lifetime
+  whatever copy it carries, where D573's cost if wrong was that it holds only while the first
+  attempt's send rows exist. The charge rule reads what the read already holds; a fix in the pure
+  charge would need the attempt and its sends handed down beside the flag, and one in the send's
+  effect identity would change a stored identity and stop the re-planned copy from being written.
+  No stored row, wire name or effect identity changes; the read drops one work-row read per planned
+  copy and reads nothing new. Uncapped, a re-executed hint still wrote the send row of each copy it
+  re-planned, now uncharged, bounded only by the hint's executions (the work row's 20 attempts, one
+  per 10 s lease, before the message's deadline); on `main` each such copy of an un-numbered attempt
+  was charged, so it wrote at most `maxRepairs` of them before `repair-exhausted` ended the message,
+  and a numbered attempt's re-planned copies were already uncharged. These are writes on the
+  transport admission path of the approved store `alm-outbound-admission`, beyond R10 question C's
+  count, so they were put to the maintainer. The cap bounds them at two plans' send rows per
+  attempt and reads only the sent row the hint already holds. Two owners running the same hint at
+  once can each pass the cap from the same read, so a race adds at most one plan's worth more.
+- Code and tests: `packages/shared/alm/outbound/to-al-outbound-effect-id.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-reads.ts`,
+  `packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-retransmission.ts`,
+  `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-served-repair-attempt.test.ts`
+- Source: #1152's characterisation test; the maintainer's answer in the session of 2026-12-11;
+  the maintainer's ruling on #1178's AppInbox question; #1178.

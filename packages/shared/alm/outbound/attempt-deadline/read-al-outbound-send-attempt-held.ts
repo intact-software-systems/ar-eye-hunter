@@ -1,7 +1,7 @@
 import type { ALOutboundAdmissionStore } from '../admission/al-outbound-admission-store.ts';
 import { isPendingALOutboundWork, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import {
-    toALOutboundAttemptSendEffectIds,
+    toALOutboundAttemptSends,
     type ALOutboundPlannedSendAttempt
 } from '../to-al-outbound-effect-id.ts';
 
@@ -13,12 +13,12 @@ export async function readALOutboundSendAttemptHeld<TPrepared>(
     admissionStore: Pick<ALOutboundAdmissionStore<TPrepared>, 'namespace' | 'readWork'>,
     attempt: ALOutboundPlannedSendAttempt<TPrepared>
 ): Promise<boolean> {
-    const effectIds = toALOutboundAttemptSendEffectIds(attempt);
-    for (const effectId of effectIds) {
+    const sends = toALOutboundAttemptSends(attempt);
+    for (const { effectId } of sends) {
         const row = await admissionStore.readWork(toALOutboundWorkKey(admissionStore.namespace, effectId));
         if (row === undefined || !isPendingALOutboundWork(row)) {
             return false;
         }
     }
-    return effectIds.length > 0;
+    return sends.length > 0;
 }
