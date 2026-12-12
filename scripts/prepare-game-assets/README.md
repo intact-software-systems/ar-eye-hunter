@@ -98,8 +98,9 @@ which uses the same port.
 
 1. Open [Vault bay](../../assets/3d/layouts/vault-bay/vault-bay.blend) in Blender 5.3.
    Keep the origin at floor centre with one unit per metre. Move `PillarWest` under `VaultBay`.
-   Use translation, rotation about the vertical axis and positive uniform scale. Nested groups
-   compose in parent order. Save the editable source.
+   Use translation, rotation about the vertical axis and positive uniform scale. Only a
+   [collision box](#inspect-collision-boxes) leaf can use different scales on each axis.
+   Nested groups compose in parent order. Save the editable source.
 2. Select the `VaultBay` root and all descendant empties. Leave the wire guides in
    **Reference only - exclude from export** unselected. Use **File → Export → glTF 2.0**,
    **glTF Binary**, **Selected Objects**, **+Y Up**. Disable animations, skinning, cameras
@@ -179,6 +180,31 @@ The action is a label for review. Editing it cannot register a game command.
 Relic still creates the [search target](../../apps/relic-hunters-v1/src/game/scene/neon/relic-facility.ts)
 in each room. AR Eye Hunter still supplies its own pickup locations. Review the
 proposal against the game after changing either source.
+
+## Inspect collision boxes
+
+Open **Vault bay**. Select `PillarWestProxy` under **Inspect** and compare the wire
+box with the pillar from above and from the side. Read the centre under **XYZ** and
+the dimensions under **Size XYZ**. The box and pillar are separate leaves. Moving
+one leaves the other in place. In **Arena lanes**, leave only **Collision boxes** checked
+to compare the orientation of `CoverAudit1` and `CoverPolicy1`. These reference the
+arena's game-owned scenery, which is separate from the models in the Blender layout.
+
+1. In Blender add an **Empty → Cube**. Set its display size to 0.5 m. At unit scale
+   the guide then spans one metre. The display size itself stays in Blender.
+2. Put the origin at the box centre. Rotate around Blender Z and set the three scale
+   components to the desired full dimensions. For a 6.8 m wide, 2.8 m tall and 1.2 m
+   deep box under an unscaled parent, use Blender XYZ scale (6.8, 1.2, 2.8). Studio
+   reports local glTF XYZ dimensions (6.8, 2.8, 1.2) m. Parent scale multiplies them.
+   Leave scale unapplied. Keep every component positive and give the box no children.
+3. Add an entry such as `{ "id": "desk-box", "anchor": "DeskBox" }` to the optional
+   `collisionBoxes` array. Use a separate empty for any interaction. Save the source,
+   export the empties, prepare the game and restart Studio. Check the box in isolation
+   and together with the other layers. **Reset view** frames the whole layout.
+
+These boxes support visual comparison only. They cannot block movement or establish
+that a route is clear. Game builds omit them along with proposed spawns and interactions.
+See [GA5](../../docs/decisions/game-assets/ga5.md#ga5).
 
 ## Review a change
 

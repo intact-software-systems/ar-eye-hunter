@@ -3,7 +3,7 @@
 ### GA3
 
 - Date: 2026-12-12
-- Status: In force
+- Status: In force, amended by [GA5](ga5.md#ga5) for collision box leaf scales
 - Other entries: confirms GA1 and GA2
 - Question: How can artists rearrange repeated decoration while each game retains ownership of its world?
 - Options: Store a second copy of the scenery geometry in a room export, or bind named empty nodes to each game's selected models.
