@@ -2048,9 +2048,10 @@ is 0, `selectionAgeMs.count` equals `counters.admitted` and the other three `cou
 as `latestStats.rallar.alm.publication.figures.submittedOpportunities`; the paced conformance cells read the equalities
 with a `comparisonSource` path. A page answer whose histogram has other bounds, or whose counts disagree with its
 buckets, fails the stats command.
-`ordering` is `readUsage().ordering`, required: `{ entered, omitted, witnessed, beforeEntry }`, the
+`ordering` is `readUsage().ordering`, required: `{ entered, omitted, witnessed, beforeEntry, skipped }`, the
 `ordering-position` events the connect's inbound admissions stated on either carrier, cumulative over the
-connect and counted per event, not per distinct copy.
+connect and counted per event, not per distinct copy, and `skipped`, the sequences the connect's `ordering-skip`
+events skipped, each counted once.
 `congestionEpisodes` is `readUsage().congestionEpisodes`, required: `durationMs`, a bounded histogram on
 `AL_CONGESTION_EPISODE_BOUNDS_MS` of how long each message a carrier deferred waited, from its first deferral to the
 settlement of the attempt that was not deferred again; `openEpisodes`, the deferred messages no settlement has ended;

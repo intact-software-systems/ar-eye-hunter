@@ -29,12 +29,12 @@ describe('BrowserInboundOrderingCountersSink', () => {
         tee.sink(WITNESSED);
 
         expect(forwarded).toEqual([ENTERED, UNDECODED, WITNESSED, WITNESSED]);
-        expect(tee.readReport()).toEqual({ entered: 1, omitted: 0, witnessed: 2, beforeEntry: 0 });
+        expect(tee.readReport()).toEqual({ entered: 1, omitted: 0, witnessed: 2, beforeEntry: 0, skipped: 0 });
     });
 
     it('reads zero for every status before any event', () => {
         expect(new BrowserInboundOrderingCountersSink(() => {}).readReport())
-            .toEqual({ entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 });
+            .toEqual({ entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 });
     });
 
     it('keeps the wrapped sink\'s acknowledgement capture, which the inbound runtime creates its evidence through', () => {
@@ -57,7 +57,7 @@ describe('BrowserInboundOrderingCountersSink', () => {
         recordALInboundDiagnostic(tee.sink, ENTERED);
         recordALInboundDiagnostic(tee.sink, ENTERED);
 
-        expect(tee.readReport()).toEqual({ entered: 2, omitted: 0, witnessed: 0, beforeEntry: 0 });
+        expect(tee.readReport()).toEqual({ entered: 2, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 });
     });
 });
 

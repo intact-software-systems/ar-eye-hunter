@@ -542,7 +542,7 @@ describe('the ordering counters a connect keeps beside its inbound diagnostics p
         ws.inboundDiagnostics?.(event);
 
         expect(forwarded).toEqual([event]);
-        expect(middleware.orderingCounters.readReport()).toEqual({ entered: 1, omitted: 0, witnessed: 0, beforeEntry: 0 });
+        expect(middleware.orderingCounters.readReport()).toEqual({ entered: 1, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 });
     });
 });
 

@@ -41,7 +41,7 @@ afterEach(() => {
 // D1109, rule 1, over the real RTC origin, relay and leaf: a leaf that delivered 1 and misses 2 gives it up at its last
 // renewal timer and delivers the track's later sends in order, whatever stopped 2 from coming.
 describe('a leaf behind a relay that delivered 1 and misses 2, which its origin never fills', () => {
-    it.each<{ readonly name: string; readonly ttlMsBySeq: Readonly<Record<number, number>>; readonly loss: Loss }>([
+    it.each<{ readonly name: string; readonly ttlMsBySeq: Readonly<Record<number, number>>; readonly loss: Loss; }>([
         {
             name: '2 lives 2 s and every copy of it is lost until then',
             ttlMsBySeq: { 2: 2_000 },

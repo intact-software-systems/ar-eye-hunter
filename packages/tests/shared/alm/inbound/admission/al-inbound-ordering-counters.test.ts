@@ -5,14 +5,17 @@ import {
     createALInboundOrderingCounters,
     type ALInboundOrderingCounters
 } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
-import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type {
+    ALInboundOrderingSkipReason,
+    ALInboundRuntimeDiagnosticsEvent
+} from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 
 type OrderingStatus = Extract<ALInboundRuntimeDiagnosticsEvent, { kind: 'ordering-position'; }>['status'];
 
-const NONE: ALInboundOrderingCounters = { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 };
+const NONE: ALInboundOrderingCounters = { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 };
 
 describe('ALInboundOrderingCounters', () => {
-    it('starts at zero for every status', () => {
+    it('starts at zero for every status and no skip', () => {
         expect(createALInboundOrderingCounters()).toEqual(NONE);
     });
 
@@ -26,7 +29,7 @@ describe('ALInboundOrderingCounters', () => {
     });
 
     it('returns the counters it was given for an event that states no position', () => {
-        const counters: ALInboundOrderingCounters = { entered: 2, omitted: 1, witnessed: 0, beforeEntry: 3 };
+        const counters: ALInboundOrderingCounters = { entered: 2, omitted: 1, witnessed: 0, beforeEntry: 3, skipped: 0 };
         const event: ALInboundRuntimeDiagnosticsEvent = {
             kind: 'undecoded-rejection',
             carrier: 'rtc',
@@ -35,6 +38,17 @@ describe('ALInboundOrderingCounters', () => {
         };
 
         expect(computeALInboundOrderingCounters(counters, event)).toBe(counters);
+    });
+
+    // D1109: a lane asserts a cell that expects no skip skipped nothing; a skip names a run, so it counts sequences.
+    it('counts the sequences a session skipped, whatever the reason, and leaves the position keys', () => {
+        const counters = [
+            toOrderingSkip(2, 2, 'gave-up'),
+            toOrderingSkip(4, 6, 'held-message-expired'),
+            toOrderingSkip(9, 9, 'held-message-replaced')
+        ].reduce(computeALInboundOrderingCounters, createALInboundOrderingCounters());
+
+        expect(counters).toEqual({ ...NONE, skipped: 5 });
     });
 
     // A refused copy keeps no dedup row, so each repeat arrival below the position states another before-entry (S4-i).
@@ -59,4 +73,8 @@ function toOrderingPosition(status: OrderingStatus): ALInboundRuntimeDiagnostics
         traceId: 'trace-1',
         corrId: 'corr-1'
     };
+}
+
+function toOrderingSkip(fromSeq: number, throughSeq: number, reason: ALInboundOrderingSkipReason): ALInboundRuntimeDiagnosticsEvent {
+    return { kind: 'ordering-skip', workerId: 'worker-1', trackKey: 'track-a', fromSeq, throughSeq, reason, carrier: 'rtc' };
 }

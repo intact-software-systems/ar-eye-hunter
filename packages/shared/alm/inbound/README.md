@@ -1159,9 +1159,9 @@ refusal, with the lane's `workerId`, the track, `seq`, the record's `priorSeq` (
 carrier. Its bounded dimensions are `status` (four values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
 trace (`msgId`, `traceId`, `corrId`) are identifiers for logs and traces, and `seq` and `priorSeq` are values, never
 metric labels. [`computeALInboundOrderingCounters`](./admission/al-inbound-ordering-counters.ts) folds those events
-into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), returning its input unchanged for
-any other event; it counts events, not distinct copies, so a repeated `before-entry` refusal or a duplicate `witnessed`
-counts again. The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
+into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), and adds the sequences each
+`ordering-skip` event skipped into `skipped`, returning its input unchanged for any other event; it counts position
+events, not distinct copies, so a repeated `before-entry` refusal or a duplicate `witnessed` counts again. The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
 both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
 evicted track from one row, `<namespace>:ordering-evicted`
 ([`al-inbound-evicted-ordering-tracks.ts`](./admission/al-inbound-evicted-ordering-tracks.ts)): the tracks the browser's

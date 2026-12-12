@@ -46,7 +46,7 @@ const PUBLICATION_REPORT: RallarBlackBoxTestAlmUsage['publication'] = {
     counters: { staged: 5, superseded: 1, expired: 0, refused: 1, cancelled: 0, admitted: 1, deferred: 2 },
     figures: PUBLICATION_FIGURES
 };
-const ORDERING_COUNTERS: RallarBlackBoxTestAlmUsage['ordering'] = { entered: 4, omitted: 1, witnessed: 2, beforeEntry: 3 };
+const ORDERING_COUNTERS: RallarBlackBoxTestAlmUsage['ordering'] = { entered: 4, omitted: 1, witnessed: 2, beforeEntry: 3, skipped: 1 };
 const CONGESTION_EPISODES: RallarBlackBoxTestAlmUsage['congestionEpisodes'] = {
     durationMs: {
         upperBounds: AL_CONGESTION_EPISODE_BOUNDS_MS,
@@ -414,7 +414,7 @@ describe('the stats result rallar.alm block', () => {
                 counters: { ...PUBLICATION_REPORT.counters, cancelled: 0.5 },
                 figures: { ...PUBLICATION_FIGURES, unrecordedSamples: 0.5 }
             },
-            ordering: { ...ORDERING_COUNTERS, witnessed: -1, beforeEntry: 1.5 },
+            ordering: { ...ORDERING_COUNTERS, witnessed: -1, beforeEntry: 1.5, skipped: -2 },
             congestionEpisodes: CONGESTION_EPISODES,
             edgeOrder: { ...EDGE_ORDER_USAGE, heldMessages: -1, openSends: 0.5 }
         }));
@@ -429,7 +429,7 @@ describe('the stats result rallar.alm block', () => {
                 'deliveredMarkers is not a count; repliesHeld is not a count; replyWaitsOpen is not a count; ' +
                 'publication.stagedBytes is not a count; publication.limits.maxStagedBytes is not a count; ' +
                 'publication.counters.cancelled is not a count; publication.figures.unrecordedSamples is not a count; ' +
-                'ordering.witnessed is not a count; ordering.beforeEntry is not a count; ' +
+                'ordering.witnessed is not a count; ordering.beforeEntry is not a count; ordering.skipped is not a count; ' +
                 'edgeOrder.heldMessages is not a count; edgeOrder.openSends is not a count'
         );
     });
@@ -467,7 +467,8 @@ describe('the stats result rallar.alm block', () => {
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
             'The page\'s session ledger report is not valid: ordering.entered is not a count; ' +
-                'ordering.omitted is not a count; ordering.witnessed is not a count; ordering.beforeEntry is not a count'
+                'ordering.omitted is not a count; ordering.witnessed is not a count; ordering.beforeEntry is not a count; ' +
+                'ordering.skipped is not a count'
         );
     });
 

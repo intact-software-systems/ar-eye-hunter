@@ -1109,10 +1109,12 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 `replyWaitsOpen`, the `awaitReply` waits in flight (see Replies below),
 `publication`, the live channels' staging (see the `live` channel below), and
 `ordering` (`ALInboundOrderingCounters`: `entered`, `omitted`, `witnessed`,
-`beforeEntry`), the `ordering-position` events the connect's inbound admissions
-stated on either carrier, cumulative over the connect (see Ordering below). It
-counts events, not distinct copies: a repeated `before-entry` refusal or a
-duplicate `witnessed` counts again. `orderedTrackRate` (`{ sendsPerSecond,
+`beforeEntry`, `skipped`), the `ordering-position` events the connect's inbound
+admissions stated on either carrier, cumulative over the connect (see Ordering
+below), and the sequences it skipped. The positions count events, not distinct
+copies: a repeated `before-entry` refusal or a duplicate `witnessed` counts
+again. `skipped` counts each sequence the session gave up or passed once (see
+`onOrderingTrackBreak` below). `orderedTrackRate` (`{ sendsPerSecond,
 burst }`) states the rate one hop-ordered track is admitted at, so a page can
 pace itself without sending to learn it (see Ordering below).
 

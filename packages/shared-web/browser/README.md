@@ -370,7 +370,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   locally. `messages.readUsage()` returns `RallarMessagesUsage`, the volatile ledger report with `repliesHeld`
   (retained entries holding a matched reply), `replyWaitsOpen` (reply waits in flight), `publication` (the live
   channels' stage), `ordering` (`ALInboundOrderingCounters`: the connect's `entered`, `omitted`, `witnessed` and
-  `beforeEntry` position events, counted by
+  `beforeEntry` position events, and `skipped`, the sequences its `ordering-skip` events skipped, counted by
   [`BrowserInboundOrderingCountersSink`](./connection/browser-inbound-ordering-counters-sink.ts), a tee around the
   connect's inbound diagnostics sink that both carriers share) and `edgeOrder` (what the page's edge-ordered
   channels keep and gave up; see edge order below).
