@@ -1,6 +1,9 @@
+import { hasOneLineChallenge, isOneLine, standardBoard, withDifficulty } from '../challenges/one-line.ts';
+import { BellRelay, BELL_RELAY_LAYOUTS } from '../challenges/bell-relay.ts';
 import { FIXED_CHALLENGES, resolveChallenge } from '../challenges/challenge-catalog.ts';
 import type { Challenge } from '../challenges/challenge-catalog.ts';
 import type { ChallengeWorld, WorldMotion } from '../challenges/challenge-world.ts';
+import { FERRY_INK_LIMIT, ferryInkUsed } from '../challenges/last-ferry-across.ts';
 import { computeSurpriseBoard } from '../challenges/postcard-layout.ts';
 import type { BoardStroke } from '../drawing/ink.ts';
 import type { DrawingScene, SceneEdition } from '../scene/drawing-scene.ts';
@@ -101,6 +104,19 @@ export class DropworksBoard {
         this.resize();
     }
 
+    boardKey = 'drawbridge';
+
+    showComicResult(result: string, motion: WorldMotion | null): void {
+        const beat = this.page.comicBeat;
+        const poses = (motion ?? this.motion)?.props;
+        const prop = poses?.pancake ?? poses?.['blue-marble'];
+        if (prop) {
+            beat.style.setProperty('--landing-x', prop[0] / 16 * 100 + '%');
+            beat.style.setProperty('--landing-y', (1 - prop[1] / 9) * 100 + '%');
+        }
+        beat.dataset.result = result;
+    }
+
     getChallenge(): Challenge {
         return this.challenge;
     }
@@ -139,24 +155,37 @@ export class DropworksBoard {
     }
 
     startDrop(): void {
+        if (isOneLine(this.boardKey)) this.drafts.delete(this.boardKey);
         this.player.start(createChallengeWorld(this.challenge, this.strokes));
     }
 
     /** Shows a challenge with its kept strokes; a key no challenge has leaves the board as it is. */
-    selectChallenge(key: string): void {
-        const challenge = resolveChallenge(key);
+    selectChallenge(board: string): void {
+        const key = standardBoard(board);
+        const challenge = resolveChallenge(board);
         if (challenge === undefined) {
             return;
         }
+        this.boardKey = board;
         this.challenge = challenge;
+        this.page.difficulty.closest('label')!.hidden = !hasOneLineChallenge(key);
+        this.page.difficulty.value = isOneLine(board) ? 'hard' : 'standard';
+        this.page.comicBeat.removeAttribute('data-result');
+        this.page.shuffleRelay.hidden = challenge.kind !== 'relay';
+        if (challenge.kind === 'relay') {
+            const option = this.page.challenge.querySelector<HTMLOptionElement>('[data-relay]');
+            if (option) {
+                option.value = key;
+            }
+        }
         this.offerPostcard(key, challenge);
         this.page.challenge.value = key;
         this.player.pause();
         this.input.clearPointer();
         this.input.paint();
         this.player.clear();
-        this.strokes = this.drafts.get(key) ?? [];
-        this.drafts.set(key, this.strokes);
+        this.strokes = this.drafts.get(board) ?? [];
+        this.drafts.set(board, this.strokes);
         this.showChallengeText(key, challenge);
         this.scene.setChallenge(key, createChallengeWorld(challenge, []));
         this.scene.setEdition(this.readEdition());
@@ -173,6 +202,11 @@ export class DropworksBoard {
         const canDraw = this.canDraw();
         page.drawing.setAttribute('aria-disabled', String(!canDraw));
         page.count.textContent = this.strokes.length + (this.strokes.length === 1 ? ' shape' : ' shapes');
+        if (page.challenge.value === 'ferry') {
+            const used = ferryInkUsed(this.strokes);
+            const ink = used > FERRY_INK_LIMIT ? 'over budget' : 'used';
+            page.count.textContent += ' · ' + used.toFixed(1) + '/' + FERRY_INK_LIMIT + ' ink ' + ink;
+        }
         for (const button of input.buttons) {
             button.disabled = !canDraw || input.isDrawing();
         }
@@ -201,8 +235,25 @@ export class DropworksBoard {
         initDropButton({ button: page.drop, activate: () => this.play.toggleDrop(this), signal });
         page.hint.addEventListener('click', () => this.toggleHint(), { signal });
         page.edition.addEventListener('change', () => this.showEdition(), { signal });
+        page.difficulty.addEventListener('change', () => {
+            this.play.chooseBoard(this, withDifficulty(page.challenge.value, page.difficulty.value === 'hard'));
+        }, { signal });
+        const navigate = (direction: number): void => {
+            const { options, selectedIndex } = page.challenge;
+            const key = options[(selectedIndex + direction + options.length) % options.length].value;
+            this.play.chooseBoard(this, withDifficulty(key, isOneLine(this.boardKey)));
+        };
+        page.previousBoard.addEventListener('click', () => navigate(-1), { signal });
+        page.nextBoard.addEventListener('click', () => navigate(1), { signal });
+        page.shuffleRelay.addEventListener('click', () => {
+            const others = BELL_RELAY_LAYOUTS.filter((layout) => layout.key !== page.challenge.value);
+            const next = others[Math.floor(Math.random() * others.length)];
+            const key = withDifficulty(next.key, isOneLine(this.boardKey));
+            this.drafts.delete(key);
+            this.play.chooseBoard(this, key);
+        }, { signal });
         page.surprise.addEventListener('click', () => this.chooseSurprise(), { signal });
-        page.challenge.addEventListener('change', () => this.play.chooseBoard(this, page.challenge.value), { signal });
+        page.challenge.addEventListener('change', () => this.play.chooseBoard(this, withDifficulty(page.challenge.value, isOneLine(this.boardKey))), { signal });
         const element = this.scene.renderer.domElement;
         element.addEventListener('webglcontextlost', (event) => this.loseGraphics(event), { signal });
         element.addEventListener('webglcontextrestored', () => this.restoreGraphics(), { signal });
@@ -287,18 +338,22 @@ export class DropworksBoard {
         page.objective.textContent = challenge.objective;
         page.board.setAttribute('aria-label', challenge.title + ' puzzle');
         page.board.dataset.challenge = key;
-        page.board.dataset.scene = challenge.kind === 'postcard' ? challenge.layout.scene : key;
+        page.board.dataset.scene = challenge.kind === 'postcard' ? challenge.layout.scene : challenge.kind === 'relay' ? 'relay' : key;
         page.hintText.textContent = challenge.hint;
         page.hintText.hidden = true;
         page.hint.setAttribute('aria-expanded', 'false');
         page.outcome.hidden = true;
         page.phase.textContent = 'Drawing';
         page.drop.textContent = 'Drop shapes ↓';
-        page.status.textContent = 'Draw anywhere on the board, then drop your shapes together.';
+        page.status.textContent = isOneLine(this.boardKey) ? 'One continuous line. Undo to redraw before dropping.'
+            : 'Draw anywhere on the board, then drop your shapes together.';
     }
 }
 
 function createChallengeWorld(challenge: Challenge, strokes: readonly BoardStroke[]): ChallengeWorld {
+    if (challenge.kind === 'relay') {
+        return new BellRelay(strokes, challenge.layout);
+    }
     return challenge.kind === 'fixed' ? new challenge.World(strokes) : new challenge.World(strokes, challenge.layout);
 }
 

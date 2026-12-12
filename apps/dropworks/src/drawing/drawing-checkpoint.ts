@@ -1,3 +1,4 @@
+import { isOneLine } from '../challenges/one-line.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type {
     ApiJsonObject,
@@ -156,6 +157,9 @@ function decodeCheckpointDrawing(
         (motion !== null && !isWorldMotion(motion)) || !isDrawingCounter(sequence) || typeof frozen !== 'boolean' ||
         !isDrawingCounter(frozenSequence) || !Array.isArray(reservations) || !reservations.every(isDrawingReservation)
     ) {
+        return Either.ofLeft('invalid-checkpoint');
+    }
+    if (isOneLine(board) && strokes.length + reservations.length > 1) {
         return Either.ofLeft('invalid-checkpoint');
     }
     return Either.ofRight({ attempt, board, result, motion, sequence, frozen, frozenSequence, strokes, reservations });

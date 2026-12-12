@@ -1,3 +1,4 @@
+import { isOneLine } from '../challenges/one-line.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { DrawingState } from '../drawing/drawing-model.ts';
@@ -125,7 +126,7 @@ export class WorkshopRound {
             return Either.ofRight({ epoch: command.epoch + 1, board: command.board, seed: [] });
         }
         return drawing.frozen
-            ? Either.ofRight({ epoch: command.epoch + 1, board: this.state.board, seed: drawing.strokes })
+            ? Either.ofRight({ epoch: command.epoch + 1, board: this.state.board, seed: isOneLine(this.state.board) ? [] : drawing.strokes })
             : Either.ofLeft('drawing-not-frozen');
     }
 
