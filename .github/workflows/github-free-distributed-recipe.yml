@@ -207,6 +207,7 @@ jobs:
             if test -f receipts.json; then
               jq -r '(if .delivery then
                   "Ready \(.ready)/\(.planned)",
+                  (.routes[] | "\(.route) ICE RTT measured \(.measured)/\(.samples), median \(.medianMs // "unknown") ms, p95 \(.p95Ms // "unknown") ms"),
                   (.delivery | to_entries[] | "\(.key) planned \(.value.planned), sent \(.value.sent), received \(.value.received), missing \(.value.missing), duplicates \(.value.duplicates)")
                 else "GitHub → Cloudflare \(.githubToCloudflare), Cloudflare → GitHub \(.cloudflareToGithub)" end),
                 (.observations | group_by(.agentId, .route)[] |

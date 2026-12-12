@@ -20,9 +20,21 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc 5 5
 
 The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute job, five concurrent Browser Run sessions, up to 150 combined browser minutes and at most 90 directed sends. These are planning bounds. Check account usage separately. All GitHub browsers share one runner. Geographic spread is unverified.
 
-The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. The runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
+The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. For up to five agents per provider the runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
 
 Each agent sends to its ready neighbors after a settling interval. The delivery matrix counts targeted sessions, successful sends, unique confirmed receipts, missing receipts and duplicates by provider direction. A connected tree can pass with fewer sends than a mesh. Every link must work both ways, including at least one cross-provider link. A failed recipe, extra start, ambiguous identity or unexpected matching delivery fails verification. ICE observations are samples from browsers, so they do not establish the route for every delivery.
+
+## One 15+15 qualification
+
+After a successful smaller run, confirm the account has [paid session capacity](https://developers.cloudflare.com/browser-run/limits/) and check current [browser hours and daily peak pricing](https://developers.cloudflare.com/browser-run/pricing/). Each invocation authorizes one attempt. Reserve a 15-minute GitHub job, 15 concurrent Browser Run sessions, 225 Cloudflare browser minutes within the job and at most 870 directed payloads. A hard interruption may incur additional time until session expiry. Relay bytes and the actual account bill are unmeasured.
+
+```sh
+node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc --qualify-15
+```
+
+The CLI requires an empty active-session list both before dispatch and immediately before acquisition. This check cannot reserve capacity or read the billing plan. Only the workstation provisions remote browsers at this size. Plain numeric 15 15 is accepted for offline preparation only. Larger or uneven allocations beyond the small cohort are rejected. The runner waits up to four minutes for registration. Remote startup runs serially with a 225-second deadline. Cleanup attempts five deletions at a time. Check for residual sessions after interruption before authorizing another run.
+
+Fleet receipts include sample counts, measured RTT counts, median and nearest-rank p95 by route. Missing measurements remain null. Samples are pooled across observed transports, with longer connections contributing more observations. ICE RTT does not measure application round-trip time.
 
 ## Unattended GitHub dispatch
 

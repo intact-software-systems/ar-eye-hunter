@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
 import {
     computeMixedFleet,
     type MixedFleet
@@ -48,7 +49,7 @@ async function checkCapacity(): Promise<void> {
         signal,
         timeout: 15000
     });
-    const sessions: unknown = JSON.parse(result.stdout);
+    const sessions: JsonValue = JSON.parse(result.stdout);
     if (!Array.isArray(sessions) || sessions.length !== 0) {
         throw new Error('Browser Run capacity unavailable');
     }
@@ -117,6 +118,7 @@ async function readRunner(id: string): Promise<void> {
 
 async function runCloudflare(id: string, agentIds: readonly string[]): Promise<void> {
     const sessions: string[] = [];
+    const startup = AbortSignal.any([signal, AbortSignal.timeout(qualification ? 225000 : 150000)]);
     try {
         for (const agentId of agentIds) {
             console.log('Acquiring ' + agentId);
@@ -127,7 +129,7 @@ async function runCloudflare(id: string, agentIds: readonly string[]): Promise<v
                 'create',
                 '--keep-alive',
                 '540000'
-            ], { signal, timeout: 30000 });
+            ], { signal: startup, timeout: 30000 });
             const session = JSON.parse(acquired.stdout).sessionId;
             if (typeof session !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(session)) {
                 throw new Error('Invalid session');
@@ -144,18 +146,23 @@ async function runCloudflare(id: string, agentIds: readonly string[]): Promise<v
                 'playwright',
                 '--code',
                 script
-            ], { signal, timeout: 50000 });
+            ], { signal: startup, timeout: 50000 });
         }
         console.log('Waiting for the GitHub receipt and ICE checks');
         await execute('gh', ['run', 'watch', id, '--exit-status', '--interval', '5'], { signal, timeout: 490000 });
     }
     finally {
-        const closed = await Promise.allSettled(
-            sessions.map((session) =>
-                execute('cf', ['browser-run', 'devtools', 'browser', 'delete', session, '--force'], { timeout: 15000 })
-            )
-        );
-        const count = closed.filter((result) => result.status === 'fulfilled').length;
+        let count = 0;
+        for (let offset = 0; offset < sessions.length; offset += 5) {
+            const closed = await Promise.allSettled(
+                sessions.slice(offset, offset + 5).map((session) =>
+                    execute('cf', ['browser-run', 'devtools', 'browser', 'delete', session, '--force'], {
+                        timeout: 15000
+                    })
+                )
+            );
+            count += closed.filter((result) => result.status === 'fulfilled').length;
+        }
         console.log('Cloudflare browsers deleted ' + count + '/' + sessions.length);
         if (count !== sessions.length) {
             throw new Error('Incomplete cleanup');

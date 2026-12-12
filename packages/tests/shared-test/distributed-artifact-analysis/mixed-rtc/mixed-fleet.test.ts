@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import { computeIceSummary } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
 import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 
 it('limits each provider independently and computes the resource envelope', () => {
@@ -14,8 +15,8 @@ it('limits each provider independently and computes the resource envelope', () =
     expect(plan?.budget).toMatchObject({ cloudflarePeak: 5, maxDirectedMessages: 90, jobMinutes: 15 });
 });
 
-function createTrial(edges = [[1], [0, 2], [1]]) {
-    const plan = computeMixedFleet('2', String(edges.length - 2));
+function createTrial(edges = [[1], [0, 2], [1]], local = 2) {
+    const plan = computeMixedFleet(String(local), String(edges.length - local));
     if (!plan) {
         throw new Error('Invalid fixture');
     }
@@ -111,4 +112,33 @@ it('allows only a balanced fifteen per provider beyond the smaller cap', () => {
     expect(fleet?.roster.github.at(-1)).toBe('github-15');
     expect(fleet?.roster.cloudflare[0]).toBe('cloudflare-16');
     expect(fleet?.roster.cloudflare.at(-1)).toBe('cloudflare-30');
+});
+
+it('requires all thirty recipe starts and all 58 directed neighbor receipts on a chain', () => {
+    const edges = Array.from({ length: 30 }, (_, index) => [index - 1, index + 1].filter((peer) => peer >= 0 && peer < 30));
+    const trial = createTrial(edges, 15);
+    const report = computeFleetReceipts(trial);
+    expect(report).toMatchObject({ passed: true, planned: 30, ready: 30 });
+    expect(report.delivery.cloudflareToCloudflare.received).toBe(28);
+    expect(report.delivery.githubToGithub.received).toBe(28);
+    expect(report.delivery.githubToCloudflare.received).toBe(1);
+    expect(report.delivery.cloudflareToGithub.received).toBe(1);
+    trial.events[1] = trial.events[0];
+    expect(computeFleetReceipts(trial).passed).toBe(false);
+});
+
+it('summarizes measured ICE samples per route with a median and nearest-rank p95', () => {
+    const agentId = 'github-01';
+    const relay = Array.from({ length: 20 }, (_, index) => ({ agentId, route: 'TURN' as const, iceRttMs: 20 - index }));
+    const summary = computeIceSummary([...relay, { agentId, route: 'TURN', iceRttMs: undefined }, { agentId, route: 'unknown', iceRttMs: undefined }, {
+        agentId,
+        route: 'direct',
+        iceRttMs: 0
+    }]);
+    expect(summary).toEqual([
+        { route: 'direct', samples: 1, measured: 1, medianMs: 0, p95Ms: 0 },
+        { route: 'TURN', samples: 21, measured: 20, medianMs: 10.5, p95Ms: 19 },
+        { route: 'unknown', samples: 1, measured: 0, medianMs: null, p95Ms: null }
+    ]);
+    expect(computeIceSummary([])).toEqual([]);
 });

@@ -10,6 +10,10 @@ import {
     computeFleetReceipts,
     type FleetReport
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import {
+    computeIceSummary,
+    type IceRouteSummary
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import {
     computeMixedRtcReceipts,
@@ -41,7 +45,8 @@ export async function runHostedRecipe(
     config: HostedRecipeConfig,
     agents: readonly MixedRtcAgent[]
 ): Promise<MixedRtcRunStage> {
-    const policy = TryWithPolicy.defaults().maxAttempts(130).maxElapsedMsecs(165000).maxRetryIntervalMsecs(1500)
+    const deadline = config.roster.cloudflare.length === 15 ? 240000 : 165000;
+    const policy = TryWithPolicy.defaults().maxAttempts(180).maxElapsedMsecs(deadline).maxRetryIntervalMsecs(1500)
         .retryIf((error) => error instanceof WaitingForFleet && !config.signal.aborted);
     const ready = await policy.run(() => readFleetReadiness(config));
     if (!ready) {
@@ -79,6 +84,7 @@ export async function runHostedRecipe(
 }
 
 interface FleetReceipts extends FleetReport {
+    readonly routes: readonly IceRouteSummary[];
     readonly observations: readonly MixedRtcObservation[];
 }
 
@@ -100,7 +106,7 @@ async function readReceipts(
     );
     const report = computeFleetReceipts({ runId, roster, rows, events });
     const observations = samples.flatMap((sample) => decodeObservation(runId, sample, roster));
-    return { ...report, observations };
+    return { ...report, observations, routes: computeIceSummary(observations) };
 }
 
 export function computeMixedRosterState(

@@ -118,3 +118,46 @@ esac
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+it('deletes every acquired session after a complete or interrupted qualification', () => {
+    const root = mkdtempSync(join(tmpdir(), 'session-cleanup-'));
+    try {
+        writeFileSync(
+            join(root, 'cf'),
+            `#!/bin/sh
+case "$3:$4" in
+session:list) echo '[]' ;;
+browser:create) echo '{"sessionId":"session-'$$'"}' ;;
+browser:delete) echo "$5" >> "$PATH/$STOP" ;;
+execute:*) case "$*" in *cloudflare-20*) [ "$STOP" = full ] || exit 1 ;; esac ;;
+*) exit 1 ;;
+esac
+`,
+            { mode: 0o700 }
+        );
+        writeFileSync(
+            join(root, 'gh'),
+            `#!/bin/sh
+case "$2" in
+run) echo 'https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/12' ;;
+view) echo '{"status":"in_progress","attempt":1,"jobs":[{"steps":[{"name":"Run the hosted RTC pair","status":"in_progress"}]}]}' ;;
+esac
+`,
+            { mode: 0o700 }
+        );
+        for (const stop of ['full', 'partial']) {
+            const result = spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', '--qualify-15'], {
+                encoding: 'utf8',
+                env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root, STOP: stop },
+                timeout: 10000
+            });
+            expect(result.status, result.stdout).toBe(stop === 'full' ? 0 : 1);
+            const released = readFileSync(join(root, stop), 'utf8').trim().split('\n');
+            expect(new Set(released).size).toBe(stop === 'full' ? 15 : 5);
+            expect(released.length).toBe(new Set(released).size);
+        }
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
