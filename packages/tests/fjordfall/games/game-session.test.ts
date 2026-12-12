@@ -118,3 +118,25 @@ it('keeps the collected Escape key when the host revokes driving', () => {
     }
     expect(play.advanceRoom(0, walk).get('guest')!.game?.result).toContain('won');
 });
+
+it('ignores an early finish and awards both players a same-tick win once', () => {
+    const scene = instantiate(createWorld('shared'), 'Race');
+    const [first, second, finish] = scene.objects;
+    const play = new SoloPlay({ ...scene, objects: [first, second, { ...finish, z: 9 }] });
+    const forward = { ...idleInput, move: 1 };
+    const players = new Map([['b', forward], ['a', forward]]);
+    for (let tick = 0; tick < 120; tick++) {
+        play.advanceRoom(1 / 60, players);
+    }
+    const halfway = play.advanceRoom(0, players).get('a')!.game!;
+    expect(halfway.result).toBe('');
+    expect(halfway.progress).toBe('2 / 3');
+    const back = { ...idleInput, move: -1 };
+    const returning = new Map([['b', back], ['a', back]]);
+    for (let tick = 0; tick < 120; tick++) {
+        play.advanceRoom(1 / 60, returning);
+    }
+    const result = play.advanceRoom(0, players).get('a')!.game!;
+    expect(result.result).toBe('a + b won');
+    expect(result.scores).toEqual([{ name: 'a', points: 30 }, { name: 'b', points: 30 }]);
+});

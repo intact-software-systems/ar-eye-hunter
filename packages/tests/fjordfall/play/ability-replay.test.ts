@@ -53,3 +53,37 @@ for (const material of Object.keys(materials) as (keyof typeof materials)[]) {
         }
     });
 }
+
+it('allows only one player to hold an object on a simultaneous pickup', () => {
+    const play = new SoloPlay({ ...world, objects: [setAbility(fish, 'Pick up', true)] });
+    const use = { ...idleInput, interact: true };
+    const frames = play.advanceRoom(1 / 60, new Map([['b', use], ['a', use]]));
+    expect(frames.get('a')?.prompt).toContain('Drop');
+    expect(frames.get('b')?.prompt).not.toContain('Drop');
+});
+
+it('refuses teleportation when every destination exit is blocked', () => {
+    const portal = setAbility(fish, 'Teleport', true);
+    const source = { ...portal, abilities: { ...portal.abilities!, destination: gate.id } };
+    const walls = [[2, 0], [-2, 0], [0, 0.7], [0, -0.7]].map(([x, z], index) => ({
+        ...gate,
+        id: 'wall-' + index,
+        x: gate.x + x,
+        z: gate.z + z
+    }));
+    for (const blocked of [false, true]) {
+        const objects = blocked ? [source, gate, ...walls] : [source, gate];
+        const play = new SoloPlay({ ...world, objects });
+        const forward = { ...idleInput, move: 1 };
+        for (let i = 0; i < 60; i++) {
+            play.advance(1 / 60, forward);
+        }
+        const position = play.advance(0, idleInput).camera;
+        if (blocked) {
+            expect(position.x).toBe(0);
+        }
+        else {
+            expect(position.x).toBeGreaterThan(5);
+        }
+    }
+});
