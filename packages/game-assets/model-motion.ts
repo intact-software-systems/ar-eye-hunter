@@ -16,6 +16,7 @@ interface MotionPhase {
 
 interface MotionSample extends MotionPhase {
     readonly weight: number;
+    readonly frozen: boolean;
 }
 
 export interface ModelMotionState extends MotionPhase {
@@ -24,6 +25,8 @@ export interface ModelMotionState extends MotionPhase {
 }
 
 const fadeSeconds = 0.16;
+// Allow roundoff from thousands of subdivisions of a clip, independent of the clip's duration.
+const phaseTolerance = 1e-12;
 
 /** Uses the same clock with prepared durations during download and decoded durations after attachment. */
 export function computeModelMotion(
@@ -43,15 +46,14 @@ export function computeModelMotion(
         const phase = pulse ? 0 : previous?.phase ?? 0;
         const duration = durations[oneShot];
         const remaining = (1 - phase) * duration;
-        if (elapsedSeconds < remaining) {
+        if (remaining - elapsedSeconds > duration * phaseTolerance) {
             return advance(previous, { clip: oneShot, phase: phase + elapsedSeconds / duration }, elapsedSeconds);
         }
         previous = advance(previous, { clip: oneShot, phase: 1 }, remaining);
-        elapsedSeconds -= remaining;
+        elapsedSeconds = Math.max(0, elapsedSeconds - remaining);
     }
 
-    const continuing = previous?.clip === loop || (previous && isGait(previous.clip) && isGait(loop));
-    const start = previous && continuing ? previous.phase : 0;
+    const start = previous && sharesPhase(previous.clip, loop) ? previous.phase : 0;
     const rate = loop === 'Walk' ? speed / 1.5 : loop === 'Run' ? speed / 4 : 1;
     const phase = (start + elapsedSeconds * rate / durations[loop]) % 1;
     return advance(previous, { clip: loop, phase }, elapsedSeconds);
@@ -64,27 +66,52 @@ function advance(
 ): ModelMotionState {
     const remaining = previous?.clip === clip ? previous.fadeRemaining : fadeSeconds;
     if (!previous || elapsedSeconds >= remaining) {
-        return { clip, phase, fadeRemaining: 0, samples: [{ clip, phase, weight: 1 }] };
+        return { clip, phase, fadeRemaining: 0, samples: [{ clip, phase, weight: 1, frozen: false }] };
     }
 
-    // One contribution per clip bounds interrupted fades even before any bone tracks are available.
-    // Both gaits sample the same stride, so the outgoing foot keeps moving through the blend.
+    // Walk and Run share a live stride. Once interrupted by idle or an action the
+    // outgoing stride has to stay frozen, even when the same gait starts again.
     const fadeRemaining = remaining - elapsedSeconds;
     const samples: MotionSample[] = [];
     let added = false;
     for (const sample of previous.samples) {
-        const target = sample.clip === clip;
+        const frozen = sample.frozen || !sharesPhase(sample.clip, clip);
+        const target = !frozen && sample.clip === clip;
         const weight = sample.weight * (fadeRemaining / remaining) + (target ? elapsedSeconds / remaining : 0);
         if (weight > 0) {
-            const synced = target || (isGait(sample.clip) && isGait(clip));
-            samples.push({ clip: sample.clip, phase: synced ? phase : sample.phase, weight });
+            const next = { clip: sample.clip, phase: frozen ? sample.phase : phase, weight, frozen };
+            if (frozen && !sample.frozen) {
+                freezeSample(samples, next);
+            }
+            else {
+                samples.push(next);
+            }
         }
         added ||= target;
     }
     if (!added && elapsedSeconds > 0) {
-        samples.push({ clip, phase, weight: elapsedSeconds / remaining });
+        samples.push({ clip, phase, weight: elapsedSeconds / remaining, frozen: false });
     }
     return { clip, phase, fadeRemaining, samples };
+}
+
+// Keep the original outgoing pose and one interrupted restart per clip. Further
+// rapid restarts merge into the latter instead of recording an unbounded history.
+function freezeSample(samples: MotionSample[], next: MotionSample): void {
+    const first = samples.findIndex((sample) => sample.clip === next.clip);
+    const last = samples.findLastIndex((sample) => sample.clip === next.clip);
+    if (first === last) {
+        samples.push(next);
+        return;
+    }
+    const earlier = samples[last];
+    const weight = earlier.weight + next.weight;
+    const phase = (earlier.phase * earlier.weight + next.phase * next.weight) / weight;
+    samples[last] = { ...next, phase, weight };
+}
+
+function sharesPhase(from: Clip, to: Clip): boolean {
+    return from === to || (isGait(from) && isGait(to));
 }
 
 function isGait(clip: Clip): boolean {

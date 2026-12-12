@@ -11,6 +11,7 @@ import {
     it
 } from 'vitest';
 
+import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 import { SceneModels, type SceneModel } from '../../game-assets/scene-models.ts';
 
 import { prepareModelLevels } from './prepare-model-levels.ts';
@@ -18,14 +19,14 @@ import { prepareModelLevels } from './prepare-model-levels.ts';
 const explorer = 'rallar-explorer';
 const beacon = 'atlas-beacon';
 const pillar = 'signal-pillar';
-const prepared = new Map<string, Uint8Array>();
+const prepared = new Map<string, PreparedAssetLevel>();
 let scene: Scene;
 let models: SceneModels;
 let parent: TransformNode;
 
 beforeAll(async () => {
     for (const id of [explorer, beacon, pillar]) {
-        prepared.set(id, (await prepareModelLevels(id))[0].bytes);
+        prepared.set(id, (await prepareModelLevels(id))[0]);
     }
 });
 
@@ -98,6 +99,21 @@ it('advances by distance across loop boundaries, crossfades poses, and consumes 
     }
 });
 
+it.each([['Jump', 30], ['Land', 10]] as const)('finishes %s at the same instant across %i frames', async (action, frames) => {
+    const duration = prepared.get(explorer)!.clipSeconds[action];
+    const whole = await attach(explorer, parent);
+    const split = await attach(explorer, parent);
+    whole.update({ action, speed: 1.5, elapsedSeconds: duration - 1e-8 });
+    expect(whole.clip).toBe(action);
+    whole.update({ speed: 1.5, elapsedSeconds: 1e-8 });
+    expect(whole.clip).toBe('Walk');
+    for (let i = 0; i < frames; i++) {
+        split.update({ action: i === 0 ? action : undefined, speed: 1.5, elapsedSeconds: duration / frames });
+    }
+    expect(split.clip).toBe('Walk');
+    expect(thigh(split)).toEqual(thigh(whole).map((value) => expect.closeTo(value, 6)));
+});
+
 it.each([
     { from: 1.5, to: 4, quarter: 0.25, targetQuarter: 1 / 6 },
     { from: 4, to: 1.5, quarter: 1 / 6, targetQuarter: 0.25 }
@@ -113,6 +129,21 @@ it.each([
     actor.update({ speed: 0, elapsedSeconds: 0.2 });
     actor.update({ speed: from, elapsedSeconds: 0.3 });
     fresh.update({ speed: from, elapsedSeconds: 0.3 });
+    expect(thigh(actor)).toEqual(thigh(fresh));
+});
+
+it('fades from the interrupted pose when walking resumes halfway into idle', async () => {
+    const actor = await attach(explorer, parent);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.5 });
+    actor.update({ speed: 0, elapsedSeconds: 0.08 });
+    const interrupted = thigh(actor);
+    actor.update({ speed: 1.5, elapsedSeconds: 0 });
+    expect(thigh(actor)).toEqual(interrupted);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.001 });
+    expect(thigh(actor)[3]).toBeCloseTo(interrupted[3], 2);
+    actor.update({ speed: 1.5, elapsedSeconds: 0.199 });
+    const fresh = await attach(explorer, parent);
+    fresh.update({ speed: 1.5, elapsedSeconds: 0.2 });
     expect(thigh(actor)).toEqual(thigh(fresh));
 });
 
@@ -235,7 +266,7 @@ it('aborts on scene replacement, ignores late completion, and permits recovery a
 });
 
 function response(id: string): Response {
-    return new Response(Uint8Array.from(prepared.get(id) ?? []));
+    return new Response(Uint8Array.from(prepared.get(id)?.bytes ?? []));
 }
 
 async function attach(id: string, parent: TransformNode): Promise<SceneModel> {
