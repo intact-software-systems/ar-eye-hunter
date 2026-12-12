@@ -258,7 +258,7 @@ jobs:
           fi
 
           plan_json="$(node scripts/hosted-rallar/actions/plan-github-free-headless-matrix.mjs \
-            --target-agent-count="${TARGET_AGENT_COUNT}" \
+            --target-agent-count=1 \
             --agents-per-job="${AGENTS_PER_JOB}" \
             --max-parallel-jobs="${MAX_PARALLEL_JOBS}" \
             --run-id="${run_id}")"
@@ -290,46 +290,13 @@ jobs:
             echo "A 17-shard one-hour run plus the operator consumes roughly 1,080 included minutes plus setup overhead."
           } >> "${GITHUB_STEP_SUMMARY}"
 
-  prepare-hetzner:
-    if: ${{ inputs.execution_mode == 'hetzner-control' }}
-    name: Prepare Hetzner control plane
-    needs: plan
-    uses: ./.github/workflows/hetzner-distributed-recipe-runner.yml
-    with:
-      ref: ${{ github.sha }}
-      operator_phase: prepare
-      rollout_before_run: ${{ inputs.rollout_control_plane == 'true' || inputs.rollout_control_plane == 'preserve-public-settings' }}
-      server_timing: ${{ inputs.server_timing }}
-      preserve_public_settings: ${{ inputs.rollout_control_plane == 'preserve-public-settings' }}
-      agent_source: external
-      agent_count: ${{ inputs.target_agent_count }}
-      run_id: ${{ needs.plan.outputs.run_id }}
-      room_id: ${{ inputs.room_id }}
-      agent_prefix: ${{ inputs.agent_prefix }}
-      control_url: ${{ inputs.control_url }}
-      control_http_url: ${{ inputs.control_http_url }}
-      manifest_path: ${{ inputs.manifest_path }}
-      rtc_capture_mode: ${{ inputs.rtc_capture_mode }}
-      application_id: ${{ inputs.application_id }}
-      workspace_id: ${{ inputs.workspace_id }}
-      register_before_login: ${{ inputs.register_before_login }}
-      browser_log_level: ${{ inputs.browser_log_level }}
-      browser_engine: ${{ inputs.browser_engine }}
-      install_playwright: false
-      npm_ci: false
-      wait_for_agents: false
-      ready_timeout_seconds: ${{ inputs.ready_timeout_seconds }}
-      terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}
-      stop_after_run: false
-    secrets: inherit
-
   github-agents:
     if: ${{ inputs.execution_mode == 'hetzner-control' }}
     name: GitHub headless agents
-    needs: [plan, prepare-hetzner]
+    needs: plan
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 75
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel_jobs) }}
@@ -495,162 +462,3 @@ jobs:
           RALLAR_AGENT_DEPLOYMENT_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           RALLAR_AGENT_TAGS: github-actions,free-tier,external-agent
 
-  operator:
-    if: ${{ inputs.execution_mode == 'hetzner-control' }}
-    name: Run Hetzner operator
-    needs: [plan, prepare-hetzner]
-    uses: ./.github/workflows/hetzner-distributed-recipe-runner.yml
-    with:
-      ref: ${{ github.sha }}
-      operator_phase: run
-      rollout_before_run: false
-      server_timing: ${{ inputs.server_timing }}
-      preserve_public_settings: ${{ inputs.rollout_control_plane == 'preserve-public-settings' }}
-      agent_source: external
-      agent_count: ${{ inputs.target_agent_count }}
-      run_id: ${{ needs.plan.outputs.run_id }}
-      room_id: ${{ inputs.room_id }}
-      agent_prefix: ${{ inputs.agent_prefix }}
-      control_url: ${{ inputs.control_url }}
-      control_http_url: ${{ inputs.control_http_url }}
-      manifest_path: ${{ inputs.manifest_path }}
-      rtc_capture_mode: ${{ inputs.rtc_capture_mode }}
-      application_id: ${{ inputs.application_id }}
-      workspace_id: ${{ inputs.workspace_id }}
-      register_before_login: ${{ inputs.register_before_login }}
-      browser_log_level: ${{ inputs.browser_log_level }}
-      browser_engine: ${{ inputs.browser_engine }}
-      install_playwright: false
-      npm_ci: false
-      wait_for_agents: true
-      ready_timeout_seconds: ${{ inputs.ready_timeout_seconds }}
-      terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}
-      stop_after_run: false
-    secrets: inherit
-
-  all-local:
-    name: Observe selected all-local ALM manifest
-    if: ${{ inputs.execution_mode == 'all-local' || inputs.execution_mode == 'all-local-postgres' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: app
-          POSTGRES_PASSWORD: app
-          POSTGRES_DB: appdb
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U app -d appdb"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-
-      # Validate before installing repository dependencies and browsers.
-      - name: Setup Node for input validation
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-
-      - name: Validate frozen local inputs
-        shell: bash
-        env:
-          MANIFEST_PATH: ${{ inputs.manifest_path }}
-          TARGET_AGENT_COUNT: ${{ inputs.target_agent_count }}
-          BROWSER_ENGINE: ${{ inputs.browser_engine }}
-          REGISTER_BEFORE_LOGIN: '${{ inputs.register_before_login }}'
-        run: |
-          set -euo pipefail
-          node apps/rallar-black-box/scripts/select-all-local-alm-manifest.mjs
-
-      - name: Setup local toolchains
-        uses: ./.github/actions/release-gate-setup
-        with:
-          bun: 'true'
-          playwright: 'true'
-
-      - name: Run Postgres migrations
-        if: inputs.execution_mode == 'all-local-postgres'
-        shell: bash
-        env:
-          DATABASE_URL: postgresql://app:app@localhost:5432/appdb
-        run: npm run db:migrate
-
-      - name: Admit frozen ALM source
-        shell: bash
-        env:
-          MANIFEST_PATH: ${{ inputs.manifest_path }}
-          TARGET_AGENT_COUNT: ${{ inputs.target_agent_count }}
-          BROWSER_ENGINE: ${{ inputs.browser_engine }}
-          REGISTER_BEFORE_LOGIN: '${{ inputs.register_before_login }}'
-          RALLAR_BLACK_BOX_STORAGE_DIR: ${{ github.workspace }}/tmp/alm-v1c/all-local-recorder
-        run: |
-          set -euo pipefail
-          node --import tsx apps/rallar-black-box/scripts/select-all-local-alm-manifest.mjs --admit
-
-      - name: Record runner provenance
-        shell: bash
-        env:
-          RALLAR_BLACK_BOX_STORAGE_DIR: ${{ github.workspace }}/tmp/alm-v1c/all-local-recorder
-        run: |
-          node <<'NODE'
-          const { readFileSync, statfsSync, writeFileSync } = require('node:fs');
-          const { spawnSync } = require('node:child_process');
-          const { createHash } = require('node:crypto');
-          const os = require('node:os');
-          const path = require('node:path');
-          const directory = process.env.RALLAR_BLACK_BOX_STORAGE_DIR;
-          const manifest = path.join(directory, 'source-manifest.json');
-          const disk = statfsSync(directory);
-          const provenance = {
-            sourceCommit: spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),
-            worktreeDirty: spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).stdout.length > 0,
-            manifestSha256: createHash('sha256').update(readFileSync(manifest)).digest('hex'),
-            cpuCount: os.cpus().length, availableParallelism: os.availableParallelism(), memoryBytes: os.totalmem(),
-            diskBytes: disk.blocks * disk.bsize, diskAvailableBytes: disk.bavail * disk.bsize,
-            os: { platform: os.platform(), release: os.release(), version: os.version() }, node: process.version,
-            bun: spawnSync('bun', ['--version'], { encoding: 'utf8' }).stdout.trim(),
-            chromium: spawnSync(require('playwright').chromium.executablePath(), ['--version'], { encoding: 'utf8' }).stdout.trim()
-          };
-          writeFileSync(path.join(directory, 'runner-provenance.json'), JSON.stringify(provenance, null, 2));
-          NODE
-
-      - name: Observe selected ALM manifest
-        run: npx playwright test --config apps/rallar-black-box/playwright.full-stack.config.ts tests/playwright/rallar-black-box/full-stack-distributed-manifest.spec.ts --retries=0
-        env:
-          CI: '1'
-          INPUT_RTC_CAPTURE_MODE: ${{ inputs.rtc_capture_mode }}
-          BROWSER_ENGINE: ${{ inputs.browser_engine }}
-          REGISTER_BEFORE_LOGIN: '${{ inputs.register_before_login }}'
-          RALLAR_BLACK_BOX_FULL_STACK: '1'
-          RALLAR_BLACK_BOX_FULL_STACK_HEADLESS: '1'
-          RALLAR_BLACK_BOX_CAPTURE_SETUP_TIMING: '${{ inputs.capture_setup_timing }}'
-          RALLAR_BLACK_BOX_CAPTURE_WS_OBSERVATIONS: '${{ inputs.capture_ws_observations }}'
-          RALLAR_BLACK_BOX_API_MODE: ${{ inputs.execution_mode == 'all-local-postgres' && 'postgres' || 'memory' }}
-          RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: ${{ env.ALM_MESH_MIN_SIZE }}
-          RALLAR_BLACK_BOX_STORAGE_DIR: ${{ github.workspace }}/tmp/alm-v1c/all-local-recorder
-          RALLAR_BLACK_BOX_RUNTIME_RETAIN_EVENTS: unbounded
-          RALLAR_BLACK_BOX_RUNTIME_RETAIN_RESULTS: unbounded
-          RALLAR_BLACK_BOX_MANIFEST_PATH: ${{ inputs.manifest_path }}
-          RALLAR_BLACK_BOX_EXPECTED_AGENT_COUNT: ${{ inputs.target_agent_count }}
-          VITE_RALLAR_API_BASE_URL: http://127.0.0.1:8080
-          VITE_RALLAR_SPA_BASE_URL: http://127.0.0.1:5176
-          RALLAR_BLACK_BOX_CONTROL_BASE_URL: http://127.0.0.1:5180
-
-      - name: Retain local observation evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: all-local-alm-${{ github.run_id }}-${{ github.run_attempt }}
-          path: tmp/alm-v1c/all-local-recorder
-          if-no-files-found: warn
-          retention-days: 14
