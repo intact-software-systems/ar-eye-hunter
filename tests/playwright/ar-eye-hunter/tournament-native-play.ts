@@ -34,7 +34,10 @@ export async function playArenaTournament(
     }
     await winner.bringToFront();
 
-    await canvas.click();
+    // Babylon makes the canvas focusable on pointer movement. Clicking also fires and locks the pointer.
+    await canvas.hover();
+    await canvas.focus();
+    await expect(canvas).toBeFocused();
     await moveWithKeyboard({ page: winner, roomId, frames, initial });
     await scoreWithTouch(winner, roomId, frames);
     await winner.keyboard.press('Escape');
