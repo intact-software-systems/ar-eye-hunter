@@ -1,8 +1,8 @@
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import type { AdaptiveModel, AdaptiveModels } from './adaptive-models.ts';
+import { attachExplorerItem } from './explorer-outfit.ts';
 
 /** Both games carry the same non-interactive locator in the explorer's palm. */
 export function placeExplorer(
@@ -13,15 +13,12 @@ export function placeExplorer(
     const explorer = models.place(id, parent);
     const scene = parent.getScene();
     const light = MeshBuilder.CreateSphere('explorer-light', { diameter: 0.135, segments: 5 }, scene);
-    const material = new StandardMaterial('explorer-light', scene);
-    material.specularPower = 32;
-    light.material = material;
-    light.isPickable = false;
     light.position.y = 0.11;
-    if (!explorer.attachItem('Grip.R', light)) {
-        light.dispose(false, true);
+    const material = attachExplorerItem(explorer, 'Grip.R', light);
+    if (!material) {
         return explorer;
     }
+    material.specularPower = 32;
 
     const redraw = scene.onBeforeRenderObservable;
     const observer = redraw.add(() => {
@@ -36,10 +33,6 @@ export function placeExplorer(
     });
     light.onDisposeObservable.addOnce(() => {
         redraw.remove(observer);
-        // A recursive parent teardown may already have retired the material.
-        if (scene.materials.includes(material)) {
-            material.dispose();
-        }
     });
     return explorer;
 }

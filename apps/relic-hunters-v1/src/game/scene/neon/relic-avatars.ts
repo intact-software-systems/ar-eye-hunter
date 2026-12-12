@@ -14,6 +14,7 @@ import {
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import type { AdaptiveModel } from '../../../../../../packages/game-assets/adaptive-models.ts';
+import { ExplorerOutfit } from '../../../../../../packages/game-assets/explorer-outfit.ts';
 import { placeExplorer } from '../../../../../../packages/game-assets/place-explorer.ts';
 
 import { facilityRoomPosition } from '../relic-scene-model.ts';
@@ -136,6 +137,9 @@ function syncHunter(runtime: RelicSceneRuntime, player: RelicPlayer, target: Vec
     }
 
     const explorer = placeExplorer(runtime.models, hunter.feet, local ? 'rallar-explorer' : 'rallar-scout');
+    if (!local) {
+        new ExplorerOutfit(explorer, runtime.scene).update({ headlamp: true, shoulderGuard: false });
+    }
     const avatar = { ...hunter, local, explorer };
     runtime.avatars.set(player.playerId, avatar);
     return avatar;

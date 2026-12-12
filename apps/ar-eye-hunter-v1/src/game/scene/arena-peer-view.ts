@@ -3,6 +3,7 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { clamp } from '@ar-eye-hunter/arena-math.ts';
+import { ExplorerOutfit } from '../../../../../packages/game-assets/explorer-outfit.ts';
 import type { Action } from '../../../../../packages/game-assets/model-blend.ts';
 import {
     canStartInteraction,
@@ -146,6 +147,7 @@ function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPos
     const { scene, modelView } = runtime;
     const root = new TransformNode('remote-' + sessionId, scene);
     const explorer = placeExplorer(modelView.models, root);
+    new ExplorerOutfit(explorer, scene).update({ headlamp: false, shoulderGuard: true });
     const accentMaterial = createMatrixMaterial({
         scene,
         name: 'peer-colour-' + sessionId,
