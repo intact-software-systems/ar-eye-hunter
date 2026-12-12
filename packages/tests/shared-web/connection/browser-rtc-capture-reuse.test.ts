@@ -7,6 +7,7 @@ import {
     vi
 } from 'vitest';
 
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import type { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
@@ -173,7 +174,7 @@ describe('immutable RTC capture on browser connections', () => {
             rtcCaptureConfiguration: configuration,
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -239,7 +240,7 @@ describe('immutable RTC capture on browser connections', () => {
             rtcCaptureConfiguration: { mode: 'off' as const, origin: 'step' as const },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -269,7 +270,7 @@ describe('immutable RTC capture on browser connections', () => {
             rtcCaptureConfiguration: { mode: 'off' as const, origin: 'step' as const },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -316,7 +317,7 @@ describe('immutable RTC capture on browser connections', () => {
             rtcCaptureConfiguration: { mode: 'off' as const, origin: 'host' as const },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -381,7 +382,7 @@ describe('immutable RTC capture on browser connections', () => {
         lifecycle.register({ id: 'capture-proof', order: 0, attach: (middleware) => attachments.push(middleware), connected: () => phases.push('connected') });
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -431,7 +432,7 @@ describe('immutable RTC capture on browser connections', () => {
             rtcCaptureConfiguration: { mode: 'off' as const, origin: 'host' as const },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -474,7 +475,7 @@ describe('immutable RTC capture on browser connections', () => {
             rtcCaptureConfiguration: { mode: 'off' as const, origin: 'host' as const },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -528,7 +529,7 @@ describe('immutable RTC capture on browser connections', () => {
         const connectionRuntime = new BrowserFacadeRuntimeState(transport);
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

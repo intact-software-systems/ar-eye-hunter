@@ -27,7 +27,6 @@ import type { OutboundTestPayload } from '../../shared/alm/outbound-test-payload
 import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 
-import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserMessageFallbackController } from '@shared-web/browser/messages/browser-message-fallback-controller.ts';
 import { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
@@ -735,7 +734,6 @@ function createChannel(input: ChannelInput): ChannelFixture {
         sender,
         rtc: { onMessage: () => () => {} },
         ws: { onMessage: () => () => {} },
-        recoveryOwners: new BrowserChannelRecoveryOwners(),
         topicSubscriptions: {
             hold: () => {
                 throw new Error('No channel in this test subscribes.');

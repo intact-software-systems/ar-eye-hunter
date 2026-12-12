@@ -45,7 +45,7 @@ const REFUSED: RelicHunterEvent = {
 type RelicHunterEventFacade = Parameters<typeof subscribeRelicHunterEvents>[0];
 
 describe('the Relic hunter channel', () => {
-    it('subscribes the room\'s notification channel on the hunter topic, with no recovery owner', () => {
+    it('subscribes the room\'s notification channel on the hunter topic', () => {
         const double = createFacadeDouble();
 
         const unsubscribe = subscribeRelicHunterEvents(double.facade, 'room-1', {

@@ -5,6 +5,7 @@ import { configureBrowserALRuntimeStores } from '@shared-web/browser/al-runtime/
 import { BrowserALSessionChannel } from '@shared-web/browser/al-runtime/browser-al-session-channel.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import {
     createBrowserTransportInput,
     type BrowserConnectOptions,
@@ -48,7 +49,7 @@ const OPTIONS: BrowserConnectOptions = {
     ...createDefaultBrowserSessionQosInputs(),
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-    onResyncRequired: () => {},
+    orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

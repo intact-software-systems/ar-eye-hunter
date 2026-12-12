@@ -1,5 +1,4 @@
 import type {
-    RallarChannelRecovery,
     RallarMessagePayload,
     RallarStorageUnavailablePolicy
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
@@ -54,8 +53,6 @@ export interface TypedChannelRoute {
     readonly purpose: ALChannelPurpose;
     /** Stated exactly on a `live` route: the pacing its channel declares. */
     readonly publication: ALPublicationPolicy | undefined;
-    /** The channel's recovery owner; undefined declares none, so a message the receiver cannot order is dropped. */
-    readonly recovery: RallarChannelRecovery | undefined;
     /** `edge` when the route's connect declares its channels edge-ordered; undefined declares no order. */
     readonly order: 'edge' | undefined;
 }
@@ -139,7 +136,6 @@ export class BlackBoxRallarTypedChannels {
             ...(route.publication === undefined ? {} : { publication: route.publication }),
             ...(route.durability === undefined ? {} : { durability: route.durability }),
             ...(route.onStorageUnavailable === undefined ? {} : { onStorageUnavailable: route.onStorageUnavailable }),
-            ...(route.recovery === undefined ? {} : { recovery: route.recovery }),
             ...(route.order === undefined ? {} : { order: route.order })
         });
         const selector = config.rallar.messageSelector;
@@ -182,10 +178,21 @@ export class BlackBoxRallarTypedChannels {
     }
 
     /**
-     * A receiver that only connects still needs the inbound topics a send would otherwise install. Only this channel
-     * carries the connect's recovery owner: a topic selector subscribes the lanes directly and opens no channel.
+     * A receiver that only connects still needs the inbound topics a send would otherwise install. A connect that
+     * records track breaks listens once, as a recording application would, and states each break it is told of.
      */
     subscribe(config: BlackBoxRallarConnectionConfig): void {
+        if (config.rallar.recoveryOwner === 'record') {
+            this.#input.resources.ensureWsSubscription(
+                'ordering-track-breaks',
+                () =>
+                    this.#input.messages.onOrderingTrackBreak((trackBreak) => {
+                        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.messages.ordering_track_break', {
+                            ...trackBreak
+                        });
+                    })
+            );
+        }
         if (config.rallar.messageSelector) {
             this.#subscribeSelector(config, config.rallar.messageSelector);
             return;
@@ -200,20 +207,8 @@ export class BlackBoxRallarTypedChannels {
             onStorageUnavailable: undefined,
             purpose: 'notification',
             publication: undefined,
-            recovery: config.rallar.recoveryOwner === 'record' ? this.#createRecordingRecoveryOwner(config) : undefined,
             order: config.rallar.channelOrder
         });
-    }
-
-    /** The harness's owner does what a recording application would: it states the cursor it was handed. */
-    #createRecordingRecoveryOwner(config: BlackBoxRallarConnectionConfig): RallarChannelRecovery {
-        return {
-            onResyncRequired: (cursor) => {
-                this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.messages.recovery_owner_invoked', {
-                    ...cursor
-                });
-            }
-        };
     }
 
     /**

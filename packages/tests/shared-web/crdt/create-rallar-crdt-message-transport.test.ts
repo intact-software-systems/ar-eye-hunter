@@ -22,6 +22,9 @@ function createTransport(delivery: MessageDeliveryFixture): RallarCrdtMessageTra
         },
         readUsage: () => {
             throw new Error('Not a ledger test');
+        },
+        onOrderingTrackBreak: () => {
+            throw new Error('Not a track break test');
         }
     };
     return createRallarCrdtMessageTransport(messages);
@@ -45,6 +48,9 @@ describe('built-in CRDT message admission', () => {
             },
             readUsage: () => {
                 throw new Error('Not a ledger test');
+            },
+            onOrderingTrackBreak: () => {
+                throw new Error('Not a track break test');
             }
         };
         const received: Array<typeof payload> = [];

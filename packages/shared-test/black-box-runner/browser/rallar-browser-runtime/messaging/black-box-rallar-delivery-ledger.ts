@@ -171,7 +171,6 @@ export class BlackBoxRallarDeliveryLedger {
             onStorageUnavailable: send.onStorageUnavailable,
             purpose: send.purpose ?? (send.toPeer === undefined ? 'notification' : 'command'),
             publication: send.publication,
-            recovery: undefined,
             order: config.rallar.channelOrder
         });
     }

@@ -19,7 +19,6 @@ export interface RallarTypedChannelPolicyInput {
     readonly access?: string;
     readonly durability?: string;
     readonly onStorageUnavailable?: string;
-    readonly recovery?: UncheckedChannelOption;
     readonly publication?: UncheckedChannelOption;
     readonly order?: string;
     readonly onOrderGap?: UncheckedChannelOption;
@@ -62,7 +61,6 @@ export function validateRallarTypedChannelPolicy(
             message: 'onStorageUnavailable must be refuse or volatile.'
         });
     }
-    issues.push(...validateRallarChannelRecovery(definition.recovery));
     issues.push(...validateRallarChannelPublication(definition));
     issues.push(...validateEdgeOrderChannel(definition));
     return issues;
@@ -94,26 +92,6 @@ function validateRallarChannelDurability(definition: RallarTypedChannelPolicyInp
     return definition.purpose === 'live' && durability !== 'volatile'
         ? [{ path: '$.durability', code: 'invalid-durability', message: 'A live channel is volatile.' }]
         : [];
-}
-
-/** Absent is valid: the channel declares no owner. Stated, it must be callable. */
-function validateRallarChannelRecovery(
-    recovery: UncheckedChannelOption | undefined
-): readonly RallarValidationIssue[] {
-    if (recovery === undefined) {
-        return [];
-    }
-    const onResyncRequired = typeof recovery === 'object' && recovery !== null && 'onResyncRequired' in recovery
-        ? recovery.onResyncRequired
-        : undefined;
-    if (typeof onResyncRequired === 'function') {
-        return [];
-    }
-    return [{
-        path: '$.recovery.onResyncRequired',
-        code: 'invalid-recovery',
-        message: 'recovery.onResyncRequired must be a function.'
-    }];
 }
 
 /** Only a live channel paces its sends, and it always declares how (D466). */

@@ -642,18 +642,12 @@ export const reviewedBrowserDispositions = Object.freeze([
         symbol: 'parseCapturedPayload'
     }),
     // A typed channel definition arrives from application code of any typing. The
-    // policy validator reads its recovery owner as an untrusted value and admits
-    // only an object whose onResyncRequired is callable; the typed contract starts
-    // past this validation.
+    // policy validator reads its publication and gap options as untrusted values;
+    // the typed contract starts past this validation.
     Object.freeze({
         path: 'packages/shared-web/browser/messages/validate-rallar-typed-channel-policy.ts',
         rule: 'boundary.unknown',
         symbol: undefined
-    }),
-    Object.freeze({
-        path: 'packages/shared-web/browser/messages/validate-rallar-typed-channel-policy.ts',
-        rule: 'boundary.unknown',
-        symbol: 'validateRallarChannelRecovery'
     }),
     // Native RTC frames are decoded before admission and the typed refresh port.
     Object.freeze({

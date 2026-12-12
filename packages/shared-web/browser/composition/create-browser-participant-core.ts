@@ -1,7 +1,7 @@
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import {
     createBrowserMessagingComposition,
     createBrowserRealtimeCoreComposition,
-    createBrowserResyncRecoveryComposition,
     createDefaultBrowserTopicSubscriptions,
     createDefaultRtcPublicationProofVerifier,
     readBrowserSessionInboundDiagnostics,
@@ -60,7 +60,7 @@ function createBrowserParticipantSessionMessaging(
 ): Pick<BrowserParticipantCore, 'session' | 'stateEvents' | 'messaging'> {
     const { foundation, state, delivery } = input;
     const { nowMs, publicationStages, deliveries, sessionDeliveries } = delivery;
-    const recovery = createBrowserResyncRecoveryComposition({ nowMs });
+    const orderingTrackBreaks = new BrowserOrderingTrackBreaks({ nowMs });
     const topicSubscriptions = createDefaultBrowserTopicSubscriptions();
     const publicationVerifier = createDefaultRtcPublicationProofVerifier(foundation, state);
     const session = createBrowserSessionCoreComposition({
@@ -73,7 +73,7 @@ function createBrowserParticipantSessionMessaging(
         readVolatileSessionLimits: input.readVolatileSessionLimits,
         readPublicationStageLimits: input.readPublicationStageLimits,
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
-        onResyncRequired: (resync, storage) => recovery.resyncRecovery.onResyncRequired(resync, storage)
+        orderingTrackBreaks
     });
     const sessionPort = session.session;
     const stateEvents = createBrowserStateEventComposition({
@@ -86,7 +86,7 @@ function createBrowserParticipantSessionMessaging(
         sessionDeliveries,
         publicationStages,
         nowMs,
-        recoveryOwners: recovery.recoveryOwners,
+        orderingTrackBreaks,
         state,
         session: sessionPort,
         topicSubscriptions,

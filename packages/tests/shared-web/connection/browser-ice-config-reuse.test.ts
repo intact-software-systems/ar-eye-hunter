@@ -9,6 +9,7 @@ import {
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
@@ -37,7 +38,7 @@ const options = {
     ...createDefaultBrowserSessionQosInputs(),
     deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-    onResyncRequired: () => {},
+    orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

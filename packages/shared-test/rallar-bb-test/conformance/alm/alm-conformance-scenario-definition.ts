@@ -23,9 +23,9 @@ export interface CreateAlmConformanceRecipesInput {
      */
     readonly principalIdsByRole: Readonly<Partial<Record<AlmConformanceRole, string>>>;
     /**
-     * Absent, no connect installs a recovery owner and no cell waits for one: the hosted combined recipe shares one
-     * connect across its cells, so it names no channel's owner. `record` installs the harness's recording owner on each
-     * recipient's connect and lets `ordering-resync` wait for its invocation.
+     * Absent, no connect records track breaks and no cell waits for one: the hosted combined recipe shares one connect
+     * across its cells, so it records none. `record` installs the harness's recording track break listener on each
+     * recipient's connect and lets `ordering-resync` wait for the resynchronization it was told.
      */
     readonly recoveryOwner?: 'record';
     /**

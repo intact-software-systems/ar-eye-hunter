@@ -130,7 +130,7 @@ it('enforces the applied policy after CRDT establishes the first actual SDK conn
     expect(defaults).not.toHaveBeenCalled();
 });
 
-it.each([true, false])('binds actual SDK inbound recovery to the originating storage sink %s after defaults replacement', async (recording) => {
+it.each([true, false])('binds actual SDK track break reports to the originating storage sink %s after defaults replacement', async (recording) => {
     const facade = createRallarFacade();
     onTestFinished(() => facade.disconnect());
     const callbacks: OnWebSocketMessageCallback[] = [];
@@ -143,11 +143,10 @@ it.each([true, false])('binds actual SDK inbound recovery to the originating sto
     });
     const storage: ALStorageEvent[] = [];
     const invocations: number[] = [];
-    facade.messages.channel({
-        typeId: 'test.recovery',
-        purpose: 'command',
-        access: 'members',
-        recovery: { onResyncRequired: (cursor) => invocations.push(cursor.observedSeq) }
+    facade.messages.onOrderingTrackBreak((trackBreak) => {
+        if (trackBreak.kind === 'resync-required') {
+            invocations.push(trackBreak.observedSeq);
+        }
     });
     facade.setDefaults({
         applicationId: 'app',
@@ -195,8 +194,8 @@ it.each([true, false])('binds actual SDK inbound recovery to the originating sto
         ordering: { orderingKey, seq: 300 }
     }, new MessageEvent('message'));
     expect(invocations).toEqual([300]);
-    const recoveryEvents = storage.filter((event) => event.kind === 'recovery-owner-invoked');
-    expect(recoveryEvents).toHaveLength(recording ? 1 : 0);
+    const reported = storage.filter((event) => event.kind === 'ordering-track-break-reported');
+    expect(reported).toHaveLength(recording ? 1 : 0);
 });
 
 it('rejects unverified SDK pending and active lifetimes before preparing a harness configuration', async () => {

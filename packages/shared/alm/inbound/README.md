@@ -16,9 +16,9 @@ QueueBox engine. The WS client and server construct the runtime in
 RTC ingress is wired by
 [`WebRtcRxStreamerService`](../../services/web-rtc-rx-streamer-service.ts).
 These composition owners supply the planner, delivery, forwarding, and control ports. The WS
-client and RTC ingress also pass the optional `onResyncRequired` sink
-(`ALInboundMessageRuntime.Dependencies`), which the browser fills with its resynchronization
-recovery (see "Ordering gaps and resynchronization" below); the WS server passes none. The WS
+client and RTC ingress also pass the optional `onResyncRequired` and `onOrderedAdmission` sinks
+(`ALInboundMessageRuntime.Dependencies`), which the browser fills with its ordering track break
+listeners (see "Ordering gaps and resynchronization" below); the WS server passes neither. The WS
 server alone passes the optional `onReplayAdmitted` dependency: the runtime hands it each kept
 message a replay admits, as a `ReplayedAdmission` (`msg`, the `source` the replay ran under, the
 `pendingSource` the message was kept under with the audience it captured at ingress, and the room
@@ -1088,17 +1088,19 @@ sequence past the window, or a track at a buffer ceiling, is `resync-required`: 
 sender is NACKed. When the admission accepts a message `resync-required`, or
 [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) can no longer order a buffered
 release, the runtime hands `{ msg, cursor }` to the optional `onResyncRequired` sink after the
-NACK has committed, so the owner is told of a resynchronization the sender is already told of. The
+NACK has committed, so the page is told of a resynchronization the sender is already told of. The
 cursor ([`ALInboundResyncCursor`](./al-inbound-resync-required.ts)) is where the track stands:
 `orderingKey`, `senderId`, `epoch`, `lastContiguousSeq`, `expectedSeq`, `observedSeq` and
 `carrier`. The runtime resets no track after a resynchronization; the sender's new epoch is a new
 track. Without the sink -- the WS server's case -- the message is dropped as before and the
-diagnostics state the refusal. A WS client admits every server frame as `trusted-server`, so a
+diagnostics state the refusal. After an admission commits an ordered message `admitted`, the runtime hands it to
+the optional `onOrderedAdmission` sink, before the `ordering-skip` that admission states for a held
+copy it replaced, so a session can name the conversation (ordering key, sender, epoch) behind a skip's
+track key without parsing it (D1109). A WS client admits every server frame as `trusted-server`, so a
 server publication that carries a sequence is ordered on the track
 `<orderingKey>:<serverPeerId>:<epoch>` (the default server peer id is `default-qbox-server`), and the NACK and repair request for its gap go to the server, since a
 `trusted-server` source's `fromPeerId` is the message's `senderId`; the server repairs its own
-publication (D153). The recovery owner of a server track is the typed channel the publication's
-topic and type name, found as for any sender (D142). A receiver remembers a server track for its ordering-track TTL, by default the repository
+publication (D153). A receiver remembers a server track for its ordering-track TTL, by default the repository
 TTL (60 minutes) that also bounds the server's head, so a track silent for over an hour restarts at
 `seq` 1 on both sides, and since the server's sequences follow commit order, two publications of one
 track can commit out of publish order under contention.

@@ -817,6 +817,9 @@ function toCapturingMessagesOperations(
         },
         readUsage: () => {
             throw new Error('Not a ledger test');
+        },
+        onOrderingTrackBreak: () => {
+            throw new Error('Not a track break test');
         }
     };
 }

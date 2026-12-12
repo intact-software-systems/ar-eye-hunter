@@ -842,7 +842,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         await expect.poll(() => deliveredSeqs).toEqual([1, 2]);
     });
 
-    it('hands a server track that needs resynchronization to the recovery owner with the server as its sender', async () => {
+    it('hands a server track that needs resynchronization to its resynchronization sink with the server as its sender', async () => {
         const socket = createFakeWsSocket();
         const resyncs: ALInboundResyncRequired[] = [];
         const service = createOutboundRuntimeWithWorkTask(() =>

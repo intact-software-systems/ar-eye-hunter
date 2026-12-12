@@ -87,8 +87,10 @@ export namespace WebRtcRxStreamerService {
         readonly heartbeat?: Pick<WebRtcHeartbeatService.InputDto, 'maxMissedPings' | 'pingFrequencyMsecs'>;
         readonly roomAuthorityRefresh?: RoomAuthorityRefresh;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
-        /** Absent, no recovery owner is told of a track this receiver can no longer order. */
+        /** Absent, no one is told of a track this receiver can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Absent, no one is told of the ordered messages this receiver admits. */
+        readonly onOrderedAdmission?: (msg: ALMessage) => void;
         /** The browser's per-connect session claim; absent, this receiver's inbound runtime owns its durable work. */
         readonly durableWorkOwnership?: ALDurableWorkOwnership;
     }
@@ -108,6 +110,7 @@ export namespace WebRtcRxStreamerService {
         readonly roomAuthorityRefresh: RoomAuthorityRefresh | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
+        readonly onOrderedAdmission: ((msg: ALMessage) => void) | undefined;
     }
 }
 
@@ -189,6 +192,7 @@ export class WebRtcRxStreamerService {
                 ...this.multicast.toInboundRoutes(),
                 isRoomPeerPresent: (msg, peerId) => this.multicast.isRoomPeerPresent(msg, peerId),
                 onResyncRequired: dependencies.onResyncRequired,
+                onOrderedAdmission: dependencies.onOrderedAdmission,
                 diagnostics: dependencies.inboundDiagnostics
             }
         );
@@ -633,6 +637,7 @@ export function createDefaultWebRtcRxStreamerService(input: WebRtcRxStreamerServ
         },
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         inboundDiagnostics: input.inboundDiagnostics,
-        onResyncRequired: input.onResyncRequired
+        onResyncRequired: input.onResyncRequired,
+        onOrderedAdmission: input.onOrderedAdmission
     });
 }

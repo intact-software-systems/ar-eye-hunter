@@ -250,9 +250,15 @@ export namespace ALInboundMessageRuntime {
         readonly readRelayedRepairRequestRejection?: ALInboundReceiver['readRelayedRepairRequestRejection'];
         /**
          * Receives each message this runtime admits `resync-required`, or rejects at its ordered release, after
-         * its NACK commits. Absence means no recovery owner exists anywhere: the server's case.
+         * its NACK commits. Absence means no one is told: the server's case.
          */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /**
+         * Receives each ordered data message this runtime admits, after its commit and before any skip that admission
+         * states, so a browser session can name the conversation a skip states by its track's key (D1109). Absence
+         * means nothing reports skips: the server's case.
+         */
+        readonly onOrderedAdmission?: (msg: ALMessage) => void;
         /**
          * Receives each kept message a replay of this runtime admitted, after its commit and before that replay's
          * work batch returns. Absence means nothing follows a replay's admission.

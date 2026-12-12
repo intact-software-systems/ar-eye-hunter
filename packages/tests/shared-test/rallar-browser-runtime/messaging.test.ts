@@ -425,6 +425,72 @@ it('emits received WebSocket payloads and releases their subscription on close',
     expect(facade.records.wsMessageUnsubscribeCount).toBe(1);
 });
 
+it('states each ordering track break as a diagnostic when the connect records them, and stops listening on close', async () => {
+    const unsubscribe = vi.fn();
+    facade.behavior.onOrderingTrackBreak.mockImplementation(() => unsubscribe);
+    const runtime = await loadRuntime();
+    await runtime.connect({
+        connection: 'aliceRtc',
+        actor: 'alice',
+        roomId: 'bb-group',
+        roomRef,
+        rallar: {
+            apiBaseUrl: 'https://api.example.test',
+            username: 'alice',
+            password: 'secret',
+            applicationId: 'app-1',
+            workspaceId: 'workspace-a',
+            roomRef,
+            transport: 'messages.rtc',
+            typeId: 'chat.message',
+            topicId: 'chat',
+            recoveryOwner: 'record'
+        }
+    });
+    const listener = facade.behavior.onOrderingTrackBreak.mock.calls[0]?.[0];
+    if (listener === undefined) {
+        throw new Error('The recording connect subscribed no track break listener.');
+    }
+
+    listener({
+        kind: 'skipped',
+        orderingKey: 'chat',
+        senderId: 'bob-session',
+        epoch: 0,
+        fromSeq: 2,
+        throughSeq: 3,
+        reason: 'gave-up',
+        carrier: 'rtc'
+    });
+
+    expect(events).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.messages.ordering_track_break',
+            connection: 'aliceRtc',
+            data: {
+                kind: 'skipped',
+                orderingKey: 'chat',
+                senderId: 'bob-session',
+                epoch: 0,
+                fromSeq: 2,
+                throughSeq: 3,
+                reason: 'gave-up',
+                carrier: 'rtc'
+            }
+        })
+    ]));
+    expect(facade.behavior.onOrderingTrackBreak).toHaveBeenCalledTimes(1);
+    await runtime.close();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+it('subscribes no track break listener when the connect records none', async () => {
+    await loadConnectedMessageRuntime('messages.rtc');
+
+    expect(facade.behavior.onOrderingTrackBreak).not.toHaveBeenCalled();
+});
+
 it('emits typed channel deliveries once per selector, with the roster a room send carried, and releases their subscription on close', async () => {
     const { runtime } = await loadConnectedMessageRuntime();
 

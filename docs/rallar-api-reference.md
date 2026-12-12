@@ -1787,9 +1787,9 @@ which the store's readiness tries again). Acquired handles close on failure. See
   `checkpoint-lag` beyond the recovery-lag bound;
 - `persist`: the outcome of the connect's one persistence request
   (`ALStoragePersistOutcome`);
-- `recovery-owner-invoked`: the `ALInboundResyncCursor` the browser handed a
-  typed channel's recovery owner (below), once per ordering track while it goes
-  on resynchronizing, stated even when the owner throws. It names no store;
+- `ordering-track-break-reported`: the `trackBreak` the browser told the page's
+  `onOrderingTrackBreak` listeners (below), once per break, stated even when a
+  listener throws. It names no store;
 - `ordering-tracks`: the number of ordering snapshots (`tracks`) an inbound
   store holds after the eviction a newly opened track runs (D191), from the
   session's IndexedDB store under its store id and from its memory pair as
@@ -2905,45 +2905,54 @@ session's gap NACK on a browser-origin track the server relayed is served by
 the server to a requester inside the audience it admitted that row to, and
 refused for one outside it.
 
-A typed channel may declare the application's owner of resynchronization:
+An ordered conversation can break in two ways, and the page hears both through
+one listener:
 
 ```ts
-interface RoundState {
-    readonly round: number;
-}
-
-const rounds = rallar.messages.channel<RoundState>({
-    topicId: 'match.rounds',
-    typeId: 'match.round.v1',
-    purpose: 'notification',
-    access: 'members',
-    recovery: {
-        onResyncRequired: (cursor) => {
-            void refreshMatchSnapshot(cursor.orderingKey);
-        }
+const stop = rallar.messages.onOrderingTrackBreak((trackBreak) => {
+    if (trackBreak.orderingKey.startsWith('match.rounds:')) {
+        void refreshMatchSnapshot(trackBreak.orderingKey);
     }
 });
 ```
 
-`RallarChannelRecovery.onResyncRequired(cursor)` is invoked once per ordering
-track (ordering key, sender, epoch) while it goes on resynchronizing (a track
-that resynchronizes again after 5 minutes without one invokes it again), after
-the receiver refused a message of that track `resync-required` -- at admission,
-or at an ordered release it can no longer complete -- and after its NACK to the
-sender committed. The cursor (`ALInboundResyncCursor`, exported with
-`RallarChannelRecovery` from `rallar.ts`, `rallar-core.ts` and
-`rallar-messages.ts`) is where the track stands: `orderingKey`, `senderId`,
-`epoch`, `lastContiguousSeq` (`0` before any delivery), `expectedSeq`
-(`lastContiguousSeq + 1`), `observedSeq` (the sequence that arrived) and
-`carrier` (`ws` or `rtc`). What the owner does with it -- fetching a snapshot,
-asking the sender for a new epoch -- is the application's: ALM resets no track
-on its own, and the sender's new epoch re-arms the owner. A throwing owner is
-logged and changes nothing. Every invocation is also stated as
-`recovery-owner-invoked` on the `storage` diagnostics port. Without a
-`recovery` owner the refused message is dropped as before, and the inbound
-diagnostics state the refusal. The WS server declares no owner and keeps
-NACKing `resync-required` to the sender. The once-mark lives in memory, so a
-reload invokes the owner once more for the same track.
+`trackBreak` (`ALInboundOrderingTrackBreak`, exported with
+`ALInboundOrderingConversation` and `RallarOrderingTrackBreakListener` from
+`rallar.ts`, `rallar-core.ts` and `rallar-messages.ts`) names the conversation
+by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
+
+- `kind: 'skipped'`: the session gave up the sequences `fromSeq` to
+  `throughSeq` and delivers on in order past them. `reason` is `gave-up` (the
+  gap's last renewal timer ended unanswered, 7 s after it opened at the
+  defaults), `held-message-expired` (a held copy expired before its release)
+  or `held-message-replaced` (a later copy of the same supersedence key
+  replaced a held one); `carrier` is `ws` or `rtc`. A sequence the sender
+  omitted on purpose is no skip and is not told. A copy of a skipped sequence
+  that arrives after the skip is dropped, never delivered out of order.
+- `kind: 'resync-required'`: the session can no longer order the sender's
+  messages on that track, told once per track (ordering key, sender, epoch)
+  while it goes on resynchronizing (a track that resynchronizes again after 5
+  minutes without one is told again), after the receiver refused a message of
+  that track `resync-required` -- at admission, or at an ordered release it can
+  no longer complete -- and after its NACK to the sender committed. The rest of
+  the break is the cursor (`ALInboundResyncCursor`): `lastContiguousSeq` (`0`
+  before any delivery), `expectedSeq` (`lastContiguousSeq + 1`), `observedSeq`
+  (the sequence that arrived) and `carrier`.
+
+What the listener does -- re-reading a snapshot, asking the sender for a new
+epoch -- is the application's: ALM resets no track on its own, and the
+sender's new epoch is a new track. A throwing listener is logged and changes
+nothing; delivery goes on. Each break a listener was told of is also stated as
+`ordering-track-break-reported` on the `storage` diagnostics port. Without a
+listener nothing is told or stated: a skipped message is still skipped, a
+message the receiver can no longer order is still dropped, and the inbound
+diagnostics state both. The page names a conversation from the ordered copies
+it admitted, in memory; a skip on a track it admitted nothing of since a reload
+is told with the next copy of that track it admits, and not at all if none
+comes. The resynchronization once-mark also lives in memory, so a reload tells
+the same track's resynchronization once more. The WS server listens for none:
+it keeps NACKing `resync-required` to the sender. An edge-ordered channel
+reports its own gaps through `onOrderGap`, not through this listener.
 
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states
@@ -2982,11 +2991,10 @@ repository TTL (60 minutes), the lifetime of the server's head and of a
 browser's, a track silent for over an hour restarts at `seq` 1 on both sides. A
 `resync-required` NACK from a receiver settles the publication `relay-rejected`
 (`{ relay: 'peer', peerId, reason: 'resync-required' }`) and removes its whole
-pending receipt, so no recipient is retried after it. The receiver invokes the
-recovery owner of the typed channel whose topic and type the publication names;
-the cursor's `senderId` is the server peer id. The epoch is the server
-application's to choose: a new epoch is a new track at every receiver and
-re-arms the owner.
+pending receipt, so no recipient is retried after it. The receiver tells its
+`onOrderingTrackBreak` listeners; the break's `senderId` is the server peer id.
+The epoch is the server application's to choose: a new epoch is a new track at
+every receiver and is told afresh.
 
 Relic Hunters orders its round transitions on such a server track, but states
 each sequence itself and writes the publication to the WS outbox inside the

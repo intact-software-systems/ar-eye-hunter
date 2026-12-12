@@ -9,6 +9,7 @@ import {
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import {
     BrowserTransportRuntime,
     type BrowserTransportInitOptions
@@ -84,7 +85,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -153,7 +154,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -195,7 +196,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -246,7 +247,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -560,7 +561,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -620,7 +621,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -678,7 +679,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -732,7 +733,7 @@ describe('Browser transport cleanup', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -795,7 +796,7 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS
@@ -882,7 +883,7 @@ describe('Browser transport cleanup', () => {
         const sessionController = createRallarSessionController({
             ...createDefaultBrowserSessionQosInputs(),
             ...createDeliveryObservation(transportRuntime),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             subtle: undefined,
             publicationKeyStore: createPagePublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -944,7 +945,7 @@ describe('Browser transport cleanup', () => {
         const sessionController = createRallarSessionController({
             ...createDefaultBrowserSessionQosInputs(),
             ...createDeliveryObservation(transportRuntime),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             subtle: undefined,
             publicationKeyStore: createPagePublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -1011,7 +1012,7 @@ describe('the session limit seams', () => {
             readPublicationStageLimits,
             readOrderedTrackRateLimits,
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -1214,7 +1215,7 @@ function createReplaceableConnection(
     const connection = new BrowserSessionConnectionLifecycle({
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-        onResyncRequired: () => {},
+        orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
         publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -1285,7 +1286,7 @@ function toInitOptions(): BrowserTransportInitOptions {
         ...createDefaultBrowserSessionQosInputs(),
         deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
         diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-        onResyncRequired: () => {},
+        orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS

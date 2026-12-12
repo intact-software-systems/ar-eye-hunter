@@ -310,8 +310,9 @@ The two orders are different promises
   reported to `onOrderGap`. A reload starts a new stream.
 - **Hop order** (`orderingKey`, or `seq`). The sender numbers the track and keeps its head in
   IndexedDB, the authority that fixes a copy's audience records what it sent each recipient, and
-  each receiver delivers the track in sequence and asks for repair. A track that cannot be repaired
-  reads `resync-required`, and the channel's `recovery.onResyncRequired` is called
+  each receiver delivers the track in sequence and asks for repair. A browser session that cannot get
+  a missing message gives it up, delivers the rest in order and tells `onOrderingTrackBreak` what it
+  skipped; a track it can no longer order reads `resync-required`, told to the same listener
   ([Ordering, Repair And Resynchronization](./rallar-api-reference.md#ordering-repair-and-resynchronization)).
   The track continues across a sender's reload.
 

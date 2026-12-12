@@ -1,6 +1,6 @@
 import { resolveBrowserWsClientALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
-import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
+import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
@@ -63,8 +63,10 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly newConnectionRequestId: (() => string) | undefined;
         readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
-        /** Absent, no recovery owner is told of a track this client can no longer order: a transport built without the messaging composition. */
+        /** Absent, no one is told of a track this client can no longer order: a transport built without the messaging composition. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Absent, no one is told of the ordered messages this client admits, as `onResyncRequired`. */
+        readonly onOrderedAdmission?: (msg: ALMessage) => void;
     }
 }
 
@@ -131,6 +133,7 @@ function createBrowserWebSocketQueueBoxService(
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderedAdmission: input.onOrderedAdmission,
         durableWorkOwnership: input.durableWorkOwnership,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: {

@@ -133,7 +133,6 @@ function toGrantedTopicRoute(
         onStorageUnavailable: undefined,
         purpose: 'notification',
         publication: undefined,
-        recovery: undefined,
         order: config.rallar.channelOrder
     };
 }

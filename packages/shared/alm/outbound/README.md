@@ -1666,11 +1666,11 @@ would read the next sequence as a gap, and every track quiet for 5 minutes would
 holds per message, track or peer is bounded instead of kept for the owner's lifetime. The send controls' cancelled and
 handed-over message ids are [`LatestRepository`](../../cache/LatestRepository.ts) entries with
 `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes) as their TTL, the durable lane's row retention, so a cancelled durable
-message a worker picks up after 5 minutes still does not send. The browser's resync recovery keeps the tracks it has
-invoked a recovery owner for in a `LatestRepository` with `AL_VOLATILE_SESSION_MAX_AGE_MS` as its TTL, renewed by
-each of the track's resynchronizations, so a track that resyncs again after that long without one invokes the owner
-again; it remembers at most `AL_INBOUND_MAX_ORDERING_TRACKS` (256) tracks, the first remembered leaving first, even
-one that resynchronized again since (D191). `WebRtcRxStreamerService` numbers every peer's
+message a worker picks up after 5 minutes still does not send. The browser's ordering track breaks keep the
+conversations they named, the skips they could not yet name and the tracks whose resynchronization they told each in a
+`LatestRepository` with `AL_VOLATILE_SESSION_MAX_AGE_MS` as its TTL, renewed by each use, so a track that resyncs
+again after that long without one is told again; each remembers at most `AL_INBOUND_MAX_ORDERING_TRACKS` (256)
+tracks, the first remembered leaving first, even one used again since (D191, D1109). `WebRtcRxStreamerService` numbers every peer's
 round-trip measurements from one counter and keeps no version per peer. None of them adds a timer or a sweep of its
 own: a repository forgets an expired entry it reads, and an accept may sweep the rest, at the repository's eviction
 rate.

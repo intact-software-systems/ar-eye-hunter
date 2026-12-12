@@ -197,8 +197,10 @@ export interface CreateInboundTestRuntimeInput {
     readonly failControlSend?: (msg: ALMessage) => boolean;
     /** Absent leaves the runtime owning its durable work, as every runtime without a session claim does. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
-    /** Absent composes the runtime as the server does: no recovery owner is told of a resynchronization. */
+    /** Absent composes the runtime as the server does: no one is told of a resynchronization. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    /** Absent composes the runtime as the server does: no session names its tracks. */
+    readonly onOrderedAdmission?: (msg: ALMessage) => void;
     /** Absent preserves uncaptured diagnostics; a measurement may observe the actual batch publication boundary. */
     readonly acknowledgementCapture?: ALInboundRuntimeDiagnosticsSink['acknowledgementCapture'];
     /** Absent captures every diagnostic event; `false` composes no sink, as a server composed without an observer. */
@@ -286,6 +288,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
             }
         },
         onResyncRequired: input.onResyncRequired,
+        onOrderedAdmission: input.onOrderedAdmission,
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);

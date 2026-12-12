@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import * as connectionHttp from '@shared-web/browser/connection/connection-http-api.ts';
 import { initialiseMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
@@ -82,7 +83,7 @@ describe('browser IndexedDB terminal ownership', () => {
             ...createDefaultBrowserSessionQosInputs(),
             deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-            onResyncRequired: () => {},
+            orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -169,7 +170,7 @@ describe('browser IndexedDB terminal ownership', () => {
                 ...createDefaultBrowserSessionQosInputs(),
                 deliverySettlements: { ws: () => {}, rtc: () => {} },
                 diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-                onResyncRequired: () => {},
+                orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
                 publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

@@ -1,3 +1,4 @@
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/crdt/create-rallar-crdt-facade.ts';
 import type { RallarCrdtFacade } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
@@ -21,12 +22,10 @@ import {
     AL_PUBLICATION_STAGE_LIMITS,
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     type ALOrderedTrackRateLimits
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
-import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import {
     AL_VOLATILE_SESSION_LIMITS,
     type ALVolatileSessionLimits
@@ -69,8 +68,8 @@ export interface BrowserSessionQosInputs {
 
 export interface CreateBrowserSessionCoreCompositionInput extends BrowserSessionQosInputs {
     readonly sessionDeliveries: BrowserSessionDeliveries;
-    /** Each connect's inbound runtimes hand their resynchronizations here. */
-    readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+    /** Each connect binds it, and its inbound runtimes hand it their admissions, resynchronizations and skips. */
+    readonly orderingTrackBreaks: Pick<BrowserOrderingTrackBreaks, 'bindConnect'>;
     readonly foundation: BrowserRuntimeFoundation;
     readonly state: BrowserStateComposition;
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
@@ -113,7 +112,7 @@ export function createBrowserSessionCoreComposition(
         readPublicationStageLimits: input.readPublicationStageLimits,
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
         sessionDeliveries: input.sessionDeliveries,
-        onResyncRequired: input.onResyncRequired,
+        orderingTrackBreaks: input.orderingTrackBreaks,
         connectionRuntime: input.foundation.connectionRuntime,
         transportRuntime: input.foundation.transportRuntime,
         authRuntime: input.foundation.authRuntime,

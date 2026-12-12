@@ -27,8 +27,10 @@ import {
     type RelicServerEvent
 } from '@relic-hunters/mod.ts';
 import type {
+    ALInboundOrderingTrackBreak,
     RallarAuthState,
     RallarMessage,
+    RallarOrderingTrackBreakListener,
     RallarRoomMessageChannelDefinition,
     RallarRoomState,
     RallarTypedPayloadListener
@@ -67,6 +69,7 @@ const session: AuthSession = {
 };
 
 const authListeners = new Set<(state: RallarAuthState) => void | Promise<void>>();
+const trackBreakListeners = new Set<RallarOrderingTrackBreakListener>();
 const mockRallar = vi.hoisted(() => ({
     data: { open: vi.fn<RallarDataFacade['open']>() },
     serverPeerId: () => 'default-qbox-server',
@@ -94,7 +97,8 @@ const mockRallar = vi.hoisted(() => ({
         rtc: {
             onMessage: vi.fn()
         },
-        room: vi.fn()
+        room: vi.fn(),
+        onOrderingTrackBreak: vi.fn()
     },
     channels: {
         room: vi.fn()
@@ -167,6 +171,11 @@ describe('useRelicHunters auth lifecycle', () => {
         mockRallar.messages.ws.onMessage.mockReturnValue(vi.fn());
         mockRallar.messages.rtc.onMessage.mockReturnValue(vi.fn());
         mockRallar.messages.room.mockImplementation(() => idleRoomChannel());
+        trackBreakListeners.clear();
+        mockRallar.messages.onOrderingTrackBreak.mockImplementation((listener: RallarOrderingTrackBreakListener) => {
+            trackBreakListeners.add(listener);
+            return () => trackBreakListeners.delete(listener);
+        });
         mockRallar.rtc.onStatus.mockReturnValue(vi.fn());
         mockRallar.channels.room.mockReturnValue({
             onMessage: vi.fn(() => vi.fn()),
@@ -547,15 +556,13 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(current?.error).toBeUndefined();
     });
 
-    it('cues the room\'s ordered round transitions and re-reads the game over REST when a track of any of its incarnations needs resynchronizing', async () => {
-        let definition: RallarRoomMessageChannelDefinition | undefined;
+    it('cues the room\'s ordered round transitions and re-reads the game over REST when a track of any of its incarnations skips or needs resynchronizing', async () => {
         let onTransition: RallarTypedPayloadListener<RelicRoundTransitionEvent> | undefined;
         vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
         mockRallar.messages.room.mockImplementation((roomDefinition: RallarRoomMessageChannelDefinition) => {
             if (roomDefinition.topicId !== RELIC_TOPICS.event) {
                 return idleRoomChannel();
             }
-            definition = roomDefinition;
             return {
                 onWs: vi.fn((listener: RallarTypedPayloadListener<RelicRoundTransitionEvent>) => {
                     onTransition = listener;
@@ -575,7 +582,8 @@ describe('useRelicHunters auth lifecycle', () => {
 
         vi.mocked(fetchRelicSnapshot).mockClear().mockResolvedValue(relicSnapshot(21));
         await act(async () => {
-            definition?.recovery?.onResyncRequired({
+            reportTrackBreak({
+                kind: 'resync-required',
                 orderingKey: toRelicRoundTrackKey({ gameId: 'relic-room-1', createdAtEpochMs: 7 }),
                 senderId: 'default-qbox-server',
                 epoch: 1,
@@ -589,6 +597,23 @@ describe('useRelicHunters auth lifecycle', () => {
 
         expect(fetchRelicSnapshot).toHaveBeenCalledWith('relic-room-1');
         expect(current?.snapshot?.updatedAtEpochMs).toBe(21);
+
+        vi.mocked(fetchRelicSnapshot).mockClear().mockResolvedValue(relicSnapshot(22));
+        await act(async () => {
+            reportTrackBreak({
+                kind: 'skipped',
+                orderingKey: toRelicRoundTrackKey({ gameId: 'relic-room-1', createdAtEpochMs: 20 }),
+                senderId: 'default-qbox-server',
+                epoch: 1,
+                fromSeq: 2,
+                throughSeq: 2,
+                reason: 'gave-up',
+                carrier: 'rtc'
+            });
+        });
+        await waitForState(() => current?.snapshot?.updatedAtEpochMs === 22);
+
+        expect(fetchRelicSnapshot).toHaveBeenCalledWith('relic-room-1');
     });
 
     it('drops a round transition of another incarnation of the game the page holds', async () => {
@@ -880,7 +905,8 @@ async function deliverTransition(channels: ReadonlyMap<string, CapturedRoomChann
 }
 
 function requireResync(channel: CapturedRoomChannel): void {
-    channel.definition.recovery?.onResyncRequired({
+    reportTrackBreak({
+        kind: 'resync-required',
         orderingKey: toRelicRoundTrackKey({ gameId: channel.roomId, createdAtEpochMs: 20 }),
         senderId: 'default-qbox-server',
         epoch: 1,
@@ -889,6 +915,12 @@ function requireResync(channel: CapturedRoomChannel): void {
         observedSeq: 300,
         carrier: 'ws'
     });
+}
+
+function reportTrackBreak(trackBreak: ALInboundOrderingTrackBreak): void {
+    for (const listener of trackBreakListeners) {
+        listener(trackBreak);
+    }
 }
 
 const ROUND_STARTED: RelicRoundTransitionEvent = {

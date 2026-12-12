@@ -119,6 +119,9 @@ function createDirectorAtTheBound(): DirectorAtTheBound {
             },
             readUsage: () => {
                 throw new Error('A director heartbeat reads no ledger.');
+            },
+            onOrderingTrackBreak: () => {
+                throw new Error('A director heartbeat listens for no track break.');
             }
         },
         readSession: () => fixture.middleware.session,

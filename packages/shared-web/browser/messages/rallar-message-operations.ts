@@ -1,3 +1,4 @@
+import type { RallarOrderingTrackBreakListener } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import type { EdgeOrderArrivals } from '@shared-web/browser/messages/edge-order/edge-order-arrivals.ts';
 import type { EdgeOrderSendStreams } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
 import type {
@@ -74,4 +75,11 @@ export interface RallarMessagesOperations {
     ): RallarTypedMessageChannel<T>;
     /** The connected session's `RallarMessagesUsage`. */
     readUsage(): RallarMessagesUsage;
+    /**
+     * Tells `listener` each break of a hop-ordered conversation, on any channel and either carrier (D1109): a skip,
+     * after which the session delivers the sender's later messages in order, or a resynchronization, after which it
+     * cannot order them until the application reads its state again. An edge-ordered channel reports its own gaps to
+     * its `onOrderGap`, not here.
+     */
+    onOrderingTrackBreak(listener: RallarOrderingTrackBreakListener): RallarUnsubscribe;
 }

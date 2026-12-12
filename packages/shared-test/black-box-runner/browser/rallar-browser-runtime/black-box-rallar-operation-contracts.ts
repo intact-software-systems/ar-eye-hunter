@@ -151,8 +151,8 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
     /** Harness recording only; omission records ALM events. */
     readonly almDiagnostics?: boolean;
     /**
-     * Harness-only: `record` declares a recovery owner on the typed channel this connect subscribes, one that
-     * records each invocation as a diagnostic. Absent, the channel declares none, as a product channel by default.
+     * Harness-only: `record` subscribes the page's ordering track break listener when this connect subscribes, and
+     * records each break it is told of as a diagnostic. Absent, the page listens for none.
      */
     readonly recoveryOwner?: 'record';
     /**

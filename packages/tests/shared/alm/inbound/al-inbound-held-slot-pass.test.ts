@@ -172,6 +172,50 @@ describe('a session that reaches a held copy that expired or was replaced', { ti
 
 // The WS server observes every track and is out of D1109's scope: what it delivers and refuses for the same shapes stays
 // as on `main` (#1176's E8 and E9, re-reviewed for D1106, and H8), and it states no skip.
+// D1109: a session names a track by its admitted copies, so a skip stated by the track's key alone can be reported.
+describe('a session told of each ordered copy it admitted', () => {
+    it('is told of every admitted copy, and of the replacing copy before the skip its admission states', async () => {
+        const told: { readonly seq: number | undefined; readonly skipsStated: number; }[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'addressed',
+            stores: createInboundTestStores({ namespace: 'held-slot-pass-told', storage: 'memory', observer: createPassThroughIndexedDbOperationObserver() }),
+            random: () => 0,
+            effectWorkerId: 'held-slot-pass-told',
+            onOrderedAdmission: (msg) => told.push({ seq: msg.ordering?.seq, skipsStated: readSkips(fixture).length })
+        });
+
+        await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 3, priorSeq: 2, supersedenceKey: 'feed' }),
+            session({ seq: 4, priorSeq: 3, supersedenceKey: 'feed' })
+        ]);
+
+        expect(told).toEqual([{ seq: 1, skipsStated: 0 }, { seq: 3, skipsStated: 0 }, { seq: 4, skipsStated: 0 }]);
+        expect(readSkips(fixture)).toEqual([{ fromSeq: 3, throughSeq: 3, reason: 'held-message-replaced' }]);
+    });
+
+    it('is not told again of a duplicate copy', async () => {
+        const told: (number | undefined)[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'addressed',
+            stores: createInboundTestStores({
+                namespace: 'held-slot-pass-refused',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver()
+            }),
+            random: () => 0,
+            effectWorkerId: 'held-slot-pass-refused',
+            onOrderedAdmission: (msg) => told.push(msg.ordering?.seq)
+        });
+
+        await runSteps(fixture, [session({ seq: 1, priorSeq: 0 }), session({ seq: 1, priorSeq: 0 }), ...RENEWAL_SCHEDULE]);
+
+        expect(told).toEqual([1]);
+    });
+});
+
 describe('the WS server, for the same shapes', () => {
     it.each(
         [

@@ -946,16 +946,17 @@ result reference. The sender admits that NACK as the word of its trusted server 
 relay rejection (`relayRejection: { relay: 'trusted-server' }`); the send requested no ACK, so its
 handle is already `transport-accepted` and keeps that state. When the lane's catalog input names
 `recoveryOwner: 'record'`, the receiver's connect carries `rallar.recoveryOwner: 'record'` (below) and the
-RTC receivers add two waits on `rallar.browser.alm.storage` for the one `recovery-owner-invoked` event:
-`recovery-owner-invoked` matches the event's kind and the cell's ordering key, `recovery-owner-cursor`
-the cursor it handed the owner (`lastContiguousSeq: 1`, `expectedSeq: 2`, `observedSeq: 300`, carrier
-`rtc`); the sender's peer id sits between them in the emitted order, so one `contains` cannot span both.
-Over `ws` the relay refuses the gapped send before the receiver sees it, so no owner is invoked there: the
-`ws` receiver ends on `no-recovery-owner-invoked`, an `absent: true` wait for the same kind and ordering
-key. It follows the receiver's absence window and reads the cell's history from its first event, so the
-page stated no invocation in that window or in the wait's own 5 s.
-The hosted combined recipe shares one connect across its cells and names no owner, so manifest 18 carries
-neither the field nor the waits.
+RTC receivers add two waits on `rallar.browser.alm.storage` for the one `ordering-track-break-reported`
+event of the track's resynchronization: `ordering-track-break-reported` matches the event's kind, the
+break's kind `resync-required` and the cell's ordering key, `ordering-track-break-cursor` the cursor the
+listener was told (`lastContiguousSeq: 1`, `expectedSeq: 2`, `observedSeq: 300`, carrier `rtc`); the
+sender's peer id sits between them in the emitted order, so one `contains` cannot span both. Over `ws`
+the relay refuses the gapped send before the receiver sees it, so no listener is told there: the `ws`
+receiver ends on `no-ordering-track-break-reported`, an `absent: true` wait for the same kinds and
+ordering key. It follows the receiver's absence window and reads the cell's history from its first event,
+so the page stated no break in that window or in the wait's own 5 s.
+The hosted combined recipe shares one connect across its cells and records no breaks, so manifest 18
+carries neither the field nor the waits.
 
 The `ordering-gap-repair` conformance scenario runs over `ws`, `rtc` and `rtc-with-ws-fallback`
 (the `ordered-gap-repair` capability of `ALM_CARRIER_MATRIX` names it there) and repairs an in-window gap by range. The sender sends seq 1 and
@@ -1665,13 +1666,14 @@ option. A send past the rate settles its handle `rejected` with `failure.reason`
 
 `rtc.connect.rallar.recoveryOwner` is `'record'` or absent; any other value fails the connect. Like
 `almVolatileLimits` it is validated in the page only, since the schema and the control validator treat
-`rallar` as a free record. `record` declares a recovery owner on the typed channel the connect subscribes
-for its `typeId` and `topicId`: the harness's recording owner, which states each invocation as a
-`rallar.browser.messages.recovery_owner_invoked` diagnostic carrying the cursor it was handed. The browser
-states the same invocation as `recovery-owner-invoked` on `rallar.browser.alm.storage`, which is what the
-`ordering-resync` receiver waits for. A connect with a `messageSelector` subscribes the lanes directly and
-opens no channel, so it declares no owner; absent, the channel declares none and a message the receiver can
-no longer order is dropped, as a product channel does by default.
+`rallar` as a free record. `record` subscribes the page's one ordering track break listener
+(`rallar.messages.onOrderingTrackBreak`) when the connect subscribes, as a recording application would; it
+states each break it is told of, a skip or a resynchronization, as a
+`rallar.browser.messages.ordering_track_break` diagnostic carrying the break. The browser states the same
+break as `ordering-track-break-reported` on `rallar.browser.alm.storage`, which is what the
+`ordering-resync` receiver waits for. It applies with a `messageSelector` too, since the listener belongs to
+the page, not to a channel. Absent, the page listens for none: a skipped message is still skipped, a message
+the receiver can no longer order is still dropped, and nothing is stated.
 
 ### The `rallar.messageSelector.access` connect field
 

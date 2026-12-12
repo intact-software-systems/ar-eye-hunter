@@ -13,6 +13,7 @@ import { configureBrowserALRuntimeStores } from '@shared-web/browser/al-runtime/
 import { BrowserALSessionChannel } from '@shared-web/browser/al-runtime/browser-al-session-channel.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import * as connectionHttp from '@shared-web/browser/connection/connection-http-api.ts';
 import {
     createBrowserTransportInput,
@@ -98,7 +99,7 @@ const OPTIONS: BrowserConnectOptions = {
     readVolatileSessionLimits: () => ({ ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 }),
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-    onResyncRequired: () => {},
+    orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

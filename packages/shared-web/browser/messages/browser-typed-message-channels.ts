@@ -1,4 +1,3 @@
-import type { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import type { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import type { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
 import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
@@ -35,7 +34,6 @@ export namespace BrowserTypedMessageChannels {
         readonly sender: BrowserRallarMessageSender;
         readonly rtc: Pick<RallarMessagesOperations['rtc'], 'onMessage'>;
         readonly ws: Pick<RallarMessagesOperations['ws'], 'onMessage'>;
-        readonly recoveryOwners: BrowserChannelRecoveryOwners;
         readonly topicSubscriptions: Pick<BrowserTopicSubscriptions, 'hold'>;
         /** Where an edge-ordered channel declares its topic and type, so its arrivals are sorted before a listener. */
         readonly edgeOrder: Pick<BrowserRallarMessageSubscriptions, 'declareEdgeOrder'>;
@@ -64,9 +62,6 @@ export class BrowserTypedMessageChannels {
 
     private createChannel<T>(definition: RallarTypedMessageChannelDefinition): RallarTypedMessageChannel<T> {
         const route = { topicId: definition.topicId, typeId: definition.typeId };
-        if (definition.recovery !== undefined) {
-            this.input.recoveryOwners.setOwner(route, definition.recovery);
-        }
         if (definition.order === 'edge') {
             this.input.edgeOrder.declareEdgeOrder(route, definition);
         }

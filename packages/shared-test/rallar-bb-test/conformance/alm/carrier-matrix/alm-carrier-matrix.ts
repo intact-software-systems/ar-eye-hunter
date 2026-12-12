@@ -1292,7 +1292,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'resync-recovery-owner': {
         statement:
-            'A gap past the repair window is refused where the track is ordered; a receiver that orders it tells its recovery owner, and one the WS server orders it for never sees the send, so its owner is told nothing.',
+            'A gap past the repair window is refused where the track is ordered; a receiver that orders it tells its track break listener, and one the WS server orders it for never sees the send, so its listener is told nothing.',
         cells: {
             ws: {
                 kind: 'stated',

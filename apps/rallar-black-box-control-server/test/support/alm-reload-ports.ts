@@ -245,7 +245,7 @@ export class AlmReloadPorts {
     readonly holds = new Map<string, PortHold>();
     /** The handles of the sends a recipient page made itself. */
     private readonly memberSendHandles = new Set<string>();
-    /** Whether the receiver's connect installed the recording recovery owner on its channel. */
+    /** Whether the receiver's connect installed the recording track break listener. */
     recoveryOwnerInstalled = false;
     private deliveries = 0;
     private readonly volatileSessions: Readonly<Record<PortRole, AlmReloadVolatileSession>> = {
@@ -1418,25 +1418,28 @@ export class AlmReloadPorts {
             ...toPortMessageTrace(message)
         });
         if (this.recoveryOwnerInstalled) {
-            this.recordRecoveryOwnerInvocation(message);
+            this.recordTrackBreakReport(message);
         }
     }
 
-    /** The receiver's channel owner is invoked once with the track's cursor and the browser states it on the storage port. */
-    private recordRecoveryOwnerInvocation(message: PortMessage): void {
+    /** The receiver's listener is told once with the track's cursor and the browser states it on the storage port. */
+    private recordTrackBreakReport(message: PortMessage): void {
         this.receiver.recordEvent({
             kind: 'diagnostic',
             topic: 'rallar.browser.alm.storage',
             payload: {
                 data: {
-                    kind: 'recovery-owner-invoked',
-                    orderingKey: message.command.orderingKey,
-                    senderId: 'sender',
-                    epoch: 0,
-                    lastContiguousSeq: 1,
-                    expectedSeq: 2,
-                    observedSeq: message.command.seq,
-                    carrier: 'rtc'
+                    kind: 'ordering-track-break-reported',
+                    trackBreak: {
+                        kind: 'resync-required',
+                        orderingKey: message.command.orderingKey,
+                        senderId: 'sender',
+                        epoch: 0,
+                        lastContiguousSeq: 1,
+                        expectedSeq: 2,
+                        observedSeq: message.command.seq,
+                        carrier: 'rtc'
+                    }
                 }
             }
         });

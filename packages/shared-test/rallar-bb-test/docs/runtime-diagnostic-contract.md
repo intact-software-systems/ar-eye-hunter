@@ -1375,17 +1375,22 @@ are the sync points of a paired `agent.reload`.
   `checkpoint-lag`, releases the fault, waits for the store's `healthy`, and
   then proves the next send admitted and delivered.
 
-- `recovery-owner-invoked`: the browser handed a typed channel's recovery owner
-  the cursor of an ordering track it can no longer order, once per track
-  (ordering key, sender, epoch) while it goes on resynchronizing (a track forgotten
-  after 5 minutes without a resynchronization is invoked again), after the sender
-  was NACKed `resync-required`. The event is the cursor with its `kind` first:
-  `orderingKey`, `senderId`, `epoch`, `lastContiguousSeq`, `expectedSeq`,
-  `observedSeq` and `carrier`, in that order. It has no `storeId`. It is stated
-  even when the owner throws; without an owner nothing is stated and the
-  message is dropped as before. The harness's recording owner, installed by the
-  lane-only `rtc.connect.rallar.recoveryOwner: 'record'`, states the same cursor
-  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic.
+- `ordering-track-break-reported`: the browser told the page's ordering track
+  break listeners (`rallar.messages.onOrderingTrackBreak`) that an ordered
+  conversation broke, once per break (D1109). The event is `kind`, then
+  `trackBreak`, the break the listeners were told. A skip is `kind: 'skipped'`,
+  `orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason`
+  (`gave-up`, `held-message-expired` or `held-message-replaced`) and `carrier`,
+  in that order: the session delivers on in order past it. A resynchronization
+  is `kind: 'resync-required'`, then the cursor: `orderingKey`, `senderId`,
+  `epoch`, `lastContiguousSeq`, `expectedSeq`, `observedSeq` and `carrier`, in
+  that order, told once per track (ordering key, sender, epoch) while it goes on
+  resynchronizing (a track forgotten after 5 minutes without a resynchronization
+  is told again), after the sender was NACKed `resync-required`. It has no
+  `storeId`. It is stated even when a listener throws; without a listener
+  nothing is stated. The harness's recording listener, installed by the
+  lane-only `rtc.connect.rallar.recoveryOwner: 'record'`, states the same break
+  as a `rallar.browser.messages.ordering_track_break` diagnostic.
 
 - `ordering-tracks`: `storeId` and `tracks`, the number of ordering snapshots an
   inbound store holds right after the eviction a newly opened track runs (D191):

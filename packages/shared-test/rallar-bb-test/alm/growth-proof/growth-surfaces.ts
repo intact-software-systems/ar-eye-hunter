@@ -514,8 +514,8 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
     ),
     toPageHeapSurface(
         56,
-        'browser resync-recovery invoked tracks',
-        'packages/shared-web/browser/messages/browser-resync-recovery.ts'
+        'browser ordering track break conversations, unnamed skips and resynchronized tracks',
+        'packages/shared-web/browser/connection/browser-ordering-track-breaks.ts'
     ),
     {
         id: 57,

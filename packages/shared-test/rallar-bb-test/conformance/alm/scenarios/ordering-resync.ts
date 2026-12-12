@@ -111,17 +111,18 @@ function toRelayResyncNackWait(sender: AlmConformanceStepInput): RallarBlackBoxT
 
 /**
  * Over the RTC carriers the receiver is the hop that refuses the gapped send, so it proves its own verdict (D44) and,
- * when the lane installed the recording owner on its channel, the owner's one invocation with the track's cursor. Over
- * ws the relay refuses the send before the receiver sees it, so the same recording owner is proved never invoked.
+ * when the lane installed the recording track break listener, the one resynchronization it was told of, with the
+ * track's cursor. Over ws the relay refuses the send before the receiver sees it, so the same listener is proved never
+ * told.
  */
 function toOrderingResyncReceiverCommands(
     receiver: AlmConformanceStepInput
 ): readonly RallarBlackBoxTestCommand[] {
     const [delivered, absentSecond] = toSingleArrivalReceiverCommands(receiver);
     const refusal = RESYNC_CELLS[receiver.input.carrier].outcome;
-    const recordsOwner = receiver.input.recoveryOwner === 'record';
+    const recordsBreaks = receiver.input.recoveryOwner === 'record';
     if (refusal.by === 'trusted-server') {
-        return [delivered, absentSecond, ...(recordsOwner ? [toNoRecoveryOwnerInvocationWait(receiver)] : [])];
+        return [delivered, absentSecond, ...(recordsBreaks ? [toNoTrackBreakReportWait(receiver)] : [])];
     }
     return [
         delivered,
@@ -130,30 +131,30 @@ function toOrderingResyncReceiverCommands(
             contains: `"carrier":"rtc","outcome":"not-handled","reason":"${refusal.reason}"`,
             timeoutMs: toVerdictTimeoutMs(receiver.input.deadlineMs)
         }),
-        ...(recordsOwner ? toRecoveryOwnerWaits(receiver) : []),
+        ...(recordsBreaks ? toTrackBreakReportWaits(receiver) : []),
         absentSecond
     ];
 }
 
 /**
- * The `recovery-owner-invoked` storage event, in its emitted key order (`kind`, `orderingKey`, `senderId`, `epoch`,
- * `lastContiguousSeq`, `expectedSeq`, `observedSeq`, `carrier`). The sender's peer id is unknown when the recipe is
- * authored and sits between the track and the cursor, so the track and the cursor are matched by two waits on the
- * one event: the track stood at seq 1 and expected 2 when seq 300 arrived over RTC.
+ * The `ordering-track-break-reported` storage event, in its emitted key order (`kind`, then the break: its `kind`,
+ * `orderingKey`, `senderId`, `epoch`, `lastContiguousSeq`, `expectedSeq`, `observedSeq`, `carrier`). The sender's peer
+ * id is unknown when the recipe is authored and sits between the track and the cursor, so the track and the cursor are
+ * matched by two waits on the one event: the track stood at seq 1 and expected 2 when seq 300 arrived over RTC.
  */
-function toRecoveryOwnerWaits(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    const cursor = `"lastContiguousSeq":1,"expectedSeq":2,"observedSeq":${RESYNC_GAP_SEQ},"carrier":"rtc"}`;
+function toTrackBreakReportWaits(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    const cursor = `"lastContiguousSeq":1,"expectedSeq":2,"observedSeq":${RESYNC_GAP_SEQ},"carrier":"rtc"}}`;
     return [
         toDiagnosticWait({
             step: receiver,
-            name: 'recovery-owner-invoked',
+            name: 'ordering-track-break-reported',
             topic: ALM_STORAGE_DIAGNOSTICS_TOPIC,
             historyFrom: 'cell',
-            contains: toRecoveryOwnerInvocationText(receiver)
+            contains: toTrackBreakReportText(receiver)
         }),
         toDiagnosticWait({
             step: receiver,
-            name: 'recovery-owner-cursor',
+            name: 'ordering-track-break-cursor',
             topic: ALM_STORAGE_DIAGNOSTICS_TOPIC,
             historyFrom: 'cell',
             contains: cursor
@@ -162,21 +163,23 @@ function toRecoveryOwnerWaits(receiver: AlmConformanceStepInput): readonly Ralla
 }
 
 /**
- * The page states no invocation of the owner for the cell's track, from the cell's first event to the end of this
- * wait's own window. The wait follows the window in which no second arrival came, so its history holds that window.
+ * The page states no break of the cell's track, from the cell's first event to the end of this wait's own window. The
+ * wait follows the window in which no second arrival came, so its history holds that window.
  */
-function toNoRecoveryOwnerInvocationWait(receiver: AlmConformanceStepInput): RallarBlackBoxTestCommand {
+function toNoTrackBreakReportWait(receiver: AlmConformanceStepInput): RallarBlackBoxTestCommand {
     return toDiagnosticWait({
         step: receiver,
-        name: 'no-recovery-owner-invoked',
+        name: 'no-ordering-track-break-reported',
         topic: ALM_STORAGE_DIAGNOSTICS_TOPIC,
         historyFrom: 'cell',
         absent: true,
-        contains: toRecoveryOwnerInvocationText(receiver)
+        contains: toTrackBreakReportText(receiver)
     });
 }
 
-/** How the `recovery-owner-invoked` event of the cell's track begins: its kind, then the track's ordering key. */
-function toRecoveryOwnerInvocationText(receiver: AlmConformanceStepInput): string {
-    return `"kind":"recovery-owner-invoked","orderingKey":"${toOrderingKey(receiver)}",`;
+/** How the cell track's `ordering-track-break-reported` event begins: its kind, the break's kind, the ordering key. */
+function toTrackBreakReportText(receiver: AlmConformanceStepInput): string {
+    return `"kind":"ordering-track-break-reported","trackBreak":{"kind":"resync-required","orderingKey":"${
+        toOrderingKey(receiver)
+    }",`;
 }

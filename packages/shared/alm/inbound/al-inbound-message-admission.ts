@@ -86,6 +86,7 @@ export namespace ALInboundMessageAdmission {
             | 'readRelayedAckRejection'
             | 'readRelayedRepairRequestRejection'
             | 'onResyncRequired'
+            | 'onOrderedAdmission'
             | 'onReplayAdmitted'
             | 'orderingObserver'
             | 'receiptProofs'
@@ -272,14 +273,15 @@ export class ALInboundMessageAdmission {
                 pending: toPendingAdmission(preparation.admitted, decision.deadline, source)
             });
         }
+        const acceptance = toAdmissionAcceptance(plan, decision.duplicateCause);
         this.recordResyncRequired(msg, source, plan);
         this.recordOrderingPosition(msg, source, plan);
+        // Before the skips the admission states, so a session can name the track they name by key alone (D1109).
+        if (acceptance.kind === 'admitted' && msg.ordering !== undefined) {
+            this.dependencies.onOrderedAdmission?.(msg);
+        }
         this.recordReplacedHeldCopies(signed, source);
-        return Either.ofRight({
-            kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
-            wroteWork: signed.durableEffects.length > 0
-        });
+        return Either.ofRight({ kind: 'completed', acceptance, wroteWork: signed.durableEffects.length > 0 });
     }
 
     /** After the commit, so the owner is told of a resynchronization the store has already NACKed. */
