@@ -1,5 +1,6 @@
 import {
     ImageUtils,
+    Material,
     type Document,
     type Texture
 } from '@gltf-transform/core';
@@ -22,6 +23,11 @@ export interface TextureCost {
 
 interface TextureLimits extends TextureCost {
     readonly resize: TextureResize | undefined;
+}
+
+interface TextureFilter {
+    readonly resizeTo: number;
+    readonly hasAlpha: boolean;
 }
 
 export async function prepareTextures(
@@ -79,23 +85,42 @@ async function decodeTexture(
             await decoder.raw().toBuffer();
             return Either.ofRight(cost);
         }
-        const slots = listTextureSlots(texture);
-        const colour = slots.filter((slot) => slot === 'baseColorTexture' || slot === 'emissiveTexture');
-        if (colour.length && colour.length !== slots.length) {
-            return Either.ofLeft('cannot resize a shared sRGB and linear image. Export separate maps.');
+        const resized = await resizeTexture(texture, decoder, { resizeTo, hasAlpha });
+        if (!resized.right) {
+            return Either.ofLeft(String(resized.left));
         }
-        const pixels = hasAlpha ? await readOpaquePixels(decoder) : decoder;
-        // Filter colours in linear light and encode back to sRGB. Data channels already contain linear values.
-        if (colour.length) {
-            pixels.pipelineColourspace('scrgb');
-        }
-        const resized = await pixels.resize({ width: resizeTo, height: resizeTo, fit: 'inside' }).png().toBuffer();
-        texture.setImage(resized).setMimeType('image/png');
+        texture.setImage(resized.right).setMimeType('image/png');
         return Either.ofRight(cost);
     }
     catch (error) {
         return Either.ofLeft(`expected decodable ${mime} <= ${textureSize}px, actual ${String(error)}`);
     }
+}
+
+async function resizeTexture(
+    texture: Texture,
+    decoder: Sharp,
+    { resizeTo, hasAlpha }: TextureFilter
+): Promise<Either<string, Uint8Array>> {
+    const slots = listTextureSlots(texture);
+    const colour = slots.filter((slot) => slot === 'baseColorTexture' || slot === 'emissiveTexture');
+    if (colour.length && colour.length !== slots.length) {
+        return Either.ofLeft('cannot resize a shared sRGB and linear image. Export separate maps.');
+    }
+    const materials = texture.listParents().filter((parent) => parent instanceof Material);
+    const opacity = hasAlpha &&
+        materials.some((material) =>
+            material.getBaseColorTexture() === texture && material.getAlphaMode() !== 'OPAQUE'
+        );
+    if (opacity && (slots.length > 1 || materials.some((material) => material.getAlphaMode() === 'OPAQUE'))) {
+        return Either.ofLeft('cannot resize a shared image with conflicting alpha usage. Export separate maps.');
+    }
+    const pixels = hasAlpha && !opacity ? await readOpaquePixels(decoder) : decoder;
+    // Filter colours in linear light and encode back to sRGB. Data channels already contain linear values.
+    if (colour.length) {
+        pixels.pipelineColourspace('scrgb');
+    }
+    return Either.ofRight(await pixels.resize({ width: resizeTo, height: resizeTo, fit: 'inside' }).png().toBuffer());
 }
 
 async function readOpaquePixels(decoder: Sharp): Promise<Sharp> {

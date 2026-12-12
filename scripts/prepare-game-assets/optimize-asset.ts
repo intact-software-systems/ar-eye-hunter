@@ -176,9 +176,19 @@ function validatePrimitives(primitives: Primitive[], triangles: number, budget: 
                 `mode actual ${primitive.getMode()}, targets ${primitive.listTargets().length}, expected triangles without morphs`
             );
         }
-        const mode = primitive.getMaterial()?.getAlphaMode();
-        if (mode !== 'OPAQUE') {
-            failures.push(`material alpha mode actual ${mode}, expected OPAQUE`);
+    }
+    for (const material of materials) {
+        if (!material) {
+            failures.push('primitive expected a material');
+            continue;
+        }
+        const mode = material.getAlphaMode();
+        if (mode !== 'OPAQUE' && mode !== 'MASK' && mode !== 'BLEND') {
+            failures.push(`material alpha mode actual ${mode}, expected OPAQUE, MASK or BLEND`);
+        }
+        // The core validator accepts cutoffs above one, which discard the whole surface.
+        if (mode === 'MASK' && material.getAlphaCutoff() > 1) {
+            failures.push(`material alphaCutoff actual ${material.getAlphaCutoff()}, expected <= 1`);
         }
     }
 
