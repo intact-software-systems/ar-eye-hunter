@@ -7,6 +7,7 @@
   },
   {
     "paths": [
+      "tests/playwright/relic-hunters/vault.spec.ts",
       "tests/playwright/relic-hunters/web.spec.ts"
     ],
     "owner": "Knut-Helge Vik",
