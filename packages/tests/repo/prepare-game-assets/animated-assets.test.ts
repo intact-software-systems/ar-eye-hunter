@@ -14,6 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveConfig } from 'vite';
 import {
     beforeEach,
     expect,
@@ -21,6 +22,7 @@ import {
 } from 'vitest';
 
 import type { AssetDescription, SelectedAsset } from '../../../../scripts/prepare-game-assets/asset-description.ts';
+import { createGameAssetPlugin } from '../../../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
 
 const app = 'animated-game';
@@ -39,6 +41,39 @@ beforeEach(() => {
     }
     writeSelection([explorer, beacon]);
     return () => rmSync(root, { recursive: true, force: true });
+});
+
+it('supplies authored clip durations through Vite before any model downloads', async () => {
+    const pillar = readDescription('signal-pillar');
+    mkdirSync(join(root, 'assets/3d', pillar.id));
+    copyFileSync('assets/3d/signal-pillar/signal-pillar.glb', source(pillar));
+    writeDescription(pillar);
+    writeSelection([explorer, beacon, pillar]);
+    const directory = join(root, 'apps', app);
+    const config = await resolveConfig({
+        root: directory,
+        configFile: false,
+        plugins: [createGameAssetPlugin(directory)]
+    }, 'build');
+    const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
+    const timings = {
+        [explorer.id]: {
+            Idle: 3,
+            Walk: 1,
+            Run: Math.fround(16 / 24),
+            Jump: 0.5,
+            Land: Math.fround(10 / 24),
+            Interact: Math.fround(26 / 24)
+        },
+        [beacon.id]: { Orbit: 6 },
+        [pillar.id]: {}
+    };
+    for (const [id, clipSeconds] of Object.entries(timings)) {
+        expect(files[id]).toHaveLength(4);
+        for (const level of files[id]) {
+            expect(level.clipSeconds).toEqual(clipSeconds);
+        }
+    }
 });
 
 it('retains the rig, hand socket, rigid rest transform and both kinds of keyframes across optimisation', async () => {

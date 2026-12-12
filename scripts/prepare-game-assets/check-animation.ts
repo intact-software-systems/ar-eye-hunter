@@ -9,7 +9,12 @@ import { validateSkins } from './validate-skins.ts';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
-export function validateAnimation(root: Root, nodes: readonly Node[], description: AssetDescription): string[] {
+interface AnimationCheck {
+    readonly failures: readonly string[];
+    readonly clipSeconds: Readonly<Record<string, number>>;
+}
+
+export function checkAnimation(root: Root, nodes: readonly Node[], description: AssetDescription): AnimationCheck {
     const { animation, budget } = description;
     const clips = root.listAnimations();
     const skins = root.listSkins();
@@ -20,15 +25,16 @@ export function validateAnimation(root: Root, nodes: readonly Node[], descriptio
                 `actual ${clips.length} clips and ${skins.length} skins, expected static asset or animation metadata`
             );
         }
-        return failures;
+        return { failures, clipSeconds: {} };
     }
 
     const joints = skins.flatMap((skin) => skin.listJoints());
     const targets = new Set(clips.flatMap((clip) => clip.listChannels().map((channel) => channel.getTargetNode())));
     const movable = animation.kind === 'rigid' ? targets : new Set(joints);
+    const timing = checkClips(clips, animation, budget.animationSeconds);
     const failures = [
         ...validateTransforms(nodes, movable),
-        ...validateClips(clips, animation, budget.animationSeconds),
+        ...timing.failures,
         ...validateNames(nodes, movable, animation.attachments)
     ];
     for (const target of targets) {
@@ -44,7 +50,7 @@ export function validateAnimation(root: Root, nodes: readonly Node[], descriptio
     else if (skins.length) {
         failures.push(`skins actual ${skins.length}, expected no skin on rigid scenery`);
     }
-    return failures;
+    return { failures, clipSeconds: timing.clipSeconds };
 }
 
 function validateTransforms(nodes: readonly Node[], movable: ReadonlySet<Node | null>): string[] {
@@ -81,8 +87,13 @@ function validateNames(
     return failures;
 }
 
-function validateClips(clips: Animation[], animation: AssetAnimation, animationSeconds: number | undefined): string[] {
+function checkClips(
+    clips: Animation[],
+    animation: AssetAnimation,
+    animationSeconds: number | undefined
+): AnimationCheck {
     const failures: string[] = [];
+    const clipSeconds: Record<string, number> = Object.create(null);
     const names = clips.map((clip) => clip.getName());
     if (names.length !== animation.clips.length || animation.clips.some((name) => !names.includes(name))) {
         failures.push(`clips actual ${JSON.stringify(names)}, expected ${JSON.stringify(animation.clips)}`);
@@ -101,10 +112,11 @@ function validateClips(clips: Animation[], animation: AssetAnimation, animationS
         if (!(duration > 0)) {
             failures.push(`${clip.getName()} expected positive duration`);
         }
+        clipSeconds[clip.getName()] = duration;
         seconds += duration;
     }
     if (!animationSeconds || seconds > animationSeconds) {
         failures.push(`animationSeconds actual ${seconds}, expected <= budget.animationSeconds (${animationSeconds})`);
     }
-    return failures;
+    return { failures, clipSeconds };
 }

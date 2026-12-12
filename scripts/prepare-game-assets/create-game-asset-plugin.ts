@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
+import type { ModelLevel } from '../../packages/game-assets/model-quality.ts';
+
 import { prepareGameAssets } from './prepare-game-assets.ts';
 
 /** The development server serves the prepared directory. Production receives only selected files. */
@@ -15,9 +17,13 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
         name: 'rallar-game-assets',
         config(_, environment) {
             const folder = environment.command === 'build' ? 'assets' : '.artifacts/game-assets';
-            const files: Record<string, { file: string; textureSize: number; }[]> = {};
+            const files: Record<string, ModelLevel[]> = {};
             for (const [id, levels] of Object.entries(index)) {
-                files[id] = levels.map(({ file, textureSize }) => ({ file: `${folder}/${file}`, textureSize }));
+                files[id] = levels.map(({ file, textureSize, clipSeconds }) => ({
+                    file: `${folder}/${file}`,
+                    textureSize,
+                    clipSeconds
+                }));
             }
             return { define: { 'import.meta.env.GAME_ASSET_FILES': JSON.stringify(files) } };
         },

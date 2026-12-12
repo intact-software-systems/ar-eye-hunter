@@ -18,13 +18,17 @@ import { validateBytes } from 'gltf-validator';
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import type { AssetBudget, AssetDescription } from './asset-description.ts';
+import { checkAnimation } from './check-animation.ts';
 import { prepareTextures, type TextureCost, type TextureResize } from './prepare-textures.ts';
 import { simplifyGeometry } from './simplify-geometry.ts';
-import { validateAnimation } from './validate-animation.ts';
 
-export interface PreparedAssetLevel extends TextureCost {
+export interface PreparedAssetLevel extends TextureCost, ModelMeasurements {
     readonly bytes: Uint8Array;
+}
+
+export interface ModelMeasurements {
     readonly triangles: number;
+    readonly clipSeconds: Readonly<Record<string, number>>;
 }
 
 const tolerance = 0.01;
@@ -105,8 +109,10 @@ function reducesCost(candidate: PreparedAssetLevel, previous: PreparedAssetLevel
         (candidate.triangles === previous.triangles && candidate.textureBytes < previous.textureBytes);
 }
 
-function toPreparedLevel({ bytes, triangles, textureBytes, textureSize }: CheckedAsset): PreparedAssetLevel {
-    return { bytes, triangles, textureBytes, textureSize };
+function toPreparedLevel(
+    { bytes, triangles, clipSeconds, textureBytes, textureSize }: CheckedAsset
+): PreparedAssetLevel {
+    return { bytes, triangles, clipSeconds, textureBytes, textureSize };
 }
 
 async function readCheckedAsset({ io, bytes, description, resize }: AssetRead): Promise<Either<string, CheckedAsset>> {
@@ -141,10 +147,10 @@ async function readCheckedAsset({ io, bytes, description, resize }: AssetRead): 
     if (textures.right === undefined) {
         return Either.ofLeft(String(textures.left));
     }
-    return Either.ofRight({ bytes, document, triangles: geometry.right, ...textures.right });
+    return Either.ofRight({ bytes, document, ...geometry.right, ...textures.right });
 }
 
-function checkGeometry(document: Document, description: AssetDescription): Either<string, number> {
+function checkGeometry(document: Document, description: AssetDescription): Either<string, ModelMeasurements> {
     const scenes = document.getRoot().listScenes();
     const roots = scenes.flatMap((scene) => scene.listChildren());
     if (scenes.length !== 1 || roots.length !== 1 || roots[0].getName() !== description.id) {
@@ -159,12 +165,15 @@ function checkGeometry(document: Document, description: AssetDescription): Eithe
     roots[0].traverse((node) => nodes.push(node));
     const primitives = nodes.flatMap((node) => node.getMesh()?.listPrimitives() ?? []);
     const triangles = primitives.reduce((count, primitive) => count + getGLPrimitiveCount(primitive), 0);
+    const animation = checkAnimation(document.getRoot(), nodes, description);
     const failures = [
-        ...validateAnimation(document.getRoot(), nodes, description),
+        ...animation.failures,
         ...validatePrimitives(primitives, triangles, description.budget),
         ...validateBounds(getBounds(roots[0]), description)
     ];
-    return failures.length ? Either.ofLeft(failures.join('\n')) : Either.ofRight(triangles);
+    return failures.length
+        ? Either.ofLeft(failures.join('\n'))
+        : Either.ofRight({ triangles, clipSeconds: animation.clipSeconds });
 }
 
 function validatePrimitives(primitives: Primitive[], triangles: number, budget: AssetBudget): string[] {

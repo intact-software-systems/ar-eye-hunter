@@ -57,8 +57,9 @@ for `Orbit`.
 
 The index maps sorted IDs to nonempty arrays, highest detail first. Each entry gives a relative
 filename, SHA-256 digest, file size in bytes, drawn triangle count, longest texture edge (zero
-without maps) and estimated texture bytes including mipmaps. Repeating the command on unchanged
-inputs should print the same index.
+without maps) and estimated texture bytes including mipmaps. Each level also includes
+`clipSeconds`, a map from clip names to their final key times in seconds, or `{}` for static props.
+Repeating the command on unchanged inputs should print the same index.
 Only ship files in the current index. Preparation publishes that index last and reuses existing
 files only when the digest matches. Older files can remain in the ignored directory so a failed
 batch leaves the previous index usable. A staging cleanup warning leaves publication unchanged.
@@ -128,7 +129,8 @@ together, then rebuild. Generated filenames are content hashes. Never edit the g
    game's limits for each ID. A model shared across games has one editable source.
 2. Register [createGameAssetPlugin](create-game-asset-plugin.ts) with the absolute app directory.
    The plugin prepares the selection on startup and emits only indexed GLBs. Vite supplies
-   `GAME_ASSET_FILES[id]` as an ordered array of relative paths and measured texture edges.
+   `GAME_ASSET_FILES[id]` as an ordered array of relative paths, measured texture edges and
+   clip durations so playback can track action timing before a model finishes loading.
 3. For Babylon, create one [AdaptiveModels](../../packages/game-assets/adaptive-models.ts) per
    scene. Use a game-owned transform at the feet and pass the unscaled height in metres.
    Projection assumes upright art that fits within a radius of 75% of its height around its
