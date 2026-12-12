@@ -27,6 +27,10 @@ export interface LayoutInteraction extends LayoutAnchor {
     readonly action: string;
 }
 
+export interface LayoutLightingMarker extends LayoutAnchor {
+    readonly color: string;
+}
+
 export interface LayoutCollisionBox extends Omit<LayoutAnchor, 'scale'> {
     readonly dimensions: LayoutTransform['scale'];
 }
@@ -35,13 +39,14 @@ export interface LayoutNavigationSurface extends Omit<LayoutAnchor, 'scale'> {
     readonly dimensions: readonly [width: number, depth: number];
 }
 
-export type LayoutPose = LayoutAnchor | LayoutCollisionBox | LayoutNavigationSurface;
+export type LayoutPose = LayoutAnchor | LayoutCollisionBox | LayoutNavigationSurface | LayoutLightingMarker;
 
 export interface PreparedLayout extends GameLayout {
     readonly spawns: readonly LayoutAnchor[];
     readonly interactions: readonly LayoutInteraction[];
     readonly collisionBoxes: readonly LayoutCollisionBox[];
     readonly navigationSurfaces: readonly LayoutNavigationSurface[];
+    readonly lightingMarkers: readonly LayoutLightingMarker[];
 }
 
 export type PreparedLayouts = Readonly<Record<string, PreparedLayout>>;
@@ -56,6 +61,7 @@ interface LayoutDescription {
     readonly spawns?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
     readonly collisionBoxes?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
     readonly navigationSurfaces?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
+    readonly lightingMarkers?: readonly Pick<LayoutLightingMarker, 'id' | 'anchor' | 'color'>[];
     readonly interactions?: readonly Pick<LayoutInteraction, 'id' | 'anchor' | 'action'>[];
 }
 
@@ -87,6 +93,14 @@ const isDescription = schema.compile<LayoutDescription>({
         spawns: { type: 'array', items: binding },
         collisionBoxes: { type: 'array', items: binding },
         navigationSurfaces: { type: 'array', items: binding },
+        lightingMarkers: {
+            type: 'array',
+            items: {
+                ...binding,
+                required: [...binding.required, 'color'],
+                properties: { ...binding.properties, color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }
+            }
+        },
         interactions: {
             type: 'array',
             items: {
@@ -184,6 +198,7 @@ function toPreparedLayout(
     const interactions: LayoutInteraction[] = [];
     const collisionBoxes: LayoutCollisionBox[] = [];
     const navigationSurfaces: LayoutNavigationSurface[] = [];
+    const lightingMarkers: LayoutLightingMarker[] = [];
     for (const { item, world } of bindings.right) {
         const { translation, yaw, scale } = world;
         const transform = { id: item.id, anchor: item.anchor, translation, yaw };
@@ -198,6 +213,9 @@ function toPreparedLayout(
         const pose = { ...transform, scale: scale[1] };
         if (item.kind === 'interaction') {
             interactions.push({ ...pose, action: item.action });
+        }
+        else if (item.kind === 'light') {
+            lightingMarkers.push({ ...pose, color: item.color });
         }
         else if (item.kind === 'spawn') {
             spawns.push(pose);
@@ -215,7 +233,8 @@ function toPreparedLayout(
         spawns,
         interactions,
         collisionBoxes,
-        navigationSurfaces
+        navigationSurfaces,
+        lightingMarkers
     });
 }
 
@@ -225,7 +244,8 @@ function toLayoutBindings(description: LayoutDescription) {
         ...(description.spawns ?? []).map((item) => ({ ...item, kind: 'spawn' as const })),
         ...(description.interactions ?? []).map((item) => ({ ...item, kind: 'interaction' as const })),
         ...(description.collisionBoxes ?? []).map((item) => ({ ...item, kind: 'box' as const })),
-        ...(description.navigationSurfaces ?? []).map((item) => ({ ...item, kind: 'surface' as const }))
+        ...(description.navigationSurfaces ?? []).map((item) => ({ ...item, kind: 'surface' as const })),
+        ...(description.lightingMarkers ?? []).map((item) => ({ ...item, kind: 'light' as const }))
     ];
 }
 

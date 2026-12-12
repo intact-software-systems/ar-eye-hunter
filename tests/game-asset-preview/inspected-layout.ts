@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 import type { LayoutAnchor } from '../../packages/game-assets/layout.ts';
-import type { LayoutPose } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
+import type { LayoutLightingMarker, LayoutPose } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
 
 import { InspectedModel, readStudioModel } from './inspected-model.ts';
 import type { StudioLayout } from './vite.config.ts';
@@ -15,12 +15,19 @@ export class InspectedLayout {
     readonly interactions = new THREE.Group();
     readonly collisionBoxes = new THREE.Group();
     readonly navigationSurfaces = new THREE.Group();
+    readonly lightingMarkers = new THREE.Group();
     readonly bounds = new THREE.Box3();
     private readonly axes = new THREE.AxesHelper(1);
     private readonly highlight = new THREE.BoxHelper(this.models, 0xffde66);
     private readonly sources = new Map<string, InspectedModel>();
     private readonly boundedAnchors = new Map<string, THREE.Group>();
-    private readonly edges = createBoxEdges();
+    private readonly edges = createEdges(new THREE.BoxGeometry());
+    private readonly bulb = new THREE.SphereGeometry(.08, 16, 12);
+    private readonly range = createEdges(new THREE.CircleGeometry(1, 64));
+    private readonly lightMaterials = new Map<
+        string,
+        { bulb: THREE.MeshBasicMaterial; ring: THREE.LineBasicMaterial; }
+    >();
     private readonly plane = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
     private readonly border = new THREE.EdgesGeometry(this.plane);
     private readonly fill = new THREE.MeshBasicMaterial({
@@ -51,6 +58,7 @@ export class InspectedLayout {
             this.interactions,
             this.collisionBoxes,
             this.navigationSurfaces,
+            this.lightingMarkers,
             this.axes,
             this.highlight
         );
@@ -100,10 +108,35 @@ export class InspectedLayout {
                 this.createOutline(surface.id, this.border, this.mint)
             );
         }
+        for (const light of this.asset.lightingMarkers) {
+            this.addLightGuide(light);
+        }
+        this.bounds.expandByObject(this.lightingMarkers, true);
         this.bounds.expandByObject(this.navigationSurfaces, true);
         this.bounds.expandByObject(this.collisionBoxes, true);
         this.bounds.expandByObject(this.spawns, true);
         this.bounds.expandByObject(this.interactions, true);
+    }
+
+    private addLightGuide(light: LayoutLightingMarker) {
+        const { color } = light;
+        let materials = this.lightMaterials.get(color);
+        if (!materials) {
+            materials = {
+                bulb: new THREE.MeshBasicMaterial({ color, depthTest: false }),
+                ring: new THREE.LineBasicMaterial({ color, depthTest: false })
+            };
+            this.lightMaterials.set(color, materials);
+        }
+        // A point source has no facing. Keep the range rings on world axes so all six extrema are sampled.
+        const anchor = this.addAnchor({ ...light, yaw: 0 }, this.lightingMarkers);
+        const xy = new THREE.LineSegments(this.range, materials.ring);
+        const xz = xy.clone();
+        xz.rotation.x = Math.PI / 2;
+        const yz = xy.clone();
+        yz.rotation.y = Math.PI / 2;
+        anchor.renderOrder = 6;
+        anchor.add(new THREE.Mesh(this.bulb, materials.bulb), xy, xz, yz);
     }
 
     private createOutline(id: string, edges: THREE.EdgesGeometry, normal: THREE.LineBasicMaterial) {
@@ -162,6 +195,12 @@ export class InspectedLayout {
         this.axes.dispose();
         this.highlight.dispose();
         this.edges.dispose();
+        this.bulb.dispose();
+        this.range.dispose();
+        for (const { bulb, ring } of this.lightMaterials.values()) {
+            bulb.dispose();
+            ring.dispose();
+        }
         this.plane.dispose();
         this.border.dispose();
         this.fill.dispose();
@@ -184,10 +223,9 @@ export class InspectedLayout {
     }
 }
 
-function createBoxEdges() {
-    const cube = new THREE.BoxGeometry();
-    const edges = new THREE.EdgesGeometry(cube);
-    cube.dispose();
+function createEdges(geometry: THREE.BufferGeometry) {
+    const edges = new THREE.EdgesGeometry(geometry);
+    geometry.dispose();
     return edges;
 }
 

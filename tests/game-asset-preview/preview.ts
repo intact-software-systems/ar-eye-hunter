@@ -330,6 +330,17 @@ function toLayoutLayers(loaded: InspectedLayout): LayoutLayer[] {
             countName: 'navigation surface',
             group: loaded.navigationSurfaces,
             items: asset.navigationSurfaces.map((pose) => ({ pose, title: 'Navigation surface', details: {} }))
+        },
+        {
+            id: 'lighting-markers',
+            label: 'Lighting markers',
+            countName: 'lighting marker',
+            group: loaded.lightingMarkers,
+            items: asset.lightingMarkers.map((pose) => ({
+                pose,
+                title: 'Lighting marker',
+                details: { Colour: pose.color }
+            }))
         }
     ];
 }
@@ -388,10 +399,19 @@ function showPose(loaded: InspectedLayout, item: LayerItem | undefined) {
         ...item.details,
         XYZ: formatMetres(anchor.translation),
         Yaw: THREE.MathUtils.radToDeg(anchor.yaw).toFixed(1) + '°',
-        ...('dimensions' in anchor
-            ? { [anchor.dimensions.length === 2 ? 'Size XZ' : 'Size XYZ']: formatMetres(anchor.dimensions) }
-            : { Scale: anchor.scale.toFixed(3) })
+        ...toPoseSize(anchor)
     });
+}
+
+function toPoseSize(anchor: LayoutPose): Readonly<Record<string, string>> {
+    if ('dimensions' in anchor) {
+        const label = anchor.dimensions.length === 2 ? 'Size XZ' : 'Size XYZ';
+        return { [label]: formatMetres(anchor.dimensions) };
+    }
+    if ('color' in anchor) {
+        return { Radius: formatMetres([anchor.scale]) };
+    }
+    return { Scale: anchor.scale.toFixed(3) };
 }
 
 function formatMetres(values: readonly number[]) {

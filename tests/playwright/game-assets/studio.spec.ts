@@ -9,6 +9,7 @@ import {
     type Page
 } from '@playwright/test';
 import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
@@ -226,6 +227,44 @@ async function showOnlyLayers(page: Page, names: readonly string[]) {
         }
     }
 }
+
+test('inspect the authored light colour and radius independently of the studio lighting', async ({ page }, info) => {
+    const path = 'assets/3d/layouts/vault-bay/';
+    const raw = await new NodeIO().read(path + 'vault-bay.glb');
+    const lantern = raw.getRoot().listNodes().find((node) => node.getName() === 'VaultLantern')!;
+    const { lightingMarkers }: { lightingMarkers: { anchor: string; color: string; }[]; } = JSON.parse(
+        readFileSync(path + 'layout.json', 'utf8')
+    );
+    const { color } = lightingMarkers.find((item) => item.anchor === lantern.getName())!;
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(studio);
+    await page.getByRole('button', { name: 'Vault bay' }).click();
+    const lights = page.getByRole('checkbox', { name: 'Lighting markers' });
+    await expect(lights).toBeChecked();
+    const choice = page.getByRole('combobox', { name: 'Inspect' });
+    await choice.selectOption({ label: lantern.getName() });
+    await expectPose(page, lantern);
+    await expect(page.getByText('Colour').locator('..')).toContainText(color);
+    await expect(page.getByText('Radius').locator('..')).toContainText(lantern.getWorldScale()[1].toFixed(3) + ' m');
+    await showOnlyLayers(page, ['Lighting markers']);
+    await expect(choice.getByRole('option')).toHaveCount(1);
+    const canvas = page.getByLabel('Three.js model');
+    const isolated = await canvas.screenshot({ path: info.outputPath('lantern.png') });
+    const pixels = await sharp(isolated).removeAlpha().raw().toBuffer();
+    const rgb = Number.parseInt(color.slice(1), 16);
+    expect(pixels.some((_, index) => index % 3 === 0 && pixels.readUIntBE(index, 3) === rgb)).toBe(true);
+    await page.getByRole('combobox', { name: 'Lighting', exact: true }).selectOption('Dusk');
+    expect((await canvas.screenshot()).equals(isolated)).toBe(true);
+    await lights.uncheck();
+    await expect(choice).toBeDisabled();
+    await expect(page.getByText('Radius')).toHaveCount(0);
+    expect((await canvas.screenshot()).equals(isolated)).toBe(false);
+    await page.getByRole('button', { name: 'Arena lanes' }).click();
+    await expect(lights).toBeChecked();
+    await choice.selectOption({ label: 'ArenaLamp' });
+    await expect(page.getByText('Lighting marker', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320);
+});
 
 test('inspect the authored navigation footprint and hide all other layers', async ({ page }, info) => {
     const raw = await new NodeIO().read('assets/3d/layouts/arena-lanes/arena-lanes.glb');
@@ -456,7 +495,10 @@ test(
     }
 );
 
-async function openLandmark(page: Page, layers: Pick<StudioLayout, 'collisionBoxes' | 'navigationSurfaces'>) {
+async function openLandmark(
+    page: Page,
+    layers: Partial<Pick<StudioLayout, 'collisionBoxes' | 'navigationSurfaces' | 'lightingMarkers'>>
+) {
     const source = new Document();
     const buffer = source.createBuffer();
     const vertices = source.createAccessor().setType('VEC3').setBuffer(buffer)
@@ -472,6 +514,9 @@ async function openLandmark(page: Page, layers: Pick<StudioLayout, 'collisionBox
         files: { marker: 'marker.glb' },
         spawns: [],
         interactions: [],
+        collisionBoxes: [],
+        navigationSurfaces: [],
+        lightingMarkers: [],
         ...layers,
         placements: [{ id: 'one', anchor: 'Tip', model: 'marker', translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }]
     }]);
@@ -479,7 +524,6 @@ async function openLandmark(page: Page, layers: Pick<StudioLayout, 'collisionBox
 
 test('collision corners determine the frame after a quarter turn', async ({ page }) => {
     await openLandmark(page, {
-        navigationSurfaces: [],
         collisionBoxes: [
             { id: 'box', anchor: 'Wall', translation: [5, 4, 0], yaw: Math.PI / 2, dimensions: [4, 6, 8] }
         ]
@@ -490,7 +534,6 @@ test('collision corners determine the frame after a quarter turn', async ({ page
 
 test('the frame fits a rotated horizontal surface at its own elevation', async ({ page }) => {
     await openLandmark(page, {
-        collisionBoxes: [],
         navigationSurfaces: [{
             id: 'lane',
             anchor: 'Lane',
@@ -503,8 +546,22 @@ test('the frame fits a rotated horizontal surface at its own elevation', async (
     await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-8,2,-2,8,7,6');
 });
 
+test('the full point-light radius determines the frame regardless of authored yaw', async ({ page }) => {
+    await openLandmark(page, {
+        lightingMarkers: [{
+            id: 'lamp',
+            anchor: 'Lamp',
+            translation: [1, 2, 3],
+            yaw: Math.PI / 5,
+            scale: 8,
+            color: '#4400FF'
+        }]
+    });
+    await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-7,-6,-5,9,10,11');
+});
+
 test('an asymmetric landmark faces the same way as in the Babylon vault', async ({ page }) => {
-    await openLandmark(page, { navigationSurfaces: [], collisionBoxes: [] });
+    await openLandmark(page, {});
     await expect(page.getByLabel('Placement')).toHaveValue('one');
     await expect(page.getByRole('checkbox', { name: 'Interactions' })).toBeHidden();
     // In Babylon the loaded vertices reflect X. Mirror the final Z back into Studio coordinates.
