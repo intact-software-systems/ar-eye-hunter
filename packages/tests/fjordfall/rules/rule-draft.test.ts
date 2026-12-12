@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { actions } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import {
     computeRuleCandidate,
     createRuleDraft,
@@ -42,4 +44,20 @@ it('edits one rule by ID, preserving its position and rejecting conflicting acti
     expect(changed.item?.rules).toEqual([car.rules[0], { id: 'edit', trigger: 'Interact', actions: car.rules[1].actions }]);
     expect(computeRuleCandidate({ ...draft, actions: [{ kind: 'Drive', target: 'self' }] }, car, [car]).issue).toContain('Interact');
     expect(car.rules[1].trigger).toBe('Timer');
+});
+
+it('offers only usable actions when no part has animation', () => {
+    expect(actions).toContain('Play sound');
+    expect(actions).not.toContain('Start animation');
+    expect(actions).not.toContain('Stop animation');
+});
+
+it('requires the selected teleporter to have a destination that still exists', () => {
+    const draft = createRuleDraft({ id: 'travel', trigger: 'Interact', actions: [{ kind: 'Teleport', target: 'gate' }] });
+    expect(computeRuleCandidate(draft, source, objects).issue).toContain('destination');
+    const portal: WorldObject = { ...target, abilities: { ...defaults, enabled: ['Teleport'], destination: 'car' } };
+    expect(computeRuleCandidate(draft, source, [source, portal]).item?.rules).toHaveLength(1);
+    const self = createRuleDraft({ id: 'travel', trigger: 'Interact', actions: [{ kind: 'Teleport', target: 'self' }] });
+    expect(computeRuleCandidate(self, portal, [portal]).item).toBeUndefined();
+    expect(computeRuleCandidate(self, portal, [source, portal]).item?.rules).toHaveLength(1);
 });

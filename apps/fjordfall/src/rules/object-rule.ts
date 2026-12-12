@@ -1,3 +1,5 @@
+import type { WorldObject } from '../world/fjord-world.ts';
+
 export const inputTriggers = ['Interact', 'Touch begins', 'Honk input', 'Lights input'] as const;
 export const triggers = [...inputTriggers, 'Timer', 'Proximity'] as const;
 export const simpleActions = [
@@ -11,8 +13,9 @@ export const simpleActions = [
     'Teleport',
     'Light up'
 ] as const;
-export const namedActions = ['Give item', 'Join team', 'Set state', 'Start animation', 'Stop animation'] as const;
-export const actions = [...simpleActions, 'Play sound', ...namedActions, 'Add count', 'Wait'] as const;
+const namedChoices = ['Give item', 'Join team', 'Set state'] as const;
+export const namedActions = [...namedChoices, 'Start animation', 'Stop animation'] as const;
+export const actions = [...simpleActions, 'Play sound', ...namedChoices, 'Add count', 'Wait'] as const;
 export const sounds = ['Horn', 'Bell', 'Chime'] as const;
 export const SELF = 'self';
 
@@ -70,10 +73,18 @@ export function validateRules(rules: readonly ObjectRule[], ids: ReadonlySet<str
     return issues;
 }
 
-export function drivingPreset(nextId: () => string): ObjectRule[] {
-    return [
-        { id: nextId(), trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] },
-        { id: nextId(), trigger: 'Honk input', actions: [{ kind: 'Play sound', sound: 'Horn', target: SELF }] },
-        { id: nextId(), trigger: 'Lights input', actions: [{ kind: 'Flash lights', target: SELF }] }
-    ];
+export function teleportIssue(item: WorldObject, objects: readonly WorldObject[]): string {
+    for (const rule of item.rules) {
+        for (const action of rule.actions) {
+            if (action.kind !== 'Teleport') {
+                continue;
+            }
+            const portal = action.target === SELF ? item : objects.find((object) => object.id === action.target);
+            const destination = portal?.abilities?.destination;
+            if (!destination || destination === portal?.id || !objects.some((object) => object.id === destination)) {
+                return 'Choose a Teleport destination for ' + (portal?.name ?? 'the target') + ' in Abilities.';
+            }
+        }
+    }
+    return '';
 }

@@ -2,6 +2,7 @@ import { abilityConflict } from '../abilities/ability.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import {
     SELF,
+    teleportIssue,
     validateRules,
     type ObjectRule,
     type RuleAction,
@@ -72,7 +73,7 @@ export function computeRuleCandidate(
         : [...item.rules, rule];
     const candidate = { ...item, rules };
     const [issue] = validateRules(rules, new Set(objects.map((object) => object.id)));
-    const problem = issue || abilityConflict(candidate);
+    const problem = issue || teleportIssue(candidate, objects) || abilityConflict(candidate);
     return { item: problem ? undefined : candidate, issue: problem };
 }
 

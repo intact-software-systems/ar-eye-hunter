@@ -187,3 +187,43 @@ it('runs a shared timer once per room and refuses excess pending work', () => {
     }
     expect(play.advanceRoom(step, inputs).get('a')?.message).toContain('Too many waiting rules');
 });
+
+it('finishes a shared timer when the first player leaves without giving another player their key', () => {
+    const source: WorldObject = {
+        ...gate,
+        rules: [
+            {
+                id: 'timer',
+                trigger: 'Timer',
+                seconds: 2,
+                actions: [
+                    { kind: 'Open', target: SELF },
+                    { kind: 'Wait', seconds: 1, target: SELF },
+                    { kind: 'Give item', name: 'Key', target: SELF },
+                    { kind: 'Close', target: SELF }
+                ]
+            },
+            { id: 'check', trigger: 'Interact', condition: { kind: 'Has item', name: 'Key' }, actions: [{ kind: 'Play sound', sound: 'Bell', target: SELF }] }
+        ]
+    };
+    for (const leaves of [true, false]) {
+        const play = new SoloPlay({ ...world, objects: [source] });
+        const players = new Map([['b', idleInput], ['a', idleInput]]);
+        for (let tick = 1; tick < 120; tick++) {
+            play.advanceRoom(step, players);
+        }
+        expect(play.advanceRoom(step, players).get('b')?.poses[0].y).toBeGreaterThan(0);
+        if (leaves) {
+            players.delete('a');
+        }
+        else {
+            players.set('0', idleInput);
+        }
+        for (let tick = 121; tick < 180; tick++) {
+            play.advanceRoom(step, players);
+        }
+        expect(play.advanceRoom(step, players).get('b')?.poses[0].y).toBe(0);
+        players.set(leaves ? 'b' : 'a', interact);
+        expect(play.advanceRoom(step, players).get('b')?.sounds).toEqual(leaves ? [] : ['Bell']);
+    }
+});

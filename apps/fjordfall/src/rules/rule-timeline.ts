@@ -15,7 +15,7 @@ interface RuleEvent {
 }
 
 interface Continuation {
-    readonly player: Participant;
+    readonly player: Participant | undefined;
     readonly rule: ObjectRule;
     readonly index: number;
 }
@@ -30,7 +30,7 @@ export class RuleTimeline {
     private readonly states = new Map<PlayObject, string>();
     private readonly counts = new Map<PlayObject, number>();
 
-    beginTick(tick: number) {
+    beginTick(tick: number, players: readonly Participant[]) {
         this.tick = tick;
         this.due.clear();
         const ready = this.waits.get(tick);
@@ -41,7 +41,12 @@ export class RuleTimeline {
         this.pending -= ready.length;
         for (const next of ready) {
             const entries = this.due.get(next.rule) ?? [];
-            entries.push(next);
+            if (next.player && players.includes(next.player)) {
+                entries.push(next);
+            }
+            else if (next.rule.trigger === 'Timer') {
+                entries.push({ ...next, player: undefined });
+            }
             this.due.set(next.rule, entries);
         }
     }
@@ -50,7 +55,7 @@ export class RuleTimeline {
     *actions(event: RuleEvent): Generator<RuleAction> {
         for (const rule of event.source.item.rules) {
             for (const next of this.due.get(rule) ?? []) {
-                if (next.player === event.player) {
+                if (next.player ? next.player === event.player : event.firstPlayer) {
                     yield* this.sequence(next);
                 }
             }
@@ -113,11 +118,13 @@ export class RuleTimeline {
         for (; index < rule.actions.length; index++) {
             const action = rule.actions[index];
             if (action.kind !== 'Wait') {
-                yield action;
+                if (player || !needsPlayer(action)) {
+                    yield action;
+                }
                 continue;
             }
             if (this.pending >= maxPending) {
-                player.hint('Too many waiting rules. Try fewer timers.', this.tick);
+                player?.hint('Too many waiting rules. Try fewer timers.', this.tick);
                 return;
             }
             const dueTick = this.tick + Math.round(action.seconds / step);
@@ -127,5 +134,19 @@ export class RuleTimeline {
             this.pending++;
             return;
         }
+    }
+}
+
+function needsPlayer(action: RuleAction) {
+    switch (action.kind) {
+        case 'Give item':
+        case 'Join team':
+        case 'Drive':
+        case 'Pick up':
+        case 'Bounce':
+        case 'Teleport':
+            return true;
+        default:
+            return false;
     }
 }

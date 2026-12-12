@@ -1,16 +1,20 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
 import { RoomPlay } from '../../../../apps/fjordfall/src/multiplayer/room-play.ts';
 import type { Command, Signal } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { drivingPreset } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { drivingPreset } from '../rules/driving-preset.ts';
 
 const empty = createWorld('local');
-let number = 0;
-const trout = { ...createObject(empty, 'fish', { x: 0, z: 7.6 }), name: 'Trout', sketch: createTrout(), rules: drivingPreset(() => String(++number)) };
+const trout = { ...createObject(empty, 'fish', { x: 0, z: 7.6 }), name: 'Trout', sketch: createTrout(), rules: drivingPreset };
 const world = { ...empty, objects: [trout] };
 const identity: RoomIdentity = { epoch: 7, own: 'host', director: 'host', roomRef: { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' } };
 const move: Signal = { kind: 'move', round: 3, aspect: 16 / 9, move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0 };

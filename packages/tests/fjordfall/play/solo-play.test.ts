@@ -6,12 +6,13 @@ import {
     SoloPlay,
     type PlayInput
 } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { drivingPreset, SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
+import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import {
     createObject,
     createWorld,
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { drivingPreset } from '../rules/driving-preset.ts';
 
 const world = createWorld('cove');
 
@@ -20,8 +21,7 @@ function block(id: string, z: number, width: number): WorldObject {
     return { ...createObject(world, id, { x: 0, z }), name: id, sketch };
 }
 
-let ruleId = 0;
-const fish = { ...block('Fish', 8, 1), speed: 16, rules: drivingPreset(() => String(++ruleId)) };
+const fish = { ...block('Fish', 8, 1), speed: 16, rules: drivingPreset };
 const gate = block('Gate', -10, 60);
 const button: WorldObject = {
     ...block('Button', -7, 10),
