@@ -181,3 +181,29 @@ it('avoids flipping the elbow when the target passes directly behind the shoulde
     }
     expect(Vector3.Distance(elbows[0], elbows[1])).toBeLessThan(0.001);
 });
+
+it.each([{ swing: 173, radius: 0.4 }, { swing: 169, radius: 0.11 }])(
+    'keeps the elbow continuous around a full $swing° reach cone at $radius m',
+    async ({ swing, radius }) => {
+        const actor = await fixture.attach('0');
+        actor.update(still);
+        const shoulder = position(actor, 'Arm.R');
+        const chest = actor.joint('Chest')!.computeWorldMatrix(true).clone();
+        const angle = swing * Math.PI / 180;
+        const ring = radius * Math.sin(angle);
+        let previous: Vector3 | undefined;
+        let largestStep = 0;
+        for (let i = 0; i <= 3600; i++) {
+            const azimuth = i * Math.PI / 1800;
+            const offset = new Vector3(ring * Math.cos(azimuth), ring * Math.sin(azimuth), radius * Math.cos(angle));
+            const reach = shoulder.add(Vector3.TransformNormal(offset, chest));
+            actor.update({ ...still, reach });
+            const elbow = position(actor, 'Forearm.R');
+            if (previous) {
+                largestStep = Math.max(largestStep, Vector3.Distance(previous, elbow));
+            }
+            previous = elbow;
+        }
+        expect(largestStep).toBeLessThan(0.002);
+    }
+);

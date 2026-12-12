@@ -15,6 +15,7 @@ interface Arm {
 }
 
 const forward = Vector3.Forward();
+const neutral = Quaternion.Identity();
 
 export class UpperBodyTargets {
     private readonly chain: TransformNode[] = [];
@@ -91,12 +92,14 @@ export class UpperBodyTargets {
         const rearWeight = (1 + this.direction.z) / (1 - Math.cos(Math.PI / 18));
         const weight = Math.min(1, distanceSquared / nearestSquared, Math.max(0, rearWeight));
         const { bend, flexion } = computeLimbBend(upper, lower, Math.max(nearestSquared, distanceSquared));
-        // Swing the entire elbow plane from forward, keeping the bend continuous through vertical.
+        // Blend swing and bend separately. Their product can cross 180° from the
+        // authored shoulder and flip the shortest interpolation path mid-fade.
         Quaternion.FromUnitVectorsToRef(forward, this.direction, this.rotation, 1e-10);
+        Quaternion.SlerpToRef(neutral, this.rotation, weight, this.rotation);
         const pitch = Math.PI / 2 + bend;
         this.flex.set(Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2));
-        this.rotation.multiplyToRef(this.flex, this.rotation);
-        Quaternion.SlerpToRef(shoulder, this.rotation, weight, shoulder);
+        Quaternion.SlerpToRef(shoulder, this.flex, weight, shoulder);
+        this.rotation.multiplyToRef(shoulder, shoulder);
         this.flex.set(-Math.sin(flexion / 2), 0, 0, Math.cos(flexion / 2));
         Quaternion.SlerpToRef(elbow, this.flex, weight, elbow);
     }
