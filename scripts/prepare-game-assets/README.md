@@ -112,8 +112,8 @@ which uses the same port.
    for Babylon's X reflection when comparing the vault across the layout's mirrored Z axis.
 
 Each [layout description](../../assets/3d/layouts/vault-bay/layout.json) identifies the source
-revision, creator and rights. Map each leaf's unique Blender object name to one stable placement
-ID and a selected model. A move edits only the Blender source and GLB. For a new layout,
+revision, creator and rights. Map each model leaf's unique Blender object name to one stable
+placement ID and a selected model. Moving a leaf preserves its mapping. For a new layout,
 add its ID to the game's [layout selection](../../apps/relic-hunters-v1/game-layouts.json).
 Omit this file for a game with no layouts. The model index still lists only model files.
 
@@ -139,6 +139,26 @@ Pass the selected layout from `import.meta.env.GAME_ASSET_LAYOUTS` to
 stands 20 m east in an 80 m arena. Height above the floor, orientation and model scale
 stay as authored. Omit the requested span to preserve the original offsets. Fixed rooms
 such as Vault bay omit the reference span.
+
+## Inspect proposed spawns
+
+In **Arena lanes**, select `Spawn1` under **Inspect**. Turn off **Models** to isolate
+the six arrows. Turn models back on and hide **Proposed spawns** to check the scenery
+alone. The reference grid spans 120 m with 5 m between lines. The pose panel reports
+right-handed glTF metres and yaw in degrees. For example, the first proposal at
+(−45, 1.72, 45) in Studio corresponds to (−45, 1.72, −45) in the left-handed arena.
+
+In Blender, move a spawn empty or rotate it around Z. The wire arrow points along
+local −Y, which exports as glTF +Z. Keep the arrow mesh in the excluded reference
+collection. Export the root and all model and spawn empties together. To add a new
+proposal, give its leaf a unique name and add an entry such as
+`{ "id": "spawn-7", "anchor": "Spawn7" }` to the optional `spawns` array.
+IDs and leaf names must be unique across placements and spawns. Rebuild Studio
+and compare the arrows with the walkable space.
+
+These markers are for visual review. Game builds omit them. AR Eye Hunter still
+gets spawn points from its [arena layout](../../packages/ar-eye-hunter/arena-layout.ts).
+The viewer does not certify clearance or reachability. See [GA4](../../docs/decisions/game-assets/ga4.md#ga4).
 
 ## Review a change
 
