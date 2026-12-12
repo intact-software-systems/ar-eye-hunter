@@ -1,5 +1,11 @@
 [
   {
+    "paths": ["tests/playwright/game-assets"],
+    "owner": "Knut-Helge Vik",
+    "command": "npx playwright test --config tests/playwright/game-assets/playwright.config.ts",
+    "reason": "Exercises the opt-in asset build and isolated Three.js preview. The standard arena build excludes this pilot."
+  },
+  {
     "paths": [
       "tests/playwright/relic-hunters/web.spec.ts"
     ],
