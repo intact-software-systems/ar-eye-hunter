@@ -205,6 +205,30 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(5);
         expect(resyncs).toEqual([]);
     });
+
+    // As above, with 2 admitted before 5 arrives: the arrival's commit releases 4 first and rewrites its slot alike.
+    it('rewrites a stored copy an arriving copy passes to wait on the position, and delivers it first', async () => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:stored-below-arrival`),
+            effectWorkerId: `al-inbound:${RUN_ID}:stored-below-arrival`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('first', 1, 0));
+        await admit(fixture, toWsLegCopy('second', 2, 1));
+        await admit(fixture, toWsLegCopy('fourth', 4, 3));
+        await admit(fixture, toWsLegCopy('fifth', 5, 2));
+        expect(await readStoredSlot(fixture, 4)).toMatchObject({ status: 'omitted', priorSeq: 2 });
+
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toEqual(['first', 'second', 'fourth', 'fifth']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(5);
+        expect(resyncs).toEqual([]);
+    });
 });
 
 /** A copy whose record names, for this receiver, the sequence its sender sent it before this one. */

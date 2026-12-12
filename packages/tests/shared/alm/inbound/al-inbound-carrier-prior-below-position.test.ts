@@ -48,6 +48,27 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
         expect(delivered).toEqual([1, 2, 4, 5]);
     });
 
+    // 1 and 2 are delivered when 5 arrives: the arrival releases the stored 4 first, its slot rewritten to wait on 2.
+    it('delivers a stored copy an arriving copy passes before that copy', async () => {
+        const delivered = await admitInOrder([copy(1, 0), copy(2, 1), copy(4, 3), copy(5, 2)]);
+
+        expect(delivered).toEqual([1, 2, 4, 5]);
+    });
+
+    it('refuses an arrival whose track took a copy after its read, and releases that copy on the retry', async () => {
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-arrival-guard');
+        for (const msg of [copy(1, 0), copy(2, 1), copy(4, 3)]) {
+            await admitAndRun(fixture, msg);
+        }
+        const fenced = await readInboundTestAdmission(fixture.stores.admissionStore, copy(5, 2), 'every-track');
+        await admitAndRun(fixture, copy(6, 5));
+
+        expect(await fixture.stores.admissionStore.commitBundle(fenced)).toBe('conflict');
+        await admitAndRun(fixture, copy(5, 2));
+        fixture.runtime.dispose();
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2, 4, 5, 6]);
+    });
+
     // The commit that releases 4 and rewrites its slot is guarded by the track it read: a copy committed on the track
     // between that read and the commit conflicts it, and the retry releases the new copy too.
     it('refuses a release whose track took a copy after its read, and releases that copy on the retry', async () => {
@@ -65,22 +86,35 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
     });
 
     // 4 names no deadline: its owner row keeps the work retention from 4's admission, and the release's work row the same
-    // retention from 2's, later.
-    it('keeps the stored copy it rewrites and releases within the retention of that copy\'s owner row', async () => {
+    // retention from 5's admission or 2's, later.
+    // Each case builds its copies once the clock is set, so their deadlines run from it.
+    it.each([
+        {
+            path: 'a release',
+            copies: () => [copy(1, 0), copy(4, 3, undefined, false), copy(5, 2)],
+            releasing: () => copy(2, 1)
+        },
+        {
+            path: 'an arrival',
+            copies: () => [copy(1, 0), copy(2, 1), copy(4, 3, undefined, false)],
+            releasing: () => copy(5, 2)
+        }
+    ])('keeps the stored copy $path rewrites and releases within the retention of that copy\'s owner row', async ({ copies, releasing }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const fixture = createEveryTrackRuntime('carrier-prior-below-position-retention', {
             msgOwnerTtlMs: 60_000,
             durableEffectTtlMs: 6 * 3_600_000
         });
-        for (const msg of [copy(1, 0), copy(4, 3, undefined, false), copy(5, 2)]) {
+        for (const msg of copies()) {
             await admitAndRun(fixture, msg);
         }
         vi.setSystemTime(1_800_000_010_000);
+        const released = releasing();
         const { admissionStore } = fixture.stores;
-        const stored = (await readInboundTestDecisionSurface(admissionStore, copy(2, 1))).bufferedSnapshots
+        const stored = (await readInboundTestDecisionSurface(admissionStore, released)).bufferedSnapshots
             .find((slot) => slot.seq === 4);
-        const bundle = await readInboundTestAdmission(admissionStore, copy(2, 1), 'every-track');
+        const bundle = await readInboundTestAdmission(admissionStore, released, 'every-track');
         fixture.runtime.dispose();
 
         const rewritten = bundle.mutations.find((mutation) => mutation.kind === 'set-buffered' && mutation.snapshot.seq === 4);

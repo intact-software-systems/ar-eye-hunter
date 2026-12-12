@@ -74,6 +74,29 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
         await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
             .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5', 'chat-6', 'chat-7']);
     }, 30_000);
+
+    // As above, but 2 arrives at once and the server confirms it, so 5's walk passes it too and names 0. The server reads
+    // that prior no lower than its position 2 when 5 arrives, so the arrival releases 4 first.
+    it('delivers a stored copy whose WS send ended before an arriving copy that passes it, and keeps the track', async () => {
+        const link = await createLossyLink({ 'chat-3': Number.POSITIVE_INFINITY });
+        await link.send(1, { ack: 'receiver' });
+        await link.run(600);
+        await link.send(2, { ack: 'receiver' });
+        await link.run(600);
+        await link.send(3, { ack: 'receiver', ttlMs: 900 });
+        await link.run(600);
+        await link.send(4, { ack: 'receiver' });
+        await link.run(600);
+        await link.send(5, { ack: 'receiver' });
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, 'chat-5': 0 });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5']);
+        await link.send(6, { ack: 'receiver' });
+        await link.send(7, { ack: 'receiver' });
+        await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+            .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5', 'chat-6', 'chat-7']);
+    }, 30_000);
 });
 
 interface SendSpec {

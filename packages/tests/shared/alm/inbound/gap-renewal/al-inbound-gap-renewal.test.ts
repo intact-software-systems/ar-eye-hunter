@@ -527,6 +527,45 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
+    // 5 waits on 4, which ended at the origin; 6 names 3, so the origin awaited neither 4 nor 5 when it sent 6.
+    it('enters at the held copy and delivers a stored copy below one released there, in order', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
+    });
+
+    // The end's commit rewrites 5's slot under the track it read: a copy committed on the track before it conflicts it.
+    it('runs again when a copy is buffered between the end\'s read and its commit, and enters with it', async () => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+        for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]) {
+            await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
+        }
+        await advanceThrough(fixture, [1_000, 3_000]);
+        const timer = await readLastRenewalTimer(fixture);
+        vi.setSystemTime(START_MS + 7_000);
+        const admissionStore = fixture.stores.admissionStore;
+        let arrived = false;
+        const { renewal } = createDirectRenewal(fixture, {
+            commitBundle: async (bundle) => {
+                if (!arrived) {
+                    arrived = true;
+                    await fixture.runtime.admitIncomingMessage(wsLegMessage(7, 6), INBOUND_TEST_SOURCE);
+                }
+                return await admissionStore.commitBundle(bundle);
+            }
+        }, { orderingObserver: 'every-track' });
+
+        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
+        await advanceTo(fixture, 7_000);
+
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6, 7]);
+    });
+
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         await fixture.runtime.admitIncomingMessage(wsLegMessage(3, 2), INBOUND_TEST_SOURCE);
@@ -1239,8 +1278,13 @@ interface DirectRenewal {
 /** The admission-store reads and commits a direct renewal replaces. */
 type DirectRenewalStore = Partial<Pick<ALInboundAdmissionStore, 'commitBundle' | 'readIncomingMessage' | 'readDeliverySurface'>>;
 
-/** The dependencies a direct renewal replaces; absent, no upstream peer resolves and the lane routes over no layout. */
-type DirectRenewalPlanning = Partial<Pick<ALInboundGapRenewal.Dependencies, 'planIncomingMessage' | 'verifyPublicationProof' | 'readUpstreamPeerId'>>;
+/**
+ * The dependencies a direct renewal replaces; absent, no upstream peer resolves, the lane routes over no layout, and it
+ * observes as a session.
+ */
+type DirectRenewalPlanning = Partial<
+    Pick<ALInboundGapRenewal.Dependencies, 'planIncomingMessage' | 'verifyPublicationProof' | 'readUpstreamPeerId' | 'orderingObserver'>
+>;
 
 function createDirectRenewal(
     fixture: InboundTestRuntime,

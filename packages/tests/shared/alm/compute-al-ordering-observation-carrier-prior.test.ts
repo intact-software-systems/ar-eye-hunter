@@ -147,6 +147,17 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 12, bufferedSeqs: [] });
     });
 
+    it('admits an arriving copy past a stored copy only after releasing it, in order', () => {
+        // 1 and 2 are delivered; 4 is stored, waiting on 3, which ended at the origin. 5 names 2, so the origin awaited
+        // neither 3 nor 4 when it sent 5: 4 goes first, never let go.
+        const snapshot = { ...positionAt(2), bufferedSeqs: [4] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 2), { 4: [3] });
+
+        expect(acceptance.observation).toMatchObject({ status: 'omitted', seq: 5, releasableSeqs: [4], lastContiguousSeq: 5 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
+    });
+
     it('keeps a session\'s held copy whose prior the release passed: a session releases at that prior alone', () => {
         // The WS server releases 12 here (its carrier prior 9 is at or below the position the release reaches). A
         // session admits a copy whose prior is behind its position as a gap from that position, so its release keeps
