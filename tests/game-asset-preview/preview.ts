@@ -8,6 +8,7 @@ import {
     resolveModelLevel,
     resolveModelQuality
 } from '../../packages/game-assets/model-quality.ts';
+import type { LayoutCollisionBox } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
 
 import { InspectedLayout } from './inspected-layout.ts';
 import { readStudioModel, type InspectedModel } from './inspected-model.ts';
@@ -15,7 +16,7 @@ import { startLighting } from './start-lighting.ts';
 import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
 interface LayerItem {
-    readonly pose: LayoutAnchor;
+    readonly pose: LayoutAnchor | LayoutCollisionBox;
     readonly title: string;
     readonly details: Readonly<Record<string, string>>;
 }
@@ -316,6 +317,13 @@ function toLayoutLayers(loaded: InspectedLayout): LayoutLayer[] {
                 title: 'Interaction anchor',
                 details: { Action: pose.action, Facing: 'Local +Z' }
             }))
+        },
+        {
+            id: 'collision-boxes',
+            label: 'Collision boxes',
+            countName: 'collision box',
+            group: loaded.collisionBoxes,
+            items: asset.collisionBoxes.map((pose) => ({ pose, title: 'Collision box', details: {} }))
         }
     ];
 }
@@ -353,7 +361,7 @@ function showLayers(loaded: InspectedLayout, available: readonly LayoutLayer[]) 
     }
     placement.disabled = !items.length;
     const counts = visible.map(({ items, countName }) =>
-        items.length + ' ' + countName + (items.length === 1 ? '' : 's')
+        items.length + ' ' + countName + (items.length === 1 ? '' : countName.endsWith('x') ? 'es' : 's')
     );
     status.textContent = items.length ? [...counts, loaded.asset.label].join(' · ') : 'Select a layer to inspect.';
     const refresh = () => showPose(loaded, items[placement.selectedIndex]);
@@ -372,10 +380,16 @@ function showPose(loaded: InspectedLayout, item: LayerItem | undefined) {
     showMetrics(loaded.bounds, {
         ID: anchor.id,
         ...item.details,
-        XYZ: anchor.translation.map((value) => value.toFixed(3)).join(', ') + ' m',
+        XYZ: formatMetres(anchor.translation),
         Yaw: THREE.MathUtils.radToDeg(anchor.yaw).toFixed(1) + '°',
-        Scale: anchor.scale.toFixed(3)
+        ...('dimensions' in anchor
+            ? { 'Size XYZ': formatMetres(anchor.dimensions) }
+            : { Scale: anchor.scale.toFixed(3) })
     });
+}
+
+function formatMetres(values: readonly number[]) {
+    return values.map((value) => value.toFixed(3)).join(', ') + ' m';
 }
 
 function clearModel() {

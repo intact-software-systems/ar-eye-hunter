@@ -1,4 +1,4 @@
-import { Document, NodeIO } from '@gltf-transform/core';
+import { Document, NodeIO, type Node } from '@gltf-transform/core';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
@@ -196,6 +196,57 @@ test('an empty collection disables all model and selection controls', async ({ p
     }
 });
 
+async function expectPose(page: Page, marker: Node) {
+    const position = marker.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m';
+    const [, y, , w] = marker.getWorldRotation();
+    const yawDegrees = 2 * Math.atan2(y, w) * 180 / Math.PI;
+    await expect(page.getByText(position, { exact: true })).toBeVisible();
+    const heading = page.getByText(/^-?\d+\.\d°$/);
+    await expect(heading).toBeVisible();
+    const difference = Number.parseFloat(await heading.innerText()) - yawDegrees;
+    const nearestTurn = Math.round(difference / 360);
+    expect(Math.abs(difference - nearestTurn * 360)).toBeLessThanOrEqual(0.05);
+}
+
+for (const width of [1280, 390]) {
+    test('inspect and reset oriented collision boxes at width ' + width, async ({ page }, info) => {
+        const raw = await new NodeIO().read('assets/3d/layouts/arena-lanes/arena-lanes.glb');
+        const box = raw.getRoot().listNodes().find((node) => node.getName() === 'CoverAudit1')!;
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(studio);
+        await page.getByRole('button', { name: 'Arena lanes' }).click();
+        const boxes = page.getByRole('checkbox', { name: 'Collision boxes' });
+        await expect(boxes).toBeChecked({ timeout: 4000 });
+        const canvas = page.getByLabel('Three.js model');
+        const choice = page.getByRole('combobox', { name: 'Inspect' });
+        await choice.selectOption({ label: box.getName() });
+        await expect(page.getByText('Collision box', { exact: true })).toBeVisible();
+        await expectPose(page, box);
+        const size = box.getWorldScale().map((value) => value.toFixed(3)).join(', ') + ' m';
+        await expect(page.getByText('Size XYZ').locator('..')).toContainText(size);
+        await page.screenshot({ path: info.outputPath('boxes.png'), fullPage: true });
+        for (const name of ['Models', 'Proposed spawns', 'Interactions']) {
+            await page.getByRole('checkbox', { name }).uncheck();
+        }
+        await expect(choice).toHaveValue('cover-audit-1');
+        await expect(choice.getByRole('option')).toHaveCount(4);
+        const selected = await canvas.screenshot();
+        await choice.selectOption('cover-policy-2');
+        expect((await canvas.screenshot()).equals(selected)).toBe(false);
+        await canvas.dragTo(canvas, { sourcePosition: { x: 120, y: 160 }, targetPosition: { x: 250, y: 250 } });
+        await choice.selectOption('cover-audit-1');
+        expect((await canvas.screenshot()).equals(selected)).toBe(false);
+        await page.getByRole('button', { name: 'Reset view' }).click();
+        await expect.poll(async () => (await canvas.screenshot()).equals(selected)).toBe(true);
+        await boxes.uncheck();
+        await expect(choice).toBeDisabled();
+        await expect(page.getByText('No selection')).toBeVisible();
+        await expect(page.getByText('Size XYZ')).toHaveCount(0);
+        expect((await canvas.screenshot()).equals(selected)).toBe(false);
+        expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+}
+
 test('inspect interaction anchors with scenery, alone and with no layers selected', async ({ page }, info) => {
     await page.goto(studio);
     const interactions = page.getByRole('checkbox', { name: 'Interactions' });
@@ -219,12 +270,9 @@ test('inspect interaction anchors with scenery, alone and with no layers selecte
         await choice.selectOption({ label: anchor });
         await expect(page.getByText('Interaction anchor', { exact: true })).toBeVisible();
         await expect(page.getByText(action, { exact: true })).toBeVisible();
-        await expect(
-            page.getByText(node.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m', {
-                exact: true
-            })
-        ).toBeVisible();
+        await expectPose(page, node);
         await models.uncheck();
+        await page.getByRole('checkbox', { name: 'Collision boxes' }).uncheck();
         if (layout === 'arena-lanes') {
             await page.getByRole('checkbox', { name: 'Proposed spawns' }).uncheck();
         }
@@ -243,9 +291,6 @@ test(
     async ({ page }, info) => {
         const document = await new NodeIO().read('assets/3d/layouts/arena-lanes/arena-lanes.glb');
         const marker = document.getRoot().listNodes().find((node) => node.getName() === 'Spawn3')!;
-        const position = marker.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m';
-        const [, y, , w] = marker.getWorldRotation();
-        const yawDegrees = 2 * Math.atan2(y, w) * 180 / Math.PI;
         await page.goto(studio);
         const lanes = page.getByRole('button', { name: 'Arena lanes' });
         await lanes.click();
@@ -256,6 +301,7 @@ test(
         await expect(markers).toBeChecked({ timeout: 4000 });
         await expect(page.getByText(/5 m grid/)).toBeVisible();
         await page.getByRole('checkbox', { name: 'Interactions' }).uncheck();
+        await page.getByRole('checkbox', { name: 'Collision boxes' }).uncheck();
         await expect(choice.getByRole('option')).toHaveCount(22);
         const both = await canvas.screenshot();
         await markers.uncheck();
@@ -264,12 +310,7 @@ test(
         await markers.check();
         await choice.selectOption('spawn-3');
         await expect(page.getByText('Proposed spawn', { exact: true })).toBeVisible();
-        await expect(page.getByText(position, { exact: true })).toBeVisible();
-        const heading = page.getByText(/^-?\d+\.\d°$/);
-        await expect(heading).toBeVisible();
-        const difference = Number.parseFloat(await heading.innerText()) - yawDegrees;
-        const nearestTurn = Math.round(difference / 360);
-        expect(Math.abs(difference - nearestTurn * 360)).toBeLessThanOrEqual(0.05);
+        await expectPose(page, marker);
         const selected = await canvas.screenshot({ path: info.outputPath('both.png') });
         await models.uncheck();
         await expect(choice).toHaveValue('spawn-3');
@@ -372,7 +413,7 @@ test(
     }
 );
 
-test('an asymmetric landmark faces the same way as in the Babylon vault', async ({ page }) => {
+async function openLandmark(page: Page, collisionBoxes: readonly object[]) {
     const source = new Document();
     const buffer = source.createBuffer();
     const vertices = source.createAccessor().setType('VEC3').setBuffer(buffer)
@@ -388,8 +429,21 @@ test('an asymmetric landmark faces the same way as in the Babylon vault', async 
         files: { marker: 'marker.glb' },
         spawns: [],
         interactions: [],
+        collisionBoxes,
         placements: [{ id: 'one', anchor: 'Tip', model: 'marker', translation: [5, 1, 2], yaw: Math.PI / 2, scale: 2 }]
     }]);
+}
+
+test('collision corners determine the frame after a quarter turn', async ({ page }) => {
+    await openLandmark(page, [
+        { id: 'box', anchor: 'Wall', translation: [5, 4, 0], yaw: Math.PI / 2, dimensions: [4, 6, 8] }
+    ]);
+    // After yaw the eight-metre depth spans X and the four-metre width spans Z.
+    await expect(page.getByLabel('Three.js model')).toHaveAttribute('data-bounds', '-1,1,-2,9,7,6');
+});
+
+test('an asymmetric landmark faces the same way as in the Babylon vault', async ({ page }) => {
+    await openLandmark(page, []);
     await expect(page.getByLabel('Placement')).toHaveValue('one');
     await expect(page.getByRole('checkbox', { name: 'Interactions' })).toBeHidden();
     // In Babylon the loaded vertices reflect X. Mirror the final Z back into Studio coordinates.

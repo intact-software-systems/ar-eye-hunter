@@ -28,6 +28,7 @@ const west = { id: 'west', anchor: 'West', model };
 const east = { id: 'east', anchor: 'East', model };
 const spawn = { id: 'entry', anchor: 'Entry' };
 const interaction = { id: 'console', anchor: 'Console', action: 'open-door' };
+const box = { id: 'barrier', anchor: 'Barrier' };
 const description = { id: 'hall', sourceRevision: '1', creator: 'Studio', rights: 'Original', placements: [west, east] };
 const app = 'test-game';
 let root: string;
@@ -54,8 +55,8 @@ beforeEach(() => {
 });
 
 it.each(['serve', 'build'] as const)('embeds the selected layout with base-relative model URLs for %s', async (command) => {
-    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [spawn], interactions: [interaction] }));
-    writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }, { name: 'Console' }]);
+    writeFileSync(sidecar, JSON.stringify({ ...description, spawns: [spawn], interactions: [interaction], collisionBoxes: [box] }));
+    writeLayout([{ name: 'East' }, { name: 'West' }, { name: 'Entry' }, { name: 'Console' }, { name: 'Barrier' }]);
     const directory = join(root, 'apps', app);
     const config = await resolveConfig({
         root: directory,
@@ -90,13 +91,14 @@ it('composes nested transforms in glTF space and shares one unchanged model inde
     const index = join(original.directory, 'index.json');
     const bytes = readFileSync(index);
     writeFileSync(selection, '["hall"]');
-    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120, spawns: [spawn], interactions: [interaction] }));
+    writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres: 120, spawns: [spawn], interactions: [interaction], collisionBoxes: [box] }));
     writeLayout([
-        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1, 3, 4] },
+        { name: 'Bay', translation: [2, 0, 3], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 2, 2], children: [1, 3, 4, 5] },
         { name: 'West', translation: [1, 0, 0], rotation: [0, -0.5, 0, Math.sqrt(0.75)], scale: [0.25, 0.25, 0.25] },
         { name: 'East' },
         { name: 'Entry', translation: [0, 1, 2] },
-        { name: 'Console', translation: [2, 3, 1], scale: [0.75, 0.75, 0.75] }
+        { name: 'Console', translation: [2, 3, 1], scale: [0.75, 0.75, 0.75] },
+        { name: box.anchor, translation: [3, 1, -1], rotation: [0, -0.5, 0, Math.sqrt(0.75)], scale: [3, 1, 0.5] }
     ], [0, 2]);
     const prepared = await readPrepared();
     expect(prepared.layouts.hall.referenceSpanMetres).toBe(120);
@@ -105,6 +107,14 @@ it('composes nested transforms in glTF space and shares one unchanged model inde
     ]);
     expect(prepared.layouts.hall.interactions).toEqual([
         { ...interaction, translation: [expect.closeTo(4), 6, expect.closeTo(-1)], yaw: expect.closeTo(Math.PI / 2), scale: 1.5 }
+    ]);
+    expect(prepared.layouts.hall.collisionBoxes).toEqual([
+        {
+            ...box,
+            translation: [expect.closeTo(0), 2, expect.closeTo(-3)],
+            yaw: expect.closeTo(Math.PI / 6),
+            dimensions: [expect.closeTo(6), 2, expect.closeTo(1)]
+        }
     ]);
     expect(prepared.layouts.hall.placements).toEqual([
         { ...east, translation: [0, 0, 0], yaw: 0, scale: 1 },
@@ -137,6 +147,27 @@ it.each([
     expect((await prepareGameAssets(root, app)).left).toMatch(issue);
 });
 
+it.each([
+    { item: { ...box, id: interaction.id }, issue: /duplicate.*console/ },
+    { item: { ...box, anchor: interaction.anchor }, issue: /Console.*once/ },
+    { item: { ...box, dimensions: [1, 2, 3] }, issue: /collisionBoxes.*additional/ }
+])('rejects invalid collision box binding $item', async ({ item, issue }) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, interactions: [interaction], collisionBoxes: [item] }));
+    writeLayout([{ name: 'West' }, { name: 'East' }, { name: 'Console' }, { name: box.anchor, scale: [2, 1, 3] }]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
+it.each([
+    { leaf: { scale: [0, 1, 1] }, issue: /Barrier.*scale/ },
+    { leaf: { scale: [1, -2, 1] }, issue: /Barrier.*scale/ },
+    { leaf: { rotation: [1, 0, 0, 0] }, issue: /Barrier.*yaw/ },
+    { leaf: { scale: [1, 2, 3] }, parent: { scale: [1, 2, 1] }, issue: /Bay.*uniform/ }
+])('rejects invalid collision transforms $leaf $parent', async ({ leaf, parent, issue }) => {
+    writeFileSync(sidecar, JSON.stringify({ ...description, collisionBoxes: [box] }));
+    writeLayout([{ name: 'West' }, { name: 'East' }, { name: 'Bay', children: [3], ...parent }, { name: box.anchor, ...leaf }], [0, 1, 2]);
+    expect((await prepareGameAssets(root, app)).left).toMatch(issue);
+});
+
 it.each([0, -2, '120'])('rejects an unusable reference span %s', async (referenceSpanMetres) => {
     writeFileSync(sidecar, JSON.stringify({ ...description, referenceSpanMetres }));
     expect((await prepareGameAssets(root, app)).left).toMatch(/referenceSpanMetres/);
@@ -149,7 +180,7 @@ it('keeps the previous index and GLBs after a simultaneous valid model edit and 
     const asset = await io.read(source);
     asset.getRoot().listMaterials()[0].setBaseColorFactor([0.1, 0.2, 0.3, 1]);
     writeFileSync(source, await io.writeBinary(asset));
-    writeFileSync(sidecar, JSON.stringify({ ...description, placements: [{ ...west, anchor: 'Lost' }, east] }));
+    writeFileSync(sidecar, JSON.stringify({ ...description, collisionBoxes: [{ ...box, anchor: 'Lost' }] }));
     expect((await prepareGameAssets(root, app)).left).toMatch(/test-game.*hall.*Lost/);
     expect(readdirSync(prepared.directory).map((file) => readFileSync(join(prepared.directory, file)))).toEqual(before);
     writeFileSync(sidecar, JSON.stringify(description));

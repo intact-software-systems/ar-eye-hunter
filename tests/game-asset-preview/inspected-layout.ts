@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 import type { LayoutAnchor } from '../../packages/game-assets/layout.ts';
+import type { LayoutCollisionBox } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
 
 import { InspectedModel, readStudioModel } from './inspected-model.ts';
 import type { StudioLayout } from './vite.config.ts';
@@ -12,11 +13,16 @@ export class InspectedLayout {
     readonly models = new THREE.Group();
     readonly spawns = new THREE.Group();
     readonly interactions = new THREE.Group();
+    readonly collisionBoxes = new THREE.Group();
     readonly bounds = new THREE.Box3();
     private readonly axes = new THREE.AxesHelper(1);
-    private readonly highlight = new THREE.BoxHelper(this.models, 0x75e4ce);
+    private readonly highlight = new THREE.BoxHelper(this.models, 0xffde66);
     private readonly sources = new Map<string, InspectedModel>();
-    private readonly anchors = new Map<string, THREE.Group>();
+    private readonly boundedAnchors = new Map<string, THREE.Group>();
+    private readonly edges = createBoxEdges();
+    private readonly cyan = new THREE.LineBasicMaterial({ color: 0x54dcff, depthTest: false });
+    private readonly selected = new THREE.LineBasicMaterial({ color: 0xff527d, depthTest: false });
+    private readonly outlines = new Map<string, THREE.LineSegments>();
     private readonly diamond = createInteractionPointer();
     private readonly lilac = new THREE.MeshBasicMaterial({ color: 0xd0a4ff, side: THREE.DoubleSide, depthTest: false });
     private readonly arrow = createFacingArrow();
@@ -25,7 +31,10 @@ export class InspectedLayout {
 
     constructor(asset: StudioLayout) {
         this.asset = asset;
-        this.root.add(this.models, this.spawns, this.interactions, this.axes, this.highlight);
+        // A fitted proxy may coincide exactly with a selected model's bounds.
+        this.highlight.renderOrder = 7;
+        this.highlight.material.depthTest = false;
+        this.root.add(this.models, this.spawns, this.interactions, this.collisionBoxes, this.axes, this.highlight);
     }
 
     async load() {
@@ -59,6 +68,13 @@ export class InspectedLayout {
             const marker = this.addMarker(interaction, this.interactions, length);
             marker.add(new THREE.Mesh(this.diamond, this.lilac));
         }
+        for (const box of this.asset.collisionBoxes) {
+            const outline = new THREE.LineSegments(this.edges, this.cyan);
+            outline.renderOrder = 6;
+            this.outlines.set(box.id, outline);
+            this.addAnchor(box, this.collisionBoxes).add(outline);
+        }
+        this.bounds.expandByObject(this.collisionBoxes, true);
         this.bounds.expandByObject(this.spawns, true);
         this.bounds.expandByObject(this.interactions, true);
     }
@@ -73,19 +89,28 @@ export class InspectedLayout {
         return marker;
     }
 
-    private addAnchor(item: LayoutAnchor, layer: THREE.Group) {
+    private addAnchor(item: LayoutAnchor | LayoutCollisionBox, layer: THREE.Group) {
         const anchor = new THREE.Group();
         anchor.name = item.anchor;
         anchor.position.fromArray(item.translation);
         anchor.rotation.y = item.yaw;
-        anchor.scale.setScalar(item.scale);
-        this.anchors.set(item.id, anchor);
+        if ('dimensions' in item) {
+            anchor.scale.fromArray(item.dimensions);
+        }
+        else {
+            anchor.scale.setScalar(item.scale);
+            this.boundedAnchors.set(item.id, anchor);
+        }
         layer.add(anchor);
         return anchor;
     }
 
     select(id: string) {
-        const anchor = this.anchors.get(id);
+        const anchor = this.boundedAnchors.get(id);
+        // Colour the wire itself so selection keeps the authored orientation.
+        for (const [key, outline] of this.outlines) {
+            outline.material = key === id ? this.selected : this.cyan;
+        }
         this.highlight.visible = !!anchor;
         if (anchor) {
             this.highlight.setFromObject(anchor);
@@ -96,6 +121,9 @@ export class InspectedLayout {
         this.root.removeFromParent();
         this.axes.dispose();
         this.highlight.dispose();
+        this.edges.dispose();
+        this.cyan.dispose();
+        this.selected.dispose();
         this.diamond.dispose();
         this.lilac.dispose();
         this.amber.dispose();
@@ -110,6 +138,13 @@ export class InspectedLayout {
             source.dispose();
         }
     }
+}
+
+function createBoxEdges() {
+    const cube = new THREE.BoxGeometry();
+    const edges = new THREE.EdgesGeometry(cube);
+    cube.dispose();
+    return edges;
 }
 
 function createInteractionPointer() {

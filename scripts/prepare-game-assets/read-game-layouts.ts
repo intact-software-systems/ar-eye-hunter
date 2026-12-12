@@ -1,4 +1,3 @@
-import { NodeIO, type Node } from '@gltf-transform/core';
 import { Ajv } from 'ajv';
 import {
     lstat,
@@ -17,15 +16,20 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import { identifier, type SelectedAsset } from './asset-description.ts';
 import { readAssetSource } from './read-asset-source.ts';
-import { readCoreGlb } from './read-core-glb.ts';
+import { readLayoutGraph, readWorldTransform, type LayoutGraph, type LayoutTransform } from './read-layout-graph.ts';
 
 export interface LayoutInteraction extends LayoutAnchor {
     readonly action: string;
 }
 
+export interface LayoutCollisionBox extends Omit<LayoutAnchor, 'scale'> {
+    readonly dimensions: LayoutTransform['scale'];
+}
+
 export interface PreparedLayout extends GameLayout {
     readonly spawns: readonly LayoutAnchor[];
     readonly interactions: readonly LayoutInteraction[];
+    readonly collisionBoxes: readonly LayoutCollisionBox[];
 }
 
 export type PreparedLayouts = Readonly<Record<string, PreparedLayout>>;
@@ -38,6 +42,7 @@ interface LayoutDescription {
     readonly referenceSpanMetres?: number;
     readonly placements: readonly Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[];
     readonly spawns?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
+    readonly collisionBoxes?: readonly Pick<LayoutAnchor, 'id' | 'anchor'>[];
     readonly interactions?: readonly Pick<LayoutInteraction, 'id' | 'anchor' | 'action'>[];
 }
 
@@ -62,6 +67,7 @@ const isDescription = schema.compile<LayoutDescription>({
         rights: text,
         referenceSpanMetres: { type: 'number', exclusiveMinimum: 0 },
         spawns: { type: 'array', items: binding },
+        collisionBoxes: { type: 'array', items: binding },
         interactions: {
             type: 'array',
             items: {
@@ -133,34 +139,11 @@ async function readLayout(
         if (metadata.id !== layout) {
             return Either.ofLeft(`layout.json ID ${metadata.id}, expected ${layout}`);
         }
-        const io = new NodeIO();
-        const binary = await readCoreGlb(io, glb);
-        if (!binary.right) {
-            return Either.ofLeft(String(binary.left));
+        const graph = await readLayoutGraph(glb);
+        if (!graph.right) {
+            return Either.ofLeft(String(graph.left));
         }
-        const unsupported = Object.keys(binary.right.json).filter((key) =>
-            !['asset', 'scene', 'scenes', 'nodes', 'extras'].includes(key)
-        );
-        if (unsupported.length) {
-            return Either.ofLeft(`unsupported ${unsupported.join(', ')}, expected transform-only layout`);
-        }
-        const root = (await io.readJSON(binary.right)).getRoot();
-        const scenes = root.listScenes();
-        if (scenes.length !== 1) {
-            return Either.ofLeft(`scenes actual ${scenes.length}, expected one scene`);
-        }
-        const nodes: Node[] = [];
-        scenes[0].traverse((node) => nodes.push(node));
-        if (nodes.length !== root.listNodes().length) {
-            return Either.ofLeft('expected every node reachable from the scene');
-        }
-        for (const node of nodes) {
-            const issues = validateTransform(node);
-            if (issues.length) {
-                return Either.ofLeft(`${node.getName()} ${issues.join(', ')}`);
-            }
-        }
-        return toPreparedLayout(metadata, nodes, models);
+        return toPreparedLayout(metadata, graph.right, models);
     }
     catch (error) {
         return Either.ofLeft(`layout actual ${String(error)}, expected layout.json and self-contained GLB`);
@@ -169,39 +152,35 @@ async function readLayout(
 
 function toPreparedLayout(
     description: LayoutDescription,
-    nodes: readonly Node[],
+    graph: LayoutGraph,
     models: ReadonlySet<string>
 ): Either<string, PreparedLayout> {
     const ids = new Set<string>();
     const placements: LayoutPlacement[] = [];
     const spawns: LayoutAnchor[] = [];
     const interactions: LayoutInteraction[] = [];
-    const leaves = new Set(nodes.filter((node) => !node.listChildren().length));
-    const bindings = [
-        ...description.placements.map((item) => ({ ...item, kind: 'model' as const })),
-        ...(description.spawns ?? []).map((item) => ({ ...item, kind: 'spawn' as const })),
-        ...(description.interactions ?? []).map((item) => ({ ...item, kind: 'interaction' as const }))
-    ];
-    for (const item of bindings) {
+    const collisionBoxes: LayoutCollisionBox[] = [];
+    const leaves = new Set(graph.leaves);
+    for (const item of layoutBindings(description)) {
         if (ids.has(item.id)) {
             return Either.ofLeft(`duplicate layout ID ${item.id}`);
         }
         ids.add(item.id);
-        const matches = nodes.filter((node) => node.getName() === item.anchor);
+        const matches = graph.nodes.filter((node) => node.getName() === item.anchor);
         if (matches.length !== 1 || !leaves.delete(matches[0])) {
             return Either.ofLeft(`${item.anchor} expected a unique leaf mapped exactly once`);
         }
-        const matrix = matches[0].getWorldMatrix();
-        if (!matrix.every(Number.isFinite) || matrix[5] <= 0) {
-            return Either.ofLeft(`${item.anchor} expected finite world pose with positive scale`);
+        const result = readWorldTransform(matches[0], item.kind === 'box');
+        if (!result.right) {
+            return Either.ofLeft(item.anchor + ' ' + result.left);
         }
-        const pose: LayoutAnchor = {
-            id: item.id,
-            anchor: item.anchor,
-            translation: [matrix[12], matrix[13], matrix[14]],
-            yaw: Math.atan2(matrix[8], matrix[10]),
-            scale: matrix[5]
-        };
+        const { translation, yaw, scale } = result.right;
+        const transform = { id: item.id, anchor: item.anchor, translation, yaw };
+        if (item.kind === 'box') {
+            collisionBoxes.push({ ...transform, dimensions: scale });
+            continue;
+        }
+        const pose = { ...transform, scale: scale[1] };
         if (item.kind === 'interaction') {
             interactions.push({ ...pose, action: item.action });
         }
@@ -222,23 +201,20 @@ function toPreparedLayout(
         referenceSpanMetres: description.referenceSpanMetres,
         placements: placements.sort(compareAnchors),
         spawns: spawns.sort(compareAnchors),
-        interactions: interactions.sort(compareAnchors)
+        interactions: interactions.sort(compareAnchors),
+        collisionBoxes: collisionBoxes.sort(compareAnchors)
     });
 }
 
-function compareAnchors(a: LayoutAnchor, b: LayoutAnchor) {
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+function layoutBindings(description: LayoutDescription) {
+    return [
+        ...description.placements.map((item) => ({ ...item, kind: 'model' as const })),
+        ...(description.spawns ?? []).map((item) => ({ ...item, kind: 'spawn' as const })),
+        ...(description.interactions ?? []).map((item) => ({ ...item, kind: 'interaction' as const })),
+        ...(description.collisionBoxes ?? []).map((item) => ({ ...item, kind: 'box' as const }))
+    ];
 }
 
-function validateTransform(node: Node): readonly string[] {
-    const issues: string[] = [];
-    const scale = node.getScale();
-    if (scale.some((value) => value <= 0 || Math.abs(value / scale[0] - 1) > 1e-6)) {
-        issues.push('expected positive uniform scale');
-    }
-    const [x, , z] = node.getRotation();
-    if (Math.hypot(x, z) > 1e-6) {
-        issues.push('expected upright yaw rotation');
-    }
-    return issues;
+function compareAnchors(a: Pick<LayoutAnchor, 'id'>, b: Pick<LayoutAnchor, 'id'>) {
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }

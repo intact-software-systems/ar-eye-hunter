@@ -16,6 +16,7 @@ footer.layout label { margin: 0; max-width: 100%; }
 #layers:not([hidden]) { display: flex; flex-wrap: wrap; gap: 16px; }
 #layers label { cursor: pointer; gap: 7px; }
 #interactions { accent-color: #d0a4ff; }
+#collision-boxes { accent-color: #54dcff; }
 #spawns { accent-color: #ffaf70; }
 #pose { color: var(--accent); }
 #placement { min-width: 0; max-width: min(48vw, 190px); }
@@ -59,7 +60,7 @@ article { min-height: 0; display: grid; grid-template-rows: minmax(0,1fr) auto; 
 #stage canvas:active { cursor: grabbing; }
 h1, #status, .gesture { position: absolute; left: 22px; pointer-events: none; z-index: 1; text-shadow: 0 1px 4px #101722; }
 h1 { top: 16px; font-size: clamp(20px, 2vw, 28px); letter-spacing: -.7px; }
-#status { right: 10px; top: 54px; font-size: 13px; color: var(--accent); }
+#status { text-wrap: balance; right: 10px; top: 54px; font-size: 13px; color: var(--accent); }
 .gesture { bottom: 18px; }
 footer { padding: 14px 18px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 #play { min-width: 72px; justify-content: center; background: var(--accent); color: #101722; font-weight: 650; }
