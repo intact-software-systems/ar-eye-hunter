@@ -1,10 +1,12 @@
 import { decodeReceipt, isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import { computeParticipants, type Agent, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
 import { validateMixedRtcRunId } from './mixed-rtc-pair.ts';
+
 interface Received {
     readonly counts: ReadonlyMap<string, number>;
     readonly valid: boolean;
 }
+
 export interface FleetReport {
     readonly planned: number;
     readonly ready: number;
@@ -33,7 +35,13 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         cloudflareToCloudflare: createCounts()
     };
     const received = computeReceived(evidence, index);
-    let valid = received.valid && index.byId.size === planned && !validateMixedRtcRunId(evidence.runId).length;
+    const starts = evidence.rows.filter(isJsonObject).filter((row) =>
+        typeof row.commandId === 'string' &&
+        row.commandId.startsWith('distributed-dist-' + evidence.runId + '-start-') &&
+        row.commandId.endsWith('-rtc-absence-wait-recipe')
+    );
+    let valid = starts.length === planned && received.valid && index.byId.size === planned &&
+        !validateMixedRtcRunId(evidence.runId).length;
     for (const sender of index.byId.values()) {
         if (!sender.succeeded) {
             valid = false;

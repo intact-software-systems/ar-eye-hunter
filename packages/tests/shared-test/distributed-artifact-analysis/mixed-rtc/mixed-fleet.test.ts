@@ -14,13 +14,12 @@ it('limits each provider independently and computes the resource envelope', () =
     expect(plan?.budget).toMatchObject({ cloudflarePeak: 5, maxDirectedMessages: 90, jobMinutes: 15 });
 });
 
-function createTree() {
-    const plan = computeMixedFleet('2', '1');
+function createTrial(edges = [[1], [0, 2], [1]]) {
+    const plan = computeMixedFleet('2', String(edges.length - 2));
     if (!plan) {
         throw new Error('Invalid fixture');
     }
     const agents = [...plan.roster.github, ...plan.roster.cloudflare];
-    const edges = [[1], [0, 2], [1]];
     const rows = agents.map((agentId, index) => {
         const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
         const peerIds = edges[index].map((peer) => 'session-' + peer);
@@ -61,7 +60,7 @@ function createTree() {
 }
 
 it('checks every targeted neighbor in both directions without assuming a complete mesh', () => {
-    const trial = createTree();
+    const trial = createTrial();
     const report = computeFleetReceipts(trial);
     expect(report.passed).toBe(true);
     expect(report.delivery.githubToGithub).toEqual({ planned: 2, sent: 2, received: 2, missing: 0, duplicates: 0 });
@@ -71,7 +70,7 @@ it('checks every targeted neighbor in both directions without assuming a complet
 });
 
 it('never lets a duplicate mask a missing receipt, a failed send or a different room', () => {
-    const trial = createTree();
+    const trial = createTrial();
     const events = [...trial.events.slice(0, -1), trial.events[2]];
     const report = computeFleetReceipts({ ...trial, events });
     expect(report.passed).toBe(false);
@@ -84,4 +83,21 @@ it('never lets a duplicate mask a missing receipt, a failed send or a different 
     trial.rows[0].ok = true;
     trial.events[0].value.payload.roomId = 'other';
     expect(computeFleetReceipts(trial).passed).toBe(false);
+});
+
+it('rejects disconnected reciprocal pairs even when both provider directions pass', () => {
+    const trial = createTrial([[2], [3], [0], [1]]);
+    const report = computeFleetReceipts(trial);
+    expect(report.delivery.githubToCloudflare.received).toBe(2);
+    expect(report.delivery.cloudflareToGithub.received).toBe(2);
+    expect(report.passed).toBe(false);
+});
+
+it('rejects unplanned participants, mismatched senders and asymmetric targets', () => {
+    const trial = createTrial();
+    const extra = { ...trial.rows[0], agentId: 'extra', commandId: 'distributed-dist-trial-start-extra-rtc-absence-wait-recipe' };
+    expect(computeFleetReceipts({ ...trial, rows: [...trial.rows, extra] }).passed).toBe(false);
+    trial.events[0].value.payload.data.actor = 'other';
+    expect(computeFleetReceipts(trial).passed).toBe(false);
+    expect(computeFleetReceipts(createTrial([[1], [2], [1]])).passed).toBe(false);
 });

@@ -78,11 +78,15 @@ export async function runHostedRecipe(
     }
 }
 
+interface FleetReceipts extends FleetReport {
+    readonly observations: readonly MixedRtcObservation[];
+}
+
 async function readReceipts(
     config: HostedRecipeConfig,
     rows: JsonValue[],
     samples: JsonValue[]
-): Promise<MixedRtcReceipts | (FleetReport & { readonly observations: readonly MixedRtcObservation[]; })> {
+): Promise<MixedRtcReceipts | FleetReceipts> {
     const { roster, runId } = config;
     if (roster.github.length + roster.cloudflare.length === 2) {
         return computeMixedRtcReceipts(runId, rows, samples);
