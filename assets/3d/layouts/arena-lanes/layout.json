@@ -1,6 +1,6 @@
 {
   "id": "arena-lanes",
-  "sourceRevision": "3",
+  "sourceRevision": "4",
   "creator": "Codex",
   "rights": "Original layout for reuse in Rallar games. No third-party assets.",
   "referenceSpanMetres": 120,
@@ -157,6 +157,24 @@
       "id": "pickup-committee",
       "anchor": "PickupCommittee",
       "action": "pickup"
+    }
+  ],
+  "collisionBoxes": [
+    {
+      "id": "cover-audit-1",
+      "anchor": "CoverAudit1"
+    },
+    {
+      "id": "cover-audit-2",
+      "anchor": "CoverAudit2"
+    },
+    {
+      "id": "cover-policy-1",
+      "anchor": "CoverPolicy1"
+    },
+    {
+      "id": "cover-policy-2",
+      "anchor": "CoverPolicy2"
     }
   ]
 }
