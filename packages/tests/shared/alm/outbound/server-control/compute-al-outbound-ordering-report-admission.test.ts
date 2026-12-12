@@ -1,9 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import type { ALOutboundReportTrackPositions } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundObservedSend } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts';
-import { toALOutboundRecordedSentPositionUnwinds } from '@shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts';
+import {
+    toALOutboundRecordedSentPositionUnwinds,
+    type ALOutboundReportTrackPositions
+} from '@shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 const EXPIRE_AT = 60_000;

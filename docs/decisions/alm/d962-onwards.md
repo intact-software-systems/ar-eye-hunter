@@ -4186,7 +4186,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   that gave up with `submissionAttempted` false. A row an earlier attempt processed, and an attempt a
   disposed runtime stopped, still finish `COMPLETED`. The report reads the RTC pair's sent row of the
   message, the canonical row and each send row (served recipients and status), the read D795's
-  latest-wins rule uses (`readALOutboundObservedSentRow`), only when that pair recorded the reported
+  latest-wins rule uses (`readALOutboundRecordedSends`), only when that pair recorded the reported
   sequence: two reads and one per send more. A send reached nobody when it is `ABORTED`, or still
   `NEW` or `RETRY` with no attempt run; one completed, failed, in flight under its lease, or gone may
   have (`mayALOutboundSendsReach`). D795's latest-wins rule now also counts an `ABORTED` send as

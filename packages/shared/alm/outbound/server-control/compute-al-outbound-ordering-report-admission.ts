@@ -6,15 +6,40 @@ import {
 } from '../admission/al-outbound-admission-mutations.ts';
 import type {
     ALOutboundMessageVersion,
-    ALOutboundReportTrackPositions,
+    ALOutboundSentPositions,
     ALOutboundVersionedClientRecord
 } from '../admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
 import {
     computeALOutboundRoomSentFloorReport,
-    toALOutboundRoomSentFloorExpiryMs
+    toALOutboundRoomSentFloorExpiryMs,
+    type ALOutboundRoomSentFloorRow
 } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
-import { mayALOutboundSendsReach } from '../admission/sequencing/to-al-outbound-priors-past-superseded.ts';
+import {
+    mayALOutboundSendsReach,
+    type ALOutboundObservedSend
+} from '../admission/sequencing/to-al-outbound-priors-past-superseded.ts';
+
+/**
+ * The rows an ordering report answers: each recipient it says the server sent the sequence, in the namespace the
+ * session's pairs share, as last sent on the reported message's track, and that track's room-wide sent position.
+ */
+export interface ALOutboundReportTrackPositions {
+    readonly positions: ALOutboundSentPositions;
+    readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
+    /** Every recipient's own sent position of the recording carrier pair on the track; empty beside none. */
+    readonly recordedPositions: Readonly<Record<string, number>>;
+    /**
+     * The origin record the reported copy stated: each recipient's last RTC-carried sequence below it, absent for
+     * none; undefined for a copy no longer held or beside no recording carrier.
+     */
+    readonly originPriorSeqByRecipient: Readonly<Record<string, number>> | undefined;
+    /**
+     * The recording carrier pair's sends of the reported message, each with the recipients it serves and its status
+     * (D1108); undefined when that pair recorded nobody at the reported sequence, or its row of the message is gone.
+     */
+    readonly recordedSends: readonly ALOutboundObservedSend[] | undefined;
+}
 
 /** What one origin holds about the message an ordering report names, read in one session. */
 export interface ALOutboundOrderingReportAdmissionSurface {

@@ -254,16 +254,17 @@ describe('the status a hand-over or cancel leaves on a send row (D1108)', () => 
     });
 
     it('completes, not aborts, a send an earlier attempt of the row processed: that attempt may have reached someone', async () => {
-        let runtime: ALOutboundMessageRuntime<OutboundTestPayload> | undefined;
-        const fixture = createHandOverFixture(true, 60_000, async (_prepared, _phase, lifecycle) => {
-            void runtime!.handOver(lifecycle.canonicalMessage.id.msgId);
-            return { status: 'failed', submissionAttempted: true, reason: 'The channel closed mid-write.' };
-        });
-        runtime = fixture.runtime;
-        const claims = holdOutboundClaims(fixture.stores);
+        const fixture = createHandOverFixture(true, 60_000, async () => ({
+            status: 'failed',
+            submissionAttempted: true,
+            reason: 'The channel closed mid-write.'
+        }));
         const message = createOutboundMessage('hand-over-after-failed-attempt');
         await fixture.runtime.enqueueIfAbsent(message);
-        await claims.release(fixture.runtime);
+        await runOutboundWorkTask(fixture.runtime);
+        expect(await readSendStatuses(fixture.stores, message.id.msgId)).toEqual([EntityStatus.RETRY]);
+
+        await fixture.runtime.handOver(message.id.msgId);
 
         await vi.waitFor(async () => {
             await runOutboundWorkTask(fixture.runtime);

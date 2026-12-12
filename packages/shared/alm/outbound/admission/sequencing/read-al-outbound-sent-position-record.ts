@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import type { ALOrderingReportPayload } from '../../../../al-contracts/al-control.ts';
 import { decodePersistedALMessageRow } from '../../../../al-contracts/al-message-persistence-validation.ts';
 import { toALOrderingTrackKey } from '../../../../al-contracts/al-runtime.ts';
 import type { Key, ResourceEntry } from '../../../../queuebox/ResourceEntry.ts';
@@ -127,7 +128,7 @@ async function readSentPositionPriors(
  * A pair's sent row of `msgId`, its canonical row, and every send its `sendEffectIds` name with the recipients each
  * serves and its status: one read each, the sends in parallel. A row or canonical row not found reads no sends.
  */
-export async function readALOutboundObservedSentRow<TPrepared>(
+async function readALOutboundObservedSentRow<TPrepared>(
     reads: ALOutboundObservedSentRowReads<TPrepared>,
     msgId: string
 ): Promise<ALOutboundObservedSentRow> {
@@ -141,6 +142,22 @@ export async function readALOutboundObservedSentRow<TPrepared>(
         stored.sendEffectIds.map((effectId) => readObservedSend(reads, effectId, message))
     );
     return { stored, canonical, sends };
+}
+
+/**
+ * The sends of a message a pair recorded at the report's sequence, read as `readALOutboundObservedSentRow` reads them
+ * (D1108); undefined when the pair recorded nobody at that sequence, or its row of the message is gone.
+ */
+export async function readALOutboundRecordedSends<TPrepared>(
+    reads: ALOutboundObservedSentRowReads<TPrepared>,
+    recordedPositions: Readonly<Record<string, number>>,
+    report: Pick<ALOrderingReportPayload, 'msgId' | 'seq'>
+): Promise<readonly ALOutboundObservedSend[] | undefined> {
+    if (!Object.values(recordedPositions).includes(report.seq)) {
+        return undefined;
+    }
+    const row = await readALOutboundObservedSentRow(reads, report.msgId);
+    return row.stored === undefined || row.canonical === undefined ? undefined : row.sends;
 }
 
 async function readObservedSend<TPrepared>(

@@ -710,7 +710,7 @@ function createReadLoggingBackend(inner: ALAdmissionWorkBackend) {
             })
         );
     return Object.assign(backend, {
-        async logReads(run: () => Promise<unknown>): Promise<readonly string[]> {
+        async logReads<TResult>(run: () => Promise<TResult>): Promise<readonly string[]> {
             logged = [];
             await run();
             const keys = logged;

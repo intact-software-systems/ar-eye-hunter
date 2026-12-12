@@ -61,7 +61,10 @@ import {
     type ALOrderingIndexedSequence,
     type ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
-import { toALOrderingReportReachedPeerIds } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
+import {
+    toALOrderingReportReachedPeerIds,
+    type ALOutboundReportTrackPositions
+} from '../server-control/compute-al-outbound-ordering-report-admission.ts';
 import { toALOutboundAttemptSendEffectIds } from '../to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 import {
@@ -82,7 +85,6 @@ import type {
     ALOutboundPreparedMessageDecoder,
     ALOutboundRepairPlanner,
     ALOutboundRepairReadDto,
-    ALOutboundReportTrackPositions,
     ALOutboundSendAttemptIdentity,
     ALOutboundSupersedenceReadState
 } from './al-outbound-admission-store.ts';
@@ -119,9 +121,10 @@ import {
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 import {
-    readALOutboundObservedSentRow,
+    readALOutboundRecordedSends,
     readALOutboundSentPositionRecord,
     toALOutboundSentPositionRecording,
+    type ALOutboundObservedSentRowReads,
     type ALOutboundSentPositionRecording
 } from './sequencing/read-al-outbound-sent-position-record.ts';
 import {
@@ -141,7 +144,6 @@ import {
     type ALOutboundCarrierPriorWalk,
     type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
-import type { ALOutboundObservedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
 
@@ -298,10 +300,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const supersedence = await this.readSupersedenceFence({ session, outgoing: input, plan: minted.plan, nowMs });
         const recording = toALOutboundSentPositionRecording(input, stored);
         const recorded = await readALOutboundSentPositionRecord({
-            namespace: this.namespace,
-            decodePrepared: this.decodePrepared,
-            readStoredMessage: (msgId) => this.readStoredMessage(session, msgId),
-            readQueueItem: (key) => this.readQueueItem(session, key),
+            ...this.toObservedSentRowReads(session, this.namespace),
             readTrackRows: (trackKey) => this.toTrackRowReads(session, trackKey),
             nowMs
         }, {
@@ -694,17 +693,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
         session: ALAdmissionReadSession,
         msgId: string
     ): Promise<ALStoredOutboundMessage | undefined> {
-        return await this.readStoredMessageIn(session, this.namespace, msgId);
-    }
-
-    private async readStoredMessageIn(
-        session: ALAdmissionReadSession,
-        namespace: string,
-        msgId: string
-    ): Promise<ALStoredOutboundMessage | undefined> {
         return await this.readValue(
             session,
-            toALOutboundSentMessageKey(namespace, msgId),
+            toALOutboundSentMessageKey(this.namespace, msgId),
             (value) => decodeALOutboundSentMessage(value, msgId)
         );
     }
@@ -1021,28 +1012,32 @@ export class ALOutboundAdmissionReads<TPrepared> {
             originPriorSeqByRecipient: sent === undefined
                 ? undefined
                 : sent.msg.ordering?.originPriorSeqByRecipient ?? {},
-            recordedSends: recording !== undefined && Object.values(recordedPositions).includes(report.seq)
-                ? await this.readRecordedSends(session, recording, report.msgId)
-                : undefined
+            recordedSends: recording === undefined
+                ? undefined
+                : await readALOutboundRecordedSends(
+                    this.toObservedSentRowReads(session, recording),
+                    recordedPositions,
+                    report
+                )
         };
     }
 
-    /**
-     * The recording carrier pair's sends of a message it handed over, as D795's latest-wins read reads a superseded
-     * row's: its sent row, the canonical row, and one read per send (D1108).
-     */
-    private async readRecordedSends(
+    /** The reads of a pair's sent row of a message and its sends, in `namespace` (D795, D1108). */
+    private toObservedSentRowReads(
         session: ALAdmissionReadSession,
-        recording: string,
-        msgId: string
-    ): Promise<readonly ALOutboundObservedSend[] | undefined> {
-        const row = await readALOutboundObservedSentRow({
-            namespace: recording,
+        namespace: string
+    ): ALOutboundObservedSentRowReads<TPrepared> {
+        return {
+            namespace,
             decodePrepared: this.decodePrepared,
-            readStoredMessage: (storedMsgId) => this.readStoredMessageIn(session, recording, storedMsgId),
+            readStoredMessage: (msgId) =>
+                this.readValue(
+                    session,
+                    toALOutboundSentMessageKey(namespace, msgId),
+                    (value) => decodeALOutboundSentMessage(value, msgId)
+                ),
             readQueueItem: (key) => this.readQueueItem(session, key)
-        }, msgId);
-        return row.stored === undefined || row.canonical === undefined ? undefined : row.sends;
+        };
     }
 
     /** The track's sequences whose ordering report is pending and whose message has not expired, ascending. */

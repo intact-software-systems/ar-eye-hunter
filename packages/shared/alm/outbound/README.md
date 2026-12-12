@@ -1386,8 +1386,9 @@ not name reached, and no RTC send of the message may have reached, back to the p
 (`toALOutboundRecordedSentPositionUnwinds`). A send reached nobody when it is stored `ABORTED`, or still waits with no
 attempt run; one completed, failed, in flight under its lease or gone may have
 ([`mayALOutboundSendsReach`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)). The report reads them
-as D795's latest-wins rule reads a superseded row's (`readALOutboundObservedSentRow`): the RTC pair's sent row, the
-canonical row and one read per send, only when that pair recorded the reported sequence. The row keeps its key, its shape and the repository TTL, so the pair's next
+as D795's latest-wins rule reads a superseded row's
+([`readALOutboundRecordedSends`](./admission/sequencing/read-al-outbound-sent-position-record.ts)): the RTC pair's sent
+row, the canonical row and one read per send, only when that pair recorded the reported sequence. The row keeps its key, its shape and the repository TTL, so the pair's next
 send states the omission however long after the message expired it comes. The write is a compare-and-set on the value
 the report read (guard `recorded-sent-position`): a row the pair's own later send moved since conflicts the commit, and
 the fresh read leaves it alone. Only a pair beside a recording carrier writes it, which only the browser composes (the
