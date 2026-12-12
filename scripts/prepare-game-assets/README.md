@@ -57,7 +57,9 @@ for `Orbit`.
 
 The index maps sorted IDs to nonempty arrays, highest detail first. Each entry gives a relative
 filename, SHA-256 digest, file size in bytes, drawn triangle count, longest texture edge (zero
-without maps) and estimated texture bytes including mipmaps. Each level also includes
+without maps) and estimated texture bytes including mipmaps. The model's `heightMetres`
+is the upper Y bound minus the lower Y bound. This must be positive because a zero-height
+model projects to zero pixels at every distance. Each level also includes
 `clipSeconds`, a map from clip names to their final key times in seconds, or `{}` for static props.
 Repeating the command on unchanged inputs should print the same index.
 Only ship files in the current index. Preparation publishes that index last and reuses existing
@@ -121,6 +123,23 @@ Restore the name and export again or update the mapping while keeping the placem
 Invalid layouts stop preparation before publication. Restore a known-good source, GLB,
 description and selection together to undo a broken edit.
 
+## Fit scenery to an arena
+
+Open [Arena lanes](../../assets/3d/layouts/arena-lanes/arena-lanes.blend). The wire square
+matches the 120 m span in [layout.json](../../assets/3d/layouts/arena-lanes/layout.json).
+Move `Acid1` and export the selected empties as above. Keep the `acid-` and `magenta-`
+placement IDs stable. AR Eye Hunter uses these IDs to colour the rings. The four beacons
+carry contact shadows. Run `npm run assets:prepare -- ar-eye-hunter-v1` and restart Studio.
+Compare **Arena lanes** at the authored span with the game at its current arena size.
+
+Pass the selected layout from `import.meta.env.GAME_ASSET_LAYOUTS` to
+`models.placeLayout(root, layout, spanMetres)`. For a layout with a positive
+`referenceSpanMetres`, this multiplies the composed X and Z offsets by
+`spanMetres / referenceSpanMetres`. For example, a pillar 30 m east in the source
+stands 20 m east in an 80 m arena. Height above the floor, orientation and model scale
+stay as authored. Omit the requested span to preserve the original offsets. Fixed rooms
+such as Vault bay omit the reference span.
+
 ## Review a change
 
 Open the packed [pillar](../../assets/3d/signal-pillar/README.md),
@@ -158,10 +177,11 @@ together, then rebuild. Generated filenames are content hashes. Never edit the g
    game's limits for each ID. A model shared across games has one editable source.
 2. Register [createGameAssetPlugin](create-game-asset-plugin.ts) with the absolute app directory.
    The plugin prepares the selection on startup and emits only indexed GLBs. Vite supplies
-   `GAME_ASSET_FILES[id]` as an ordered array of relative paths, measured texture edges and
+   `GAME_ASSET_FILES[id]` as an ordered array of relative paths, model heights, texture edges and
    clip durations so playback can track action timing before a model finishes loading.
 3. For Babylon, create one [AdaptiveModels](../../packages/game-assets/adaptive-models.ts) per
-   scene. Use a game-owned transform at the feet and pass the unscaled height in metres.
+   scene. Use a game-owned transform at the feet. Preparation derives the unscaled height
+   in metres from the validated model bounds.
    Projection assumes upright art that fits within a radius of 75% of its height around its
    midpoint. Keep simulation, player identity and collision independent of model availability.
 
@@ -173,7 +193,7 @@ const models = new AdaptiveModels(scene, {
     fetch: globalThis.fetch,
     requestRedraw
 });
-const actor = models.place('rallar-explorer', playerRoot, 1.879);
+const actor = models.place('rallar-explorer', playerRoot);
 ```
 
 On each frame, apply accepted player transforms first. Pass elapsed seconds and horizontal
