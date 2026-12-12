@@ -1380,9 +1380,15 @@ Notes on the rows that need them:
   releases the lowest held copy above the position once the position reaches or passes one of its
   priors, at `every-track` only. Against `main`, the realistic-prior fuzz (seeds 1 and 2, 240 cases
   for each observer) faults no case `main` handles cleanly, takes `every-track` stalls above 0 from
-  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are R23's. Left open and
-  stated, not ruled: a release that steps over a stored copy whose own prior is above the position,
-  which a consistent origin writes with receipted sends (limits page, Delivery and repeats).
+  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are R23's. A release
+  that stepped over a stored copy whose own prior is above the position, which a consistent origin
+  writes with receipted sends, let that copy go. Ruled 2026-12-12 "Deliver both in order
+  (Recommended)" (D1106): #1176 releases each stored copy below the one released past it first,
+  lowest first, and rewrites each such copy's slot to wait on the position it was released at, a
+  write outside AppInbox in the approved store `alm-inbound-admission`, recorded in its registry
+  entry. The arrival path (a copy admitted in order past a stored copy) and the bounded hold's entry
+  still let such a copy go, as `main` does: a separate question (limits page, Delivery and
+  repeats).
 
 ### 5.2 Security and trust
 

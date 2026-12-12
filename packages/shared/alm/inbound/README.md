@@ -285,8 +285,8 @@ treats an expired one, enters at the lowest slot still stored, and releases a re
 rewrite set. Until the gap below it closes, a deleted sequence still counts toward the track's `bufferedMessages` cap.
 
 The let-go reads no slot. At a session, on a consistent record, the only buffered sequence a release steps over is one
-a newer message of its key deleted. At the WS server a consistent origin can put a stored held slot there too (the open
-limit below). A record that contradicts itself, two copies of one track naming one prior for this receiver, can put
+a newer message of its key deleted. At the WS server a consistent origin can put a stored held slot there too, which
+an arriving copy or the bounded hold's entry steps over (below). A record that contradicts itself, two copies of one track naming one prior for this receiver, can put
 stored held slots there too, several in one step: each one's sequence leaves the snapshot, its slot stays held
 until it expires, still counting toward the track's caps, and its message is never delivered. Before item 17 slice C
 the same input wrote a snapshot the next read refused, and every later admission on the track threw
@@ -324,11 +324,21 @@ track behind it, until the origin went quiet past every held copy's deadline, th
 60-minute lifetime ended; no row failed and nothing asked for a resync
 ([`ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`](../../../tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts)).
 
-One step-over of a stored copy at the WS server is an open limit, stated and not ruled. A copy whose carrier prior is
-below a stored held copy's is released at that prior and steps over the stored copy, which is then never delivered; its
-slot stays held until it expires. A consistent origin writes it with receipted sends: the server confirms 4, which waits
-on 3; 3 is lost on the wire and ends; the origin's walk for 5 then passes the confirmed 4 and the ended 3 and names 2. When 2 arrives the
-release goes from 2 to 5 and lets 4 go. D1106 does not change it: 4 names 3, above the position 2.
+A stored copy the WS server's release would pass is released first. A consistent origin puts one there with receipted
+sends: the server confirms 4, which waits on 3; 3 is lost on the wire and ends; the origin's walk for 5 then passes the
+confirmed 4 and the ended 3 and names 2. 5's carrier prior says the origin awaited no WS send between 2 and 5 when it
+sent 5, so 4 waits on nothing that will come. When 2 arrives, an admission's release at `every-track` releases each
+stored copy between the position and the copy it releases past it, lowest first: 4, then 5. Every stored copy has an
+entry in the offered positions there, empty when it offers none, so the release tells a stored copy from a sequence a
+newer message of its key deleted, which it still steps over. The same commit rewrites 4's slot to wait on 2, the
+position it was released at ([`toALInboundRewrittenSlots`](./admission/al-inbound-delivery-mutations.ts)): its delivery
+would otherwise wait on 3, which no delivery completes, and every later delivery of the track with it. The commit's
+guard over the track's buffered slots comes first, and a released slot keeps no longer than its own owner row
+([`prepare-al-inbound-commit-bundle.ts`](./prepare-al-inbound-commit-bundle.ts)). Ruled 2026-12-12, "Deliver both in
+order (Recommended)" (D1106), a write in the approved store recorded in its registry entry. Two paths still let such a
+copy go, as before: an arriving copy whose carrier prior is at or below the position is admitted in order past a stored
+copy below it, and the bounded hold's entry releases only the lowest copy released at its position; each such copy's
+slot stays held until it expires, its message never delivered. That is stated, not ruled.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
