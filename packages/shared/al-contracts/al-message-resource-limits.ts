@@ -30,7 +30,12 @@ export const AL_MESSAGE_RESOURCE_LIMITS = {
      */
     gapRenewalIntervalsMs: [1_000, 2_000, 4_000],
     /** The most each interval is stretched, by a factor each receiver draws once, so receivers behind one gap spread. */
-    gapRenewalMaxStretch: 1.5
+    gapRenewalMaxStretch: 1.5,
+    /**
+     * How late the lane may claim a renewal and a receiver still count on it: a later arrival leaves a standing gap to
+     * a renewal only when that renewal is due more than this before its timer expires (D1101).
+     */
+    gapRenewalClaimMarginMs: 100
 } as const;
 
 /**

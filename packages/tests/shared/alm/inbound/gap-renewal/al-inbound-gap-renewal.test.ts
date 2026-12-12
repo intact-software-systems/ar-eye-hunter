@@ -5,7 +5,7 @@ import { createTestALInboundWorkPort } from '@shared-test/shared/create-test-al-
 import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage, type ALNackPayload } from '@shared/al-contracts/al-control.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_GAP_NACK_RELAY_HOP_LIMIT, AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
@@ -62,8 +62,8 @@ const ENGINE_STEP_MS = 20;
 const SHORT_TTL_MS = 5_000;
 /** A draw that stretches every interval as far as a stretch may: 1.5 s, 3 s and 6 s, the last timer due at 10.5 s. */
 const MAXIMUM_STRETCH_DRAW = 0.999_999_9;
-/** How long after its due time the engine claims the last timer under load. */
-const LATE_CLAIM_MS = 100;
+/** How long after its due time the engine claims a timer under load: the margin the vouch rule leaves. */
+const LATE_CLAIM_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalClaimMarginMs;
 /** A copy lifetime that ends after the last timer's read at 7 s and before its commit. */
 const COPY_EXPIRING_AT_END_TTL_MS = 7_050;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
@@ -527,20 +527,39 @@ describe('a receiver whose ordered track has a gap', () => {
         }
     );
 
-    // m1: at the longest stretch the fourth request is due at the reporter's own expiry, where it never runs.
-    it('reports again from a later copy when the reporter\'s retention ends exactly as its chain does', async () => {
-        const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 10_500 }, random: () => 1 });
-        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: null }), INBOUND_TEST_SOURCE);
-        await advanceThrough(fixture, [0, 1_500, 4_500, 7_100]);
+    // Ruling "Restart after the last ask (Recommended)": from 7 s on the last request may have been made, so the next
+    // copy starts a fresh chain, here beside a reporter whose own fourth request is still to come at 10.5 s.
+    it.each([7_100, 10_400])('starts a fresh chain from a later copy %i ms after the report, behind a reporter that lives on', async (arrivalMs) => {
+        const fixture = createRenewalFixture('memory', { random: () => MAXIMUM_STRETCH_DRAW });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_500, 4_500, arrivalMs]);
         await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
 
-        await advanceTo(fixture, 7_100);
+        await advanceTo(fixture, arrivalMs);
 
         expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
             ['3', 1],
             ['3', 2],
             ['3', 3],
             ['4', 1]
+        ]);
+    });
+
+    // Ruling "100 ms margin (Recommended)": the reporter's third request is due at 4.5 s and its timers end at 4.6 s, so
+    // a claim that late would never run. The later copy does not count on it and asks for itself.
+    it('asks from a later copy when the reporter\'s next request would be lost to a claim as late as the margin', async () => {
+        const fixture = createRenewalFixture('memory', { random: () => MAXIMUM_STRETCH_DRAW });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: 4_500 + LATE_CLAIM_MS }), INBOUND_TEST_SOURCE);
+        await advanceThrough(fixture, [0, 1_500, 2_900]);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(4), INBOUND_TEST_SOURCE);
+
+        await advanceThrough(fixture, [2_900, 4_400, 4_500 + LATE_CLAIM_MS]);
+
+        expect(gapRequests(fixture).map(([msgId, requestNumber]) => [msgId, requestNumber])).toEqual([
+            ['3', 1],
+            ['3', 2],
+            ['4', 1],
+            ['4', 2]
         ]);
     });
 

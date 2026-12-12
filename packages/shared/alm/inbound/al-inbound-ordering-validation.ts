@@ -40,10 +40,10 @@ export interface ALInboundBufferedCopyCarrier {
     readonly ackToPeerId: string | null;
 }
 
-/** The gap a buffered copy's arrival reported, and when the renewal chain that arrival armed asks for the last time. */
+/** The gap a buffered copy's arrival reported, and when: the renewal chain that arrival armed runs from then. */
 export interface ALInboundGapReport {
     readonly missingRanges: readonly ALSeqRange[];
-    readonly chainEndsAtMs: number;
+    readonly reportedAtMs: number;
 }
 
 export interface ALInboundOrderedDeliverySnapshot extends ALBufferedOrderedMessageSnapshot {
@@ -208,12 +208,12 @@ function decodeALInboundGapReport(value: unknown): ALInboundGapReport | null {
     if (value === undefined || value === null) {
         return null;
     }
-    const report = decodeALAdmissionRecord(value, ['missingRanges', 'chainEndsAtMs']);
+    const report = decodeALAdmissionRecord(value, ['missingRanges', 'reportedAtMs']);
     const missingRanges = decodeALAdmissionSeqRanges(report.missingRanges);
     if (missingRanges.length === 0) {
         throw new TypeError('A persisted gap report must name the missing ranges it reported');
     }
-    return { missingRanges, chainEndsAtMs: decodeALAdmissionNumber(report.chainEndsAtMs) };
+    return { missingRanges, reportedAtMs: decodeALAdmissionNumber(report.reportedAtMs) };
 }
 
 function toBufferedCopyKey(copy: ALInboundBufferedCopyCarrier): string {

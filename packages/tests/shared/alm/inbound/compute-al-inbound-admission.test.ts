@@ -246,17 +246,18 @@ describe('the arrival that reports its track\'s gap', () => {
         expect(toRenewedRanges(later)).toEqual([]);
     });
 
-    // Ruling "Next arrival restarts (Recommended)": the report's renewal chain ends 10.5 s after it at the latest.
-    it('reports nothing for a later copy while the reporting copy\'s renewal chain may still run', async () => {
+    // Ruling "Restart after the last ask (Recommended)": the chain's last request is due 7 s after the report at the
+    // earliest, and until then a reporter that lives through it vouches.
+    it('reports nothing for a later copy until the reporter\'s last request is due at the earliest', async () => {
         const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
-        vi.setSystemTime(Date.now() + 10_499);
+        vi.setSystemTime(Date.now() + 6_999);
         const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
 
         expect(toGapReports(later)).toEqual([]);
         expect(toRenewedRanges(later)).toEqual([]);
     });
 
-    it('stores the gap it reported on the slot, with the chain ending 10.5 s after the report at the latest', async () => {
+    it('stores the gap it reported on the slot, with when it reported it', async () => {
         const reportedAtMs = Date.now();
         const reveals = withLifetime(ordered('reveals', 3), 60_000);
         const store = await commitArrivals([reveals]);
@@ -266,22 +267,22 @@ describe('the arrival that reports its track\'s gap', () => {
             nowMs: reportedAtMs
         });
 
-        expect(release?.snapshot.gapReport).toEqual({
-            missingRanges: [{ from: 1, to: 2 }],
-            chainEndsAtMs: reportedAtMs + 10_500
-        });
+        expect(release?.snapshot.gapReport).toEqual({ missingRanges: [{ from: 1, to: 2 }], reportedAtMs });
     });
 
-    it('reports again, and arms a fresh chain, from the first copy once the reporting copy\'s chain has ended, 10.5 s after the report (S1)', async () => {
-        const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
-        vi.setSystemTime(Date.now() + 10_500);
-        const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
+    it.each([7_000, 7_100, 10_400])(
+        'reports again, and arms a fresh chain, from the first copy %i ms after the report, when the last request may have been made (S1)',
+        async (arrivalMs) => {
+            const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
+            vi.setSystemTime(Date.now() + arrivalMs);
+            const later = await computeArrival(store, withLifetime(ordered('later', 4), 60_000), SUBSCRIBED_LEAF);
 
-        expect(toGapReports(later)).toEqual([
-            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
-        ]);
-        expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
-    });
+            expect(toGapReports(later)).toEqual([
+                { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
+            ]);
+            expect(toRenewedRanges(later)).toEqual([{ from: 1, to: 2 }]);
+        }
+    );
 
     it('keeps one chain at a time: the copy after a restarted report reports nothing', async () => {
         const store = await commitArrivals([withLifetime(ordered('reveals', 3), 60_000)]);
@@ -342,50 +343,29 @@ describe('the arrival that reports its track\'s gap', () => {
     });
 
     // I2, N1: a reporter vouches while a renewal of its chain is certainly still to come before its timers end.
-    it('reports nothing for a later copy while a renewal of the reporter is certainly still due before it ends', async () => {
-        const store = await commitArrivals([withLifetime(ordered('lives-past-first', 3), 1_600)]);
-        vi.setSystemTime(Date.now() + 100);
-        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
-
-        expect(toGapReports(later)).toEqual([]);
-        expect(toRenewedRanges(later)).toEqual([]);
-    });
-
+    // Ruling "100 ms margin (Recommended)": a renewal counts only when it is due, at the longest stretch, more than the
+    // claim margin before the reporter's timers end, so one claimed that late still runs.
     it.each([
-        ['ends when its third request is due at the longest stretch', 4_500, [
-            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
-        ]],
-        ['ends just after its third request is due at the longest stretch', 4_501, []]
-    ])('at 2.9 s, reports a later copy behind a reporter that %s, or nothing', async (_name, lifetimeMs, expected) => {
-        const store = await commitArrivals([withLifetime(ordered('reporter', 3), lifetimeMs)]);
-        vi.setSystemTime(Date.now() + 2_900);
-        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
+        ['at 0.1 s', 'first', 'at the margin', 100, 1_600, [{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }]],
+        ['at 0.1 s', 'first', 'past the margin', 100, 1_601, []],
+        ['at 2.9 s', 'third', 'at the margin', 2_900, 4_600, [{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }]],
+        ['at 2.9 s', 'third', 'past the margin', 2_900, 4_601, []],
+        ['at 6.9 s', 'fourth', 'at the margin', 6_900, 10_600, [{ type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }]],
+        ['at 6.9 s', 'fourth', 'past the margin', 6_900, 10_601, []]
+    ])(
+        '%s, behind a reporter whose timers end after its %s renewal\'s latest due time %s, reports a later copy or nothing',
+        async (_at, _renewal, _margin, arrivalMs, lifetimeMs, expected) => {
+            const store = await commitArrivals([withLifetime(ordered('reporter', 3), lifetimeMs)]);
+            vi.setSystemTime(Date.now() + arrivalMs);
+            const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
 
-        expect(toGapReports(later)).toEqual(expected);
-    });
+            expect(toGapReports(later)).toEqual(expected);
+        }
+    );
 
     it('reports a later copy at 3.2 s behind a reporter of 5 s, whose next renewal could not come before it ends', async () => {
         const store = await commitArrivals([withLifetime(ordered('reporter', 3), 5_000)]);
         vi.setSystemTime(Date.now() + 3_200);
-        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
-
-        expect(toGapReports(later)).toEqual([
-            { type: 'nack', reason: 'gap', gapRequestNumber: 1, missingRanges: [{ from: 1, to: 2 }] }
-        ]);
-    });
-
-    it('reports nothing for a later copy after 7 s while the reporter outlives its chain', async () => {
-        const store = await commitArrivals([withLifetime(ordered('lives-through', 3), 10_501)]);
-        vi.setSystemTime(Date.now() + 7_100);
-        const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
-
-        expect(toGapReports(later)).toEqual([]);
-        expect(toRenewedRanges(later)).toEqual([]);
-    });
-
-    it('reports a later copy after 7 s behind a reporter that ends exactly as its chain does', async () => {
-        const store = await commitArrivals([withLifetime(ordered('ends-with-chain', 3), 10_500)]);
-        vi.setSystemTime(Date.now() + 7_100);
         const later = await computeArrival(store, ordered('later', 4), SUBSCRIBED_LEAF);
 
         expect(toGapReports(later)).toEqual([

@@ -640,8 +640,8 @@ describe('inbound admission persisted values', () => {
                 [
                     'a slot whose arrival reported a gap',
                     storage,
-                    { gapReport: { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 } },
-                    { missingRanges: [{ from: 1, to: 1 }], chainEndsAtMs: 10_500 }
+                    { gapReport: { missingRanges: [{ from: 1, to: 1 }], reportedAtMs: 10_500 } },
+                    { missingRanges: [{ from: 1, to: 1 }], reportedAtMs: 10_500 }
                 ]
             ] as const
         )
@@ -659,7 +659,7 @@ describe('inbound admission persisted values', () => {
         const key = `inbound:buffered:${snapshot.trackKey}:2`;
         await backend.write(async (transaction) => {
             await writeCanonicalMessage(transaction);
-            await transaction.set(key, { ...snapshot, gapReport: { missingRanges: [], chainEndsAtMs: 10_500 } });
+            await transaction.set(key, { ...snapshot, gapReport: { missingRanges: [], reportedAtMs: 10_500 } });
         });
 
         await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 2, nowMs: Date.now() }))
