@@ -131,11 +131,17 @@ const GUARDED_BATCH_SQL_TEXT = [
                 revision = target.revision + 1
             from effect_input descriptor
             cross join authority
-            where descriptor.operation in ('update', 'update-exact')
+            where descriptor.operation in ('update', 'update-exact', 'update-current-value')
               and target.store_namespace = descriptor.store_namespace
               and target.store_key = descriptor.store_key
-              and target.revision = descriptor.expected_revision
+              and target.revision = case when descriptor.operation = 'update-current-value' then (
+                  select observed.revision from runtime_state_store observed
+                  where observed.store_namespace = descriptor.store_namespace
+                    and observed.store_key = descriptor.store_key
+                    and observed.revision >= descriptor.expected_revision
+              ) else descriptor.expected_revision end
               and (descriptor.operation = 'update' or target.store_value = descriptor.expected_value)
+              and (descriptor.operation <> 'update-current-value' or target.expire_at_ts = descriptor.expire_at_ts)
             returning target.store_namespace,
                       target.store_key,
                       target.revision
@@ -196,7 +202,7 @@ const GUARDED_BATCH_SQL_TEXT = [
             join effect_input descriptor
               on descriptor.store_namespace = mutation.store_namespace
              and descriptor.store_key = mutation.store_key
-             and descriptor.operation in ('update', 'update-exact')
+             and descriptor.operation in ('update', 'update-exact', 'update-current-value')
         ),
         effect_delete_result as (
             select descriptor.effect_id,
