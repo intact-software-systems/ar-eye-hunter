@@ -96,6 +96,9 @@ function SaveControls(
             ? {
                 ...createWorld(studio.nextId()),
                 name: name.trim() || selection.name,
+                ...(kind === 'Draft' && studio.snapshot().draftSource
+                    ? { sketch: studio.snapshot().draftSource! }
+                    : {}),
                 objects: kind === 'Collection'
                     ? world.objects.filter((item) => item.group === selection.group)
                     : [selection]

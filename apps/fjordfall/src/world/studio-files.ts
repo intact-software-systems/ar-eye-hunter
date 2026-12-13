@@ -156,11 +156,15 @@ export class StudioFiles {
     readVersions() {
         return this.dependencies.library.readVersions(openVersions);
     }
-    async saveVersion(draft: Omit<LibraryVersion, 'id'>) {
-        const result = await this.dependencies.library.writeVersion(openVersions, draft);
+    async writeVersion(draft: Omit<LibraryVersion, 'id'>, current?: () => boolean) {
+        const result = await this.dependencies.library.writeVersion(openVersions, draft, current);
         if (result.right) {
             this.versionWrites++;
         }
+        return result;
+    }
+    async saveVersion(draft: Omit<LibraryVersion, 'id'>) {
+        const result = await this.writeVersion(draft);
         return result.right ? this.readVersions() : Either.ofLeft<string, LibraryVersion[]>(result.left!);
     }
     async importVersion(file: File) {

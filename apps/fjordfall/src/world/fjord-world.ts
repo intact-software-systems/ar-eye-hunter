@@ -16,6 +16,7 @@ export interface GroundPoint {
 }
 export interface WorldObject extends GroundPoint {
     readonly id: string;
+    readonly libraryVersion?: string;
     readonly disabledRules?: readonly LinkedRule[];
     readonly group?: string;
     readonly name: string;

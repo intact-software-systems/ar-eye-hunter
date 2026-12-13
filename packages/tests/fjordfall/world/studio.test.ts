@@ -486,7 +486,12 @@ it('keeps private slots locked throughout an in-flight room connection', async (
 function leaseSession() {
     return { acquire: vi.fn(async () => true), token: vi.fn((): string | undefined => 'lease'), preview: vi.fn(), release: vi.fn(), list: [] };
 }
-async function joinRoom(studio: Studio, world: FjordWorld, leases = leaseSession(), edit = vi.fn()) {
+async function joinRoom(
+    studio: Studio,
+    world: FjordWorld,
+    options: { leases: ReturnType<typeof leaseSession>; edit?: ReturnType<typeof vi.fn>; } = { leases: leaseSession() }
+) {
+    const { leases, edit = vi.fn() } = options;
     await studio.files.save();
     const attached = Promise.withResolvers<(change: RoomChange) => void>();
     openSession.mockResolvedValueOnce({
@@ -959,7 +964,7 @@ it('requires an active lease before editing and before apply, retaining a revoke
     const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
     const world = { ...createWorld('shared'), objects: [gate] };
     const leases = leaseSession(), edit = vi.fn();
-    await joinRoom(studio, world, leases, edit);
+    await joinRoom(studio, world, { leases, edit });
     studio.select(gate.id);
     leases.acquire.mockResolvedValueOnce(false);
     await studio.editCreation();
@@ -979,7 +984,7 @@ it('releases a late grant after the player switches away', async () => {
     const studio = await openStudio();
     const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
     const leases = leaseSession(), grant = Promise.withResolvers<boolean>();
-    await joinRoom(studio, { ...createWorld('shared'), objects: [gate] }, leases);
+    await joinRoom(studio, { ...createWorld('shared'), objects: [gate] }, { leases });
     studio.select(gate.id);
     leases.acquire.mockReturnValueOnce(grant.promise);
     const request = studio.editCreation();
@@ -1074,5 +1079,93 @@ it('signals a new release only to the first Play session that consumes it', asyn
     studio.mode('Build');
     studio.mode('Play');
     expect(studio.takeRelease()).toBeUndefined();
+    await studio.dispose();
+});
+
+it('archives one independent drawing and pins the placed model to the durable version', async () => {
+    const studio = await openStudio();
+    const versions = new Map<string, LibraryVersion>();
+    openVersions.mockResolvedValue({
+        getEntries: async () => [...versions.entries()],
+        set: async (id: string, version: LibraryVersion) => {
+            versions.set(id, version);
+        },
+        close: async () => true
+    });
+    studio.create();
+    const source = studio.snapshot().world.sketch;
+    studio.beginPlacement('new');
+    await Promise.all([studio.confirmPlacement(), studio.confirmPlacement()]);
+    expect(versions.size).toBe(1);
+    const [entry] = versions.values();
+    expect(entry.world.sketch).toEqual(source);
+    expect(entry.kind).toBe('Draft');
+    expect(studio.snapshot().world.objects.map((item) => item.libraryVersion)).toEqual([entry.id]);
+    expect(studio.snapshot().world.sketch.grid.some(Boolean)).toBe(false);
+    await vi.waitFor(() => expect(studio.snapshot().status).toBe('Saved'));
+    expect(studio.openDraftCopy(entry, new Map())).toBe('');
+    expect(studio.snapshot().mode).toBe('Create');
+    expect(studio.snapshot().world.sketch).toEqual(source);
+    expect(studio.snapshot().draft?.id).not.toBe(entry.world.objects[0].id);
+    expect(studio.openDraftCopy(entry, new Map())).toMatch(/finish/i);
+    await studio.dispose();
+});
+it('preserves the pending drawing on quota failure and ignores stale placement after cancellation', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.beginPlacement('new');
+    const view = studio.snapshot();
+    openVersions.mockRejectedValueOnce(new Error('quota'));
+    await studio.confirmPlacement();
+    expect(studio.snapshot().notice).toMatch(/storage/);
+    expect(studio.snapshot().world).toBe(view.world);
+    expect(studio.snapshot().pending).toBe(view.pending);
+    let finish!: () => void;
+    const writing = new Promise<void>((resolve) => {
+        finish = resolve;
+    });
+    openVersions.mockResolvedValueOnce({ getEntries: async () => [], set: () => writing, close: async () => true });
+    const placing = studio.confirmPlacement();
+    studio.cancelPlacement();
+    finish();
+    await placing;
+    expect(studio.snapshot().world.objects).toHaveLength(0);
+    expect(studio.snapshot().draft).toBe(view.draft);
+    expect(studio.snapshot().mode).toBe('Create');
+    await studio.dispose();
+});
+
+it('skips the library write when the player moves the preview before storage opens', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.beginPlacement('new');
+    const set = vi.fn();
+    const ready = Promise.withResolvers<void>();
+    openVersions.mockResolvedValueOnce({
+        getEntries: async () => {
+            await ready.promise;
+            return [];
+        },
+        set,
+        close: async () => true
+    });
+    const placing = studio.confirmPlacement();
+    studio.placeAt({ x: 4, z: 3 });
+    ready.resolve();
+    await placing;
+    expect(set).not.toHaveBeenCalled();
+    expect(studio.snapshot().pending?.x).toBe(4);
+    expect(studio.snapshot().world.objects).toHaveLength(0);
+    await studio.dispose();
+});
+it('does not archive shared placements in a private library', async () => {
+    const studio = await openStudio();
+    await joinRoom(studio, { ...studio.snapshot().world, id: 'shared' });
+    openVersions.mockClear();
+    studio.create();
+    studio.beginPlacement('new');
+    await studio.confirmPlacement();
+    expect(studio.snapshot().world.objects).toHaveLength(1);
+    expect(openVersions).not.toHaveBeenCalled();
     await studio.dispose();
 });

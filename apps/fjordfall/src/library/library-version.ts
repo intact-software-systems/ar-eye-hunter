@@ -5,6 +5,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { abilityConflict } from '../abilities/ability.ts';
 import { AREA, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
+import { validDrawing } from '../layers/drawing-layers.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
 import { resolvedActions, SELF } from '../rules/object-rule.ts';
@@ -48,7 +49,7 @@ export function isVersion(value: unknown): value is LibraryVersion {
             objects.every((item) => item.group === anchor && isCreation({ ...value.world, objects: [item] }));
     }
     if (value.kind === 'Creation' || value.kind === 'Draft') {
-        return isCreation(value.world);
+        return isCreation(value.world, value.kind === 'Draft');
     }
     if (value.kind === 'Game' && !value.world.game) {
         return false;
@@ -57,10 +58,12 @@ export function isVersion(value: unknown): value is LibraryVersion {
 }
 
 // A creation has no landscape placement or external objects until the player chooses destinations.
-function isCreation(world: FjordWorld) {
+function isCreation(world: FjordWorld, draft = false) {
     if (
-        world.objects.length !== 1 || world.game || world.terrain || computeVolume(world.sketch).count ||
-        Object.keys(world.sketch.overrides).length
+        world.objects.length !== 1 || world.game || world.terrain || !validDrawing(world.sketch) ||
+        computeVolume(world.sketch).hidden ||
+        (!draft &&
+            (world.sketch.layers || world.sketch.grid.some(Boolean) || Object.keys(world.sketch.overrides).length))
     ) {
         return false;
     }

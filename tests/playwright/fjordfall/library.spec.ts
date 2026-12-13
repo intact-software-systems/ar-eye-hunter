@@ -41,7 +41,9 @@ test('device only library keeps a folder and restores a revision across reloads'
     await page.getByLabel('Past version').selectOption({ index: 1 });
     await button(page, 'Restore as new version').click();
     await expect(page.getByText('3 versions')).toBeVisible();
-    await library(page);
+    await page.reload();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
     await expect(page.getByText('3 versions')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Moon shore' })).toBeVisible();
     const download = page.waitForEvent('download');
@@ -122,3 +124,38 @@ test(
         }
     }
 );
+
+test('keep the layered drawing in My library after placement and reopen a fresh editable copy', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Layers').click();
+    await button(page, 'Duplicate layer').click();
+    await page.getByRole('combobox', { name: 'Layer depth' }).selectOption('3');
+    await button(page, 'Done').click();
+    await button(page, 'Make 3D').click();
+    await page.getByLabel('Object name').fill('Salmon');
+    await page.getByLabel('Object name').press('Enter');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Edit creation')).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'My creations' })).toBeVisible({ timeout: 1800 });
+    await button(page, 'Edit a copy').click();
+    await expect(page.getByLabel('Object name')).toHaveValue('Salmon');
+    await button(page, 'Draw').click();
+    await button(page, 'Layers').click();
+    await expect(page.getByRole('combobox', { name: 'Layer depth' })).toHaveValue('3');
+    await button(page, 'Delete layer').click();
+    await button(page, 'Done').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Update creation').click();
+    await button(page, 'Worlds').click();
+    if (!await button(page, 'Save world').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    await button(page, 'Save next version').click();
+    await expect(page.getByText('2 versions')).toBeVisible();
+});

@@ -111,6 +111,7 @@ export const worldObject = record({
     light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     rules: list(rule, 8)
 }, {
+    libraryVersion: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' },
     height: { type: 'number', minimum: 0, maximum: 64 },
     swim: record({
         mode: { enum: swimModes },

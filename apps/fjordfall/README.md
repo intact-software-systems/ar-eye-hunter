@@ -59,7 +59,7 @@ For a coloured eye, give the body six blocks of depth and draw the eye on a new 
 
 [Desktop layers](first-play/desktop-drawing-layers.png) · [Phone layers](first-play/phone-drawing-layers.png)
 
-**Make 3D** turns the visible layers into blocks. Return to **Draw** before placement to revise the layers and preview the updated model. Export the world before placement to keep the layered drawing for reuse. A placed creation stores the finished blocks, and placing a new creation clears its source drawing.
+**Make 3D** turns the visible layers into blocks. Return to **Draw** before placement to revise the layers and preview the updated model. When you place a new creation in solo Build, Fjordfall saves its source drawing and 3D draft in **Worlds → My library → My creations**. Choose **Edit a copy** to work on the layers again. Finish your current drawing or open a new world first. **Place draft copy** uses the finished blocks directly. Room placements stay out of the private library.
 
 **Make 3D** opens a private, fitted view. Drag empty space to orbit, pinch to zoom and slide two fingers to pan. On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find the creation. The cube selects faces and corners. **Set as front** changes travel direction. It leaves the blocks intact.
 
@@ -120,7 +120,7 @@ document policy shown in [the local launcher](start-rallar.ts).
 ## Save and share
 
 **Worlds → My library** saves creations, worlds and editable game templates in named folders.
-Restoring an earlier version creates another revision. Other users of this browser profile
+A solo placement keeps its saved version even if you later choose **Save next version**. If the draft cannot be saved, the placement preview stays open so you can retry. Export a library file to transfer a draft with its layers. Restoring an earlier version creates another revision. Other users of this browser profile
 can see device saves. Use **Library account** to sign in, opt in and sync specific versions.
 A private code contains the key to a snapshot. Anyone with the code and an account can
 preview and copy it. Keep it private. A remix has its own history.

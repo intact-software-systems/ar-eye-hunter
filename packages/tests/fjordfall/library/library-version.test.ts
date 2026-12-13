@@ -191,3 +191,12 @@ it('parks only unresolved rules when pasting into an empty world', () => {
     expect(copied.objects[0].disabledRules?.[0].missing).toEqual([0]);
     expect(isVersion({ ...entry, kind: 'World', world: copied })).toBe(true);
 });
+
+it('accepts a source drawing only in a draft and checks that the layer projection matches', () => {
+    const sketch = { ...base.sketch, grid: base.sketch.grid.map((_, i) => Number(!i)) };
+    const draft = { ...entry, kind: 'Draft', world: { ...entry.world, sketch } };
+    expect(isVersion(draft)).toBe(true);
+    expect(isVersion({ ...draft, kind: 'Creation' })).toBe(false);
+    const layer = { id: 'upper', name: 'Fin', visible: true, locked: false, depth: 6, offset: 0, direction: 'Front', grid: base.sketch.grid };
+    expect(isVersion({ ...draft, world: { ...draft.world, sketch: { ...sketch, layers: [layer] } } })).toBe(false);
+});

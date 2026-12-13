@@ -37,7 +37,11 @@ export function LibraryCard(
         ? (selection?.group
             ? { ...head.world, objects: world.objects.filter((object) => object.group === selection.group) }
             : undefined)
-        : head.kind === 'Creation' || head.kind === 'Draft'
+        : head.kind === 'Draft'
+        ? (selection && studio.snapshot().mode === 'Create' && studio.snapshot().draftSource
+            ? { ...head.world, name: selection.name, sketch: studio.snapshot().draftSource!, objects: [selection] }
+            : undefined)
+        : head.kind === 'Creation'
         ? (selection ? { ...head.world, name: selection.name, objects: [selection] } : undefined)
         : world;
     return (
@@ -96,7 +100,7 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
                 studio.beginCollection(result.right.objects);
             }
             else {
-                studio.beginCopy(result.right.objects[0]);
+                studio.beginCopy({ ...result.right.objects[0], libraryVersion: entry.id });
             }
             if (!studio.snapshot().pending) {
                 message(studio.snapshot().notice);
@@ -134,8 +138,24 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
                     </select>
                 </label>
             ))}
+            {entry.kind === 'Draft' && (
+                <button
+                    disabled={locked || requiresLinks(entry.world, links)}
+                    onClick={() => {
+                        const issue = studio.openDraftCopy(entry, links);
+                        if (issue) {
+                            message(issue);
+                        }
+                        else {
+                            close();
+                        }
+                    }}
+                >
+                    Edit a copy
+                </button>
+            )}
             <button className="primary" disabled={locked || requiresLinks(entry.world, links)} onClick={useCopy}>
-                {entry.kind === 'Creation' || entry.kind === 'Collection' || entry.kind === 'Draft'
+                {entry.kind === 'Draft' ? 'Place draft copy' : entry.kind === 'Creation' || entry.kind === 'Collection'
                     ? 'Place a copy'
                     : 'Open a copy'}
             </button>

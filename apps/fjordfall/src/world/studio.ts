@@ -8,6 +8,8 @@ import {
     type Sketch
 } from '../drawing/extrusion.ts';
 import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
+import { copyWorld } from '../library/copy-world.ts';
+import { isVersion, type LibraryVersion } from '../library/library-version.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
 import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
@@ -24,6 +26,7 @@ import {
 } from './collection.ts';
 import {
     createObject,
+    createWorld,
     deleteObject,
     placeObject,
     replaceObject,
@@ -73,6 +76,7 @@ export class Studio {
     private disposed = false;
     readonly graphics = new GraphicsQuality();
     private requesting = false;
+    private archiving = false;
     constructor(dependencies: Studio.Dependencies) {
         this.dependencies = dependencies;
         this.files = new StudioFiles(dependencies, this.snapshot, (change, state) => {
@@ -777,6 +781,76 @@ export class Studio {
     placeAt(point: GroundPoint) {
         if (this.view.pending) {
             this.preview({ ...this.view.pending, ...point });
+        }
+    }
+    openDraftCopy(entry: LibraryVersion, links: ReadonlyMap<string, string>) {
+        const view = this.view;
+        if (
+            this.room || view.busy || view.status !== 'Saved' || view.mode === 'Play' || view.draft ||
+            this.tabs.snapshot(view).pending ||
+            view.world.sketch.layers || view.world.sketch.grid.some(Boolean) ||
+            Object.keys(view.world.sketch.overrides).length
+        ) {
+            return 'Finish your current drawing or placement first, or open a new world.';
+        }
+        if (entry.kind !== 'Draft' || !isVersion(entry)) {
+            return 'Choose a valid draft.';
+        }
+        const result = copyWorld(entry.world, links, this.dependencies.nextId);
+        if (!result.right) {
+            return result.left!;
+        }
+        const item = { ...result.right.objects[0], libraryVersion: entry.id };
+        const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : item.sketch;
+        const world = { ...view.world, sketch };
+        const check = inspectWorld(placeObject(world, item, 'new'));
+        if (!check.world) {
+            return check.issues[0];
+        }
+        if (!this.commit(world)) {
+            return this.view.notice || 'Cannot open this drawing.';
+        }
+        this.tabs.resetCreation();
+        this.publish({ ...this.tabs.open('Create', this.view), selected: item.id, draft: item, draftSource: sketch });
+        return '';
+    }
+    async confirmPlacement() {
+        const { pending, placement, world, draft, invalid, draftSource } = this.view;
+        if (!pending || invalid || this.archiving || this.view.busy) {
+            return;
+        }
+        if (this.room || placement !== 'new') {
+            this.place();
+            return;
+        }
+        if (!draft || draft.id !== pending.id || !draftSource || !jsonEquals(world.sketch, draftSource)) {
+            this.message('The drawing changed. Open Draw and try Make 3D again.');
+            return;
+        }
+        const current = () =>
+            !this.disposed && !this.room && !this.view.busy && this.view.mode === 'Build' &&
+            this.view.pending === pending && this.view.world === world && this.view.draft === draft;
+        this.archiving = true;
+        try {
+            const saved = await this.files.writeVersion({
+                format: 1,
+                kind: 'Draft',
+                folder: 'My creations',
+                parent: '',
+                world: { ...createWorld(this.nextId()), name: pending.name, sketch: draftSource, objects: [pending] }
+            }, current);
+            if (!current()) {
+                return;
+            }
+            if (!saved.right) {
+                this.message(saved.left! + ' Your draft is still here. Try placing it again.');
+                return;
+            }
+            this.publish({ pending: { ...pending, libraryVersion: saved.right.id } });
+            this.place();
+        }
+        finally {
+            this.archiving = false;
         }
     }
     place() {

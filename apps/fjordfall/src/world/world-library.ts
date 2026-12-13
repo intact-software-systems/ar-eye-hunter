@@ -289,7 +289,8 @@ export class WorldLibrary {
     }
     async writeVersion(
         open: WorldLibrary.OpenVersions,
-        draft: Omit<LibraryVersion, 'id'>
+        draft: Omit<LibraryVersion, 'id'>,
+        current?: () => boolean
     ): Promise<Either<string, LibraryVersion>> {
         const version = { ...draft, id: this.dependencies.nextId() };
         if (!isVersion(version)) {
@@ -310,6 +311,9 @@ export class WorldLibrary {
                     versions.set(version.id, version);
                     if (!validAncestry(versions)) {
                         return Either.ofLeft('Could not add a version.');
+                    }
+                    if (current && !current()) {
+                        return Either.ofLeft('Placement changed before saving.');
                     }
                     await store.set(version.id, version);
                     return Either.ofRight(version);

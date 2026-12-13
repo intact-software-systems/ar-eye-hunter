@@ -26,7 +26,8 @@ import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
 
 function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
-    const { invalid } = studio.snapshot();
+    const { invalid, placement } = studio.snapshot();
+    const [saving, setSaving] = useState(false);
     return (
         <>
             <h2>Place {item.name}</h2>
@@ -77,10 +78,25 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                 />Grid snap
             </label>
             <Depth studio={studio} item={item} />
+            {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
             {invalid && <p className="warning">{invalid}</p>}
             <div className="row">
                 <button onClick={() => studio.cancelPlacement()}>Cancel</button>
-                <button className="primary" disabled={!!invalid} onClick={() => studio.place()}>Place</button>
+                <button
+                    className="primary"
+                    disabled={!!invalid || saving}
+                    onClick={async () => {
+                        setSaving(true);
+                        try {
+                            await studio.confirmPlacement();
+                        }
+                        finally {
+                            setSaving(false);
+                        }
+                    }}
+                >
+                    {saving ? 'Saving…' : 'Place'}
+                </button>
             </div>
         </>
     );
