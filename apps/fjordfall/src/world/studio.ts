@@ -513,7 +513,14 @@ export class Studio {
         this.preview(pending);
     }
     preview(pending: WorldObject) {
-        const { world, placement, draft } = this.view;
+        const { world, placement, draft, pending: original } = this.view;
+        if (original?.id === pending.id && original.sketch !== pending.sketch) {
+            const issue = protectedPartIssue(original, pending);
+            if (issue) {
+                this.message(issue);
+                return;
+            }
+        }
         const preview = computePlacementPreview(world, placement, pending);
         if (preview.pending && draft?.id === pending.id && draft.sketch !== pending.sketch) {
             this.tabs.recordCreation(this.view);

@@ -204,3 +204,19 @@ test('redrawing a copy puts the original in My library', async ({ page }) => {
     await page.getByText('My library', { exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Workshop originals' })).toBeVisible();
 });
+
+test('drag depth in one undo step', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await depth.scrollIntoViewIfNeeded();
+    const box = (await depth.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.52, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.86, box.y + box.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await expect(depth).not.toHaveValue('6');
+    await button(page, 'Undo').click();
+    await expect(depth).toHaveValue('6');
+});

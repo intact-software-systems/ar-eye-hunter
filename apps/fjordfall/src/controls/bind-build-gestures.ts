@@ -145,7 +145,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
                 if (hit) {
                     edit.hits.push(hit);
                 }
-                const next = sculptStroke(item.sketch, edit.stroke);
+                const next = sculptStroke(item.sketch, edit.stroke, item.parts);
                 if (typeof next === 'string') {
                     studio.message(next);
                 }

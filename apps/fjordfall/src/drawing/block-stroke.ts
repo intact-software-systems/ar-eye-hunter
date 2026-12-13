@@ -1,3 +1,4 @@
+import type { ObjectPart } from '../parts/part-selection.ts';
 import type { FacePoint } from '../parts/selection-mask.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { adjacentCell, AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Sketch, type Volume } from './extrusion.ts';
@@ -143,23 +144,45 @@ function extendLayers(sketch: Sketch, stroke: BlockStroke, volume: Volume): Sket
     return { ...sketch, depth, overrides };
 }
 
-export function sculptStroke(sketch: Sketch, stroke: BlockStroke): Sketch | string {
+function visibleSurface(volume: Volume, parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[]) {
+    const hidden = parts.filter((part) => part.hidden);
+    if (!hidden.length) {
+        return volume;
+    }
+    const cells = volume.cells.slice();
+    for (const part of hidden) {
+        for (const block of part.blocks) {
+            cells[block] = 0;
+        }
+    }
+    return { ...volume, cells };
+}
+
+export function sculptStroke(
+    sketch: Sketch,
+    stroke: BlockStroke,
+    parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[] = []
+): Sketch | string {
     const first = stroke.hits[0];
     if (!first) {
         return sketch;
     }
     const volume = computeVolume(sketch);
     const { cells } = volume;
+    const visible = visibleSurface(volume, parts);
+    const outside = adjacentCell(first.block, first.face);
+    if (!visible.cells[first.block] || visible.cells[outside]) {
+        return sketch;
+    }
     const overrides = { ...sketch.overrides };
     const { shape, tool, mirror } = stroke;
-    const outside = adjacentCell(first.block, first.face);
     if (shape === 'Pull' && first.face >= 4 && (outside < 0 || outside >= cells.length)) {
-        return extendLayers(sketch, stroke, volume);
+        return extendLayers(sketch, stroke, visible);
     }
     const adding = shape === 'Pull' || (tool === 'Add' && shape !== 'Push');
     const removing = shape === 'Push' || (tool === 'Remove' && shape !== 'Pull');
     let changed = false;
-    for (const index of targets(stroke, volume)) {
+    for (const index of targets(stroke, visible)) {
         const destination = adding ? adjacentCell(index, first.face) : index;
         if (destination < 0 || destination >= cells.length) {
             return 'Outside the grid. Increase depth or choose another face.';

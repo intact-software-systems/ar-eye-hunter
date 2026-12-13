@@ -26,6 +26,7 @@ import type { Studio } from './studio.ts';
 
 function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const sketch = item.sketch;
+    const [drag, setDrag] = useState<number>();
     function change(next: typeof sketch) {
         const changed = { ...item, sketch: next };
         if (studio.snapshot().pending) {
@@ -40,12 +41,31 @@ function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
     return (
         <>
             <label>
-                Depth · {sketch.depth} blocks<input
+                Depth · {drag ?? sketch.depth} blocks<input
                     type="range"
                     min="1"
                     max={MAX_DEPTH}
-                    value={sketch.depth}
-                    onChange={(event) => studio.depth(Number(event.target.value))}
+                    value={drag ?? sketch.depth}
+                    onPointerDown={(event) => {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        setDrag(sketch.depth);
+                    }}
+                    onChange={(event) => {
+                        const depth = event.target.valueAsNumber;
+                        if (drag === undefined) {
+                            studio.depth(depth);
+                        }
+                        else {
+                            setDrag(depth);
+                        }
+                    }}
+                    onPointerUp={(event) => {
+                        setDrag(undefined);
+                        if (event.currentTarget.valueAsNumber !== sketch.depth) {
+                            studio.depth(event.currentTarget.valueAsNumber);
+                        }
+                    }}
+                    onLostPointerCapture={() => setDrag(undefined)}
                 />
             </label>
             <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>

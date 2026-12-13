@@ -291,6 +291,24 @@ it('saves the unmodified original before making a separate redraw with working l
     await studio.dispose();
 });
 
+it.each(['locked', 'hidden'] as const)('protects %s paint against reset during placement', async (flag) => {
+    const studio = await openStudio();
+    studio.create();
+    studio.paint({ ...studio.sketch, overrides: { [5 * AREA]: 4 } });
+    const draft = { ...studio.selection!, parts: [{ ...wheel, [flag]: true }] };
+    expect(studio.update(draft)).toBe(true);
+    studio.beginPlacement('new');
+    const pending = studio.snapshot().pending!;
+    studio.preview({ ...pending, sketch: { ...pending.sketch, overrides: {} } });
+    expect(studio.snapshot().pending?.sketch.overrides[5 * AREA]).toBe(4);
+    expect(studio.snapshot().draft).toEqual(draft);
+    expect(studio.snapshot().notice).toMatch(/unlock|show/i);
+    studio.cancelPlacement();
+    studio.history(false);
+    expect(studio.selection?.parts).toBeUndefined();
+    await studio.dispose();
+});
+
 it('consumes a new sketch exactly once even after preview depth edits', async () => {
     const studio = await openStudio();
     studio.beginPlacement('new');

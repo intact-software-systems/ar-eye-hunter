@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { remapPull, sculptStroke, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/block-stroke.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { AREA, computeVolume, createSketch, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -17,6 +18,25 @@ function edit(options: Partial<BlockStroke>) {
     }
     return computeVolume(result);
 }
+
+it.each(['Brush', 'Fill', 'Push'] as const)('uses only the visible trout surface for %s behind a hidden block', (shape) => {
+    const source = createTrout();
+    const block = source.grid.findIndex(Boolean);
+    const hits = [{ block: AREA + block, face: 4 }];
+    const result = sculptStroke(source, { ...paint, shape, hits }, [{ hidden: true, blocks: [block] }]);
+    if (typeof result === 'string') {
+        throw new Error(result);
+    }
+    expect(result.overrides).toEqual({ [AREA + block]: shape === 'Push' ? 0 : paint.ink });
+    expect(computeVolume(result).cells[block]).toBe(source.grid[block]);
+});
+
+it.each(['Fill', 'Push', 'Pull'] as const)('ignores a %s stroke whose seed is covered or absent', (shape) => {
+    const covered = [{ block: AREA + at, face: 4 }];
+    const absent = [{ block: 0, face: 4 }];
+    expect(sculptStroke(sketch, { ...paint, shape, hits: covered })).toBe(sketch);
+    expect(sculptStroke(sketch, { ...paint, shape, hits: absent })).toBe(sketch);
+});
 
 it('interpolates a line on the selected layer without painting through the reverse face', () => {
     const { cells } = edit({ shape: 'Line', hits: [{ block: at, face: 4 }, { block: at + 6, face: 4 }] });
