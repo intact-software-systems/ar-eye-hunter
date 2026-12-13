@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import type { ModelStatus } from '../../../packages/game-assets/adaptive-models.ts';
 import type { RelicCommand } from '../../../packages/relic-hunters/mod.ts';
@@ -108,7 +112,7 @@ test('keeps controls clear of the hunters and switches detail and view in place'
     await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
 });
 
-test('model quality owns the keyboard until focus returns to the vault', async ({ page }) => {
+test('focused controls own Enter until focus returns to the vault', async ({ page }) => {
     const commands = await enterVault(page, createRelicSnapshotWithPlayers(2, 'planning', { includeStorage: true }));
     await page.getByRole('button', { name: 'Prime Move' }).click();
     await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
@@ -117,6 +121,8 @@ test('model quality owns the keyboard until focus returns to the vault', async (
     await quality.press('Enter');
     await page.keyboard.press('Escape');
     await expect(quality).toBeFocused();
+    await page.getByRole('button', { name: 'Collapse panel' }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Expand panel' })).toBeVisible();
     expect(commands.some((command) => command.kind === 'submit-action')).toBe(false);
 
     await page.locator('canvas.relic-scene').press('Enter');

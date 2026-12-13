@@ -519,7 +519,16 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Enter native match', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-match-id', 'native-match-1');
         await inspectRendererFrame(page);
+        const controls = page.getByTestId('native-controls');
+        const readMoveZ = async () => {
+            const message = await controls.innerText();
+            return message ? JSON.parse(message).controls.moveZ : undefined;
+        };
+        // Hover makes the canvas focusable without firing a shot or locking the pointer.
+        await canvas.hover();
+        await canvas.focus();
         await page.keyboard.down('w');
+        await expect.poll(readMoveZ).toBe(1);
         await page.getByRole('button', { name: 'Finish native match', exact: true }).click();
         // interaction: a terminal view submits its final frame, then owns no ongoing graphics loop.
         await expect(canvas).toHaveAttribute('data-arena-snapshot-revision', '40');
@@ -540,8 +549,7 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Enter next native match', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-match-id', 'native-match-2');
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(1);
-        await expect.poll(async () => JSON.parse(await page.getByTestId('native-controls').innerText()).controls.moveZ)
-            .toBe(0);
+        await expect.poll(readMoveZ).toBe(0);
         await page.keyboard.up('w');
         const resumed = await inspectRendererFrame(page);
         await expect.poll(async () => (await inspectRendererFrame(page)).frame).toBeGreaterThan(resumed.frame);

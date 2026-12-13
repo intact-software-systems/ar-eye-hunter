@@ -62,7 +62,8 @@ The intended playable loop is:
   play the same reveal cues before a player continues to the next turn or
   finale.
 - Number keys select actions, arrow-style target shortcuts select move targets,
-  and Enter submits when the draft is legal.
+  and Enter submits a legal draft from the vault canvas or page body.
+  When a control has focus, Enter activates that control.
 - Scene clicks on a legal adjacent room prime a move draft for that room.
   Search hotspots can still prime search actions, and the visible action panel
   remains the authoritative planning surface.
