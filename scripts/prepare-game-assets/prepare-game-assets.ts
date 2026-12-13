@@ -13,16 +13,12 @@ import { join } from 'node:path';
 
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
-import {
-    decodeAssetDescription,
-    decodeAssetSelection,
-    identifier,
-    type SelectedAsset
-} from './asset-description.ts';
+import { decodeAssetDescription, type SelectedAsset } from './asset-description.ts';
 import { optimizeAsset, type ModelMeasurements } from './optimize-asset.ts';
 import type { TextureCost } from './prepare-textures.ts';
 import { readAssetSource } from './read-asset-source.ts';
-import { readGameLayouts, type PreparedLayouts } from './read-game-layouts.ts';
+import type { PreparedLayouts } from './read-game-layouts.ts';
+import { readGameSelection } from './read-game-selection.ts';
 
 export interface PreparedGameAssets {
     readonly layouts: PreparedLayouts;
@@ -48,28 +44,12 @@ export async function prepareGameAssets(
     repositoryRoot: string,
     app: string
 ): Promise<Either<string, PreparedGameAssets>> {
-    if (!identifier.test(app)) {
-        return Either.ofLeft(`App ID actual ${app}, expected lowercase kebab-case`);
+    const game = await readGameSelection(repositoryRoot, app);
+    if (!game.right) {
+        return Either.ofLeft(String(game.left));
     }
-
     try {
-        const root = await realpath(repositoryRoot);
-        const appDirectory = join(root, 'apps', app);
-        const selectionPath = join(appDirectory, 'game-assets.json');
-        if (await realpath(selectionPath) !== selectionPath) {
-            return Either.ofLeft(`${app} selection actual redirected path, expected local game-assets.json`);
-        }
-        const selection = decodeAssetSelection(JSON.parse(await readFile(selectionPath, 'utf8')));
-        if (!selection.right) {
-            return Either.ofLeft(`${app} ${selection.left}`);
-        }
-
-        const sources = join(root, 'assets/3d');
-        const layouts = await readGameLayouts(appDirectory, sources, selection.right);
-        if (!layouts.right) {
-            return Either.ofLeft(`${app} ${layouts.left}`);
-        }
-
+        const { appDirectory, sources, selection, layouts } = game.right;
         const artifacts = join(appDirectory, '.artifacts');
         const directory = join(artifacts, 'game-assets');
         for (const path of [artifacts, directory]) {
@@ -78,11 +58,11 @@ export async function prepareGameAssets(
                 return Either.ofLeft(`${app} output actual redirected path, expected local .artifacts/game-assets`);
             }
         }
-        return await publishGameAssets({ sources, selection: selection.right, layouts: layouts.right, directory });
+        return await publishGameAssets({ sources, selection, layouts, directory });
     }
     catch (error) {
         return Either.ofLeft(
-            `${app} preparation actual ${String(error)}, expected readable selection and writable output`
+            `${app} preparation actual ${String(error)}, expected writable output`
         );
     }
 }
