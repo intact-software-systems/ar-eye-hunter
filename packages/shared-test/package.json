@@ -53,6 +53,6 @@
     "bb:api-v1:postgres:topology-reshapes": "bun run black-box-runner/topology-churn/api-v1-topology-reshape-measurement.mts --backend=postgres --port=18890 --secondary-port=18891 --tertiary-port=18892 --artifact-dir=../../tmp/api-v1-black-box/postgres-topology-reshapes"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4"
+    "@types/bun": "^1.4.5"
   }
 }
