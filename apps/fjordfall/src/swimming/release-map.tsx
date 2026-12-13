@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { terrainCell } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
-import { releaseArea } from './release-spot.ts';
+import { releaseArea } from './release-area.ts';
 
 const columns = 41, rows = 31;
 const centerX = 20, centerZ = 15;

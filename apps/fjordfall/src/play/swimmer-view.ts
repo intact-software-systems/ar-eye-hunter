@@ -58,6 +58,10 @@ export function steerSwimmer(body: PlayObject, input: PlayInput, step: number) {
         x: body.box.x - distance * Math.cos(yaw),
         z: body.box.z + distance * Math.sin(yaw)
     };
-    const altitude = Math.min(-body.bounds.height - .04, body.altitude + (input.lift ?? 0) * step);
+    // A diver returns gradually to neutral depth after the player lets go.
+    const depth = Math.max(.05, Math.min(.3, .12 * body.physics.weight));
+    const restore = (-body.bounds.height - depth - body.altitude) * (1 - Math.exp(-step * 2));
+    const rise = input.lift ? input.lift * step : Math.max(-step, Math.min(step, restore));
+    const altitude = Math.min(-body.bounds.height - .04, body.altitude + rise);
     return { box, altitude };
 }

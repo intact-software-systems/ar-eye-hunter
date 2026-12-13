@@ -1,5 +1,6 @@
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { shoreFromWater, swimmingWater } from '../terrain/swimming-water.ts';
+import { waterCurrent } from '../terrain/water-current.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { overlaps } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
@@ -41,10 +42,39 @@ export function swimShore(world: FjordWorld) {
     return shoreFromWater(terrain, fish);
 }
 
+interface SwimPosition {
+    readonly box: PlayObject['box'];
+    readonly altitude: number;
+}
+
+function turnInPlace(body: PlayObject, space: PlaySpace, yaw: number) {
+    const box = { ...body.box, yaw };
+    if (canSwim(body, space, { box, altitude: body.altitude })) {
+        body.box = box;
+        return true;
+    }
+    return false;
+}
+
+function avoidObstacle(body: PlayObject, space: PlaySpace, stride: number) {
+    const { x, z, yaw } = body.box;
+    if (turnInPlace(body, space, yaw + .12)) {
+        return;
+    }
+    // A long swimmer may need to clear a narrow gap before turning.
+    for (const move of [stride, -stride]) {
+        const box = { ...body.box, x: x - move * Math.cos(yaw), z: z + move * Math.sin(yaw) };
+        if (canSwim(body, space, { box, altitude: body.altitude })) {
+            body.box = box;
+            break;
+        }
+    }
+}
+
 export function canSwim(
     body: PlayObject,
     space: PlaySpace,
-    { box, altitude }: { box: PlayObject['box']; altitude: number; }
+    { box, altitude }: SwimPosition
 ) {
     const settings = body.item.swim;
     if (!settings || !space.terrain) {
@@ -61,6 +91,19 @@ export function canSwim(
         return false;
     }
     return swimmingWater(space.terrain, box, { radius: Math.hypot(box.width, box.depth) / 2, height: -altitude });
+}
+
+function drift(body: PlayObject, context: SwimContext, { box, altitude }: SwimPosition) {
+    const { space, tick, step } = context;
+    if (!space.terrain || body.item.swim?.mode === 'Follow path') {
+        return box;
+    }
+    const current = waterCurrent(space.terrain, box, tick * step);
+    if (!current) {
+        return box;
+    }
+    const offset = { ...box, x: box.x + current.x * step, z: box.z + current.z * step };
+    return canSwim(body, space, { box: offset, altitude }) ? offset : box;
 }
 
 function breach(body: PlayObject, context: SwimContext, settings: Swimming) {
@@ -106,11 +149,11 @@ export function swim(body: PlayObject, context: SwimContext) {
     if (context.steering?.id === body.item.id) {
         const next = steerSwimmer(body, context.steering.input, step);
         if (canSwim(body, space, next)) {
-            body.box = next.box;
+            body.box = drift(body, context, next);
             body.altitude = next.altitude;
         }
         else {
-            body.box = { ...body.box, yaw: next.box.yaw };
+            turnInPlace(body, space, next.box.yaw);
         }
         return;
     }
@@ -143,12 +186,12 @@ export function swim(body: PlayObject, context: SwimContext) {
     }
     if (!canSwim(body, space, { box: candidate, altitude: elevation })) {
         if (settings.mode !== 'Follow path') {
-            body.box = { ...body.box, yaw: yaw + .12 };
+            avoidObstacle(body, space, stride);
         }
         return;
     }
     body.altitude = elevation;
-    body.box = candidate;
+    body.box = drift(body, context, { box: candidate, altitude: elevation });
     if (
         settings.mode === 'Follow path' && distance <= stride && Math.abs(elevation + height + goal.depth) < .001 &&
         (distance < .001 || Math.abs(delta) < .07)
