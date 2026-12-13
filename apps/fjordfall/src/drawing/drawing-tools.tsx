@@ -1,5 +1,6 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { LiveDrawing, type DrawingFeed } from '../layers/live-drawing.tsx';
 
 import { DrawingOptionsMenu, type DrawingOptions } from '../layers/drawing-options.tsx';
 import { LayerPanel } from '../layers/layer-panel.tsx';
@@ -42,10 +43,11 @@ const troutGuide = createTrout();
 export function DrawingTools({ studio }: { studio: Studio; }) {
     const tool = studio.snapshot().drawTool;
     const sketch = studio.sketch;
+    const feed = useRef<DrawingFeed>({ latest: sketch });
     const [start, setStart] = useState<{ world: string; trace: boolean; }>();
     const world = studio.snapshot().world.id;
     const tracing = start?.world === world && start.trace && !studio.selection;
-    const [options, change] = useState<DrawingOptions>({ width: 0, symmetry: 'Off', grid: true });
+    const [options, change] = useState<DrawingOptions>({ width: 0, symmetry: 'Off', grid: true, live: false });
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');
     const layers = studio.selection ? undefined : studio.snapshot().world.sketch.layers;
@@ -65,26 +67,30 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 })}
             </nav>
             <div className="board">
-                <DrawingBoard
-                    key={world + ':' + frame}
-                    options={options}
-                    layer={active?.id ?? ''}
-                    studio={studio}
-                    tool={tool}
-                    guide={tracing ? troutGuide : undefined}
-                />
-                {tracing && <button className="hide-guide" onClick={() => setStart(undefined)}>Hide guide</button>}
-                {empty && start?.world !== world && (
-                    <div className="guide">
-                        <strong>Draw your first shape</strong>
-                        <span>Start with a fish or draw anything you like.</span>
-                        <div className="fish-start">
-                            <button onClick={() => setStart({ world, trace: false })}>Draw mine</button>
-                            <button onClick={() => setStart({ world, trace: true })}>Trace one</button>
-                            <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
+                <div className="ink-area">
+                    <DrawingBoard
+                        feed={feed}
+                        key={world + ':' + frame}
+                        options={options}
+                        layer={active?.id ?? ''}
+                        studio={studio}
+                        tool={tool}
+                        guide={tracing ? troutGuide : undefined}
+                    />
+                    {tracing && <button className="hide-guide" onClick={() => setStart(undefined)}>Hide guide</button>}
+                    {empty && start?.world !== world && (
+                        <div className="guide">
+                            <strong>Draw your first shape</strong>
+                            <span>Start with a fish or draw anything you like.</span>
+                            <div className="fish-start">
+                                <button onClick={() => setStart({ world, trace: false })}>Draw mine</button>
+                                <button onClick={() => setStart({ world, trace: true })}>Trace one</button>
+                                <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
+                            </div>
                         </div>
-                    </div>
-                )}
+                    )}
+                </div>
+                {options.live && <LiveDrawing feed={feed} hide={() => change({ ...options, live: false })} />}
             </div>
             <div className="drawing-actions">
                 <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>

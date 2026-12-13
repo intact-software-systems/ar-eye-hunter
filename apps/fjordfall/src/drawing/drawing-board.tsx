@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
+import type { DrawingFeed } from '../layers/live-drawing.tsx';
 
 import { drawOnLayer, type Drawing } from '../layers/drawing-layers.ts';
 import type { DrawingOptions } from '../layers/drawing-options.tsx';
@@ -9,6 +10,7 @@ import { GRID_SIZE, type Sketch } from './extrusion.ts';
 import type { Stroke } from './stroke.ts';
 
 interface BoardProps {
+    readonly feed: RefObject<DrawingFeed>;
     readonly options: DrawingOptions;
     readonly layer: string;
     readonly guide?: Sketch;
@@ -121,6 +123,7 @@ function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colour: stri
 }
 
 class BoardGesture {
+    private readonly feed: RefObject<DrawingFeed>;
     private readonly canvas: HTMLCanvasElement;
     private readonly view: View;
     private readonly options: DrawingOptions;
@@ -134,8 +137,9 @@ class BoardGesture {
     private points: number[] = [];
     private base: FjordWorld | undefined;
 
-    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer, options }: BoardProps) {
+    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer, options, feed }: BoardProps) {
         this.options = options;
+        this.feed = feed;
         this.canvas = canvas;
         this.view = view;
         this.studio = studio;
@@ -257,6 +261,8 @@ class BoardGesture {
     private readonly redraw = () => {
         const sketch = this.studio.sketch;
         const visible = this.base ? this.preview(sketch) : sketch;
+        this.feed.current.latest = visible;
+        this.feed.current.render?.(visible);
         const { pen, step } = renderBoard(this.canvas, { ...this.view, options: this.options }, visible);
         if (this.guide) {
             pen.save();
@@ -276,20 +282,24 @@ class BoardGesture {
     };
 }
 
-export function DrawingBoard({ studio, tool, guide, layer, options }: BoardProps) {
+export function DrawingBoard({ studio, tool, guide, layer, options, feed }: BoardProps) {
     const board = useRef<HTMLCanvasElement>(null);
     const view = useRef<View>({ x: 0, y: 0, zoom: 1 });
     const { selected, world, ink } = studio.snapshot();
-    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool, guide, layer, options }).bind(), [
-        studio,
-        tool,
-        selected,
-        options,
-        layer,
-        guide,
-        world.id,
-        ink,
-        studio.room
-    ]);
+    useEffect(
+        () => new BoardGesture(board.current!, view.current, { studio, tool, guide, layer, options, feed }).bind(),
+        [
+            studio,
+            tool,
+            selected,
+            feed,
+            options,
+            layer,
+            guide,
+            world.id,
+            ink,
+            studio.room
+        ]
+    );
     return <canvas ref={board} className="drawing-board" aria-label="Drawing canvas" />;
 }

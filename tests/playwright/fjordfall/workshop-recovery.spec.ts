@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -329,4 +329,72 @@ test('preview outline repair, undo it and fill the repaired shape without a leak
     await button(page, 'Fill').click();
     await canvas.click();
     expect((await worldFile(page)).world.sketch.grid.filter(Boolean)).toHaveLength(625);
+});
+
+test('orbit the live drawing, see a stroke before lifting the pen and recover the view without painting', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Drawing options').click();
+    await page.getByLabel('Live 3D preview').check();
+    await button(page, 'Done').click();
+    const model = page.getByLabel('Rotate drawing in 3D');
+    await expect(model).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('44 × 16 × 6')).toBeVisible();
+    const first = await model.screenshot();
+    await model.press('ArrowRight');
+    await expect.poll(async () => (await model.screenshot()).equals(first)).toBe(false);
+    await button(page, 'Reset preview').click();
+    await expect.poll(async () => (await model.screenshot()).equals(first)).toBe(true);
+    await picture(page, 'live-drawing');
+    const bounds = (await model.boundingBox())!;
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + bounds.width * .8, bounds.y + bounds.height * .7);
+    await page.mouse.up();
+    await expect.poll(async () => (await model.screenshot()).equals(first)).toBe(false);
+    const board = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    await page.mouse.move(
+        board.x + board.width / 2,
+        board.y + board.height / 2 - Math.min(board.width, board.height) * .4
+    );
+    await page.mouse.down();
+    await expect(page.getByText('44 × 16 × 6')).toHaveCount(0);
+    await page.mouse.up();
+    await button(page, 'Undo').click();
+    await expect(page.getByText('44 × 16 × 6')).toBeVisible();
+    await model.evaluate(loseGraphicsContext);
+    await expect(page.getByText('Preview paused')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('recover')));
+    await expect(page.getByText('44 × 16 × 6')).toBeVisible();
+    await button(page, 'Hide preview').click();
+    await expect(model).toHaveCount(0);
+    expect((await worldFile(page)).world.sketch.grid).toEqual(createTrout().grid);
+});
+
+test('explain preview rotation and avoid resizing the graphics buffer on every turn', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Drawing options').click();
+    await page.getByLabel('Live 3D preview').check();
+    await button(page, 'Done').click();
+    const model = page.getByLabel('Rotate drawing in 3D');
+    await expect(page.getByText('44 × 16 × 6')).toBeVisible();
+    await model.screenshot();
+    const updates = await model.evaluate(async (node) => {
+        const observer = new MutationObserver((entries) => {
+            changes += entries.length;
+        });
+        let changes = 0;
+        observer.observe(node, { attributes: true, attributeFilter: ['width', 'height'] });
+        node.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        observer.disconnect();
+        return changes;
+    });
+    expect.soft(updates).toBe(0);
+    await expect.soft(page.getByText('Drag to rotate')).toBeVisible({ timeout: 1200 });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await model.evaluate(loseGraphicsContext);
+    await expect(page.getByText('Preview paused')).toBeVisible({ timeout: 1600 });
+    await expect(button(page, 'Hide preview')).toBeInViewport({ ratio: 1 });
 });

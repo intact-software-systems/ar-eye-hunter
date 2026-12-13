@@ -8,6 +8,7 @@ export interface DrawingOptions {
     readonly width: number;
     readonly symmetry: typeof symmetries[number];
     readonly grid: boolean;
+    readonly live: boolean;
 }
 interface OptionsProps {
     readonly studio: Studio;
@@ -46,6 +47,13 @@ export function DrawingOptionsMenu({ studio, layer, options, change, fit }: Opti
                     : (
                         <>
                             <strong>Drawing options</strong>
+                            <label>
+                                Live 3D preview<input
+                                    type="checkbox"
+                                    checked={options.live}
+                                    onChange={(e) => change({ ...options, live: e.target.checked })}
+                                />
+                            </label>
                             <div className="layer-pair">
                                 <button onClick={() => edit('selection')}>Select area</button>
                                 <button onClick={() => edit('repair')}>Repair outline</button>
