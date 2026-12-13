@@ -65,7 +65,7 @@ export interface ComputeALOrderingMissingSpanInput {
     readonly expectedSeq: number;
     /** The track as the observer holds it, its buffered sequences above the position; `undefined` for none. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
-    /** The positions each buffered copy is released at, by its sequence; a copy without one is absent. */
+    /** The positions each buffered copy is released at, by its sequence; a copy without one has none or is absent. */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
 }
 
@@ -107,7 +107,7 @@ function computeALCarrierPriorMissingSpan(
     let owedSeq = priorSeq;
     while (input.snapshot?.bufferedSeqs.includes(owedSeq)) {
         const priorSeqs = input.bufferedPriorSeqs[owedSeq];
-        const belowSeq = priorSeqs === undefined ? undefined : Math.min(...priorSeqs);
+        const belowSeq = priorSeqs === undefined || priorSeqs.length === 0 ? undefined : Math.min(...priorSeqs);
         if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
             return { from: input.expectedSeq, through: owedSeq - 1 };
         }

@@ -166,6 +166,33 @@ describe('the bounded hold: a track whose last gap renewal went unanswered', () 
         expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] } });
         expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
     });
+
+    it('releases, at the WS server, a successor whose carrier prior the entry passed', () => {
+        // Both copies name the WS send 2, which never came: the server confirmed 3 before the origin sent 5, so 5's walk
+        // passed 3, and 4 went over RTC or ended. Entering at 3 passes 2, so 5 waits on nothing the track lacks.
+        const result = endHold({
+            observer: 'every-track',
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5], updatedAtMs: 1_000 },
+            live: [wsLegMessage(3, 2), wsLegMessage(5, 2)]
+        });
+
+        expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] } });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
+    });
+});
+
+describe('the bounded hold at the WS server, past a stored copy', () => {
+    it('releases a stored copy below one released at the position it enters at, in order, and lets none go', () => {
+        // 5 waits on 4, which ended at the origin; 6 names 3, so the origin awaited neither 4 nor 5 when it sent 6.
+        const result = endHold({
+            observer: 'every-track',
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5, 6], updatedAtMs: 1_000 },
+            live: [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]
+        });
+
+        expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 6, releasableSeqs: [3, 5, 6] } });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_001 });
+    });
 });
 
 describe('the timer of a held start range, as the admission that arms it decides', () => {
