@@ -87,7 +87,7 @@ moved or changed test.
   "contracts": [
     {
       "id": "explorer-held-material-release",
-      "domain": "Game assets",
+      "domain": "Character material lifecycle",
       "owner": "Rallar game asset maintainers",
       "summary": "Recursive teardown releases the held item material exactly once.",
       "semanticCoverage": "packages/tests/game-assets/adaptive-models.test.ts#releases the held material once when the parent recursively disposes a still-loading explorer",
@@ -102,7 +102,7 @@ moved or changed test.
     },
     {
       "id": "reflection-palette-upload",
-      "domain": "Game assets",
+      "domain": "Scene reflection texture uploads",
       "owner": "Rallar game asset maintainers",
       "summary": "Only explicit Ultra allocates reflections, with one upload per successive palette.",
       "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#uploads once per Ultra palette, releases on downgrade and restores the previous intensity",
@@ -117,7 +117,7 @@ moved or changed test.
     },
     {
       "id": "reflection-environment-ownership",
-      "domain": "Game assets",
+      "domain": "Scene reflection texture uploads",
       "owner": "Rallar game asset maintainers",
       "summary": "Skip reflection uploads when texture LOD is unavailable or the scene supplies its own environment.",
       "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#leaves unsupported devices and scenes with their own environment alone",
@@ -132,7 +132,7 @@ moved or changed test.
     },
     {
       "id": "reflection-device-cap",
-      "domain": "Game assets",
+      "domain": "Scene reflection texture uploads",
       "owner": "Rallar game asset maintainers",
       "summary": "A device capped below Ultra pays no reflection upload cost.",
       "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#honours a device quality cap and releases a live cube with the scene",
@@ -147,7 +147,7 @@ moved or changed test.
     },
     {
       "id": "asset-inspection-without-blender",
-      "domain": "Game assets",
+      "domain": "Blender asset authoring command",
       "owner": "Rallar game asset maintainers",
       "summary": "Artists can inspect model consumers without launching Blender.",
       "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#inspects a shared prop without Blender",
@@ -162,7 +162,7 @@ moved or changed test.
     },
     {
       "id": "asset-author-input-rejection",
-      "domain": "Game assets",
+      "domain": "Blender asset authoring command",
       "owner": "Rallar game asset maintainers",
       "summary": "Invalid source paths cannot reach Blender.",
       "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#rejects missing and redirected inputs before starting Blender",
@@ -177,7 +177,7 @@ moved or changed test.
     },
     {
       "id": "asset-shared-export",
-      "domain": "Game assets",
+      "domain": "Blender asset authoring command",
       "owner": "Rallar game asset maintainers",
       "summary": "One export supplies the same staged model to both games.",
       "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#prepares both consumers, replacing only the selected GLB",
@@ -192,7 +192,7 @@ moved or changed test.
     },
     {
       "id": "asset-vite-level-metadata",
-      "domain": "Game assets",
+      "domain": "Game asset catalog generation",
       "owner": "Rallar game asset maintainers",
       "summary": "The Vite game catalog advertises prepared file and texture byte estimates for each detail level.",
       "semanticCoverage": "packages/tests/repo/prepare-game-assets/animated-assets.test.ts#supplies clip durations and source estimates through Vite before any model downloads",
