@@ -1,3 +1,4 @@
+import { moveFacePaint } from '../materials/face-paint.ts';
 import type { BlockStroke } from './block-stroke.ts';
 import { adjacentCell, AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Sketch, type Volume } from './extrusion.ts';
 
@@ -79,5 +80,8 @@ export function sculptSurface({ sketch, stroke, volume, visible, columns }: Scul
         overrides[cell + before * AREA] = value;
     }
     const next = { ...sketch, depth, overrides };
-    return computeVolume(next).count ? next : 'Keep at least one block.';
+    const result = computeVolume(next);
+    return result.count
+        ? moveFacePaint(next, result.cells, (block) => block + before * AREA)
+        : 'Keep at least one block.';
 }

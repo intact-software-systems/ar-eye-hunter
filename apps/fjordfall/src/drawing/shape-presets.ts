@@ -1,4 +1,5 @@
-import { AREA, GRID_SIZE, type Sketch } from './extrusion.ts';
+import { validFacePaint } from '../materials/face-paint.ts';
+import { AREA, computeVolume, GRID_SIZE, type Sketch } from './extrusion.ts';
 import { roundSketch } from './round-sketch.ts';
 
 export function shapePresets(sketch: Sketch) {
@@ -10,6 +11,9 @@ export function shapePresets(sketch: Sketch) {
         active: !edits.length
     }];
     function add(name: string, model: Sketch) {
+        if (model.faceInks && !validFacePaint(model, computeVolume(model).cells)) {
+            return;
+        }
         const offsets = Object.keys(model.overrides);
         const count = offsets.length;
         if (

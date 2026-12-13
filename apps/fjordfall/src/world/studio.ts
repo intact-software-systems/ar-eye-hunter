@@ -10,6 +10,7 @@ import {
 import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { isVersion, type LibraryVersion } from '../library/library-version.ts';
+import { moveFacePaint } from '../materials/face-paint.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
 import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
@@ -588,7 +589,10 @@ export class Studio {
             this.message('Outside the grid. Increase depth or choose a different face.');
             return;
         }
-        this.paint({ ...sketch, overrides: { ...sketch.overrides, [index]: tool === 'Remove' ? 0 : ink } });
+        const next = { ...sketch, overrides: { ...sketch.overrides, [index]: tool === 'Remove' ? 0 : ink } };
+        this.paint(
+            tool === 'Remove' && next.faceInks ? moveFacePaint(next, computeVolume(next).cells, (block) => block) : next
+        );
     }
     remove() {
         this.commit(deleteObject(this.view.world, this.view.selected));
@@ -801,7 +805,8 @@ export class Studio {
             return result.left!;
         }
         const item = { ...result.right.objects[0], libraryVersion: entry.id };
-        const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : item.sketch;
+        const { faceInks, ...plain } = item.sketch;
+        const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : plain;
         const world = { ...view.world, sketch };
         const check = inspectWorld(placeObject(world, item, 'new'));
         if (!check.world) {

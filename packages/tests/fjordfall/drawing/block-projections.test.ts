@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import { editProjection, projectBlocks, sides } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const grid = createSketch().grid.slice();
@@ -82,4 +82,41 @@ it('selects through a hidden part without ever painting that part', () => {
         throw new Error(painted);
     }
     expect(painted.sketch.overrides).toEqual({ [a]: 6 });
+});
+
+it('paints one face without colouring the other five and clears it by restoring the block ink', () => {
+    const single = { ...item, sketch: { ...item.sketch, grid: grid.map((ink, i) => i === a ? ink : 0), depth: 1 } };
+    for (const side of sides) {
+        const view = projectBlocks(single)[side];
+        const next = editProjection(single, view, { action: 'Face', points: [0], ink: 51 });
+        if (typeof next === 'string') {
+            throw new Error(next);
+        }
+        expect(computeVolume(next.sketch).cells[a]).toBe(1);
+        const views = projectBlocks(next);
+        for (const direction of sides) {
+            expect(views[direction].inks).toEqual([side === direction ? 51 : 1]);
+        }
+        const restored = editProjection(next, views[side], { action: 'Face', points: [0], ink: 1 });
+        expect(restored).toEqual(single);
+    }
+});
+it('records separate paints on the same corner, then removes those paints with the block', () => {
+    const front = editProjection(item, projectBlocks(item).Front, { action: 'Face', points: [1], ink: 2 });
+    if (typeof front === 'string') {
+        throw new Error(front);
+    }
+    const right = editProjection(front, projectBlocks(front).Right, { action: 'Face', points: [0], ink: 4 });
+    if (typeof right === 'string') {
+        throw new Error(right);
+    }
+    const views = projectBlocks(right);
+    expect(views.Front.inks[1]).toBe(2);
+    expect(views.Right.inks[0]).toBe(4);
+    expect(views.Top.inks[3]).toBe(1);
+    const removed = editProjection(right, views.Top, { action: 'Remove', points: [3], ink: 2 });
+    if (typeof removed === 'string') {
+        throw new Error(removed);
+    }
+    expect(removed.sketch.faceInks).toBeUndefined();
 });

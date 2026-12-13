@@ -2,6 +2,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { gameIssues } from '../games/game-definition.ts';
 import { validDrawing } from '../layers/drawing-layers.ts';
+import { validFacePaint } from '../materials/face-paint.ts';
 import { materialFor } from '../play/material-physics.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
 import { groupIssue } from './collection.ts';
@@ -117,6 +118,9 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
             return { world: undefined, issues: ['Block outside the grid.'] };
         }
         const volume = computeVolume(sketch);
+        if (!validFacePaint(sketch, volume.cells)) {
+            return { world: undefined, issues: ['Paint faces on solid blocks only.'] };
+        }
         blocks += volume.count;
         if (blocks > 250000) {
             return { world: undefined, issues: ['Too many blocks. Reduce depth or remove an object.'] };

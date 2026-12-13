@@ -21,7 +21,7 @@ export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) 
     const choices = useMemo(() => create ? shapePresets(sketch) : [], [create, sketch]);
     const active = choices.find((choice) => choice.active);
     function resize(depth: number) {
-        if (!active || active.name === 'Block') {
+        if (sketch.faceInks || !active || active.name === 'Block') {
             studio.depth(depth);
             return;
         }

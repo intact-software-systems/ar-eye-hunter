@@ -6,10 +6,12 @@ export const BLOCK_SIZE = 0.1;
 export interface Sketch {
     readonly grid: readonly number[];
     readonly palette: readonly { readonly colour: string; readonly material: typeof finishes[number]; }[];
+    readonly faceInks?: Readonly<Record<number, number>>;
     readonly overrides: Readonly<Record<number, number>>;
     readonly depth: number;
 }
 export interface Volume {
+    readonly faceInks?: Sketch['faceInks'];
     readonly cells: Uint8Array;
     readonly count: number;
     readonly hidden: number;
@@ -51,7 +53,18 @@ export function computeVolume(sketch: Sketch): Volume {
         maxRow = Math.max(row, maxRow);
         maxZ = Math.max(z, maxZ);
     }
-    return { cells, count, hidden, minX, maxX, minRow, maxRow, minZ, maxZ };
+    return {
+        ...(sketch.faceInks ? { faceInks: sketch.faceInks } : {}),
+        cells,
+        count,
+        hidden,
+        minX,
+        maxX,
+        minRow,
+        maxRow,
+        minZ,
+        maxZ
+    };
 }
 interface BlockDimensions {
     readonly width: number;

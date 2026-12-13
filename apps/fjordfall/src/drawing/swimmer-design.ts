@@ -98,9 +98,16 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
         const overrides = Object.fromEntries(
             Object.entries(sketch.overrides).map(([key, value]) => [mirror(Number(key)), value])
         );
-        sketch = { ...sketch, grid, overrides };
+        const faceInks = Object.fromEntries(
+            Object.entries(sketch.faceInks ?? {}).map(([key, ink]) => {
+                const address = Number(key);
+                const face = address % 6;
+                return [mirror(Math.floor(address / 6)) * 6 + (face < 2 ? 1 - face : face), ink];
+            })
+        );
+        sketch = { ...sketch, grid, overrides, ...(sketch.faceInks ? { faceInks } : {}) };
     }
-    if (options.rounded && !Object.keys(sketch.overrides).length) {
+    if (options.rounded && !sketch.faceInks && !Object.keys(sketch.overrides).length) {
         sketch = roundSketch(sketch);
     }
     const volume = computeVolume(sketch);

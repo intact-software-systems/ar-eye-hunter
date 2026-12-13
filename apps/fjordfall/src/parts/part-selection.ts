@@ -1,4 +1,5 @@
 import { AREA, computeVolume, type Sketch } from '../drawing/extrusion.ts';
+import { sameFaces } from '../materials/face-paint.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { validateAnimation, type AnimationClip, type Axis, type PartPose } from './animation.ts';
 import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
@@ -82,7 +83,12 @@ export function computeSketchEdit(item: WorldObject, sketch: Sketch): WorldObjec
     const after = computeVolume(sketch).cells;
     const parts: ObjectPart[] = [];
     for (const part of item.parts) {
-        if ((part.locked || part.hidden) && part.blocks.some((block) => before[block] !== after[block])) {
+        if (
+            (part.locked || part.hidden) &&
+            part.blocks.some((block) =>
+                before[block] !== after[block] || !sameFaces({ before: item.sketch, after: sketch, block })
+            )
+        ) {
             return;
         }
         const blocks = part.blocks.filter((block) => after[block]);

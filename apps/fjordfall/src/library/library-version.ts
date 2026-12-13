@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { validFacePaint } from '../materials/face-paint.ts';
 
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -70,7 +71,8 @@ function isCreation(world: FjordWorld, draft = false) {
     const item = world.objects[0];
     const volume = computeVolume(item.sketch);
     if (
-        !volume.count || (item.camera && !volume.cells[item.camera.block]) ||
+        !volume.count || !validFacePaint(item.sketch, volume.cells) ||
+        (item.camera && !volume.cells[item.camera.block]) ||
         Object.keys(item.sketch.overrides).some((key) => Number(key) >= AREA * MAX_DEPTH)
     ) {
         return false;

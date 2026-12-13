@@ -43,7 +43,7 @@ dialog.projections[open] {
     dialog.projections[open] {
         display: grid;
         grid-template-columns: 172px minmax(0,1fr);
-        grid-template-rows: auto auto auto 1fr;
+        grid-template-rows: auto auto auto auto 1fr;
         align-content: start;
     }
     .projections .view-history { flex-wrap: wrap; justify-content: center; }

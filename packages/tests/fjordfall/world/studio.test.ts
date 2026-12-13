@@ -1171,3 +1171,28 @@ it('does not archive shared placements in a private library', async () => {
     expect(openVersions).not.toHaveBeenCalled();
     await studio.dispose();
 });
+
+it('removes painted faces with the picked block and restores both on undo', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.paint({ ...studio.sketch, faceInks: { 4: 3 } });
+    studio.tool('Remove');
+    studio.sculpt({ id: studio.selection!.id, block: 0, face: 4 });
+    expect(studio.sketch.overrides[0]).toBe(0);
+    expect(studio.sketch.faceInks).toBeUndefined();
+    studio.history(false);
+    expect(studio.sketch.faceInks).toEqual({ 4: 3 });
+    await studio.dispose();
+});
+it('uses a plain drawing source for a library draft with only a painted model', async () => {
+    const studio = await openStudio();
+    const sketch = { ...studio.sketch, faceInks: { 4: 3 } };
+    studio.history(false);
+    await vi.waitFor(() => expect(studio.snapshot().status).toBe('Saved'));
+    const world = createWorld('shelf');
+    const item = { ...createObject(world, 'cube', { x: 0, z: 7 }), sketch };
+    expect(studio.openDraftCopy({ format: 1, id: 'v1', kind: 'Draft', folder: 'Shelf', parent: '', world: { ...world, objects: [item] } }, new Map())).toBe('');
+    expect(studio.snapshot().draftSource?.faceInks).toBeUndefined();
+    expect(studio.sketch.faceInks).toEqual({ 4: 3 });
+    await studio.dispose();
+});

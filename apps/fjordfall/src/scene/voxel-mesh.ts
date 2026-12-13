@@ -140,7 +140,7 @@ export function createVoxelMesh(
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
     let translucent = false, animated = false;
     for (const cell of exposedFaces(volume.cells)) {
-        const ink = volume.cells[cell.i];
+        const ink = volume.faceInks?.[cell.i * 6 + cell.face] ?? volume.cells[cell.i];
         const effect = effects?.[ink];
         translucent ||= effect === 'Water' || (!effect && palette[ink - 1].material === 'Glass');
         animated ||= !!effect;

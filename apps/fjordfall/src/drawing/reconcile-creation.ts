@@ -1,4 +1,5 @@
 import type { Drawing } from '../layers/drawing-layers.ts';
+import { moveFacePaint, sameFaces } from '../materials/face-paint.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
 import { SELF } from '../rules/object-rule.ts';
@@ -28,7 +29,15 @@ export function protectedPartIssue(before: WorldObject, after: WorldObject) {
             !moved || moved.blocks.length !== part.blocks.length ||
             part.blocks.some((block, index) => {
                 const ink = previous.cells[block];
-                return ink !== next.cells[moved.blocks[index]] ||
+                return !sameFaces({
+                    previousEffects: before.surfaceEffects,
+                    nextEffects: after.surfaceEffects,
+                    before: before.sketch,
+                    after: after.sketch,
+                    block,
+                    moved: moved.blocks[index]
+                }) ||
+                    ink !== next.cells[moved.blocks[index]] ||
                     before.surfaceEffects?.[ink] !== after.surfaceEffects?.[ink];
             })
         ) {
@@ -122,9 +131,20 @@ function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], detai
 
 export function reconcileCreation(before: WorldObject, change: number | Drawing, source?: Drawing): CreationRevision {
     const layered = typeof change !== 'number' && (change.layers || source?.layers);
-    const { sketch, move, lost } = reshapeSketch(before.sketch, change, source);
-    const volume = computeVolume(sketch);
+    const { sketch: reshaped, move, lost } = reshapeSketch(before.sketch, change, source);
+    const volume = computeVolume(reshaped);
+    const sketch = before.sketch.faceInks
+        ? moveFacePaint(
+            { ...reshaped, faceInks: before.sketch.faceInks },
+            volume.cells,
+            (block, face) => before.sketch.depth === 1 && face === 4 ? block : move(block)
+        )
+        : reshaped;
     const { parts, blocked: pivotIssue, details } = reconcileParts(before, volume.cells, move);
+    const lostFaces = Object.keys(before.sketch.faceInks ?? {}).length - Object.keys(sketch.faceInks ?? {}).length;
+    if (lostFaces > 0) {
+        details.push(lostFaces + (lostFaces === 1 ? ' painted face will be lost.' : ' painted faces will be lost.'));
+    }
     if (lost) {
         details.push(lost + (lost === 1 ? ' block edit will be lost.' : ' block edits will be lost.'));
     }

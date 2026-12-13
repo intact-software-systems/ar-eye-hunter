@@ -2,10 +2,12 @@ import { remapPull, visibleSurface, type BlockStroke } from '../drawing/block-st
 import { AREA, computeVolume, GRID_SIZE, type Volume } from '../drawing/extrusion.ts';
 import { sculptSurface } from '../drawing/sculpt-surface.ts';
 import { computeStroke } from '../drawing/stroke.ts';
+import { withFacePaint } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
 export interface BlockProjection {
     readonly face: number;
+    readonly inks: readonly number[];
     readonly width: number;
     readonly height: number;
     readonly blocks: readonly number[];
@@ -13,7 +15,7 @@ export interface BlockProjection {
     readonly volume: Volume;
 }
 export interface ProjectionEdit {
-    readonly action: 'Paint' | 'Raise' | 'Remove';
+    readonly action: 'Paint' | 'Face' | 'Clear face' | 'Raise' | 'Remove';
     readonly points: readonly number[];
     readonly ink: number;
 }
@@ -48,7 +50,10 @@ export function projectBlocks(item: WorldObject) {
                 blocks[index] = i;
             }
         }
-        return { width, height, face, blocks, visible, volume };
+        const inks = blocks.map((block) =>
+            block < 0 ? 0 : item.sketch.faceInks?.[block * 6 + face] ?? visible.cells[block]
+        );
+        return { width, height, face, blocks, visible, volume, inks };
     }
     return {
         Front: project(0),
@@ -69,6 +74,27 @@ export function editProjection(item: WorldObject, view: BlockProjection, edit: P
     );
     if (!hits.length) {
         return item;
+    }
+    if (edit.action === 'Face' || edit.action === 'Clear face') {
+        const paints = { ...item.sketch.faceInks };
+        let changed = false;
+        for (const { block } of hits) {
+            const key = block * 6 + face;
+            if (edit.action === 'Clear face' || edit.ink === volume.cells[block]) {
+                if (!paints[key]) {
+                    continue;
+                }
+                delete paints[key];
+            }
+            else {
+                if (paints[key] === edit.ink) {
+                    continue;
+                }
+                paints[key] = edit.ink;
+            }
+            changed = true;
+        }
+        return changed ? { ...item, sketch: withFacePaint(item.sketch, paints) } : item;
     }
     if (edit.action === 'Paint') {
         const overrides = { ...item.sketch.overrides };

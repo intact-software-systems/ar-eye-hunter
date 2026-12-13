@@ -1,5 +1,6 @@
 import { arrayEquals, jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { withFacePaint } from '../materials/face-paint.ts';
 import { computeSketchEdit } from '../parts/part-selection.ts';
 import type { Terrain, TerrainMaterial } from '../terrain/landscapes.ts';
 
@@ -66,26 +67,34 @@ class Merge {
         if (jsonEquals(base, next)) {
             return current;
         }
-        const overrides: Record<number, number> = {};
-        for (
-            const key of new Set([
-                ...Object.keys(base.overrides),
-                ...Object.keys(current.overrides),
-                ...Object.keys(next.overrides)
-            ])
+        // A depth edit can move a painted end onto a different slice.
+        if (
+            current.depth !== next.depth && (
+                (base.depth !== current.depth && !jsonEquals(base.faceInks, next.faceInks)) ||
+                (base.depth !== next.depth && !jsonEquals(base.faceInks, current.faceInks))
+            )
         ) {
-            const i = Number(key);
-            const ink = this.choose(base.overrides[i], current.overrides[i], next.overrides[i]);
-            if (ink !== undefined) {
-                overrides[i] = ink;
-            }
+            this.conflict = true;
         }
-        return {
+        const overrides = this.paints(base.overrides, current.overrides, next.overrides);
+        const faces = this.paints(base.faceInks, current.faceInks, next.faceInks);
+        return withFacePaint({
             ...current,
             depth: this.choose(base.depth, current.depth, next.depth),
             grid: current.grid.map((ink, i) => this.choose(base.grid[i], ink, next.grid[i])),
             overrides
-        };
+        }, faces);
+    }
+    paints(base: Sketch['overrides'] = {}, current: Sketch['overrides'] = {}, next: Sketch['overrides'] = {}) {
+        const result: Record<number, number> = {};
+        for (const key of new Set([...Object.keys(base), ...Object.keys(current), ...Object.keys(next)])) {
+            const i = Number(key);
+            const ink = this.choose(base[i], current[i], next[i]);
+            if (ink !== undefined) {
+                result[i] = ink;
+            }
+        }
+        return result;
     }
     object(base: WorldObject | undefined, current: WorldObject | undefined, next: WorldObject | undefined) {
         if (!base || !current || !next) {

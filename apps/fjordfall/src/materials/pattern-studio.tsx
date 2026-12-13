@@ -26,6 +26,7 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
         layer,
         ink: studio.snapshot().ink
     }));
+    const [facesOnly, paintFaces] = useState(false);
     const [side, look] = useState<typeof sides[number]>('Front');
     const [selection, select] = useState<PatternSelection>({ scope: 'All', point: -1 });
     const [pattern, change] = useState<PixelPattern>(() => ({
@@ -37,8 +38,9 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
     const [loaded, setLoaded] = useState(0);
     const [issue, warn] = useState('');
     const target = useMemo(
-        () => source.item ? modelTarget(source.item, side) : drawingTarget(source.drawing, source.layer ?? ''),
-        [source, side]
+        () =>
+            source.item ? modelTarget(source.item, side, facesOnly) : drawingTarget(source.drawing, source.layer ?? ''),
+        [source, side, facesOnly]
     );
     const preview = previewPattern(target, pattern, selection);
     const stale = () =>
@@ -46,7 +48,7 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
         (!source.item && studio.snapshot().world.sketch !== source.drawing);
     const error = stale() ? 'Artwork changed. Reopen patterns.' : preview.error;
     const { width, height } = target;
-    const unit = source.item ? 'block' : 'pixel';
+    const unit = source.item ? facesOnly ? 'face' : 'block' : 'pixel';
     function apply() {
         if (stale() || preview.error) {
             return;
@@ -92,7 +94,9 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
                             warn('');
                         }}
                     >
-                        <option value="All">{source.item ? 'Visible blocks' : 'Whole layer'}</option>
+                        <option value="All">
+                            {source.item ? facesOnly ? 'Visible faces' : 'Visible blocks' : 'Whole layer'}
+                        </option>
                         <option value="Region">Connected colour</option>
                         <option value="One">One {unit}</option>
                     </select>
@@ -152,6 +156,18 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
                 </small>
             </div>
             <div className="pattern-settings">
+                {source.item && (
+                    <label>
+                        Paint faces only<input
+                            type="checkbox"
+                            checked={facesOnly}
+                            onChange={(event) => {
+                                paintFaces(event.target.checked);
+                                warn('');
+                            }}
+                        />
+                    </label>
+                )}
                 <TileEditor
                     key={loaded}
                     loaded={loaded > 0}

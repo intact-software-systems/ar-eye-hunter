@@ -107,7 +107,11 @@ In a new solo draft, **Bring to life** opens the motion picker. **Place in world
 
 Choose **Shape** for depth, surface tools and mirror controls. Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
-In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Raise** or **Remove**, then tap or drag over the blocks you see. Each gesture changes only the nearest visible blocks. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
+Choose **Face** in **Edit six views** to paint just the side facing you. **Clear face paint** reveals the block underneath. Painted faces keep their own finish when you change the base block. The eyedropper reads the side you see. In **Pixel patterns**, turn on **Paint faces only** for a single face, a connected area or the entire visible side. Removing a block removes its painted faces too. Undo restores them together.
+
+[Desktop face painting](first-play/desktop-face-paint.png) · [Phone face painting](first-play/phone-face-paint.png)
+
+In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. Each gesture changes only the nearest visible blocks. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
 
 [Desktop views](first-play/desktop-six-views.png) · [Phone views](first-play/phone-six-views.png)
 

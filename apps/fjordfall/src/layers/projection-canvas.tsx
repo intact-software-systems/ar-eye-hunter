@@ -72,7 +72,7 @@ function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: Canva
             if (block < 0) {
                 return;
             }
-            pen.fillStyle = palette[view.visible.cells[block] - 1].colour;
+            pen.fillStyle = palette[view.inks[i] - 1].colour;
             pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step - gap, step - gap);
         });
         outlineBlocks(pen, view, step);

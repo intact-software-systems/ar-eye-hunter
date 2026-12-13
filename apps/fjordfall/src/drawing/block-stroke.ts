@@ -1,3 +1,4 @@
+import { moveFacePaint } from '../materials/face-paint.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { FacePoint } from '../parts/selection-mask.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -213,8 +214,9 @@ export function sculptStroke(
         return sketch;
     }
     const next = { ...sketch, overrides };
-    if (!computeVolume(next).count) {
+    const result = computeVolume(next);
+    if (!result.count) {
         return 'Keep at least one block.';
     }
-    return next;
+    return moveFacePaint(next, result.cells, (block) => block);
 }

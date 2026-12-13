@@ -13,6 +13,7 @@ interface Props {
 }
 function Views({ studio, item }: Props) {
     const [action, choose] = useState<ProjectionEdit['action']>('Paint');
+    const [erase, clear] = useState(false);
     const [single, expand] = useState('');
     const [issue, notify] = useState('');
     const views = useMemo(() => projectBlocks(item), [item]);
@@ -21,7 +22,11 @@ function Views({ studio, item }: Props) {
         if (studio.selection !== item) {
             return;
         }
-        const result = editProjection(item, views[side], { points, action, ink });
+        const result = editProjection(item, views[side], {
+            points,
+            action: action === 'Face' && erase ? 'Clear face' : action,
+            ink
+        });
         if (typeof result === 'string') {
             notify(result);
             return;
@@ -52,12 +57,13 @@ function Views({ studio, item }: Props) {
                 <button className="primary" onClick={(e) => e.currentTarget.closest('dialog')?.close()}>Done</button>
             </div>
             <div className="projection-tools">
-                {(['Paint', 'Raise', 'Remove'] as const).map((tool) => (
+                {(['Paint', 'Face', 'Raise', 'Remove'] as const).map((tool) => (
                     <button
                         key={tool}
                         aria-pressed={tool === action}
                         onClick={() => {
                             choose(tool);
+                            clear(false);
                             notify('');
                         }}
                     >
@@ -65,8 +71,24 @@ function Views({ studio, item }: Props) {
                     </button>
                 ))}
             </div>
-            {action === 'Paint' && <Swatches studio={studio} />}
-            <small role="status">{issue || 'Tap or drag on a view. Use arrows and Enter for one block.'}</small>
+            {(action === 'Paint' || action === 'Face') && <Swatches studio={studio} />}
+            {action === 'Face' && (
+                <label>
+                    Clear face paint<input
+                        type="checkbox"
+                        checked={erase}
+                        onChange={(event) => {
+                            clear(event.target.checked);
+                            notify('');
+                        }}
+                    />
+                </label>
+            )}
+            <small role="status">
+                {issue || (action === 'Face'
+                    ? erase ? 'Tap a painted side to reveal the block underneath.' : 'Paint only the side you see.'
+                    : 'Tap or drag on a view. Use arrows and Enter for one block.')}
+            </small>
             <div className="projection-grid" data-single={!!single}>
                 {sides.filter((side) => !single || side === single).map((side) => (
                     <section key={side}>

@@ -5,9 +5,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 
 export function materialSample(sketch: Sketch, item: WorldObject | undefined, side: typeof sides[number]) {
     const projection = item ? projectBlocks(item)[side] : undefined;
-    const inks = projection
-        ? projection.blocks.map((block) => block < 0 ? 0 : projection.visible.cells[block])
-        : sketch.grid;
+    const inks = projection?.inks ?? sketch.grid;
     return {
         width: projection?.width ?? GRID_SIZE,
         height: projection?.height ?? GRID_SIZE,

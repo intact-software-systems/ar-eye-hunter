@@ -41,7 +41,7 @@ function list(items: object, maxItems: number, minItems = 0) {
 const id = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$', not: { const: SELF } };
 const name = { type: 'string', pattern: '\\S', maxLength: 48 };
 const ink = integer(0, palette.length);
-export const sketch = record({
+const sketchFields = {
     grid: list(ink, AREA, AREA),
     depth: integer(1, MAX_DEPTH),
     palette: { const: palette },
@@ -51,8 +51,17 @@ export const sketch = record({
         additionalProperties: ink,
         maxProperties: AREA * MAX_DEPTH
     }
+};
+export const sketch = record(sketchFields, {
+    faceInks: {
+        type: 'object',
+        minProperties: 1,
+        maxProperties: AREA * MAX_DEPTH * 6,
+        propertyNames: { pattern: '^(0|[1-9][0-9]{0,5})$' },
+        additionalProperties: integer(1, palette.length)
+    }
 });
-export const drawing = record(sketch.properties, {
+export const drawing = record(sketchFields, {
     layers: list(
         record({
             id,
