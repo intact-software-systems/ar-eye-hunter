@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { findLagoon } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 
 it('picks the transparent lagoon surface above an opaque seabed', () => {
     const terrain = createTerrain('Archipelago', 256, 715);
-    const { water } = findLagoon(terrain, { radius: 2, height: 1.5 })!;
+    const { water } = lagoonSites(terrain, { radius: 2, height: 1.5 })[0];
     const mesh = new TerrainMesh();
     mesh.update(terrain, water, 0);
     mesh.buildNext();

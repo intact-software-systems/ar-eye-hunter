@@ -38,35 +38,48 @@ function clearChannel(terrain: Terrain, shore: GroundPoint) {
     return true;
 }
 
-export function findLagoon(
+function* banks(terrain: Terrain) {
+    for (let ring = 0; ring <= Math.min(96, terrain.size / 2); ring++) {
+        for (let offset = -ring; offset <= ring; offset++) {
+            for (const [x, z] of [[offset, -ring], [offset, ring], [-ring, offset], [ring, offset]]) {
+                if (terrainCell(terrain, { x, z, y: -1 }) === 'Water') {
+                    continue;
+                }
+                const shore = { x: x + .5, z: z + .5 };
+                if (groundLevel(terrain, shore) === 0 && clearChannel(terrain, shore)) {
+                    yield shore;
+                }
+            }
+        }
+    }
+}
+
+export function lagoonSites(
     terrain: Terrain,
     clearance: SwimClearance,
     occupied: readonly (GroundPoint & { radius: number; })[] = []
 ) {
     const margin = { ...clearance, radius: clearance.radius + 1 };
-    for (let ring = 0; ring <= Math.min(96, terrain.size / 2); ring++) {
-        for (let offset = -ring; offset <= ring; offset++) {
-            for (const [dx, dz] of [[offset, -ring], [offset, ring], [-ring, offset], [ring, offset]]) {
-                const shore = { x: dx + .5, z: dz + .5 };
-                if (terrainCell(terrain, { x: dx, z: dz, y: -1 }) === 'Water' || groundLevel(terrain, shore) !== 0) {
-                    continue;
-                }
-                if (!clearChannel(terrain, shore)) {
-                    continue;
-                }
-                const water = { x: shore.x, z: shore.z - viewingDistance };
-                if (
-                    occupied.some((other) =>
-                        Math.hypot(other.x - water.x, other.z - water.z) < margin.radius + other.radius ||
-                        Math.hypot(other.x - shore.x, other.z - shore.z) < 1 + other.radius
-                    )
-                ) {
-                    continue;
-                }
-                if (swimmingWater(terrain, water, margin)) {
-                    return { water, shore };
-                }
+    const sites: { water: GroundPoint; shore: GroundPoint; }[] = [];
+    for (const shore of banks(terrain)) {
+        const water = { x: shore.x, z: shore.z - viewingDistance };
+        if (sites.some((site) => Math.hypot(site.water.x - water.x, site.water.z - water.z) < margin.radius)) {
+            continue;
+        }
+        if (
+            occupied.some((other) =>
+                Math.hypot(other.x - water.x, other.z - water.z) < margin.radius + other.radius ||
+                Math.hypot(other.x - shore.x, other.z - shore.z) < 1 + other.radius
+            )
+        ) {
+            continue;
+        }
+        if (swimmingWater(terrain, water, margin)) {
+            sites.push({ water, shore });
+            if (sites.length === 8) {
+                break;
             }
         }
     }
+    return sites;
 }

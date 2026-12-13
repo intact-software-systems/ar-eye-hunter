@@ -90,7 +90,7 @@ export function swim(body: PlayObject, context: SwimContext) {
     const distance = Math.hypot(dx, dz);
     const speed = body.item.speed * (settings.personality === 'Lazy' ? .45 : 1);
     const stride = Math.min(distance, step * speed);
-    const angle = Math.atan2(dz, -dx);
+    const angle = distance < .001 ? yaw : Math.atan2(dz, -dx);
     const delta = Math.atan2(Math.sin(angle - yaw), Math.cos(angle - yaw));
     const rotation = yaw + Math.max(-.06, Math.min(.06, delta));
     const height = body.bounds.height;

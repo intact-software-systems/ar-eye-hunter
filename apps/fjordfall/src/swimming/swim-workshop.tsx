@@ -3,11 +3,12 @@ import { useMemo, useRef, useState } from 'react';
 import { copyWorld } from '../library/copy-world.ts';
 import { swimClearance, type Swimming, type SwimPoint } from '../play/swim.ts';
 import { createTerrain } from '../terrain/landscapes.ts';
-import { findLagoon } from '../terrain/swimming-water.ts';
+import { lagoonSites } from '../terrain/swimming-water.ts';
 import { createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { PersonalityPicker } from './personality-picker.tsx';
+import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 import './swim-workshop.css';
@@ -29,8 +30,8 @@ function prepareIsland({ studio, item }: WorkshopProps, destination: Destination
     const occupied = typeof destination === 'string'
         ? []
         : destination.objects.map((other) => ({ x: other.x, z: other.z, radius: swimClearance(other).radius }));
-    const lagoon = findLagoon(terrain, swimClearance(item), occupied);
-    if (!lagoon) {
+    const sites = lagoonSites(terrain, swimClearance(item), occupied);
+    if (!sites.length) {
         return { error: 'This creation needs deeper water. Try a smaller shape.' };
     }
     const source = { ...createWorld(studio.snapshot().world.id), objects: [item] };
@@ -38,8 +39,9 @@ function prepareIsland({ studio, item }: WorkshopProps, destination: Destination
     if (!copy.right) {
         return { error: copy.left };
     }
-    const fish = { ...copy.right.objects[0], ...lagoon.water, solid: false };
+    const fish = { ...copy.right.objects[0], ...sites[0].water, solid: false };
     return {
+        sites,
         island: typeof destination === 'string'
             ? { ...copy.right, terrain, name: destination, objects: [] }
             : destination,
@@ -57,6 +59,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const [near, setNear] = useState(false);
     const [open, setOpen] = useState(false);
     const [destination, setDestination] = useState<Destination>('Archipelago');
+    const [placements, setPlacements] = useState(new Map<Destination, readonly ReleasePosition[]>());
     const [routes, setRoutes] = useState(new Map<Destination, readonly SwimPoint[]>());
     const route = step === 3 ? routes.get(destination) ?? emptyRoute : emptyRoute;
     function setRoute(points: readonly SwimPoint[]) {
@@ -82,9 +85,17 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
             radius: 6,
             route
         };
-        const fish = { ...prepared.fish, speed, swim };
-        return { fish, world: { ...prepared.island, objects: [...prepared.island.objects, fish] } };
-    }, [prepared, speed, near, route, personality]);
+        const history = (step === 3 && placements.get(destination)) ||
+            [{ ...prepared.sites[0].water, site: 0, turns: prepared.fish.turns }];
+        const { x, z, turns } = history.at(-1)!;
+        const fish = { ...prepared.fish, x, z, turns, speed, swim };
+        return {
+            history,
+            sites: prepared.sites,
+            fish,
+            world: { ...prepared.island, objects: [...prepared.island.objects, fish] }
+        };
+    }, [prepared, speed, near, route, personality, step, placements, destination]);
     const world = trial?.world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
@@ -108,6 +119,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                 onClick={() => {
                     setStep(0);
                     setRoutes(new Map());
+                    setPlacements(new Map());
                     setDestination('Archipelago');
                     setOpen(true);
                     setPaused(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -185,23 +197,33 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                         )}
                         {step === 3 && (
                             <>
+                                <ReleaseControls
+                                    history={trial.history}
+                                    sites={trial.sites}
+                                    change={(history) => {
+                                        setRoute(moveLoop(route, trial.history.at(-1)!, history.at(-1)!));
+                                        setPlacements((previous) => new Map(previous).set(destination, history));
+                                    }}
+                                />
                                 <SwimPath fish={trial.fish} route={route} change={setRoute} />
                                 <span>{world.name} · {trial.fish.swim.mode}</span>
                                 <small>Start on shore. Your original stays in {view.world.name}.</small>
                                 {view.notice && <span role="status">{view.notice}</span>}
-                                <button
-                                    className="primary"
-                                    disabled={!!issue || view.busy || view.status !== 'Saved' || view.draftSaving}
-                                    onClick={() => release(true)}
-                                >
-                                    Release fish
-                                </button>
-                                <button
-                                    disabled={!!issue || view.busy || view.status !== 'Saved' || view.draftSaving}
-                                    onClick={() => release(false)}
-                                >
-                                    Place and build
-                                </button>
+                                <div className="release-actions">
+                                    <button
+                                        className="primary"
+                                        disabled={!!issue || view.busy || view.status !== 'Saved' || view.draftSaving}
+                                        onClick={() => release(true)}
+                                    >
+                                        Release fish
+                                    </button>
+                                    <button
+                                        disabled={!!issue || view.busy || view.status !== 'Saved' || view.draftSaving}
+                                        onClick={() => release(false)}
+                                    >
+                                        Place and build
+                                    </button>
+                                </div>
                             </>
                         )}
                     </>

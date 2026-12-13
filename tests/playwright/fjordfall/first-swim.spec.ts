@@ -178,3 +178,41 @@ test('looking at destinations preserves the loop on return to the same world', a
     const { world } = await worldFile(page);
     expect(world.objects[0].swim?.route).toHaveLength(1);
 });
+
+test('move a swim loop to a clear spot and undo a turn before release', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const action of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Set swim path',
+            'Add left'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    const original = await page.getByLabel('Release position').innerText();
+    await button(page, 'Next spot').click();
+    const next = await page.getByLabel('Release position').innerText();
+    expect(next).not.toBe(original);
+    await button(page, 'Undo placement').click();
+    await expect(page.getByLabel('Release position')).toHaveText(original);
+    await button(page, 'Next spot').click();
+    await button(page, 'Turn fish').click();
+    await button(page, 'Turn fish').click();
+    await button(page, 'Undo placement').click();
+    await expect(button(page, 'Release fish')).toBeInViewport({ ratio: 1, timeout: 900 });
+    await expect(button(page, 'Place and build')).toBeInViewport({ ratio: 1, timeout: 900 });
+    await picture(page, 'placement');
+    await button(page, 'Place and build').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+    const { world } = await worldFile(page);
+    const fish = world.objects[0];
+    expect(next).toContain(fish.x + ', ' + fish.z);
+    expect(fish.turns).toBe(1);
+    expect(fish.swim?.route).toEqual([{ x: fish.x, z: fish.z + 1, depth: .12 }]);
+});

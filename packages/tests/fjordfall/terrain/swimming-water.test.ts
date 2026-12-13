@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { findLagoon, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 
 const island = createTerrain('Archipelago', 256, 715);
 const fish = { radius: 2.3, height: 1.6 };
 
 it('finds open water with a dry bank facing the swimmer from the south', () => {
-    const site = findLagoon(island, fish)!;
+    const site = lagoonSites(island, fish)[0];
     expect(site).toBeDefined();
-    expect(site).toEqual(findLagoon(structuredClone(island), fish));
+    expect(site).toEqual(lagoonSites(structuredClone(island), fish)[0]);
     expect(site.shore.z - site.water.z).toBeGreaterThan(4);
     const x = Math.floor(site.shore.x), z = Math.floor(site.shore.z);
     expect(terrainCell(island, { x, z, y: -1 })).not.toBe('Water');
@@ -24,10 +24,10 @@ it('finds open water with a dry bank facing the swimmer from the south', () => {
 });
 
 it('rejects dry, shallow, obstructed and boundary cells including off-centre edits', () => {
-    expect(findLagoon(createTerrain('Blank world', 256, 0), fish)).toBeUndefined();
+    expect(lagoonSites(createTerrain('Blank world', 256, 0), fish)).toHaveLength(0);
     expect(swimmingWater(island, { x: 0, z: 10 }, fish)).toBe(false);
     expect(swimmingWater(island, { x: 128, z: 5 }, fish)).toBe(false);
-    const { water } = findLagoon(island, fish)!;
+    const { water } = lagoonSites(island, fish)[0];
     const x = Math.floor(water.x) + 2, z = Math.floor(water.z);
     for (const y of [-2, -1, 0]) {
         expect(swimmingWater({ ...island, edits: { [[x, y, z].join(',')]: 'Rock' } }, water, fish)).toBe(false);
@@ -35,9 +35,23 @@ it('rejects dry, shallow, obstructed and boundary cells including off-centre edi
 });
 
 it('frames the fish from the waterline rather than stopping inland', () => {
-    const { shore, water } = findLagoon(island, { ...fish, height: 2 })!;
+    const { shore, water } = lagoonSites(island, { ...fish, height: 2 })[0];
     expect(shore.z - water.z).toBeLessThanOrEqual(10);
     for (let z = Math.floor(water.z); z < Math.floor(shore.z); z++) {
         expect(terrainCell(island, { x: Math.floor(shore.x), z, y: -1 })).toBe('Water');
     }
+});
+
+it('cycles between distinct valid sites without putting swimmers on an occupied bank', () => {
+    const first = lagoonSites(island, fish)[0];
+    const sites = lagoonSites(island, fish, []);
+    expect(sites[0]).toEqual(first);
+    expect(sites.length).toBeGreaterThan(1);
+    expect(sites.length).toBeLessThanOrEqual(8);
+    expect(new Set(sites.map((site) => JSON.stringify(site.water))).size).toBe(sites.length);
+    for (const site of sites) {
+        expect(swimmingWater(island, site.water, fish)).toBe(true);
+    }
+    const busy = lagoonSites(island, fish, [{ ...first.shore, radius: 2 }]);
+    expect(busy).not.toContainEqual(first);
 });

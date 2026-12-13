@@ -48,3 +48,34 @@ dialog.swim-workshop {
 .swim-workshop fieldset span {
     flex: 1;
 }
+
+.release-controls output {
+    display: block;
+    color: var(--soft);
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.release-controls button { flex: 1; padding: 6px; }
+.release-controls .row { gap: 6px; }
+@media(max-width: 560px) {
+    .release-controls button { font-size: 13px; }
+    .swim-workshop:has(.release-controls) .swim-window { min-height: min(33dvh, 43vw); }
+}
+
+.release-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    background: #101f2e;
+    padding-block: 4px;
+}
+.swim-workshop:has(.release-controls) {
+    scroll-padding-bottom: 80px;
+}
+@media(max-width:560px) {
+    dialog.swim-workshop:has(.release-controls) { gap: 8px; padding: 12px; }
+    .swim-workshop fieldset button { flex-basis: 82px; font-size: 13px; padding: 4px; }
+    .release-actions button { font-size: 14px; padding: 6px; }
+}

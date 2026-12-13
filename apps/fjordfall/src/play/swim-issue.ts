@@ -1,5 +1,6 @@
 import { swimmingWater } from '../terrain/swimming-water.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { computeFootprint, overlaps } from '../world/footprint.ts';
 import { swimClearance } from './swim.ts';
 
 export function swimIssue(item: WorldObject, world: FjordWorld) {
@@ -22,8 +23,13 @@ export function swimIssue(item: WorldObject, world: FjordWorld) {
         if (!settings.route.length) {
             return 'Add a swim point.';
         }
+        const solids = world.objects.filter((other) => other.id !== item.id && other.solid).map((other) =>
+            computeFootprint(other)
+        );
+        const footprint = computeFootprint(item);
         const start = { x: item.x, z: item.z, depth: .12 };
         let previous = start;
+        let heading = footprint.yaw;
         let remaining = 512;
         for (const point of [...settings.route, start]) {
             const dx = point.x - previous.x, dz = point.z - previous.z;
@@ -31,6 +37,21 @@ export function swimIssue(item: WorldObject, world: FjordWorld) {
             remaining -= steps;
             if (remaining < 0) {
                 return 'Shorten this swim loop.';
+            }
+            // The swimmer travels along its local X axis. Sweep that rectangle over
+            // the full segment so a thin obstacle between samples also counts.
+            if (dx || dz) {
+                heading = Math.atan2(dz, -dx);
+            }
+            const swept = {
+                ...footprint,
+                x: previous.x + dx / 2,
+                z: previous.z + dz / 2,
+                width: footprint.width + Math.hypot(dx, dz),
+                yaw: heading
+            };
+            if (solids.some((other) => overlaps(swept, other))) {
+                return 'Keep the swim path clear of solid creations.';
             }
             const height = clearance.height - .32 + Math.max(previous.depth, point.depth);
             for (let i = 0; i <= steps; i++) {

@@ -6,12 +6,12 @@ import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-pl
 import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { findLagoon, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const terrain = createTerrain('Archipelago', 256, 715);
-const { water, shore } = findLagoon(terrain, { radius: 2.3, height: 2 })!;
+const { water, shore } = lagoonSites(terrain, { radius: 2.3, height: 2 })[0];
 const base = { ...createWorld('bay'), terrain };
 const fish: WorldObject = {
     ...createObject(base, 'fish', water),
@@ -167,4 +167,29 @@ it('gives the seven personalities distinct deterministic swimming trajectories',
         return JSON.stringify(trace);
     });
     expect(new Set(traces).size).toBe(personalities.length);
+});
+
+it('rejects a swim loop that passes through a solid creation between points', () => {
+    const pond = {
+        ...createTerrain('Blank world', 256, 5),
+        edits: Object.fromEntries(
+            Array.from({ length: 21 }, (_, i) => i - 10).flatMap((x) =>
+                Array.from({ length: 7 }, (_, i) => i - 3).flatMap((z) => [-2, -1].map((y) => [[x, y, z].join(','), 'Water' as const]))
+            )
+        )
+    };
+    const swimmer = { ...fish, x: -6, z: 0, swim: { ...fish.swim!, mode: 'Follow path' as const, route: [{ x: 6, z: 0, depth: .1 }] } };
+    const block = { ...createObject(world, 'block', { x: 0, z: 0 }), sketch: fish.sketch };
+    const scene = { ...world, terrain: pond, objects: [swimmer, block] };
+    expect(validateWorld(scene)).toContain('Keep the swim path clear of solid creations.');
+    expect(validateWorld({ ...scene, objects: [swimmer, { ...block, solid: false }] })).toEqual([]);
+});
+
+it('holds the heading while diving at a waypoint', () => {
+    const diver = { ...fish, turns: 1, swim: { ...fish.swim!, mode: 'Follow path' as const, route: [{ ...water, depth: .32 }] } };
+    const play = new SoloPlay({ ...world, objects: [diver] });
+    const start = play.advance(0, idleInput).poses[0];
+    const diving = play.advance(1 / 30, idleInput).poses[0];
+    expect(diving.y).toBeLessThan(start.y);
+    expect(diving.yaw).toBeCloseTo(start.yaw);
 });
