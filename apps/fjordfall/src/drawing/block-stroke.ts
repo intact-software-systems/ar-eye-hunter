@@ -145,15 +145,13 @@ function extendLayers(sketch: Sketch, stroke: BlockStroke, volume: Volume): Sket
 }
 
 function visibleSurface(volume: Volume, parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[]) {
-    const hidden = parts.filter((part) => part.hidden);
+    const hidden = parts.flatMap((part) => part.hidden ? part.blocks : []);
     if (!hidden.length) {
         return volume;
     }
     const cells = volume.cells.slice();
-    for (const part of hidden) {
-        for (const block of part.blocks) {
-            cells[block] = 0;
-        }
+    for (const block of hidden) {
+        cells[block] = 0;
     }
     return { ...volume, cells };
 }
@@ -175,15 +173,14 @@ export function sculptStroke(
         return sketch;
     }
     const overrides = { ...sketch.overrides };
-    const { shape, tool, mirror } = stroke;
+    const { shape, mirror } = stroke;
     if (shape === 'Pull' && first.face >= 4 && (outside < 0 || outside >= cells.length)) {
         return extendLayers(sketch, stroke, visible);
     }
-    const adding = shape === 'Pull' || (tool === 'Add' && shape !== 'Push');
-    const removing = shape === 'Push' || (tool === 'Remove' && shape !== 'Pull');
+    const tool = shape === 'Pull' ? 'Add' : shape === 'Push' ? 'Remove' : stroke.tool;
     let changed = false;
     for (const index of targets(stroke, visible)) {
-        const destination = adding ? adjacentCell(index, first.face) : index;
+        const destination = tool === 'Add' ? adjacentCell(index, first.face) : index;
         if (destination < 0 || destination >= cells.length) {
             return 'Outside the grid. Increase depth or choose another face.';
         }
@@ -192,8 +189,8 @@ export function sculptStroke(
             if (cell < 0 || cell >= cells.length) {
                 return 'The mirrored edit falls outside the grid.';
             }
-            const value = removing ? 0 : shape === 'Pull' ? cells[index] : stroke.ink;
-            if (cells[cell] === value || (adding ? cells[cell] !== 0 : cells[cell] === 0)) {
+            const value = tool === 'Remove' ? 0 : shape === 'Pull' ? cells[index] : stroke.ink;
+            if (cells[cell] === value || (tool === 'Add' ? cells[cell] !== 0 : cells[cell] === 0)) {
                 continue;
             }
             overrides[cell] = value;
