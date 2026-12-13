@@ -21,6 +21,8 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 ## Release a swimmer
 
+Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer. [Desktop preview](first-play/desktop-water-colour.png) · [Phone preview](first-play/phone-water-colour.png)
+
 1. In a solo world, choose **Draw mine**, **Trace one** or **Try the trout**. You can draw any shape. The tracing guide stays off the saved grid.
 2. Choose **Make 3D**. In **Shape**, adjust **Depth** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and Round tapers the edges. Undo or choose Block to go back. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets. [Desktop shapes](first-play/desktop-shape-presets.png) · [Phone shapes](first-play/phone-shape-presets.png)
    - Choose **Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the player, Shy to turn away, or Social to swim alongside a group. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** keeps the swimmer within six metres of its starting point.
@@ -209,3 +211,15 @@ Base 1be07b971f with the detached-preview fix and harness in this revision. Appl
 **Memory and disposal.** Chromium exposes coarse heap samples. WebKit did not report heap sizes. Five preview open/close cycles per profile verified context release on detached previews with a live workshop. Retained heap, GPU memory and long-term leak behaviour remain unmeasured.
 
 **Next measurements.** Profile the dense scene on physical devices before changing simulation or rendering. Repeat Empty in a different running order to separate browser warm-up from scene setup.
+
+#### Depth shading follow-up
+
+The first depth-colour implementation walked water columns even in procedurally generated terrain. Reading the generated height directly removed 4,222 buried-cell lookups in the deep test chunk. Edited columns still scan up to ten cells to respect player changes. The geometry test compares both routes for the same water depth.
+
+On the same host, building and disposing 49 Archipelago chunks took a median of 67 ms with the scan and 54 ms with direct height lookup (ten runs each after three warm-ups). This measures terrain generation in Node. Frame delivery also includes GPU work, simulation and scheduling.
+
+```sh
+npx tsx -e "import {buildChunk} from './apps/fjordfall/src/scene/build-chunk.ts';import {starterTerrain} from './apps/fjordfall/src/terrain/landscapes.ts'; const world=starterTerrain('Archipelago');const samples=[];for(let run=0;run<13;run++){const t=performance.now();for(let x=-48;x<=48;x+=16)for(let z=-16;z<=80;z+=16)buildChunk(world,{x,z}).dispose();if(run>=3)samples.push(Math.round(performance.now()-t))} console.log(samples)"
+```
+
+In another 24 browser runs with depth shading enabled, the dense desktop 95th percentile frame interval measured 28.8–30.7 ms and the edited island measured 18.0–18.2 ms. The dense result overlaps the original measurements. The local chunk timing improvement does not establish an improvement in browser frame rate.

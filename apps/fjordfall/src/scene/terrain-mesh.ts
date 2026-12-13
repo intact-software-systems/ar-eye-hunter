@@ -10,7 +10,8 @@ export class TerrainMesh extends THREE.Group {
     private readonly water = new THREE.MeshLambertMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: 0.4,
+        // Most of the tint now belongs to the submerged terrain. Keep painted swimmers readable.
+        opacity: .15,
         depthWrite: false
     });
     private readonly resident = new Map<string, THREE.Mesh>();

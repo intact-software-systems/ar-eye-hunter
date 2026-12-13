@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { baseLevel, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
-import { columnEdits, inside, terrainCell } from '../terrain/voxel-world.ts';
+import { columnEdits, inside, terrainCell, type Cell } from '../terrain/voxel-world.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 
 const palette: Record<TerrainMaterial, string> = {
@@ -15,16 +15,48 @@ const palette: Record<TerrainMaterial, string> = {
     Air: '#ffffff'
 };
 const directions = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+// Count contiguous water next to a visible face. Edited pools can sit above or below sea level.
+function waterDepth(world: Terrain, start: Cell, step: number) {
+    if (!columnEdits(world, start.x, start.z).length) {
+        const layers = step > 0 ? -start.y : start.y - baseLevel(world, start.x, start.z) + 1;
+        return Math.min(10, layers);
+    }
+    let depth = 0;
+    while (depth < 10 && terrainCell(world, { x: start.x, y: start.y + depth * step, z: start.z }) === 'Water') {
+        depth++;
+    }
+    return depth;
+}
+
+const lagoon = new THREE.Color('#12d8d1');
+const channel = new THREE.Color('#045e96');
+function faceTint(material: TerrainMaterial, depth: number) {
+    const color = new THREE.Color(palette[material]);
+    if (!depth) {
+        return color;
+    }
+    const water = lagoon.clone().lerp(channel, 1 - Math.exp(-(depth - 1) * .42));
+    if (material === 'Water') {
+        return water;
+    }
+    const light = Math.exp(-.21 * depth);
+    color.r *= .24 * light;
+    color.g *= light;
+    color.b *= light;
+    return color.lerp(water, .5);
+}
+
 class Faces {
     readonly coordinates: number[] = [];
     readonly colors: number[] = [];
     readonly indices: number[] = [];
     readonly water: number[] = [];
-    add(center: THREE.Vector3, normal: THREE.Vector3, material: TerrainMaterial) {
+    add(center: THREE.Vector3, normal: THREE.Vector3, face: { material: TerrainMaterial; depth: number; }) {
         const u = new THREE.Vector3(normal.y, normal.z, normal.x);
         const v = normal.clone().cross(u);
         const base = this.coordinates.length / 3;
-        const color = new THREE.Color(palette[material]).multiplyScalar(
+        const { material, depth } = face;
+        const color = faceTint(material, depth).multiplyScalar(
             0.95 + 0.05 * Math.sin(center.x * 23 + center.z * 9)
         );
         for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -70,6 +102,29 @@ function column(world: Terrain, x: number, z: number) {
     }
     return candidates;
 }
+function addCellFaces(faces: Faces, world: Terrain, cell: Cell) {
+    const material = terrainCell(world, cell);
+    if (material === 'Air') {
+        return;
+    }
+    const { x, y, z } = cell;
+    for (const [dx, dy, dz] of directions) {
+        const neighbour = { x: x + dx, y: y + dy, z: z + dz };
+        const other = terrainCell(world, neighbour);
+        if (other !== 'Air' && !(other === 'Water' && material !== 'Water')) {
+            continue;
+        }
+        let depth = 0;
+        if (material === 'Water') {
+            depth = waterDepth(world, cell, -1);
+        }
+        else if (other === 'Water') {
+            depth = waterDepth(world, neighbour, 1);
+        }
+        faces.add(new THREE.Vector3(x + .5, y + .5, z + .5), new THREE.Vector3(dx, dy, dz), { material, depth });
+    }
+}
+
 export function buildChunk(world: Terrain, origin: GroundPoint) {
     const faces = new Faces();
     for (let x = origin.x; x < origin.x + 16; x++) {
@@ -78,20 +133,7 @@ export function buildChunk(world: Terrain, origin: GroundPoint) {
                 continue;
             }
             for (const y of column(world, x, z)) {
-                const material = terrainCell(world, { x, y, z });
-                if (material === 'Air') {
-                    continue;
-                }
-                for (const [dx, dy, dz] of directions) {
-                    const other = terrainCell(world, { x: x + dx, y: y + dy, z: z + dz });
-                    if (other === 'Air' || other === 'Water' && material !== 'Water') {
-                        faces.add(
-                            new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5),
-                            new THREE.Vector3(dx, dy, dz),
-                            material
-                        );
-                    }
-                }
+                addCellFaces(faces, world, { x, y, z });
             }
         }
     }

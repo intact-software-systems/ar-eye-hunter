@@ -718,3 +718,36 @@ test('cancel a loop drag without changing the route or adding an undo step', asy
     await button(page, 'Undo point').click();
     await expect(button(page, 'Undo point')).toBeDisabled();
 });
+
+test('the orange trout stays vivid against blue-green water in a paused preview', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Pause preview']) {
+        await button(page, action).click();
+    }
+    const preview = page.getByLabel('Swimming preview');
+    await expect.poll(async () => {
+        const png = await preview.screenshot();
+        return page.evaluate(async (bytes) => {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + bytes;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            const w = canvas.width = image.width, h = canvas.height = image.height;
+            const context = canvas.getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            const pixels = context.getImageData(0, 0, w, h).data;
+            let orange = 0, turquoise = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+                const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+                if (r > 165 && r > g + 48 && g > b + 12) {
+                    orange++;
+                }
+                if (g > r + 45 && b > r + 45) {
+                    turquoise++;
+                }
+            }
+            return orange > w * h * .003 && turquoise > w * h * .2;
+        }, png.toString('base64'));
+    }, { timeout: 6000 }).toBe(true);
+    await picture(page, 'water-colour');
+});
