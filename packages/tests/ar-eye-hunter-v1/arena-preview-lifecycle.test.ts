@@ -53,7 +53,8 @@ class PreviewFixture {
     readonly props = { current: previewProps() };
     readonly runtime: ArenaSceneRuntime;
 
-    constructor() {
+    constructor(maxTextureSize = 512) {
+        this.engine.getCaps().maxTextureSize = maxTextureSize;
         stubCanvasDrawing();
         this.runtime = new ArenaSceneRuntime({
             canvas: this.canvas,
@@ -68,9 +69,9 @@ class PreviewFixture {
         this.runtime.start();
     }
 
-    frames(count: number): void {
+    frames(count: number, intervalMs = 20): void {
         for (let index = 0; index < count; index++) {
-            this.now += 20;
+            this.now += intervalMs;
             for (const frame of [...this.engine.activeRenderLoops]) {
                 frame();
             }
@@ -494,5 +495,32 @@ it.each([
     }
     finally {
         engine.dispose();
+    }
+});
+
+it('adapts Auto only during live arena draws and starts fresh after an idle preview', () => {
+    vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8);
+    const fixture = new PreviewFixture(2048);
+    const { modelView } = fixture.runtime;
+    try {
+        fixture.frames(2);
+        for (let i = 0; i < 43; i++) {
+            fixture.now += 50;
+            window.dispatchEvent(new Event('resize'));
+        }
+        expect(modelView.models.quality).toBe('high');
+        fixture.runtime.beginInteraction();
+        fixture.frames(20, 50);
+        expect(modelView.models.quality).toBe('high');
+        fixture.frames(20, 50);
+        expect(modelView.models.quality).toBe('medium');
+        fixture.frames(120, 33.4);
+        expect(modelView.models.quality).toBe('high');
+        modelView.chooseQuality('medium');
+        fixture.frames(50, 50);
+        expect(modelView.models.quality).toBe('medium');
+    }
+    finally {
+        fixture.dispose();
     }
 });

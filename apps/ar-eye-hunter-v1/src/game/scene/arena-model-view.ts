@@ -84,6 +84,7 @@ export class ArenaModelView {
             this.nextDiagnosticsMs = 0;
         }
         const walking = this.preview?.advance(elapsedSeconds) ?? false;
+        this.models.observeLiveDraw(preview || terminal ? undefined : now);
         this.models.update(camera, terminal ? 0 : elapsedSeconds);
         return walking;
     }

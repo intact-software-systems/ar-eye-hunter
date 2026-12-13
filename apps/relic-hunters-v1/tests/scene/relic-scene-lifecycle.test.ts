@@ -381,7 +381,8 @@ function aimAtRegion(runtime: RelicSceneRuntime, roomX: number): void {
 
 function createFixture(
     onPickupPromptChange: RelicSceneRuntime.Input['onPickupPromptChange'],
-    layouts: GameLayouts = {}
+    layouts: GameLayouts = {},
+    maxTextureSize = 512
 ): SceneFixture {
     const input: RelicSceneRuntime.Input = {
         canvas: document.createElement('canvas'),
@@ -402,6 +403,7 @@ function createFixture(
         onCameraModeChange: () => undefined
     };
     const engine = new NullEngine();
+    engine.getCaps().maxTextureSize = maxTextureSize;
     const scene = new Scene(engine);
     const camera = new UniversalCamera('camera', Vector3.Zero(), scene);
     const runtime = new RelicSceneRuntime(input, {
@@ -729,6 +731,40 @@ it.each([
     }
     finally {
         drawing.mockRestore();
+        lifecycle.dispose();
+    }
+});
+
+it('measures live vault draws independently of motion steps and discards terminal intervals', () => {
+    const cores = vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8);
+    const { runtime, lifecycle } = createFixture(() => undefined, {}, 2048);
+    let now = 0;
+    function draw(count: number, intervalMs: number): void {
+        for (let frame = 0; frame < count; frame++) {
+            now += intervalMs;
+            renderRelicFrame(runtime, 16.7, now);
+        }
+    }
+    try {
+        showPlanningRelic(runtime);
+        draw(61, 33.4);
+        expect(runtime.models.quality).toBe('high');
+        draw(20, 50);
+        runtime.terminal = true;
+        draw(42, 50);
+        runtime.terminal = false;
+        draw(21, 50);
+        expect(runtime.models.quality).toBe('high');
+        draw(20, 50);
+        expect(runtime.models.quality).toBe('medium');
+        draw(120, 33.4);
+        expect(runtime.models.quality).toBe('high');
+        lifecycle.changeQuality('medium');
+        draw(50, 50);
+        expect(runtime.models.quality).toBe('medium');
+    }
+    finally {
+        cores.mockRestore();
         lifecycle.dispose();
     }
 });

@@ -69,6 +69,7 @@ export class AdaptiveModels {
     private environmentChanged = false;
     private choice: ModelQuality;
     private frames: ModelFrameQuality;
+    private lastLiveDrawMs: number | undefined;
     private disposed = false;
 
     constructor(scene: Scene, config: AdaptiveModels.Config) {
@@ -105,6 +106,7 @@ export class AdaptiveModels {
         if (this.choice !== choice) {
             this.choice = choice;
             this.frames = new ModelFrameQuality(choice, this.device);
+            this.lastLiveDrawMs = undefined;
             this.environmentChanged = true;
         }
     }
@@ -121,7 +123,24 @@ export class AdaptiveModels {
         }
     }
 
+    /** Game views pass undefined for an idle redraw. The first live draw starts a new interval. */
+    observeLiveDraw(nowMs: number | undefined): void {
+        if (this.choice !== 'auto') {
+            return;
+        }
+        if (nowMs === undefined) {
+            this.resetFrameHistory();
+            return;
+        }
+        const previous = this.lastLiveDrawMs;
+        this.lastLiveDrawMs = nowMs;
+        if (previous !== undefined) {
+            this.observeFrame(nowMs - previous);
+        }
+    }
+
     resetFrameHistory(): void {
+        this.lastLiveDrawMs = undefined;
         this.frames.reset();
     }
 
