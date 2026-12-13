@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { idleInput, SoloPlay } from '../play/solo-play.ts';
 import { FjordScene } from '../scene/fjord-scene.ts';
 import { GraphicsQuality } from '../scene/graphics-quality.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
-import { idleInput, SoloPlay } from './solo-play.ts';
 
 export function SwimPreview({ world, paused }: { world: FjordWorld; paused: boolean; }) {
     const canvas = useRef<HTMLCanvasElement>(null);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import type { SwimPoint } from '../play/swim.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import type { SwimPoint } from './swim.ts';
 
 const directions = [
     { label: 'Add left', x: -1, z: 0 },

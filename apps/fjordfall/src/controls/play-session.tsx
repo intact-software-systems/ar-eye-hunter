@@ -197,6 +197,17 @@ export function PlaySession(props: SessionProps) {
                     {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
                     {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
                     {mode && <button onClick={() => watch()}>Return to shore</button>}
+                    {!mode && (
+                        <button
+                            onClick={() => {
+                                studio.mode('Build');
+                                studio.select(swimmer.id);
+                                void studio.editCreation();
+                            }}
+                        >
+                            Edit fish
+                        </button>
+                    )}
                 </div>
             )}
             {mode !== 'Follow' && <Stick input={input} />}

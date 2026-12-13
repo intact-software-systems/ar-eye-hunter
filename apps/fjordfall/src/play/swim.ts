@@ -5,6 +5,7 @@ import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.
 import { overlaps } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
 import type { PlayObject, PlaySpace } from './play-space.ts';
+import { swimWaypoint } from './swim-waypoint.ts';
 import { steerSwimmer, type Steering } from './swimmer-view.ts';
 
 export const swimModes = ['Free swim', 'Stay nearby', 'Follow path'] as const;
@@ -18,7 +19,7 @@ export interface Swimming {
     readonly radius: number;
     readonly route: readonly SwimPoint[];
 }
-interface SwimContext {
+export interface SwimContext {
     readonly steering?: Steering;
     readonly space: PlaySpace;
     readonly tick: number;
@@ -46,21 +47,6 @@ export function swimShore(world: FjordWorld) {
             return;
         }
     }
-}
-
-function waypoint(body: PlayObject, settings: Swimming, context: SwimContext): SwimPoint {
-    if (settings.mode === 'Follow path') {
-        return settings.route[body.waypoint] ?? { ...body.item, depth: .12 };
-    }
-    const time = context.tick * context.step;
-    const angle = body.box.yaw + Math.sin(time * .85) * .018;
-    const radius = settings.mode === 'Stay nearby' ? settings.radius : Math.min(4 + time, 32);
-    const x = body.box.x - Math.cos(angle), z = body.box.z + Math.sin(angle);
-    const depth = .16 + .12 * Math.sin(time * 1.7);
-    if (Math.hypot(x - body.item.x, z - body.item.z) > radius + .96) {
-        return { x: body.item.x, z: body.item.z, depth };
-    }
-    return { x, z, depth };
 }
 
 function canSwim(body: PlayObject, space: PlaySpace, { box, altitude }: { box: PlayObject['box']; altitude: number; }) {
@@ -98,7 +84,7 @@ export function swim(body: PlayObject, context: SwimContext) {
         }
         return;
     }
-    const goal = waypoint(body, settings, context);
+    const goal = swimWaypoint(body, settings, context);
     const { x, z, yaw } = body.box;
     const dx = goal.x - x, dz = goal.z - z;
     const distance = Math.hypot(dx, dz);

@@ -230,5 +230,5 @@
 - Options: Require an authored path, move only the rendered model, or simulate free swimming with optional containment and paths.
 - Decision: Use free swimming by default. Check the turning footprint against edited water cells. Use the same fixed-step simulation for the isolated preview and Play. Copy the creation with fresh identifiers, validate the destination and enter it only after a successful save. Keep the source workspace private.
 - Reason: A first swimmer should move immediately, stay submerged and survive export. Visual motion alone would leave interaction positions behind. Existing worlds without swimming settings remain valid. Older readers can reject the new settings.
-- Code and tests: `apps/fjordfall/src/play/swim.ts`, `apps/fjordfall/src/play/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
+- Code and tests: `apps/fjordfall/src/play/swim.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).

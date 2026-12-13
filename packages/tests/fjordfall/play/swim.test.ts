@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { findLagoon, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
@@ -151,4 +152,19 @@ it('keeps manual steering inside Stay nearby so autonomous swimming can resume',
         const frame = play.advance(1 / 60, { ...idleInput, move: 1 }, { id: fish.id, mode: 'Become' });
         expect(Math.hypot(frame.poses[0].x - fish.x, frame.poses[0].z - fish.z)).toBeLessThanOrEqual(1);
     }
+});
+
+it('gives the seven personalities distinct deterministic swimming trajectories', () => {
+    const traces = personalities.map((personality) => {
+        const play = new SoloPlay({ ...world, objects: [{ ...fish, swim: { ...fish.swim!, personality } }] });
+        const trace = [];
+        for (let tick = 0; tick < 120; tick++) {
+            const pose = play.advance(1 / 60, idleInput).poses[0];
+            if (tick % 30 === 0) {
+                trace.push([pose.x, pose.z, pose.y].map((value) => value.toFixed(2)));
+            }
+        }
+        return JSON.stringify(trace);
+    });
+    expect(new Set(traces).size).toBe(personalities.length);
 });

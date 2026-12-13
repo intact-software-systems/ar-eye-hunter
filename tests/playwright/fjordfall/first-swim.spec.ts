@@ -130,3 +130,21 @@ test('a fish guide is never paint and the first stroke still undoes', async ({ p
     const { world } = await worldFile(page);
     expect(world.sketch.grid.filter(Boolean)).toHaveLength(1);
 });
+
+test('edit a released swimmer directly from Play', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Swim').click();
+    await page.getByLabel('Personality').selectOption('Playful');
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await button(page, 'Release fish').click();
+    await button(page, 'Edit fish').click();
+    await expect(page.getByLabel('Personality')).toHaveValue('Playful');
+    await page.getByLabel('Personality').selectOption('Lazy');
+    await button(page, 'Apply changes').click();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].swim?.personality).toBe('Lazy');
+});

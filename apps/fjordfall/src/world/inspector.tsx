@@ -7,6 +7,7 @@ import {
 import { useState } from 'react';
 import { EditCreation } from '../multiplayer/editing-preview.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
+import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
@@ -22,8 +23,8 @@ import { GameEditor } from '../games/game-editor.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
-import { SwimWorkshop } from '../play/swim-workshop.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
+import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
 import { ruleDependsOnDeletion, type WorldObject } from './fjord-world.ts';
 import { PhysicalProperties } from './physical-properties.tsx';
@@ -441,6 +442,12 @@ function Workshop({ studio, audio, item }: InspectorProps & { readonly item: Wor
                     </div>
                 )
                 : <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>}
+            {!studio.room && item.swim && (
+                <PersonalityPicker
+                    value={item.swim.personality}
+                    choose={(personality) => studio.update({ ...item, swim: { ...item.swim!, personality } })}
+                />
+            )}
             {!studio.room && !studio.snapshot().editing && <SwimWorkshop studio={studio} item={item} />}
             <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
         </>

@@ -1,14 +1,15 @@
 import { Fish, Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { copyWorld } from '../library/copy-world.ts';
+import { swimClearance, type Swimming, type SwimPoint } from '../play/swim.ts';
 import { createTerrain } from '../terrain/landscapes.ts';
 import { findLagoon } from '../terrain/swimming-water.ts';
 import { createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
+import { PersonalityPicker } from './personality-picker.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
-import { swimClearance, type Swimming, type SwimPoint } from './swim.ts';
 import './swim-workshop.css';
 
 interface WorkshopProps {
@@ -49,6 +50,7 @@ const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const
 export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [step, setStep] = useState(0);
+    const [personality, setPersonality] = useState<Swimming['personality']>('Curious');
     const [speed, setSpeed] = useState(2);
     const [paused, setPaused] = useState(false);
     const [near, setNear] = useState(false);
@@ -72,13 +74,13 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
         }
         const swim: Swimming = {
             mode: route.length ? 'Follow path' : near ? 'Stay nearby' : 'Free swim',
-            personality: 'Curious',
+            personality,
             radius: 6,
             route
         };
         const fish = { ...prepared.fish, speed, swim };
         return { fish, world: { ...prepared.island, objects: [...prepared.island.objects, fish] } };
-    }, [prepared, speed, near, route]);
+    }, [prepared, speed, near, route, personality]);
     const world = trial?.world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
@@ -143,6 +145,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                         )}
                         {step === 1 && (
                             <>
+                                <PersonalityPicker value={personality} choose={setPersonality} />
                                 <label>
                                     Speed{' '}
                                     <input
