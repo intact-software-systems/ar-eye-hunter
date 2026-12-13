@@ -2,8 +2,11 @@ import type { Participant } from '../play/participant.ts';
 import {
     computeDistance,
     overlapsHeight,
+    resolveExit,
+    touchesSolid,
     walkingFootprint,
     type PlayObject,
+    type PlaySpace,
     type WalkingPosition
 } from '../play/play-space.ts';
 import type {
@@ -24,7 +27,7 @@ export class GameSession {
     private readonly runs = new Map<string, Run>();
     private winner = '';
     private endTick = 0;
-    private readonly switches = new Map<string, string>();
+    private readonly switches = new Map<string, string[]>();
     private readonly checkpoints: Objective[];
     constructor(definition: GameDefinition) {
         this.definition = definition;
@@ -58,7 +61,7 @@ export class GameSession {
             b.points - a.points || (a.name < b.name ? -1 : 1)
         );
     }
-    advance(tick: number, players: readonly Participant[], objects: ReadonlyMap<string, PlayObject>) {
+    advance(tick: number, players: readonly Participant[], objects: ReadonlyMap<string, PlayObject>, space: PlaySpace) {
         if (this.winner) {
             return;
         }
@@ -74,19 +77,23 @@ export class GameSession {
             const feet = player.driver?.elevation ?? player.floor + player.altitude;
             for (const objective of this.definition.objectives) {
                 const target = objects.get(objective.object);
-                if (
-                    !target || target.broken || !overlapsHeight(target, feet, player.driver?.bounds.height ?? 1.8) ||
-                    computeDistance(player.driver?.box ?? player.pedestrian, target.box) > 0.21
-                ) {
+                if (!target || target.broken || !overlapsHeight(target, feet, player.driver?.bounds.height ?? 1.8)) {
                     continue;
                 }
-                if (this.contact(player, objective, target)) {
+                const body = player.driver?.box ?? player.pedestrian;
+                const touching = target.item.solid
+                    ? touchesSolid(body, target.box, !!player.driver)
+                    : computeDistance(body, target.box) <= 0.21;
+                if (!touching) {
+                    continue;
+                }
+                if (this.contact(player, objective, target, space)) {
                     winners.add(run.team);
                 }
             }
         }
         const pads = this.definition.objectives.filter((goal) => goal.kind === 'Switch');
-        if (pads.length && this.switches.size === pads.length && new Set(this.switches.values()).size === pads.length) {
+        if (pads.length && this.switches.size === pads.length && this.hasDistinctPlayers()) {
             winners.add('Together');
         }
         for (const score of this.scores()) {
@@ -99,10 +106,36 @@ export class GameSession {
             this.endTick = tick;
         }
     }
-    private contact(player: Participant, goal: Objective, target: PlayObject) {
+    private hasDistinctPlayers() {
+        const assigned = new Map<string, string>();
+        // A player on two pads can move to the other assignment if someone else covers the first.
+        const cover = (pad: string, visited: Set<string>): boolean => {
+            for (const player of this.switches.get(pad)!) {
+                if (visited.has(player)) {
+                    continue;
+                }
+                visited.add(player);
+                const previous = assigned.get(player);
+                if (previous === undefined || cover(previous, visited)) {
+                    assigned.set(player, pad);
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (const pad of this.switches.keys()) {
+            if (!cover(pad, new Set())) {
+                return false;
+            }
+        }
+        return true;
+    }
+    private contact(player: Participant, goal: Objective, target: PlayObject, space: PlaySpace) {
         const run = this.run(player);
         if (goal.kind === 'Switch') {
-            this.switches.set(goal.object, player.id);
+            const occupants = this.switches.get(goal.object) ?? [];
+            occupants.push(player.id);
+            this.switches.set(goal.object, occupants);
         }
         if (goal.kind === 'Hazard') {
             player.leaveSeat(run.spawn);
@@ -126,7 +159,9 @@ export class GameSession {
             player.inventory.add(goal.item || target.item.name);
         }
         if (goal.kind === 'Checkpoint' || goal.kind === 'Spawn') {
-            run.spawn = { point: walkingFootprint(target.box), floor: target.floor };
+            run.spawn = target.item.solid
+                ? resolveExit(target, space) ?? run.spawn
+                : { point: walkingFootprint(target.box), floor: target.floor };
         }
         run.earned.add(goal.object);
         run.points += goal.points;

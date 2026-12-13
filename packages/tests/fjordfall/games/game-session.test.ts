@@ -1,8 +1,16 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
+import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
+import {
+    blocked,
+    computePlaySpace,
+    PlayObject,
+    walkingFootprint
+} from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
@@ -158,4 +166,66 @@ it('does not collect treasure while flying overhead', () => {
     const frame = play.advance(0, idleInput);
     expect(frame.poses.find((pose) => pose.id === plane.id)!.z).toBeLessThan(7);
     expect(frame.game?.inventory).toEqual([]);
+});
+
+it('collects a solid treasure exactly once when it blocks the walk', () => {
+    const scene = instantiate(createWorld('solid'), 'Treasure');
+    const [gem, ...rest] = scene.objects;
+    const play = new SoloPlay({ ...scene, objects: [{ ...gem, solid: true }, ...rest] });
+    const forward = { ...idleInput, move: 1 };
+    for (let tick = 0; tick < 90; tick++) {
+        play.advance(1 / 60, forward);
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.camera.z).toBeGreaterThan(7);
+    expect(frame.game?.scores).toEqual([{ name: 'solo', points: 10 }]);
+    expect(frame.game?.inventory).toEqual(['Amber']);
+});
+
+it('matches distinct players to pads regardless of who straddles both pads', () => {
+    const scene = instantiate(createWorld('pads'), 'Together');
+    function result(positions: number[]) {
+        const game = new GameSession(scene.game!);
+        const objects = new Map(scene.objects.map((item) => [item.id, new PlayObject(item)]));
+        const players = positions.map((x, i) => new Participant(String(i), { point: walkingFootprint({ x, z: 6 }), floor: 0 }));
+        game.syncPlayers(players);
+        game.advance(1, players, objects, computePlaySpace([...objects.values()], players));
+        return game.status(players[0], 1).result;
+    }
+    expect(result([0.4])).toBe('');
+    expect(result([0.4, -0.3])).toBe('Together won');
+    expect(result([-0.3, 0.4])).toBe('Together won');
+});
+
+it('counts the front of a vehicle touching a solid objective before its centre reaches it', () => {
+    const scene = instantiate(createWorld('driving'), 'Treasure');
+    const [gem, ...rest] = scene.objects;
+    const vehicle = setAbility({ ...gem, id: 'car', z: 8.3, solid: true, sketch: { ...gem.sketch, depth: 12 } }, 'Drive', true);
+    const world = { ...scene, objects: [{ ...gem, solid: true }, ...rest, vehicle] };
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world, vehicle.id);
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.occupied).toBe('car');
+    expect(frame.game?.inventory).toEqual(['Amber']);
+});
+
+it('respawns beside a solid checkpoint so the player can walk away', () => {
+    const scene = instantiate(createWorld('safe'), 'Obstacle course');
+    const [gate, rock] = scene.objects;
+    const checkpoint = new PlayObject({ ...gate, solid: true });
+    const hazard = new PlayObject(rock);
+    const objects = new Map([[gate.id, checkpoint], [rock.id, hazard]]);
+    const player = new Participant('walker', { point: walkingFootprint({ x: 0, z: 10 }), floor: 0 });
+    const game = new GameSession(scene.game!);
+    game.syncPlayers([player]);
+    player.pedestrian = walkingFootprint({ x: 0, z: 7.54 });
+    game.advance(1, [player], objects, computePlaySpace([checkpoint, hazard], [player]));
+    expect(game.status(player, 1).progress).toBe('1 / 2');
+    player.pedestrian = walkingFootprint(hazard.box);
+    game.advance(2, [player], objects, computePlaySpace([checkpoint, hazard], [player]));
+    expect(Math.abs(player.pedestrian.z - 7)).toBeLessThan(1);
+    expect(blocked(player.pedestrian, computePlaySpace([checkpoint, hazard], []), false)).toBe(false);
 });

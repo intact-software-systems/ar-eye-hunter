@@ -254,6 +254,14 @@ function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space:
     return !blocked(candidate, space, { altitude: driver.altitude, height: driver.bounds.height, afloat });
 }
 
+export function touchesSolid(box: Footprint, target: Footprint, driving: boolean) {
+    if (!driving) {
+        return computeDistance(box, target) < radius + stride;
+    }
+    const reach = { ...box, width: box.width + 2 * stride, depth: box.depth + 2 * stride };
+    return overlaps(reach, target);
+}
+
 export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
     // Bound even the outer corner's travel to less than one painted cell per sample.
@@ -284,10 +292,9 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
     if (!path.length) {
         path.push(from);
     }
-    const reach = { ...box, width: box.width + 2 * stride, depth: box.depth + 2 * stride };
     for (const object of active) {
         const touched = object.item.solid
-            ? driver ? overlaps(reach, object.box) : computeDistance(box, object.box) < radius + stride
+            ? touchesSolid(box, object.box, !!driver)
             : path.some((point) => intersects(point, object.box, !driver));
         if (touched) {
             contacts.add(object);

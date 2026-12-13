@@ -162,8 +162,9 @@ export class SoloPlay {
             for (const player of players) {
                 player.interactWith(this.space(), this.tick);
             }
-            moveObjects(players, this.space(), this.tick);
-            this.game?.advance(this.tick, players, this.byId);
+            const space = this.space();
+            moveObjects(players, space, this.tick);
+            this.game?.advance(this.tick, players, this.byId, space);
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
                 this.evaluate(source, players);
