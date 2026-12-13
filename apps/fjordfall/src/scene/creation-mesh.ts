@@ -50,7 +50,7 @@ export class CreationMesh {
             if (!cells.some(Boolean)) {
                 return;
             }
-            const surface = createVoxelMesh({ ...volume, cells }, material.clone());
+            const surface = createVoxelMesh({ ...volume, cells }, material.clone(), item.surfaceEffects);
             this.wave?.attach(surface);
             const pivot = new THREE.Vector3();
             if (part) {

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { ObjectCommands } from '../controls/object-commands.tsx';
 import { WorkshopPanel } from '../controls/workshop-panel.tsx';
 import { Depth } from '../drawing/depth.tsx';
+import { SurfaceEditor } from '../materials/surface-editor.tsx';
 import { EditCreation } from '../multiplayer/editing-preview.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
@@ -27,7 +28,7 @@ import type { Studio } from './studio.ts';
 
 function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const { invalid, placement } = studio.snapshot();
-    const [saving, setSaving] = useState(false);
+    const saving = studio.savingPlacement;
     return (
         <>
             <h2>Place {item.name}</h2>
@@ -85,15 +86,7 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                 <button
                     className="primary"
                     disabled={!!invalid || saving}
-                    onClick={async () => {
-                        setSaving(true);
-                        try {
-                            await studio.confirmPlacement();
-                        }
-                        finally {
-                            setSaving(false);
-                        }
-                    }}
+                    onClick={() => void studio.confirmPlacement()}
                 >
                     {saving ? 'Saving…' : 'Place'}
                 </button>
@@ -196,6 +189,7 @@ function Shape(focus: RuleFocus) {
                 </>
             )}
             <Properties {...focus} />
+            <SurfaceEditor {...focus} />
             <PhysicalProperties {...focus} />
             <BehaviorEditor {...focus} />
         </>

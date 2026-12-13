@@ -57,7 +57,7 @@ export function PlacementReview({ actions, entries, locked }: ReviewProps) {
         <fieldset className="placement-review" disabled={locked || !!editing}>
             <legend>Placements in {world.name}</legend>
             <small>
-                Update blocks, parts and animation to version{' '}
+                Update blocks, surface effects, parts and animation to version{' '}
                 {entries.length}. Keep positions, paths, settings and links.
             </small>
             {linked.map((item) => {

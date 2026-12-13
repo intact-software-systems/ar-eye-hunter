@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { computeSize, computeVolume, type Sketch } from '../drawing/extrusion.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import { fitFrame } from '../scene/camera-fit.ts';
-import { createAtlas, createVoxelMesh, type VoxelMesh } from '../scene/voxel-mesh.ts';
+import { createVoxelMesh, SurfaceAtlas, type VoxelMesh } from '../scene/voxel-mesh.ts';
 
 const initialYaw = 0.48;
 const initialElevation = 0.28;
 
 export function bindDrawingRenderer(canvas: HTMLCanvasElement, report: (label: string) => void) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-    const material = createAtlas();
+    const { material } = new SurfaceAtlas();
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1b3042);
     const sun = new THREE.DirectionalLight(0xfff6da, 2.3);

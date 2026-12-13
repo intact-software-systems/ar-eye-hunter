@@ -284,3 +284,26 @@ it('does not redirect a linked animation to an unrelated part just because a cop
     const latest = { ...entry, parent: entry.id, id: 'v2', world: { ...base, objects: [replacement] } };
     expect(previewUpdates({ world, versions: [entry, latest], target: latest, ids: ['gate'] }).issues.join(' ')).toMatch(/part/i);
 });
+
+it('merges independent animated surfaces on a linked update and rejects collisions on the same ink', () => {
+    const source = { ...gate, surfaceEffects: { 1: 'Water', 3: 'Lights' } as const };
+    const original = { ...entry, world: { ...base, objects: [source] } };
+    const target = { ...entry, id: 'v2', parent: entry.id, world: { ...base, objects: [{ ...gate, surfaceEffects: { 1: 'Lava' as const } }] } };
+    function update(item: WorldObject) {
+        return previewUpdates({
+            world: { ...base, objects: [{ ...item, libraryVersion: entry.id }, portal] },
+            versions: [original, target],
+            target,
+            ids: ['gate']
+        });
+    }
+    const revised = update({ ...source, surfaceEffects: { ...source.surfaceEffects, 2: 'Water' } });
+    expect(revised.world?.objects[0].surfaceEffects).toEqual({ 1: 'Lava', 2: 'Water' });
+    const conflict = update({ ...source, surfaceEffects: { ...source.surfaceEffects, 1: 'Lights' } });
+    expect(conflict.issues.join(' ')).toMatch(/surface effect/i);
+    expect(conflict.world).toBeUndefined();
+    const locked = source.parts!.map((p) => ({ ...p, locked: true }));
+    const pinned = { ...original, world: { ...base, objects: [{ ...source, parts: locked }] } };
+    const world = { ...base, objects: [{ ...source, parts: locked, libraryVersion: pinned.id }, portal] };
+    expect(previewUpdates({ world, versions: [pinned, target], target, ids: ['gate'] }).world).toBeUndefined();
+});

@@ -1126,9 +1126,11 @@ it('preserves the pending drawing on quota failure and ignores stale placement a
     });
     openVersions.mockResolvedValueOnce({ getEntries: async () => [], set: () => writing, close: async () => true });
     const placing = studio.confirmPlacement();
+    expect(studio.savingPlacement).toBe(true);
     studio.cancelPlacement();
     finish();
     await placing;
+    expect(studio.savingPlacement).toBe(false);
     expect(studio.snapshot().world.objects).toHaveLength(0);
     expect(studio.snapshot().draft).toBe(view.draft);
     expect(studio.snapshot().mode).toBe('Create');

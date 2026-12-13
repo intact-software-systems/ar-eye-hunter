@@ -16,7 +16,7 @@ import { CreationMesh } from './creation-mesh.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import { PlayerAvatars } from './player-avatars.ts';
 import { SwimEffects } from './swim-effects.ts';
-import { createAtlas } from './voxel-mesh.ts';
+import { SurfaceAtlas } from './voxel-mesh.ts';
 import { Workshop } from './workshop.ts';
 export class FjordScene {
     private terrain?: Terrain;
@@ -32,7 +32,10 @@ export class FjordScene {
     private readonly avatars = new PlayerAvatars(disposeTree);
     readonly water = new SwimEffects(this.scene);
     private readonly objects = new Map<string, CreationMesh>();
-    private readonly material = createAtlas();
+    private readonly atlas = new SurfaceAtlas();
+    private animatedPaint = false;
+    private paintTimer?: ReturnType<typeof setTimeout>;
+    private playTime = 0;
     private readonly build = new BuildCamera(this.camera);
     private workshop?: Workshop;
     private playing = false;
@@ -167,6 +170,7 @@ export class FjordScene {
         }
         this.avatars.show([]);
         this.water.show(objects);
+        this.animatedPaint = false;
         const current = new Map(objects.map((item) => [item.id, item]));
         for (const [id, entry] of this.objects) {
             const tool = this.partTool?.object === id ? this.partTool : undefined;
@@ -184,10 +188,12 @@ export class FjordScene {
 
             const mesh = entry.root;
             mesh.position.set(item.x, isolated ? 0 : this.base(item), item.z);
+            const placing = preview.includes(item.id);
             for (const { surface } of entry.pieces) {
+                this.animatedPaint ||= surface.animated;
                 const material = surface.mesh.material;
-                material.transparent = preview.includes(item.id);
-                material.opacity = material.transparent ? 0.62 : 1;
+                material.transparent = placing || surface.translucent;
+                material.opacity = placing ? 0.62 : 1;
             }
             mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
             mesh.visible = true;
@@ -215,7 +221,7 @@ export class FjordScene {
     private add(item: WorldObject) {
         const entry = new CreationMesh(
             item,
-            this.material,
+            this.atlas.material,
             this.partTool?.object === item.id ? this.partTool : undefined
         );
         this.scene.add(entry.root);
@@ -382,6 +388,7 @@ export class FjordScene {
         this.graphics.frame(elapsed);
         const entering = !this.playing;
         this.playing = true;
+        this.playTime = frame.tick / 60;
         this.scene.fog = this.fog;
         this.selection.visible = false;
         this.avatars.show(frame.players);
@@ -495,6 +502,17 @@ export class FjordScene {
                 this.workshop.visible = this.scene.background === this.workshop.sky &&
                     this.build.angles.elevation > 0.01;
             }
+            if (this.animatedPaint) {
+                this.atlas.animate(this.playing ? this.playTime : performance.now() / 1000, this.reducedMotion.matches);
+                if (!this.playing && !this.reducedMotion.matches && !this.paintTimer) {
+                    this.paintTimer = setTimeout(() => {
+                        this.paintTimer = undefined;
+                        if (!this.playing && this.animatedPaint) {
+                            this.draw();
+                        }
+                    }, 125);
+                }
+            }
             this.applyQuality();
             this.renderer.render(this.scene, this.lens);
             if (!this.playing) {
@@ -508,6 +526,7 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
+        clearTimeout(this.paintTimer);
         cancelAnimationFrame(this.pendingChunk);
         cancelAnimationFrame(this.animation);
         this.stopPower?.();
@@ -521,9 +540,9 @@ export class FjordScene {
         this.build.flush();
         this.workshop?.sky.dispose();
         this.chunks?.dispose();
-        disposeTree(this.scene, this.material.map);
+        disposeTree(this.scene, this.atlas.material.map);
         this.avatars.clear();
-        this.material.dispose();
+        this.atlas.material.dispose();
         this.objects.clear();
         this.renderer.dispose();
     }

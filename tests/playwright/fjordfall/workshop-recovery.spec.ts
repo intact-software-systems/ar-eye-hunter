@@ -742,3 +742,38 @@ test('explain physics, restore defaults and return to automatic material without
     expect(item).not.toHaveProperty('material');
     expect(item.sketch.grid).toEqual(createTrout().grid);
 });
+
+test('animate the orange paint, undo a removal and keep effects on the placed creation', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await page.getByText('Surface effects', { exact: true }).click();
+    const ink = page.getByLabel('Paint to animate', { exact: true });
+    await ink.selectOption({ label: 'Orange · Paint' });
+    await button(page, 'Lava').click();
+    await expect(button(page, 'Lava')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const frozen = await canvas.screenshot();
+    await expect.poll(async () => frozen.equals(await canvas.screenshot())).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const frame = await canvas.screenshot();
+    await expect.poll(async () => frame.equals(await canvas.screenshot())).toBe(false);
+    await picture(page, 'surface-effects');
+    await button(page, 'No effect').click();
+    await expect(button(page, 'No effect')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Lava')).toHaveAttribute('aria-pressed', 'true');
+    await ink.selectOption({ label: 'Cream · Paint' });
+    await button(page, 'Water').click();
+    await ink.selectOption({ label: 'Gold · Paint' });
+    await button(page, 'Lights').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const item = (await worldFile(page)).world.objects[0];
+    expect(item.surfaceEffects).toEqual({ 1: 'Water', 2: 'Lights', 3: 'Lava' });
+    expect(item.sketch.grid).toEqual(createTrout().grid);
+});

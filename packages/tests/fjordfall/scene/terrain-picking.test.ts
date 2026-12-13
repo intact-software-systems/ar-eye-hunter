@@ -6,6 +6,7 @@ import {
     vi
 } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
@@ -165,5 +166,49 @@ it('shows the whole far bank with its roof and pine crowns in the first shore fr
     }
     finally {
         scene.dispose();
+    }
+});
+
+it('keeps glass and animated water translucent when placement ends and stops refreshing when disposed', () => {
+    vi.useFakeTimers();
+    const { scene } = openScene();
+    const world = createWorld('bay');
+    const item = { ...createObject(world, 'fish', { x: 0, z: 7 }), sketch: createTrout() };
+    const vertexCount = [...exposedFaces(computeVolume(item.sketch).cells)].length * 4;
+    function renderedPaint() {
+        const materials: THREE.MeshLambertMaterial[] = [];
+        frame.mock.lastCall![0].traverse((node) => {
+            if (
+                node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial && node.geometry.getAttribute('position').count === vertexCount
+            ) {
+                materials.push(node.material);
+            }
+        });
+        expect(materials).toHaveLength(1);
+        return materials[0];
+    }
+    try {
+        scene.show([item], '', false);
+        scene.draw();
+        expect(renderedPaint().transparent).toBe(false);
+        const wet = { ...item, surfaceEffects: { 3: 'Water' as const } };
+        scene.show([wet], '', false, [wet.id]);
+        scene.draw();
+        expect(renderedPaint()).toMatchObject({ transparent: true, opacity: .62 });
+        scene.show([wet], '', false);
+        scene.draw();
+        expect(renderedPaint()).toMatchObject({ transparent: true, opacity: 1 });
+        const version = renderedPaint().map!.version;
+        vi.advanceTimersByTime(250);
+        expect(renderedPaint().map!.version).toBeGreaterThan(version);
+        scene.show([{ ...item, sketch: { ...item.sketch, grid: item.sketch.grid.map((ink) => ink === 3 ? 51 : ink) } }], '', false);
+        scene.draw();
+        expect(renderedPaint()).toMatchObject({ transparent: true, opacity: 1 });
+    }
+    finally {
+        scene.dispose();
+        const pending = vi.getTimerCount();
+        vi.useRealTimers();
+        expect(pending).toBe(0);
     }
 });

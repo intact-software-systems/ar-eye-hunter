@@ -814,6 +814,9 @@ export class Studio {
         this.publish({ ...this.tabs.open('Create', this.view), selected: item.id, draft: item, draftSource: sketch });
         return '';
     }
+    get savingPlacement() {
+        return this.archiving;
+    }
     async confirmPlacement() {
         const { pending, placement, world, draft, invalid, draftSource } = this.view;
         if (!pending || invalid || this.archiving || this.view.busy) {
@@ -831,6 +834,7 @@ export class Studio {
             !this.disposed && !this.room && !this.view.busy && this.view.mode === 'Build' &&
             this.view.pending === pending && this.view.world === world && this.view.draft === draft;
         this.archiving = true;
+        this.publish({});
         try {
             const saved = await this.files.writeVersion({
                 format: 1,
@@ -851,6 +855,7 @@ export class Studio {
         }
         finally {
             this.archiving = false;
+            this.publish({});
         }
     }
     place() {

@@ -71,7 +71,7 @@ function Header(
                 )
                 : (
                     <button className="save" disabled={status !== 'Retry'} onClick={() => void studio.files.save()}>
-                        {draftSaving && status === 'Saved' ? 'Saving' : status}
+                        {(draftSaving || studio.savingPlacement) && status === 'Saved' ? 'Saving' : status}
                     </button>
                 )}
             <button

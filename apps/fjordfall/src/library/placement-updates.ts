@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { palette } from '../drawing/palette.ts';
 import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
@@ -28,7 +29,24 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     ) {
         return 'The parts were edited here. Keep this copy or detach it.';
     }
-    const { parts: removed, ...rest } = placed;
+    const { parts: removed, surfaceEffects: localEffects, ...rest } = placed;
+    const effects = { ...localEffects };
+    for (let ink = 1; ink <= palette.length; ink++) {
+        const prior = source.surfaceEffects?.[ink];
+        const incoming = target.surfaceEffects?.[ink];
+        if (prior === incoming || effects[ink] === incoming) {
+            continue;
+        }
+        if (effects[ink] !== prior) {
+            return 'The same surface effect changed here and in My library. Keep this copy or detach it.';
+        }
+        if (incoming) {
+            effects[ink] = incoming;
+        }
+        else {
+            delete effects[ink];
+        }
+    }
     const matched = new Set<number>();
     const parts = target.parts?.map((part) => {
         const sameId = previous.findIndex((other) => other.id === part.id);
@@ -46,6 +64,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     const updated = {
         ...rest,
         sketch: target.sketch,
+        ...(Object.keys(effects).length ? { surfaceEffects: effects } : {}),
         name: placed.name === source.name ? target.name : placed.name,
         ...(parts ? { parts } : {})
     };

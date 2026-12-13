@@ -26,7 +26,11 @@ export function protectedPartIssue(before: WorldObject, after: WorldObject) {
         const moved = after.parts?.find((candidate) => candidate.id === part.id);
         if (
             !moved || moved.blocks.length !== part.blocks.length ||
-            part.blocks.some((block, index) => previous.cells[block] !== next.cells[moved.blocks[index]])
+            part.blocks.some((block, index) => {
+                const ink = previous.cells[block];
+                return ink !== next.cells[moved.blocks[index]] ||
+                    before.surfaceEffects?.[ink] !== after.surfaceEffects?.[ink];
+            })
         ) {
             return 'Unlock or show ' + part.name + ' before changing these blocks.';
         }

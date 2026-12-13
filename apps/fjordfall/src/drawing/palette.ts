@@ -1,3 +1,4 @@
+export const surfaceEffects = ['Water', 'Lava', 'Lights'] as const;
 export const finishes = ['Paint', 'Timber', 'Steel', 'Glass'] as const;
 export const colours = [
     '#fff0d6',

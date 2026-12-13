@@ -13,7 +13,7 @@ import {
 
 import { abilities } from '../abilities/ability.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
-import { palette } from '../drawing/palette.ts';
+import { palette, surfaceEffects } from '../drawing/palette.ts';
 import {
     animationActions,
     inputTriggers,
@@ -121,6 +121,12 @@ export const worldObject = record({
     }),
     disabledRules: list(record({ rule, missing: list(integer(0, 3), 4, 1) }, { position: integer(0, 7) }), 8),
     group: id,
+    surfaceEffects: {
+        type: 'object',
+        minProperties: 1,
+        propertyNames: { enum: palette.map((_, index) => String(index + 1)) },
+        additionalProperties: { enum: surfaceEffects }
+    },
     material: { enum: Object.keys(materials) },
     camera: record({ block: integer(0, AREA * MAX_DEPTH - 1), yaw: integer(-180, 180), pitch: integer(-85, 85) }),
     physics: record({

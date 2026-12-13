@@ -1,5 +1,6 @@
 import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
+import type { surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
 import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
@@ -27,6 +28,7 @@ export interface WorldObject extends GroundPoint {
     readonly speed: number;
     readonly solid: boolean;
     readonly light: string;
+    readonly surfaceEffects?: Readonly<Partial<Record<number, typeof surfaceEffects[number]>>>;
     readonly material?: keyof typeof materials;
     readonly physics?: Physics;
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
