@@ -15,15 +15,17 @@ From the repository root with Node 26, Bun, npm dependencies and Playwright Chro
   VITE_RALLAR_API_BASE_URL=http://localhost:18080 VITE_RALLAR_SPA_BASE_URL=http://localhost:5177 \
   RALLAR_BLACK_BOX_CONTROL_BASE_URL=http://127.0.0.1:5180 \
   node_modules/.bin/playwright test --config apps/rallar-black-box/playwright.full-stack.config.ts \
-    full-stack-local-mixed-rtc.spec.ts --workers=1 --reporter=dot --output="$work/results" 2>"$work/stderr"
+    full-stack-local-mixed-rtc.spec.ts --workers=1 --repeat-each=2 --reporter=dot --output="$work/results" 2>"$work/stderr"
 )
 ```
 
-The opt-in starts fresh loopback services. Add `--repeat-each=2` to the Playwright command to repeat both tests against the same services. Each test uses a fresh room, disposable accounts and one isolated Chromium context per agent. The harness closes the contexts on success or failure and deletes the prepared manifests and rosters. The shell removes the private recorder, test output and stderr on exit.
+The opt-in starts fresh loopback services and runs both tests twice against them. Omit `--repeat-each=2` for a single pass. Each test uses a fresh room, disposable accounts and one isolated Chromium context per agent. The harness closes the contexts on success or failure and deletes the prepared manifests and rosters. The shell removes the private recorder, test output and stderr on exit.
 
 The 1+1 pair requires both successful recipes, both correlated positive controls from the controller results and a measured ICE RTT on a known selected route. The summary pools route samples across the browsers.
 
 The 2+1 fleet streams controller events and requires a connected set of reciprocal deliveries and observed formation for all three agents. The summary shows the delivery matrix and counts of ready peers and declared targets. The test checks that both sets give the same overlap after accounting for their differences. Asynchronous snapshots can lag the send, so a difference alone cannot disqualify delivery.
+
+The local fleet test also requires all three browsers to observe a selected direct or TURN route with a measured ICE RTT. It serializes the sanitized ICE artifact in memory and runs the verifier's offline analysis on it and the same controller evidence. Coverage, routes and receipts must match. This stronger local check leaves hosted qualification unchanged.
 
 The fleet test then removes the sole Cloudflare agent's final start result in memory and replays the same events. Qualification must fail and the delivery matrix must lose credit for that agent's traffic. Its runtime recipe, seven steps and matching inbound and outbound receipts must remain visible in `commandOnly`.
 
@@ -121,9 +123,12 @@ Use the original run ID, GitHub count, Cloudflare count and the controller's pri
 
 ```sh
 node scripts/hosted-rallar/mixed-rtc/verify.ts mixed-49037906538-1 --fleet 15 15 results.jsonl events.jsonl
+node scripts/hosted-rallar/mixed-rtc/verify.ts mixed-49037906538-1 --fleet 15 15 results.jsonl events.jsonl ice.json
 ```
 
-Use the pair command below for 1+1. For fleets, exit 0 means the delivery check passed, 1 means incomplete or failed evidence, and 2 means bad arguments or unreadable input. Check ICE and cleanup artifacts separately. The events file streams through the same reader used on GitHub.
+Use the pair command below for 1+1. For fleets, exit 0 means delivery passed, 1 means incomplete or failed delivery, and 2 means bad arguments, unreadable input or invalid ICE evidence. The events file streams through the same reader used on GitHub. Check controller and cleanup outcomes separately.
+
+The first command reports delivery alone. The second adds the hosted `ice.json` as one UTF-8 JSON object. Its `runId` and ordered `coverage.observers` labels and providers must match the planned roster exactly. Each observation must name a planned observer and a `direct`, `TURN` or `unknown` route. Omit unavailable RTTs. Present `iceRttMs` values must be finite nonnegative numbers. Replay recomputes all summaries from those observations and ignores supplied totals and extra fields. An empty observation list gives zero coverage and leaves the delivery verdict unchanged.
 
 Each entry in `agents` uses the planned agent label. `targetChanges` counts additions and removals between the connect readiness snapshot and the declared send targets. A null value means the comparison is unavailable. These snapshots cannot establish whether a change caused a failure.
 

@@ -351,13 +351,43 @@ it('qualifies a fleet with just one measured observer and writes the same ICE ev
         { agentId: 'cloudflare-02', value: createReceipt('b', 'a') },
         { agentId: 'cloudflare-03', value: createReceipt('c', 'a') }
     ];
-    responses.set('results.jsonl', new Response(starts.join('\n')));
-    responses.set('events.jsonl', new Response(events.map((row) => JSON.stringify(row)).join('\n')));
+    const resultsText = starts.join('\n');
+    const eventsText = events.map((row) => JSON.stringify(row)).join('\n');
+    responses.set('results.jsonl', new Response(resultsText));
+    responses.set('events.jsonl', new Response(eventsText));
     expect((await runTrial(config)).stage).toBe('complete');
     const ice = JSON.parse(await readFile(join(config.directory, 'ice.json'), 'utf8'));
     const receipts = JSON.parse(await readFile(join(config.directory, 'receipts.json'), 'utf8'));
     expect(ice).toMatchObject({ runId: 'trial', coverage: { planned: 3, sampled: 1, measured: 1 } });
     expect(receipts).toMatchObject({ ...ice, passed: true });
+
+    const resultsPath = join(config.directory, 'results.jsonl');
+    const eventsPath = join(config.directory, 'events.jsonl');
+    const icePath = join(config.directory, 'ice.json');
+    await writeFile(resultsPath, resultsText);
+    await writeFile(eventsPath, eventsText);
+    const replay = (paths: string[]) =>
+        spawnSync(process.execPath, [
+            'scripts/hosted-rallar/mixed-rtc/verify.ts',
+            'trial',
+            '--fleet',
+            '1',
+            '2',
+            resultsPath,
+            eventsPath,
+            ...paths
+        ], { encoding: 'utf8' });
+    const delivery = replay([]);
+    expect(delivery.status).toBe(0);
+    expect(JSON.parse(delivery.stdout)).not.toHaveProperty('coverage');
+    const verified = replay([icePath]);
+    expect(verified.status).toBe(0);
+    expect(JSON.parse(verified.stdout)).toEqual(receipts);
+
+    await writeFile(icePath, JSON.stringify({ ...ice, observations: [] }));
+    const empty = replay([icePath]);
+    expect(empty.status).toBe(0);
+    expect(JSON.parse(empty.stdout)).toMatchObject({ passed: true, routes: [], coverage: { sampled: 0, measured: 0 } });
 });
 
 function createReceipt(peerId: string, remotePeerId: string) {

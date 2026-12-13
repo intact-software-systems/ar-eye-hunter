@@ -1,9 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { isDeepStrictEqual } from 'node:util';
 
+import { computeFleetIceReport } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
 import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import { computeFleetReplay } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-replay.ts';
 import { computeIceSummary } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
 import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
-import { computeMixedRtcReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import {
+    computeMixedRtcReceipts,
+    decodeObservation
+} from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import { toMixedStartCommandId } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
@@ -32,8 +38,14 @@ test('local mixed RTC fleet delivers reciprocal controls and keeps a missing sta
         throw new Error('Expected a supported 2+1 fleet');
     }
     const { roster } = fleet;
-    const { runId, rows, events } = await runLocalMixedRtc({ browser, request }, roster);
-    const report = computeFleetReceipts({ runId, roster, rows, events });
+    const { runId, rows, events, samples } = await runLocalMixedRtc({ browser, request }, roster);
+    const ice = computeFleetIceReport(
+        runId,
+        roster,
+        samples.flatMap((sample) => decodeObservation(runId, sample, roster))
+    );
+    const evidence = { runId, roster, rows, events };
+    const report = computeFleetReceipts(evidence);
     const { ready, delivery, passed } = report;
     const readiness = { observed: 0, targets: 0, readyPeers: 0, readyNotDeclared: 0, declaredNotReady: 0 };
     for (const { targets, formation } of report.agents) {
@@ -47,10 +59,15 @@ test('local mixed RTC fleet delivers reciprocal controls and keeps a missing sta
             expect(targets - formation.declaredNotReady).toBe(formation.readyPeers - formation.readyNotDeclared);
         }
     }
-    console.log(JSON.stringify({ ready, delivery, passed, readiness }));
+    const { planned, sampled, measured } = ice.coverage;
+    console.log(JSON.stringify({ ready, delivery, passed, readiness, planned, sampled, measured, routes: ice.routes }));
+    expect(measured, 'Each observer needs a selected direct or TURN route with an RTT').toBe(3);
     expect(passed, 'Connected reciprocal fleet delivery').toBe(true);
     expect(ready).toBe(3);
     expect(readiness.observed).toBe(3);
+
+    const offline = computeFleetReplay(evidence, JSON.parse(JSON.stringify(ice)));
+    expect(isDeepStrictEqual(offline, { ...report, ...ice }), 'Replay preserves receipts and ICE coverage').toBe(true);
 
     const agentId = roster.cloudflare[0];
     const commandId = toMixedStartCommandId(runId, agentId);

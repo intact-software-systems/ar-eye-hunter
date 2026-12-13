@@ -79,11 +79,14 @@ export async function runLocalMixedRtc(
         phase = 'distributed recipe';
         await runToPassed(request, manifest);
         phase = 'evidence';
-        const [rows, evidence] = await Promise.all([
+        const [rows, events, samples] = await Promise.all([
             readLocalControl(runId, '/results.jsonl').then((response) => readMixedRtcRows(response, 'results')),
-            readLocalRtcObservations(runId, agents)
+            agents.length === 2
+                ? []
+                : readLocalControl(runId, '/events.jsonl').then((response) => readFleetEvents(response, runId)),
+            Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)))
         ]);
-        return { runId, rows, ...evidence };
+        return { runId, rows, events, samples: samples.flat() };
     }
     catch {
         // Launch and controller errors can contain tickets, URLs and complete snapshots.
@@ -157,18 +160,6 @@ function prepareMixedRtc(runId: string, roster: MixedRoster): RallarBlackBoxDist
     finally {
         rmSync(root, { recursive: true, force: true });
     }
-}
-
-async function readLocalRtcObservations(
-    runId: string,
-    agents: readonly MixedRtcAgent[]
-): Promise<Pick<LocalMixedRtcEvidence, 'events' | 'samples'>> {
-    if (agents.length === 2) {
-        const samples = await Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)));
-        return { samples: samples.flat(), events: [] };
-    }
-    const events = await readFleetEvents(await readLocalControl(runId, '/events.jsonl'), runId);
-    return { events, samples: [] };
 }
 
 async function readRosterState(runId: string, roster: MixedRoster): Promise<'waiting' | 'ready'> {
