@@ -4,7 +4,7 @@ import { decodeExactGroupRef } from '../../../../shared/encoding/decode-exact-gr
 
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
-import { isJsonObject } from './compute-mixed-rtc-receipts.ts';
+import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
 
 export const FORMATION_CHANGED = 'rallar.browser.formation.changed';
 export const REALTIME_SEND_STARTED = 'rallar.browser.realtime.send_started';

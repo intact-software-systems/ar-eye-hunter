@@ -20,15 +20,53 @@ function createStart(agentId: string, local: string, remote: string) {
             }
         }
     };
-    const send = { actor: 'actor-' + local, results: [{ peerId: remote, result: { status: 'sent' } }] };
+    const connection = { clientId: 'actor-' + local, sessionId: local, roomId: 'trial' };
+    const send = {
+        roomId: 'trial',
+        actor: 'actor-' + local,
+        peerIds: [remote],
+        status: 'sent',
+        results: [{ peerId: remote, result: { status: 'sent' } }]
+    };
     const results = [
-        { commandId: 'rtc-absence-connect', ok: true, value: { clientId: 'actor-' + local, roomId: 'trial' } },
+        { commandId: 'rtc-absence-connect', ok: true, value: connection },
         { commandId: 'rtc-absence-send-control', ok: true, value: send },
         { commandId: 'rtc-absence-positive-control', ok: true, value: { event } }
     ];
     const row = { agentId, commandId, ok: true, status: 'SUCCESS', replayed: false, fullResult: { commandId, ok: true, value: { results } } };
-    return { row, event, send };
+    return { row, event, send, connection };
 }
+
+it('requires exactly the two planned starts and binds both directions to the connected sessions', () => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    const rows = [github.row, cloudflare.row];
+    const extra = createStart('extra', 'c', 'a');
+    expect.soft(computeMixedRtcReceipts('trial', [...rows, extra.row], []).passed).toBe(false);
+
+    cloudflare.connection.sessionId = 'c';
+    expect(computeMixedRtcReceipts('trial', rows, [])).toMatchObject({
+        githubToCloudflare: false,
+        cloudflareToGithub: false,
+        passed: false
+    });
+});
+
+it.each([
+    { roomId: 'foreign' },
+    { roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'foreign' } },
+    { peerIds: ['c'] },
+    { status: 'no-peers' }
+])('rejects a contradictory send declaration %j while preserving the other direction', (contradiction) => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    Object.assign(github.send, contradiction);
+    expect(computeMixedRtcReceipts('trial', [github.row, cloudflare.row], [])).toMatchObject({
+        githubToCloudflare: false,
+        cloudflareToGithub: true,
+        passed: false
+    });
+});
 
 it('reports each direction independently and keeps route observations in order', () => {
     const github = createStart('github-01', 'a', 'b');

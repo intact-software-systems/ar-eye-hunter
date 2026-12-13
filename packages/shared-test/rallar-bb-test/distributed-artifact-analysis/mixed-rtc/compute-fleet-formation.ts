@@ -1,6 +1,5 @@
 import type { GroupRef } from '../../../../shared/api/group-types.ts';
 
-import { isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import type { Agent, FleetEvidence, FleetIndex } from './compute-participants.ts';
 import {
     decodeFleetPeerIds,
@@ -12,6 +11,7 @@ import {
     type FleetFormationDiagnostic,
     type RoomFleetFormationDiagnostic
 } from './decode-fleet-formation-diagnostic.ts';
+import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export type FleetFormationComparison = ObservedFleetFormation | { readonly status: 'unknown'; };
@@ -137,7 +137,7 @@ function computeAgreement(
     }
     const desired = decodeFleetPeerIds(room.desiredPeerIds)?.strictSet;
     const ready = decodeFleetPeerIds(room.readyPeerIds)?.strictSet;
-    if (!desired || !ready || [...ready].some((peerId) => !desired.has(peerId))) {
+    if (!desired || desired.has(agent.session) || !ready || [...ready].some((peerId) => !desired.has(peerId))) {
         return undefined;
     }
     const outsideDesired = agent.targets.filter((peerId) => !desired.has(peerId));

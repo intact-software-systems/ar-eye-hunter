@@ -245,6 +245,7 @@ it('reports unknown for absent, inconsistent, foreign, malformed or ambiguous ob
         [sendStarted, createFormation(95, ['session-0'], { roomRef: { workspaceId: 'foreign' } })],
         [sendStarted, { ...snapshot, agentId: 'github-01' }],
         [sendStarted, createFormation(95, ['session-0', 'session-0'])],
+        [sendStarted, createFormation(95, ['session-0', 'session-1'])],
         [sendStarted, createFormation(95, ['session-0']), snapshot],
         [sendStarted, createFormation(95, ['session-2']), snapshot],
         [sendStarted, sendStarted, snapshot],

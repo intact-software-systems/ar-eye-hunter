@@ -2,9 +2,17 @@ import type { JsonComparisonObject, JsonValue } from '../../../json-compare/comp
 import { decodeRtcPeerSendStatus } from '../../runtime/decode-rtc-peer-send-status.ts';
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
-import { decodeCommand, decodeMixedStart, isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import { decodeFleetPeerIds, matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
-import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
+import {
+    decodeCommand,
+    decodeConnection,
+    decodeMixedStart,
+    decodeReceipt,
+    isJsonObject,
+    resolveMixedStarts,
+    type Receipt
+} from './decode-mixed-rtc-evidence.ts';
+import { mixedRtcRoomScope, validateMixedRtcRunId } from './mixed-rtc-pair.ts';
 
 export interface FleetEvidence {
     readonly runId: string;
@@ -21,6 +29,8 @@ export interface Agent {
     readonly targets: readonly string[];
     readonly targetsConsistent: boolean;
     readonly sent: ReadonlySet<string>;
+    readonly sendSucceeded: boolean;
+    readonly positiveControl: Receipt | undefined;
     readonly succeeded: boolean;
     readonly readyAtConnect: ReadonlySet<string> | undefined;
     readonly reported: ReadonlySet<string>;
@@ -28,8 +38,16 @@ export interface Agent {
 }
 
 export interface FleetIndex {
+    readonly exactRoster: boolean;
     readonly bySession: Map<string, Agent>;
     readonly byId: Map<string, Agent>;
+}
+
+interface AgentEvidence {
+    readonly id: string;
+    readonly github: boolean;
+    readonly runId: string;
+    readonly starts: readonly JsonComparisonObject[];
 }
 
 interface SendTargets {
@@ -42,52 +60,57 @@ interface SendTargets {
     readonly consistent: boolean;
 }
 
-export function computeParticipants(evidence: FleetEvidence): FleetIndex {
+export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'runId' | 'rows'>): FleetIndex {
     const { github, cloudflare } = evidence.roster;
-    const roomRef = { ...mixedRtcRoomScope, groupId: evidence.runId };
+    const planned = [...github, ...cloudflare];
+    const starts = resolveMixedStarts(evidence.runId, evidence.rows);
     const clients = new Set<string>();
     const bySession = new Map<string, Agent>();
     const byId = new Map<string, Agent>();
-    for (const id of [...github, ...cloudflare]) {
-        const start = decodeMixedStart(evidence.runId, id, evidence.rows);
-        if (!start) {
+    for (const id of planned) {
+        const agent = decodeAgent({ runId: evidence.runId, id, starts, github: github.includes(id) });
+        if (!agent || clients.has(agent.client) || bySession.has(agent.session)) {
             continue;
         }
-        const connection = decodeCommand(start.results, 'rtc-absence-connect');
-        // Preserve declared targets on failed sends. The complete start must still succeed.
-        const sends = start.results.filter((command) => command.commandId === 'rtc-absence-send-control');
-        const send = sends.length === 1 && isJsonObject(sends[0].value) ? sends[0].value : undefined;
-        if (!connection || connection.roomId !== evidence.runId) {
-            continue;
-        }
-        const { clientId, sessionId } = connection;
-        if (
-            typeof clientId !== 'string' || !clientId.trim() || typeof sessionId !== 'string' || !sessionId.trim() ||
-            clients.has(clientId) || bySession.has(sessionId)
-        ) {
-            continue;
-        }
-        const targets = decodeTargets(send, clientId, evidence.runId);
-        const ready = isJsonObject(connection.readiness) ? connection.readiness.readyPeerIds : undefined;
-        const knownReady = Array.isArray(ready) && ready.every((peer) => typeof peer === 'string' && peer.length > 0);
-        const agent = {
-            id,
-            github: github.includes(id),
-            client: clientId,
-            session: sessionId,
-            targets: targets.peers,
-            targetsConsistent: targets.consistent && send !== undefined && matchesFleetRoom(send, roomRef),
-            readyAtConnect: knownReady && targets.declared ? new Set(ready) : undefined,
-            noPeers: targets.noPeers,
-            reported: targets.reported,
-            sent: targets.sent,
-            succeeded: start.succeeded && targets.valid
-        };
-        clients.add(clientId);
+        clients.add(agent.client);
         byId.set(id, agent);
-        bySession.set(sessionId, agent);
+        bySession.set(agent.session, agent);
     }
-    return { bySession, byId };
+    const exactRoster = starts.length === planned.length && byId.size === planned.length &&
+        !validateMixedRtcRunId(evidence.runId).length;
+    return { bySession, byId, exactRoster };
+}
+
+function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | undefined {
+    const start = decodeMixedStart(runId, id, starts);
+    if (!start) {
+        return undefined;
+    }
+    const connection = decodeConnection(runId, start.results);
+    if (!connection) {
+        return undefined;
+    }
+    // Failed commands still describe the peers the fleet intended to target.
+    const send = decodeCommand(start.results, 'rtc-absence-send-control');
+    const wait = decodeCommand(start.results, 'rtc-absence-positive-control');
+    const targets = decodeTargets(send?.value, connection.clientId, runId);
+    const roomRef = { ...mixedRtcRoomScope, groupId: runId };
+    const ready = decodeFleetPeerIds(connection.readyPeerIds);
+    return {
+        id,
+        github,
+        client: connection.clientId,
+        session: connection.sessionId,
+        targets: targets.peers,
+        targetsConsistent: targets.consistent && send !== undefined && matchesFleetRoom(send.value, roomRef),
+        readyAtConnect: ready && targets.declared ? new Set(ready.listed) : undefined,
+        noPeers: targets.noPeers,
+        reported: targets.reported,
+        sent: targets.sent,
+        sendSucceeded: send?.ok === true && targets.valid,
+        positiveControl: wait?.ok ? decodeReceipt(runId, wait.value.event) : undefined,
+        succeeded: start.succeeded && targets.valid
+    };
 }
 
 export function decodeTargets(send: JsonComparisonObject | undefined, clientId: string, runId: string): SendTargets {

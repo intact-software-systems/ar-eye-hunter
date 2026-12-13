@@ -1,7 +1,13 @@
 import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
 
-import { decodeCommand, decodeReceipt, isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import { decodeTargets, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
+import {
+    decodeCommand,
+    decodeConnection,
+    decodeReceipt,
+    isJsonObject,
+    toMixedStartCommandId
+} from './decode-mixed-rtc-evidence.ts';
 
 export interface CommandObservation {
     readonly agentId: string;
@@ -25,11 +31,11 @@ export function computeCommandObservations(
 ): CommandObservation[] {
     const candidates: CommandIdentity[] = [];
     for (const agentId of unavailableAgents) {
-        const commandId = 'distributed-dist-' + evidence.runId + '-start-' + agentId + '-rtc-absence-wait-recipe';
+        const commandId = toMixedStartCommandId(evidence.runId, agentId);
         if (evidence.rows.some((row) => isJsonObject(row) && row.commandId === commandId)) {
             continue;
         }
-        const candidate = readCommands(evidence, agentId);
+        const candidate = decodeCommands(evidence, agentId);
         if (candidate) {
             candidates.push(candidate);
         }
@@ -48,7 +54,7 @@ export function computeCommandObservations(
     return observations;
 }
 
-function readCommands(evidence: FleetEvidence, agentId: string): CommandIdentity | undefined {
+function decodeCommands(evidence: FleetEvidence, agentId: string): CommandIdentity | undefined {
     const commands: JsonComparisonObject[] = [];
     for (const row of evidence.events) {
         if (
@@ -69,16 +75,12 @@ function readCommands(evidence: FleetEvidence, agentId: string): CommandIdentity
         }
         commands.push(payload);
     }
-    const connection = decodeCommand(commands, 'rtc-absence-connect');
+    const connection = decodeConnection(evidence.runId, commands);
     const send = decodeCommand(commands, 'rtc-absence-send-control');
-    if (
-        !connection || connection.roomId !== evidence.runId || typeof connection.sessionId !== 'string' ||
-        !connection.sessionId.trim() ||
-        typeof connection.clientId !== 'string' || !connection.clientId.trim()
-    ) {
+    if (!connection || !send?.ok) {
         return undefined;
     }
-    const targets = decodeTargets(send, connection.clientId, evidence.runId);
+    const targets = decodeTargets(send.value, connection.clientId, evidence.runId);
     if (!targets.valid || targets.sent.has(connection.sessionId)) {
         return undefined;
     }

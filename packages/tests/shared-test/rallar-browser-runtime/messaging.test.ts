@@ -302,6 +302,7 @@ it.each([
         peerIds: ['bob-session'],
         status: 'sent'
     },
+    { override: { roomRef: { ...roomRef, groupId: 'empty' }, laneId: 'quiet' }, peerIds: [], status: 'no-peers' },
     { override: {}, peerIds: [], status: 'no-peers' }
 ])('reports $status for only the ready neighbors of the effective room and lane', async ({ override, peerIds, status }) => {
     mockGlobalReadyPeers();
@@ -339,11 +340,17 @@ it.each([
 
     const result = await runtime.send({ ...override, data });
 
-    const intended = { roomId: target.groupId, roomRef: target, laneId, peerIds };
-    expect(facade.records.realtimeSends[0]?.[0]).toMatchObject({ ...intended, data });
-    expect(events.find((event) => event.topic === 'rallar.browser.realtime.send_started')?.data).toMatchObject(intended);
-    expect(result).toMatchObject({ ...intended, status, results, health });
-    expect(events.find((event) => event.topic === 'rallar.browser.realtime.send_completed')?.data).toEqual(result);
+    const destination = { roomId: target.groupId, roomRef: target, laneId };
+    expect(facade.records.realtimeSends[0]?.[0]).toMatchObject({ ...destination, peerIds, data });
+    const scope = { applicationId: target.applicationId, workspaceId: target.workspaceId };
+    const envelope = { ...scope, scope, ...destination };
+    const details = { ...envelope, peerIds };
+    expect.soft(events.find((event) => event.topic === 'rallar.browser.realtime.send_started')).toMatchObject({ ...envelope, data: details });
+    expect.soft(result).toMatchObject({ ...details, status, results, health });
+    expect.soft(events.find((event) => event.topic === 'rallar.browser.realtime.send_completed')).toMatchObject({ ...envelope, data: result });
+    if (status === 'no-peers') {
+        expect(events.find((event) => event.topic === 'rallar.browser.realtime.peer_not_found')).toMatchObject({ ...envelope, data: details });
+    }
     await runtime.close();
 });
 
@@ -351,11 +358,17 @@ it('uses global readiness only when neither a room reference nor a bare room ID 
     mockGlobalReadyPeers();
     const runtime = await loadRuntime();
     await runtime.connect({ connection: 'aliceRtc', rallar: account });
+    const idle = facade.rallar.rtc.roomStatus(roomRef);
+    facade.behavior.rtcRoomStatus.mockImplementation((room, options) =>
+        room === 'bb-group' && options?.laneId === 'updates'
+            ? { ...idle, rtc: { ...idle.rtc, readyPeerIds: ['charlie-session'] } }
+            : idle
+    );
 
     await runtime.send({ data: 'unscoped' });
-    await runtime.send({ data: 'scoped', roomId: 'bb-group' });
+    await runtime.send({ data: 'scoped', roomId: 'bb-group', laneId: 'updates' });
 
-    expect(facade.records.realtimeSends.map(([send]) => send.peerIds)).toEqual([['bob-session', 'charlie-session'], []]);
+    expect(facade.records.realtimeSends.map(([send]) => send.peerIds)).toEqual([['bob-session', 'charlie-session'], ['charlie-session']]);
     await runtime.close();
 });
 
@@ -402,10 +415,13 @@ it('subscribes before WebSocket sends and preserves message metadata', async () 
 it('normalizes a transport failure before publishing its structured error', async () => {
     const { runtime } = await loadConnectedMessageRuntime();
     facade.behavior.realtimeSend.mockRejectedValue('transport rejected the send');
-    await expect(runtime.send({ data: { text: 'hello' } })).rejects.toThrow('transport rejected the send');
-    expect(events.find((event) => event.topic === 'rallar.browser.realtime.send_failed')?.error).toMatchObject({
-        name: 'Error',
-        message: 'transport rejected the send'
+    const target = { ...roomRef, groupId: 'other' };
+    await expect(runtime.send({ data: { text: 'hello' }, roomRef: target, laneId: 'updates' })).rejects.toThrow('transport rejected the send');
+    const destination = { roomRef: target, roomId: 'other', laneId: 'updates' };
+    expect(events.find((event) => event.topic === 'rallar.browser.realtime.send_failed')).toMatchObject({
+        ...destination,
+        data: { ...destination, transport: 'realtime' },
+        error: { name: 'Error', message: 'transport rejected the send' }
     });
 });
 
@@ -595,6 +611,7 @@ async function loadConnectedMessageRuntime(
             ...account,
             applicationId: 'app-1',
             workspaceId: 'workspace-a',
+            scope: { applicationId: 'app-1', workspaceId: 'workspace-a' },
             roomRef,
             transport,
             typeId: 'chat.message',

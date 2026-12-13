@@ -1,8 +1,7 @@
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
 import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
-import { decodeReceipt, isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import { computeParticipants, type Agent, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
-import { validateMixedRtcRunId } from './mixed-rtc-pair.ts';
+import { decodeReceipt, isJsonObject } from './decode-mixed-rtc-evidence.ts';
 
 interface Received {
     readonly counts: ReadonlyMap<string, number>;
@@ -56,15 +55,9 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     const formation = computeFleetFormation(evidence, index);
     const received = computeReceived(evidence, index);
     const { matrix, sentWithoutReceipt, unresolvedTargets, validTargets } = computeDelivery(index, received.counts);
-    const starts = evidence.rows.filter(isJsonObject).filter((row) =>
-        typeof row.commandId === 'string' &&
-        row.commandId.startsWith('distributed-dist-' + evidence.runId + '-start-') &&
-        row.commandId.endsWith('-rtc-absence-wait-recipe')
-    );
     const participants = [...index.byId.values()];
     const invalidParticipants = participants.filter((agent) => !agent.succeeded).length;
-    const valid = starts.length === planned && received.valid && validTargets && invalidParticipants === 0 &&
-        index.byId.size === planned && !validateMixedRtcRunId(evidence.runId).length;
+    const valid = index.exactRoster && received.valid && validTargets && invalidParticipants === 0;
     const passed = valid && matrix.githubToCloudflare.received > 0 && matrix.cloudflareToGithub.received > 0 &&
         Object.values(matrix).every((counts) =>
             counts.sent === counts.planned && !counts.missing && !counts.duplicates

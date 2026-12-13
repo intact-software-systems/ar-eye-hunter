@@ -47,8 +47,12 @@ export namespace BlackBoxRallarRtcSendController {
 
 interface RealtimeSendTarget {
     readonly config: BlackBoxRallarConnectionConfig;
-    readonly transport: BlackBoxRallarRealtimeSendDiagnostics['transport'];
+    readonly context: RealtimeSendContext;
     readonly lease: BlackBoxRallarMessagingLease;
+}
+
+interface RealtimeSendContext extends BlackBoxRallarRuntimeDiagnostics.Context {
+    readonly transport: BlackBoxRallarRealtimeSendDiagnostics['transport'];
 }
 
 interface RtcMessageSendTarget {
@@ -84,29 +88,37 @@ export class BlackBoxRallarRtcSendController {
         const lease = this.#input.resources.lease();
         this.#input.resources.assertCurrent(lease, LATE_SEND_MESSAGE);
         const transport = resolveBlackBoxRallarTransport(config);
+        let context: RealtimeSendContext | undefined;
         try {
-            return transport === 'messages.rtc'
-                ? await this.#sendMessagesRtc(
-                    requireBlackBoxRallarInput(decodeBlackBoxRallarSendInput(command, 'messages.rtc')),
-                    {
-                        config,
-                        lease,
-                        deadlineEpochMs: computeWaitDeadlineEpochMs({ deadlineEpochMs }, this.#input.now()),
-                        signal: this.#input.operationSignal()
-                    }
-                )
-                : await this.#sendRealtime(
-                    requireBlackBoxRallarInput(decodeBlackBoxRallarSendInput(command, 'realtime')),
-                    { config, transport, lease }
-                );
+            const mode = transport === 'messages.ws' ? 'realtime' : transport;
+            const normalized = requireBlackBoxRallarInput(decodeBlackBoxRallarSendInput(command, mode));
+            if (transport === 'messages.rtc') {
+                return await this.#sendMessagesRtc(normalized, {
+                    config,
+                    lease,
+                    deadlineEpochMs: computeWaitDeadlineEpochMs({ deadlineEpochMs }, this.#input.now()),
+                    signal: this.#input.operationSignal()
+                });
+            }
+            const scope = blackBoxRallarScopeDiagnosticsOf(config, normalized, 'realtime-room');
+            context = {
+                ...scope,
+                connection: config.connection,
+                actor: config.actor,
+                transport,
+                roomId: scope.roomRef?.groupId ?? normalized.roomId ?? config.roomId,
+                laneId: normalized.laneId ?? resolveBlackBoxRallarLaneId(config)
+            };
+            return await this.#sendRealtime(normalized, { config, context, lease });
         }
         catch (caught) {
             const error = toError(caught);
             this.#input.diagnostics.emitError({
                 config,
+                context,
                 topic: `rallar.browser.${transport}.send_failed`,
                 error,
-                data: { transport }
+                data: context ?? { transport }
             });
             throw error;
         }
@@ -116,11 +128,8 @@ export class BlackBoxRallarRtcSendController {
         normalized: BlackBoxRallarSendInput,
         target: RealtimeSendTarget
     ): Promise<BlackBoxRallarRealtimeSendDiagnostics> {
-        const { config, transport, lease } = target;
-        const laneId = normalized.laneId ?? resolveBlackBoxRallarLaneId(config);
-        const scopeDiagnostics = blackBoxRallarScopeDiagnosticsOf(config, normalized);
-        const { roomRef } = scopeDiagnostics;
-        const roomId = roomRef?.groupId ?? normalized.roomId ?? config.roomId;
+        const { config, context, lease } = target;
+        const { roomId, roomRef, laneId } = context;
         const room = roomRef ?? roomId;
         const scoped = room !== undefined;
         const peerIds = resolveExplicitRealtimePeerIds(normalized, config) ??
@@ -128,9 +137,9 @@ export class BlackBoxRallarRtcSendController {
                 ? this.#input.health.readRoomReadyPeerIds(room, laneId)
                 : this.#input.health.getRtcStatus(config).readyPeerIds);
         const destination = { roomId, roomRef, laneId, peerIds };
-        const context = { ...scopeDiagnostics, ...destination };
+        const details = { ...context, peerIds };
 
-        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.send_started', context);
+        this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.send_started', details);
         const results = await this.#input.realtime.sendJson({
             ...destination,
             data: normalized.data !== undefined ? normalized.data : normalized.payload,
@@ -141,41 +150,32 @@ export class BlackBoxRallarRtcSendController {
         this.#input.resources.assertCurrent(lease, LATE_SEND_MESSAGE);
         const diagnostics: BlackBoxRallarRealtimeSendDiagnostics = {
             status: results.length === 0 ? 'no-peers' : 'sent',
-            connection: config.connection,
-            actor: config.actor,
-            transport,
-            ...context,
+            ...details,
             results,
             health: this.#input.health.getLaneHealth(config, scoped ? destination : undefined)
         };
-        this.#emitRealtimeSendOutcome(config, diagnostics);
-        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.send_completed', diagnostics);
+        this.#emitRealtimeSendOutcome(context, diagnostics);
+        this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.send_completed', diagnostics);
         return diagnostics;
     }
 
     #emitRealtimeSendOutcome(
-        config: BlackBoxRallarConnectionConfig,
+        context: RealtimeSendContext,
         diagnostics: BlackBoxRallarRealtimeSendDiagnostics
     ): void {
         const summary = computeRealtimeSendSummary(diagnostics.results);
-        const data = {
-            roomId: diagnostics.roomId,
-            laneId: diagnostics.laneId,
-            peerIds: diagnostics.peerIds,
-            health: diagnostics.health,
-            summary
-        };
+        const data = { ...context, peerIds: diagnostics.peerIds, health: diagnostics.health, summary };
         const statuses = summary.statuses;
         if (diagnostics.results.length === 0) {
-            this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.peer_not_found', data);
+            this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.peer_not_found', data);
         }
         if ((statuses.closed ?? 0) > 0) {
-            this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.data_channel_not_open', data);
+            this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.data_channel_not_open', data);
         }
         const attention = (statuses.queued ?? 0) + (statuses.dropped ?? 0) + (statuses.replaced ?? 0) +
             (statuses.closed ?? 0);
         if (attention > 0) {
-            this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.send_result_attention', data);
+            this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.send_result_attention', data);
         }
     }
 
