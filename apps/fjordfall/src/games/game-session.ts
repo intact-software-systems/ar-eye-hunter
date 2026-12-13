@@ -10,6 +10,7 @@ import {
     type PlaySpace
 } from '../play/play-space.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
+import { overlaps } from '../world/footprint.ts';
 import type {
     GameDefinition,
     GameStatus,
@@ -23,6 +24,31 @@ interface Run {
     team: string;
     spawn: GroundPoint;
 }
+
+function touchesObjective(player: Participant, target: PlayObject) {
+    const body = player.driver?.box ?? player.pedestrian;
+    if (target.item.solid) {
+        return touchesSolid(body, target.box, !!player.driver);
+    }
+    return player.driver ? overlaps(body, target.box) : computeDistance(body, target.box) <= 0.21;
+}
+
+export namespace GameSession {
+    export interface Tick {
+        readonly tick: number;
+        readonly players: readonly Participant[];
+        readonly objects: ReadonlyMap<string, PlayObject>;
+        readonly space: PlaySpace;
+    }
+
+    export interface Contact {
+        readonly player: Participant;
+        readonly goal: Objective;
+        readonly target: PlayObject;
+        readonly space: PlaySpace;
+    }
+}
+
 export class GameSession {
     private readonly definition: GameDefinition;
     private readonly runs = new Map<string, Run>();
@@ -62,7 +88,7 @@ export class GameSession {
             b.points - a.points || (a.name < b.name ? -1 : 1)
         );
     }
-    advance(tick: number, players: readonly Participant[], objects: ReadonlyMap<string, PlayObject>, space: PlaySpace) {
+    advance({ tick, players, objects, space }: GameSession.Tick) {
         if (this.winner) {
             return;
         }
@@ -81,11 +107,7 @@ export class GameSession {
                 if (!target || target.broken || !overlapsHeight(target, feet, player.driver?.bounds.height ?? 1.8)) {
                     continue;
                 }
-                const body = player.driver?.box ?? player.pedestrian;
-                const touching = target.item.solid
-                    ? touchesSolid(body, target.box, !!player.driver)
-                    : computeDistance(body, target.box) <= 0.21;
-                if (!touching) {
+                if (!touchesObjective(player, target)) {
                     continue;
                 }
                 if (objective.kind === 'Hazard') {
@@ -98,7 +120,7 @@ export class GameSession {
                     player.leaveSeat(landing);
                     break;
                 }
-                if (this.contact(player, objective, target, space)) {
+                if (this.contact({ player, goal: objective, target, space })) {
                     winners.add(run.team);
                 }
             }
@@ -141,7 +163,7 @@ export class GameSession {
         }
         return true;
     }
-    private contact(player: Participant, goal: Objective, target: PlayObject, space: PlaySpace) {
+    private contact({ player, goal, target, space }: GameSession.Contact) {
         const run = this.run(player);
         if (goal.kind === 'Switch') {
             const occupants = this.switches.get(goal.object) ?? [];

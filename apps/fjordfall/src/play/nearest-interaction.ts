@@ -25,7 +25,7 @@ export function nearestInteraction(
     let range = 3 + 1e-9;
     for (const object of objects) {
         if (
-            occupied.has(object) || object.heldBy || object.broken ||
+            occupied.has(object) || object.heldBy || object.carrier || object.broken ||
             (!object.item.rules.some((rule) => rule.trigger === 'Interact') &&
                 !object.item.parts?.some((p) => !p.hidden && (p.ability === 'Interact' || p.ability === 'Light up')))
         ) {

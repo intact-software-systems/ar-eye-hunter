@@ -250,6 +250,9 @@ export class Participant {
     }
 
     enter(target: PlayObject, space: PlaySpace, tick: number) {
+        if (this.held || target.heldBy || target.carrier) {
+            return;
+        }
         if (target.open) {
             this.hint('Close ' + target.item.name + ' before driving.', tick);
             return;

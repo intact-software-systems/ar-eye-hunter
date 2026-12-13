@@ -164,7 +164,7 @@ export class SoloPlay {
             }
             const space = this.space();
             moveObjects(players, space, this.tick);
-            this.game?.advance(this.tick, players, this.byId, space);
+            this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
                 this.evaluate(source, players);
@@ -322,7 +322,7 @@ export class SoloPlay {
         }
         if (kind === 'Pick up') {
             if (
-                !player.driver && !player.held && !target.heldBy &&
+                !player.driver && !player.held && !target.heldBy && !target.carrier &&
                 ![...this.players.values()].some((p) => p.driver === target)
             ) {
                 target.heldBy = player.id;

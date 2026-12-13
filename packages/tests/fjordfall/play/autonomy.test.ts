@@ -10,6 +10,7 @@ import {
     walkingFootprint
 } from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { SELF, type ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { overlaps } from '../../../../apps/fjordfall/src/world/footprint.ts';
@@ -62,6 +63,66 @@ function delivery(x: number, z: number) {
     expect(validateWorld(scene)).toEqual([]);
     return scene;
 }
+
+it('keeps a timed pickup from taking cargo mid-delivery', () => {
+    const [carrier, cargo] = delivery(0, 8).objects;
+    const pickup: ObjectRule = {
+        id: 'collect',
+        trigger: 'Timer',
+        seconds: 1,
+        actions: [{ kind: 'Pick up', target: cargo.id }, { kind: 'Play sound', target: SELF, sound: 'Bell' }]
+    };
+    const scene = {
+        ...world,
+        objects: [{ ...carrier, speed: 4 }, { ...cargo, name: 'Parcel' }, { ...dock, rules: [pickup] }]
+    };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene);
+    for (let tick = 1; tick < 60; tick++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const frame = play.advance(1 / 60, idleInput);
+    expect(frame.sounds).toEqual(['Bell']);
+    expect(frame.poses.find((pose) => pose.id === cargo.id)!.y).toBeGreaterThan(0);
+    expect(frame.prompt).toBe('');
+});
+
+const ride: ObjectRule = { id: 'ride', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] };
+const parcel = { ...box, name: 'Parcel', z: 7, rules: [ride] };
+
+it('does not offer or allow driving cargo in transit', () => {
+    const [carrier] = delivery(0, 8).objects;
+    const scene = { ...world, objects: [{ ...carrier, speed: 1 }, parcel, dock] };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene);
+    for (let tick = 1; tick <= 30; tick++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.poses.find((pose) => pose.id === parcel.id)!.y).toBeGreaterThan(0);
+    expect.soft(frame.prompt).toBe('');
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBeUndefined();
+});
+
+it('cannot enter a parcel collected by a carrier on the interaction tick', () => {
+    const [carrier] = delivery(0, 7).objects;
+    const scene = { ...world, objects: [carrier, { ...parcel, z: 7.61 }, dock] };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene);
+    expect(play.advance(0, idleInput).prompt).toBe('Drive Parcel');
+    const frame = play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(frame.poses.find((pose) => pose.id === parcel.id)!.y).toBeGreaterThan(0);
+    expect(frame.occupied).toBeUndefined();
+});
+
+it.each([SELF, dock.id])('cannot drive after picking up %s earlier in the same rule', (target) => {
+    const collect: ObjectRule = { ...ride, actions: [{ kind: 'Pick up', target }, ...ride.actions] };
+    const scene = { ...world, objects: [{ ...parcel, rules: [collect] }, { ...dock, name: 'Crate' }] };
+    expect(validateWorld(scene)).toEqual([]);
+    const frame = new SoloPlay(scene).advance(1 / 60, { ...idleInput, interact: true });
+    expect(frame.prompt).toBe(target === SELF ? 'Drop Parcel' : 'Drop Crate');
+    expect(frame.occupied).toBeUndefined();
+});
 
 it('picks up wide solid cargo at its edge and delivers it beside the wide dock', () => {
     const play = new SoloPlay(delivery(12, 0));

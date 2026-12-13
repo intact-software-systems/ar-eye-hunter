@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
@@ -189,7 +190,7 @@ it('matches distinct players to pads regardless of who straddles both pads', () 
         const objects = new Map(scene.objects.map((item) => [item.id, new PlayObject(item)]));
         const players = positions.map((x, i) => new Participant(String(i), { point: walkingFootprint({ x, z: 6 }), floor: 0 }));
         game.syncPlayers(players);
-        game.advance(1, players, objects, computePlaySpace([...objects.values()], players));
+        game.advance({ tick: 1, players, objects, space: computePlaySpace([...objects.values()], players) });
         return game.status(players[0], 1).result;
     }
     expect(result([0.4])).toBe('');
@@ -212,6 +213,32 @@ it('counts the front of a vehicle touching a solid objective before its centre r
     expect(frame.game?.inventory).toEqual(['Amber']);
 });
 
+it('collects a non-solid key when the side of a vehicle triggers its touch rule', () => {
+    const scene = instantiate(createWorld('driving'), 'Escape');
+    const [key, exit] = scene.objects;
+    const vehicle = setAbility({ ...key, id: 'car', z: 8, solid: true, sketch: createTrout() }, 'Drive', true);
+    const marker = {
+        ...key,
+        x: 3,
+        z: 5,
+        sketch: createTrout(),
+        rules: [{ id: 'ring', trigger: 'Touch begins', actions: [{ kind: 'Play sound', target: SELF, sound: 'Bell' }] }] as const
+    };
+    const world = { ...scene, objects: [vehicle, marker, exit] };
+    expect(validateWorld(world)).toEqual([]);
+    const play = new SoloPlay(world);
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe(vehicle.id);
+    for (let tick = 0; tick < 90; tick++) {
+        const frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        if (frame.sounds.includes('Bell')) {
+            expect(frame.game?.inventory).toEqual(['Key']);
+            expect(frame.game?.scores).toEqual([{ name: 'solo', points: 10 }]);
+            return;
+        }
+    }
+    throw new Error('Vehicle missed the key');
+});
+
 it('respawns beside a solid checkpoint so the player can walk away', () => {
     const scene = instantiate(createWorld('safe'), 'Obstacle course');
     const [gate, rock] = scene.objects;
@@ -222,10 +249,10 @@ it('respawns beside a solid checkpoint so the player can walk away', () => {
     const game = new GameSession(scene.game!);
     game.syncPlayers([player]);
     player.pedestrian = walkingFootprint({ x: 0, z: 7.54 });
-    game.advance(1, [player], objects, computePlaySpace([checkpoint, hazard], [player]));
+    game.advance({ tick: 1, players: [player], objects, space: computePlaySpace([checkpoint, hazard], [player]) });
     expect(game.status(player, 1).progress).toBe('1 / 2');
     player.pedestrian = walkingFootprint(hazard.box);
-    game.advance(2, [player], objects, computePlaySpace([checkpoint, hazard], [player]));
+    game.advance({ tick: 2, players: [player], objects, space: computePlaySpace([checkpoint, hazard], [player]) });
     expect(Math.abs(player.pedestrian.z - 7)).toBeLessThan(1);
     expect(blocked(player.pedestrian, computePlaySpace([checkpoint, hazard], []), false)).toBe(false);
 });
