@@ -44,3 +44,17 @@
 @media(max-width: 620px) and (max-height: 560px) and (orientation: landscape) {
     .studio.draw header nav button[aria-pressed] svg { display: none; }
 }
+
+.selection-preview {
+    width: min(100%, 35dvh, 306px);
+    height: auto;
+    aspect-ratio: 1;
+    align-self: center;
+    background: #0c1721;
+    touch-action: none;
+    cursor: crosshair;
+    shape-rendering: crispEdges;
+}
+.selection-controls { display: flex; gap: 6px; }
+.selection-controls button { flex: 1; padding: 4px; font-size: 14px; }
+.drawing-settings:has(.selection-preview) { gap: 7px; }

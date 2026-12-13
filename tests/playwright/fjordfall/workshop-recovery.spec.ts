@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { button, picture, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
@@ -103,7 +104,7 @@ test('fit the five editing tools together and keep depth reachable on a small ph
 test('draw a new layer, protect it, change its extrusion and update the 3D draft', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
-    await button(page, 'Layers').click({ timeout: 2000 });
+    await button(page, 'Layers').click();
     await button(page, 'Add layer').click();
     const depth = page.getByRole('combobox', { name: 'Layer depth', exact: true });
     await depth.selectOption('2');
@@ -171,7 +172,7 @@ test('mirror one five pixel brush dab, undo and redo once, then export the same 
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await button(page, 'Brush').click();
-    await button(page, 'Drawing options').click({ timeout: 1800 });
+    await button(page, 'Drawing options').click();
     await page.getByLabel('Stroke width').selectOption('5');
     await page.getByLabel('Drawing symmetry').selectOption('Both');
     await page.getByLabel('Show drawing grid').uncheck();
@@ -219,4 +220,78 @@ test('keep drawing controls in reach on a small phone and centre the canvas agai
     const size = Math.min(area.width, area.height);
     await canvas.click({ position: { x: area.width / 2 - size * 0.4, y: area.height / 2 - size * 0.4 } });
     expect((await worldFile(page)).world.sketch.grid.findIndex(Boolean)).toBe(390);
+});
+
+test('copy a selected mark, cancel a preview and undo the whole transformation once', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const step = Math.min(box.width, box.height) / 64;
+    for (const offset of [-10, 10]) {
+        await canvas.click({ position: { x: box.width / 2 + (offset + 0.5) * step, y: box.height / 2 + step * 0.5 } });
+    }
+    const edit = async () => {
+        await button(page, 'Drawing options').click();
+        await button(page, 'Select area').click();
+        const preview = page.getByLabel('Selection preview');
+        const size = (await preview.boundingBox())!.width;
+        await preview.click({ position: { x: size * 22.5 / 64, y: size * 32.5 / 64 } });
+        await button(page, 'Copy').click();
+        await button(page, 'Right one pixel').click();
+    };
+    await edit();
+    await button(page, 'Cancel').click();
+    await edit();
+    await picture(page, 'drawing-selection');
+    await button(page, 'Apply selection').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Redo').click();
+    const grid = (await worldFile(page)).world.sketch.grid;
+    expect(grid.filter(Boolean)).toHaveLength(3);
+    expect(grid[2071]).toBeTruthy();
+    expect(grid[2091]).toBe(0);
+});
+
+test('drag to select, warn before replacing different ink and discard the preview when closed', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const step = Math.min(box.width, box.height) / 64;
+    const mark = (offset: number) =>
+        canvas.click({ position: { x: box.width / 2 + (offset + 0.5) * step, y: box.height / 2 + step * 0.5 } });
+    await mark(0);
+    await page.getByRole('button', { name: /^Colour / }).first().click();
+    await mark(1);
+    await button(page, 'Drawing options').click();
+    await button(page, 'Select area').click();
+    const preview = page.getByLabel('Selection preview');
+    const rect = (await preview.boundingBox())!;
+    const x = rect.x + rect.width * 32.5 / 64;
+    await page.mouse.move(x, rect.y + rect.height * 36 / 64);
+    await page.mouse.down();
+    await page.mouse.move(x, rect.y + rect.height * 31 / 64);
+    await page.mouse.up();
+    await button(page, 'Right one pixel').click();
+    await expect(button(page, 'Replace paint')).toBeEnabled({ timeout: 1500 });
+    await expect(button(page, 'Apply selection')).toHaveCount(0);
+    await button(page, 'Cancel').click();
+    await expect(preview).toHaveCount(0, { timeout: 1200 });
+    expect((await worldFile(page)).world.sketch.grid.filter(Boolean)).toHaveLength(2);
+});
+
+test('flip the whole trout with the keyboard and undo to recover its original colours', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Drawing options').press('Enter');
+    await button(page, 'Select area').press('Enter');
+    await button(page, 'Flip').press('Space');
+    await expect(button(page, 'Apply selection')).toBeEnabled();
+    await picture(page, 'flip-trout');
+    await button(page, 'Apply selection').press('Enter');
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Redo')).toBeEnabled();
+    const grid = (await worldFile(page)).world.sketch.grid;
+    expect(grid).toEqual(createTrout().grid);
 });

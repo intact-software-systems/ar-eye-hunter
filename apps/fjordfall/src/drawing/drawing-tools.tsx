@@ -88,7 +88,13 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
             </div>
             <div className="drawing-actions">
                 <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>
-                <DrawingOptionsMenu options={options} change={change} fit={() => fit(frame + 1)} />
+                <DrawingOptionsMenu
+                    studio={studio}
+                    layer={active?.id ?? ''}
+                    options={options}
+                    change={change}
+                    fit={() => fit(frame + 1)}
+                />
                 {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
                 {!studio.selection && !empty && !layers && (
                     <button onClick={() => studio.paint(createSketch())}>Clear</button>
