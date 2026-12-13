@@ -640,11 +640,12 @@ export class ALOutboundStoreLane<TPrepared> {
                 await this.firstHopWait.retry(effect.payload.msgId);
                 return { status: 'completed' };
             case 'repair-hint':
-                await this.repairRetransmission.retransmitFromRepairHint(
-                    effect.payload.msgId,
-                    effect.payload.request,
-                    effect.effectId
-                );
+                await this.repairRetransmission.retransmitFromRepairHint({
+                    msgId: effect.payload.msgId,
+                    request: effect.payload.request,
+                    attemptIdentity: effect.effectId,
+                    claims: effect.attempts
+                });
                 return { status: 'completed' };
             case 'nack-retry':
                 await this.repairRetransmission.retransmitByMsgId(effect.payload.msgId, {

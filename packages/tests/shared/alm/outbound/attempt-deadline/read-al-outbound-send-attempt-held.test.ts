@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { readALOutboundSendAttemptHeld } from '@shared/alm/outbound/attempt-deadline/read-al-outbound-send-attempt-held.ts';
 import {
-    toALOutboundAttemptSendEffectIds,
+    toALOutboundAttemptSends,
     type ALOutboundPlannedSendAttempt
 } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import {
@@ -30,7 +30,7 @@ function toAttempt(copies: readonly string[], phase: 'immediate' | 'dequeue' = '
 /** A store holding one row per send of `written`, each in the status named for its copy. */
 function createWorkRows(written: ALOutboundPlannedSendAttempt<string>, statuses: readonly EntityStatus[]): WorkRowsDouble {
     const rows = new Map(
-        toALOutboundAttemptSendEffectIds(written).map((effectId, index) => {
+        toALOutboundAttemptSends(written).map(({ effectId }, index) => {
             const key = toALOutboundWorkKey(NAMESPACE, effectId);
             return [toKeyAsString(key), { ...toResourceEntryWithKey(key, 'send-prepared', {}), status: statuses[index]! }];
         })
