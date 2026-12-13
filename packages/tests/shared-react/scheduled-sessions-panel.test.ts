@@ -65,55 +65,99 @@ it('renders explicit reservation and lobby controls from the current account pre
     }
 });
 
-it.each([
-    ['none', 'Join waitlist', 'wait'],
-    ['offered', 'Accept seat offer', 'accept-offer'],
-    ['needs-confirmation', 'Confirm new time', 'reconfirm']
-] as const)('lets a player act on the current %s booking', async (participation, label, action) => {
+it.each(
+    [
+        ['none', 'Join waitlist', 'wait'],
+        ['offered', 'Accept seat offer', 'accept-offer'],
+        ['needs-confirmation', 'Confirm new time', 'reconfirm']
+    ] as const
+)('lets a player act on the current %s booking', async (participation, label, action) => {
     const schedule = { revision: 3, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
     const state = {
-        sessions: [], hasMore: false, busy: false, retryPending: false, error: null,
+        sessions: [],
+        hasMore: false,
+        busy: false,
+        retryPending: false,
+        error: null,
         selected: {
-            roomRef: { applicationId: 'club', workspaceId: 'public', groupId: 'saturday' }, displayName: 'Saturday',
-            schedule, timing: toGroupSessionTiming(schedule, 1_000), serverNowEpochMs: 1_000,
-            maxPlayers: 2, availableSeats: 0, participation, isOrganizer: false, canReserve: false, canEnter: false,
-            admissionDenial: participation === 'none' ? 'group-full' as const : null, ...(participation === 'offered' && { offer: { revision: 2, expiresAtEpochMs: 20_000 } })
+            roomRef: { applicationId: 'club', workspaceId: 'public', groupId: 'saturday' },
+            displayName: 'Saturday',
+            schedule,
+            timing: toGroupSessionTiming(schedule, 1_000),
+            serverNowEpochMs: 1_000,
+            maxPlayers: 2,
+            availableSeats: 0,
+            participation,
+            isOrganizer: false,
+            canReserve: false,
+            canEnter: false,
+            admissionDenial: participation === 'none' ? 'group-full' as const : null,
+            ...(participation === 'offered' && { offer: { revision: 2, expiresAtEpochMs: 20_000 } })
         }
     };
     const owner: ScheduledSessionsPanelProps['owner'] = {
-        getState: () => state, onChange: () => () => {}, start: vi.fn(), stop: vi.fn(), refresh: vi.fn(),
-        loadMore: vi.fn(), select: vi.fn(), create: vi.fn(), act: vi.fn(), setAlerts: vi.fn(), retry: vi.fn(), enterLobby: vi.fn()
+        getState: () => state,
+        onChange: () => () => {},
+        start: vi.fn(),
+        stop: vi.fn(),
+        refresh: vi.fn(),
+        loadMore: vi.fn(),
+        select: vi.fn(),
+        create: vi.fn(),
+        act: vi.fn(),
+        setAlerts: vi.fn(),
+        retry: vi.fn(),
+        enterLobby: vi.fn()
     };
     const container = document.createElement('div');
     const root = createRoot(container);
     try {
         await act(async () => root.render(createElement(ScheduledSessionsPanel, { owner, connected: true, defaultName: 'Session', maxPlayers: 4 })));
-        const button = [...container.querySelectorAll('button')].find(control => control.textContent === label);
+        const button = [...container.querySelectorAll('button')].find((control) => control.textContent === label);
         expect(button?.disabled).toBe(false);
         await act(async () => button?.click());
         expect(owner.act).toHaveBeenCalledWith(action);
-    } finally { await act(async () => root.unmount()); }
+    }
+    finally {
+        await act(async () => root.unmount());
+    }
 });
 
 it('shows the affected prior seat before accepting a live offer and leaves entry as a separate action', async () => {
     const { ScheduledBookingActions } = await import('@shared-react/scheduled-booking-actions.tsx');
     const roomRef = { applicationId: 'game', workspaceId: 'default', groupId: 'friday' };
     const schedule = { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
-    const session = { roomRef, displayName: 'Friday', schedule, timing: toGroupSessionTiming(schedule, 3_500_000),
-        serverNowEpochMs: 3_500_000, maxPlayers: 2, availableSeats: 0, previousSeatRoom: { ...roomRef, groupId: 'Thursday' },
-        standbyOpen: true, participation: 'standby-offered' as const, offer: { revision: 3, expiresAtEpochMs: 3_550_000 },
-        isOrganizer: false, canReserve: false, canEnter: false, admissionDenial: null };
+    const session = {
+        roomRef,
+        displayName: 'Friday',
+        schedule,
+        timing: toGroupSessionTiming(schedule, 3_500_000),
+        serverNowEpochMs: 3_500_000,
+        maxPlayers: 2,
+        availableSeats: 0,
+        previousSeatRoom: { ...roomRef, groupId: 'Thursday' },
+        standbyOpen: true,
+        participation: 'standby-offered' as const,
+        offer: { revision: 3, expiresAtEpochMs: 3_550_000 },
+        isOrganizer: false,
+        canReserve: false,
+        canEnter: false,
+        admissionDenial: null
+    };
     const container = document.createElement('div');
     const root = createRoot(container);
     const decide = vi.fn();
     try {
         await act(async () => root.render(createElement(ScheduledBookingActions, { session, decide, busy: false, setAlerts: vi.fn() })));
         expect(container.textContent).toContain('Accepting releases your seat in Thursday.');
-        const accept = [...container.querySelectorAll('button')].find(button => button.textContent === 'Accept seat');
+        const accept = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Accept seat');
         expect(accept?.disabled).toBe(false);
         await act(async () => accept?.click());
         expect(decide).toHaveBeenCalledWith('accept-standby');
-    } finally { await act(async () => root.unmount()); }
+    }
+    finally {
+        await act(async () => root.unmount());
+    }
 });
 
 it('limits host attendance to the current room and makes it read-only during clock recovery', async () => {
@@ -121,19 +165,44 @@ it('limits host attendance to the current room and makes it read-only during clo
     const nextExpiry = 3_660_000;
     const selected = {
         roomRef: { applicationId: 'club', workspaceId: 'public', groupId: 'saturday' },
-        displayName: 'Saturday', schedule, timing: toGroupSessionTiming(schedule, schedule.startsAtEpochMs),
-        serverNowEpochMs: schedule.startsAtEpochMs, maxPlayers: 5, availableSeats: 0, participation: 'admitted' as const,
-        isOrganizer: false, standbyOpen: true, canReserve: false, canEnter: true, admissionDenial: null
+        displayName: 'Saturday',
+        schedule,
+        timing: toGroupSessionTiming(schedule, schedule.startsAtEpochMs),
+        serverNowEpochMs: schedule.startsAtEpochMs,
+        maxPlayers: 5,
+        availableSeats: 0,
+        participation: 'admitted' as const,
+        isOrganizer: false,
+        standbyOpen: true,
+        canReserve: false,
+        canEnter: true,
+        admissionDenial: null
     };
     const state = {
-        sessions: [], hasMore: false, busy: false, retryPending: false, error: null,
+        sessions: [],
+        hasMore: false,
+        busy: false,
+        retryPending: false,
+        error: null,
         selected: { ...selected, attendance: { checkedIn: 2, awaitingEntry: 1, offered: 2, waiting: 4, nextDeadlineEpochMs: nextExpiry } }
     };
-    const notify: { listener?: Parameters<ScheduledSessionsPanelProps['owner']['onChange']>[0] } = {};
+    const notify: { listener?: Parameters<ScheduledSessionsPanelProps['owner']['onChange']>[0]; } = {};
     const owner: ScheduledSessionsPanelProps['owner'] = {
-        getState: () => state, onChange: listener => { notify.listener = listener; return () => {}; }, start: vi.fn(),
-        stop: vi.fn(), refresh: vi.fn(), loadMore: vi.fn(), select: vi.fn(), create: vi.fn(), act: vi.fn(),
-        setAlerts: vi.fn(), retry: vi.fn(), enterLobby: vi.fn()
+        getState: () => state,
+        onChange: (listener) => {
+            notify.listener = listener;
+            return () => {};
+        },
+        start: vi.fn(),
+        stop: vi.fn(),
+        refresh: vi.fn(),
+        loadMore: vi.fn(),
+        select: vi.fn(),
+        create: vi.fn(),
+        act: vi.fn(),
+        setAlerts: vi.fn(),
+        retry: vi.fn(),
+        enterLobby: vi.fn()
     };
     const container = document.createElement('div');
     const root = createRoot(container);
@@ -169,36 +238,68 @@ it('limits host attendance to the current room and makes it read-only during clo
         expect(container.querySelector('[role="alert"]')?.textContent).toBe(reconnecting.error);
         await act(async () => notify.listener?.({ ...reconnecting, sessions: [other, selected] }));
         expect(container.querySelector('[aria-label="Live attendance"]')).toBeNull();
-    } finally { await act(async () => root.unmount()); }
+    }
+    finally {
+        await act(async () => root.unmount());
+    }
 });
 
 it('prompts a waiter from the sessions list without changing their selected room', async () => {
     const room = { applicationId: 'club', workspaceId: 'public', groupId: 'court' };
     const schedule = { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
-    const session = { roomRef: room, displayName: 'Court A', schedule, timing: toGroupSessionTiming(schedule, 3_500_000),
-        serverNowEpochMs: 3_500_000, maxPlayers: 2, availableSeats: 0, standbyOpen: true, participation: 'waiting' as const,
-        canReserve: false, canEnter: false, isOrganizer: false, admissionDenial: null };
+    const session = {
+        roomRef: room,
+        displayName: 'Court A',
+        schedule,
+        timing: toGroupSessionTiming(schedule, 3_500_000),
+        serverNowEpochMs: 3_500_000,
+        maxPlayers: 2,
+        availableSeats: 0,
+        standbyOpen: true,
+        participation: 'waiting' as const,
+        canReserve: false,
+        canEnter: false,
+        isOrganizer: false,
+        admissionDenial: null
+    };
     const other = { ...session, displayName: 'Court B', roomRef: { ...room, groupId: 'court-b' } };
     let activeRoom = other.roomRef;
     let state = { sessions: [session], selected: other, hasMore: false, busy: false, retryPending: false, error: null };
     let update: (next: typeof state) => void = () => {};
     const owner: ScheduledSessionsPanelProps['owner'] = {
         getState: () => state,
-        onChange: listener => { update = listener; return () => {}; },
-        start: vi.fn(), stop: vi.fn(), refresh: vi.fn(), loadMore: vi.fn(),
-        select: async () => { state = { ...state, selected: session }; update(state); },
-        create: vi.fn(), act: vi.fn(), setAlerts: vi.fn(), retry: vi.fn(),
-        enterLobby: async () => { activeRoom = session.roomRef; }
+        onChange: (listener) => {
+            update = listener;
+            return () => {};
+        },
+        start: vi.fn(),
+        stop: vi.fn(),
+        refresh: vi.fn(),
+        loadMore: vi.fn(),
+        select: async () => {
+            state = { ...state, selected: session };
+            update(state);
+        },
+        create: vi.fn(),
+        act: vi.fn(),
+        setAlerts: vi.fn(),
+        retry: vi.fn(),
+        enterLobby: async () => {
+            activeRoom = session.roomRef;
+        }
     };
     const container = document.createElement('div');
     const root = createRoot(container);
     try {
         await act(async () => root.render(createElement(ScheduledSessionsPanel, { owner, connected: true, defaultName: 'Session', maxPlayers: 4 })));
-        const button = [...container.querySelectorAll('button')].find(item => item.textContent === 'Confirm standby for Court A');
+        const button = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Confirm standby for Court A');
         expect(button?.disabled).toBe(false);
         await act(async () => button?.click());
         expect(owner.act).toHaveBeenCalledWith('confirm-standby', null, session);
         expect(container.querySelector('[aria-label="Session details"] h4')?.textContent).toBe('Court B');
         expect(activeRoom).toEqual(other.roomRef);
-    } finally { await act(async () => root.unmount()); }
+    }
+    finally {
+        await act(async () => root.unmount());
+    }
 });

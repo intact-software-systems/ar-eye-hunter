@@ -1,8 +1,12 @@
-import { ScheduledBookingActions } from './scheduled-booking-actions.tsx';
+import { useEffect, useState, type FormEvent } from 'react';
+
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { useEffect, useState, type FormEvent } from 'react';
+
+import { SessionAttendancePanel } from './live-standby/session-attendance-panel.tsx';
+import { ScheduledBookingActions } from './scheduled-booking-actions.tsx';
 
 export interface ScheduledSessionsPanelProps {
     readonly owner: Pick<
@@ -82,24 +86,43 @@ function SessionList({ state, owner, disabled }: SessionListProps) {
             {state.sessions.length === 0 && <p>No scheduled sessions saved for this account.</p>}
             {state.sessions.map((session) => (
                 <div key={session.roomRef.groupId}>
-                <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => void owner.select(session.roomRef)}
-                >
-                    {session.displayName} · {formatInstant(session.schedule.startsAtEpochMs)}
-                    {session.timing.phase === 'cancelled' ? ' · Cancelled' : ''}
-                </button>
-                {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.standbyOpen && session.participation === 'waiting' && <>
-                    {session.previousStandbyRoom && <p>Confirming releases your standby place in {session.previousStandbyRoom.groupId}.</p>}
-                    <button type="button" disabled={disabled} onClick={() => void owner.act('confirm-standby', null, session)}>
-                        Confirm standby for {session.displayName}
+                    <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => void owner.select(session.roomRef)}
+                    >
+                        {session.displayName} · {formatInstant(session.schedule.startsAtEpochMs)}
+                        {session.timing.phase === 'cancelled' ? ' · Cancelled' : ''}
                     </button>
-                </>}
-                {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.participation === 'standby-offered' &&
-                    <button type="button" disabled={disabled} onClick={() => void owner.select(session.roomRef)}>
-                        Review seat offer for {session.displayName}
-                    </button>}
+                    {state.reconnectingRoom && isSameGroupRef(state.reconnectingRoom, session.roomRef) && (
+                        <SessionAttendancePanel attendance={session.attendance} />
+                    )}
+                    {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.standbyOpen &&
+                        session.participation === 'waiting' && (
+                        <>
+                            {session.previousStandbyRoom && (
+                                <p>Confirming releases your standby place in {session.previousStandbyRoom.groupId}.</p>
+                            )}
+                            <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => void owner.act('confirm-standby', null, session)}
+                            >
+                                Confirm standby for {session.displayName}
+                            </button>
+                        </>
+                    )}
+                    {state.selected?.roomRef.groupId !== session.roomRef.groupId &&
+                        session.participation === 'standby-offered' &&
+                        (
+                            <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => void owner.select(session.roomRef)}
+                            >
+                                Review seat offer for {session.displayName}
+                            </button>
+                        )}
                 </div>
             ))}
             {state.hasMore && (
@@ -126,8 +149,13 @@ function ScheduleForm({ owner, disabled, defaultName, maxPlayers }: ScheduleForm
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (valid && !disabled) {
-            void owner.create({ displayName: `${defaultName}: ${name.trim()}`, startsAtEpochMs, maxPlayers: capacity,
-                ...(liveStandby && { liveStandby: true }), ...(guestBooking && { guestBooking: true }) });
+            void owner.create({
+                displayName: `${defaultName}: ${name.trim()}`,
+                startsAtEpochMs,
+                maxPlayers: capacity,
+                ...(liveStandby && { liveStandby: true }),
+                ...(guestBooking && { guestBooking: true })
+            });
         }
     };
     return (
@@ -142,19 +170,7 @@ function ScheduleForm({ owner, disabled, defaultName, maxPlayers }: ScheduleForm
                         onChange={(event) => setName(event.target.value)}
                     />
                 </label>
-                <label>
-                    Session start<input
-                        required
-                        type="datetime-local"
-                        step={1}
-                        value={date}
-                        onChange={(event) => setDate(event.target.value)}
-                    />
-                </label>
-                <p>
-                    Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}.{' '}
-                    {valid ? formatInstant(startsAtEpochMs) : 'Choose a future start time.'}
-                </p>
+                <SessionStartField date={date} setDate={setDate} start={valid ? startsAtEpochMs : null} />
                 <label>
                     Player seats<input
                         required
@@ -165,8 +181,8 @@ function ScheduleForm({ owner, disabled, defaultName, maxPlayers }: ScheduleForm
                         onChange={(event) => setCapacity(event.target.valueAsNumber)}
                     />
                 </label>
-                <label><input type="checkbox" checked={liveStandby} onChange={event => setLiveStandby(event.target.checked)} />Allow live standby</label>
-                <label><input type="checkbox" checked={guestBooking} onChange={event => setGuestBooking(event.target.checked)} />Allow guest reservations</label>
+                <BookingOption label="Allow live standby" checked={liveStandby} onChange={setLiveStandby} />
+                <BookingOption label="Allow guest reservations" checked={guestBooking} onChange={setGuestBooking} />
                 <p>Your seat is included. Creating this unlisted room keeps you in your current game.</p>
                 <button
                     type="submit"
@@ -177,6 +193,47 @@ function ScheduleForm({ owner, disabled, defaultName, maxPlayers }: ScheduleForm
                 </button>
             </form>
         </details>
+    );
+}
+
+interface SessionStartFieldProps {
+    readonly date: string;
+    readonly setDate: (date: string) => void;
+    readonly start: number | null;
+}
+
+function SessionStartField({ date, setDate, start }: SessionStartFieldProps) {
+    return (
+        <>
+            <label>
+                Session start<input
+                    required
+                    type="datetime-local"
+                    step={1}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                />
+            </label>
+            <p>
+                Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}.{' '}
+                {start === null ? 'Choose a future start time.' : formatInstant(start)}
+            </p>
+        </>
+    );
+}
+
+interface BookingOptionProps {
+    readonly label: string;
+    readonly checked: boolean;
+    readonly onChange: (checked: boolean) => void;
+}
+
+function BookingOption({ label, checked, onChange }: BookingOptionProps) {
+    return (
+        <label>
+            <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+            {label}
+        </label>
     );
 }
 
@@ -193,8 +250,15 @@ function SessionCard({ session, owner, disabled }: SessionCardProps) {
             <p>{session.availableSeats} of {session.maxPlayers} player seats available.</p>
             <p role="status">{sessionStatus(session)}</p>
             <SessionShareLink roomRef={session.roomRef} />
-            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => action === 'confirm-standby' || action === 'accept-standby' ?
-                void owner.act(action, null, session) : void owner.act(action)} />
+            <ScheduledBookingActions
+                setAlerts={(subscription) => owner.setAlerts(subscription)}
+                session={session}
+                busy={disabled}
+                decide={(action) =>
+                    action === 'confirm-standby' || action === 'accept-standby'
+                        ? void owner.act(action, null, session)
+                        : void owner.act(action)}
+            />
             <button type="button" disabled={disabled || !session.canEnter} onClick={() => void owner.enterLobby()}>
                 Enter lobby
             </button>
