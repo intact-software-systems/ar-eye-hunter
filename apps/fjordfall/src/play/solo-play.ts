@@ -1,5 +1,6 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
+import { controlsMotion } from '../abilities/ability.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
@@ -111,14 +112,14 @@ export class SoloPlay {
         };
     }
     private readonly previewId?: string;
-    private readonly cameraPreview: boolean;
-    constructor(world: FjordWorld, previewId?: string, cameraPreview = false) {
+    private readonly previewMode: boolean | 'workshop';
+    constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false) {
         this.spawn = world.game?.spawn;
         if (world.game) {
             this.game = new GameSession(world.game);
         }
         this.terrain = world.terrain;
-        this.cameraPreview = cameraPreview;
+        this.previewMode = previewMode;
         this.previewId = previewId;
         this.clock.advance(0);
         this.objects = world.objects.map((item) => new PlayObject(item)).sort((a, b) => a.item.id < b.item.id ? -1 : 1);
@@ -139,12 +140,12 @@ export class SoloPlay {
         elapsedSeconds: number,
         inputs: ReadonlyMap<string, PlayInput | TickInput>
     ): ReadonlyMap<string, PlayFrame> {
+        this.cues = [];
         const everyone = this.syncParticipants(inputs);
         const players = everyone.filter((player) => !player.spectating);
         this.game?.syncPlayers(players);
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
-        this.cues = [];
         this.pendingLookSeconds += frameSeconds;
         while (this.clock.consumeStep()) {
             // Keep only the portion of this frame's pointer movement after the tick boundary.
@@ -222,13 +223,21 @@ export class SoloPlay {
 
     private enterPreview(player: Participant) {
         const preview = this.previewId && this.byId.get(this.previewId);
-        if (
-            preview &&
-            (this.cameraPreview ||
-                preview.item.abilities?.enabled.some((name) => name === 'Fly' || name === 'Drive' || name === 'Float'))
-        ) {
+        if (!preview) {
+            return;
+        }
+        const settings = preview.item.abilities;
+        if (this.previewMode === 'workshop' && settings) {
+            if (settings.enabled.includes('Light up')) {
+                this.apply(player, preview, { kind: 'Light up', target: SELF });
+            }
+            if (settings.enabled.includes('Play sound')) {
+                this.apply(player, preview, { kind: 'Play sound', target: SELF, sound: settings.sound });
+            }
+        }
+        if (this.previewMode === true || settings?.enabled.some(controlsMotion)) {
             player.enter(preview, this.space(player), this.tick);
-            if (this.cameraPreview) {
+            if (this.previewMode === true) {
                 player.thirdPerson = false;
                 player.mounted = true;
             }

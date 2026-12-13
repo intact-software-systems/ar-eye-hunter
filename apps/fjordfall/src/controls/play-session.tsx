@@ -52,7 +52,11 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     const world = view.testing?.world ?? view.world;
     const play = studio.room && !view.testing
         ? undefined
-        : new SoloPlay(world, view.testing?.source, view.testing?.label === 'Camera');
+        : new SoloPlay(
+            world,
+            view.testing?.source,
+            view.testing?.label === 'Camera' ? true : view.testing?.candidate ? 'workshop' : false
+        );
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     const detach = input.bind(canvas);
     let then = performance.now();
@@ -153,8 +157,12 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
                 <strong>Testing {trial.label}</strong>
-                {trial.label !== 'Camera' && (
-                    <button className="primary" onClick={() => studio.finishTest(true)}>
+                {reset && <button onClick={reset}>Restart</button>}
+                {trial.label !== 'Camera' && trial.label !== 'creation' && (
+                    <button
+                        className="primary"
+                        onClick={() => studio.finishTest(true)}
+                    >
                         {trial.label === 'rule' ? 'Save rule' : 'Keep ability'}
                     </button>
                 )}
@@ -207,7 +215,8 @@ export function PlaySession(props: SessionProps) {
             <div className="hud top">
                 <PlayControls
                     studio={studio}
-                    reset={() => studio.room ? studio.room.setPlaying(true) : setReset(reset + 1)}
+                    reset={() =>
+                        studio.room && !studio.snapshot().testing ? studio.room.setPlaying(true) : setReset(reset + 1)}
                 />
                 <button
                     aria-label="Mute"
@@ -226,7 +235,7 @@ export function PlaySession(props: SessionProps) {
                     {muted ? <VolumeX /> : <Volume2 />}
                 </button>
             </div>
-            {studio.room?.host && studio.room.access.paused && (
+            {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">
                     <HostControls room={studio.room} />
                 </div>

@@ -312,3 +312,24 @@ test('place with a disabled external rule and choose its new target', async ({ p
     await expect(field).toHaveCount(0);
     expect((await worldFile(page)).world.objects[1].rules[0].actions[0].target).toBe(world.objects[0].id);
 });
+
+test('restart a private course and return to the same tool and view', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Side').click();
+    await button(page, 'Paint').click();
+    await button(page, 'Try it').click();
+    for (let i = 0; i < 3; i++) {
+        await button(page, 'Restart').click();
+    }
+    await button(page, 'Back').click();
+    await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Right');
+    await button(page, 'Abilities').click();
+    await button(page, 'Drive').click();
+    await button(page, 'Try Drive').click();
+    await button(page, 'Keep ability').click();
+    await expect(button(page, 'Place in world')).toBeVisible();
+    expect((await worldFile(page)).world.objects).toHaveLength(0);
+});

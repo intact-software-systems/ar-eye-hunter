@@ -308,6 +308,14 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
                 <div className="row">
                     <strong>Workshop</strong>
                     <small>Private draft</small>
+                    <button
+                        onClick={() => {
+                            audio.unlock();
+                            studio.tryObject(item, 'creation');
+                        }}
+                    >
+                        Try it
+                    </button>
                 </div>
                 {studio.snapshot().editing
                     ? (

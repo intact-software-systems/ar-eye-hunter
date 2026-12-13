@@ -863,3 +863,22 @@ it('tests a candidate privately, discards Back and makes Keep a single undo step
     studio.history(false);
     expect(studio.snapshot().world).toEqual(before);
 });
+
+it('tests the private draft without committing course props or replacing the selected tool', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.tool('Paint');
+    const before = studio.snapshot();
+    const candidate = { ...studio.selection!, speed: 12 };
+    studio.tryObject(candidate, 'Drive');
+    expect(studio.snapshot().mode).toBe('Play');
+    expect(studio.snapshot().testing?.world.objects.some((item) => item.id === candidate.id)).toBe(true);
+    studio.finishTest(false);
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', draft: before.draft, tool: 'Paint', selected: before.selected });
+    studio.tryObject(candidate, 'Drive');
+    studio.finishTest(true);
+    expect(studio.selection?.speed).toBe(12);
+    expect(studio.snapshot().world).toBe(before.world);
+    studio.history(false);
+    expect(studio.selection).toEqual(before.draft);
+});

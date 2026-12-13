@@ -22,7 +22,12 @@ export const buildTools = ['Orbit', 'Pan', 'Add', 'Remove', 'Paint', 'Move', 'Ca
 export type BuildTool = typeof buildTools[number];
 export interface StudioView {
     readonly world: FjordWorld;
-    readonly testing?: { readonly world: FjordWorld; readonly label: string; readonly source: string; };
+    readonly testing?: {
+        readonly candidate?: WorldObject;
+        readonly world: FjordWorld;
+        readonly label: string;
+        readonly source: string;
+    };
     readonly worlds: readonly FjordWorld[];
     readonly target: { action: RuleAction; candidate: string; } | undefined;
     readonly selected: string;
@@ -86,7 +91,9 @@ export function editView(view: StudioView, world: FjordWorld): Partial<StudioVie
 
 export function workspaceChanged(view: StudioView, change: Partial<StudioView>) {
     // Saving the world advances its local revision. Bind the workspace to that revision once it is durable.
-    if (view.busy || view.status !== 'Saved' || change.world || change.draftSaving !== undefined) {
+    if (
+        'testing' in change || view.busy || view.status !== 'Saved' || change.world || change.draftSaving !== undefined
+    ) {
         return false;
     }
     return change.status === 'Saved' || change.mode !== undefined || change.drawTool !== undefined ||
@@ -107,7 +114,9 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
     }
     const next = {
         ...editView(view, change.world),
-        ...(view.testing ? { testing: undefined, mode: 'Build' as const } : {}),
+        ...(view.testing
+            ? { testing: undefined, mode: view.testing.candidate ? 'Create' as const : 'Build' as const }
+            : {}),
         notice: change.notice ?? (view.testing ? 'World changed. Try again.' : '')
     };
     if (change.playing !== undefined) {

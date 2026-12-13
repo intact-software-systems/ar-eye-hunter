@@ -11,6 +11,7 @@ import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
 import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
+import { createTestCourse } from '../play/test-course.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import {
@@ -269,6 +270,16 @@ export class Studio {
         return this.commit({ ...world, objects });
     }
     tryObject(item: WorldObject, label: string) {
+        if (this.view.mode === 'Create' && this.view.draft?.id === item.id) {
+            const check = inspectWorld(placeObject(this.view.world, item, this.view.editing ? 'move' : 'new'));
+            if (!check.world) {
+                this.message(check.issues[0]);
+                return;
+            }
+            const world = createTestCourse(this.view.world, item);
+            this.publish({ mode: 'Play', testing: { world, label, source: item.id, candidate: item }, notice: '' });
+            return;
+        }
         if (this.view.mode !== 'Build' || item.id !== this.selection?.id || this.view.pending) {
             return;
         }
@@ -283,6 +294,13 @@ export class Studio {
     finishTest(keep: boolean) {
         const testing = this.view.testing;
         if (!testing) {
+            return;
+        }
+        if (testing.candidate) {
+            this.publish({ mode: 'Create', testing: undefined });
+            if (keep && testing.candidate !== this.view.draft) {
+                this.update(testing.candidate);
+            }
             return;
         }
         this.publish({ mode: 'Build', testing: undefined });

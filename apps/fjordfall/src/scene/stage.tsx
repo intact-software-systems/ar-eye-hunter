@@ -79,7 +79,7 @@ export function Stage({ studio, view, audio }: StageProps) {
         const ids = moving.map((item) => item.id);
         const items = pending ? [...world.objects.filter((item) => !ids.includes(item.id)), ...moving] : world.objects;
         scene.environment(draft ? undefined : world.terrain, view.terrainTool);
-        scene.partTool = view.partTool;
+        scene.partTool = view.testing ? undefined : view.partTool;
         scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid, ids, !!draft, view.multi);
         if (mode === 'Build' || mode === 'Create') {
             const purpose = picking ? 'target' : pending ? 'placement' : undefined;
@@ -144,7 +144,7 @@ export function Stage({ studio, view, audio }: StageProps) {
             )}
             {scene && mode === 'Play' && canvas.current && (
                 <PlaySession
-                    key={studio.room?.round}
+                    key={view.testing ? 'private' : studio.room?.round}
                     scene={scene}
                     canvas={canvas.current}
                     studio={studio}
