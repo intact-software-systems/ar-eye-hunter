@@ -1,38 +1,73 @@
+import { useState } from 'react';
 import { materialFor, materials, physicsFor } from '../play/material-physics.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
+const effects = {
+    Paint: 'Paint gives vehicles a steady grip and no rebound.',
+    Wood: 'Wood lets a vehicle float on water.',
+    Metal: 'Metal makes a vehicle heavy and slow to speed up.',
+    Rubber: 'Rubber makes vehicles bounce back after a crash.',
+    Ice: 'Ice makes a vehicle slide when you brake.',
+    Stone: 'Stone makes vehicles heavy with a strong grip.',
+    Glass: 'Glass vehicles can shatter in a fast crash.'
+};
+const controls = [
+    {
+        field: 'weight',
+        name: 'Weight',
+        min: 0.1,
+        max: 10,
+        unit: ' kg',
+        hint: 'Heavier vehicles accelerate slowly. Heavier fish settle deeper when you steer them.'
+    },
+    { field: 'grip', name: 'Grip', min: 0, max: 2, unit: '', hint: 'More grip helps vehicles start and stop faster.' },
+    {
+        field: 'restitution',
+        name: 'Collision bounce',
+        min: 0,
+        max: 1,
+        unit: '',
+        hint: 'How fast a vehicle bounces back after a crash.'
+    },
+    {
+        field: 'gravity',
+        name: 'Gravity',
+        min: 0,
+        max: 30,
+        unit: ' m/s²',
+        hint: 'Higher gravity pulls you down faster after using Bounce.'
+    }
+] as const;
 export function PhysicalProperties({ item, studio }: RuleFocus) {
-    const physics = physicsFor(item);
-    const { physics: override, ...automatic } = item;
+    const { physics: override, ...preset } = item;
+    const { material, ...automatic } = preset;
     const { camera, ...withoutCamera } = item;
     return (
         <>
             <label>
-                Material<select
-                    value={materialFor(item)}
+                Physical material<select
+                    aria-label="Physical material"
+                    value={material ?? 'Automatic'}
                     onChange={(e) =>
-                        studio.update({ ...automatic, material: e.target.value as keyof typeof materials })}
+                        studio.update(
+                            e.target.value === 'Automatic'
+                                ? automatic
+                                : { ...preset, material: e.target.value as keyof typeof materials }
+                        )}
                 >
+                    <option value="Automatic">Automatic · {materialFor(automatic)}</option>
                     {Object.keys(materials).map((name) => <option key={name}>{name}</option>)}
                 </select>
             </label>
+            <small>
+                {override ? 'Custom physics. Choosing a material resets the sliders.' : effects[materialFor(item)]}
+            </small>
             <details>
                 <summary>Physics</summary>
-                {(['weight', 'grip', 'restitution', 'gravity'] as const).map((field) => (
-                    <label key={field}>
-                        {field} · {physics[field]}
-                        {field === 'gravity' ? ' m/s²' : field === 'weight' ? ' kg' : ''}
-                        <input
-                            type="range"
-                            min={field === 'weight' ? 0.1 : 0}
-                            max={field === 'gravity' ? 30 : field === 'weight' ? 10 : field === 'grip' ? 2 : 1}
-                            step="0.01"
-                            value={physics[field]}
-                            onChange={(e) =>
-                                studio.update({ ...item, physics: { ...physics, [field]: Number(e.target.value) } })}
-                        />
-                    </label>
+                <small>These settings change movement. Your colours and textures stay the same.</small>
+                {controls.map((control) => (
+                    <PhysicsSlider key={control.field} control={control} item={item} studio={studio} />
                 ))}
-                <button disabled={!override} onClick={() => studio.update(automatic)}>Reset physics</button>
+                <button disabled={!override} onClick={() => studio.update(preset)}>Reset physics</button>
             </details>
             <button aria-pressed={studio.snapshot().tool === 'Camera'} onClick={() => studio.tool('Camera')}>
                 Place camera block
@@ -57,5 +92,52 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
                 </>
             )}
         </>
+    );
+}
+
+function PhysicsSlider({ item, studio, control }: RuleFocus & { control: typeof controls[number]; }) {
+    const { field, name, min, max, unit, hint } = control;
+    const physics = physicsFor(item);
+    const [drag, setDrag] = useState<number>();
+    function commit(value: number) {
+        if (value !== physics[field]) {
+            studio.update({ ...item, physics: { ...physics, [field]: value } });
+        }
+    }
+    return (
+        <div>
+            <label style={{ display: 'grid', gridTemplateColumns: '1fr' }}>
+                {name} · {drag ?? physics[field]}
+                {unit}
+                <input
+                    type="range"
+                    style={{ width: '100%', margin: 0 }}
+                    aria-label={name}
+                    min={min}
+                    max={max}
+                    step="0.01"
+                    value={drag ?? physics[field]}
+                    onPointerDown={(event) => {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        setDrag(physics[field]);
+                    }}
+                    onChange={(event) => {
+                        const value = event.target.valueAsNumber;
+                        if (drag === undefined) {
+                            commit(value);
+                        }
+                        else {
+                            setDrag(value);
+                        }
+                    }}
+                    onPointerUp={(event) => {
+                        setDrag(undefined);
+                        commit(event.currentTarget.valueAsNumber);
+                    }}
+                    onLostPointerCapture={() => setDrag(undefined)}
+                />
+            </label>
+            <small>{hint}</small>
+        </div>
     );
 }

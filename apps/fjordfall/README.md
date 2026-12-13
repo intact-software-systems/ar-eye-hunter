@@ -175,7 +175,7 @@ creations as files. Keep local backups before switching builds.
 
 ## Edit a creation or landscape
 
-Select **Shape** for physical material, physics, camera placement and autonomous behavior.
+Select **Shape** for physical material, physics, camera placement and autonomous behavior. **Automatic** follows the first painted pixel in the base drawing. Choose Wood to float a vehicle or Rubber to rebound on impact. Open **Physics** to adjust weight, grip, collision bounce or gravity. **Reset physics** keeps the chosen material and restores its sliders. Switching materials also resets the sliders. Neither change repaints the object.
 **Parts** selects painted columns or individual faces, records clips and sets their pivots.
 Use **C** to switch camera, **R** to rise and **Q** to descend in flight.
 Deselect the creation and choose **Terrain** to generate a landscape. Pick a spot on the

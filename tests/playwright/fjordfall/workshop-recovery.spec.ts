@@ -697,3 +697,48 @@ test('reuse a pattern after reload, transfer a copy through My library and delet
     await button(page, 'Apply pattern').click();
     expect((await worldFile(page)).world.sketch.grid).toContain(35);
 });
+
+test('explain physics, restore defaults and return to automatic material without changing the artwork', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const preset = page.getByLabel('Physical material', { exact: true });
+    await expect(preset).toHaveValue('Automatic');
+    await preset.selectOption('Wood');
+    await expect(page.getByText('Wood lets a vehicle float on water.')).toBeVisible();
+    await preset.selectOption('Rubber');
+    await page.getByText('Physics', { exact: true }).click();
+    const bounce = page.getByRole('slider', { name: 'Collision bounce', exact: true });
+    await expect(bounce).toHaveValue('0.8');
+    await bounce.scrollIntoViewIfNeeded();
+    await picture(page, 'physics');
+    expect(await bounce.evaluate((input) => input.clientWidth)).toBeGreaterThanOrEqual(140);
+    if (!test.info().project.use.hasTouch) {
+        const track = (await bounce.boundingBox())!;
+        const y = track.y + track.height / 2;
+        await page.mouse.move(track.x + track.width * 0.75, y);
+        await page.mouse.down();
+        await page.mouse.move(track.x + track.width * 0.25, y, { steps: 6 });
+        await page.mouse.up();
+        expect(Number(await bounce.inputValue())).toBeLessThan(0.4);
+        await button(page, 'Undo').click();
+        await expect(bounce).toHaveValue('0.8');
+    }
+    await bounce.press('Home');
+    await expect(bounce).toHaveValue('0');
+    await button(page, 'Reset physics').click();
+    await expect(bounce).toHaveValue('0.8');
+    await bounce.press('End');
+    await preset.selectOption('Automatic');
+    await expect(bounce).toHaveValue('0');
+    await button(page, 'Undo').click();
+    await expect(bounce).toHaveValue('1');
+    await expect(preset).toHaveValue('Rubber');
+    await button(page, 'Redo').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const item = (await worldFile(page)).world.objects[0];
+    expect(item).not.toHaveProperty('physics');
+    expect(item).not.toHaveProperty('material');
+    expect(item.sketch.grid).toEqual(createTrout().grid);
+});
