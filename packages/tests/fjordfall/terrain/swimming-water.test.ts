@@ -55,3 +55,9 @@ it('cycles between distinct valid sites without putting swimmers on an occupied 
     const busy = lagoonSites(island, fish, [{ ...first.shore, radius: 2 }]);
     expect(busy).not.toContainEqual(first);
 });
+
+it('skips a release when a creation hides the fish from shore', () => {
+    const [first] = lagoonSites(island, fish);
+    const obstacle = { ...first.shore, z: first.shore.z - 5, radius: .5 };
+    expect(lagoonSites(island, fish, [obstacle])).not.toContainEqual(first);
+});

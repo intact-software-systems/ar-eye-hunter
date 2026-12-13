@@ -81,3 +81,28 @@ dialog.swim-workshop {
 }
 
 .hud .swim-workshop button.primary { background: var(--mint); }
+.release-controls > .row:first-child button { flex: none; }
+.release-controls > .row:first-child { margin-bottom: 6px; }
+.release-map { display: grid; gap: 8px; margin-bottom: 10px; }
+.release-map [role=status] { font-size: 14px; }
+.release-chart {
+    position: relative;
+    width: min(100%, 328px);
+    aspect-ratio: 41/31;
+    margin: auto;
+    border-radius: 8px;
+    overflow: hidden;
+}
+.release-chart canvas { cursor: crosshair; image-rendering: pixelated; }
+.release-chart:focus-within { outline: 3px solid var(--mint); }
+.release-chart span {
+    position: absolute;
+    width: 17px;
+    height: 17px;
+    background: #ff843e;
+    transform: translate(-50%,-50%);
+    border: 3px solid white;
+    box-shadow: 0 0 0 2px #0c2136;
+    border-radius: 50%;
+    pointer-events: none;
+}

@@ -102,7 +102,7 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
                     <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
                 </div>
             )}
-            <ReleaseControls history={history} sites={prepared.sites} change={change} />
+            <ReleaseControls world={world} history={history} sites={prepared.sites} change={change} />
             <small>Release a copy and restart Play from shore. Undo in Edit world.</small>
             <button
                 className="primary"

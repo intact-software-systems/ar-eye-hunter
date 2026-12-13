@@ -1,6 +1,5 @@
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { swimmingWater } from '../terrain/swimming-water.ts';
-import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
+import { shoreFromWater, swimmingWater } from '../terrain/swimming-water.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { overlaps } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
@@ -38,16 +37,7 @@ export function swimShore(world: FjordWorld) {
     if (!fish || !terrain) {
         return;
     }
-    const x = Math.floor(fish.x);
-    for (let d = 1; d <= 14; d++) {
-        const z = Math.floor(fish.z) + d;
-        if (terrainCell(terrain, { x, z, y: -1 }) !== 'Water') {
-            if (d >= 4 && groundLevel(terrain, { x, z }) === 0) {
-                return { x: x + .5, z: z + .5 };
-            }
-            return;
-        }
-    }
+    return shoreFromWater(terrain, fish);
 }
 
 function canSwim(body: PlayObject, space: PlaySpace, { box, altitude }: { box: PlayObject['box']; altitude: number; }) {

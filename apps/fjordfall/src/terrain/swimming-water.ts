@@ -27,15 +27,22 @@ export function swimmingWater(terrain: Terrain, point: GroundPoint, clearance: S
 }
 
 const viewingDistance = 10;
-function clearChannel(terrain: Terrain, shore: GroundPoint) {
-    const x = Math.floor(shore.x);
-    for (let distance = 1; distance <= viewingDistance; distance++) {
-        const z = Math.floor(shore.z) - distance;
-        if (terrainCell(terrain, { x, z, y: -1 }) !== 'Water' || groundLevel(terrain, { x, z }) !== 0) {
-            return false;
+export function blockedChannel(water: GroundPoint, shore: GroundPoint, obstacle: GroundPoint & { radius: number; }) {
+    const z = Math.max(water.z, Math.min(shore.z, obstacle.z));
+    return Math.hypot(obstacle.x - water.x, obstacle.z - z) < obstacle.radius + 1;
+}
+
+export function shoreFromWater(terrain: Terrain, water: GroundPoint) {
+    const x = Math.floor(water.x);
+    for (let distance = 1; distance <= 14; distance++) {
+        const z = Math.floor(water.z) + distance;
+        if (groundLevel(terrain, { x, z }) !== 0) {
+            return;
+        }
+        if (terrainCell(terrain, { x, z, y: -1 }) !== 'Water') {
+            return distance >= 4 ? { x: x + .5, z: z + .5 } : undefined;
         }
     }
-    return true;
 }
 
 function* banks(terrain: Terrain) {
@@ -46,8 +53,9 @@ function* banks(terrain: Terrain) {
                     continue;
                 }
                 const shore = { x: x + .5, z: z + .5 };
-                if (groundLevel(terrain, shore) === 0 && clearChannel(terrain, shore)) {
-                    yield shore;
+                const water = { x: shore.x, z: shore.z - viewingDistance };
+                if (shoreFromWater(terrain, water)?.z === shore.z) {
+                    yield { shore, water };
                 }
             }
         }
@@ -61,15 +69,14 @@ export function lagoonSites(
 ) {
     const margin = { ...clearance, radius: clearance.radius + 1 };
     const sites: { water: GroundPoint; shore: GroundPoint; }[] = [];
-    for (const shore of banks(terrain)) {
-        const water = { x: shore.x, z: shore.z - viewingDistance };
+    for (const { shore, water } of banks(terrain)) {
         if (sites.some((site) => Math.hypot(site.water.x - water.x, site.water.z - water.z) < margin.radius)) {
             continue;
         }
         if (
             occupied.some((other) =>
                 Math.hypot(other.x - water.x, other.z - water.z) < margin.radius + other.radius ||
-                Math.hypot(other.x - shore.x, other.z - shore.z) < 1 + other.radius
+                blockedChannel(water, shore, other)
             )
         ) {
             continue;

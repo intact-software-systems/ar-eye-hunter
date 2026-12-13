@@ -188,6 +188,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                         {step === 3 && (
                             <>
                                 <ReleaseControls
+                                    world={world}
                                     history={trial.history}
                                     sites={trial.sites}
                                     change={(history) => {

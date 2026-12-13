@@ -341,3 +341,46 @@ test('release in the island chosen before drawing and undo without losing the sk
     await button(page, 'Create').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
 });
+
+test('move the fish on the release map and undo the drag in one step', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Choose spot'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const position = page.getByLabel('Release position');
+    const original = await position.innerText();
+    const map = page.getByLabel('Release map', { exact: true });
+    await expect(map).toBeInViewport();
+    await map.click({ position: { x: 10, y: 10 } });
+    await expect(page.getByText('Choose water in the lagoon.')).toBeVisible();
+    await expect(position).toHaveText(original);
+    await expect(button(page, 'Undo placement')).toBeDisabled();
+    const box = (await map.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + box.width / 41, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(position).not.toHaveText(original);
+    await picture(page, 'release-map');
+    await button(page, 'Undo placement').click();
+    await expect(position).toHaveText(original);
+    await expect(button(page, 'Undo placement')).toBeDisabled();
+    await map.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(position).not.toHaveText(original);
+    await button(page, 'Release fish').click();
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world.objects[0].x).toBe(14.5);
+});
