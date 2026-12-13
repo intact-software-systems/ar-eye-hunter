@@ -148,3 +148,33 @@ test('edit a released swimmer directly from Play', async ({ page }) => {
     const { world } = await worldFile(page);
     expect(world.objects[0].swim?.personality).toBe('Lazy');
 });
+
+test('looking at destinations preserves the loop on return to the same world', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const action of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'New Fjordfall',
+            'Set swim path',
+            'Add left',
+            'Back',
+            'New Fjordfall'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Undo point')).toBeEnabled({ timeout: 1000 });
+    await button(page, 'Back').click();
+    await button(page, 'Archipelago').click();
+    await expect(button(page, 'Set swim path')).toBeVisible();
+    await button(page, 'Back').click();
+    await button(page, 'New Fjordfall').click();
+    await button(page, 'Place and build').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].swim?.route).toHaveLength(1);
+});

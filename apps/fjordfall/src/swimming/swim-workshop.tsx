@@ -18,6 +18,7 @@ interface WorkshopProps {
 }
 
 type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
+const emptyRoute: readonly SwimPoint[] = [];
 function prepareIsland({ studio, item }: WorkshopProps, destination: Destination) {
     const terrain = typeof destination === 'string'
         ? createTerrain(destination, 256, destination === 'Archipelago' ? 715 : 7)
@@ -56,10 +57,13 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const [near, setNear] = useState(false);
     const [open, setOpen] = useState(false);
     const [destination, setDestination] = useState<Destination>('Archipelago');
-    const [route, setRoute] = useState<readonly SwimPoint[]>([]);
+    const [routes, setRoutes] = useState(new Map<Destination, readonly SwimPoint[]>());
+    const route = step === 3 ? routes.get(destination) ?? emptyRoute : emptyRoute;
+    function setRoute(points: readonly SwimPoint[]) {
+        setRoutes((previous) => new Map(previous).set(destination, points));
+    }
     function choose(name: Destination) {
         setDestination(name);
-        setRoute([]);
         setStep(3);
     }
     const prepared = useMemo(() => open ? prepareIsland({ studio, item }, destination) : undefined, [
@@ -103,7 +107,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
             <button
                 onClick={() => {
                     setStep(0);
-                    setRoute([]);
+                    setRoutes(new Map());
                     setDestination('Archipelago');
                     setOpen(true);
                     setPaused(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -116,7 +120,6 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                 <div className="row">
                     <button
                         onClick={() => {
-                            setRoute([]);
                             setDestination('Archipelago');
                             step ? setStep(step - 1) : dialog.current!.close();
                         }}

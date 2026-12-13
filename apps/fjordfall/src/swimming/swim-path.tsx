@@ -18,7 +18,7 @@ interface PathProps {
 }
 
 export function SwimPath({ fish, route, change }: PathProps) {
-    const [editing, setEditing] = useState(false);
+    const [editing, setEditing] = useState(route.length > 0);
     if (!editing) {
         return <button onClick={() => setEditing(true)}>Set swim path</button>;
     }
