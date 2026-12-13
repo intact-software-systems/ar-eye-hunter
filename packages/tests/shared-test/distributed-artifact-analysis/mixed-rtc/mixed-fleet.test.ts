@@ -346,43 +346,208 @@ it('distinguishes explicit non-sent results, no peers and missing recipe results
     expect(report.passed).toBe(false);
 });
 
+const agentId = 'cloudflare-03';
+const control = { runId: 'trial', agentId, rootCommandId: 'distributed-dist-trial-start-cloudflare-03-rtc-absence-wait-recipe' };
+
+function createCommandRow(commandId: string, kind: string, value: JsonComparisonObject | undefined) {
+    const ok = value !== undefined;
+    const payload = {
+        commandId,
+        kind,
+        ok,
+        status: ok ? 'ok' : 'failed',
+        startedAtEpochMs: 12,
+        endedAtEpochMs: 15,
+        durationMs: 3,
+        value,
+        error: ok ? undefined : { code: 'TIMEOUT', message: 'private-error' }
+    };
+    return {
+        agentId,
+        commandId,
+        kind: 'rtc-diagnostic',
+        status: 'event',
+        atEpochMs: 15,
+        value: { kind: 'result', topic: 'rallar.bb.command.result', eventId: 'private-' + commandId, atEpochMs: 15, commandId, control, payload }
+    };
+}
+
 function createPartialTrial() {
     const trial = createTrial();
     const missing = trial.rows.pop();
     if (!missing) {
         throw new Error('Missing fixture');
     }
-    const commands = missing.fullResult.value.results.map((payload) => ({
-        agentId: missing.agentId,
-        commandId: payload.commandId,
-        value: { kind: 'result', topic: 'rallar.bb.command.result', payload }
-    }));
-    return { ...trial, events: [...commands, ...trial.events] };
+    const [connect, send] = missing.fullResult.value.results;
+    const positive = trial.events.find((row) => row.agentId === agentId);
+    const commands = [
+        createCommandRow(connect.commandId, 'rtc.connect', connect.value),
+        createCommandRow('mixed-settle', 'loop', { commandId: 'mixed-settle', iterations: 11, childResultCount: 11, passed: 11, failed: 0, cancelled: false }),
+        createCommandRow(send.commandId, 'rtc.send', send.value),
+        createCommandRow('rtc-absence-positive-control', 'wait', { matched: true, event: positive?.value }),
+        createCommandRow('rtc-absence-no-leak-probe', 'wait', { matched: false, absent: true }),
+        createCommandRow('rtc-absence-no-send-failures', 'wait', { matched: false, absent: true }),
+        createCommandRow('rtc-absence-stats', 'stats', { atEpochMs: 15, counters: { commands: 19, events: 50, messages: 1, failures: 0, diagnostics: 10 } })
+    ];
+    return { ...trial, commands, events: [...commands, ...trial.events] };
 }
 
-it('recovers scoped commands separately without completing a missing start or crediting the matrix', () => {
+it('shows the complete recipe in recipe order without completing the missing start or crediting the matrix', () => {
     const trial = createPartialTrial();
-    const report = computeFleetReceipts(trial);
-    expect(report.commandOnly).toEqual([{ agentId: 'cloudflare-03', sent: 1, outboundReceipts: 1, inboundReceipts: 1 }]);
-    expect(report.delivery.githubToCloudflare.received).toBe(0);
-    expect(report.passed).toBe(false);
-    expect(JSON.stringify(report)).not.toMatch(/session-|client-/);
+    const report = computeFleetReceipts({ ...trial, events: trial.events.toReversed() });
+    expect(report.commandOnly).toEqual([{
+        agentId,
+        sent: 1,
+        outboundReceipts: 1,
+        inboundReceipts: 1,
+        steps: [
+            { commandId: 'rtc-absence-connect', status: 'success' },
+            { commandId: 'mixed-settle', status: 'success' },
+            { commandId: 'rtc-absence-send-control', status: 'success' },
+            { commandId: 'rtc-absence-positive-control', status: 'success' },
+            { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
+            { commandId: 'rtc-absence-no-send-failures', status: 'success' },
+            { commandId: 'rtc-absence-stats', status: 'success' }
+        ]
+    }]);
+    const { commandOnly: _observations, ...verdict } = report;
+    const { commandOnly: absent, ...baseline } = computeFleetReceipts({ ...trial, events: trial.events.slice(trial.commands.length) });
+    expect(verdict).toEqual(baseline);
+    expect(absent).toMatchObject([{
+        agentId,
+        sent: 0,
+        outboundReceipts: 0,
+        inboundReceipts: 0,
+        steps: Array(7).fill({ status: 'missing' })
+    }]);
+    expect(report).toMatchObject({ passed: false, ready: 2, unavailableAgents: [agentId], delivery: { githubToCloudflare: { received: 0 } } });
+    expect(JSON.stringify(report)).not.toMatch(/session-|client-|private-|trial/);
 });
 
-it('rejects duplicate, replayed, unscoped and conflicting recovery evidence', () => {
+it('excludes present invalid final starts and ignores command evidence for participants with final starts', () => {
+    const trial = createPartialTrial();
+    const complete = createTrial();
+    const events = [...trial.events, trial.commands[0]];
+    expect(computeFleetReceipts({ ...complete, events })).toEqual(computeFleetReceipts(complete));
+    const invalid = { agentId, commandId: control.rootCommandId, replayed: true };
+    expect(computeFleetReceipts({ ...trial, rows: [...trial.rows, invalid] })).toMatchObject({
+        unavailableAgents: [agentId],
+        commandOnly: [],
+        passed: false
+    });
+});
+
+it('reports an explicit failed wait without a value separately from absent commands and matching receipts', () => {
+    const trial = createPartialTrial();
+    const [connect, , send] = trial.commands;
+    const failure = createCommandRow('rtc-absence-positive-control', 'wait', undefined);
+    const events = [failure, send, connect, ...trial.events.slice(trial.commands.length)];
+    const report = computeFleetReceipts({ ...trial, events });
+    expect(report.commandOnly).toEqual([{
+        agentId,
+        sent: 1,
+        outboundReceipts: 1,
+        inboundReceipts: 1,
+        steps: [
+            { commandId: 'rtc-absence-connect', status: 'success' },
+            { commandId: 'mixed-settle', status: 'missing' },
+            { commandId: 'rtc-absence-send-control', status: 'success' },
+            { commandId: 'rtc-absence-positive-control', status: 'failed' },
+            { commandId: 'rtc-absence-no-leak-probe', status: 'missing' },
+            { commandId: 'rtc-absence-no-send-failures', status: 'missing' },
+            { commandId: 'rtc-absence-stats', status: 'missing' }
+        ]
+    }]);
+    expect(JSON.stringify(report)).not.toContain('private-error');
+});
+
+it('requires one successful local connection with a unique identity before attributing later results', () => {
     const trial = createPartialTrial();
     const [connect, ...rest] = trial.events;
-    expect(computeFleetReceipts({ ...trial, events: [connect, ...trial.events] }).commandOnly).toEqual([]);
-    expect(computeFleetReceipts({ ...trial, events: [{ ...connect, replayed: true }, ...rest] }).commandOnly).toEqual([]);
-    const payload = connect.value.payload;
-    if (!('commandId' in payload)) {
-        throw new Error('Missing connect');
+    const failed = createCommandRow('rtc-absence-connect', 'rtc.connect', undefined);
+    const foreign = createCommandRow('rtc-absence-connect', 'rtc.connect', { roomId: 'other', sessionId: 'session-2', clientId: 'client-2' });
+    const conflict = createCommandRow('rtc-absence-connect', 'rtc.connect', { roomId: 'trial', sessionId: 'session-0', clientId: 'client-2' });
+    for (const rows of [[], [failed], [connect, connect], [{ ...connect, replayed: true }], [foreign], [conflict]]) {
+        const report = computeFleetReceipts({ ...trial, events: [...rows, ...rest] });
+        const observation = report.commandOnly[0];
+        expect(observation).toMatchObject({ agentId, sent: 0, outboundReceipts: 0, inboundReceipts: 0 });
+        expect(observation.steps[0].status).toBe(!rows.length ? 'missing' : rows[0] === failed ? 'failed' : 'ambiguous');
+        expect(observation.steps.slice(1).every((step) => step.status === 'ambiguous')).toBe(true);
     }
-    payload.value.roomId = 'other';
-    expect(computeFleetReceipts(trial).commandOnly).toEqual([]);
-    payload.value.roomId = 'trial';
-    payload.value.sessionId = 'session-0';
-    expect(computeFleetReceipts(trial).commandOnly).toEqual([]);
+});
+
+it('isolates malformed, replayed, duplicate and mismatched results without losing independent receipt evidence', () => {
+    const trial = createPartialTrial();
+    const [connect, settle, send, positive, leak, failures, stats] = trial.commands;
+    const receipts = trial.events.slice(trial.commands.length);
+    const malformed = [
+        { replayed: true },
+        { commandId: 'wrong' },
+        { kind: 'stats' },
+        { status: 'failed' },
+        { ok: 'true' },
+        { durationMs: '3' },
+        { value: { matched: true, absent: true } },
+        { value: { matched: false, absent: true, timedOut: true } },
+        { value: { matched: false, absent: true, cancelled: true } }
+    ];
+    const invalidRows = [
+        { ...leak, replayed: true },
+        { ...leak, status: 'report' },
+        { ...leak, kind: 'step-result' },
+        { ...leak, value: { ...leak.value, severity: 'error' } },
+        { ...leak, value: { ...leak.value, replayed: true } },
+        { ...leak, value: { ...leak.value, control: { ...control, runId: 'elsewhere' } } },
+        { ...leak, value: { ...leak.value, control: { ...control, agentId: 'github-01' } } },
+        { ...leak, value: { ...leak.value, control: { ...control, rootCommandId: 'foreign' } } },
+        { ...leak, value: { ...leak.value, commandId: 'wrong' } },
+        { ...leak, value: { ...leak.value, payload: null } },
+        ...malformed.map((fields) => ({ ...leak, value: { ...leak.value, payload: { ...leak.value.payload, ...fields } } }))
+    ];
+    for (const invalid of invalidRows) {
+        const events = [invalid, connect, settle, send, positive, failures, stats, ...receipts];
+        const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
+        expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
+        expect(observed.steps.map((step) => step.status)).toEqual(['success', 'success', 'success', 'success', 'ambiguous', 'success', 'success']);
+    }
+    const duplicate = computeFleetReceipts({ ...trial, events: [...trial.events, positive] });
+    expect(duplicate.commandOnly[0]).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
+    expect(duplicate.commandOnly[0].steps[3].status).toBe('ambiguous');
+    const duplicateSend = computeFleetReceipts({ ...trial, events: [...trial.events, send] });
+    expect(duplicateSend.commandOnly[0]).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
+    expect(duplicateSend.commandOnly[0].steps[2].status).toBe('ambiguous');
+});
+
+it('never credits sends with contradictory result metadata or another agent’s provenance', () => {
+    const trial = createPartialTrial();
+    const [connect, , send] = trial.commands;
+    const receipts = trial.events.slice(trial.commands.length);
+    for (
+        const value of [
+            { ...send.value, commandId: 'foreign' },
+            { ...send.value, control: { ...control, agentId: 'github-02' } },
+            { ...send.value, payload: { ...send.value.payload, status: 'failed' } },
+            { ...send.value, payload: { ...send.value.payload, capture: { rootCommandId: 'foreign' } } },
+            { ...send.value, payload: { ...send.value.payload, value: { ...send.value.payload.value, workspaceId: 'foreign' } } }
+        ]
+    ) {
+        const report = computeFleetReceipts({ ...trial, events: [connect, { ...send, value }, ...receipts] });
+        expect(report.commandOnly[0]).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
+    }
+});
+
+it('rejects contradictory connection and wait values and does not count replayed receipt evidence', () => {
+    const trial = createPartialTrial();
+    const [connect, settle, send, positive] = trial.commands;
+    const wrongActor = createCommandRow(connect.commandId, 'rtc.connect', { ...connect.value.payload.value, actor: 'other' });
+    const conflict = computeFleetReceipts({ ...trial, events: [wrongActor, ...trial.events.slice(1)] });
+    expect(conflict.commandOnly[0]).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 0 });
+    const receipt = createTrial().events.find((row) => row.agentId === agentId);
+    const replay = { ...receipt?.value, replayed: true };
+    const replayed = createCommandRow(positive.commandId, 'wait', { matched: true, event: replay });
+    const report = computeFleetReceipts({ ...trial, events: [connect, settle, send, replayed, { agentId, value: replay }] });
+    expect(report.commandOnly[0].steps[3].status).toBe('ambiguous');
+    expect(report.commandOnly[0].inboundReceipts).toBe(0);
 });
 
 it('replays fleet files offline and separates delivery failures from invalid inputs', () => {

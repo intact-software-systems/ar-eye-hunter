@@ -88,7 +88,16 @@ Each entry in `agents` uses the planned agent label. `targetChanges` counts addi
 
 Formation events are asynchronous browser observations. Even a zero age leaves ordering within the same clock tick unresolved. The comparison cannot establish the selection-time RTC state or why an outcome is missing. All fields are aggregate diagnostics and leave the delivery matrix and qualification unchanged.
 
-`unavailableAgents` lists planned labels without a usable final connection result. For an absent final result, `commandOnly` can show unique successful connect and send evidence, with distinct outbound and inbound receipts matched to participants with final results. These counts never enter the matrix or satisfy qualification. Keep both input files private.
+`unavailableAgents` lists planned labels without a usable final connection result. `commandOnly` includes a planned agent only when its final start row is absent. A present but invalid start stays out of this diagnostic.
+
+Each entry's `steps` lists the command ID and status in recipe order, regardless of event arrival order. Look for `rtc-absence-connect`, the `mixed-settle` loop summary, `rtc-absence-send-control`, `rtc-absence-positive-control`, the two absence checks (`rtc-absence-no-leak-probe` and `rtc-absence-no-send-failures`) and `rtc-absence-stats`. The loop's individual stats samples are excluded.
+
+- `success` means one matching successful result was observed.
+- `failed` means one matching non-success result was observed, including cancellation or a skipped command. A failure can lack a value.
+- `missing` means no command result was observed. This cannot establish where execution stopped or why a result is absent.
+- `ambiguous` covers duplicates, replays, malformed or conflicting evidence. Any observed step after connect also needs a unique successful connection to this run. Without it, the step is ambiguous.
+
+`sent` counts distinct targets of a verified successful send. `outboundReceipts` and `inboundReceipts` count distinct matching peers with final results. Inbound receipts can remain visible without a verified send by this agent. A later ambiguous wait does not erase receipt evidence. Even a complete set of successful commands leaves the final result missing and never changes the delivery matrix or qualification. Use only the selected run's event stream and keep both input files private.
 
 ### Pair replay
 

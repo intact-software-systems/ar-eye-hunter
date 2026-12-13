@@ -1,100 +1,172 @@
-import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
+import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
 import { decodeTargets, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
 import {
-    decodeCommand,
-    decodeConnection,
-    decodeReceipt,
-    isJsonObject,
-    toMixedStartCommandId
-} from './decode-mixed-rtc-evidence.ts';
+    decodeFleetCommands,
+    FLEET_COMMANDS,
+    type FleetCommandId,
+    type FleetCommandResult
+} from './decode-fleet-commands.ts';
+import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
+import { decodeConnection, decodeReceipt, isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
+import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export interface CommandObservation {
     readonly agentId: string;
+    readonly steps: readonly CommandStep[];
     readonly sent: number;
     readonly outboundReceipts: number;
     readonly inboundReceipts: number;
 }
 
+interface CommandStep {
+    readonly commandId: FleetCommandId;
+    readonly status: FleetCommandResult['status'] | 'missing';
+}
+
+interface CommandCandidate {
+    readonly agentId: string;
+    readonly results: ReadonlyMap<FleetCommandId, FleetCommandResult>;
+    readonly connection: ReturnType<typeof decodeConnection>;
+}
+
 interface CommandIdentity {
+    readonly runId: string;
     readonly agentId: string;
     readonly session: string;
     readonly client: string;
     readonly sent: ReadonlySet<string>;
 }
 
-// Only final results can qualify a participant. Commands can explain a missing result.
+// Only final results can qualify a participant. Commands describe an absent start, never replace an invalid one.
 export function computeCommandObservations(
     evidence: FleetEvidence,
     index: FleetIndex,
     unavailableAgents: readonly string[]
 ): CommandObservation[] {
-    const candidates: CommandIdentity[] = [];
+    const candidates: CommandCandidate[] = [];
     for (const agentId of unavailableAgents) {
         const commandId = toMixedStartCommandId(evidence.runId, agentId);
         if (evidence.rows.some((row) => isJsonObject(row) && row.commandId === commandId)) {
             continue;
         }
-        const candidate = decodeCommands(evidence, agentId);
-        if (candidate) {
-            candidates.push(candidate);
-        }
+        const results = decodeFleetCommands(evidence, agentId);
+        const connect = results.get('rtc-absence-connect');
+        const connection = connect?.status === 'success'
+            ? decodeConnection(evidence.runId, [connect.payload])
+            : undefined;
+        candidates.push({ agentId, results, connection });
     }
     const observations: CommandObservation[] = [];
     const clients = new Set([...index.byId.values()].map((agent) => agent.client));
     for (const candidate of candidates) {
-        const ambiguous = candidates.some((other) =>
-            other !== candidate && (other.session === candidate.session || other.client === candidate.client)
+        const { connection } = candidate;
+        const ambiguous = connection &&
+            (clients.has(connection.clientId) || index.bySession.has(connection.sessionId) ||
+                candidates.some((other) =>
+                    other !== candidate && (other.connection?.sessionId === connection.sessionId ||
+                        other.connection?.clientId === connection.clientId)
+                ));
+        observations.push(
+            computeObservation(evidence, index, ambiguous ? { ...candidate, connection: undefined } : candidate)
         );
-        if (ambiguous || clients.has(candidate.client) || index.bySession.has(candidate.session)) {
-            continue;
-        }
-        observations.push(matchMessages(evidence, index, candidate));
     }
     return observations;
 }
 
-function decodeCommands(evidence: FleetEvidence, agentId: string): CommandIdentity | undefined {
-    const commands: JsonComparisonObject[] = [];
-    for (const row of evidence.events) {
-        if (
-            !isJsonObject(row) || row.agentId !== agentId || !isJsonObject(row.value) || row.value.kind !== 'result' ||
-            row.value.topic !== 'rallar.bb.command.result'
-        ) {
-            continue;
-        }
-        if (row.commandId !== 'rtc-absence-connect' && row.commandId !== 'rtc-absence-send-control') {
-            continue;
-        }
-        const payload = row.value.payload;
-        if (
-            !isJsonObject(payload) || payload.commandId !== row.commandId || row.replayed === true ||
-            row.value.replayed === true || payload.replayed === true
-        ) {
-            return undefined;
-        }
-        commands.push(payload);
-    }
-    const connection = decodeConnection(evidence.runId, commands);
-    const send = decodeCommand(commands, 'rtc-absence-send-control');
-    if (!connection || !send?.ok) {
-        return undefined;
-    }
-    const targets = decodeTargets(send.value, connection.clientId, evidence.runId);
-    if (!targets.valid || targets.sent.has(connection.sessionId)) {
-        return undefined;
-    }
-    return { agentId, session: connection.sessionId, client: connection.clientId, sent: targets.sent };
+function computeObservation(
+    evidence: FleetEvidence,
+    index: FleetIndex,
+    candidate: CommandCandidate
+): CommandObservation {
+    const { agentId, results, connection } = candidate;
+    const send = results.get('rtc-absence-send-control');
+    const targets = connection && send?.status === 'success'
+        ? decodeTargets(send.value, connection.clientId, evidence.runId)
+        : undefined;
+    const sent = connection && targets?.valid && targets.consistent && !targets.sent.has(connection.sessionId)
+        ? targets.sent
+        : new Set<string>();
+    const identity = connection
+        ? { agentId, runId: evidence.runId, session: connection.sessionId, client: connection.clientId, sent }
+        : undefined;
+    const steps = FLEET_COMMANDS.map(({ commandId }) => ({
+        commandId,
+        status: computeStepStatus(commandId, results.get(commandId), identity)
+    }));
+    const receipts = identity ? matchMessages(evidence, index, identity) : { outboundReceipts: 0, inboundReceipts: 0 };
+    return { agentId, steps, sent: sent.size, ...receipts };
 }
 
-function matchMessages(evidence: FleetEvidence, index: FleetIndex, candidate: CommandIdentity): CommandObservation {
+function computeStepStatus(
+    commandId: FleetCommandId,
+    result: FleetCommandResult | undefined,
+    identity: CommandIdentity | undefined
+): CommandStep['status'] {
+    if (!result) {
+        return 'missing';
+    }
+    if (!identity) {
+        return commandId === 'rtc-absence-connect' && result.status === 'failed' ? 'failed' : 'ambiguous';
+    }
+    if (result.status !== 'success') {
+        return result.status;
+    }
+    return matchesSuccessfulStep(commandId, result.value, identity) ? 'success' : 'ambiguous';
+}
+
+function matchesSuccessfulStep(
+    commandId: FleetCommandId,
+    value: JsonComparisonObject,
+    identity: CommandIdentity
+): boolean {
+    switch (commandId) {
+        case 'rtc-absence-connect':
+            return true;
+        case 'mixed-settle':
+            return value.commandId === commandId && value.iterations === 11 && value.childResultCount === 11 &&
+                value.passed === 11 && value.failed === 0 && value.cancelled === false;
+        case 'rtc-absence-send-control':
+            return identity.sent.size > 0;
+        case 'rtc-absence-positive-control': {
+            const receipt = decodeCommandReceipt(identity.runId, value.event);
+            return value.matched === true && value.absent === undefined && receipt?.peerId === identity.session &&
+                receipt.remotePeerId !== identity.session && receipt.actor !== identity.client &&
+                receipt.actor.trim().length > 0;
+        }
+        case 'rtc-absence-no-leak-probe':
+        case 'rtc-absence-no-send-failures':
+            return value.matched === false && value.absent === true && value.event === undefined;
+        case 'rtc-absence-stats':
+            return Number.isSafeInteger(value.atEpochMs) && isJsonObject(value.counters) &&
+                Number.isSafeInteger(value.counters.commands);
+    }
+}
+
+function decodeCommandReceipt(runId: string, event: JsonValue | undefined) {
+    const roomRef = { ...mixedRtcRoomScope, groupId: runId };
+    if (
+        !isJsonObject(event) || !isJsonObject(event.payload) || event.replayed === true ||
+        event.payload.replayed === true ||
+        !matchesFleetRoom(event, roomRef) || !matchesFleetRoom(event.payload, roomRef)
+    ) {
+        return undefined;
+    }
+    return decodeReceipt(runId, event);
+}
+
+function matchMessages(
+    evidence: FleetEvidence,
+    index: FleetIndex,
+    candidate: CommandIdentity
+): Pick<CommandObservation, 'outboundReceipts' | 'inboundReceipts'> {
     const outbound = new Set<string>();
     const inbound = new Set<string>();
     for (const row of evidence.events) {
         if (!isJsonObject(row) || row.replayed === true) {
             continue;
         }
-        const receipt = decodeReceipt(evidence.runId, row.value);
+        const receipt = decodeCommandReceipt(evidence.runId, row.value);
         if (!receipt) {
             continue;
         }
@@ -115,8 +187,6 @@ function matchMessages(evidence: FleetEvidence, index: FleetIndex, candidate: Co
         }
     }
     return {
-        agentId: candidate.agentId,
-        sent: candidate.sent.size,
         outboundReceipts: outbound.size,
         inboundReceipts: inbound.size
     };

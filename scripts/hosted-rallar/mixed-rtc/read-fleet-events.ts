@@ -1,4 +1,5 @@
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import { resolveFleetCommands } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-commands.ts';
 import { isFleetFormationCandidate } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-formation-diagnostic.ts';
 import {
     decodeReceipt,
@@ -34,8 +35,7 @@ export async function readFleetEvents(response: Response, runId: string): Promis
                 if (
                     isFleetFormationCandidate(event, roomRef) ||
                     decodeReceipt(runId, event) !== undefined ||
-                    (event.kind === 'result' && event.topic === 'rallar.bb.command.result' &&
-                        (row.commandId === 'rtc-absence-connect' || row.commandId === 'rtc-absence-send-control'))
+                    resolveFleetCommands(row, event).length > 0
                 ) {
                     events.push(row);
                 }

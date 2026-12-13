@@ -99,3 +99,30 @@ it('discards definitively foreign diagnostics while keeping conflicting scope ev
     const response = new Response([foreign, conflict, wrongScope, inScope].map((row) => JSON.stringify(row)).join('\n'));
     expect(await readFleetEvents(response, 'trial')).toEqual([conflict, inScope]);
 });
+
+it('streams only top-level mixed recipe command results and keeps conflicting evidence for analysis', async () => {
+    const ids = [
+        'rtc-absence-connect',
+        'mixed-settle',
+        'rtc-absence-send-control',
+        'rtc-absence-positive-control',
+        'rtc-absence-no-leak-probe',
+        'rtc-absence-no-send-failures',
+        'rtc-absence-stats'
+    ];
+    const result = (commandId: string) => ({
+        agentId: 'github-01',
+        commandId,
+        value: { kind: 'result', topic: 'rallar.bb.command.result', commandId, payload: { commandId } }
+    });
+    const selected = [...ids.map(result), { ...result('rtc-absence-stats'), commandId: 'other' }, result('rtc-absence-stats')];
+    const rows = [
+        result('rtc-absence-ensure-group'),
+        result('mixed-settle:i1:c1:mixed-settle-stats'),
+        result('other'),
+        { commandId: 'rtc-absence-stats', value: { kind: 'stats', topic: 'rallar.bb.stats' } },
+        ...selected
+    ];
+    const response = new Response(rows.map((row) => JSON.stringify(row)).join('\n'));
+    expect(await readFleetEvents(response, 'trial')).toEqual(selected);
+});
