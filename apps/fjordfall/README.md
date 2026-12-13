@@ -19,6 +19,16 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 [Desktop Home](first-play/desktop-home.png) · [Returning on tablet](first-play/tablet-returning.png) · [Phone Home](first-play/phone-home.png)
 
+## Preview motion before placing a creation
+
+In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.
+
+- **Bob** rises and settles gently. It works even when nobody touches the object. The **Bounce** ability still launches a player who touches it.
+- **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
+- Pause, adjust speed from 0.25× to 3× and resume. Cancel leaves your draft untouched. **Keep** adds one undoable animation, replacing the previous whole-creation clip if there is one. It leaves separate part animations in place. Use **Animate** to refine keyframes, triggers or the pivot, then **Place in world**.
+
+[Desktop motion picker](first-play/desktop-quick-motion.png) · [Phone motion picker](first-play/phone-quick-motion.png) · [Landscape replacement warning](first-play/phone-quick-landscape.png)
+
 ## Release a swimmer
 
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer. [Desktop preview](first-play/desktop-water-colour.png) · [Phone preview](first-play/phone-water-colour.png)

@@ -1,6 +1,6 @@
 import type { ObjectPart } from './part-selection.ts';
 
-export const presets = ['Flap', 'Swing', 'Pulse', 'Bounce', 'Shake', 'Spin'] as const;
+export const presets = ['Flap', 'Swing', 'Pulse', 'Bob', 'Bounce', 'Shake', 'Spin'] as const;
 export type Axis = 'x' | 'y' | 'z';
 export type Triple = readonly [number, number, number];
 export interface PartPose {
@@ -27,6 +27,7 @@ export function createClip(name: typeof presets[number], axis: Axis, travel: num
         Flap: [0, 45, -35, 0],
         Swing: [0, 60, 0, -60, 0],
         Pulse: [1, 1.35, 1],
+        Bob: Array.from({ length: 17 }, (_, i) => travel * (1 - Math.cos(i * Math.PI / 8)) / 2),
         Bounce: [0, travel, 0],
         Shake: [0, travel, -travel, travel, -travel, 0],
         Spin: [0, 360]
@@ -37,7 +38,9 @@ export function createClip(name: typeof presets[number], axis: Axis, travel: num
             return { ...key, scale: value };
         }
         const vector: Triple = axis === 'x' ? [value, 0, 0] : axis === 'y' ? [0, value, 0] : [0, 0, value];
-        return name === 'Bounce' || name === 'Shake' ? { ...key, translation: vector } : { ...key, rotation: vector };
+        return name === 'Bob' || name === 'Bounce' || name === 'Shake'
+            ? { ...key, translation: vector }
+            : { ...key, rotation: vector };
     });
     return { name, duration: 1, speed: 1, loop: true, reverse: false, repeat: 1, keys };
 }

@@ -44,3 +44,14 @@ it('snaps a decimal-duration loop at tick 18 while preserving both sides and fin
     expect(sampleAnimation({ ...short, loop: false }, 18 / 60).translation[0]).toBe(10);
     expect(sampleAnimation({ ...short, reverse: true }, 18 / 60).translation[0]).toBe(10);
 });
+
+it('eases Bob in and out at the top and bottom without the sharp reversal of Bounce', () => {
+    const bob = createClip('Bob', 'y', 4);
+    expect(bob.loop).toBe(true);
+    expect(sampleAnimation(bob, 0).translation).toEqual([0, 0, 0]);
+    expect(sampleAnimation(bob, .125).translation[1]).toBeLessThan(1);
+    expect(sampleAnimation(bob, .5).translation).toEqual([0, 4, 0]);
+    expect(sampleAnimation(bob, .875).translation[1]).toBeCloseTo(sampleAnimation(bob, .125).translation[1]);
+    expect(sampleAnimation(bob, 1).translation).toEqual([0, 0, 0]);
+    expect(sampleAnimation(createClip('Bounce', 'y', 4), .125).translation[1]).toBe(1);
+});

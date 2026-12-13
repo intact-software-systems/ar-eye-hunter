@@ -51,3 +51,26 @@ export function prepareIsland({ studio, item }: { studio: Studio; item: WorldObj
         fish
     };
 }
+
+interface Release {
+    readonly destination: Destination;
+    readonly world: FjordWorld;
+    readonly fish: WorldObject;
+    readonly play: boolean;
+}
+export async function releaseSwimmer(studio: Studio, { destination, world, fish, play }: Release) {
+    if (typeof destination === 'string') {
+        await studio.files.switchWorld(world);
+    }
+    else if (destination === studio.snapshot().world) {
+        if (!await studio.releaseHere(destination, fish)) {
+            return;
+        }
+    }
+    else {
+        await studio.files.addCreation(destination, fish);
+    }
+    if (play && studio.snapshot().world.id === world.id) {
+        studio.mode('Play', fish.id);
+    }
+}

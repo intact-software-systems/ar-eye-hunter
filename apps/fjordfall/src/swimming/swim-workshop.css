@@ -162,3 +162,61 @@ dialog.swim-workshop {
     .swim-workshop:has(.release-controls + fieldset) fieldset {gap:8px;}
     .swim-workshop:has(.release-controls + fieldset) fieldset button {flex-basis:104px;}
 }
+
+.motion-picker {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 6px;
+}
+.motion-picker button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 2px;
+    min-height: 72px;
+}
+.motion-picker button[aria-pressed=true] {
+    background: #143c40;
+    border-color: var(--mint);
+}
+.swim-workshop:has(.motion-picker) .swim-window { min-height: min(40dvh,55vw); }
+@media (max-height: 540px) {
+    .swim-workshop:has(.motion-picker) .swim-window { min-height: 30dvh; }
+    .motion-picker button { min-height: 44px; flex-direction: row; padding: 4px; }
+}
+
+.motion-controls {
+    display: grid;
+    gap: 10px;
+    align-content: center;
+}
+.motion-controls input { min-width: 0; }
+@media (min-width: 780px), (orientation: landscape) and (min-width: 560px) {
+    dialog.swim-workshop[open]:has(.motion-picker) {
+        display: grid;
+        width: min(94vw,1080px);
+        grid-template-columns: minmax(0,1fr) clamp(255px,36vw,350px);
+    }
+    .swim-workshop:has(.motion-picker) > :is(.row:first-child,[role=alert]) { grid-column: 1/-1; }
+    .swim-workshop:has(.motion-picker) .swim-window { min-height: min(50dvh,42vw); }
+    .motion-picker { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+    dialog.swim-workshop[open]:has(.motion-picker) {
+        padding: 8px;
+        gap: 6px;
+        grid-template-columns: minmax(0,1fr) clamp(280px,42vw,340px);
+    }
+    .motion-controls {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: 6px;
+        font-size: 13px;
+    }
+    .motion-controls > :not(button) { grid-column: 1/-1; }
+    .motion-controls > button { grid-row: 4; padding: 4px; }
+    .motion-controls > button:only-of-type { grid-column: 1/-1; }
+    .motion-controls .motion-picker { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .motion-picker button { flex-direction: column; gap: 1px; }
+    .motion-picker svg { height: 19px; }
+    .motion-controls small { font-size: 12px; }
+}

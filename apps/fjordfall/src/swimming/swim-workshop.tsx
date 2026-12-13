@@ -1,17 +1,24 @@
 import { Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
+import { saveAnimation } from '../parts/animation-track.ts';
 import { type Swimming, type SwimPoint } from '../play/swim.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
-import { type WorldObject } from '../world/fjord-world.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
+import { MotionPicker, motionPreview, type QuickMotion } from './motion-picker.tsx';
 import { PersonalityPicker } from './personality-picker.tsx';
-import { hasReleaseSite, prepareIsland, releaseDestinations, type Destination } from './prepare-island.ts';
+import {
+    hasReleaseSite,
+    prepareIsland,
+    releaseDestinations,
+    releaseSwimmer,
+    type Destination
+} from './prepare-island.ts';
 import { ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
-import { SwimRecipe } from './swim-recipe.tsx';
 import { SwimmerParts } from './swimmer-parts.tsx';
 import { useSwimRoutes } from './use-swim-routes.ts';
 import './swim-workshop.css';
@@ -24,6 +31,9 @@ interface WorkshopProps {
 const emptyRoute: readonly SwimPoint[] = [];
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
 export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
+    const [choice, chooseMotion] = useState<QuickMotion>();
+    const [rate, changeRate] = useState(1);
+    const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
     const [design, setDesign] = useState<SwimmerDesign>();
     const item = useMemo(() => designSwimmer(source, design), [source, design]);
     const dialog = useRef<HTMLDialogElement>(null);
@@ -43,10 +53,11 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
         setDestination(name);
         setStep(3);
     }
-    const prepared = useMemo(() => open ? prepareIsland({ studio, item }, destination) : undefined, [
+    const prepared = useMemo(() => open && !choice ? prepareIsland({ studio, item }, destination) : undefined, [
         studio,
         item,
         open,
+        choice,
         destination
     ]);
     const trial = useMemo(() => {
@@ -71,6 +82,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
         };
     }, [prepared, speed, near, route, personality, step, placements, destination]);
     const world = trial?.world;
+    const previewWorld = quick?.world ?? world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
     const destinations = useMemo(
@@ -82,25 +94,14 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
         if (!world || !trial || issue || studio.snapshot().busy) {
             return;
         }
-        if (typeof destination === 'string') {
-            await studio.files.switchWorld(world);
-        }
-        else if (destination === view.world) {
-            if (!await studio.releaseHere(destination, trial.fish)) {
-                return;
-            }
-        }
-        else {
-            await studio.files.addCreation(destination, trial.fish);
-        }
-        if (play && studio.snapshot().world.id === world.id) {
-            studio.mode('Play', trial.fish.id);
-        }
+        await releaseSwimmer(studio, { destination, world, fish: trial.fish, play });
     }
     return (
         <>
             <button
                 onClick={() => {
+                    chooseMotion(undefined);
+                    changeRate(1);
                     setDesign(undefined);
                     setStep(0);
                     routes.reset();
@@ -127,24 +128,55 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                     <button onClick={() => dialog.current!.close()}>Cancel</button>
                 </div>
                 {issue && <p role="alert">{issue}</p>}
-                {world && trial && (
-                    <>
-                        <div className="swim-window">
-                            {!issue && (
-                                <SwimPreview
-                                    world={world}
-                                    paused={paused}
-                                    quality={studio.graphics.choice}
-                                    placement={step === 3}
-                                    editLoop={step === 3 && drawingLoop ? routes.change : undefined}
-                                />
-                            )}
+                {open && previewWorld && (
+                    <div className="swim-window">
+                        {!issue && (
+                            <SwimPreview
+                                world={previewWorld}
+                                clip={quick?.motion.clip}
+                                rate={rate}
+                                paused={paused}
+                                quality={studio.graphics.choice}
+                                placement={step === 3}
+                                editLoop={step === 3 && drawingLoop ? routes.change : undefined}
+                            />
+                        )}
 
+                        {step !== 0 && (
                             <button onClick={() => setPaused(!paused)}>
                                 {paused ? 'Resume preview' : 'Pause preview'}
                             </button>
-                        </div>
-                        {step === 0 && <SwimRecipe item={source} choose={() => setStep(1)} />}
+                        )}
+                    </div>
+                )}
+                {open && step === 0 && (
+                    <MotionPicker
+                        item={source}
+                        paused={paused}
+                        toggle={() => setPaused(!paused)}
+                        choice={choice}
+                        choose={chooseMotion}
+                        speed={rate}
+                        changeSpeed={changeRate}
+                        swim={() => {
+                            chooseMotion(undefined);
+                            setStep(1);
+                        }}
+                        keep={() => {
+                            if (
+                                quick &&
+                                saveAnimation({ studio, item: source }, {
+                                    ...quick.motion,
+                                    clip: { ...quick.motion.clip, speed: rate }
+                                })
+                            ) {
+                                dialog.current!.close();
+                            }
+                        }}
+                    />
+                )}
+                {world && trial && (
+                    <>
                         {step === 1 && (
                             <>
                                 <SwimmerParts
