@@ -87,3 +87,38 @@ it('matches the scanned column colours when an edit leaves actual water depth un
     }
     expect(colours({ '-40,-1,27': 'Water' })).toEqual(colours({}));
 });
+
+it('shades only the sheltered corners by a wall beyond the loaded chunk, leaving water transparent to light', () => {
+    const base = createTerrain('Blank world', 256, 0);
+    const mesh = new TerrainMesh();
+    function top(edits: typeof base.edits) {
+        mesh.update({ ...base, edits }, { x: 15, z: 4 }, 0);
+        mesh.buildNext();
+        const ray = new THREE.Raycaster(new THREE.Vector3(15.5, 5, 4.5), new THREE.Vector3(0, -1, 0));
+        const hit = ray.intersectObjects<THREE.Mesh>(mesh.children)[0];
+        expect(hit.point.y).toBe(0);
+        const geometry = hit.object.geometry;
+        const position = geometry.getAttribute('position');
+        const color = geometry.getAttribute('color');
+        const corners = new Map<string, number>();
+        const start = hit.faceIndex! - hit.faceIndex! % 2;
+        for (let i = start * 3; i < start * 3 + 6; i++) {
+            const index = geometry.index!.getX(i);
+            corners.set([position.getX(index), position.getZ(index)].join(','), color.getY(index));
+        }
+        expect(corners.size).toBe(4);
+        return corners;
+    }
+    const open = top({});
+    const wall = top({ '16,0,4': 'Wood' });
+    const nook = top({ '16,0,4': 'Wood', '15,0,5': 'Rock' });
+    const diagonal = top({ '16,0,5': 'Rock' });
+    expect(wall.get('16,4')).toBeLessThan(open.get('16,4')! * .9);
+    expect(wall.get('15,4')).toEqual(open.get('15,4'));
+    expect(nook.get('16,5')).toBeLessThan(wall.get('16,5')!);
+    expect(diagonal.get('16,5')).toBeLessThan(open.get('16,5')!);
+    expect(diagonal.get('16,4')).toEqual(open.get('16,4'));
+    expect(top({ '16,0,4': 'Water' })).toEqual(open);
+    expect(top({})).toEqual(open);
+    mesh.dispose();
+});

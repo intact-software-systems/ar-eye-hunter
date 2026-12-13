@@ -14,7 +14,17 @@ const palette: Record<TerrainMaterial, string> = {
     Sand: '#e1c58e',
     Air: '#ffffff'
 };
-const directions = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const directions = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(([x, y, z]) => {
+    const normal = new THREE.Vector3(x, y, z);
+    const u = new THREE.Vector3(y, z, x);
+    const v = normal.clone().cross(u);
+    const offsets = corners.map(([a, b]) =>
+        new THREE.Vector3(.5, .5, .5)
+            .addScaledVector(normal, .5).addScaledVector(u, a / 2).addScaledVector(v, b / 2)
+    );
+    return { normal, u, v, offsets };
+});
 // Count contiguous water next to a visible face. Edited pools can sit above or below sea level.
 function waterDepth(world: Terrain, start: Cell, step: number) {
     if (!columnEdits(world, start.x, start.z).length) {
@@ -46,28 +56,61 @@ function faceTint(material: TerrainMaterial, depth: number) {
     return color.lerp(water, .5);
 }
 
+const fullLight = [1, 1, 1, 1];
+
+function cornerLight(world: Terrain, outside: Cell, axes: { u: THREE.Vector3; v: THREE.Vector3; }) {
+    const { u, v } = axes;
+    function solid(a: number, b: number) {
+        const material = terrainCell(world, {
+            x: outside.x + a * u.x + b * v.x,
+            y: outside.y + a * u.y + b * v.y,
+            z: outside.z + a * u.z + b * v.z
+        });
+        return material !== 'Air' && material !== 'Water';
+    }
+    const sides = [solid(0, -1), solid(1, 0), solid(0, 1), solid(-1, 0)];
+    return corners.map(([a, b], i) => {
+        const walls = Number(sides[i]) + Number(sides[(i + 3) % 4]);
+        if (walls === 2) {
+            return .38;
+        }
+        return 1 - walls * .24 - (solid(a, b) ? .15 : 0);
+    });
+}
+
 class Faces {
+    private readonly world: Terrain;
+    constructor(world: Terrain) {
+        this.world = world;
+    }
     readonly coordinates: number[] = [];
     readonly colors: number[] = [];
     readonly indices: number[] = [];
     readonly water: number[] = [];
-    add(center: THREE.Vector3, normal: THREE.Vector3, face: { material: TerrainMaterial; depth: number; }) {
-        const u = new THREE.Vector3(normal.y, normal.z, normal.x);
-        const v = normal.clone().cross(u);
+    add(
+        cell: Cell,
+        axes: typeof directions[number],
+        face: { material: TerrainMaterial; depth: number; outside: Cell; }
+    ) {
         const base = this.coordinates.length / 3;
         const { material, depth } = face;
         const color = faceTint(material, depth).multiplyScalar(
-            0.95 + 0.05 * Math.sin(center.x * 23 + center.z * 9)
+            0.95 + 0.05 * Math.sin((cell.x + .5) * 23 + (cell.z + .5) * 9)
         );
-        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-            this.coordinates.push(
-                ...center.clone().addScaledVector(normal, 0.5).addScaledVector(u, a / 2).addScaledVector(v, b / 2)
-                    .toArray()
-            );
-            this.colors.push(color.r, color.g, color.b);
+        const light = depth ? fullLight : cornerLight(this.world, face.outside, axes);
+        for (let i = 0; i < 4; i++) {
+            const offset = axes.offsets[i];
+            this.coordinates.push(cell.x + offset.x, cell.y + offset.y, cell.z + offset.z);
+            this.colors.push(color.r * light[i], color.g * light[i], color.b * light[i]);
         }
         const indices = material === 'Water' ? this.water : this.indices;
-        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        // Join the darker pair so a single shaded corner fades naturally across the face.
+        if (light[0] + light[2] > light[1] + light[3]) {
+            indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
+        }
+        else {
+            indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
     }
     geometry() {
         const geometry = new THREE.BufferGeometry();
@@ -88,7 +131,7 @@ function column(world: Terrain, x: number, z: number) {
     if (world.landscape === 'Sky Islands') {
         candidates.add(level - 6);
     }
-    for (const [dx, , dz] of directions) {
+    for (const { normal: { x: dx, z: dz } } of directions) {
         const neighbor = baseLevel(world, x + dx, z + dz);
         const bottom = world.landscape === 'Sky Islands' ? level - 6 : Math.max(-256, neighbor);
         for (let y = bottom; y < level; y++) {
@@ -108,7 +151,8 @@ function addCellFaces(faces: Faces, world: Terrain, cell: Cell) {
         return;
     }
     const { x, y, z } = cell;
-    for (const [dx, dy, dz] of directions) {
+    for (const axes of directions) {
+        const { x: dx, y: dy, z: dz } = axes.normal;
         const neighbour = { x: x + dx, y: y + dy, z: z + dz };
         const other = terrainCell(world, neighbour);
         if (other !== 'Air' && !(other === 'Water' && material !== 'Water')) {
@@ -121,12 +165,16 @@ function addCellFaces(faces: Faces, world: Terrain, cell: Cell) {
         else if (other === 'Water') {
             depth = waterDepth(world, neighbour, 1);
         }
-        faces.add(new THREE.Vector3(x + .5, y + .5, z + .5), new THREE.Vector3(dx, dy, dz), { material, depth });
+        faces.add(cell, axes, {
+            material,
+            depth,
+            outside: neighbour
+        });
     }
 }
 
 export function buildChunk(world: Terrain, origin: GroundPoint) {
-    const faces = new Faces();
+    const faces = new Faces(world);
     for (let x = origin.x; x < origin.x + 16; x++) {
         for (let z = origin.z; z < origin.z + 16; z++) {
             if (!inside(world, x, z)) {

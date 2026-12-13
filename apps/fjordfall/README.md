@@ -223,3 +223,11 @@ npx tsx -e "import {buildChunk} from './apps/fjordfall/src/scene/build-chunk.ts'
 ```
 
 In another 24 browser runs with depth shading enabled, the dense desktop 95th percentile frame interval measured 28.8–30.7 ms and the edited island measured 18.0–18.2 ms. The dense result overlaps the original measurements. The local chunk timing improvement does not establish an improvement in browser frame rate.
+
+### Terrain corner lighting
+
+Voxel terrain receives ambient occlusion when a chunk is built. Each exposed corner samples the two adjacent blocks and the diagonal just outside the face, including across an unloaded chunk boundary. Water admits light. Submerged surfaces retain their depth tint. Editing the terrain rebuilds the affected lighting without adding a rendering pass.
+
+On this development machine, 49 detailed Archipelago chunks took 71.5 ms median process CPU time at `fdb7b99d4e` and 75.5 ms with corner lighting. The first implementation took 88 ms. Reusing face orientations and corner offsets reduced that cost. These measurements cover generation and disposal, not GPU frame times. Wall-clock timings varied under load.
+
+To compare, run the same 49-chunk loop above with `starterTerrain('Archipelago')` from `terrain/starter-terrain.ts`. Alternate the old and new builders in each pair, reversing order on alternate pairs. Discard four warm-up pairs, then record twelve. Sum the user and system deltas from `process.cpuUsage()` per pass and divide by 1,000 for milliseconds.
