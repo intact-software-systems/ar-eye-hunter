@@ -229,6 +229,9 @@ function validateAppliedEffectResult(
     ) {
         throw invalidResult(`${label} update resulting revision does not match`);
     }
+    if (effect.operation === 'update-current-value' && resultingRevision <= effect.expectedRevision) {
+        throw invalidResult(`${label} current-value revision did not advance`);
+    }
     return {
         status: 'applied',
         effectId: effect.effectId,

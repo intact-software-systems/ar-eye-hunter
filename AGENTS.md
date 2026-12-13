@@ -81,6 +81,9 @@ TypeScript is the repository's language for all production source, browser
 apps, servers, `packages/**`, tests, and tooling. JavaScript-family source is
 reserved for ecosystem-required entry points and configuration. Do not
 introduce another language (Python, Java, etc.) without explicit approval.
+Python is permitted only for `scripts/prepare-game-assets/blender/export-glb.py`.
+It runs only inside Blender and uses its bundled modules to export a staged
+GLB. Keep orchestration, validation, optimisation and publication in TypeScript.
 
 ## Current Standards And Historical Plans
 

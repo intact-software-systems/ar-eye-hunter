@@ -199,7 +199,7 @@ export function planNeonAvatarCameraPose({
     const distance = 6.2 - Math.sin(pitch) * 1.1;
     const height = 3.05 + Math.sin(pitch) * 1.7;
     const target = avatarPosition
-        .add(new Vector3(0, 1.32, 0))
+        .add(new Vector3(0, 0.74, 0))
         .add(forward.scale(1.2));
     const position = avatarPosition
         .subtract(forward.scale(distance))

@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import type { AdaptiveModels } from '../../../packages/game-assets/adaptive-models.ts';
 import { installAnimationFrameGate } from '../../../packages/shared-test/install-animation-frame-gate.ts';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
@@ -172,10 +173,11 @@ roomBrowserTest(
             await assertRunningMatch(aliceOperations, bobOperations);
             const canvas = bob.getByLabel('AR Eye Hunter gameplay canvas');
             const shotsBefore = Number(await canvas.getAttribute('data-arena-shot-sequence'));
-            await canvas.click({ position: { x: 400, y: 200 } });
+            await clickArenaCanvas(canvas, { x: 400, y: 200 });
             await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence')))
                 .toBeGreaterThan(shotsBefore);
             await bob.keyboard.press('Escape');
+            expect(await bob.evaluate(() => document.pointerLockElement === null)).toBe(true);
             await expect(aliceOperations.getByLabel('Account reference', { exact: true })).toHaveValue('alice');
             await expect(bobOperations.getByLabel('Account reference', { exact: true })).toHaveValue('bob');
             await expect(aliceOperations.locator('.room-row.active')).toHaveAttribute(
@@ -189,6 +191,12 @@ roomBrowserTest(
         });
     }
 );
+
+async function clickArenaCanvas(canvas: Locator, position?: { x: number; y: number; }): Promise<void> {
+    await canvas.click({ position });
+    // Synthetic Escape leaves headless Linux Chromium generating pointer moves under lock.
+    await canvas.page().evaluate(() => document.exitPointerLock());
+}
 
 async function signIn(page: Page, username: string) {
     await page.goto('http://127.0.0.1:5186/');
@@ -250,7 +258,7 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Play without session' }).click();
         const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-        await canvas.click();
+        await clickArenaCanvas(canvas);
         await page.keyboard.down('w');
         await page.waitForTimeout(500);
         await page.keyboard.up('w');
@@ -273,20 +281,18 @@ roomBrowserTest('director canvas shots keep current room state and reuse shaders
     await page.evaluate(() => window.dispatchEvent(new Event('test-pause-animation-frames')));
     await page.getByRole('button', { name: 'Accept match snapshot' }).click();
     await expect(page.getByTestId('accepted-match')).toHaveText('accepted-match');
-    await canvas.click({ position: { x: 320, y: 240 } });
+    await clickArenaCanvas(canvas, { x: 320, y: 240 });
     await expect(page.getByTestId('shot-hit')).toHaveText('true');
     await expect(page.getByTestId('published-match')).toHaveText('accepted-match');
-    await page.evaluate(() => document.exitPointerLock());
     await page.getByRole('button', { name: 'Change room' }).click();
     await page.evaluate(() => window.dispatchEvent(new Event('test-resume-animation-frames')));
     await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
     await expect(canvas).toHaveAttribute('data-arena-pointer-down-count', '0');
     await expect(page.getByTestId('published-match')).toHaveText('none');
-    await canvas.click({ position: { x: 320, y: 240 } });
+    await clickArenaCanvas(canvas, { x: 320, y: 240 });
     await expect(page.getByTestId('shot-hit')).toHaveText('true');
     await expect(page.getByTestId('published-room')).toHaveText('replacement-arena');
     await expect(page.getByTestId('published-match')).toHaveText('none');
-    await page.evaluate(() => document.exitPointerLock());
     await page.getByRole('button', { name: 'Change player' }).click();
     await expect(canvas).toHaveAttribute('data-arena-pointer-down-count', '0');
     await page.getByRole('button', { name: 'Inspect renderer' }).click();
@@ -364,6 +370,45 @@ async function inspectRendererFrame(page: Page): Promise<RendererFrameInspection
     return JSON.parse(await page.getByTestId('renderer-frame-inspection').innerText());
 }
 
+async function readModelLevels(canvas: Locator): Promise<readonly (number | undefined)[]> {
+    const state: AdaptiveModels.Diagnostics = JSON.parse((await canvas.getAttribute('data-arena-models'))!);
+    expect(
+        state.placements.every((entry) => entry.wanted === undefined || entry.visible && entry.level === entry.wanted)
+    ).toBe(true);
+    return state.placements.map((entry) => entry.visible ? entry.level : undefined);
+}
+
+async function waitForIdleFrame(
+    canvas: Locator,
+    size?: Pick<RendererFrameInspection, 'width' | 'height'>
+): Promise<void> {
+    await expect(async () => {
+        await readModelLevels(canvas);
+        expect(await inspectRendererFrame(canvas.page())).toMatchObject({ loops: 0, ready: true, ...size });
+    }).toPass({ timeout: 8000 });
+}
+
+async function assertIdleResize(page: Page, initial: RendererFrameInspection): Promise<RendererFrameInspection> {
+    const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
+    const revision = await canvas.getAttribute('data-arena-snapshot-revision');
+    const before = await readModelLevels(canvas);
+    const resize = page.getByRole('button', { name: 'Resize arena', exact: true });
+    await resize.click();
+    await waitForIdleFrame(canvas, { width: 720, height: 400 });
+    const after = await readModelLevels(canvas);
+    const resized = await inspectRendererFrame(page);
+    const changed = after.filter((level, index) => level !== undefined && level !== before[index]);
+    // A detail replacement may invalidate one frame per newly visible placement.
+    expect(resized.frame).toBeGreaterThan(initial.frame);
+    expect(resized.frame).toBeLessThanOrEqual(initial.frame + 1 + changed.length);
+    await resize.click();
+    await page.waitForTimeout(250);
+    const unchanged = await inspectRendererFrame(page);
+    expect(unchanged).toEqual({ ...resized, frame: resized.frame + 1 });
+    expect(await canvas.getAttribute('data-arena-snapshot-revision')).toBe(revision);
+    return unchanged;
+}
+
 roomBrowserTest.describe('untouched mobile preview', () => {
     roomBrowserTest.use({ hasTouch: true });
     for (const action of ['Fire', 'Jump', 'Move and sprint', 'Look and aim', 'Gyro']) {
@@ -377,11 +422,13 @@ roomBrowserTest.describe('untouched mobile preview', () => {
                     .pathname;
             await page.goto(`/@fs${fixture}`);
             await page.getByRole('button', { name: 'Open untouched preview', exact: true }).click();
-            await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
             const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
+            await waitForIdleFrame(canvas);
             if (action === 'Gyro') {
+                await page.context().grantPermissions(['gyroscope', 'accelerometer', 'magnetometer']);
                 await page.getByRole('button', { name: 'Tune', exact: true }).click();
                 await page.getByRole('button', { name: 'Enable gyro fine-aim', exact: true }).click();
+                await expect(page.getByRole('button', { name: 'Gyro fine-aim on' })).toBeVisible();
                 expect((await inspectRendererFrame(page)).loops).toBe(0);
                 await page.evaluate(() => {
                     window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 0, gamma: 0 }));
@@ -435,20 +482,16 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Open untouched preview', exact: true }).click();
         const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-        await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
+        await waitForIdleFrame(canvas);
         const initial = await inspectRendererFrame(page);
-        expect(initial.ready).toBe(true);
         await page.getByRole('textbox', { name: 'Ops note', exact: true }).pressSequentially('wasd');
         await page.waitForTimeout(250);
         expect(await inspectRendererFrame(page)).toEqual(initial);
-        await page.getByRole('button', { name: 'Resize arena', exact: true }).click();
-        await expect.poll(async () => (await inspectRendererFrame(page)).frame).toBe(initial.frame + 1);
-        expect((await inspectRendererFrame(page)).loops).toBe(0);
-        await canvas.click({ position: { x: 320, y: 200 } });
+        await assertIdleResize(page, initial);
+        await clickArenaCanvas(canvas, { x: 320, y: 200 });
         await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence'))).toBeGreaterThan(0);
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(1);
         await page.keyboard.press('Escape');
-        await page.evaluate(() => document.exitPointerLock());
         await page.getByRole('button', { name: 'Join fixture room', exact: true }).click();
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(1);
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
@@ -480,32 +523,37 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Enter native match', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-match-id', 'native-match-1');
         await inspectRendererFrame(page);
+        const controls = page.getByTestId('native-controls');
+        const readMoveZ = async () => {
+            const message = await controls.innerText();
+            return message ? JSON.parse(message).controls.moveZ : undefined;
+        };
+        // Hover makes the canvas focusable without firing a shot or locking the pointer.
+        await canvas.hover();
+        await canvas.focus();
         await page.keyboard.down('w');
+        await expect.poll(readMoveZ).toBe(1);
         await page.getByRole('button', { name: 'Finish native match', exact: true }).click();
         // interaction: a terminal view submits its final frame, then owns no ongoing graphics loop.
-        await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
         await expect(canvas).toHaveAttribute('data-arena-snapshot-revision', '40');
+        await waitForIdleFrame(canvas);
         const terminal = await inspectRendererFrame(page);
-        expect(terminal.ready).toBe(true);
         await page.getByRole('button', { name: 'Poll unchanged native match', exact: true }).click();
         await page.getByRole('button', { name: 'Poll unchanged native match', exact: true }).click();
         // The absence of frame submissions is the graphics lifecycle contract, across decoded poll objects.
         await page.waitForTimeout(250);
         expect(await inspectRendererFrame(page)).toEqual(terminal);
-        await page.getByRole('button', { name: 'Resize arena', exact: true }).click();
-        await expect.poll(async () => (await inspectRendererFrame(page)).frame).toBe(terminal.frame + 1);
-        expect(await inspectRendererFrame(page)).toMatchObject({ loops: 0, width: 720, height: 400 });
+        const resized = await assertIdleResize(page, terminal);
         await page.getByRole('button', { name: 'Update terminal revision', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-snapshot-revision', '41');
-        await expect.poll(async () => (await inspectRendererFrame(page)).frame).toBe(terminal.frame + 2);
+        await expect.poll(async () => (await inspectRendererFrame(page)).frame).toBe(resized.frame + 1);
         await page.getByRole('button', { name: 'Show another terminal game', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-match-id', 'another-terminal-match');
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
         await page.getByRole('button', { name: 'Enter next native match', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-match-id', 'native-match-2');
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(1);
-        await expect.poll(async () => JSON.parse(await page.getByTestId('native-controls').innerText()).controls.moveZ)
-            .toBe(0);
+        await expect.poll(readMoveZ).toBe(0);
         await page.keyboard.up('w');
         const resumed = await inspectRendererFrame(page);
         await expect.poll(async () => (await inspectRendererFrame(page)).frame).toBeGreaterThan(resumed.frame);
@@ -549,9 +597,8 @@ roomBrowserTest(
         expect((await inspectRendererFrame(page)).loops).toBe(0);
         await page.getByRole('button', { name: 'Mount arena', exact: true }).click();
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-        await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(0);
+        await waitForIdleFrame(canvas);
         const initial = await inspectRendererFrame(page);
-        expect(initial.ready).toBe(true);
         await page.getByRole('button', { name: 'Poll unchanged native match', exact: true }).click();
         await page.waitForTimeout(250);
         expect(await inspectRendererFrame(page)).toEqual(initial);

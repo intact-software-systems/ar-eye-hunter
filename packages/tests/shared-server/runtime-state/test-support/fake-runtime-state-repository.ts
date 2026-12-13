@@ -1,4 +1,5 @@
 import type {
+    RuntimeStateGuardedBatchCurrentValueUpdate,
     RuntimeStateGuardedBatchExactUpdate,
     RuntimeStateGuardedBatchResult,
     RuntimeStateGuardedBatchWrite
@@ -45,7 +46,7 @@ export class FakeRuntimeStateRepository
     ): Promise<T> {
         if (this.serializeTransactions) {
             const previous = this.transactionTail;
-            const next = createDeferred();
+            const next = Promise.withResolvers<void>();
             this.transactionTail = next.promise;
             await previous;
             try {
@@ -193,19 +194,27 @@ export class FakeRuntimeStateRepository
         return await this.applyRevisionUpdate(input);
     }
 
-    async upsertIfExactPredecessor(input: RuntimeStateGuardedBatchExactUpdate): Promise<RuntimeStateConditionalWriteResult> {
+    async upsertIfExactPredecessor(
+        input: RuntimeStateGuardedBatchExactUpdate | RuntimeStateGuardedBatchCurrentValueUpdate
+    ): Promise<RuntimeStateConditionalWriteResult> {
         return await this.applyRevisionUpdate(input);
     }
 
     private async applyRevisionUpdate(
-        input: RuntimeStateRevisionWriteInput | RuntimeStateGuardedBatchExactUpdate
+        input: RuntimeStateRevisionWriteInput | RuntimeStateGuardedBatchExactUpdate | RuntimeStateGuardedBatchCurrentValueUpdate
     ): Promise<RuntimeStateConditionalWriteResult> {
         const { namespace, key, value, expireAtTimestamp, expectedRevision } = input;
         assertRuntimeStateUpsertExpectedRevision(expectedRevision);
         await this.beforeConditionalWrite?.('upsertIfRevision', namespace, key);
         const compositeKey = this.toKey(namespace, key);
         const current = this.data.get(compositeKey);
-        if (!current || current.revision !== expectedRevision || ('expectedValue' in input && current.value !== input.expectedValue)) {
+        if (!current || ('expectedValue' in input && current.value !== input.expectedValue)) {
+            return { status: 'conflict' };
+        }
+        const matches = 'operation' in input && input.operation === 'update-current-value'
+            ? current.revision >= expectedRevision && current.expireAtTimestamp === expireAtTimestamp
+            : current.revision === expectedRevision;
+        if (!matches) {
             return { status: 'conflict' };
         }
 
@@ -281,25 +290,4 @@ export class FakeRuntimeStateRepository
     private toStoreKey(compositeKey: string): string {
         return compositeKey.slice(this.toNamespace(compositeKey).length + 2);
     }
-}
-
-interface Deferred {
-    readonly promise: Promise<void>;
-    resolve(): void;
-}
-
-function createDeferred(): Deferred {
-    let resolvePromise: (() => void) | undefined;
-    const promise = new Promise<void>((resolve) => {
-        resolvePromise = resolve;
-    });
-    return {
-        promise,
-        resolve() {
-            if (resolvePromise === undefined) {
-                throw new Error('Deferred transaction release is unavailable');
-            }
-            resolvePromise();
-        }
-    };
 }

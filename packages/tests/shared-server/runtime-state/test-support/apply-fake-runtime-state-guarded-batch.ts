@@ -112,7 +112,7 @@ async function applyGuardedBatchEffect(
     }
     const result = effect.operation === 'insert'
         ? await repository.insertIfAbsent(effect)
-        : effect.operation === 'update-exact'
+        : effect.operation === 'update-exact' || effect.operation === 'update-current-value'
         ? await repository.upsertIfExactPredecessor(effect)
         : effect.operation === 'update'
         ? await repository.upsertIfRevision(effect)

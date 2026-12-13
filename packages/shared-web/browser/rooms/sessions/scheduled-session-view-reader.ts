@@ -2,7 +2,11 @@ import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts'
 import type { GroupSessionPage, GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+
 import type { AuthenticatedResource } from '../../api/authenticated-resource.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
+import { ApiTransportError, isRetryableApiViewFailure } from '../../api/read-api-view.ts';
+import { TransientClockError } from '../../connection/server-clock/read-server-clock-sample.ts';
 import type { RallarScheduledSessions } from './rallar-scheduled-sessions.ts';
 
 export namespace ScheduledSessionViewReader {
@@ -23,9 +27,28 @@ export namespace ScheduledSessionViewReader {
         readonly preview: GroupSessionPreview | null;
         readonly deadlineAtEpochMs: number | null;
     }
+    export interface PreviewFailure {
+        readonly message: string;
+        readonly retryable: boolean;
+    }
 }
 
-/** Reads canonical page ranges and watched previews, anchoring phase deadlines at each response receipt. */
+/** A missing account invalidates the whole view. A forbidden room only invalidates its preview. */
+export function previewReadFailure(error: Error): ScheduledSessionViewReader.PreviewFailure {
+    if (error instanceof ApiHttpError && error.status === 401) {
+        throw error;
+    }
+    return { message: error.message, retryable: isRetryableSessionReadFailure(error) };
+}
+
+/** Payload, room and pagination failures also use TypeError. Only transport rejections may recover. */
+export function isRetryableSessionReadFailure(error: Error): boolean {
+    return error instanceof TypeError
+        ? error instanceof ApiTransportError
+        : error instanceof TransientClockError || isRetryableApiViewFailure(error);
+}
+
+/** Reads canonical page ranges and watched previews, anchoring deadlines at each response receipt. */
 export class ScheduledSessionViewReader {
     private readonly dependencies: Pick<
         RallarScheduledSessions.Dependencies,
@@ -114,16 +137,20 @@ export class ScheduledSessionViewReader {
     }
 }
 
-/** Anchor a server-observed phase when its response arrives, before waiting for other views. */
+/** A host can see an offer or entry expire before the next session phase, even without a watch notification. */
 function observeSessionDeadline(preview: GroupSessionPreview, receivedAtEpochMs: number): number | null {
     const timing = preview.timing;
-    const deadline = timing.phase === 'upcoming'
+    const phaseDeadline = timing.phase === 'upcoming'
         ? timing.lobbyOpensAtEpochMs
         : timing.phase === 'lobby'
         ? timing.startsAtEpochMs
         : timing.phase === 'start-ready'
         ? timing.reservationsExpireAtEpochMs
         : null;
+    const expiry = preview.attendance?.nextDeadlineEpochMs ?? null;
+    const deadline = expiry !== null && expiry > preview.serverNowEpochMs
+        ? earliestSessionDeadline(phaseDeadline, expiry)
+        : phaseDeadline;
     return deadline === null ? null : receivedAtEpochMs + deadline - preview.serverNowEpochMs;
 }
 

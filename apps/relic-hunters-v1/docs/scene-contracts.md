@@ -3,7 +3,7 @@
 Last reviewed: 2026-10-23.
 
 The active gameplay renderer is `src/game/relic-scene.tsx`. It consumes public
-Relic snapshots and uses the procedural facility/camera model in
+Relic snapshots and uses the facility and camera model in
 `src/game/scene/relic-scene-model.ts`. `src/app.tsx` displays `public/relic-opening.png` while the app has no game snapshot; this decorative image allocates no Babylon engine or render loop. Historical castle scene baselines are not evidence for
 the current renderer.
 
@@ -40,7 +40,9 @@ The normal draft panel remains available for inspecting and submitting the plan.
 application/workspace/game-room reference and a separate dungeon-room identity.
 Receivers reject wrong scope, wrong player room, and stale samples. Live positions
 remain room-relative and presentation-only; the authoritative snapshot wins when
-a hunter changes rooms. Rallar Motion interpolation cannot authorize movement.
+a hunter changes rooms. Senders and receivers use the same facility origin
+as the floor and review cues. Movement and interaction clips follow accepted
+poses and events. Rallar Motion interpolation cannot authorize movement.
 
 ## Review and HUD playback
 
@@ -120,13 +122,14 @@ loop's existing driver registration. Unmount stops the loop, removes input and
 resize registrations, clears diagnostics, then disposes scene and engine. Failed
 partial startup follows that same owned cleanup.
 
-Current geometry and materials are
-procedural. The canvas publishes an every-render counter and current-image readiness,
+The canvas publishes an every-render counter and current-image readiness,
 separate from its last ready timestamp. Pending mesh, glow mesh/composition, camera
 and data categories remain observable on every draw. It also publishes camera mode/control, visual theme,
 lighting, mesh/material/effect counts, review state, nearby relic, and Rallar
 Motion diagnostics. These are rendering observations, never gameplay authority.
-The current renderer reports `next`, `neon-dystopian`, and `procedural` identities.
+The canvas publishes `data-scene-models` with the resolved quality, visible levels,
+requested levels, clip playback and load errors. Model completion requests
+a redraw even in a paused terminal scene. Disposing the scene cancels loads.
 Tests should observe the rendered state and reachable controls without binding
 unrelated gameplay behavior to private helper names or mesh construction order.
 

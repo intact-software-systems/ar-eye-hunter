@@ -212,9 +212,14 @@ function computeAttemptChanges(read: TournamentRepository.Read, after: Tournamen
         if (current.attemptEntry === null) {
             throw new TypeError('Tournament attempt update lacks its predecessor');
         }
+        // Checkpoints advance the frame revision without changing the playing attempt. A final result
+        // changes that exact value and must still defeat a stale revocation.
+        const transition = current.attempt?.status === 'playing' && desired.status === 'cancelled'
+            ? { operation: 'update-current-value' as const, expectedValue: current.attemptEntry.value }
+            : { operation: 'update' as const };
         effects.push({
             effectId: `attempt:${current.binding.attemptId}`,
-            operation: 'update',
+            ...transition,
             namespace: TOURNAMENT_ATTEMPTS_NAMESPACE,
             key: current.attemptEntry.key,
             value: JSON.stringify(desired),

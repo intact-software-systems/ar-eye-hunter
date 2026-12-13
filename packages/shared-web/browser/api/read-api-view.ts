@@ -3,6 +3,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Command, CommandTimedOutError } from '@shared/cache/Command.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { TryWithExhaustedError, TryWithPolicy } from '@shared/resilience/try-with-policy.ts';
+
 import { ApiHttpError } from './http-error.ts';
 import { sendApiHttpRequest } from './send-api-http-request.ts';
 
@@ -17,13 +18,13 @@ export interface ReadApiViewInput {
 /** A lost invalidation read gets bounded transport recovery; domain decoding stays with its view owner. */
 export async function readApiView(input: ReadApiViewInput): Promise<ApiJsonValue> {
     try {
-        return await new Command(async (signal) => {
-            return await TryWithPolicy.defaults().label('canonical view read')
+        return await new Command((signal) => {
+            return TryWithPolicy.defaults().label('canonical view read')
                 .maxAttempts(3).retryIntervalMsecs(250).maxRetryIntervalMsecs(1000)
                 .retryIf((error) => !signal?.aborted && isRetryableApiViewFailure(toError(error)))
-                .run(async () => {
+                .run(() => {
                     signal?.throwIfAborted();
-                    return await sendApiHttpRequest<never, ApiJsonValue>({
+                    return sendApiHttpRequest<never, ApiJsonValue>({
                         baseUrl: input.baseUrl,
                         path: input.path,
                         method: 'GET',
@@ -39,9 +40,20 @@ export async function readApiView(input: ReadApiViewInput): Promise<ApiJsonValue
     }
 }
 
+/** Distinguishes transient HTTP and network failures from downstream decode errors. */
+export class ApiTransportError extends TypeError {}
+
+export function throwApiTransportError(error: Error): never {
+    throw error instanceof TypeError ? new ApiTransportError(error.message, { cause: error }) : error;
+}
+
 /** Only transport and temporary server failures can be superseded by newer authorized stream state. */
 export function isRetryableApiViewFailure(error: Error): boolean {
     return error instanceof ApiHttpError
-        ? error.status === 408 || error.status === 429 || error.status >= 500
+        ? isRetryableApiViewStatus(error.status)
         : error instanceof TypeError || error instanceof CommandTimedOutError;
+}
+
+export function isRetryableApiViewStatus(status: number): boolean {
+    return status === 408 || status === 429 || status >= 500;
 }

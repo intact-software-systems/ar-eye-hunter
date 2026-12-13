@@ -1,0 +1,24 @@
+{
+  "id": "rallar-scout",
+  "sourceRevision": "1",
+  "rights": "Original Rallar Ridgeline scout artwork and Wayfinder motion created with Codex for reuse in Rallar games.",
+  "bounds": {
+    "min": [-0.455615, 0, -0.315],
+    "max": [0.455615, 1.879, 0.32]
+  },
+  "pivot": "base-centre",
+  "animation": {
+    "kind": "skinned",
+    "clips": ["Idle", "Walk", "Run", "Jump", "Land", "Interact"],
+    "attachments": ["Grip.R"]
+  },
+  "budget": {
+    "bytes": 1258291,
+    "triangles": 6500,
+    "materials": 1,
+    "textureSize": 256,
+    "textureBytes": 1398100,
+    "animationSeconds": 8,
+    "joints": 17
+  }
+}

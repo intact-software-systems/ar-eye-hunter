@@ -12,6 +12,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     readServerClockSample,
+    TransientClockError,
     type ServerClockReadFailure,
     type ServerClockSampleDependencies
 } from './read-server-clock-sample.ts';
@@ -80,11 +81,9 @@ export class BrowserServerClock {
     }
 
     refresh(sample?: BrowserServerClock.Sample): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
-        if (this.#closed) {
-            return Promise.resolve(Either.ofLeft({ code: 'closed', cause: new Error('Server clock is closed.') }));
-        }
-        if (this.#fault !== undefined) {
-            return Promise.resolve(Either.ofLeft(this.#fault));
+        const failure = this.#currentFailure;
+        if (failure) {
+            return Promise.resolve(Either.ofLeft(failure));
         }
         const generation = this.#generation;
         return this.#flights.run(generation, () => this.#refreshObservation(generation, sample));
@@ -121,7 +120,11 @@ export class BrowserServerClock {
             }
             return result.fold<Either<BrowserServerClock.Failure, RemoteClockWindow>>(
                 (failure) => Either.ofLeft(failure),
-                (observation) => this.#adoptMeasuredObservation(observation)
+                (observation) =>
+                    this.#adoptObservation(observation).mapLeft((failure) => ({
+                        ...failure,
+                        roundTripMs: observation.responseReceivedAtMonotonicMs - observation.requestStartedAtMonotonicMs
+                    }))
             );
         }
         catch (error) {
@@ -160,13 +163,6 @@ export class BrowserServerClock {
         );
     }
 
-    #adoptMeasuredObservation(
-        observation: RemoteClockObservation
-    ): Either<BrowserServerClock.Failure, RemoteClockWindow> {
-        const roundTripMs = observation.responseReceivedAtMonotonicMs - observation.requestStartedAtMonotonicMs;
-        return this.#adoptObservation(observation).mapLeft((failure) => ({ ...failure, roundTripMs }));
-    }
-
     #adoptObservation(observation: RemoteClockObservation): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         const nowMonotonicMs = this.#readMonotonicMs(this.#generation);
         const previous = this.#readCurrentWindow(nowMonotonicMs);
@@ -175,7 +171,10 @@ export class BrowserServerClock {
         }
         const candidate = computeRemoteClockWindow({ observation, policy: this.#config.policy, nowMonotonicMs });
         if (candidate.left !== undefined) {
-            return Either.ofLeft({ code: 'invalid-observation', cause: new Error(candidate.left.join(' ')) });
+            return Either.ofLeft({
+                code: 'invalid-observation',
+                cause: new TransientClockError(candidate.left.join(' '))
+            });
         }
         const next = candidate.right!;
         if (
@@ -183,20 +182,16 @@ export class BrowserServerClock {
             (next.earliestEpochMs > previous.right.latestEpochMs ||
                 next.latestEpochMs < previous.right.earliestEpochMs)
         ) {
-            this.#fault = { code: 'discontinuity', cause: new Error('Server clock observations no longer overlap.') };
-            this.#observation = undefined;
-            return Either.ofLeft(this.#fault);
+            return this.#recordDiscontinuity('Server clock observations no longer overlap.');
         }
         this.#observation = observation;
         return Either.ofRight(next);
     }
 
     #readCurrentWindow(nowMonotonicMs: number): Either<BrowserServerClock.Failure, RemoteClockWindow> {
-        if (this.#closed) {
-            return Either.ofLeft({ code: 'closed', cause: new Error('Server clock is closed.') });
-        }
-        if (this.#fault !== undefined) {
-            return Either.ofLeft(this.#fault);
+        const failure = this.#currentFailure;
+        if (failure) {
+            return Either.ofLeft(failure);
         }
         if (this.#observation === undefined) {
             return Either.ofLeft({ code: 'unavailable', cause: new Error('No server clock observation.') });
@@ -207,9 +202,7 @@ export class BrowserServerClock {
             nowMonotonicMs
         });
         if (window.left !== undefined) {
-            this.#fault = { code: 'discontinuity', cause: new Error(window.left.join(' ')) };
-            this.#observation = undefined;
-            return Either.ofLeft(this.#fault);
+            return this.#recordDiscontinuity(window.left.join(' '));
         }
         return Either.ofRight(window.right!);
     }
@@ -223,14 +216,20 @@ export class BrowserServerClock {
             !Number.isFinite(nowMonotonicMs) || nowMonotonicMs < 0 ||
             (this.#lastMonotonicMs !== undefined && nowMonotonicMs < this.#lastMonotonicMs)
         ) {
-            this.#fault = {
-                code: 'discontinuity',
-                cause: new Error('Monotonic clock became invalid or moved backwards.')
-            };
-            this.#observation = undefined;
+            this.#recordDiscontinuity('Monotonic clock became invalid or moved backwards.');
         }
         this.#lastMonotonicMs = nowMonotonicMs;
         return nowMonotonicMs;
+    }
+
+    #recordDiscontinuity(message: string): Either<BrowserServerClock.Failure, RemoteClockWindow> {
+        this.#fault = { code: 'discontinuity', cause: new Error(message) };
+        this.#observation = undefined;
+        return Either.ofLeft(this.#fault);
+    }
+
+    get #currentFailure(): BrowserServerClock.Failure | undefined {
+        return this.#closed ? { code: 'closed', cause: new Error('Server clock is closed.') } : this.#fault;
     }
 
     #obsoleteAttempt(): Either<BrowserServerClock.Failure, RemoteClockWindow> {

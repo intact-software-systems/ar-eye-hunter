@@ -58,6 +58,15 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         vi.unstubAllGlobals();
     });
 
+    it('keeps the spectator role in the status strip with Stats closed', async () => {
+        mockArena.current = createArenaConnection({ spectating: true });
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App)));
+        const status = container.querySelector('[aria-label="Arena status"]');
+        expect(status?.querySelector('[data-stat="Arena"] strong')?.textContent).toBe('Watching');
+        expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
+    });
+
     it('stops diagnostics polling when the arena network is disabled', async () => {
         root = createRoot(container);
         await act(async () => {
@@ -102,7 +111,6 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         });
         root = createRoot(container);
         await act(async () => root?.render(createElement(App)));
-        await act(async () => findButton('Ops').click());
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent?.includes('Create an arena or join from another browser session.')).toBe(status === 'ready');
         expect(operations?.textContent?.includes('Loading open arenas…')).toBe(status === 'loading');
@@ -140,7 +148,6 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         });
         root = createRoot(container);
         await act(async () => root?.render(createElement(App)));
-        await act(async () => findButton('Ops').click());
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent).toContain('Last loaded arenas — refresh to check availability.');
         const rows = [...(operations?.querySelectorAll<HTMLButtonElement>('.room-row') ?? [])];
@@ -302,7 +309,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
         isFresh: false,
         active: false,
         freshness: 'none',
-        nowEpochMs: Date.now()
+        nowEpochMs: 1000
     },
     rtcLanes: [],
     directorAttempt: { status: 'idle' },
@@ -383,7 +390,7 @@ function createArenaConnection(
             accessToken: 'token-1',
             username: 'hunter',
             sessionId: 'session-1',
-            expiresAtEpochMs: Date.now() + 60_000
+            expiresAtEpochMs: 61_000
         },
         connectionState: 'connected',
         error: undefined,
