@@ -533,3 +533,64 @@ test('cancel a starter on a compact phone with no mark left in history', async (
     await expect(button(page, 'Undo')).toBeDisabled();
     await expect(button(page, 'Try the trout')).toBeInViewport();
 });
+
+test('sample a textured colour, recall it after reload and remove it without painting', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    const finish = page.getByLabel('Material', { exact: true });
+    await finish.selectOption({ label: 'Timber' });
+    await button(page, 'Brush').click();
+    await page.getByLabel('Drawing canvas').click();
+    await finish.selectOption({ label: 'Glass' });
+    await button(page, 'Colour #cc4144').click();
+    await button(page, 'Colours and surfaces').click();
+    await page.getByLabel('Eyedropper preview').click();
+    await button(page, 'Save favourite').click();
+    await expect(button(page, 'Favourite Timber #f56726')).toBeVisible();
+    await button(page, 'Cancel').click();
+    await expect(finish).toHaveValue('3');
+    await page.reload();
+    await button(page, 'Colours and surfaces').click();
+    await button(page, 'Favourite Timber #f56726').click();
+    await button(page, 'Use material').click();
+    await expect(finish).toHaveValue('1');
+    await expect(button(page, 'Colour #f56726')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Colours and surfaces').click();
+    await button(page, 'Remove favourite').click();
+    await expect(button(page, 'Favourite Timber #f56726')).toHaveCount(0);
+    await button(page, 'Cancel').click();
+    expect((await worldFile(page)).world.sketch.grid.filter(Boolean)).toEqual(Array(9).fill(19));
+});
+test('sample a different view in Create without changing the model', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
+    await button(page, 'Colours and surfaces').click();
+    await page.getByLabel('Sample view').selectOption('Top');
+    await page.getByLabel('Eyedropper preview').click();
+    await button(page, 'Save favourite').click();
+    await expect(button(page, 'Favourite Paint #12151c')).toBeVisible();
+    await page.getByLabel('Sample view').selectOption('Front');
+    await picture(page, 'material-picker');
+    await button(page, 'Use material').click();
+    await expect(button(page, 'Colour #12151c')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Undo')).toBeDisabled();
+});
+
+test('show readable surface names in the picker and keep it available inside small landscape projections', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Edit six views').click();
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(button(page, 'Colours and surfaces')).toBeInViewport({ ratio: 1, timeout: 1400 });
+    await button(page, 'Colours and surfaces').click();
+    const dialog = page.getByRole('dialog', { name: 'Colours and surfaces' });
+    await expect(dialog.getByText('Orange · Paint')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Used Paint #f56726' })).toHaveText('Paint');
+    await expect(button(page, 'Use material')).toBeInViewport({ ratio: 1 });
+    await picture(page, 'compact-picker');
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Expand Front')).toBeVisible();
+});

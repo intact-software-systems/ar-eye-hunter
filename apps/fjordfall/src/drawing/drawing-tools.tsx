@@ -2,6 +2,7 @@ import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from '
 import { useRef, useState } from 'react';
 import { LiveDrawing, type DrawingFeed } from '../layers/live-drawing.tsx';
 import { StarterPicker } from '../layers/starter-picker.tsx';
+import { MaterialPicker } from '../materials/material-picker.tsx';
 
 import { DrawingOptionsMenu, type DrawingOptions } from '../layers/drawing-options.tsx';
 import { LayerPanel } from '../layers/layer-panel.tsx';
@@ -37,6 +38,7 @@ export function Swatches({ studio }: { studio: Studio; }) {
                     />
                 ))}
             </div>
+            <MaterialPicker studio={studio} />
         </div>
     );
 }
