@@ -3,6 +3,7 @@ import {
     spawnSync
 } from 'node:child_process';
 import {
+    appendFileSync,
     mkdirSync,
     mkdtempSync,
     rmSync,
@@ -950,7 +951,7 @@ describe('test structure-coupling review', () => {
         ).toBe(2);
     });
 
-    it('validates registrations against the complete tree rather than a filtered report', () => {
+    it('reads the complete committed registry above 1 MiB even for a filtered report', () => {
         const fixture = createGitFixture({
             'packages/example/src/public.ts': 'export const publicApi = true;\n',
             'packages/tests/example/registered-structure.test.ts': [
@@ -966,6 +967,10 @@ describe('test structure-coupling review', () => {
             registeredCandidates.map((candidate) => temporaryEntry(candidate))
         );
         const base = commitFixture(fixture.root, 'register reviewed candidate');
+        appendFileSync(
+            path.join(fixture.root, 'docs/test-structure-coupling-exceptions.md'),
+            'Review notes.\n'.repeat(80_000)
+        );
         writeFileSync(
             path.join(fixture.root, 'packages/tests/example/selected.test.ts'),
             'expect(false).toBe(false);\n'
