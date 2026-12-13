@@ -38,6 +38,9 @@ it('keeps a bounded local caster set on explicit Ultra and restores the floor wh
             requestRedraw: () => {}
         });
         models.addShadowFloor(floor, { material, diffuse: 0.67, emissive: 0.14 });
+        const shadedFloor = MeshBuilder.CreateGround('shaded floor', {}, scene);
+        shadedFloor.receiveShadows = true;
+        models.addShadowFloor(shadedFloor);
         parent.position.z = 2;
         const pillar = models.place('pillar', parent);
         models.update(camera, 0);
@@ -100,12 +103,14 @@ it('keeps a bounded local caster set on explicit Ultra and restores the floor wh
         expect(key.getShadowGenerator()).toBeNull();
         expect(key.position.equals(initial)).toBe(true);
         expect(floor.receiveShadows).toBe(false);
+        expect(shadedFloor.receiveShadows).toBe(true);
         expect(material.emissiveColor.r).toBe(1);
         models.setQuality('ultra');
         models.update(camera, 0);
         expect(floor.receiveShadows).toBe(true);
         models.dispose();
         expect(floor.receiveShadows).toBe(false);
+        expect(shadedFloor.receiveShadows).toBe(true);
         expect(key.getShadowGenerator()).toBeNull();
     }
     finally {

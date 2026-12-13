@@ -100,6 +100,7 @@ export class ModelShadows {
 
 class FloorReceiver {
     private readonly floor: AbstractMesh;
+    private previouslyReceivedShadows = false;
     private readonly exposure: ModelShadows.Exposure | undefined;
     private readonly emissive;
     private readonly diffuse;
@@ -114,7 +115,10 @@ class FloorReceiver {
     }
 
     apply(active: boolean): void {
-        this.floor.receiveShadows = active;
+        if (active) {
+            this.previouslyReceivedShadows = this.floor.receiveShadows;
+        }
+        this.floor.receiveShadows = active || this.previouslyReceivedShadows;
         if (this.exposure && this.emissive && this.diffuse) {
             const { material, emissive, diffuse } = this.exposure;
             this.emissive.scaleToRef(active ? emissive : 1, material.emissiveColor);
