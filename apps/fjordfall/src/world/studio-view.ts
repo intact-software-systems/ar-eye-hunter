@@ -114,13 +114,15 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
     }
     const next = {
         ...editView(view, change.world),
-        ...(view.testing
-            ? { testing: undefined, mode: view.testing.candidate ? 'Create' as const : 'Build' as const }
-            : {}),
+        ...(view.testing ? { testing: undefined, mode: 'Build' as const } : {}),
         notice: change.notice ?? (view.testing ? 'World changed. Try again.' : '')
     };
     if (change.playing !== undefined) {
         return { ...next, mode: change.playing ? 'Play' : 'Build', tool: 'Orbit' };
+    }
+    if (view.testing?.candidate) {
+        // The private draft isn't in the shared world's selection list.
+        return { ...next, mode: 'Create', selected: view.testing.source };
     }
     if (!view.pending) {
         return next;

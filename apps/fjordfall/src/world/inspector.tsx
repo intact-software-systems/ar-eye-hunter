@@ -300,8 +300,9 @@ export function Inspector({ studio, audio }: InspectorProps) {
 }
 
 function WorkspaceTools({ studio, audio }: InspectorProps) {
-    const { pending, selected, world, mode, multi } = studio.snapshot();
-    const item = studio.selection;
+    const { pending, selected, world, mode: active, multi, testing, draft } = studio.snapshot();
+    const mode = testing?.candidate ? 'Create' : testing ? 'Build' : active;
+    const item = mode === 'Create' ? draft : studio.selection;
     if (mode === 'Create' && item) {
         return (
             <>

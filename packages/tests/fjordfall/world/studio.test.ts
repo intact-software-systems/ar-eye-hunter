@@ -864,6 +864,29 @@ it('tests a candidate privately, discards Back and makes Keep a single undo step
     expect(studio.snapshot().world).toEqual(before);
 });
 
+it('restores the draft selection and part tool when a room edit interrupts a private test', async () => {
+    const studio = await openStudio();
+    const world = { ...createWorld('shared'), sketch: studio.sketch };
+    const report = await joinRoom(studio, world);
+    studio.create();
+    const draft = studio.selection!;
+    studio.tool('Camera');
+    studio.partTool({ object: draft.id, part: '', blocks: [0], isolate: false, subtract: false, shape: 'Brush' });
+    const partTool = studio.snapshot().partTool;
+    studio.tryObject({ ...draft, speed: 12 }, 'Drive');
+    expect(studio.snapshot().mode).toBe('Play');
+    const other = createObject(world, 'other', { x: 7, z: 4 });
+    report({ world: { ...world, objects: [other] }, resetHistory: true });
+    const restored = studio.snapshot();
+    expect(restored.mode).toBe('Create');
+    expect(restored.selected).toBe(draft.id);
+    expect(restored.draft).toEqual(draft);
+    expect(restored.tool).toBe('Camera');
+    expect(restored.partTool).toEqual(partTool);
+    expect(restored.world.objects).toEqual([other]);
+    await studio.dispose();
+});
+
 it('tests the private draft without committing course props or replacing the selected tool', async () => {
     const studio = await openStudio();
     studio.create();

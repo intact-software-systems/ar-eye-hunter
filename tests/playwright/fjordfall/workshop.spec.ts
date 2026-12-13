@@ -333,3 +333,18 @@ test('restart a private course and return to the same tool and view', async ({ p
     await expect(button(page, 'Place in world')).toBeVisible();
     expect((await worldFile(page)).world.objects).toHaveLength(0);
 });
+
+test('return from Try it with the unsaved part selection intact', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Parts').click();
+    await page.getByLabel('Select painted columns').click();
+    await page.getByLabel('Part name').fill('Rotor');
+    await expect(button(page, 'Create part')).toBeEnabled();
+    await button(page, 'Try it').click();
+    await button(page, 'Back').click();
+    await expect(button(page, 'Parts')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Part name')).toHaveValue('Rotor');
+    await expect(button(page, 'Create part')).toBeEnabled();
+});
