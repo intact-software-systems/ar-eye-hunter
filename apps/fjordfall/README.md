@@ -59,6 +59,10 @@ Choose **Draw → Options → Pixel patterns** or **Create → Shape → Pixel p
 
 Choose **Edit tile** to design a repeating 4 × 4 pattern. Pick a colour and surface and tap a square, or turn on **Keep original paint** for gaps. Rotate and scale the tile, check the preview and apply once. One Undo restores the previous drawing or model.
 
+In Pixel patterns, open **My patterns** to name and save the current tile on this device. Choose **Use** to preview it in Draw or Create before applying. You can also open My patterns from Worlds → My library. Export a JSON file to transfer a tile, then import it and review the preview. **Save a copy** keeps existing tiles even when their names match.
+
+[Desktop library](first-play/desktop-pattern-library.png) · [Phone library](first-play/phone-pattern-library.png)
+
 [Desktop pattern](first-play/desktop-pixel-pattern.png) · [Phone pattern](first-play/phone-pixel-pattern.png)
 
 Use the **eyedropper** beside the colours to pick both the colour and surface from a drawing or model. Tap the preview or choose a swatch below it. In 3D, choose the side to sample. **Use material** changes your brush. **Save favourite** keeps the combination on this device across worlds, even if you cancel the brush change. It stays out of world files and multiplayer messages.

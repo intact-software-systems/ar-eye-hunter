@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { palette } from '../drawing/palette.ts';
 import { sides } from '../layers/block-projections.ts';
 import type { Studio } from '../world/studio.ts';
+import { PatternLibrary } from './pattern-library.tsx';
 import {
     drawingTarget,
     modelTarget,
@@ -33,6 +34,7 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
         scale: 1,
         channel: 'Both'
     }));
+    const [loaded, setLoaded] = useState(0);
     const [issue, warn] = useState('');
     const target = useMemo(
         () => source.item ? modelTarget(source.item, side) : drawingTarget(source.drawing, source.layer ?? ''),
@@ -151,6 +153,8 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
             </div>
             <div className="pattern-settings">
                 <TileEditor
+                    key={loaded}
+                    loaded={loaded > 0}
                     pattern={pattern}
                     change={(next) => {
                         change(next);
@@ -161,6 +165,14 @@ function Editor({ studio, layer, finish, close }: PatternProps & { close: () => 
             </div>
             <div className="row pattern-actions">
                 <button onClick={close}>Cancel</button>
+                <PatternLibrary
+                    current={pattern}
+                    usePattern={(next) => {
+                        change(next);
+                        warn('');
+                        setLoaded((n) => n + 1);
+                    }}
+                />
                 <button className="primary" disabled={!!error} onClick={apply}>Apply pattern</button>
             </div>
         </>

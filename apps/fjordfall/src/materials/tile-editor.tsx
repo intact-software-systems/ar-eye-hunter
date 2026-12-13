@@ -16,10 +16,11 @@ interface EditorProps {
     readonly pattern: PixelPattern;
     readonly change: (next: PixelPattern) => void;
     readonly initial: number;
+    readonly loaded: boolean;
 }
-export function TileEditor({ pattern, change, initial }: EditorProps) {
-    const [ink, pick] = useState(initial);
-    const [preset, setPreset] = useState<keyof typeof motifs | 'Custom'>('Checks');
+export function TileEditor({ pattern, change, initial, loaded }: EditorProps) {
+    const [ink, pick] = useState(loaded ? pattern.tile.find(Boolean) ?? initial : initial);
+    const [preset, setPreset] = useState<keyof typeof motifs | 'Custom'>(loaded ? 'Custom' : 'Checks');
     const [editing, open] = useState(false);
     const [keep, erase] = useState(false);
     const colour = (ink - 1) % colours.length;

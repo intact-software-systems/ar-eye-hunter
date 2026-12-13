@@ -5,19 +5,12 @@ import { Together } from '../multiplayer/together.tsx';
 import { qualities } from '../scene/graphics-quality.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { downloadJson } from './download-json.ts';
 import { LibraryPanel } from './library-panel.tsx';
 function download(world: FjordWorld) {
     downloadJson(world.name + '.fjordfall.json', JSON.stringify(world));
 }
 
-function downloadJson(filename: string, json: string) {
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export function LibraryMenu(
     { studio, menu, home }: { home: () => void; studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }
 ) {

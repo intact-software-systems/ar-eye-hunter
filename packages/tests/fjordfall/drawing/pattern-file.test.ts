@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest';
+import { isPatternFile, readPatternFile } from '../../../../apps/fjordfall/src/materials/pattern-file.ts';
+const pattern = { tile: [1, 0, 16, 64, 4, 0, 3, 0, 1, 0, 56, 0, 3, 0, 1, 0], scale: 2, turns: 1, channel: 'Both' };
+const entry = { format: 'fjordfall-pattern-v1', name: 'Aurora', pattern };
+it('round trips a named pattern without any world, player or device information', async () => {
+    const text = JSON.stringify(entry);
+    expect(await readPatternFile({ size: text.length, text: async () => text })).toEqual(entry);
+    expect(isPatternFile({ ...entry, world: {} })).toBe(false);
+    expect(isPatternFile({ ...entry, name: '   ' })).toBe(false);
+    expect(isPatternFile({ ...entry, format: 'other' })).toBe(false);
+});
+it('rejects invalid cells, turns, scale and material options before preview', () => {
+    for (
+        const change of [
+            { tile: Array(16).fill(65) },
+            { tile: [1, 2] },
+            { tile: Array(16).fill(0) },
+            { tile: Array(16).fill(-1) },
+            { turns: 4 },
+            { scale: 0 },
+            { scale: 1.5 },
+            { channel: 'code' },
+            { script: 'text' }
+        ]
+    ) {
+        expect(isPatternFile({ ...entry, pattern: { ...pattern, ...change } })).toBe(false);
+    }
+});
+it('bounds file reads and handles invalid JSON or a lost file without changing the library', async () => {
+    let read = false;
+    expect(
+        typeof await readPatternFile({
+            size: 4097,
+            text: async () => {
+                read = true;
+                return '';
+            }
+        })
+    ).toBe('string');
+    expect(read).toBe(false);
+    expect(typeof await readPatternFile({ size: 1, text: async () => '{' })).toBe('string');
+    expect(
+        typeof await readPatternFile({
+            size: 1,
+            text: async () => {
+                throw Error();
+            }
+        })
+    ).toBe('string');
+});
