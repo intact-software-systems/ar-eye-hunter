@@ -49,7 +49,13 @@ const outcome = await startMixedRtcFleet(fleet.roster, {
         joinMixedRtcAgent(await session.connect(), provider, { runId, agentId, signal }),
     run: (agents) => runHostedRecipe(config, agents)
 }, signal);
-const report = { ...outcome, cloudflareOwner: mode === 'mixed-rtc-cli' ? 'cli' : 'runner' };
+const report = {
+    ...outcome,
+    runId,
+    github: fleet.roster.github.length,
+    cloudflare: fleet.roster.cloudflare.length,
+    cloudflareOwner: mode === 'mixed-rtc-cli' ? 'cli' : 'runner'
+};
 console.log(JSON.stringify(report));
 await writeFile(join(directory, 'outcome.json'), JSON.stringify(report), { flag: 'wx' });
 process.exitCode = outcome.stage === 'complete' && outcome.cleanup ? 0 : 1;

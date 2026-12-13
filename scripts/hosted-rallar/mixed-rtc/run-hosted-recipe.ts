@@ -162,7 +162,7 @@ async function collectReceipts(
         }
 
         step = 'receipts-write';
-        await writeFile(join(directory, 'receipts.json'), JSON.stringify(receipts), { flag: 'wx' });
+        await writeFile(join(directory, 'receipts.json'), JSON.stringify({ runId, ...receipts }), { flag: 'wx' });
         return Either.ofRight(receipts);
     }
     catch {

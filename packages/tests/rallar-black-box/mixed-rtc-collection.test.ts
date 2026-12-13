@@ -343,7 +343,7 @@ it('qualifies a pair using results and the surviving ICE sample alone', async ()
     expect(await runTrial(config)).toEqual({ stage: 'complete', cleanup: true, throttled: false, controllerSucceeded: true });
     const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
     expect(receipts).not.toContain('private');
-    expect(JSON.parse(receipts)).toMatchObject({ passed: true, observations: [{ agentId: 'github-01', route: 'TURN', iceRttMs: 125 }] });
+    expect(JSON.parse(receipts)).toMatchObject({ runId: config.runId, passed: true, observations: [{ agentId: 'github-01', route: 'TURN', iceRttMs: 125 }] });
     await expect(readFile(join(config.directory, 'ice.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 

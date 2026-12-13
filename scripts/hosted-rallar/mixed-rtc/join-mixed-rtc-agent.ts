@@ -41,7 +41,7 @@ interface TicketRequest {
     readonly apiBaseUrl: string;
 }
 
-const hostedEndpoints: MixedRtcEndpoints = {
+export const hostedEndpoints: MixedRtcEndpoints = {
     origin: 'https://blackbox.rallar.intactss.com',
     apiBaseUrl: 'https://api.rallar.intactss.com',
     controlWsUrl: 'wss://control.rallar.intactss.com/control'
@@ -79,14 +79,20 @@ export function createCloudflareLaunchScript(runId: string, agentId: string): st
     const settings = { agentId, username, apiBaseUrl: hostedEndpoints.apiBaseUrl, launch: url.href };
     // Serialize only public launch settings. Credentials and the ticket stay inside the disposable page.
     return `async ({page})=>{
+        await page.addInitScript(${observeSelectedPairs.toString()});
         await page.goto(${JSON.stringify(url.origin)},{waitUntil:'domcontentloaded'});
-        return page.evaluate(async settings=>{
+        await page.evaluate(async settings=>{
             const ticket=await (${readAgentTicket.toString()})(settings,AbortSignal.timeout(25000));
             const url=new URL(settings.launch);
             url.hash=new URLSearchParams({agentSessionTicket:ticket}).toString();
             location.replace(url.href);
-            return {launched:true};
         },${JSON.stringify(settings)});
+        await page.waitForFunction(expected=>{
+            const query=new URLSearchParams(location.search);
+            return query.get('runId')===expected.runId && query.get('agentId')===expected.agentId &&
+                Array.isArray(window.mixedRtcSamples);
+        },${JSON.stringify({ runId, agentId })});
+        return {launched:true};
     }`;
 }
 

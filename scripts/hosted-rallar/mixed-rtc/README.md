@@ -55,15 +55,37 @@ The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets 
 
 Each agent sends to its ready neighbors after a settling interval. The delivery matrix counts targeted sessions, successful sends, unique confirmed receipts, missing receipts and duplicates by provider direction. A connected tree can pass with fewer sends than a mesh. Every link must work both ways, including at least one cross-provider link. A failed recipe, extra start, ambiguous identity or unexpected matching delivery fails verification. ICE observations are samples from browsers, so they do not establish the route for every delivery.
 
-## One 15+15 qualification
+## Progressive hosted qualification
 
-After a successful smaller run, confirm the account has [paid session capacity](https://developers.cloudflare.com/browser-run/limits/) and check current [browser hours and daily peak pricing](https://developers.cloudflare.com/browser-run/pricing/). Each invocation authorizes one attempt. Reserve a 15-minute GitHub job, 15 concurrent Browser Run sessions, 225 Cloudflare browser minutes within the job and at most 870 directed payloads. A hard interruption may incur additional time until session expiry. Relay bytes and the actual account bill are unmeasured.
+A qualification needs explicit funding and version pins. The manual dispatches above still launch the selected small cohort directly and give no credit toward a qualification. Numeric 15 15 and the standalone `--qualify-15` shortcut are rejected.
+
+Use Node 26, curl and authenticated gh and cf CLIs. Set CLOUDFLARE_ACCOUNT_ID for the intended account. Check its available [session capacity](https://developers.cloudflare.com/browser-run/limits/) and current [browser hours and daily peak pricing](https://developers.cloudflare.com/browser-run/pricing/). Obtain the approved 40-character lowercase workflow commit, the deployed API's 40-character lowercase build ID from `/api/time` and the deployed SPA's module filename (for example, `index-X_2.js`). Supply those as WORKFLOW_SHA, API_BUILD and SPA_ASSET below. The workflow commit must contain the run-aware artifact writers.
+
+To authorize one pair followed by one 5+5 if the pair passes, run
 
 ```sh
-node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc --qualify-15
+node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc \
+  --qualify 5 --commit "$WORKFLOW_SHA" --api-build "$API_BUILD" --spa-asset "$SPA_ASSET" \
+  --peak 5 --cloudflare-minutes 90
 ```
 
-The CLI requires an empty active-session list both before dispatch and immediately before acquisition. This check cannot reserve capacity or read the billing plan. Only the workstation provisions remote browsers at this size. Numeric 15 15 is limited to offline preparation and replay. Larger or uneven allocations beyond the small cohort are rejected. The runner waits up to four minutes for registration. Remote startup runs serially with a 225-second deadline. Cleanup attempts five deletions at a time. Check for residual sessions after interruption before authorizing another run.
+Choose the whole progression before dispatch. Each invocation starts from a fresh pair. The last row also requires a separate `--allow-15` flag.
+
+| Target | Cohorts in order | --peak | --cloudflare-minutes | Total job minutes | Maximum directed sends |
+| --- | --- | ---: | ---: | ---: | ---: |
+| --qualify 1 | 1+1 | 1 | 15 | 15 | 2 |
+| --qualify 5 | 1+1, 5+5 | 5 | 90 | 30 | 92 |
+| --qualify 15 --allow-15 | 1+1, 5+5, 15+15 | 15 | 315 | 45 | 962 |
+
+These are planning limits including setup. Combined browser minutes are twice the Cloudflare minutes. Relay bytes, actual charges and billing allowances are unmeasured. Account idleness cannot reserve capacity. A hard interruption or failed deletion can incur additional cost until the nine-minute inactivity expiry. Verify residual sessions and remaining budget before any retry.
+
+Before each dispatch, the CLI checks the branch head, API build, SPA entry asset and idle Browser Run account. It checks the first attempt's workflow commit before acquisition and at completion. It requires an empty account again before acquisition and after deleting owned sessions. A version check is a point-in-time observation and cannot prevent a deployment during the run.
+
+Each cohort has a 14-minute workstation deadline, leaving time for bounded cleanup. The runner gets up to five minutes to reach the hosted step. Browser startup runs serially for up to 150 seconds (225 seconds for 15+15). Cleanup attempts up to five deletions at a time. Cancellation requests GitHub cancellation for an unfinished run. Verify its terminal state in Actions if the command stops early.
+
+The CLI prints a budget and a sanitized result per attempted cohort. Use the numeric GitHub `runId` to find the first-attempt artifact. Qualification checks controller success, correlated delivery, GitHub workflow success, runner cleanup, owned session cleanup and measured direct or TURN ICE for **every** observer. Each owned Cloudflare page installs the sampler before navigation. After the workflow finishes, the CLI reads those same sessions before deletion and combines the observations with GitHub-only samples. The hosted artifact alone cannot reproduce this combined summary. Keep the summary for comparison.
+
+The downloaded sanitized artifacts are read privately and removed after analysis. Their cohort, run, roster, delivery counts and fleet ICE summaries must agree. The runner owns correlation against the private controller streams. The CLI cannot replay those streams independently. Unknown routes and samples without RTT never establish measured coverage. Missing evidence, contradictory evidence or a failed check stops all later cohorts. Exit 0 means the requested progression passed, 1 means it stopped (see `stopReason`), and 2 means settings or budget were rejected before dispatch.
 
 Participant results count usable runtime identities. Invalid participants include failed commands and incomplete target results. Targets without a known recipient session stay outside the matrix and appear as unresolved. A missing receipt can mean that the intended send itself failed.
 

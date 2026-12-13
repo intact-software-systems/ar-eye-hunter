@@ -1,0 +1,378 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+
+import { expect, it } from 'vitest';
+
+const commit = 'a'.repeat(40);
+const apiBuild = 'b'.repeat(40);
+const pins = ['--commit', commit, '--api-build', apiBuild, '--spa-asset', 'index-X_2.js'];
+const approval = ['--qualify', '15', ...pins, '--peak', '15', '--cloudflare-minutes', '315', '--allow-15'];
+
+it.each([
+    ['--qualify-15'],
+    ['--qualify', '15'],
+    approval.slice(0, -1),
+    approval.map((value) => value === '315' ? '314' : value),
+    approval.map((value, index) => index === 9 ? '14' : value),
+    [...approval, '--peak', '1']
+].map((args) => ({ args })))('denies missing or insufficient authority before provider calls $args', ({ args }) => {
+    const result = simulate('deny', args);
+    expect(result.status).toBe(2);
+    expect(result.events).toEqual([]);
+});
+
+it('qualifies only after every smaller cohort passes with both providers measured and idle', () => {
+    const result = simulate('success', approval);
+    expect(result.status, result.output).toBe(0);
+    expect(result.events.filter((event) => event.startsWith('dispatch'))).toEqual(['dispatch2', 'dispatch10', 'dispatch30']);
+    expect(result.events.filter((event) => event === 'idle')).toHaveLength(9);
+    expect(result.events.filter((event) => event === 'api')).toHaveLength(3);
+    expect(result.events.filter((event) => event === 'spa')).toHaveLength(3);
+    expect(result.events.filter((event) => event === 'pin')).toHaveLength(3);
+    const sessions = result.events.filter((event) => event.startsWith('deleted'));
+    expect(new Set(sessions).size).toBe(21);
+    expect(result.output).toContain('"runId":"30"');
+    expect(result.output).toContain('"measured":30');
+    expect(result.output).toContain('"cloudflareMinutes":315');
+    expect(result.output).toContain('"passed":true');
+});
+
+it.each([
+    ['busy', 'capacity'],
+    ['invalid', 'capacity'],
+    ['queued', 'capacity'],
+    ['wrongHead', 'workflow'],
+    ['changedHead', 'workflow'],
+    ['missingGithub', 'ice'],
+    ['providerMismatch', 'evidence'],
+    ['wrongSampleRun', 'evidence'],
+    ['unknown', 'ice'],
+    ['badWrapper', 'evidence'],
+    ['wrongBuild', 'deployment'],
+    ['wrongAsset', 'deployment'],
+    ['redirect', 'deployment'],
+    ['moved', 'pin'],
+    ['cancel', 'cancelled'],
+    ['missing', 'evidence'],
+    ['foreign', 'evidence'],
+    ['wrongAgent', 'evidence'],
+    ['direction', 'delivery'],
+    ['controller', 'controller'],
+    ['expired', 'ice'],
+    ['unmeasured', 'ice'],
+    ['dirty', 'cleanup'],
+    ['runnerDirty', 'cleanup'],
+    ['delete', 'cleanup'],
+    ['failedJob', 'workflow'],
+    ['partial', 'acquisition'],
+    ['matrix', 'delivery'],
+    ['conflict', 'evidence'],
+    ['drift', 'deployment']
+])('stops progression on %s', (scenario, reason) => {
+    const result = simulate(scenario, approval);
+    expect(result.status, result.output).toBe(1);
+    expect(result.output).toContain('"stopReason":"' + reason + '"');
+    expect(result.events).not.toContain('dispatch30');
+    if (['busy', 'invalid', 'wrongBuild', 'wrongAsset', 'redirect', 'moved'].includes(scenario)) {
+        expect(result.events).not.toContain('dispatch2');
+    }
+    else if (['wrongHead', 'queued'].includes(scenario)) {
+        expect(result.events).toContain('cancel');
+        expect(result.events).not.toContain('create');
+    }
+    else {
+        expect(result.events).toContain('deleted2-1');
+        expect(result.events.lastIndexOf('idle')).toBeGreaterThan(result.events.indexOf('deleted2-1'));
+        if (scenario === 'partial') {
+            expect(result.events).toContain('deleted10-1');
+            expect(result.events).toContain('deleted10-2');
+            expect(result.events).toContain('cancel');
+        }
+        else if (!['matrix', 'conflict'].includes(scenario)) {
+            expect(result.events).not.toContain('dispatch10');
+        }
+    }
+});
+
+it('ends after the authorized 5+5 and accounts for setup across both cohorts', () => {
+    const result = simulate('success', ['--qualify', '5', ...pins, '--peak', '5', '--cloudflare-minutes', '90']);
+    expect(result.status, result.output).toBe(0);
+    expect(result.events.filter((event) => event.startsWith('dispatch'))).toEqual(['dispatch2', 'dispatch10']);
+    expect(result.output).toContain('"cloudflareMinutes":90');
+});
+
+it('keeps a manual small fleet independent of qualification', () => {
+    const result = simulate('manual', ['2', '1']);
+    expect(result.status, result.output).toBe(0);
+    expect(result.events).toContain('dispatch3');
+    expect(result.events).toContain('deleted3-1');
+});
+
+function simulate(scenario: string, args: string[]) {
+    const root = mkdtempSync(join(tmpdir(), 'qualification-'));
+    try {
+        writeFileSync(join(root, 'events'), '');
+        for (const [command, script] of Object.entries({ gh, cf, curl })) {
+            writeFileSync(join(root, command), '#!/bin/sh\nset -e\n' + script, { mode: 0o700 });
+        }
+        for (const size of [2, 10, 30]) {
+            writeArtifacts(root, size, scenario);
+        }
+        const result = spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', ...args], {
+            encoding: 'utf8',
+            env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root, SCENARIO: scenario },
+            timeout: 10000
+        });
+        const output = result.stdout + result.stderr;
+        expect(output).not.toMatch(/private|https?:|cloudflare-0|github-0|sessionId/);
+        const events = readFileSync(join(root, 'events'), 'utf8').split('\n').filter(Boolean);
+        const scripts = scenario === 'scripts'
+            ? {
+                launch: readFileSync(join(root, 'launch'), 'utf8'),
+                collect: readFileSync(join(root, 'collect'), 'utf8')
+            }
+            : undefined;
+        return { status: result.status, events, output, scripts };
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+}
+
+function writeArtifacts(root: string, size: number, scenario: string) {
+    const runId = 'mixed-' + size + '-1';
+    const outcome = {
+        runId,
+        github: size / 2,
+        cloudflare: size / 2,
+        cloudflareOwner: 'cli',
+        stage: 'complete',
+        cleanup: scenario !== 'runnerDirty',
+        controllerSucceeded: scenario !== 'controller',
+        throttled: false
+    };
+    const label = (index: number) => (index < size / 2 ? 'github-' : 'cloudflare-') + String(index + 1).padStart(2, '0');
+    const routes = [{ route: 'TURN', measured: 1, samples: 1, medianMs: 10, p95Ms: 10 }];
+    const observers = Array.from({ length: size }, (_, index) => ({
+        agentId: label(index),
+        provider: index < size / 2 ? 'github' : 'cloudflare',
+        measured: index < size / 2,
+        routes: index < size / 2 ? routes : []
+    }));
+    const observations = observers.slice(0, size / 2).map(({ agentId }) => ({ agentId, route: 'TURN', iceRttMs: 10 }));
+    if (scenario === 'missingGithub') {
+        observations.pop();
+    }
+    if (scenario === 'providerMismatch') {
+        observations[0].agentId = label(size / 2);
+    }
+    if (scenario === 'wrongSampleRun') {
+        Object.assign(observations[0], { runId: 'private' });
+    }
+    const ice = {
+        runId,
+        observations,
+        routes: [{ ...routes[0], samples: size / 2, measured: size / 2 }],
+        coverage: { planned: size, sampled: size / 2, measured: size / 2, observers }
+    };
+    const pair = {
+        runId: scenario === 'foreign' ? 'private' : runId,
+        observations,
+        passed: true,
+        githubToCloudflare: scenario !== 'direction',
+        cloudflareToGithub: true
+    };
+    const fleet = createFleetReceipt(size, scenario, observers);
+    writeFileSync(join(root, size + 'outcome'), JSON.stringify(outcome) + '\n');
+    writeFileSync(join(root, size + 'receipts'), JSON.stringify(size === 2 ? pair : { ...ice, ...fleet }) + '\n');
+    writeFileSync(join(root, size + 'ice'), JSON.stringify(scenario === 'conflict' ? { ...ice, observations: [] } : ice) + '\n');
+}
+
+function createFleetReceipt(size: number, scenario: string, observers: readonly { agentId: string; }[]) {
+    const inside = { planned: 0, sent: 0, received: 0, missing: 0, duplicates: 0 };
+    const cross = { planned: size * size / 4, sent: size * size / 4, received: size * size / 4, missing: 0, duplicates: 0 };
+    return {
+        passed: true,
+        planned: size,
+        ready: size,
+        invalidParticipants: 0,
+        unresolvedTargets: 0,
+        commandOnly: [],
+        unavailableAgents: [],
+        agents: observers.map(({ agentId }) => ({ agentId, targets: size / 2, noPeers: false, withoutResult: 0, notSent: 0, sentWithoutReceipt: 0 })),
+        delivery: {
+            githubToGithub: inside,
+            cloudflareToCloudflare: inside,
+            githubToCloudflare: cross,
+            cloudflareToGithub: { ...cross, missing: scenario === 'matrix' ? 1 : 0 }
+        }
+    };
+}
+
+const curl = `
+case "$*" in
+*api/time*)
+ echo api >> "$PATH/events"
+ if [ "$SCENARIO" = wrongBuild ] || { [ "$SCENARIO" = drift ] && [ -f "$PATH/current" ]; }; then echo '{}'; else echo '{"build":{"id":"${apiBuild}"}}'; fi ;;
+*)
+ echo spa >> "$PATH/events"
+ if [ "$SCENARIO" = wrongAsset ]; then echo private; else echo '<script type="module" crossorigin src="/assets/index-X_2.js"></script>'; fi ;;
+esac
+if [ "$SCENARIO" = redirect ]; then printf "302"; else printf "200"; fi
+`;
+const gh = `
+case "$1:$2" in
+api:*)
+ echo pin >> "$PATH/events"
+ if [ "$SCENARIO" = moved ]; then echo private; else echo ${commit}; fi ;;
+workflow:run)
+ for arg in "$@"; do case "$arg" in target_agent_count=*) n=${'\${arg#*=}'} ;; esac; done
+ echo "$n" > "$PATH/current"
+ echo 0 > "$PATH/count"
+ echo dispatch$n >> "$PATH/events"
+ echo https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/$n ;;
+run:view)
+ sha=${commit}
+ if [ "$SCENARIO" = wrongHead ]; then sha=private; fi
+ if [ -f "$PATH/watched$3" ]; then
+ if [ "$SCENARIO" = changedHead ]; then sha=private; fi
+ echo '{"headSha":"'$sha'","status":"completed","attempt":1,"conclusion":"success"}'
+ else
+ echo '{"headSha":"'$sha'","status":"in_progress","attempt":1,"jobs":[{"steps":[{"name":"Run the hosted RTC pair","status":"in_progress"}]}]}'
+ fi ;;
+run:watch)
+ echo yes > "$PATH/watched$3"
+ if [ "$SCENARIO" = failedJob ]; then exit 1; fi ;;
+run:cancel) echo cancel >> "$PATH/events" ;;
+run:download)
+ n=$3
+ while [ "$1" != "--dir" ]; do shift; done
+ for file in outcome receipts ice; do
+ if [ "$file" = ice ] && [ "$n" = 2 ]; then continue; fi
+ if [ "$file" = receipts ] && [ "$SCENARIO" = missing ]; then continue; fi
+ read -r json < "$PATH/$n$file"
+ echo "$json" > "$2/$file.json"
+ done ;;
+*) exit 1 ;;
+esac
+`;
+const cf = `
+case "$3:$4" in
+session:list)
+ echo idle >> "$PATH/events"
+ case "$SCENARIO" in
+ busy) echo '[{"sessionId":"private"}]' ;;
+ invalid) echo '{}' ;;
+ queued) if [ -f "$PATH/current" ]; then echo '[1]'; else echo '[]'; fi ;;
+ dirty) if [ -f "$PATH/deleted" ]; then echo '[1]'; else echo '[]'; fi ;;
+ *) echo '[]' ;;
+ esac ;;
+browser:create)
+ read n < "$PATH/current"
+ read i < "$PATH/count"
+ i=$((i+1))
+ echo "$i" > "$PATH/count"
+ echo create >> "$PATH/events"
+ echo '{"sessionId":"'$n'-'$i'"}' ;;
+browser:delete)
+ echo deleted$5 >> "$PATH/events"
+ echo yes > "$PATH/deleted"
+ if [ "$SCENARIO" = delete ]; then exit 1; fi ;;
+execute:*)
+ read n < "$PATH/current"
+ if [ ! -f "$PATH/watched$n" ]; then
+ if [ "$SCENARIO" = scripts ]; then printf "%s" "$9" > "$PATH/launch"; fi
+ if [ "$SCENARIO" = partial ] && [ "$4" = 10-2 ]; then exit 1; fi
+ if [ "$SCENARIO" = cancel ]; then kill -TERM "$PPID"; fi
+ echo '{"launched":true}'
+ else
+ i=${'\${4#*-}'}
+ if [ "$SCENARIO" = scripts ]; then printf "%s" "$9" > "$PATH/collect"; fi
+ id=$(printf '%02d' $((n/2+i)))
+ if [ "$SCENARIO" = wrongAgent ]; then id=99; fi
+ samples='[{"selected":true,"local":"relay","remote":"host","currentRoundTripTime":0.01}]'
+ if [ "$SCENARIO" = unknown ]; then samples='[{"selected":true,"local":"host","currentRoundTripTime":0}]'; fi
+ if [ "$SCENARIO" = badWrapper ]; then echo '{"success":false,"result":{"samples":[]}}'; exit 0; fi
+ if [ "$SCENARIO" = unmeasured ]; then samples='[{"selected":true,"local":"relay"}]'; fi
+ if [ "$SCENARIO" = expired ]; then samples='[]'; fi
+ body='{"runId":"mixed-'$n'-1","agentId":"cloudflare-'$id'","samples":'$samples'}'
+ if [ "$n" = 2 ]; then echo "$body"; else echo '{"result":'$body'}'; fi
+ fi ;;
+*) exit 1 ;;
+esac
+`;
+
+it('installs the real observer on the new ticket document and reads that page from a later script', async () => {
+    const result = simulate('scripts', ['--qualify', '1', ...pins, '--peak', '1', '--cloudflare-minutes', '15']);
+    expect(result.status, result.output).toBe(0);
+    expect(result.events).not.toContain('dispatch10');
+    if (!result.scripts) {
+        throw new Error('Missing scripts');
+    }
+
+    const initializers: (() => void)[] = [];
+    const ticks: (() => Promise<void>)[] = [];
+    const location = {
+        search: '',
+        replace: (href: string) => {
+            location.search = new URL(href).search;
+            for (const initialize of initializers) {
+                initialize();
+            }
+        }
+    };
+    const window = { RTCPeerConnection: FakePeer };
+    const environment = {
+        window,
+        location,
+        URL,
+        URLSearchParams,
+        crypto,
+        AbortSignal,
+        setInterval: (tick: () => Promise<void>) => ticks.push(tick),
+        fetch: async () => Response.json({ accessToken: 'private', clientId: 'private', tickets: [{ agentId: 'cloudflare-02', ticket: 'private' }] })
+    };
+    const evaluate = (callback: (arg: object) => object, arg: object) => callback(arg);
+    const page = {
+        addInitScript: (initialize: () => void) => initializers.push(initialize),
+        goto: (href: string) => {
+            location.replace(href);
+            expect(Array.isArray(Reflect.get(window, 'mixedRtcSamples'))).toBe(true);
+        },
+        evaluate,
+        waitForFunction: (predicate: (arg: object) => boolean, arg: object) => expect(predicate(arg)).toBe(true)
+    };
+    await runInNewContext('(' + result.scripts.launch + ')', environment)({ page });
+    new window.RTCPeerConnection();
+    for (const tick of ticks) {
+        await tick();
+    }
+
+    const agent = { url: () => 'https://blackbox.rallar.intactss.com/' + location.search, evaluate };
+    const nextPage = { context: () => ({ browser: () => null, pages: () => [{ url: () => 'about:blank' }, agent] }) };
+    const resultBody = await runInNewContext('(' + result.scripts.collect + ')', environment)({ page: nextPage });
+    expect(resultBody).toEqual({
+        runId: 'mixed-2-1',
+        agentId: 'cloudflare-02',
+        samples: [{
+            selected: true,
+            local: 'relay',
+            remote: 'host',
+            currentRoundTripTime: 0.014
+        }]
+    });
+});
+
+class FakePeer {
+    async getStats() {
+        return new Map<string, object>([
+            ['transport', { type: 'transport', selectedCandidatePairId: 'pair' }],
+            ['pair', { state: 'succeeded', localCandidateId: 'local', remoteCandidateId: 'remote', currentRoundTripTime: 0.014 }],
+            ['local', { candidateType: 'relay', address: 'private' }],
+            ['remote', { candidateType: 'host', address: 'private' }]
+        ]);
+    }
+}

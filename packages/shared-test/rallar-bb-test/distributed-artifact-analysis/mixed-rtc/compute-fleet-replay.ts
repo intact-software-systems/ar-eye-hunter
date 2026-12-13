@@ -18,23 +18,10 @@ export function computeFleetReplay(
         return undefined;
     }
 
-    const observations: MixedRtcObservation[] = [];
-    const planned = new Set([...roster.github, ...roster.cloudflare]);
-    for (const sample of artifact.observations) {
-        if (!isJsonObject(sample)) {
-            return undefined;
-        }
-        const { agentId, route, iceRttMs } = sample;
-        if (
-            typeof agentId !== 'string' || !planned.has(agentId) ||
-            (route !== 'direct' && route !== 'TURN' && route !== 'unknown') ||
-            (iceRttMs !== undefined && (typeof iceRttMs !== 'number' || !Number.isFinite(iceRttMs) || iceRttMs < 0))
-        ) {
-            return undefined;
-        }
-        observations.push({ agentId, route, iceRttMs });
+    const observations = decodeFleetObservations(artifact.observations, [...roster.github, ...roster.cloudflare]);
+    if (!observations) {
+        return undefined;
     }
-
     const ice = computeFleetIceReport(runId, roster, observations);
     const recorded = artifact.coverage.observers;
     const expected = ice.coverage.observers;
@@ -47,4 +34,30 @@ export function computeFleetReplay(
         return undefined;
     }
     return { ...computeFleetReceipts(evidence), ...ice };
+}
+
+export function decodeFleetObservations(
+    samples: JsonValue | undefined,
+    planned: readonly string[]
+): MixedRtcObservation[] | undefined {
+    const observations: MixedRtcObservation[] = [];
+    if (!Array.isArray(samples)) {
+        return undefined;
+    }
+    for (const sample of samples) {
+        if (!isJsonObject(sample)) {
+            return undefined;
+        }
+        const { agentId, route, iceRttMs } = sample;
+        if (
+            typeof agentId !== 'string' || !planned.includes(agentId) ||
+            (route !== 'direct' && route !== 'TURN' && route !== 'unknown') ||
+            (iceRttMs !== undefined && (typeof iceRttMs !== 'number' || !Number.isFinite(iceRttMs) || iceRttMs < 0))
+        ) {
+            return undefined;
+        }
+        observations.push({ agentId, route, iceRttMs });
+    }
+
+    return observations;
 }
