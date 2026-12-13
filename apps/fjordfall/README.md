@@ -173,3 +173,39 @@ API and browser journeys on ports 18190 and 4282.
 [Unit tests](../../packages/tests/fjordfall) cover document boundaries and deterministic simulation.
 [Browser journeys](../../tests/playwright/fjordfall) exercise the built SPA and save screenshots
 under `tmp/fjordfall-playwright`. Emulated viewports do not establish hardware performance.
+
+### Island performance
+
+Run the built game with one worker. Each test uses a new browser context. The timing tests write raw samples to `tmp/perf/fjordfall`. Copy samples you want to keep before running the same configuration again.
+
+```sh
+npx playwright test --config apps/fjordfall/islands.config.ts -g 'closing each preview'
+npx playwright test --config apps/fjordfall/islands.config.ts -g 'island frames' --repeat-each=2 --max-failures=1
+```
+
+[Measurement code](../../tests/playwright/fjordfall/island-performance.ts) uses Archipelago seed 715, size 256, the same shore spawn, Automatic graphics and no input. Empty has no creations. Single has one trout. Dense adds 63 small Social swimmers. Edited adds 4,096 rock cells at depth four to Single. The timing starts at **Enter world** after import. First measures the first indexed WebGL draw submission in Play. Frame intervals use one submission per animation frame, skip the initial ten intervals and sample the next 60. GPU completion and display latency are unmeasured.
+
+#### Measured on the draft branch
+
+Base 1be07b971f with the detached-preview fix and harness in this revision. Apple silicon, Node 26.15.0, Playwright 1.65.0, headless Chromium with SwiftShader for desktop and tablet, WebKit for phone. Ranges span two runs per row. All times are milliseconds.
+
+| Profile | Island | First | Median interval | 95th percentile interval | Peak sampled JS heap (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Desktop | Empty | 118–121 | 16.6 | 18.1–18.2 | 30 |
+| Desktop | Single | 15–16 | 16.6–16.7 | 18.3–18.4 | 45 |
+| Desktop | Dense | 30 | 18.4–18.8 | 29.3–29.4 | 61 |
+| Desktop | Edited | 15 | 16.7–16.9 | 18.3–18.5 | 36–43 |
+| Tablet | Empty | 118–120 | 16.6–16.7 | 18.2–18.3 | 30 |
+| Tablet | Single | 15–16 | 16.6–16.7 | 18.1–18.2 | 28–32 |
+| Tablet | Dense | 27–28 | 17.7–18.8 | 23.2–23.8 | 61–65 |
+| Tablet | Edited | 13 | 16.6–16.7 | 17.9–18.3 | 36 |
+| Phone | Empty | 7 | 6 | 7 | unavailable |
+| Phone | Single | 8–9 | 6 | 7 | unavailable |
+| Phone | Dense | 29 | 6 | 7–8 | unavailable |
+| Phone | Edited | 9–10 | 6 | 7 | unavailable |
+
+**CPU and frame timing.** Dense increased the upper tail on Chromium. In a separate Node measurement of 300 fixed simulation steps after 60 warm-up steps, the 95th percentile rose from 0.05 ms for Single to 0.89–1.05 ms for Dense. The edited seabed had little effect in this sample. These timings cannot isolate terrain checks, school steering or rendering. Empty always ran first, so the cost of cold startup is confounded with scene content.
+
+**Memory and disposal.** Chromium exposes coarse heap samples. WebKit did not report heap sizes. Five preview open/close cycles per profile verified context release on detached previews with a live workshop. Retained heap, GPU memory and long-term leak behaviour remain unmeasured.
+
+**Next measurements.** Profile the dense scene on physical devices before changing simulation or rendering. Repeat Empty in a different running order to separate browser warm-up from scene setup.

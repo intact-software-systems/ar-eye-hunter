@@ -95,6 +95,13 @@ export function SwimPreview({ world, paused, editLoop, placement, quality }: Pre
             node.removeEventListener('webglcontextlost', lost);
             node.removeEventListener('webglcontextrestored', restore);
             stop();
+            // A quality change reuses the same canvas. Only retire detached previews.
+            if (!node.isConnected) {
+                const context = node.getContext('webgl2');
+                if (context && !context.isContextLost()) {
+                    context.getExtension('WEBGL_lose_context')?.loseContext();
+                }
+            }
         };
     }, [quality, generation]);
 
