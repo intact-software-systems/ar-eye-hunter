@@ -9,6 +9,6 @@
     "check": "npm run typecheck && npm run test"
   },
   "devDependencies": {
-    "fflate": "0.8.2"
+    "fflate": "^0.8.4"
   }
 }
