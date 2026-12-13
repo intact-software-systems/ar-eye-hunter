@@ -49,6 +49,7 @@ export class RoomLeases {
     private readonly own: string;
     private readonly active = new Map<string, Active>();
     private readonly serial = new Map<string, number>();
+    private readonly queued = new Map<string, Extract<Command, { kind: 'lease'; }>>();
     private attempt?: Attempt;
     private seq = 0;
     private stamp = 0;
@@ -147,9 +148,11 @@ export class RoomLeases {
         this.attempt = undefined;
         this.active.clear();
         this.serial.clear();
+        this.queued.clear();
     }
     depart(sender: string) {
         this.serial.set(sender, Number.MAX_SAFE_INTEGER);
+        this.queued.delete(sender);
         for (const entry of this.active.values()) {
             if (entry.grant.owner === sender) {
                 this.remove(entry);
@@ -157,6 +160,11 @@ export class RoomLeases {
         }
     }
     prune() {
+        for (const [owner, request] of this.queued) {
+            if (!this.session.access.canEditObject(owner, request.object)) {
+                this.queued.delete(owner);
+            }
+        }
         for (const entry of this.active.values()) {
             if (!this.valid(entry)) {
                 this.remove(entry);
@@ -169,6 +177,7 @@ export class RoomLeases {
             return false;
         }
         this.serial.set(owner, seq);
+        this.queued.delete(owner);
         if (request.operation === 'release') {
             const entry = this.active.get(object);
             if (entry?.grant.owner === owner && entry.grant.request === id) {
@@ -176,17 +185,24 @@ export class RoomLeases {
             }
             return true;
         }
+        if (!this.session.available() || !this.session.access.canEditObject(owner, object)) {
+            return false;
+        }
+        this.queued.set(owner, request);
         let granted = false;
         // A new lease must see the accepted head even when a publication is already in flight.
         await this.session.document.onTurn(() => {
             this.prune();
+            // Losing permission cancels this request even if access returns before its turn.
+            if (this.queued.get(owner) !== request) {
+                return;
+            }
+            this.queued.delete(owner);
             const now = performance.now();
             if (
-                !this.session.available() || this.serial.get(owner) !== seq || round !== this.session.round() ||
+                !this.session.available() || round !== this.session.round() ||
                 stamp > now || now - stamp > duration || this.active.has(object) ||
-                !this.session.access.canEditObject(owner, object) || this.snapshot().some((entry) =>
-                    entry.owner === owner
-                ) ||
+                this.snapshot().some((entry) => entry.owner === owner) ||
                 !this.session.document.unchangedSince(object, base)
             ) {
                 return;

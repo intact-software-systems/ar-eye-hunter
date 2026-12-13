@@ -271,6 +271,41 @@ it('admits one editor per creation, keeps other objects editable and requires a 
     }
 });
 
+it('refuses a claim received during a lock even when unlocked before the next document turn', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        host.access.locked = true;
+        const pending = host.command('guest', claim(fish.id));
+        host.access.locked = false;
+        expect((await pending)?.error).toBeTruthy();
+        expect(host.leases.list).toEqual([]);
+        expect((await host.command('guest', claim(fish.id, 2)))?.error).toBe('');
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('revokes only the affected queued claim when object permissions change during a publication', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const data = await packWorld({ ...workshop, name: 'New name' });
+        const writing = host.command('host', { kind: 'edit', round: 0, proposal: { id: 'rename', data, base: 1 } });
+        const revoked = host.command('guest', claim(fish.id));
+        const allowed = host.command('other', claim(dock.id));
+        host.access.lock(fish.id, { owner: 'host', team: '', drive: true });
+        host.access.lock(fish.id, { owner: '', team: '', drive: true });
+        expect((await writing)?.error).toBe('');
+        expect((await revoked)?.error).toBeTruthy();
+        expect((await allowed)?.error).toBe('');
+        expect(host.leases.list).toMatchObject([{ owner: 'other', object: dock.id }]);
+        expect((await host.command('guest', claim(fish.id, 2)))?.error).toBe('');
+    }
+    finally {
+        await host.close();
+    }
+});
+
 it('rejects applying an old draft under a newer lease even when the changed fields merge', async () => {
     const host = await RoomSession.open(login, workshop);
     try {
