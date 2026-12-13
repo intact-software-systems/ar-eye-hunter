@@ -5,6 +5,7 @@ import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.
 import { overlaps } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
 import type { PlayObject, PlaySpace } from './play-space.ts';
+import { steerSwimmer, type Steering } from './swimmer-view.ts';
 
 export const swimModes = ['Free swim', 'Stay nearby', 'Follow path'] as const;
 export const personalities = ['Curious', 'Shy', 'Friendly', 'Playful', 'Territorial', 'Social', 'Lazy'] as const;
@@ -18,6 +19,7 @@ export interface Swimming {
     readonly route: readonly SwimPoint[];
 }
 interface SwimContext {
+    readonly steering?: Steering;
     readonly space: PlaySpace;
     readonly tick: number;
     readonly step: number;
@@ -26,49 +28,6 @@ interface SwimContext {
 export function swimClearance(item: WorldObject) {
     const size = computeSize(computeVolume(item.sketch));
     return { radius: Math.hypot(size.width, size.depth) / 2, height: size.height + .32 };
-}
-
-export function swimIssue(item: WorldObject, world: FjordWorld) {
-    const settings = item.swim;
-    if (!settings) {
-        return '';
-    }
-    if (
-        item.behavior || item.height ||
-        item.abilities?.enabled.some((name) => !['Light up', 'Play sound', 'Bounce', 'Teleport'].includes(name))
-    ) {
-        return 'Remove other movement before swimming.';
-    }
-    const terrain = world.terrain;
-    const clearance = swimClearance(item);
-    if (!terrain || !swimmingWater(terrain, item, clearance)) {
-        return 'Choose deeper open water.';
-    }
-    if (settings.mode === 'Follow path') {
-        if (!settings.route.length) {
-            return 'Add a swim point.';
-        }
-        const start = { x: item.x, z: item.z, depth: .12 };
-        let previous = start;
-        let remaining = 512;
-        for (const point of [...settings.route, start]) {
-            const dx = point.x - previous.x, dz = point.z - previous.z;
-            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) * 2));
-            remaining -= steps;
-            if (remaining < 0) {
-                return 'Shorten this swim loop.';
-            }
-            const height = clearance.height - .32 + Math.max(previous.depth, point.depth);
-            for (let i = 0; i <= steps; i++) {
-                const sample = { x: previous.x + dx * i / steps, z: previous.z + dz * i / steps };
-                if (!swimmingWater(terrain, sample, { radius: clearance.radius, height })) {
-                    return 'Keep the swim path in open water.';
-                }
-            }
-            previous = point;
-        }
-    }
-    return '';
 }
 
 export function swimShore(world: FjordWorld) {
@@ -104,14 +63,43 @@ function waypoint(body: PlayObject, settings: Swimming, context: SwimContext): S
     return { x, z, depth };
 }
 
+function canSwim(body: PlayObject, space: PlaySpace, { box, altitude }: { box: PlayObject['box']; altitude: number; }) {
+    const settings = body.item.swim;
+    if (!settings || !space.terrain) {
+        return false;
+    }
+    if (settings.mode === 'Stay nearby' && Math.hypot(box.x - body.item.x, box.z - body.item.z) > settings.radius) {
+        return false;
+    }
+    if (
+        space.objects.some((other) =>
+            other !== body && !other.broken && (other.item.solid || other.item.swim) && overlaps(box, other.box)
+        )
+    ) {
+        return false;
+    }
+    return swimmingWater(space.terrain, box, { radius: Math.hypot(box.width, box.depth) / 2, height: -altitude });
+}
+
 export function swim(body: PlayObject, context: SwimContext) {
     const { space, step } = context;
     const settings = body.item.swim;
     if (!space.terrain || !settings) {
         return;
     }
+    if (context.steering?.id === body.item.id) {
+        const next = steerSwimmer(body, context.steering.input, step);
+        if (canSwim(body, space, next)) {
+            body.box = next.box;
+            body.altitude = next.altitude;
+        }
+        else {
+            body.box = { ...body.box, yaw: next.box.yaw };
+        }
+        return;
+    }
     const goal = waypoint(body, settings, context);
-    const { x, z, yaw, width, depth } = body.box;
+    const { x, z, yaw } = body.box;
     const dx = goal.x - x, dz = goal.z - z;
     const distance = Math.hypot(dx, dz);
     const speed = body.item.speed * (settings.personality === 'Lazy' ? .45 : 1);
@@ -126,14 +114,7 @@ export function swim(body: PlayObject, context: SwimContext) {
         candidate.x += dx * stride / distance;
         candidate.z += dz * stride / distance;
     }
-    const clearance = { radius: Math.hypot(width, depth) / 2, height: -elevation };
-    const outside = settings.mode === 'Stay nearby' &&
-        Math.hypot(candidate.x - body.item.x, candidate.z - body.item.z) > settings.radius;
-    const blocked = outside ||
-        space.objects.some((other) =>
-            other !== body && !other.broken && (other.item.solid || other.item.swim) && overlaps(candidate, other.box)
-        );
-    if (blocked || !swimmingWater(space.terrain, candidate, clearance)) {
+    if (!canSwim(body, space, { box: candidate, altitude: elevation })) {
         if (settings.mode !== 'Follow path') {
             body.box = { ...body.box, yaw: yaw + .12 };
         }

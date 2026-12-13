@@ -123,3 +123,32 @@ it('sweeps the tail further than the nose and restores the authored shape for ed
     expect(offset(tail)).toBeCloseTo(0);
     mesh.dispose();
 });
+
+it('follows, steers and dives in solo while preserving the avatar and authored swimmer', () => {
+    const play = new SoloPlay(world);
+    const start = play.advance(0, idleInput);
+    const follow = play.advance(0, idleInput, { id: fish.id, mode: 'Follow' });
+    expect(follow.camera).not.toEqual(start.camera);
+    const control = { id: fish.id, mode: 'Become' as const };
+    const idle = play.advance(1 / 60, idleInput, control);
+    expect(idle.poses[0].x).toBeCloseTo(fish.x);
+    let frame = idle;
+    for (let tick = 0; tick < 18; tick++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1, strafe: 1, lift: -1 }, control);
+    }
+    expect(frame.poses[0].x).toBeLessThan(fish.x);
+    expect(frame.poses[0].yaw).not.toBe(0);
+    expect(frame.poses[0].y).toBeLessThan(start.poses[0].y);
+    expect(play.advance(0, idleInput).camera).toEqual(start.camera);
+    expect(fish.swim?.mode).toBe('Free swim');
+    expect(play.advance(0, idleInput, { id: 'missing', mode: 'Follow' }).camera).toEqual(start.camera);
+});
+
+it('keeps manual steering inside Stay nearby so autonomous swimming can resume', () => {
+    const home = { ...fish, swim: { ...fish.swim!, mode: 'Stay nearby' as const, radius: 1 } };
+    const play = new SoloPlay({ ...world, objects: [home] });
+    for (let tick = 0; tick < 90; tick++) {
+        const frame = play.advance(1 / 60, { ...idleInput, move: 1 }, { id: fish.id, mode: 'Become' });
+        expect(Math.hypot(frame.poses[0].x - fish.x, frame.poses[0].z - fish.z)).toBeLessThanOrEqual(1);
+    }
+});

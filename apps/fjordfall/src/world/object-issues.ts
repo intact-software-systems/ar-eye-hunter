@@ -1,6 +1,6 @@
 import { abilityConflict } from '../abilities/ability.ts';
 import { validateParts } from '../parts/part-selection.ts';
-import { swimIssue } from '../play/swim.ts';
+import { swimIssue } from '../play/swim-issue.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
 import { resolvedActions, teleportIssue } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';

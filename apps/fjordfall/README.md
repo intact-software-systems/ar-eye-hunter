@@ -12,6 +12,7 @@ copy elsewhere. **Import** creates a separate slot. A failed save leaves export 
 3. Choose **Archipelago** or **New Fjordfall** to start a new world. To add a swimmer to another saved landscape, select its name and object count. Game worlds and the source world are excluded. A suitable spot needs deep water and a clear bank.
 4. For a loop, choose **Set swim path**. Each horizontal tap adds one metre. Dive or rise in 20 cm steps. The route closes automatically. **Undo point** removes the last step. **Clear path** restores the previous swimming mode.
 5. **Release fish** starts you on shore. **Place and build** opens the destination for editing. Your drawing stays in the source world. Reopen it from **Worlds** to make another copy.
+6. In solo Play, **Follow fish** tracks the most recently placed swimmer. **Become fish** steers it with the stick or WASD. Hold **Dive** (Q) or **Rise** (R) to change depth. **Return to shore** restores the avatar view. If you walked before following the fish, you return to that position.
 
 [Desktop preview](first-play/desktop-swim.png) · [Tablet shoreline](first-play/tablet-shore.png) · [Phone path controls](first-play/phone-route.png)
 

@@ -120,7 +120,7 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
             input.clear();
         }
         const sample = input.sample(driving, scene.aspect);
-        const frame = play ? play.advance(elapsed, sample) : studio.room?.play?.advance(elapsed, sample);
+        const frame = play ? play.advance(elapsed, sample, input.swimmer) : studio.room?.play?.advance(elapsed, sample);
         handle = requestAnimationFrame(render);
         if (!frame) {
             if (previous !== 'waiting') {

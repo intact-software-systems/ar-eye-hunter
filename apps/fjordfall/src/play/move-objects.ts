@@ -3,9 +3,14 @@ import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
 import { sweep, type PlaySpace } from './play-space.ts';
 import { swim } from './swim.ts';
+import type { Steering } from './swimmer-view.ts';
 import { unloadCargo } from './unload-cargo.ts';
 
-export function moveObjects(players: readonly Participant[], space: PlaySpace, tick: number) {
+export function moveObjects(
+    players: readonly Participant[],
+    space: PlaySpace & { readonly steering?: Steering; },
+    tick: number
+) {
     for (const body of space.objects) {
         const holder = players.find((player) => player.id === body.heldBy);
         if (holder) {
@@ -28,7 +33,7 @@ export function moveObjects(players: readonly Participant[], space: PlaySpace, t
             continue;
         }
         if (body.item.swim) {
-            swim(body, { space, tick, step, players });
+            swim(body, { space, tick, step, players, steering: space.steering });
             continue;
         }
         const { x, z, yaw } = body.box;

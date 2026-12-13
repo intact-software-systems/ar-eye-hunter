@@ -36,3 +36,14 @@
     text-align: center;
     white-space: nowrap;
 }
+
+.hud.swim-actions {
+    top: 84px;
+    left: 16px;
+    gap: 6px;
+    flex-wrap: wrap;
+    max-width: calc(100% - 32px);
+}
+@media(max-width:700px) {
+    .hud.swim-actions { top: 72px; left: 6px; font-size: 13px; }
+}

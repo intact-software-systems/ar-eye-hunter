@@ -20,6 +20,13 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     await button(page, 'Release fish').click();
     await expect(button(page, 'Edit world')).toBeVisible();
     await picture(page, 'shore');
+    await button(page, 'Follow fish').click();
+    await expect(button(page, 'Return to shore')).toBeVisible();
+    await button(page, 'Become fish').click();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await picture(page, 'become');
+    await button(page, 'Return to shore').click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
     await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
     expect(world.terrain?.landscape).toBe('Archipelago');

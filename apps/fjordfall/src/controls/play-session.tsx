@@ -1,5 +1,6 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useState, type PointerEvent } from 'react';
+import { ActionButtons } from './action-buttons.tsx';
 
 import { abilities, controlsMotion, type Ability } from '../abilities/ability.ts';
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -150,9 +151,27 @@ function SessionBar({ studio, audio, hud, restart }: SessionBarProps) {
 export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
     const { input, hud, restart } = usePlaySession(props);
+    const { world, testing } = studio.snapshot();
+    const swimmer = !studio.room && !testing && !world.game && !hud.driving
+        ? world.objects.findLast((item) => item.swim)
+        : undefined;
+    const [mode, setMode] = useState<'Follow' | 'Become'>();
+    function watch(next?: 'Follow' | 'Become') {
+        input.clear();
+        input.swimmer = swimmer && next ? { id: swimmer.id, mode: next } : undefined;
+        setMode(next);
+    }
     return (
         <>
-            <SessionBar studio={studio} audio={audio} hud={hud} restart={restart} />
+            <SessionBar
+                studio={studio}
+                audio={audio}
+                hud={hud}
+                restart={() => {
+                    watch();
+                    restart();
+                }}
+            />
             {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">
                     <HostControls room={studio.room} />
@@ -173,7 +192,14 @@ export function PlaySession(props: SessionProps) {
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
                 {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
             </div>
-            <Stick input={input} />
+            {swimmer && (
+                <div className="hud swim-actions">
+                    {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
+                    {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
+                    {mode && <button onClick={() => watch()}>Return to shore</button>}
+                </div>
+            )}
+            {mode !== 'Follow' && <Stick input={input} />}
             <ActionButtons
                 input={input}
                 hud={hud}
@@ -181,49 +207,10 @@ export function PlaySession(props: SessionProps) {
                     o.id === hud.occupied
                 )?.abilities?.enabled.includes('Fly')}
             />
-            {!hud.driving && (
+            {mode === 'Become' && <span className="key-hint">W/S swim · A/D turn · Q dive · R rise</span>}
+            {!mode && !hud.driving && (
                 <span className="key-hint">WASD move · Drag to look · Double-click to lock · Esc release</span>
             )}
         </>
-    );
-}
-
-function ActionButtons({ input, hud, fly }: { input: PlayerInput; hud: Display; fly: boolean; }) {
-    function button(code: string, label: string) {
-        return (
-            <button
-                key={code}
-                aria-label={label}
-                onPointerDown={(event) => {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    input.press(code);
-                }}
-                onLostPointerCapture={() => input.release(code)}
-                onClick={(event) => {
-                    if (!event.detail) {
-                        input.press(code);
-                        input.release(code);
-                    }
-                }}
-            >
-                <kbd>{code.slice(-1)}</kbd>
-                {label}
-            </button>
-        );
-    }
-    return (
-        <div className="hud bottom">
-            {button('KeyC', 'Camera')}
-            {fly && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
-            {hud.driving && (
-                <>
-                    <strong>{hud.speed} km/h</strong>
-                    {button('KeyH', 'Honk')}
-                    {button('KeyF', 'Lights')}
-                    <span className="pedals">{button('KeyW', 'Gas')}{button('KeyS', 'Brake')}</span>
-                </>
-            )}
-            {hud.prompt && button('KeyE', hud.prompt)}
-        </div>
     );
 }

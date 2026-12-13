@@ -22,6 +22,7 @@ import {
     resolveSpawn,
     type PlayObject
 } from './play-space.ts';
+import { swimmerFrame, type Steering, type SwimmerView } from './swimmer-view.ts';
 
 export interface PlayInput {
     readonly lift?: number;
@@ -127,14 +128,21 @@ export class SoloPlay {
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
     }
 
-    advance(elapsedSeconds: number, input: PlayInput): PlayFrame {
-        const frames = this.advanceRoom(elapsedSeconds, new Map([['solo', input]]));
-        return frames.get('solo')!;
+    advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView): PlayFrame {
+        const body = view && this.byId.get(view.id);
+        const watching = body?.item.swim && !body.broken ? view : undefined;
+        const steering = watching?.mode === 'Become' ? { id: watching.id, input } : undefined;
+        const frames = this.simulate(elapsedSeconds, new Map([['solo', watching ? idleInput : input]]), steering);
+        const frame = frames.get('solo')!;
+        return watching ? swimmerFrame(frame, watching) : frame;
     }
-
-    advanceRoom(
+    advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
+        return this.simulate(elapsedSeconds, inputs);
+    }
+    private simulate(
         elapsedSeconds: number,
-        inputs: ReadonlyMap<string, PlayInput | TickInput>
+        inputs: ReadonlyMap<string, PlayInput | TickInput>,
+        steering?: Steering
     ): ReadonlyMap<string, PlayFrame> {
         this.cues = [];
         const everyone = this.syncParticipants(inputs);
@@ -160,7 +168,7 @@ export class SoloPlay {
                 player.interactWith(this.space(), this.tick);
             }
             const space = this.space();
-            moveObjects(players, space, this.tick);
+            moveObjects(players, { ...space, steering }, this.tick);
             this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
