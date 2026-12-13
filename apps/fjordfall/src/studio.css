@@ -609,6 +609,7 @@ kbd {
 
     .inspector {
         max-height: 43dvh;
+        scroll-padding-top: 56px;
         border-radius: 18px 18px 0 0;
         padding: 8px 14px 24px;
     }

@@ -1,10 +1,10 @@
 import {
-    Copy,
     Plus,
-    RotateCw,
-    Trash2
+    RotateCw
 } from 'lucide-react';
 import { useState } from 'react';
+import { ObjectCommands } from '../controls/object-commands.tsx';
+import { Depth } from '../drawing/depth.tsx';
 import { EditCreation } from '../multiplayer/editing-preview.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
@@ -14,11 +14,7 @@ import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
 import { Swatches } from '../drawing/drawing-tools.tsx';
-import {
-    computeSize,
-    computeVolume,
-    MAX_DEPTH
-} from '../drawing/extrusion.ts';
+
 import { GameEditor } from '../games/game-editor.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
@@ -26,68 +22,10 @@ import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
-import { ruleDependsOnDeletion, type WorldObject } from './fjord-world.ts';
+import type { WorldObject } from './fjord-world.ts';
 import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
 
-function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
-    const sketch = item.sketch;
-    const [drag, setDrag] = useState<number>();
-    function change(next: typeof sketch) {
-        const changed = { ...item, sketch: next };
-        if (studio.snapshot().pending) {
-            studio.preview(changed);
-        }
-        else {
-            studio.update(changed);
-        }
-    }
-    const volume = computeVolume(sketch);
-    const size = computeSize(volume);
-    return (
-        <>
-            <label>
-                Depth · {drag ?? sketch.depth} blocks<input
-                    type="range"
-                    min="1"
-                    max={MAX_DEPTH}
-                    value={drag ?? sketch.depth}
-                    onPointerDown={(event) => {
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        setDrag(sketch.depth);
-                    }}
-                    onChange={(event) => {
-                        const depth = event.target.valueAsNumber;
-                        if (drag === undefined) {
-                            studio.depth(depth);
-                        }
-                        else {
-                            setDrag(depth);
-                        }
-                    }}
-                    onPointerUp={(event) => {
-                        setDrag(undefined);
-                        if (event.currentTarget.valueAsNumber !== sketch.depth) {
-                            studio.depth(event.currentTarget.valueAsNumber);
-                        }
-                    }}
-                    onLostPointerCapture={() => setDrag(undefined)}
-                />
-            </label>
-            <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>
-            {Object.keys(sketch.overrides).length > 0 && (
-                <div>
-                    {volume.hidden} hidden edits
-                    <button
-                        onClick={() => change({ ...sketch, overrides: {} })}
-                    >
-                        Reset blocks
-                    </button>
-                </div>
-            )}
-        </>
-    );
-}
 function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const { invalid } = studio.snapshot();
     return (
@@ -349,71 +287,6 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
             {multi ? null : item
                 ? <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
-        </>
-    );
-}
-
-function ObjectCommands({ studio, item }: RuleFocus) {
-    const { world } = studio.snapshot();
-    function remove() {
-        const losesRule = ruleDependsOnDeletion(world, item.id);
-        const affected = world.objects.flatMap((source) =>
-            source.rules.filter((rule) => losesRule(source, rule)).map((rule) => source.name + ' · ' + rule.trigger)
-        );
-        for (const source of world.objects) {
-            if (source.abilities?.destination === item.id) {
-                affected.push(source.name + ' · Teleport');
-            }
-            if (source.behavior?.target === item.id || source.behavior?.destination === item.id) {
-                affected.push(source.name + ' · ' + source.behavior.kind);
-            }
-        }
-        if (world.game?.objectives.some((goal) => goal.object === item.id)) {
-            affected.push('Game objective');
-        }
-        if (
-            !affected.length ||
-            window.confirm('Delete ' + item.name + ' and these links?\n' + affected.join('\n'))
-        ) {
-            studio.remove();
-        }
-    }
-    return (
-        <>
-            <input
-                key={item.name}
-                aria-label="Object name"
-                maxLength={48}
-                defaultValue={item.name}
-                onBlur={(event) => {
-                    const name = event.target.value.trim();
-                    if (name && name !== item.name) {
-                        studio.update({ ...item, name });
-                    }
-                    else {
-                        event.target.value = item.name;
-                    }
-                }}
-                onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                        event.currentTarget.blur();
-                    }
-                }}
-            />
-            {studio.snapshot().mode !== 'Create' && (
-                <div className="row">
-                    <button onClick={() => studio.beginPlacement('move')}>Move object</button>
-                    <button aria-label="Rotate" onClick={() => studio.update({ ...item, turns: (item.turns + 1) % 4 })}>
-                        <RotateCw />
-                    </button>
-                    <button aria-label="Duplicate" onClick={() => studio.beginPlacement('copy')}>
-                        <Copy />
-                    </button>
-                    <button aria-label="Delete" onClick={remove}>
-                        <Trash2 />
-                    </button>
-                </div>
-            )}
         </>
     );
 }

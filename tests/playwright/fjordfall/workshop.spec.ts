@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, worldFile } from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
     await page.goto('/#studio');
@@ -552,3 +552,30 @@ for (const dismiss of [false, true]) {
         }
     );
 }
+
+test('switch shape presets, undo and keep the chosen shape after reload', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const shape = page.getByRole('combobox', { name: 'Shape preset', exact: true });
+    await shape.selectOption('Bevel');
+    await shape.selectOption('Round');
+    await button(page, 'Undo').click();
+    await expect(shape).toHaveValue('Bevel');
+    await button(page, 'Redo').click();
+    await expect(shape).toHaveValue('Round');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(shape).toHaveValue('Round');
+    await shape.scrollIntoViewIfNeeded();
+    const bar = await button(page, 'Hide tools').boundingBox();
+    const tab = await button(page, 'Shape').boundingBox();
+    expect(tab!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+    await picture(page, 'shape-presets');
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await depth.press('ArrowRight');
+    await expect(depth).toHaveValue('7');
+    await expect(shape).toHaveValue('Round');
+    await shape.selectOption('Block');
+    await expect(button(page, 'Reset blocks')).toHaveCount(0);
+});
