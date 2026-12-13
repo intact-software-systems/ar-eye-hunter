@@ -1,6 +1,6 @@
 import { AREA, computeVolume, type Sketch } from '../drawing/extrusion.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
-import type { AnimationClip, Axis, PartPose } from './animation.ts';
+import { validateAnimation, type AnimationClip, type Axis, type PartPose } from './animation.ts';
 import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
 
 export const partAbilities = ['Manual', 'Automatic', 'Interact', 'Touch', 'Approach', 'Light up'] as const;
@@ -69,15 +69,7 @@ export function validateParts(item: WorldObject): string[] {
         for (const block of part.blocks) {
             used.add(block);
         }
-        const clip = part.clip;
-        if (!clip && part.ability !== 'Manual' && part.ability !== 'Light up') {
-            issues.push('Choose a clip for this part ability.');
-        }
-        if (
-            clip && clip.keys.some((key, i) => key.time > clip.duration || (i > 0 && key.time <= clip.keys[i - 1].time))
-        ) {
-            issues.push('Choose distinct, increasing key times within the clip.');
-        }
+        issues.push(...validateAnimation(part));
     }
     return issues;
 }

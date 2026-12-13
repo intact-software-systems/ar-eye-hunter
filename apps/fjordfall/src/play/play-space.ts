@@ -5,7 +5,7 @@ import {
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
-import { animationRules } from '../parts/animation-triggers.ts';
+import { animationRules } from '../parts/animation-rules.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import {

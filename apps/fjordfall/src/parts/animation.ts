@@ -1,3 +1,5 @@
+import type { ObjectPart } from './part-selection.ts';
+
 export const presets = ['Flap', 'Swing', 'Pulse', 'Bounce', 'Shake', 'Spin'] as const;
 export type Axis = 'x' | 'y' | 'z';
 export type Triple = readonly [number, number, number];
@@ -70,4 +72,18 @@ export function interpolatePose(clip: AnimationClip, time: number): PartPose {
         rotation: vector(start.rotation, end.rotation),
         scale: mix(start.scale, end.scale)
     };
+}
+
+export function validateAnimation(part: ObjectPart) {
+    const issues: string[] = [];
+    const clip = part.clip;
+    if (!clip && part.ability !== 'Manual' && part.ability !== 'Light up') {
+        issues.push('Choose a clip for this part ability.');
+    }
+    if (
+        clip && clip.keys.some((key, i) => key.time > clip.duration || (i > 0 && key.time <= clip.keys[i - 1].time))
+    ) {
+        issues.push('Choose distinct, increasing key times within the clip.');
+    }
+    return issues;
 }
