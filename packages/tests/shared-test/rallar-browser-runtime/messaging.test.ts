@@ -1,3 +1,11 @@
+import {
+    afterEach,
+    beforeEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
 import type {
     BlackBoxRallarConnectDiagnostics,
     BlackBoxRallarWsSendDiagnostics
@@ -10,14 +18,8 @@ import {
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/decode-black-box-rallar-send-input.ts';
 import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import {
-    afterEach,
-    beforeEach,
-    expect,
-    it,
-    vi
-} from 'vitest';
 
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import {
@@ -41,6 +43,12 @@ const roomRef: GroupRef = {
     applicationId: 'app-1',
     workspaceId: 'workspace-a',
     groupId: 'bb-group'
+};
+
+const account = {
+    apiBaseUrl: 'https://api.example.test',
+    username: 'alice',
+    password: 'secret'
 };
 
 beforeEach(() => {
@@ -182,16 +190,14 @@ it('answers null from a storage or product-socket fault injection, which act on 
     await runtime.close();
 });
 
-it('forges a sender by the principal the page resolves in its room snapshot, and fails the step it cannot resolve', async () => {
+it('resolves a forged sender in the room, rejects missing principals and releases after departure', async () => {
     const { runtime } = await loadConnectedMessageRuntime('messages.rtc');
     const charlie = {
         ...toRoomRosterSession('charlie-session', { principalId: 'principal-charlie' }),
         publicationKey: { keyId: 'charlie-key-id', publicJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' } }
     } as const;
-    facade.behavior.getRoomSnapshot.mockReturnValue({
-        ...createGroupSnapshotFixture({ ...roomRef, sessionIds: [] }),
-        activeSessions: [charlie]
-    });
+    const room = createGroupSnapshotFixture({ ...roomRef, sessionIds: [] });
+    facade.behavior.getRoomSnapshot.mockReturnValue({ ...room, activeSessions: [charlie] });
     const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'sender',
@@ -217,6 +223,11 @@ it('forges a sender by the principal the page resolves in its room snapshot, and
         id: { senderId: 'charlie-session' },
         proof: { keyId: 'charlie-key-id', signature: 'signature' }
     });
+    // Charlie has left: resolving the principal again would fail the release.
+    facade.behavior.getRoomSnapshot.mockReturnValue({ ...room, activeSessions: [] });
+    await runtime.injectFault({ ...fault, remaining: 0 });
+    expect(facade.rallar.diagnostics.faults.decideSend('rtc', frame)).toEqual({ kind: 'pass' });
+
     await expect(runtime.injectFault({
         ...fault,
         faultId: 'forge-dana',
@@ -224,40 +235,7 @@ it('forges a sender by the principal the page resolves in its room snapshot, and
     })).rejects.toThrow(
         'fault.inject forge-dana names no forged sender: the room holds 0 live sessions of principal-dana, not exactly one.'
     );
-    await runtime.close();
-});
 
-it('releases a forging fault without resolving its principal again, even once that principal has left the room', async () => {
-    const { runtime } = await loadConnectedMessageRuntime('messages.rtc');
-    const charlie = {
-        ...toRoomRosterSession('charlie-session', { principalId: 'principal-charlie' }),
-        publicationKey: { keyId: 'charlie-key-id', publicJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' } }
-    } as const;
-    const room = createGroupSnapshotFixture({ ...roomRef, sessionIds: [] });
-    facade.behavior.getRoomSnapshot.mockReturnValue({ ...room, activeSessions: [charlie] });
-    const message = newALUnicastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'sender',
-        route: { topicId: 'room.granted', contextId: 'bb-group', resourceId: 'one' },
-        toPeerId: 'receiver',
-        typeId: 'granted',
-        resource: {}
-    });
-    const frame = JSON.stringify({ ...message, proof: { alg: 'ES256', keyId: 'sender-key', signature: 'signature' } });
-    const fault = {
-        faultId: 'forge',
-        carrier: 'rtc',
-        match: { typeId: 'granted' },
-        action: { rewrite: { forgeSender: { principal: 'principal-charlie' } } },
-        remaining: 'until-cleared'
-    };
-    await runtime.injectFault(fault);
-    // Charlie has left: resolving the principal again would fail the release.
-    facade.behavior.getRoomSnapshot.mockReturnValue({ ...room, activeSessions: [] });
-
-    await runtime.injectFault({ ...fault, remaining: 0 });
-
-    expect(facade.rallar.diagnostics.faults.decideSend('rtc', frame)).toEqual({ kind: 'pass' });
     await runtime.close();
 });
 
@@ -318,28 +296,80 @@ it('passes the connected room reference through RTC message sends', async () => 
     }));
 });
 
-it('broadcasts untargeted realtime sends to every ready peer', async () => {
-    facade.behavior.rtcStatus.mockReturnValue({
-        sessionId: 'session-1',
-        laneId: 'realtime',
-        knownPeerIds: ['bob-session', 'charlie-session'],
-        activePeerIds: ['bob-session', 'charlie-session'],
-        peerIdsWithNoReconnectableLanes: [],
-        readyPeerIds: ['bob-session', 'charlie-session'],
-        peers: []
-    });
+it.each([
+    {
+        override: { roomRef: { ...roomRef, workspaceId: 'workspace-b', groupId: 'other' }, laneId: 'updates' },
+        peerIds: ['bob-session'],
+        status: 'sent'
+    },
+    { override: {}, peerIds: [], status: 'no-peers' }
+])('reports $status for only the ready neighbors of the effective room and lane', async ({ override, peerIds, status }) => {
+    mockGlobalReadyPeers();
     const { runtime } = await loadConnectedMessageRuntime();
-
-    await runtime.send({
-        roomId: 'bb-group',
-        data: { text: 'hello ready peers' }
+    const target = override.roomRef ?? roomRef;
+    const laneId = override.laneId ?? 'realtime';
+    const idle = facade.rallar.rtc.roomStatus(roomRef);
+    facade.behavior.rtcRoomStatus.mockImplementation((room, options) => {
+        if (typeof room === 'string' || !isSameGroupRef(room, target) || options?.laneId !== laneId) {
+            return idle;
+        }
+        return {
+            ...idle,
+            roomRef: target,
+            rtc: {
+                ...idle.rtc,
+                laneId,
+                desired: true,
+                mode: 'lazy',
+                state: 'partial',
+                desiredPeerIds: [...peerIds, 'pending-session'],
+                knownPeerIds: peerIds,
+                activePeerIds: peerIds,
+                readyPeerIds: peerIds
+            }
+        };
     });
+    const health = peerIds.map((peerId) => ({ peerId, laneId }));
+    const results = health.map((entry) => ({ ...entry, result: { status: 'sent' as const, bufferedAmount: 0 } }));
+    facade.behavior.realtimeSend.mockResolvedValue(results);
+    facade.behavior.realtimeHealth.mockImplementation((options) =>
+        (options?.peerIds ?? ['charlie-session']).map((peerId) => ({ peerId, laneId: options?.laneIds?.[0] ?? 'realtime' }))
+    );
+    const data = { text: 'hello ready peers' };
 
-    expect(facade.records.realtimeSends[0]?.[0]).toEqual(expect.objectContaining({
-        roomId: 'bb-group',
-        peerIds: ['bob-session', 'charlie-session'],
-        data: { text: 'hello ready peers' }
-    }));
+    const result = await runtime.send({ ...override, data });
+
+    const intended = { roomId: target.groupId, roomRef: target, laneId, peerIds };
+    expect(facade.records.realtimeSends[0]?.[0]).toMatchObject({ ...intended, data });
+    expect(events.find((event) => event.topic === 'rallar.browser.realtime.send_started')?.data).toMatchObject(intended);
+    expect(result).toMatchObject({ ...intended, status, results, health });
+    expect(events.find((event) => event.topic === 'rallar.browser.realtime.send_completed')?.data).toEqual(result);
+    await runtime.close();
+});
+
+it('uses global readiness only when neither a room reference nor a bare room ID is present', async () => {
+    mockGlobalReadyPeers();
+    const runtime = await loadRuntime();
+    await runtime.connect({ connection: 'aliceRtc', rallar: account });
+
+    await runtime.send({ data: 'unscoped' });
+    await runtime.send({ data: 'scoped', roomId: 'bb-group' });
+
+    expect(facade.records.realtimeSends.map(([send]) => send.peerIds)).toEqual([['bob-session', 'charlie-session'], []]);
+    await runtime.close();
+});
+
+it('preserves explicit connection and send targets even when room readiness differs', async () => {
+    const runtime = await loadRuntime();
+    await runtime.connect({ connection: 'aliceRtc', roomRef, rallar: { ...account, peerIds: ['configured'] } });
+
+    await runtime.send({ data: 'default' });
+    await runtime.send({ data: 'single', remotePeerId: 'chosen' });
+    await runtime.send({ data: 'list', peerIds: ['named'] });
+    await runtime.send({ data: 'none', peerIds: [], remotePeerId: 'ignored' });
+
+    expect(facade.records.realtimeSends.map(([send]) => send.peerIds)).toEqual([['configured'], ['chosen'], ['named'], []]);
+    await runtime.close();
 });
 
 it('subscribes before WebSocket sends and preserves message metadata', async () => {
@@ -542,6 +572,16 @@ it('leaves a realtime connection without any typed inbound subscription', async 
     expect(facade.records.typedRtcListeners).toEqual([]);
 });
 
+function mockGlobalReadyPeers(): void {
+    const readyPeerIds = ['bob-session', 'charlie-session'];
+    facade.behavior.rtcStatus.mockReturnValue({
+        ...facade.rallar.rtc.status(),
+        knownPeerIds: readyPeerIds,
+        activePeerIds: readyPeerIds,
+        readyPeerIds
+    });
+}
+
 async function loadConnectedMessageRuntime(
     transport?: 'messages.rtc' | 'messages.ws'
 ): Promise<ConnectedMessageRuntime> {
@@ -552,9 +592,7 @@ async function loadConnectedMessageRuntime(
         roomId: 'bb-group',
         roomRef,
         rallar: {
-            apiBaseUrl: 'https://api.example.test',
-            username: 'alice',
-            password: 'secret',
+            ...account,
             applicationId: 'app-1',
             workspaceId: 'workspace-a',
             roomRef,

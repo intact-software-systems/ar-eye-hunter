@@ -117,25 +117,23 @@ export class BlackBoxRallarRtcSendController {
         target: RealtimeSendTarget
     ): Promise<BlackBoxRallarRealtimeSendDiagnostics> {
         const { config, transport, lease } = target;
-        const peerIds = resolveRealtimePeerIds(normalized, config) ??
-            this.#input.health.getRtcStatus(config).readyPeerIds;
         const laneId = normalized.laneId ?? resolveBlackBoxRallarLaneId(config);
-        const roomId = normalized.roomId ?? config.roomId;
-        const roomRef = blackBoxRallarRoomRefOf(config, normalized);
         const scopeDiagnostics = blackBoxRallarScopeDiagnosticsOf(config, normalized);
-        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.send_started', {
-            roomId,
-            roomRef,
-            ...scopeDiagnostics,
-            laneId,
-            peerIds
-        });
+        const { roomRef } = scopeDiagnostics;
+        const roomId = roomRef?.groupId ?? normalized.roomId ?? config.roomId;
+        const room = roomRef ?? roomId;
+        const scoped = room !== undefined;
+        const peerIds = resolveExplicitRealtimePeerIds(normalized, config) ??
+            (scoped
+                ? this.#input.health.readRoomReadyPeerIds(room, laneId)
+                : this.#input.health.getRtcStatus(config).readyPeerIds);
+        const destination = { roomId, roomRef, laneId, peerIds };
+        const context = { ...scopeDiagnostics, ...destination };
+
+        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.send_started', context);
         const results = await this.#input.realtime.sendJson({
+            ...destination,
             data: normalized.data !== undefined ? normalized.data : normalized.payload,
-            laneId,
-            roomId,
-            roomRef,
-            peerIds,
             openTimeoutMs: normalized.openTimeoutMs ?? config.rallar.openTimeoutMs,
             key: normalized.key,
             maxAgeMs: normalized.maxAgeMs
@@ -146,12 +144,9 @@ export class BlackBoxRallarRtcSendController {
             connection: config.connection,
             actor: config.actor,
             transport,
-            roomId,
-            ...scopeDiagnostics,
-            laneId,
-            peerIds,
+            ...context,
             results,
-            health: this.#input.health.getLaneHealth(config)
+            health: this.#input.health.getLaneHealth(config, scoped ? destination : undefined)
         };
         this.#emitRealtimeSendOutcome(config, diagnostics);
         this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.realtime.send_completed', diagnostics);
@@ -250,8 +245,7 @@ function toRtcSendRequest(
     };
 }
 
-/** Undefined when neither the send nor the connection names a peer, so the lane falls back to its ready peers. */
-function resolveRealtimePeerIds(
+function resolveExplicitRealtimePeerIds(
     input: BlackBoxRallarSendInput,
     config: BlackBoxRallarConnectionConfig
 ): readonly string[] | undefined {

@@ -1,5 +1,6 @@
 import type { RallarRealtimeLaneHealth } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarRtcDiagnostics, RallarRtcDiagnosticsOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
@@ -7,7 +8,8 @@ import type {
     BlackBoxRallarConnectionConfig,
     BlackBoxRallarDocumentFacts,
     BlackBoxRallarHealthDiagnostics,
-    BlackBoxRallarHealthInput
+    BlackBoxRallarHealthInput,
+    BlackBoxRallarRealtimeSendDiagnostics
 } from '../black-box-rallar-operation-contracts.ts';
 import { blackBoxRallarScopeDiagnosticsOf } from '../black-box-rallar-operation-policy.ts';
 import {
@@ -51,27 +53,31 @@ export class BlackBoxRallarHealthReader {
         this.#runtimeDiagnostics = dependencies.diagnostics;
     }
 
-    getLaneHealth = (config: BlackBoxRallarConnectionConfig): readonly RallarRealtimeLaneHealth[] => {
-        if (resolveBlackBoxRallarTransport(config) !== 'realtime') {
+    getLaneHealth = (
+        config: BlackBoxRallarConnectionConfig,
+        destination?: Pick<BlackBoxRallarRealtimeSendDiagnostics, 'laneId' | 'peerIds'>
+    ): readonly RallarRealtimeLaneHealth[] => {
+        const laneId = resolveConnectionRtcLaneId(config);
+        if (laneId === undefined) {
             return [];
         }
 
         return this.#rallar.realtime.health({
-            laneIds: [resolveBlackBoxRallarLaneId(config)],
-            peerIds: config.rallar.peerIds
+            laneIds: [destination?.laneId ?? laneId],
+            peerIds: destination?.peerIds ?? config.rallar.peerIds
         });
     };
 
     getWsStatus = (): ReturnType<BlackBoxBrowserRallarRuntimeDependency['ws']['status']> => this.#rallar.ws.status();
 
+    readRoomReadyPeerIds(room: GroupRef | string, laneId: string): readonly string[] {
+        return this.#rallar.rtc.roomStatus(room, { laneId }).rtc.readyPeerIds;
+    }
+
     getRtcStatus = (
         config: BlackBoxRallarConnectionConfig
     ): ReturnType<BlackBoxBrowserRallarRuntimeDependency['rtc']['status']> =>
-        this.#rallar.rtc.status({
-            laneId: resolveBlackBoxRallarTransport(config) === 'realtime'
-                ? resolveBlackBoxRallarLaneId(config)
-                : undefined
-        });
+        this.#rallar.rtc.status({ laneId: resolveConnectionRtcLaneId(config) });
 
     getStatusDiagnostics = (config: BlackBoxRallarConnectionConfig): BlackBoxRallarHealthReader.Status => {
         return {
@@ -87,7 +93,7 @@ export class BlackBoxRallarHealthReader {
     ): Promise<BlackBoxRallarHealthDiagnostics> => {
         const config = read.config;
         const transport = config ? resolveBlackBoxRallarTransport(config) : undefined;
-        const rtcLaneId = transport === 'realtime' && config ? resolveBlackBoxRallarLaneId(config) : undefined;
+        const rtcLaneId = config ? resolveConnectionRtcLaneId(config) : undefined;
         const rtcStatus = this.#rallar.rtc.status({ laneId: rtcLaneId });
         let rtcDiagnostics: RallarRtcDiagnostics | undefined;
         let rtcDiagnosticsError: BlackBoxRallarSerializedError | undefined;
@@ -127,6 +133,10 @@ export class BlackBoxRallarHealthReader {
             ...(read.formation !== undefined ? { formation: read.formation } : {})
         };
     };
+}
+
+function resolveConnectionRtcLaneId(config: BlackBoxRallarConnectionConfig): string | undefined {
+    return resolveBlackBoxRallarTransport(config) === 'realtime' ? resolveBlackBoxRallarLaneId(config) : undefined;
 }
 
 function toRtcDiagnosticsOptions(
