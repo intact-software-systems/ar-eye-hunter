@@ -128,7 +128,7 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
             agentId: id,
             runId,
             session: connection.sessionId,
-            scoped: start.scoped && connection.scoped && targetsConsistent
+            scoped: scopedSend !== undefined && targetsConsistent
         }),
         id,
         github,

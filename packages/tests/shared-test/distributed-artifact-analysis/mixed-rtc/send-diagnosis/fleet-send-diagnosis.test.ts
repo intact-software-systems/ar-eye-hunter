@@ -170,6 +170,20 @@ it.each([
     expect(report.passed).toBe(false);
 });
 
+it.each([
+    { connect: { rootCommandId: 'other' }, send: {} },
+    { connect: {}, send: { rootCommandId: 'other' } },
+    { connect: { runtimeId: 'private-runtime', generation: 1 }, send: { runtimeId: 'private-other', generation: 1 } },
+    { connect: { runtimeId: 'private-runtime', generation: 1 }, send: { runtimeId: 'private-runtime', generation: 2 } }
+])('withholds send readiness for conflicting final captures %# without changing delivery', ({ connect, send }) => {
+    const report = replay({}, { capture: send }, { connectRecord: { capture: connect }, receiver: true });
+    expect(report.diagnosis.sendReadiness['partially-ready']).toBe(0);
+    expect(report.agents[0]).toMatchObject({ selectedResults: null, selection: { status: 'invalid', omissions: { unknownSelection: 3 } } });
+    expect(report.agents[0].selection.room).toBeUndefined();
+    expect(report.delivery.githubToCloudflare).toMatchObject({ sent: 1, received: 0, missing: 1 });
+    expect(report.passed).toBe(false);
+});
+
 it('does not accept a replayed or wrong command', () => {
     for (const envelope of [{ replayed: true }, { kind: 'wait' }, { agentId: 'other' }]) {
         expect(replay({}, envelope).agents[0].selection.status).toBe('invalid');
