@@ -442,8 +442,9 @@ export class ALInboundOrderedDelivery {
     /**
      * A session's release whose slot is gone, its message expired or replaced since the release committed, passes it
      * (D1109): once no delivery is owed below it, the progress steps over its sequence, guarded by the progress it read,
-     * and the skip is stated. A replaced copy was stated by the admission that deleted it, so a stored slot that already
-     * waits past it marks it. A sequence the position never passed ends as `confirmCompletion` does.
+     * and the skip is stated. A stored slot that already waits past the sequence marks one the admission that rewrote the
+     * slot stated: a copy it replaced, or one that expired below the run it released. A sequence the position never passed
+     * ends as `confirmCompletion` does.
      */
     private async passGoneSlot(input: ALInboundOrderedDelivery.ReleaseInput): Promise<ALInboundReleaseAttempt> {
         const { trackKey, seq } = input;
@@ -469,7 +470,7 @@ export class ALInboundOrderedDelivery {
         if (status === 'conflict') {
             return 'conflict';
         }
-        if (!gone.replaced) {
+        if (!gone.stated) {
             recordALInboundOrderingSkips(this.dependencies.diagnostics, {
                 workerId: this.dependencies.effectWorkerId,
                 carrier: input.carrier,

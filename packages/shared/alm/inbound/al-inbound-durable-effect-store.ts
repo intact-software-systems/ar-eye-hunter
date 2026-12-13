@@ -60,8 +60,8 @@ export type ALInboundGoneSlotRead =
     | Readonly<{
         kind: 'passing';
         progress: ALInboundDeliveryProgress;
-        /** A stored slot already waits past the sequence: a newer message of its key replaced the copy. */
-        replaced: boolean;
+        /** A stored slot already waits past the sequence: the admission that rewrote the slot stated the skip. */
+        stated: boolean;
     }>
     | { readonly kind: 'waiting' | 'unreleased'; };
 
@@ -146,7 +146,7 @@ export class ALInboundDurableEffectStore {
                 return { kind: 'waiting' };
             }
             const slots = await this.readSlots(session, trackKey);
-            return { kind: 'passing', progress, replaced: slots.some((slot) => isALInboundDeliveryPassing(slot, seq)) };
+            return { kind: 'passing', progress, stated: slots.some((slot) => isALInboundDeliveryPassing(slot, seq)) };
         });
     }
 
