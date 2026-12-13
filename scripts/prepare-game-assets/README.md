@@ -169,6 +169,32 @@ For placement changes, use `layouts/vault-bay` or `layouts/arena-lanes`
 in place of the model key. See [GA16](../../docs/decisions/game-assets/ga16.md#ga16)
 for the consistency check and authoring measurements.
 
+### Try a reversible shared edit
+
+In a clean checkout, check the original pillar and run Studio as described
+below. Keep a copy of each game's generated `index.json` outside the
+checkout. Use the same window size and reset the view on **Signal pillar**
+in both games before and after editing.
+
+In Blender, change the pillar material's Principled BSDF emission strength
+to 0.12 and save. Increment `sourceRevision` in its description. Run the
+three commands above. Expect the first check to report stale bytes, the
+export to list both games and the second check to succeed. Restart Studio.
+Compare the two new indexes with the saved copies. Only the pillar levels
+should change. Inspect **Arena lanes** and **Vault bay** as well.
+
+To undo just this trial, first confirm the three paths below contain only
+your disposable trial changes. If you have other work there, save it
+separately first. Restore the matching set from the original commit,
+then restart Studio and compare both indexes with the originals.
+
+```sh
+git status --short -- assets/3d/signal-pillar
+git restore --source=HEAD -- assets/3d/signal-pillar/signal-pillar.blend \
+  assets/3d/signal-pillar/asset.json assets/3d/signal-pillar/signal-pillar.glb
+npm run assets:author -- check signal-pillar
+```
+
 ## Inspect the prepared models
 
 Run the studio from the repository root. It prepares both game selections and serves a local
