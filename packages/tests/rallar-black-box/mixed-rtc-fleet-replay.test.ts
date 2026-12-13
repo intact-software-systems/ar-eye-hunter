@@ -12,6 +12,9 @@ import {
     onTestFinished
 } from 'vitest';
 
+import { computeFleetReplay } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-replay.ts';
+
+const evidence = { runId: 'trial', roster: { github: ['github-01', 'github-02'], cloudflare: ['cloudflare-03'] }, rows: [], events: [] };
 const first = { agentId: 'github-01', provider: 'github', measured: false, routes: ['private'] };
 const second = { agentId: 'github-02', provider: 'github' };
 const third = { agentId: 'cloudflare-03', provider: 'cloudflare' };
@@ -25,6 +28,10 @@ const artifact = {
     passed: true,
     extra: 'private'
 };
+
+const text = JSON.stringify(artifact);
+const malformedUtf8 = new TextEncoder().encode(text);
+malformedUtf8[text.indexOf('private')] = 255;
 
 async function createReplay() {
     const root = await mkdtemp(join(tmpdir(), 'fleet-replay-'));
@@ -71,47 +78,56 @@ it('recomputes pooled and observer summaries from sanitized observations without
     });
 });
 
-it('rejects unreadable, foreign and malformed ICE without printing the input or a partial report', async () => {
+it.each(
+    [
+        ['null coverage', { ...artifact, coverage: null }],
+        ['non-array observations', { ...artifact, observations: {} }],
+        ['missing observers', { ...artifact, coverage: {} }]
+    ] as const
+)('rejects fleet ICE with %s', (_reason, invalid) => {
+    expect(computeFleetReplay(evidence, invalid)).toBeUndefined();
+});
+
+it.each(
+    [
+        ['missing', [first, second]],
+        ['extra', [first, second, third, third]],
+        ['reordered', [second, first, third]],
+        ['duplicate', [first, first, third]],
+        ['wrong provider', [first, second, { ...third, provider: 'github' }]]
+    ] as const
+)('rejects an invalid recorded observer roster (%s)', (_reason, observers) => {
+    expect(computeFleetReplay(evidence, { ...artifact, coverage: { observers } })).toBeUndefined();
+});
+
+it.each(
+    [
+        ['null', null],
+        ['foreign agent', { ...direct, agentId: 'private' }],
+        ['invalid route', { ...direct, route: 'private' }],
+        ['negative RTT', { ...direct, iceRttMs: -1 }],
+        ['null RTT', { ...direct, iceRttMs: null }],
+        ['string RTT', { ...direct, iceRttMs: '0' }],
+        ['infinite RTT', { ...direct, iceRttMs: Infinity }]
+    ] as const
+)('rejects the whole fleet replay when a later observation has %s', (_reason, invalid) => {
+    expect(computeFleetReplay(evidence, { ...artifact, observations: [direct, invalid] })).toBeUndefined();
+});
+
+it.each(
+    [
+        ['missing file', undefined, 'Could not read RTC evidence'],
+        ['invalid JSON', 'private', 'Could not read RTC evidence'],
+        ['invalid UTF-8', malformedUtf8, 'Could not read RTC evidence'],
+        ['foreign run', JSON.stringify({ ...artifact, runId: 'private' }), 'Invalid fleet ICE evidence for this run and roster']
+    ] as const
+)('reports %s without printing fleet ICE or a partial report', async (_reason, content, diagnostic) => {
     const { ice, verify } = await createReplay();
-    const wrongRosters = [
-        [first, second],
-        [first, second, third, third],
-        [second, first, third],
-        [first, first, third],
-        [first, second, { ...third, provider: 'github' }]
-    ];
-    const wrongSamples = [
-        null,
-        { ...direct, agentId: 'private' },
-        { ...direct, route: 'private' },
-        { ...direct, iceRttMs: -1 },
-        { ...direct, iceRttMs: null },
-        { ...direct, iceRttMs: '0' }
-    ];
-    const invalid = [
-        { ...artifact, runId: 'private' },
-        { ...artifact, coverage: null },
-        ...wrongRosters.map((observers) => ({ ...artifact, coverage: { observers } })),
-        { ...artifact, observations: {} },
-        ...wrongSamples.map((row) => ({ ...artifact, observations: [direct, row] }))
-    ];
-    const text = JSON.stringify(artifact);
-    const malformedUtf8 = new TextEncoder().encode(text);
-    malformedUtf8[text.indexOf('private')] = 255;
-    const files = [
-        undefined,
-        'private',
-        malformedUtf8,
-        text.replace('"iceRttMs":0', '"iceRttMs":1e400'),
-        ...invalid.map((item) => JSON.stringify(item))
-    ];
-    for (const content of files) {
-        if (content !== undefined) {
-            await writeFile(ice, content);
-        }
-        const replay = verify();
-        expect(replay.status).toBe(2);
-        expect(replay.stdout).toBe('');
-        expect(replay.stderr).not.toContain('private');
+    if (content !== undefined) {
+        await writeFile(ice, content);
     }
+    const replay = verify();
+    expect(replay.status).toBe(2);
+    expect(replay.stdout).toBe('');
+    expect(replay.stderr.trim()).toBe(diagnostic);
 });

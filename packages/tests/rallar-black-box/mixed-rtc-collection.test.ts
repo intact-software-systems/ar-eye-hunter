@@ -31,11 +31,12 @@ interface Trial {
 
 vi.mock('node:fs/promises', { spy: true });
 
-const controllerExit = vi.hoisted(() => vi.fn<() => Error | null>(() => null));
+const controller = vi.hoisted((): { launched: boolean; error: Error | null; } => ({ launched: false, error: null }));
 vi.mock('node:child_process', async (importOriginal) => ({
     ...await importOriginal<typeof import('node:child_process')>(),
     execFile(_file: string, _args: string[], _options: object, callback: (error: Error | null) => void) {
-        return { stdin: { on() {}, end: () => callback(controllerExit()) } };
+        controller.launched = true;
+        return { stdin: { on() {}, end: () => callback(controller.error) } };
     }
 }));
 
@@ -54,7 +55,8 @@ async function prepareRun(roster: MixedRoster): Promise<Trial> {
     onTestFinished(() => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
-        controllerExit.mockReset();
+        controller.launched = false;
+        controller.error = null;
     });
     await writeFile(join(directory, 'manifest.json'), '{}');
     const agents = [...roster.github, ...roster.cloudflare].map((agentId) => ({
@@ -197,7 +199,7 @@ it.each(
     ] as const
 )('closes both browsers and keeps the controller result on %s during a stalled ICE read', async (stage, name, controllerSucceeded) => {
     const { config, abort } = await prepareRun(pair);
-    controllerExit.mockReturnValueOnce(controllerSucceeded ? null : new Error('private-controller'));
+    controller.error = controllerSucceeded ? null : new Error('private-controller');
     const entered = Promise.withResolvers<void>();
     const stalled = Promise.withResolvers<never>();
     const waitForClose = () => {
@@ -289,7 +291,7 @@ it.each(['ice', 'receipts'])('reports %s analysis failure separately from retrie
 
 it('retains the controller failure when the event stream also fails', async () => {
     const { config, responses } = await prepareRun(fleet);
-    controllerExit.mockReturnValueOnce(new Error('private-controller'));
+    controller.error = new Error('private-controller');
     responses.set('events.jsonl', new Response('{"private":'));
     expect(await runTrial(config)).toEqual({
         stage: 'evidence',
@@ -302,7 +304,7 @@ it('retains the controller failure when the event stream also fails', async () =
 
 it.each([[true, 'delivery'], [false, 'controller']] as const)('keeps partial receipts when controller success is %s', async (controllerSucceeded, stage) => {
     const { config } = await prepareRun(fleet);
-    controllerExit.mockReturnValueOnce(controllerSucceeded ? null : new Error('private-controller'));
+    controller.error = controllerSucceeded ? null : new Error('private-controller');
     expect(await runTrial(config)).toEqual({ stage, cleanup: true, throttled: false, controllerSucceeded });
     const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
     expect(receipts).not.toContain('private');
@@ -423,26 +425,6 @@ function createStart(agentId: string, peerId: string, peerIds: string[]) {
     return JSON.stringify({ agentId, commandId, status: 'SUCCESS', replayed: false, ok: true, fullResult: { ok: true, commandId, value: { results } } });
 }
 
-it('limits a final readiness retry to the remaining budget and rejects a late ready response', async () => {
-    const { config } = await prepareRun(pair);
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-    const timeout = vi.spyOn(AbortSignal, 'timeout');
-    const request = fetch;
-    vi.stubGlobal(
-        'fetch',
-        vi.fn(request).mockImplementationOnce(async () => {
-            clock.mockReturnValue(164000);
-            return new Response(null, { status: 404 });
-        }).mockImplementationOnce(async (...args) => {
-            clock.mockReturnValue(165001);
-            return request(...args);
-        })
-    );
-    expect.soft(await runTrial(config)).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
-    expect.soft(timeout.mock.calls.map(([milliseconds]) => milliseconds)).toContain(1000);
-    expect(controllerExit).not.toHaveBeenCalled();
-});
-
 it('withholds controller launch if the readiness deadline expires while reading the manifest', async () => {
     const { config } = await prepareRun(pair);
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -452,5 +434,49 @@ it('withholds controller launch if the readiness deadline expires while reading 
         return manifest;
     });
     expect.soft(await runTrial(config)).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
-    expect(controllerExit).not.toHaveBeenCalled();
+    expect(controller.launched).toBe(false);
+});
+
+it('cancels a final readiness request at the remaining deadline and rejects a late ready response', async () => {
+    const { config } = await prepareRun(pair);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    // Node's native AbortSignal.timeout runs on a separate clock from fake timers.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+        const timer = new AbortController();
+        setTimeout(() => timer.abort(), milliseconds);
+        return timer.signal;
+    });
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const pending = Promise.withResolvers<AbortSignal>();
+    const ready = Promise.withResolvers<void>();
+    const request = fetch;
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(request).mockImplementationOnce(async () => {
+            clock.mockReturnValue(164000);
+            return new Response(null, { status: 404 });
+        }).mockImplementationOnce(async (...args) => {
+            const signal = args[1]?.signal;
+            if (signal) {
+                pending.resolve(signal);
+            }
+            await ready.promise;
+            return request(...args);
+        })
+    );
+
+    const outcome = runTrial(config);
+    await vi.advanceTimersToNextTimerAsync();
+    const signal = await pending.promise;
+    vi.advanceTimersByTime(999);
+    expect.soft(signal.aborted).toBe(false);
+    vi.advanceTimersByTime(1);
+    clock.mockReturnValue(165001);
+    expect.soft(signal.aborted).toBe(true);
+    ready.resolve();
+    expect.soft(await outcome).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
+    expect(controller.launched).toBe(false);
 });
