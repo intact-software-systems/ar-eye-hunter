@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { symmetries } from '../drawing/stroke.ts';
+import { PatternStudio } from '../materials/pattern-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { RepairPreview } from './repair-preview.tsx';
 import { SelectionEditor } from './selection-editor.tsx';
@@ -70,6 +71,13 @@ export function DrawingOptionsMenu({ starters, studio, layer, options, change, f
                             <div className="layer-pair">
                                 <button onClick={() => edit('selection')}>Select area</button>
                                 <button onClick={() => edit('repair')}>Repair outline</button>
+                                {!studio.selection && (
+                                    <PatternStudio
+                                        studio={studio}
+                                        layer={layer}
+                                        finish={() => panel.current?.close()}
+                                    />
+                                )}
                             </div>
                             <label>
                                 Stroke width<select

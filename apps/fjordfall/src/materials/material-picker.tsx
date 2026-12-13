@@ -1,30 +1,12 @@
 import { Pipette } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { colours, palette } from '../drawing/palette.ts';
+import { colourNames, colours, palette } from '../drawing/palette.ts';
 import { sides } from '../layers/block-projections.ts';
 import type { Studio } from '../world/studio.ts';
 import { materialFavourites } from './material-favourites.ts';
 import { materialSample } from './material-sample.ts';
 import './material-picker.css';
 
-const names = [
-    'Cream',
-    'Gold',
-    'Orange',
-    'Red',
-    'Violet',
-    'Blue',
-    'Sky blue',
-    'Mint',
-    'Pine',
-    'Lime',
-    'Brown',
-    'Silver',
-    'Slate',
-    'Navy',
-    'Charcoal',
-    'White'
-];
 function describe(ink: number) {
     const { material, colour } = palette[ink - 1];
     return material + ' ' + colour;
@@ -139,7 +121,7 @@ function Picker({ studio, close }: { studio: Studio; close: () => void; }) {
                 </>
             )}
             <div className="row">
-                <strong>{names[(ink - 1) % colours.length]} · {palette[ink - 1].material}</strong>
+                <strong>{colourNames[(ink - 1) % colours.length]} · {palette[ink - 1].material}</strong>
                 <button disabled={pending} onClick={() => void toggle()}>
                     {favourite ? 'Remove favourite' : 'Save favourite'}
                 </button>

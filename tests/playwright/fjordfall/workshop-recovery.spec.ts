@@ -594,3 +594,54 @@ test('show readable surface names in the picker and keep it available inside sma
     await button(page, 'Cancel').click();
     await expect(button(page, 'Expand Front')).toBeVisible();
 });
+
+test('preview a custom repeating pattern on the drawing, cancel it, then apply and undo in one step', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    const open = async () => {
+        await button(page, 'Drawing options').click();
+        await button(page, 'Pixel patterns').click();
+    };
+    await open();
+    await page.getByLabel('Pattern preset').selectOption('Stripes');
+    await button(page, 'Rotate pattern').click();
+    await page.getByLabel('Pattern scale').selectOption('2');
+    await button(page, 'Cancel').click();
+    await button(page, 'Done').click();
+    await open();
+    await page.getByLabel('Pattern preset').selectOption('Checks');
+    await button(page, 'Edit tile').click();
+    await page.getByLabel('Tile colour').selectOption({ label: 'Mint' });
+    await page.getByLabel('Tile surface').selectOption('Steel');
+    await button(page, 'Tile 1, 1').click();
+    await expect.soft(button(page, 'Tile 4, 4')).toBeInViewport({ ratio: 1, timeout: 1200 });
+    await expect.soft(button(page, 'Tile 1, 1')).toHaveAccessibleDescription('Mint · Steel', { timeout: 1200 });
+    await picture(page, 'pixel-pattern');
+    await button(page, 'Apply pattern').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Redo').click();
+    const { world } = await worldFile(page);
+    expect(world.sketch.grid.filter(Boolean)).toHaveLength(createTrout().grid.filter(Boolean).length);
+    expect(world.sketch.grid).toContain(40);
+});
+test('stamp a surface on one visible block from the workshop, undo and redo, then place', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Pixel patterns').click();
+    await page.getByLabel('Pattern scope').selectOption('One');
+    await page.getByLabel('Pattern preset').selectOption('Solid');
+    await page.getByLabel('Change material').selectOption('Surface');
+    await page.getByLabel('Tile surface').selectOption('Timber');
+    await page.getByLabel('Pattern preview').click();
+    await expect(page.getByText('1 block changes')).toBeVisible();
+    await button(page, 'Apply pattern').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Redo').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const inks = Object.values((await worldFile(page)).world.objects[0].sketch.overrides);
+    expect(inks).toHaveLength(1);
+    expect(inks[0]).toBeGreaterThan(16);
+    expect(inks[0]).toBeLessThanOrEqual(32);
+});

@@ -1,0 +1,39 @@
+dialog.pattern-studio[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0,1fr) auto;
+    width: min(96vw, 820px);
+    height: min(94dvh, 660px);
+    padding: 14px;
+    gap: 12px;
+    font-size: 15px;
+}
+.pattern-preview, .pattern-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: auto;
+    padding: 4px;
+}
+.pattern-preview > *, .pattern-settings > * { flex-shrink: 0; }
+.pattern-studio label { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.pattern-studio select { min-height: 36px; min-width: 110px; max-width: 100%; }
+.pattern-studio button { padding: 6px 9px; font-size: 14px; }
+.pattern-studio small { color: var(--soft); }
+.pattern-preview > svg { flex: 1; width: 100%; min-height: 100px; background: #30485c; border-radius: 12px; shape-rendering: crispEdges; cursor: crosshair; }
+.tile-grid { display:grid; grid-template-columns:repeat(4,44px); gap:4px; align-self: center; padding: 4px; }
+.tile-grid span { color: white; background:#0c1721bb; padding: 2px; border-radius: 4px; }
+.pattern-actions { grid-column: 1/-1; }
+@media(max-width:650px) and (orientation:portrait){
+    dialog.pattern-studio[open] { grid-template-columns:minmax(0,1fr); grid-template-rows: 43% minmax(0,1fr) auto; height:95dvh; padding:8px; gap:5px; }
+    .pattern-preview, .pattern-settings { gap: 5px; }
+}
+@media(max-height: 480px) and (orientation:landscape) {
+    dialog.pattern-studio[open] { padding: 5px; gap: 4px; }
+    .pattern-preview,.pattern-settings { gap: 4px; font-size: 13px; }
+}
+
+@media(max-width:650px) and (orientation:portrait){
+    .pattern-studio[open]:has(.tile-grid) { grid-template-rows: 34% minmax(0,1fr) auto; }
+    .pattern-settings:has(.tile-grid) .preset-setting { display: none; }
+}

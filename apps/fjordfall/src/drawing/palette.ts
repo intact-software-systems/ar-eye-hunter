@@ -18,3 +18,22 @@ export const colours = [
     '#ffffff'
 ] as const;
 export const palette = finishes.flatMap((material) => colours.map((colour) => ({ material, colour })));
+
+export const colourNames = [
+    'Cream',
+    'Gold',
+    'Orange',
+    'Red',
+    'Violet',
+    'Blue',
+    'Sky blue',
+    'Mint',
+    'Pine',
+    'Lime',
+    'Brown',
+    'Silver',
+    'Slate',
+    'Navy',
+    'Charcoal',
+    'White'
+];

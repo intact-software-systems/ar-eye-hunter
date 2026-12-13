@@ -55,6 +55,12 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 Open **Options** beneath the canvas to change stroke width, mirror marks across one or both centre lines, or hide the grid. Pencil always draws one pixel wide. Fill starts in each mirrored region. Choose **Fit drawing** to centre the canvas and reset zoom without changing your work.
 
+Choose **Draw → Options → Pixel patterns** or **Create → Shape → Pixel patterns**. Start with checks, stripes, spots, zigzags or a solid fill. Apply colour, surface or both to the active layer, a connected patch, or a single pixel. In Create, choose a view to paint only the nearest visible blocks. Select a starting spot by tapping the preview or using the arrow keys. Empty space stays empty.
+
+Choose **Edit tile** to design a repeating 4 × 4 pattern. Pick a colour and surface and tap a square, or turn on **Keep original paint** for gaps. Rotate and scale the tile, check the preview and apply once. One Undo restores the previous drawing or model.
+
+[Desktop pattern](first-play/desktop-pixel-pattern.png) · [Phone pattern](first-play/phone-pixel-pattern.png)
+
 Use the **eyedropper** beside the colours to pick both the colour and surface from a drawing or model. Tap the preview or choose a swatch below it. In 3D, choose the side to sample. **Use material** changes your brush. **Save favourite** keeps the combination on this device across worlds, even if you cancel the brush change. It stays out of world files and multiplayer messages.
 
 [Desktop eyedropper](first-play/desktop-material-picker.png) · [Phone eyedropper](first-play/phone-material-picker.png)
