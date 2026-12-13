@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PartAbility } from './motion-settings.tsx';
+import { PathControls } from './path-controls.tsx';
 
 import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
@@ -55,12 +56,21 @@ export function AnimateEditor({ studio, item }: RuleFocus) {
         () => item.parts?.find((entry) => target ? entry.id === target : entry.whole) ?? wholeCreation(item),
         [item, target]
     );
+    const playing = studio.snapshot().mode === 'Play';
     useEffect(() => {
-        studio.partTool({ ...focusTool(item.id, part), shape: 'Orbit' });
+        if (playing) {
+            return;
+        }
+        studio.partTool({ ...focusTool(item.id, part), shape: 'Orbit', animating: true });
         return () => studio.partTool();
-    }, [studio, item.id, part]);
-    const save = (next: ObjectPart) => saveAnimation({ studio, item }, next);
+    }, [studio, item.id, part, playing]);
+    if (playing) {
+        return null;
+    }
     const tool = studio.snapshot().partTool;
+    if (tool?.gesture?.kind === 'Path') {
+        return <PathControls studio={studio} item={item} tool={tool} />;
+    }
     if (tool?.gesture) {
         return <GestureReview studio={studio} item={item} part={part} tool={tool} />;
     }
@@ -77,39 +87,52 @@ export function AnimateEditor({ studio, item }: RuleFocus) {
                     ))}
                 </select>
             </label>
+            {tool && <MotionControls studio={studio} item={item} part={part} tool={tool} />}
+        </>
+    );
+}
+
+interface MotionFocus extends RuleFocus {
+    readonly part: ObjectPart;
+    readonly tool: PartTool;
+}
+
+function MotionControls({ studio, item, part, tool }: MotionFocus) {
+    const save = (next: ObjectPart) => saveAnimation({ studio, item }, next);
+    if (part.hidden || part.locked) {
+        return <p>Show and unlock this part in Parts to animate it.</p>;
+    }
+    function begin(kind: 'Record' | 'Pivot') {
+        studio.partTool({ ...tool, pose: undefined, gesture: { kind } });
+    }
+    return (
+        <>
+            {part.whole && (studio.snapshot().mode === 'Build'
+                ? (
+                    <button
+                        onClick={() =>
+                            studio.partTool({ ...tool, pose: undefined, gesture: { kind: 'Path', points: [] } })}
+                    >
+                        Draw path
+                    </button>
+                )
+                : <small>Place your creation to draw a path.</small>)}
             <small>Choose a motion or use Parts to select a tail, wing or wheel.</small>
-            {part.hidden || part.locked
-                ? <p>Show and unlock this part in Parts to animate it.</p>
-                : (
-                    <>
-                        {tool && (
-                            <button
-                                onClick={() =>
-                                    studio.partTool({ ...tool, pose: undefined, gesture: { kind: 'Record' } })}
-                            >
-                                Record movement
-                            </button>
-                        )}
-                        {part.clip && tool && (
-                            <>
-                                <PartAbility part={part} save={save} animate />
-                                <button
-                                    onClick={() =>
-                                        studio.partTool({ ...tool, pose: undefined, gesture: { kind: 'Pivot' } })}
-                                >
-                                    Pick pivot
-                                </button>
-                            </>
-                        )}
-                        <Timeline key={part.id} studio={studio} part={part} save={save} />
-                    </>
-                )}
+
+            <button onClick={() => begin('Record')}>Record movement</button>
+            {part.clip && (
+                <>
+                    <PartAbility part={part} save={save} animate />
+                    <button onClick={() => begin('Pivot')}>Pick pivot</button>
+                </>
+            )}
+            <Timeline key={part.id} studio={studio} part={part} save={save} />
         </>
     );
 }
 
 function GestureReview(
-    { studio, item, part, tool }: RuleFocus & { readonly part: ObjectPart; readonly tool: PartTool; }
+    { studio, item, part, tool }: MotionFocus
 ) {
     const save = (next: ObjectPart) => saveAnimation({ studio, item }, next);
     if (tool?.gesture?.kind === 'Record') {
@@ -141,7 +164,7 @@ function GestureReview(
             </>
         );
     }
-    if (tool?.gesture) {
+    if (tool.gesture?.kind === 'Pivot') {
         const hit = tool.gesture.hit;
         return (
             <>

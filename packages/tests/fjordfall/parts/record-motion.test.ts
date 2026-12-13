@@ -5,7 +5,7 @@ import { recordMotion } from '../../../../apps/fjordfall/src/parts/record-motion
 it('keeps rest, chronology and final displacement during a long drag', () => {
     let keys: readonly AnimationKey[] = [{ ...restPose, time: 0 }];
     for (let index = 0; index <= 700; index++) {
-        keys = recordMotion(keys, index / 10, index, -index);
+        keys = recordMotion(keys, { elapsed: index / 10, x: index, y: -index });
         expect(keys.length).toBeLessThanOrEqual(64);
     }
     expect(keys[0]).toEqual({ ...restPose, time: 0 });

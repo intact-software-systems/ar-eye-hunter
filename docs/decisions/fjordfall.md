@@ -19,3 +19,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ15](fjordfall/fj1-onwards.md#fj15) Private reusable creations — In force
 - [FJ16](fjordfall/fj1-onwards.md#fj16) Director confirmation of room revisions — In force
 - [FJ17](fjordfall/fj1-onwards.md#fj17) Separate creation from placement — In force
+- [FJ18](fjordfall/fj1-onwards.md#fj18) Whole creation and part animation — In force

@@ -310,32 +310,7 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
     const mode = testing?.candidate ? 'Create' : testing ? 'Build' : active;
     const item = mode === 'Create' ? draft : studio.selection;
     if (mode === 'Create' && item) {
-        return (
-            <>
-                <div className="row">
-                    <strong>Workshop</strong>
-                    <small>Private draft</small>
-                    <button
-                        onClick={() => {
-                            audio.unlock();
-                            studio.tryObject(item, 'creation');
-                        }}
-                    >
-                        Try it
-                    </button>
-                </div>
-                {studio.snapshot().editing
-                    ? (
-                        <div className="row">
-                            <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
-                            <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                            <button onClick={() => studio.cancelEdit()}>Cancel</button>
-                        </div>
-                    )
-                    : <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>}
-                <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
-            </>
-        );
+        return <Workshop studio={studio} audio={audio} item={item} />;
     }
     if (pending) {
         return <Placement studio={studio} item={pending} />;
@@ -437,6 +412,35 @@ function ObjectCommands({ studio, item }: RuleFocus) {
                     </button>
                 </div>
             )}
+        </>
+    );
+}
+
+function Workshop({ studio, audio, item }: InspectorProps & { readonly item: WorldObject; }) {
+    return (
+        <>
+            <div className="row">
+                <strong>Workshop</strong>
+                <small>Private draft</small>
+                <button
+                    onClick={() => {
+                        audio.unlock();
+                        studio.tryObject(item, 'creation');
+                    }}
+                >
+                    Try it
+                </button>
+            </div>
+            {studio.snapshot().editing
+                ? (
+                    <div className="row">
+                        <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
+                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
+                        <button onClick={() => studio.cancelEdit()}>Cancel</button>
+                    </div>
+                )
+                : <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>}
+            <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
         </>
     );
 }

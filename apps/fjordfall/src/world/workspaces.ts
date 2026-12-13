@@ -224,7 +224,9 @@ export class Workspaces {
             return;
         }
         this.active = view.mode;
-        const { ink, tool, partTool, terrainTool, selected, pending, placement } = view;
+        const { ink, tool, terrainTool, selected, pending, placement } = view;
+        // Only Parts owns a selection that can survive leaving its inspector.
+        const partTool = view.partTool?.animating ? undefined : view.partTool;
         if (view.mode === 'Draw') {
             this.drawInk = ink;
         }

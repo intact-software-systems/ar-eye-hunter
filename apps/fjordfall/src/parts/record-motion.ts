@@ -4,7 +4,13 @@ function offset(value: number) {
     return Math.min(64, Math.max(-64, value));
 }
 
-export function recordMotion(previous: readonly AnimationKey[], elapsed: number, x: number, y: number) {
+interface MotionSample {
+    readonly elapsed: number;
+    readonly x: number;
+    readonly y: number;
+}
+
+export function recordMotion(previous: readonly AnimationKey[], { elapsed, x, y }: MotionSample) {
     const time = Math.min(60, Math.max(.1, elapsed));
     const key: AnimationKey = { ...restPose, time, translation: [offset(x), offset(y), 0] };
     const last = previous[previous.length - 1];

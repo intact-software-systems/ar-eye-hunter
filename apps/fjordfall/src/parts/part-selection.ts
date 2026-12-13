@@ -1,5 +1,5 @@
 import { AREA, computeVolume, type Sketch } from '../drawing/extrusion.ts';
-import type { WorldObject } from '../world/fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { AnimationClip, Axis, PartPose } from './animation.ts';
 import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
 
@@ -23,10 +23,17 @@ export interface PartTool {
     readonly part: string;
     readonly blocks: readonly number[];
     readonly isolate: boolean;
-    readonly gesture?: { readonly kind: 'Record'; readonly clip?: AnimationClip; } | {
-        readonly kind: 'Pivot';
-        readonly hit?: { block: number; x: number; y: number; };
-    };
+    readonly animating?: true;
+    readonly gesture?:
+        | {
+            readonly kind: 'Path';
+            readonly points: readonly { readonly ground: GroundPoint; readonly left: number; readonly top: number; }[];
+        }
+        | { readonly kind: 'Record'; readonly clip?: AnimationClip; }
+        | {
+            readonly kind: 'Pivot';
+            readonly hit?: { block: number; x: number; y: number; };
+        };
     readonly pose?: PartPose;
     readonly subtract: boolean;
     readonly shape: SelectionStroke['tool'] | 'Orbit';

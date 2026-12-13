@@ -72,3 +72,48 @@ test('discard then keep a drag as a single undoable animation', async ({ page })
     expect(clip?.name).toBe('Recorded');
     expect(clip?.keys.at(-1)?.translation[0]).toBeGreaterThan(0);
 });
+
+test('draw and correct a route on the landscape before enabling Move', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Animate').click();
+    await expect(page.getByText('Place your creation to draw a path.')).toBeVisible();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await button(page, 'Animate').click();
+    await button(page, 'Draw path').click();
+    const surface = page.getByLabel('Motion surface');
+    const box = (await surface.boundingBox())!;
+    const x = box.width / 2, y = box.height * .56;
+    await surface.click({ position: { x: x - 40, y } });
+    await button(page, 'Cancel path').click();
+    await button(page, 'Draw path').click();
+    await expect(button(page, 'Save path')).toBeDisabled();
+    await surface.click({ position: { x: x + 40, y } });
+    await surface.click({ position: { x: x + 60, y } });
+    await expect(page.getByLabel('Route point 2')).toBeVisible();
+    await button(page, 'Undo point').click();
+    await expect(page.getByLabel('Route point 2')).toHaveCount(0);
+    await button(page, 'Save path').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].abilities?.enabled).toContain('Move');
+    expect(world.objects[0].abilities?.route).toHaveLength(1);
+});
+
+test('leaving the workshop drops the recording surface without affecting the draft', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Animate').click();
+    await button(page, 'Record movement').click();
+    await expect(page.getByLabel('Motion surface')).toBeVisible();
+    await button(page, 'Draw').click();
+    await button(page, 'Create').click();
+    await expect(page.getByLabel('Motion surface')).toHaveCount(0);
+    await button(page, 'Animate').click();
+    await expect(button(page, 'Record movement')).toBeVisible();
+    await expect(button(page, 'Preview clip')).toHaveCount(0);
+});

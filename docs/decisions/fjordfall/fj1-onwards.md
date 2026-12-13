@@ -210,3 +210,14 @@
 - Reason: Players lost sight of their drawing in the overhead placement view. Close framing and independent drafts let them inspect and revise it safely.
 - Code and tests (intended paths): `apps/fjordfall/src/world/`, `apps/fjordfall/src/scene/`, `packages/tests/fjordfall/`, `tests/playwright/fjordfall/`
 - Source: Maintainer workshop decisions for [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181).
+
+### FJ18
+
+- Date: 2026-12-13
+- Status: In force
+- Question: How can a whole drawing move alongside its independently animated parts?
+- Options: Require a selection of every block, add a second animation format or extend the existing tracks with a parent transform.
+- Decision: Offer Animate in Create and Build. Reserve at most one of the 32 tracks for a whole creation. It owns no blocks and applies after part motion, including to a mounted camera. Recording and pivot selection stay local until confirmed. Approach and touch use existing play events. A ground path uses Move in Build.
+- Reason: Players can start without selecting blocks and keep editing individual parts. Cosmetic motion leaves collision geometry at rest. Move uses the existing world simulation. Older builds may reject the new track or trigger values.
+- Code and tests (intended paths): `apps/fjordfall/src/parts/`, `apps/fjordfall/src/scene/`, `apps/fjordfall/src/play/`, `packages/tests/fjordfall/parts/`, `tests/playwright/fjordfall/animate.spec.ts`
+- Source: [Animation plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/0a4ab451cc32705e489867d08bb3ccf537886886/plans/active/fjordfall-animate.md).
