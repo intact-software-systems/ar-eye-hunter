@@ -115,3 +115,19 @@ dialog.swim-workshop {
 }
 
 .loop-notice { position:absolute; top:6px; left:6px; right:6px; padding:6px; background:#101f2e; pointer-events:none; }
+.swimmer-parts { display:grid; gap:6px; }
+.swimmer-parts .row { justify-content:flex-start; gap:6px; }
+.swimmer-parts label { min-height:44px; padding:6px 8px; gap:6px; background:#17374d; border-radius:10px; cursor:pointer; }
+.swimmer-parts input { flex:none; min-width:0; min-height:0; padding:0; margin:0; width:20px; height:20px; accent-color:var(--mint); }
+@media (min-width: 950px) {
+    dialog.swim-workshop[open]:has(.swimmer-parts) {
+        display: grid;
+        width: min(94vw, 1080px);
+        grid-template-columns: minmax(0, 1fr) 370px;
+    }
+    .swim-workshop:has(.swimmer-parts) > :is(.row:first-child, [role=alert]) { grid-column: 1/-1; }
+    .swim-workshop:has(.swimmer-parts) .swim-window { grid-row: span 5; }
+}
+@media (max-width: 949px) {
+    .swim-workshop:has(.swimmer-parts) > button.primary { position:sticky; bottom:0; }
+}

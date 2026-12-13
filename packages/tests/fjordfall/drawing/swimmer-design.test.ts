@@ -1,0 +1,91 @@
+import { expect, it } from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { AREA, computeVolume, createSketch, GRID_SIZE, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { designSwimmer, suggestSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
+import { validateParts } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const source = { ...createObject(createWorld('bay'), 'original', { x: 0, z: 0 }), sketch: createTrout() };
+const options = { flip: false, rounded: false, tail: true, fin: true, eye: true };
+function mirrored(sketch: Sketch) {
+    return { ...sketch, grid: sketch.grid.map((_, i) => sketch.grid[i + GRID_SIZE - 1 - 2 * (i % GRID_SIZE)]) };
+}
+it('locates a flared tail, a dorsal fin and the contrasting eye without changing the sketch', () => {
+    const original = structuredClone(source);
+    expect(suggestSwimmer(source)?.head).toBe('Left');
+    const result = designSwimmer(source, options);
+    expect(validateParts(result)).toEqual([]);
+    expect(result.parts?.map((part) => part.name)).toEqual(['Tail', 'Dorsal fin', 'Eye']);
+    const [tail, fin, eye] = result.parts!;
+    expect(tail.blocks).toContain(25 * GRID_SIZE + 52);
+    expect(fin.blocks).toContain(24 * GRID_SIZE + 32);
+    expect(eye.blocks).toContain(33 * GRID_SIZE + 14);
+    for (const part of [tail, fin]) {
+        expect(part.blocks).toContain(part.pivot);
+        expect(part.ability).toBe('Automatic');
+        expect(part.clip?.loop).toBe(true);
+        expect(part.blocks).toContain(part.blocks[0] + 5 * AREA);
+    }
+    expect(tail.pivot % GRID_SIZE).toBe(Math.min(...tail.blocks.map((i) => i % GRID_SIZE)));
+    expect(eye.clip).toBeUndefined();
+    expect(source).toEqual(original);
+});
+it('recognises the other direction and flips only the requested copy', () => {
+    const right = { ...source, sketch: mirrored(source.sketch) };
+    expect(suggestSwimmer(right)?.head).toBe('Right');
+    const model = designSwimmer(right, { ...options, flip: true, fin: false, eye: false });
+    expect(model.sketch).toEqual(source.sketch);
+    expect(model.parts?.map((p) => p.name)).toEqual(['Tail']);
+    expect(right.sketch.grid).not.toEqual(source.sketch.grid);
+});
+it('keeps unfamiliar shapes and authored parts intact', () => {
+    const grid = createSketch().grid.map((_, i) => i % GRID_SIZE < 30 && i < GRID_SIZE * 12 ? 1 : 0);
+    const box = { ...source, sketch: { ...source.sketch, grid } };
+    expect(suggestSwimmer(box)).toBeUndefined();
+    expect(designSwimmer(box, options)).toEqual(box);
+    const authored = designSwimmer(source, options);
+    expect(suggestSwimmer(authored)).toBeUndefined();
+    expect(designSwimmer(authored, { ...options, flip: true, rounded: true })).toEqual(authored);
+});
+it('rounds the edges of a fresh extrusion without erasing any colour or custom voxel', () => {
+    const rounded = designSwimmer(source, { ...options, rounded: true });
+    const volume = computeVolume(rounded.sketch);
+    expect(volume.count).toBeLessThan(computeVolume(source.sketch).count);
+    expect([...volume.cells.slice(2 * AREA, 3 * AREA)]).toEqual(source.sketch.grid);
+    expect(validateParts(rounded)).toEqual([]);
+    const sculpted = { ...source, sketch: { ...source.sketch, overrides: { [AREA * 7 + 6]: 4, [33 * GRID_SIZE + 14]: 0 } } };
+    expect(designSwimmer(sculpted, { ...options, rounded: true }).sketch).toEqual(sculpted.sketch);
+});
+
+it('uses visible light contrast for eyes even with a custom palette', () => {
+    function eyeWith(pupil: string, border: string) {
+        const palette = source.sketch.palette.map((ink, i) => ({ ...ink, colour: i === 0 ? pupil : i === 14 ? border : ink.colour }));
+        return suggestSwimmer({ ...source, sketch: { ...source.sketch, palette } })?.eye;
+    }
+    expect(eyeWith('#808080', '#7f7f7f')).toBeUndefined();
+    expect(eyeWith('#ffdd00', '#161616')).toBe(33 * GRID_SIZE + 14);
+});
+
+it('mirrors custom layers including carved cells and hidden edits without rounding them', () => {
+    const sketch = { ...source.sketch, overrides: { [7 * AREA + 8]: 3, [33 * GRID_SIZE + 14]: 0 } };
+    const flipped = designSwimmer({ ...source, sketch }, { ...options, flip: true, rounded: true });
+    expect(flipped.sketch.overrides).toEqual({ [7 * AREA + 55]: 3, [33 * GRID_SIZE + 49]: 0 });
+    expect(flipped.sketch.grid).toEqual(mirrored(sketch).grid);
+    expect(validateParts(flipped)).toEqual([]);
+});
+
+it('suggests only a tail on a small hand-drawn swimmer without an eye or top fin', () => {
+    const sketch = createSketch();
+    const grid = sketch.grid.slice();
+    const rows = ['         #', '  ##### ##', '##########', '  ##### ##', '         #'];
+    rows.forEach((row, y) =>
+        [...row].forEach((cell, x) => {
+            if (cell === '#') {
+                grid[y * GRID_SIZE + x] = 3;
+            }
+        })
+    );
+    const model = designSwimmer({ ...source, sketch: { ...sketch, grid } }, options);
+    expect(model.parts?.map((p) => p.name)).toEqual(['Tail']);
+    expect(validateParts(model)).toEqual([]);
+});

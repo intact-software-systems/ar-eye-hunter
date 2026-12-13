@@ -1,5 +1,6 @@
 import { Fish, Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { type Swimming, type SwimPoint } from '../play/swim.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import { type WorldObject } from '../world/fjord-world.ts';
@@ -10,6 +11,7 @@ import { hasReleaseSite, prepareIsland, releaseDestinations, type Destination } 
 import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
+import { SwimmerParts } from './swimmer-parts.tsx';
 import './swim-workshop.css';
 
 interface WorkshopProps {
@@ -19,7 +21,9 @@ interface WorkshopProps {
 
 const emptyRoute: readonly SwimPoint[] = [];
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
-export function SwimWorkshop({ studio, item }: WorkshopProps) {
+export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
+    const [design, setDesign] = useState<SwimmerDesign>();
+    const item = useMemo(() => designSwimmer(source, design), [source, design]);
     const dialog = useRef<HTMLDialogElement>(null);
     const [drawingLoop, setDrawingLoop] = useState(false);
     const [step, setStep] = useState(0);
@@ -98,6 +102,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
         <>
             <button
                 onClick={() => {
+                    setDesign(undefined);
                     setStep(0);
                     setRoutes(new Map());
                     setPlacements(new Map());
@@ -150,6 +155,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                         )}
                         {step === 1 && (
                             <>
+                                <SwimmerParts item={source} design={design} change={setDesign} />
                                 <PersonalityPicker value={personality} choose={setPersonality} />
                                 <label>
                                     Speed{' '}

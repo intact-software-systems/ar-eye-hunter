@@ -431,3 +431,35 @@ test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
     expect(route[0].x).toBeGreaterThan(fish.x);
     expect(route[2].z).toBeLessThan(fish.z);
 });
+
+test('try suggested swimmer parts, revert and release only the chosen changes', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+        await button(page, name).click();
+    }
+    await button(page, 'Try suggested parts').click();
+    await expect(page.getByText('Head on the left')).toBeVisible();
+    await page.getByLabel('Flip copy').check();
+    await expect(page.getByText('Head on the right')).toBeVisible();
+    await page.getByLabel('Flip copy').uncheck();
+    await expect(button(page, 'Choose world')).toBeInViewport({ ratio: .95 });
+    await page.getByLabel('Dorsal fin').uncheck();
+    await page.getByLabel('Round edges').check();
+    await button(page, 'Use whole shape').click();
+    await expect(page.getByLabel('Round edges')).toHaveCount(0);
+    await button(page, 'Try suggested parts').click();
+    await expect(page.getByLabel('Dorsal fin')).toBeChecked();
+    await page.getByLabel('Eye', { exact: true }).uncheck();
+    await page.getByLabel('Round edges').check();
+    await picture(page, 'suggested-parts');
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await button(page, 'Place and build').click();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].parts?.map((p) => p.name)).toEqual(['Tail', 'Dorsal fin']);
+    expect(Object.keys(world.objects[0].sketch.overrides).length).toBeGreaterThan(0);
+    await button(page, 'Fjordfall · 0 objects · 2').click();
+    const original = await worldFile(page);
+    expect(original.world.sketch.overrides).toEqual({});
+    expect(original.world.sketch.grid).toEqual(world.objects[0].sketch.grid);
+});
