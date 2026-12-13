@@ -8,12 +8,12 @@ import { addShore } from './add-shore.ts';
 import { addWorkshop } from './add-workshop.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
 
-export function createLandscape(scene: THREE.Scene): void {
+export function createLandscape(scene: THREE.Scene): THREE.DirectionalLight {
     const sunlight = new THREE.DirectionalLight(0xffe1b2, 2.86);
     sunlight.position.set(8, 7, 5);
     scene.fog = new THREE.FogExp2(0xb2cee5, 0.012);
     scene.background = new THREE.Color(0xffdec1);
-    scene.add(sunlight, new THREE.HemisphereLight(0xddeaff, 0xbca2a0, 1.93), createSky());
+    scene.add(sunlight, sunlight.target, new THREE.HemisphereLight(0xddeaff, 0xbca2a0, 1.93), createSky());
 
     const random = createSeededRandom(715);
     const grain = createGrain(createSeededRandom(275));
@@ -26,6 +26,7 @@ export function createLandscape(scene: THREE.Scene): void {
     const fjord = new LandscapeBlocks();
     addFjord(fjord, random);
     scene.add(fjord.createMesh(grain));
+    return sunlight;
 }
 
 function createSky(): THREE.Mesh {

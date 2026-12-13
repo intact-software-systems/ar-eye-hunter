@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
+import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const frame = vi.hoisted(() => vi.fn<(scene: THREE.Scene) => void>());
+
+vi.mock('three', async (original) => ({
+    ...await original<typeof import('three')>(),
+    WebGLRenderer: class {
+        readonly domElement = {
+            clientWidth: 800,
+            clientHeight: 600,
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 })
+        };
+        readonly shadowMap = { enabled: false };
+        private ratio = 1;
+        setPixelRatio(value: number) {
+            this.ratio = value;
+        }
+        getPixelRatio() {
+            return this.ratio;
+        }
+        setSize() {}
+        render(scene: THREE.Scene) {
+            scene.updateMatrixWorld();
+            frame(scene);
+        }
+        dispose() {}
+    }
+}));
+
+afterEach(() => {
+    frame.mockClear();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+function openScene() {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('window', { matchMedia: () => new EventTarget() });
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+    vi.stubGlobal('devicePixelRatio', 2);
+    const graphics = new GraphicsQuality();
+    const scene = new FjordScene({} as HTMLCanvasElement, graphics);
+    return { frames, graphics, scene };
+}
+
+it('picks the same distant cliff for terrain edits at every graphics setting', () => {
+    const { frames, graphics, scene } = openScene();
+    vi.spyOn(THREE.Raycaster.prototype, 'setFromCamera').mockImplementation(function (this: THREE.Raycaster) {
+        this.set(new THREE.Vector3(0.5, 60, 0.5), new THREE.Vector3(-1, -1, 0).normalize());
+    });
+    const terrain = createTerrain('Fjordfall', 256, 1);
+    try {
+        for (const quality of ['Medium', 'Low', 'High', 'Ultra'] as const) {
+            graphics.choose(quality);
+            scene.draw();
+            scene.environment(terrain);
+            while (frames.length) {
+                frames.shift()!(0);
+            }
+            const hit = scene.ground({ x: 400, z: 300 });
+            expect(hit?.x, quality).toBeCloseTo(-37.5);
+            expect(hit?.z, quality).toBeCloseTo(0.5);
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+function expectSunlightAt(point: THREE.Vector3) {
+    const rendered = frame.mock.lastCall![0];
+    const sun = rendered.children.find((node) => node instanceof THREE.DirectionalLight)!;
+    expect(sun.castShadow).toBe(true);
+    sun.shadow.updateMatrices(sun);
+    const projected = point.project(sun.shadow.camera);
+    expect(Math.max(...projected.toArray().map(Math.abs))).toBeLessThan(1);
+    return sun.position.clone().sub(sun.target.position).normalize();
+}
+
+it('keeps the shadow camera on the editor focus and follows the player without changing the sun direction', () => {
+    const { graphics, scene } = openScene();
+    const world = createWorld('highlands');
+    const item = { ...createObject(world, 'fish', { x: 100, z: 0 }), sketch: createTrout() };
+    const play = new SoloPlay(world).advance(0, idleInput);
+    try {
+        for (const quality of ['High', 'Ultra'] as const) {
+            graphics.choose(quality);
+            scene.environment(createTerrain('Blank world', 256, 1));
+            scene.edit({ worldId: world.id, mode: 'Build' });
+            scene.focus(undefined);
+            const direction = expectSunlightAt(new THREE.Vector3());
+            scene.focus(item);
+            expect(expectSunlightAt(new THREE.Vector3(100, 0, 0))).toEqual(direction);
+            scene.play({ ...play, camera: { ...play.camera, x: -95, y: 24, z: 72 } }, 1 / 60);
+            expect(expectSunlightAt(new THREE.Vector3(-95, 24, 72))).toEqual(direction);
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});

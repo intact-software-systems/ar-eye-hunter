@@ -25,6 +25,7 @@ export class FjordScene {
     private readonly lamps: THREE.PointLight[] = [];
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
+    private readonly sunlight: THREE.DirectionalLight;
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
@@ -57,7 +58,7 @@ export class FjordScene {
         this.graphics = graphics;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
-            createLandscape(this.scene);
+            this.sunlight = createLandscape(this.scene);
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
@@ -118,7 +119,9 @@ export class FjordScene {
         if (!this.terrain || !this.chunks) {
             return;
         }
-        this.chunks.update(this.terrain, point, this.renderer.getPixelRatio() < 0.9 ? 2 : 3);
+        // Build raycasts use the resident terrain, so changing quality must not shrink its pick surface.
+        const radius = this.playing && this.renderer.getPixelRatio() < 0.9 ? 2 : 3;
+        this.chunks.update(this.terrain, point, radius);
         this.scheduleChunk();
     }
     private scheduleChunk() {
@@ -439,6 +442,9 @@ export class FjordScene {
         const cove = !this.terrain && this.scene.background !== this.workshop?.sky;
         this.effects?.configure(level, cove, reduced);
         this.effects?.animate(performance.now() / 1000);
+        const center = this.playing ? this.camera.position : this.build.center;
+        this.sunlight.target.position.copy(center);
+        this.sunlight.position.set(40, 35, 25).add(center);
         if (this.level === level) {
             return;
         }
@@ -465,7 +471,6 @@ export class FjordScene {
                 shadow.normalBias = .03;
                 Object.assign(shadow.camera, { left: -24, right: 24, bottom: -24, top: 24, near: .1, far: 110 });
                 shadow.camera.updateProjectionMatrix();
-                node.position.set(40, 35, 25);
             }
             if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
                 node.castShadow = level >= 2;
