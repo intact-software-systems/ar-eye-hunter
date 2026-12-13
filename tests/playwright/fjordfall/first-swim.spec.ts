@@ -3,6 +3,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 
 test('release a swimming copy and keep the original drawing private', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
@@ -42,6 +43,7 @@ test('release a swimming copy and keep the original drawing private', async ({ p
 
 test('adjust speed without replacing the preview graphics context', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
@@ -64,6 +66,7 @@ test('adjust speed without replacing the preview graphics context', async ({ pag
 
 test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
@@ -94,6 +97,7 @@ test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
 
 test('return to the saved lagoon and release another independent swimmer', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     for (const choice of ['Archipelago', 'Archipelago · 1 object']) {
@@ -119,6 +123,7 @@ test('return to the saved lagoon and release another independent swimmer', async
 
 test('a fish guide is never paint and the first stroke still undoes', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     await button(page, 'Trace one').click();
     const canvas = page.getByLabel('Drawing canvas');
     await picture(page, 'trace');
@@ -133,6 +138,7 @@ test('a fish guide is never paint and the first stroke still undoes', async ({ p
 
 test('edit a released swimmer directly from Play', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
@@ -151,6 +157,7 @@ test('edit a released swimmer directly from Play', async ({ page }) => {
 
 test('looking at destinations preserves the loop on return to the same world', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     for (
         const action of [
             'Try the trout',
@@ -181,6 +188,7 @@ test('looking at destinations preserves the loop on return to the same world', a
 
 test('move a swim loop to a clear spot and undo a turn before release', async ({ page }) => {
     await page.goto('/');
+    await button(page, 'Start drawing').click();
     for (
         const action of [
             'Try the trout',

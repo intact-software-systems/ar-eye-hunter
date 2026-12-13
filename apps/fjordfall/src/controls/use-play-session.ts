@@ -8,6 +8,8 @@ import { PlayerInput } from './player-input.ts';
 import type { SoundBank } from './sound-bank.ts';
 
 export interface SessionProps {
+    readonly demo?: StudioView;
+    readonly backHome?: () => void;
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
     readonly studio: Studio;
@@ -32,17 +34,18 @@ interface PlaySessionState {
 }
 
 export function usePlaySession(props: SessionProps): PlaySessionState {
-    const { audio, studio, canvas, scene } = props;
+    const { audio, studio, canvas, scene, demo } = props;
     const [input] = useState(() => new PlayerInput());
     const [reset, setReset] = useState(0);
 
     const [hud, setHud] = useState<Display>(idleDisplay);
-    useEffect(() => startSession({ audio, studio, canvas, scene }, input, setHud), [
+    useEffect(() => startSession({ audio, studio, canvas, scene, demo }, input, setHud), [
         audio,
         studio,
         canvas,
         scene,
         input,
+        demo,
         reset
     ]);
     return { input, hud, restart: () => setReset((value) => value + 1) };
@@ -101,7 +104,7 @@ function createDisplayReader(view: StudioView) {
 
 function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
     const { scene, studio, canvas, audio } = props;
-    const view = studio.snapshot();
+    const view = props.demo ?? studio.snapshot();
     const world = view.testing?.world ?? view.world;
     const play = studio.room && !view.testing
         ? undefined

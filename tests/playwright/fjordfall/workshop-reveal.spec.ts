@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { button } from './studio-controls.ts';
 
 test('Make 3D starts with the workshop backdrop even on the first frame', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await page.evaluate(() => {
         // Read the first rendered sky before another draw or browser compositing discards it.

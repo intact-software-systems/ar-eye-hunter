@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 
 test('animate a whole fish without selecting blocks, undo and place it', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Animate').click();
@@ -24,7 +24,7 @@ test('animate a whole fish without selecting blocks, undo and place it', async (
 });
 
 test('pick a pivot on the fish and start when approached', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Animate').click();
@@ -45,7 +45,7 @@ test('pick a pivot on the fish and start when approached', async ({ page }) => {
 });
 
 test('discard then keep a drag as a single undoable animation', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Animate').click();
@@ -74,7 +74,7 @@ test('discard then keep a drag as a single undoable animation', async ({ page })
 });
 
 test('draw and correct a route on the landscape before enabling Move', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Animate').click();
@@ -104,7 +104,7 @@ test('draw and correct a route on the landscape before enabling Move', async ({ 
 });
 
 test('leaving the workshop drops the recording surface without affecting the draft', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Animate').click();

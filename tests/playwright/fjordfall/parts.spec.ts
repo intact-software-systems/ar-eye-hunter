@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { button, place, worldFile } from './studio-controls.ts';
 
 test('paint a rotor, protect it and replay its animation without saving a pose', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Parts').click();
@@ -28,7 +28,7 @@ test('paint a rotor, protect it and replay its animation without saving a pose',
 });
 
 test('retain unsaved membership across preset changes and record the displayed rest pose', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Parts').click();
@@ -53,7 +53,7 @@ test('retain unsaved membership across preset changes and record the displayed r
 });
 
 test('a second finger does not extend the brush stroke', { tag: '@chromium-touch' }, async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Parts').click();

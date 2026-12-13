@@ -3,7 +3,8 @@ import { MotionSurface } from './motion-surface.tsx';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
 import { CreationActions } from '../controls/creation-actions.tsx';
-import { PlayControls, PlaySession } from '../controls/play-session.tsx';
+import { PlaySession } from '../controls/play-session.tsx';
+import { PlayControls } from '../controls/session-bar.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -11,11 +12,12 @@ import { useStageScene } from './use-stage-scene.ts';
 import { ViewTools } from './view-tools.tsx';
 
 interface StageProps {
+    readonly backHome?: () => void;
     readonly studio: Studio;
     readonly view: StudioView;
     readonly audio: SoundBank;
 }
-export function Stage({ studio, view, audio }: StageProps) {
+export function Stage({ studio, view, audio, backHome }: StageProps) {
     const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(studio, view);
     const { mode } = view;
     const tool = view.partTool;
@@ -55,9 +57,17 @@ export function Stage({ studio, view, audio }: StageProps) {
                     <text>{to.name}</text>
                 </svg>
             )}
-            {issue && <GraphicsFailure studio={studio} issue={issue} retry={retry} />}
+            {issue && backHome && (
+                <div className="failure">
+                    {issue}
+                    <button onClick={backHome}>Back home</button>
+                </div>
+            )}
+            {issue && !backHome && <GraphicsFailure studio={studio} issue={issue} retry={retry} />}
             {scene && mode === 'Play' && canvas.current && (
                 <PlaySession
+                    demo={backHome ? view : undefined}
+                    backHome={backHome}
                     key={view.testing ? 'private' : studio.room?.round}
                     scene={scene}
                     canvas={canvas.current}

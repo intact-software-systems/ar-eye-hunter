@@ -11,6 +11,7 @@ import { versionHeads, type LibraryVersion } from './library-version.ts';
 import './library.css';
 
 interface LibraryProps {
+    readonly expanded?: boolean;
     readonly studio: Studio;
     readonly close: () => void;
     readonly children: ReactNode;
@@ -22,7 +23,7 @@ export interface LibraryActions {
     readonly message: (notice: string) => void;
 }
 
-export function LibraryPanel({ studio, close, children }: LibraryProps) {
+export function LibraryPanel({ studio, close, children, expanded }: LibraryProps) {
     const [versions, setVersions] = useState<LibraryVersion[]>([]);
     const [notice, message] = useState('');
     const [account, setAccount] = useState(false);
@@ -56,7 +57,7 @@ export function LibraryPanel({ studio, close, children }: LibraryProps) {
     return (
         <>
             {!account && children}
-            <details className="library">
+            <details className="library" open={expanded}>
                 <summary>
                     <BookOpen />My library
                 </summary>

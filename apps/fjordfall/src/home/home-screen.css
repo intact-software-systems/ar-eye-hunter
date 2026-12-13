@@ -1,0 +1,136 @@
+.home-screen {
+    isolation: isolate;
+    position: relative;
+    height: 100dvh;
+    overflow: auto;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: #193750;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.home-landscape, .home-screen::before {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -2;
+}
+.home-screen::before {
+    content: "";
+    background: linear-gradient(#06204155, transparent 62%, #06192c99);
+    z-index: -1;
+}
+.home-screen .home-tools {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+.home-screen :is(.home-tools,.home-intro,.projects) button:not(.primary) {
+    background: #102237ed;
+    border-color: #c8edff69;
+    box-shadow: 0 3px 8px #001b3244;
+}
+.home-screen :is(.home-tools,.home-intro,.projects) button:hover:not(.primary) {
+    background: #264562;
+    border-color: white;
+}
+.home-intro {
+    place-self: center;
+    width: min(320px,100%);
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 20px 0 10vh;
+}
+.home-intro .summits {
+    width: 104px;
+    height: 52px;
+    color: var(--mint);
+    filter: drop-shadow(0 3px 4px #04264b80);
+}
+.home-intro h1 {
+    margin: -12px 0 22px;
+    color: white;
+    font: 900 clamp(54px,9vw,100px)/1.1 system-ui,sans-serif;
+    letter-spacing: -.055em;
+    text-shadow: 0 5px #10354e,0 8px 25px #061e39bd;
+}
+.home-screen .home-intro button {
+    min-height: 60px;
+    width: min(320px,88vw);
+    font-size: 20px;
+    gap: 12px;
+    border-radius: 14px;
+    font-weight: 750;
+}
+.home-screen .home-intro .primary {
+    background: var(--mint);
+    color: #0a2633;
+    border: 1px solid #bbffe8;
+    box-shadow: 0 4px #25997e,0 7px 16px #00182866;
+}
+.home-screen .home-intro .primary:hover { background: #93ffdf; }
+.home-screen .home-intro .explore { width: auto; min-height: 44px; font-size: 16px; }
+.home-screen .projects {
+    display: flex;
+    gap: 10px;
+    overflow: auto;
+    max-width: 100%;
+    margin: auto;
+}
+.home-screen .projects button { flex: none; }
+.home-screen .projects canvas { width: 48px; height: 48px; }
+@media (max-width: 640px) {
+    .home-landscape { object-position: 73% center; }
+    .home-screen .home-tools { justify-content: center; gap: 6px; }
+    .home-screen .home-tools button { font-size: 14px; padding: 7px; }
+    .home-intro { align-self: stretch; grid-template-rows: auto 1fr auto auto auto; padding: 6vh 0 4vh; }
+    .home-intro h1 { font-size: 17vw; }
+    .home-screen { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 600px) {
+    .home-intro { padding: 10px 0; gap: 7px; grid-template-rows: auto; }
+    .home-intro .summits { display: none; }
+    .home-intro h1 { font-size: 44px; margin: 0; }
+    .home-screen .home-intro button { min-height: 44px; font-size: 16px; }
+}
+.home-intro { grid-template-columns: minmax(0,1fr); }
+.lagoon-life { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.home-screen .lagoon-life button {
+    pointer-events: auto;
+    position: absolute;
+    background: transparent;
+    border: none;
+    padding: 0;
+    top: 78%;
+    left: 23%;
+    width: 100px;
+    filter: drop-shadow(0 3px 4px #06244485);
+}
+.home-screen .lagoon-life button:hover { background: transparent; filter: drop-shadow(0 0 6px white); }
+.home-screen .lagoon-life button:nth-child(2) { top: 19%; left: 70%; width: 68px; }
+.home-screen .lagoon-life button svg { width: 100%; height: auto; }
+.home-screen .bridge-traveller {
+    position: absolute;
+    left: calc(50% - max(31vw,55dvh));
+    bottom: calc(50% + max(1.4vw,2.5dvh));
+    width: max(1.25vw,2.2dvh);
+    height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .lagoon-life:not(.still) button:first-child svg { animation: swim-up 3s ease-in-out infinite alternate; }
+    .lagoon-life:not(.still) button:nth-child(2) svg { animation: soar 5s ease-in-out infinite alternate; }
+    .lagoon-life:not(.still) .bridge-traveller { animation: cross-bridge 8s steps(36) infinite alternate; }
+}
+@keyframes swim-up { to { transform: translate(10px,-8px) rotate(-6deg); } }
+@keyframes soar { to { transform: translate(18px,-16px); } }
+@keyframes cross-bridge { to { transform: translate(3vw,0); } }
+@media (max-width: 800px) {
+    .home-screen .lagoon-life button { left: 2%; top: auto; bottom: 2%; width: 62px; }
+    .home-screen .lagoon-life button:nth-child(2) { left: auto; right: 7%; top: 34%; bottom: auto; width: 54px; }
+    .home-screen .projects { max-width: calc(100vw - 165px); }
+}
+@media (max-height: 600px) {
+    .home-screen .lagoon-life button { left: 1%; width: 48px; }
+    .home-screen .lagoon-life button:nth-child(2) { left: auto; right: 2%; top: 25%; }
+}

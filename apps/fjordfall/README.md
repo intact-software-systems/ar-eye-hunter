@@ -5,6 +5,14 @@ Run `npm --workspace fjordfall run dev` from the repository root and open
 Worlds are local to the browser profile. Use **Worlds → Export** to take an editable
 copy elsewhere. **Import** creates a separate slot. A failed save leaves export available.
 
+## From Home
+
+Choose **Start drawing** to open your canvas or **Continue** to resume. **Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio). Select a recent project or use **Choose world** to see saved worlds and start a new landscape. Each new landscape has its own save.
+
+Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits the demo without saving a project. Tap the bird to choose a world. For a still scene, select **Settings → Graphics quality → Low** or turn on reduced motion on your device.
+
+[Desktop Home](first-play/desktop-home.png) · [Returning on tablet](first-play/tablet-returning.png) · [Phone Home](first-play/phone-home.png)
+
 ## Release a swimmer
 
 1. In a solo world, choose **Draw mine**, **Trace one** or **Try the trout**. You can draw any shape. The tracing guide stays off the saved grid.

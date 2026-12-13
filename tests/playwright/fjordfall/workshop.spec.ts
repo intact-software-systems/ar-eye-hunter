@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { button, worldFile } from './studio-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Create')).toHaveAttribute('aria-pressed', 'true');
@@ -33,7 +33,7 @@ test('a private workshop survives workspace changes and reload before a single p
 });
 
 test('draft tools and the source drawing survive a cancelled placement', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Brush').click();
@@ -51,7 +51,7 @@ test('draft tools and the source drawing survive a cancelled placement', async (
 });
 
 test('inspect all six workshop faces, choose a front and restore the camera after reload', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     const cube = page.getByRole('group', { name: 'View cube' });
@@ -82,7 +82,7 @@ test('inspect all six workshop faces, choose a front and restore the camera afte
 
 test('reduced motion reveals a pickable 3D shape and orthographic editing uses its visible face', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#studio');
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
     const stage = page.getByLabel('Creation workshop', { exact: true });
@@ -99,7 +99,7 @@ test('reduced motion reveals a pickable 3D shape and orthographic editing uses i
 
 test('the navigation cube and controls leave the model centre clear on resize', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     const canvas = page.getByLabel('Creation workshop', { exact: true });
@@ -119,7 +119,7 @@ function centerIsClear(element: Element) {
 
 test('the visible back corner is clickable on the default cube', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'View Back top left').click();
@@ -128,7 +128,7 @@ test('the visible back corner is clickable on the default cube', async ({ page }
 
 test('single pointer Pan moves the model without changing its projection', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#studio');
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Front').click();
@@ -153,7 +153,7 @@ test('single pointer Pan moves the model without changing its projection', async
 
 test('a mirrored surface edit is one undo step and redrawing offers a non-destructive choice', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Front').click();
@@ -178,7 +178,7 @@ test('a mirrored surface edit is one undo step and redrawing offers a non-destru
 
 test('pulling an outer face grows the workshop and undo returns the original depth', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Front').click();
@@ -192,7 +192,7 @@ test('pulling an outer face grows the workshop and undo returns the original dep
 });
 
 test('redrawing a copy puts the original in My library', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Draw').click();
@@ -207,7 +207,7 @@ test('redrawing a copy puts the original in My library', async ({ page }) => {
 });
 
 test('drag depth in one undo step', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     const depth = page.getByRole('slider', { name: /Depth/ });
@@ -223,7 +223,7 @@ test('drag depth in one undo step', async ({ page }) => {
 });
 
 test('place above ground, revise privately and apply in place', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
@@ -248,7 +248,7 @@ test('place above ground, revise privately and apply in place', async ({ page })
 });
 
 test('group two creations and place a separate library collection', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     for (const x of ['-5', '5']) {
         await button(page, 'Try the trout').click();
         await button(page, 'Make 3D').click();
@@ -281,7 +281,7 @@ test('group two creations and place a separate library collection', async ({ pag
 });
 
 test('place with a disabled external rule and choose its new target', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
@@ -315,7 +315,7 @@ test('place with a disabled external rule and choose its new target', async ({ p
 });
 
 test('restart a private course and return to the same tool and view', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Side').click();
@@ -336,7 +336,7 @@ test('restart a private course and return to the same tool and view', async ({ p
 });
 
 test('return from Try it with the unsaved part selection intact', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Parts').click();
@@ -351,7 +351,7 @@ test('return from Try it with the unsaved part selection intact', async ({ page 
 });
 
 test('switch graphics quality without moving the workshop camera', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Front').click();
@@ -384,7 +384,7 @@ test('switch graphics quality without moving the workshop camera', async ({ page
 });
 
 test('find a guided boat, edit it and remember completed learning after reload', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Help').click();
     const help = page.getByRole('dialog', { name: 'Field guide' });
     await help.getByRole('searchbox').fill('pinch');
@@ -410,7 +410,7 @@ test('find a guided boat, edit it and remember completed learning after reload',
     await expect(help.getByText('Boat complete')).toBeVisible();
 });
 test('open creation actions by keyboard and keep unsaved work when hiding tools', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     const canvas = page.getByLabel('Creation workshop', { exact: true });
@@ -427,7 +427,7 @@ test('open creation actions by keyboard and keep unsaved work when hiding tools'
 });
 
 test('a flight challenge survives a private flight and a long press opens tools', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Help').click();
     await button(page, 'Play quick tour').click();
     await button(page, 'Skip tour').click();
@@ -450,7 +450,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
 });
 
 test('challenge hints leave all workspace controls clickable', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Help').click();
     await button(page, 'Start door').click();
     await button(page, 'Make 3D').click();
@@ -469,7 +469,7 @@ test('challenge hints leave all workspace controls clickable', async ({ page }) 
 });
 
 test('hold completion until durable and never count an unrelated duplicate', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Help').click();
     await button(page, 'Start boat').click();
     await button(page, 'Make 3D').click();
@@ -512,7 +512,7 @@ for (const dismiss of [false, true]) {
         'retain a saving challenge when leaving for Play ' +
             (dismiss ? 'after dismissing the hint' : 'with hint visible'),
         async ({ page }) => {
-            await page.goto('/');
+            await page.goto('/#studio');
             await button(page, 'Help').click();
             await button(page, 'Start boat').click();
             await button(page, 'Make 3D').click();
@@ -535,7 +535,7 @@ for (const dismiss of [false, true]) {
             });
             const reader = await page.context().newPage();
             try {
-                await reader.goto('/');
+                await reader.goto('/#studio');
                 await expect(button(reader, 'Build').or(button(reader, 'Edit world'))).toBeVisible();
                 if (await button(reader, 'Edit world').isVisible()) {
                     await button(reader, 'Edit world').click();

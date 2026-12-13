@@ -10,7 +10,7 @@ interface Player {
 }
 
 async function startPlayer(page: Page): Promise<Player> {
-    await page.goto('/');
+    await page.goto('/#studio');
     await expect(button(page, 'Try the trout')).toBeVisible();
     return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
 }

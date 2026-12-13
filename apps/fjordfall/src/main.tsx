@@ -14,10 +14,12 @@ import {
 import {
     useEffect,
     useRef,
+    useState,
     useSyncExternalStore
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FieldGuide, useChallenge } from './drawing/field-guide.tsx';
+import { HomeScreen } from './home/home-screen.tsx';
 import { qualities } from './scene/graphics-quality.ts';
 
 import { SoundBank } from './controls/sound-bank.ts';
@@ -45,7 +47,9 @@ function downloadJson(filename: string, json: string) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }) {
+function LibraryMenu(
+    { studio, menu, home }: { home: () => void; studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }
+) {
     const { world, worlds, status } = studio.snapshot();
     const room = studio.room;
     const locked = status !== 'Saved';
@@ -58,6 +62,7 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
             </button>
             <dialog ref={menu} aria-label={room ? 'Shared world' : 'Local worlds'}>
                 <div className="row">
+                    {!room && <button onClick={home}>Home</button>}
                     <h2>{room ? 'Shared world' : 'Local worlds'}</h2>
                     <button aria-label="Close" onClick={() => menu.current?.close()}>
                         <X />
@@ -150,7 +155,8 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
     );
 }
 function Header(
-    { studio, audio, challengeState }: {
+    { studio, audio, challengeState, home }: {
+        home: () => void;
         studio: Studio;
         audio: SoundBank;
         challengeState: ReturnType<typeof useChallenge>;
@@ -161,7 +167,7 @@ function Header(
     const { mode, status, pending, draftSaving } = studio.snapshot();
     return (
         <header onSubmitCapture={() => audio.unlock()}>
-            <LibraryMenu studio={studio} menu={menu} />
+            <LibraryMenu home={home} studio={studio} menu={menu} />
             <div className="row history">
                 <button disabled={!studio.canUndo || !!pending} aria-label="Undo" onClick={() => studio.history(false)}>
                     <Undo2 />
@@ -208,6 +214,11 @@ function Header(
     );
 }
 function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
+    const [home, setHome] = useState(() => location.hash !== '#studio');
+    function navigate(showHome: boolean) {
+        history.replaceState(null, '', location.pathname + location.search + (showHome ? '' : '#studio'));
+        setHome(showHome);
+    }
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
     const challengeState = useChallenge(view, !studio.room);
     useEffect(() => {
@@ -220,9 +231,14 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     if (view.busy) {
         return <div className="loading">Opening Fjordfall…</div>;
     }
+    if (home && !studio.room) {
+        return <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />;
+    }
     return (
         <div className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}>
-            {view.mode !== 'Play' && <Header studio={studio} audio={audio} challengeState={challengeState} />}
+            {view.mode !== 'Play' && (
+                <Header home={() => navigate(true)} studio={studio} audio={audio} challengeState={challengeState} />
+            )}
             {view.mode === 'Draw'
                 ? <DrawingTools studio={studio} />
                 : <Stage studio={studio} view={view} audio={audio} />}

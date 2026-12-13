@@ -33,7 +33,7 @@ async function drawBarrier(page: Page, z: number) {
     await button(page, 'Place').click();
 }
 test('a touch rule opens another object and lets the fish through a closed gate', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Drive').click();
@@ -92,7 +92,7 @@ async function holdWorldWrite() {
 }
 
 test('a save finishing during the next stroke preserves both gestures', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     const field = page.getByLabel('Drawing canvas');
     const box = (await field.boundingBox())!;
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
@@ -111,7 +111,7 @@ test('a save finishing during the next stroke preserves both gestures', async ({
 });
 
 test('cancelled drag and graphics recovery preserve the document', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     const board = page.getByLabel('Drawing canvas');
     const box = (await board.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -133,7 +133,7 @@ test('cancelled drag and graphics recovery preserve the document', async ({ page
 });
 
 test('seated lights show the chosen colour and respect reduced motion', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Shape').click();
@@ -158,11 +158,11 @@ test('seated lights show the chosen colour and respect reduced motion', async ({
 });
 
 test('other tabs cannot overwrite newer worlds by switching or editing', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const other = await context.newPage();
-    await other.goto('/');
+    await other.goto('/#studio');
     await button(other, 'Worlds').click();
     await button(other, 'New world').click();
     await expect(button(other, 'Try the trout')).toBeVisible();
@@ -184,7 +184,7 @@ test('other tabs cannot overwrite newer worlds by switching or editing', async (
 });
 
 test('deleting a portal destination explains the linked rule and undo restores it', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await drawBarrier(page, 4);
@@ -243,7 +243,7 @@ async function markEmptyWorldUnsupported() {
 }
 
 test('an unsupported local world stays downloadable beside the healthy save', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await expect(button(page, 'Saved')).toBeVisible();
@@ -261,11 +261,11 @@ test('an unsupported local world stays downloadable beside the healthy save', as
 });
 
 test('a stale drawing tab cannot orphan a newer private draft', async ({ page, context }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const other = await context.newPage();
-    await other.goto('/');
+    await other.goto('/#studio');
     await expect(button(other, 'Clear')).toBeVisible();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
@@ -279,7 +279,7 @@ test('a stale drawing tab cannot orphan a newer private draft', async ({ page, c
 });
 
 test('a private workshop link is protected when deleting its destination', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Draw').first().click();

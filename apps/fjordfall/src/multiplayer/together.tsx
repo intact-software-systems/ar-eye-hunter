@@ -3,8 +3,8 @@ import { useState, type FormEvent } from 'react';
 import type { Studio } from '../world/studio.ts';
 import { RoomSession } from './room-session.ts';
 
-export function Together({ studio }: { studio: Studio; }) {
-    const [open, setOpen] = useState(false);
+export function Together({ studio, expanded = false }: { expanded?: boolean; studio: Studio; }) {
+    const [open, setOpen] = useState(expanded);
     const [code, setCode] = useState('');
     function connect(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();

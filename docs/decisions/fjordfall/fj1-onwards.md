@@ -232,3 +232,14 @@
 - Reason: A first swimmer should move immediately, stay submerged and survive export. Visual motion alone would leave interaction positions behind. Existing worlds without swimming settings remain valid. Older readers can reject the new settings.
 - Code and tests: `apps/fjordfall/src/play/swim.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).
+
+### FJ20
+
+- Date: 2026-12-13
+- Status: In force
+- Question: How can someone explore an example without overwriting their sketch?
+- Options: Save a starter project, temporarily switch the active world, or open a separate in-memory play view.
+- Decision: Open Home at the root and retain the editor at `#studio`. Use the same scene and solo simulation with a private lagoon view. Keep editing and storage commands out of this demo. Provide labelled equivalents for scene shortcuts and respect reduced motion and Low quality.
+- Reason: Exploration needs no storage writes and leaves the current workspace available. Players can reload an open editor without repeating the welcome step. A static landscape keeps Home usable when WebGL is unavailable.
+- Code and tests: `apps/fjordfall/src/home/`, `apps/fjordfall/src/controls/use-play-session.ts`, `tests/playwright/fjordfall/home.spec.ts`
+- Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).

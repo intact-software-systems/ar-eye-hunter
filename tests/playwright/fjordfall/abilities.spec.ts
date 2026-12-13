@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { button, picture, place } from './studio-controls.ts';
 test('try, go back, keep and undo', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await picture(page, 'abilities');
@@ -18,7 +18,7 @@ test('try, go back, keep and undo', async ({ page }) => {
 });
 
 test('audition a sound without saving it, then launch, change camera and land', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Play sound').click();

@@ -9,7 +9,7 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
             requests.push(request.url());
         }
     });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await picture(page, 'draw');
@@ -43,7 +43,7 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
     const { world, file } = await worldFile(page);
     expect(Object.values(world.objects[0].sketch.overrides)).toEqual([0]);
     const fresh = await browser.newPage({ baseURL: test.info().project.use.baseURL });
-    await fresh.goto('/');
+    await fresh.goto('/#studio');
     await button(fresh, 'Worlds').click();
     await fresh.getByLabel('Import world').setInputFiles(file);
     await button(fresh, 'Creation 1').click();

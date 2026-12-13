@@ -19,7 +19,7 @@ const activities = [
 
 for (const [ability, instruction] of activities) {
     test('Try ' + ability + ' explains how to test it', async ({ page }) => {
-        await page.goto('/');
+        await page.goto('/#studio');
         await button(page, 'Try the trout').click();
         if (ability === 'Teleport') {
             await place(page);
@@ -63,7 +63,7 @@ for (const [ability, instruction] of activities) {
 }
 
 test('flight controls stay in place as the speed reaches double digits', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Abilities').click();

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { button, picture, place } from './studio-controls.ts';
 test('touch controls and materials stay usable after rotation', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#studio');
     const material = page.getByLabel('Material');
     await expect(material).toBeVisible();
     expect(await material.evaluate((control) => control.clientWidth)).toBeGreaterThanOrEqual(95);
@@ -27,7 +27,7 @@ test('touch controls and materials stay usable after rotation', async ({ page })
 
 test('collapsed placement remains accessible after rotation', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
@@ -40,7 +40,7 @@ test('collapsed placement remains accessible after rotation', async ({ page }) =
 
 test('map covers the near corners even with a tall portrait canvas', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/#studio');
     await button(page, 'Try the trout').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
@@ -58,7 +58,7 @@ test(
     'two fingers pan placement across the ground without placing an object',
     { tag: '@chromium-touch' },
     async ({ page }) => {
-        await page.goto('/');
+        await page.goto('/#studio');
         await button(page, 'Try the trout').tap();
         await button(page, 'Make 3D').tap();
         await button(page, 'Place in world').tap();
@@ -79,7 +79,7 @@ test(
 
 test('a visible vehicle can be driven through the gap in a sparse drawing', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/#studio');
     const field = page.getByLabel('Drawing canvas');
     await field.tap();
     await place(page);
@@ -103,7 +103,7 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
 
 test('interaction follows the visible landscape when rotating during play', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.goto('/');
+    await page.goto('/#studio');
     await page.getByLabel('Drawing canvas').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();

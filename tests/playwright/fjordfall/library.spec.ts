@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { button } from './studio-controls.ts';
 
 async function library(page: Page) {
-    await page.goto('/');
+    await page.goto('/#studio');
     await expect(button(page, 'Try the trout')).toBeVisible();
     await button(page, 'Worlds').click();
     await page.getByText('My library', { exact: true }).click();
