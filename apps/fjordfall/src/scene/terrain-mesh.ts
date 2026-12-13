@@ -19,6 +19,7 @@ class Faces {
     readonly coordinates: number[] = [];
     readonly colors: number[] = [];
     readonly indices: number[] = [];
+    readonly water: number[] = [];
     add(center: THREE.Vector3, normal: THREE.Vector3, material: TerrainMaterial) {
         const u = new THREE.Vector3(normal.y, normal.z, normal.x);
         const v = normal.clone().cross(u);
@@ -33,13 +34,18 @@ class Faces {
             );
             this.colors.push(color.r, color.g, color.b);
         }
-        this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        const indices = material === 'Water' ? this.water : this.indices;
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     geometry() {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.coordinates, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-        geometry.setIndex(this.indices);
+        geometry.setIndex(this.indices.concat(this.water));
+        geometry.addGroup(0, this.indices.length, 0);
+        if (this.water.length) {
+            geometry.addGroup(this.indices.length, this.water.length, 1);
+        }
         geometry.computeVertexNormals();
         return geometry;
     }
@@ -94,6 +100,12 @@ function buildChunk(world: Terrain, origin: GroundPoint) {
 export class TerrainMesh extends THREE.Group {
     private current?: Terrain;
     private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    private readonly water = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false
+    });
     private readonly resident = new Map<string, THREE.Mesh>();
     private queue: GroundPoint[] = [];
     private center = '';
@@ -133,7 +145,7 @@ export class TerrainMesh extends THREE.Group {
         if (!point || !this.current) {
             return false;
         }
-        const mesh = new THREE.Mesh(buildChunk(this.current, point), this.material);
+        const mesh = new THREE.Mesh(buildChunk(this.current, point), [this.material, this.water]);
         this.resident.set(chunkKey(point.x, point.z), mesh);
         this.add(mesh);
         return true;
@@ -151,6 +163,7 @@ export class TerrainMesh extends THREE.Group {
         this.clearChunks();
         this.queue = [];
         this.material.dispose();
+        this.water.dispose();
         this.removeFromParent();
     }
 }
