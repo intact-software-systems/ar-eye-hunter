@@ -29,7 +29,7 @@ strong { font-size: 21px; letter-spacing: -0.7px; }
 header span { color: var(--muted); border-left: 1px solid var(--line); padding-left: 16px; margin-left: 6px; }
 header button { margin-left: auto; }
 a { color: var(--accent); text-underline-offset: 4px; }
-button, select, input[type=search], input::file-selector-button {
+button, select, input[type=search], input[type=number], input::file-selector-button {
     background: #1d2937;
     border: 1px solid #3a4b5e;
     border-radius: 6px;
@@ -59,6 +59,9 @@ nav button[aria-pressed=true]::before { content: '◆'; color: inherit; }
 section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 label { margin: 12px 0; font-size: 13px; }
 label select { margin-left: auto; max-width: 66%; padding: 6px; text-overflow: ellipsis; }
+input[type=number] { width: 52%; margin-left: auto; cursor: text; padding: 5px; }
+input[aria-invalid=true] { border-color: #ffaf70; }
+#invalid-pose:not(:empty) { color: #ffaf70; margin-bottom: 12px; }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; }
 p, dt, .gesture { color: var(--muted); font-size: 13px; }
 #consumers { margin-top: 18px; }

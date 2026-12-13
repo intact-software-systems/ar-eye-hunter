@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import type { LayoutPlacement } from '../../packages/game-assets/layout.ts';
 import {
     modelProfiles,
     modelQualityChoices,
@@ -11,6 +12,7 @@ import type { LayoutPose } from '../../scripts/prepare-game-assets/read-game-lay
 
 import { InspectedLayout } from './inspected-layout.ts';
 import { readStudioModel, type InspectedModel } from './inspected-model.ts';
+import { PlacementEditor } from './placement-editor.ts';
 import { startCollectionSearch } from './start-collection-search.ts';
 import { startLighting } from './start-lighting.ts';
 import { catalog, toTitle } from './studio-catalog.ts';
@@ -18,7 +20,7 @@ import { ViewportComparison } from './viewport-comparison.ts';
 import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
 interface LayerItem {
-    readonly pose: LayoutPose;
+    readonly pose: LayoutPose | LayoutPlacement;
     readonly title: string;
     readonly details: Readonly<Record<string, string>>;
 }
@@ -54,6 +56,7 @@ const metrics = document.querySelector('#metrics')!;
 const maps = document.querySelector('#maps div')!;
 const collection = document.querySelector('nav')!;
 const comparison = new ViewportComparison();
+const editor = new PlacementEditor();
 
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -398,13 +401,22 @@ function showLayers(loaded: InspectedLayout, available: readonly LayoutLayer[]) 
 }
 
 function showPose(loaded: InspectedLayout, item: LayerItem | undefined) {
+    editor.clear();
     loaded.select(placement.value);
     pose.textContent = item?.title ?? 'No selection';
     if (!item) {
         showMetrics(loaded.bounds, {});
         return;
     }
-    const anchor = item.pose;
+    if ('model' in item.pose) {
+        editor.show(loaded, item.pose, (anchor) => showPoseMetrics(loaded, item, anchor));
+    }
+    else {
+        showPoseMetrics(loaded, item, item.pose);
+    }
+}
+
+function showPoseMetrics(loaded: InspectedLayout, item: LayerItem, anchor: LayoutPose) {
     showMetrics(loaded.bounds, {
         ID: anchor.id,
         ...item.details,
@@ -431,6 +443,7 @@ function formatMetres(values: readonly number[]) {
 
 function clearModel() {
     comparison.clear();
+    editor.clear();
     layout?.dispose();
     layout = undefined;
     grid.scale.setScalar(1);

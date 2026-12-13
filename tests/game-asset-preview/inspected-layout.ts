@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-import type { LayoutAnchor } from '../../packages/game-assets/layout.ts';
+import type { LayoutAnchor, LayoutPlacement } from '../../packages/game-assets/layout.ts';
 import type { LayoutLightingMarker, LayoutPose } from '../../scripts/prepare-game-assets/read-game-layouts.ts';
 
 import { InspectedModel, readStudioModel } from './inspected-model.ts';
@@ -78,16 +78,25 @@ export class InspectedLayout {
             facing.add(clone(source.model.scene));
             anchor.add(facing);
         }
+        this.bounds.copy(this.computeModelBounds());
         this.addProposals();
+        this.includeProposals();
     }
 
-    private addProposals() {
-        this.bounds.setFromObject(this.models, true);
+    private computeModelBounds() {
+        const bounds = new THREE.Box3().setFromObject(this.models, true);
         const span = this.asset.referenceSpanMetres;
         if (span !== undefined) {
             const half = span / 2;
-            this.bounds.expandByPoint(new THREE.Vector3(-half, 0, -half));
-            this.bounds.expandByPoint(new THREE.Vector3(half, 0, half));
+            bounds.expandByPoint(new THREE.Vector3(-half, 0, -half));
+            bounds.expandByPoint(new THREE.Vector3(half, 0, half));
+        }
+        return bounds;
+    }
+
+    private addProposals() {
+        const span = this.asset.referenceSpanMetres;
+        if (span !== undefined) {
             this.axes.scale.setScalar(span / 18);
         }
         const length = (span ?? this.bounds.getSize(new THREE.Vector3()).length()) / 15;
@@ -111,6 +120,9 @@ export class InspectedLayout {
         for (const light of this.asset.lightingMarkers) {
             this.addLightGuide(light);
         }
+    }
+
+    private includeProposals() {
         this.bounds.expandByObject(this.lightingMarkers, true);
         this.bounds.expandByObject(this.navigationSurfaces, true);
         this.bounds.expandByObject(this.collisionBoxes, true);
@@ -159,6 +171,15 @@ export class InspectedLayout {
     private addAnchor(item: LayoutPose, layer: THREE.Group) {
         const anchor = new THREE.Group();
         anchor.name = item.anchor;
+        this.applyPose(anchor, item);
+        if (!('dimensions' in item)) {
+            this.boundedAnchors.set(item.id, anchor);
+        }
+        layer.add(anchor);
+        return anchor;
+    }
+
+    private applyPose(anchor: THREE.Group, item: LayoutPose) {
         anchor.position.fromArray(item.translation);
         anchor.rotation.y = item.yaw;
         if ('dimensions' in item) {
@@ -172,10 +193,28 @@ export class InspectedLayout {
         }
         else {
             anchor.scale.setScalar(item.scale);
-            this.boundedAnchors.set(item.id, anchor);
         }
-        layer.add(anchor);
-        return anchor;
+    }
+
+    toCurrentPlacement(placement: LayoutPlacement): LayoutPlacement {
+        const anchor = this.boundedAnchors.get(placement.id)!;
+        return { ...placement, translation: anchor.position.toArray(), yaw: anchor.rotation.y, scale: anchor.scale.x };
+    }
+
+    rehearse(placement: LayoutPlacement) {
+        const anchor = this.boundedAnchors.get(placement.id)!;
+        const previous = this.toCurrentPlacement(placement);
+        this.applyPose(anchor, placement);
+        const bounds = this.computeModelBounds();
+        // The WebGL outline stores transformed vertices in a float32 buffer.
+        if ([...bounds.min.toArray(), ...bounds.max.toArray()].some((value) => !Number.isFinite(Math.fround(value)))) {
+            this.applyPose(anchor, previous);
+            return false;
+        }
+        this.bounds.copy(bounds);
+        this.includeProposals();
+        this.select(placement.id);
+        return true;
     }
 
     select(id: string) {
