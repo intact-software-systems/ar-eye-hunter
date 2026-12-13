@@ -847,3 +847,20 @@ dialog input {
     border-radius: 12px;
     background: #101821ef;
 }
+
+.draft-warning {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    max-width: 88vw;
+    padding: 12px;
+    border-radius: 10px;
+    background: #552b15;
+    color: #fff1bf;
+    z-index: 5;
+}
+
+@media (min-width: 701px) and (max-width: 960px) {
+    header nav button svg { display: none; }
+    header nav button { padding-inline: 8px; }
+}

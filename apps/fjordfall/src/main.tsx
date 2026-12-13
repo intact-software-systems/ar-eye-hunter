@@ -1,5 +1,6 @@
 import {
     Box,
+    Boxes,
     ChevronDown,
     Download,
     Mountain,
@@ -134,7 +135,7 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
 function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     const menu = useRef<HTMLDialogElement>(null);
     const room = studio.room;
-    const { mode, status, pending } = studio.snapshot();
+    const { mode, status, pending, draftSaving } = studio.snapshot();
     return (
         <header onSubmitCapture={() => audio.unlock()}>
             <LibraryMenu studio={studio} menu={menu} />
@@ -150,6 +151,9 @@ function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
                     <Pencil />Draw
                 </button>
+                <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
+                    <Boxes />Create
+                </button>
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build
                 </button>
@@ -162,7 +166,7 @@ function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 )
                 : (
                     <button className="save" disabled={status !== 'Retry'} onClick={() => void studio.files.save()}>
-                        {status}
+                        {draftSaving && status === 'Saved' ? 'Saving' : status}
                     </button>
                 )}
             <button
@@ -192,12 +196,15 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         return <div className="loading">Opening Fjordfall…</div>;
     }
     return (
-        <div className={'studio ' + view.mode.toLowerCase()}>
+        <div className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}>
             {view.mode !== 'Play' && <Header studio={studio} audio={audio} />}
             {view.mode === 'Draw'
                 ? <DrawingTools studio={studio} />
                 : <Stage studio={studio} view={view} audio={audio} />}
-            {(view.mode === 'Build' || view.testing) && <Inspector studio={studio} audio={audio} />}
+            {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
+                <Inspector studio={studio} audio={audio} />
+            )}
+            {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
             {view.notice && (
                 <button role="alert" className="notice" onClick={() => studio.message('')}>
                     {view.notice}

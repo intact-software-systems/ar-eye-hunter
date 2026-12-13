@@ -1,5 +1,6 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 
+import type { WorkspaceSlot } from './workspace-slot.ts';
 import { WorldLibrary, type WorldSlot } from './world-library.ts';
 
 export function createLocalLibrary() {
@@ -13,6 +14,16 @@ export function createLocalLibrary() {
         nextId: () => crypto.randomUUID(),
         now: Date.now,
         exclusive: (operation) => navigator.locks.request('fjordfall-worlds', operation),
+        openWorkspaces: async () => {
+            await setup;
+            return rallar.data.open<WorkspaceSlot>('workspaces', {
+                dbName: 'fjordfall-workspaces',
+                scope: 'app',
+                durability: 'write-through',
+                hydrate: 'lazy',
+                sync: false
+            });
+        },
         open: async (hydrate) => {
             await setup;
             // WorldLibrary must see rejected saves to offer recovery and prevent overwrites.

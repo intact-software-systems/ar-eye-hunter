@@ -1,15 +1,23 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { Sketch } from '../drawing/extrusion.ts';
+import type { Stroke } from '../drawing/stroke.ts';
 import type { PartTool } from '../parts/part-selection.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
-import { placeObject, type FjordWorld, type PlacementKind, type WorldObject } from './fjord-world.ts';
+import {
+    placeObject,
+    type FjordWorld,
+    type PlacementKind,
+    type WorldObject
+} from './fjord-world.ts';
 import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
-export type StudioMode = 'Draw' | 'Build' | 'Play';
-export type BuildTool = 'Orbit' | 'Add' | 'Remove' | 'Paint' | 'Move' | 'Camera';
+export type StudioMode = 'Draw' | 'Create' | 'Build' | 'Play';
+export const buildTools = ['Orbit', 'Add', 'Remove', 'Paint', 'Move', 'Camera'] as const;
+export type BuildTool = typeof buildTools[number];
 export interface StudioView {
     readonly world: FjordWorld;
     readonly testing?: { readonly world: FjordWorld; readonly label: string; readonly source: string; };
@@ -17,6 +25,11 @@ export interface StudioView {
     readonly target: { action: RuleAction; candidate: string; } | undefined;
     readonly selected: string;
     readonly mode: StudioMode;
+    readonly drawTool: Stroke['tool'];
+    readonly draft?: WorldObject;
+    readonly draftSource?: Sketch;
+    readonly draftNotice: string;
+    readonly draftSaving: boolean;
     readonly terrainTool?: TerrainTool;
     readonly partTool?: PartTool;
     readonly tool: BuildTool;
@@ -37,6 +50,13 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         target: undefined,
         selected: '',
         mode: playing ? 'Play' : world.objects.length ? 'Build' : 'Draw',
+        drawTool: 'Pencil',
+        draft: undefined,
+        draftSource: undefined,
+        draftNotice: '',
+        draftSaving: false,
+        terrainTool: undefined,
+        partTool: undefined,
         tool: 'Orbit',
         ink: 3,
         notice: '',
@@ -48,9 +68,22 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
     };
 }
 export function editView(view: StudioView, world: FjordWorld): Partial<StudioView> {
-    const selected = world.objects.some((item) => item.id === view.selected) ? view.selected : '';
+    const selected = view.mode === 'Create' || world.objects.some((item) => item.id === view.selected)
+        ? view.selected
+        : '';
     return { world, selected, notice: '', pending: undefined, invalid: '' };
 }
+
+export function workspaceChanged(view: StudioView, change: Partial<StudioView>) {
+    // Saving the world advances its local revision. Bind the workspace to that revision once it is durable.
+    if (view.busy || view.status !== 'Saved' || change.world || change.draftSaving !== undefined) {
+        return false;
+    }
+    return change.status === 'Saved' || change.mode !== undefined || change.drawTool !== undefined ||
+        change.ink !== undefined || change.tool !== undefined || change.selected !== undefined ||
+        change.pending !== undefined || change.draft !== undefined;
+}
+
 export function receiveRoomView(view: StudioView, change: RoomChange): Partial<StudioView> {
     if (!change.world) {
         return {};
@@ -113,7 +146,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     if (next.terrainTool && (next.mode !== 'Build' || next.pending || next.selected)) {
         return { ...next, terrainTool: undefined };
     }
-    if (next.partTool && (next.mode !== 'Build' || next.pending || next.selected !== next.partTool.object)) {
+    if (next.partTool && (next.pending || next.selected !== next.partTool.object)) {
         return { ...next, partTool: undefined };
     }
     return next;

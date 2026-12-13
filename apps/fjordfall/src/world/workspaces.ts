@@ -1,0 +1,196 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { Sketch } from '../drawing/extrusion.ts';
+import type { FjordWorld, WorldObject } from './fjord-world.ts';
+import {
+    computePlacementPreview,
+    type StudioMode,
+    type StudioView
+} from './studio-view.ts';
+import type { WorkspaceState } from './workspace-slot.ts';
+
+class History<T> {
+    readonly past: T[] = [];
+    readonly future: T[] = [];
+
+    record(value: T) {
+        this.past.push(value);
+        if (this.past.length > 50) {
+            this.past.shift();
+        }
+        this.future.length = 0;
+    }
+
+    step(redo: boolean, current: T) {
+        const previous = (redo ? this.future : this.past).pop();
+        if (previous !== undefined) {
+            (redo ? this.past : this.future).push(current);
+        }
+        return previous;
+    }
+}
+
+interface WorldEdit {
+    readonly world: FjordWorld;
+    readonly replacedSketch?: Sketch;
+}
+
+export class Workspaces {
+    private active: WorkspaceState['mode'] = 'Draw';
+    private drawInk = 3;
+    private create: Partial<StudioView> = {};
+    private build: Partial<StudioView> = {};
+    private moveSource?: WorldObject;
+    private drawingSource?: Sketch;
+    drawing = new History<Sketch>();
+    creation = new History<WorldObject>();
+    building = new History<WorldEdit>();
+
+    resetSharedHistory() {
+        this.drawing = new History();
+        this.building = new History();
+    }
+
+    restore(view: StudioView, state: WorkspaceState): StudioView {
+        this.drawInk = state.drawInk;
+        this.create = { ink: state.createInk, tool: state.createTool };
+        this.remember({
+            ...view,
+            mode: 'Build',
+            ink: state.buildInk,
+            tool: state.buildTool,
+            selected: state.selected,
+            pending: state.pending ?? undefined,
+            placement: state.placement
+        });
+        const restored = {
+            ...view,
+            drawTool: state.drawTool,
+            draft: state.draft ?? undefined,
+            draftSource: state.draftSource ?? undefined
+        };
+        return { ...restored, ...this.open(state.mode, restored) };
+    }
+
+    snapshot(view: StudioView): WorkspaceState {
+        return {
+            mode: this.active,
+            drawTool: view.drawTool,
+            drawInk: this.drawInk,
+            createTool: this.create.tool ?? 'Orbit',
+            createInk: this.create.ink ?? this.drawInk,
+            buildTool: this.build.tool ?? 'Orbit',
+            buildInk: this.build.ink ?? 3,
+            selected: this.build.selected ?? '',
+            placement: this.build.placement ?? 'new',
+            pending: this.build.pending ?? null,
+            draft: view.draft ?? null,
+            draftSource: view.draftSource ?? null
+        };
+    }
+
+    history(mode: StudioMode) {
+        return mode === 'Create' ? this.creation : mode === 'Draw' ? this.drawing : this.building;
+    }
+
+    record(view: StudioView, world: FjordWorld) {
+        if (view.mode === 'Draw' && view.world.sketch !== world.sketch) {
+            this.drawing.record(view.world.sketch);
+        }
+        else {
+            const replacedSketch = world.sketch !== view.world.sketch ? world.sketch : undefined;
+            this.building.record({ world: view.world, replacedSketch });
+            if (replacedSketch) {
+                this.drawing = new History();
+            }
+        }
+    }
+
+    step(view: StudioView, redo: boolean) {
+        const { world } = view;
+        if (view.mode === 'Draw') {
+            const sketch = this.drawing.step(redo, world.sketch);
+            return sketch && { ...world, sketch };
+        }
+        const entry = (redo ? this.building.future : this.building.past).at(-1);
+        if (!entry) {
+            return;
+        }
+        // Undoing placement may restore its consumed drawing, never overwrite a later one.
+        const replace = entry.replacedSketch && jsonEquals(entry.replacedSketch, world.sketch);
+        this.building.step(redo, { world, replacedSketch: replace ? entry.world.sketch : undefined });
+        return replace ? entry.world : { ...entry.world, sketch: world.sketch };
+    }
+
+    remember(view: StudioView) {
+        if (view.mode === 'Play') {
+            return;
+        }
+        this.active = view.mode;
+        const { ink, tool, partTool, terrainTool, selected, pending, placement } = view;
+        if (view.mode === 'Draw') {
+            this.drawInk = ink;
+        }
+        if (view.mode === 'Create') {
+            this.create = { ink, tool, partTool };
+        }
+        if (view.mode === 'Build') {
+            this.build = { ink, tool, partTool, terrainTool, selected, pending, placement };
+            this.moveSource = placement === 'move' && pending
+                ? view.world.objects.find((item) => item.id === pending.id)
+                : undefined;
+            this.drawingSource = placement === 'new' && pending ? view.world.sketch : undefined;
+        }
+    }
+
+    resetCreation() {
+        this.creation = new History();
+        this.create = {};
+        if (this.build.placement === 'new') {
+            this.build = { ...this.build, pending: undefined, tool: 'Orbit' };
+        }
+    }
+
+    open(mode: StudioMode, view: StudioView): Partial<StudioView> {
+        const base: Partial<StudioView> = {
+            mode,
+            selected: '',
+            ink: this.drawInk,
+            tool: 'Orbit',
+            pending: undefined,
+            terrainTool: undefined,
+            partTool: undefined,
+            invalid: '',
+            notice: ''
+        };
+        if (mode === 'Create') {
+            return { ...base, ...this.create, selected: view.draft?.id ?? '' };
+        }
+        if (mode !== 'Build') {
+            return base;
+        }
+        const { world, draft } = view;
+        const { selected, pending, placement } = this.build;
+        const active = world.objects.find((item) => item.id === selected);
+        const build = { ...base, ...this.build, selected: active?.id ?? '' };
+        if (!pending || !placement) {
+            return build;
+        }
+        if (
+            (placement === 'move' && (!active || !jsonEquals(active, this.moveSource))) ||
+            (placement === 'new' &&
+                !jsonEquals(world.sketch, draft?.id === pending.id ? view.draftSource : this.drawingSource))
+        ) {
+            return {
+                ...build,
+                pending: undefined,
+                tool: 'Orbit',
+                notice: 'The source changed. Start placement again.'
+            };
+        }
+        const item = draft?.id === pending.id
+            ? { ...draft, x: pending.x, z: pending.z, turns: pending.turns }
+            : pending;
+        const preview = computePlacementPreview(world, placement, item);
+        return { ...build, pending: undefined, ...preview, tool: preview.pending ? 'Move' : 'Orbit' };
+    }
+}

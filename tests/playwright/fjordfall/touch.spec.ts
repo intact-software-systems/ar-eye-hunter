@@ -30,6 +30,7 @@ test('collapsed placement remains accessible after rotation', async ({ page }) =
     await page.goto('/');
     await button(page, 'Try the trout').tap();
     await button(page, 'Make 3D').tap();
+    await button(page, 'Place in world').tap();
     await button(page, 'Hide tools').tap();
     await page.setViewportSize({ width: 844, height: 390 });
     await button(page, 'Show tools').tap();
@@ -42,6 +43,7 @@ test('map covers the near corners even with a tall portrait canvas', async ({ pa
     await page.goto('/');
     await button(page, 'Try the trout').tap();
     await button(page, 'Make 3D').tap();
+    await button(page, 'Place in world').tap();
     await button(page, 'Hide tools').tap();
     await button(page, 'Map').tap();
     const canvas = page.getByLabel('Fjordfall landscape');
@@ -59,6 +61,7 @@ test(
         await page.goto('/');
         await button(page, 'Try the trout').tap();
         await button(page, 'Make 3D').tap();
+        await button(page, 'Place in world').tap();
         const canvas = page.getByLabel('Fjordfall landscape');
         const box = (await canvas.boundingBox())!;
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
@@ -87,6 +90,7 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
     await field.tap({ position: { x: width * 0.1, y: height * 0.3 } });
     await field.tap({ position: { x: width * 0.9, y: height * 0.7 } });
     await button(page, 'Make 3D').tap();
+    await button(page, 'Place in world').tap();
     await page.getByRole('spinbutton', { name: 'Z' }).fill('8.5');
     await button(page, 'Place').tap();
     await button(page, 'Drive').tap();
@@ -102,6 +106,7 @@ test('interaction follows the visible landscape when rotating during play', asyn
     await page.goto('/');
     await page.getByLabel('Drawing canvas').tap();
     await button(page, 'Make 3D').tap();
+    await button(page, 'Place in world').tap();
     await page.getByRole('spinbutton', { name: 'X' }).fill('1.6');
     await button(page, 'Place').tap();
     await button(page, 'Drive').tap();

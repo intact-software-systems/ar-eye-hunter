@@ -28,6 +28,7 @@ async function drawBarrier(page: Page, z: number) {
     await page.mouse.move(x + 90, y + 50, { steps: 5 });
     await page.mouse.up();
     await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
     await page.getByRole('spinbutton', { name: 'Z' }).fill(String(z));
     await button(page, 'Place').click();
 }

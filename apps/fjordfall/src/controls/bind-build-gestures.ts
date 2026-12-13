@@ -39,7 +39,9 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         return;
     }
     if (view.tool === 'Orbit' || hit?.id !== view.selected) {
-        studio.select(hit?.id ?? '');
+        if (view.mode !== 'Create') {
+            studio.select(hit?.id ?? '');
+        }
     }
     else if (hit) {
         studio.sculpt(hit);

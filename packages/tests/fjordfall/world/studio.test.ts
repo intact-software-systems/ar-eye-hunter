@@ -1,9 +1,17 @@
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
-import { createObject, createWorld, type FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
@@ -32,6 +40,82 @@ async function openStudio() {
     studio.paint({ ...studio.sketch, grid: studio.sketch.grid.map((_, index) => Number(index === 0)) });
     return studio;
 }
+it('keeps Make 3D edits private and restores tools and each workspace history', async () => {
+    const studio = await openStudio();
+    const source = studio.snapshot().world;
+    studio.ink(6);
+    studio.drawTool('Ellipse');
+    studio.create();
+    expect(studio.snapshot().mode).toBe('Create');
+    const draft = studio.selection!;
+    expect(draft.sketch).toEqual(source.sketch);
+    expect(studio.canUndo).toBe(false);
+    studio.ink(8);
+    studio.tool('Paint');
+    studio.sculpt({ id: draft.id, block: 0, face: 5 });
+    studio.update({ ...studio.selection!, name: 'Skiff' });
+    expect(studio.sketch.overrides[0]).toBe(8);
+    expect(studio.snapshot().world).toBe(source);
+    studio.history(false);
+    studio.mode('Build');
+    expect(studio.selection).toBeUndefined();
+    expect(studio.canUndo).toBe(false);
+    studio.mode('Draw');
+    expect(studio.snapshot()).toMatchObject({ ink: 6, drawTool: 'Ellipse' });
+    expect(studio.sketch).toEqual(source.sketch);
+    studio.history(false);
+    expect(computeVolume(studio.sketch).count).toBe(0);
+    studio.mode('Create');
+    expect(studio.snapshot()).toMatchObject({ ink: 8, tool: 'Paint', selected: draft.id });
+    studio.history(true);
+    expect(studio.selection?.name).toBe('Skiff');
+    studio.beginPlacement('new');
+    expect(studio.snapshot().notice).toContain('changed');
+    expect(studio.snapshot().pending).toBeUndefined();
+    studio.mode('Draw');
+    studio.history(true);
+    studio.mode('Create');
+    studio.beginPlacement('new');
+    expect(studio.snapshot()).toMatchObject({ mode: 'Build', pending: { name: 'Skiff' } });
+    studio.placeAt({ x: 3, z: 1 });
+    studio.mode('Draw');
+    expect(studio.snapshot().pending).toBeUndefined();
+    studio.mode('Build');
+    expect(studio.snapshot().pending).toMatchObject({ x: 3, z: 1 });
+    studio.cancelPlacement();
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', tool: 'Paint' });
+    expect(studio.selection?.name).toBe('Skiff');
+    studio.beginPlacement('new');
+    studio.place();
+    expect(studio.snapshot().draft).toBeUndefined();
+    expect(studio.snapshot().world.objects).toEqual([studio.selection]);
+    expect(studio.selection?.sketch.overrides[0]).toBe(8);
+    await studio.dispose();
+});
+
+it('retains Build selection and edits when drawing and undoing an independent sketch', async () => {
+    const studio = await openStudio();
+    studio.beginPlacement('new');
+    studio.place();
+    const placed = studio.selection!;
+    studio.ink(11);
+    studio.tool('Add');
+    studio.mode('Draw');
+    expect(studio.selection).toBeUndefined();
+    studio.paint(placed.sketch);
+    studio.mode('Build');
+    expect(studio.snapshot()).toMatchObject({ selected: placed.id, ink: 11, tool: 'Add' });
+    studio.update({ ...placed, name: 'New name' });
+    studio.mode('Draw');
+    studio.history(false);
+    expect(studio.snapshot().world.objects[0].name).toBe('New name');
+    studio.mode('Build');
+    studio.history(false);
+    expect(studio.snapshot().world.objects[0].name).toBe(placed.name);
+    expect(computeVolume(studio.snapshot().world.sketch).count).toBe(0);
+    await studio.dispose();
+});
+
 it('consumes a new sketch exactly once even after preview depth edits', async () => {
     const studio = await openStudio();
     studio.beginPlacement('new');

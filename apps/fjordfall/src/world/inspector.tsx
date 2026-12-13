@@ -86,7 +86,7 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
             <Depth studio={studio} item={item} />
             {invalid && <p className="warning">{invalid}</p>}
             <div className="row">
-                <button onClick={() => studio.select(studio.snapshot().selected)}>Cancel</button>
+                <button onClick={() => studio.cancelPlacement()}>Cancel</button>
                 <button className="primary" disabled={!!invalid} onClick={() => studio.place()}>Place</button>
             </div>
         </>
@@ -133,7 +133,7 @@ function Properties({ studio, item }: RuleFocus) {
     );
 }
 function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
-    const [tabName, openTab] = useState('Abilities');
+    const [tabName, openTab] = useState(focus.studio.snapshot().mode === 'Create' ? 'Shape' : 'Abilities');
     function tab(name: string) {
         focus.studio.tool('Orbit');
         openTab(name);
@@ -189,48 +189,72 @@ function Shape(focus: RuleFocus) {
         </>
     );
 }
-export function Inspector({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
-    const { pending, selected, world } = studio.snapshot();
+interface InspectorProps {
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+}
+
+export function Inspector({ studio, audio }: InspectorProps) {
     const [collapsed, collapse] = useState(false);
-    const item = studio.selection;
     return (
         <aside className={collapsed ? 'inspector collapsed' : 'inspector'}>
             <button className="sheet" aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
                 {collapsed ? 'Show tools' : 'Hide tools'}
             </button>
-            {!collapsed && (pending ? <Placement studio={studio} item={pending} /> : (
-                <>
-                    <div className="row object-heading">
-                        <h2>Objects · {world.objects.length}</h2>
-                        <button
-                            onClick={() => {
-                                studio.select('');
-                                studio.mode('Draw');
-                            }}
-                        >
-                            <Plus />Draw
-                        </button>
-                    </div>
-                    {!item && <GameEditor studio={studio} />}
-                    {!item && <TerrainEditor studio={studio} />}
-                    <div className="objects">
-                        {world.objects.map((object) => (
-                            <button
-                                key={object.id}
-                                aria-pressed={selected === object.id}
-                                onClick={() => studio.select(object.id)}
-                            >
-                                <Thumbnail item={object} />
-                                {object.name}
-                            </button>
-                        ))}
-                    </div>
-                    {item
-                        ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
-                        : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
-                </>
-            ))}
+            {!collapsed && <WorkspaceTools studio={studio} audio={audio} />}
         </aside>
+    );
+}
+
+function WorkspaceTools({ studio, audio }: InspectorProps) {
+    const { pending, selected, world, mode } = studio.snapshot();
+    const item = studio.selection;
+    if (mode === 'Create' && item) {
+        return (
+            <>
+                <div className="row">
+                    <strong>Workshop</strong>
+                    <small>Private draft</small>
+                </div>
+                <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>
+                <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
+            </>
+        );
+    }
+    if (pending) {
+        return <Placement studio={studio} item={pending} />;
+    }
+    return (
+        <>
+            <div className="row object-heading">
+                <h2>Objects · {world.objects.length}</h2>
+                <button
+                    onClick={() => {
+                        studio.select('');
+                        studio.mode('Draw');
+                    }}
+                >
+                    <Plus />Draw
+                </button>
+            </div>
+            {!item && <GameEditor studio={studio} />}
+            {!item && <TerrainEditor studio={studio} />}
+            <div className="objects">
+                {world.objects.map((object) => (
+                    <button
+                        key={object.id}
+                        aria-pressed={selected === object.id}
+                        onClick={() => studio.select(object.id)}
+                    >
+                        <Thumbnail item={object} />
+                        {object.name}
+                    </button>
+                ))}
+            </div>
+            {item
+                ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
+                : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
+        </>
     );
 }
 
@@ -281,18 +305,20 @@ function ObjectCommands({ studio, item }: RuleFocus) {
                     }
                 }}
             />
-            <div className="row">
-                <button onClick={() => studio.beginPlacement('move')}>Move object</button>
-                <button aria-label="Rotate" onClick={() => studio.update({ ...item, turns: (item.turns + 1) % 4 })}>
-                    <RotateCw />
-                </button>
-                <button aria-label="Duplicate" onClick={() => studio.beginPlacement('copy')}>
-                    <Copy />
-                </button>
-                <button aria-label="Delete" onClick={remove}>
-                    <Trash2 />
-                </button>
-            </div>
+            {studio.snapshot().mode !== 'Create' && (
+                <div className="row">
+                    <button onClick={() => studio.beginPlacement('move')}>Move object</button>
+                    <button aria-label="Rotate" onClick={() => studio.update({ ...item, turns: (item.turns + 1) % 4 })}>
+                        <RotateCw />
+                    </button>
+                    <button aria-label="Duplicate" onClick={() => studio.beginPlacement('copy')}>
+                        <Copy />
+                    </button>
+                    <button aria-label="Delete" onClick={remove}>
+                        <Trash2 />
+                    </button>
+                </div>
+            )}
         </>
     );
 }

@@ -1,12 +1,11 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
-import { useState } from 'react';
 
 import type { Studio } from '../world/studio.ts';
 import { createTrout } from './create-trout.ts';
 import { DrawingBoard } from './drawing-board.tsx';
 import { createSketch } from './extrusion.ts';
 import { colours, finishes } from './palette.ts';
-import { tools, type Stroke } from './stroke.ts';
+import { tools } from './stroke.ts';
 
 const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
 export function Swatches({ studio }: { studio: Studio; }) {
@@ -37,7 +36,7 @@ export function Swatches({ studio }: { studio: Studio; }) {
     );
 }
 export function DrawingTools({ studio }: { studio: Studio; }) {
-    const [tool, changeTool] = useState<Stroke['tool']>('Pencil');
+    const tool = studio.snapshot().drawTool;
     const sketch = studio.sketch;
     const empty = !sketch.grid.some(Boolean);
     return (
@@ -46,7 +45,7 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 {tools.map((value) => {
                     const Icon = icons[value];
                     return (
-                        <button key={value} aria-pressed={tool === value} onClick={() => changeTool(value)}>
+                        <button key={value} aria-pressed={tool === value} onClick={() => studio.drawTool(value)}>
                             <Icon />
                             {value}
                         </button>
@@ -68,7 +67,7 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 {!studio.selection && !empty && <button onClick={() => studio.paint(createSketch())}>Clear</button>}
                 <button
                     className="primary"
-                    onClick={() => studio.selection ? studio.mode('Build') : studio.beginPlacement('new')}
+                    onClick={() => studio.create()}
                 >
                     <Box />Make 3D
                 </button>

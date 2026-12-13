@@ -1,24 +1,29 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { isVersion, readVersionFile, type LibraryVersion } from '../library/library-version.ts';
+import {
+    isVersion,
+    readVersionFile,
+    type LibraryVersion
+} from '../library/library-version.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import type { StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
+import type { WorkspaceState } from './workspace-slot.ts';
 import { readWorldFile } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
 export class StudioFiles {
     private readonly dependencies: Studio.Dependencies;
     private readonly snapshot: () => StudioView;
-    private readonly publish: (change: Partial<StudioView>) => void;
+    private readonly publish: (change: Partial<StudioView>, state?: WorkspaceState) => void;
     recovery: readonly string[] = [];
     private importSequence = 0;
     private disposed = false;
     constructor(
         dependencies: Studio.Dependencies,
         snapshot: () => StudioView,
-        publish: (change: Partial<StudioView>) => void
+        publish: (change: Partial<StudioView>, state?: WorkspaceState) => void
     ) {
         this.dependencies = dependencies;
         this.snapshot = snapshot;
@@ -33,7 +38,8 @@ export class StudioFiles {
             this.recovery = recovery;
             const notice = recovery.length ? 'Some saves could not open. Download recovery copies in Worlds.' : '';
             const world = worlds[0] ?? this.snapshot().world;
-            this.publish({ worlds, world, notice, busy: false, mode: world.objects.length ? 'Build' : 'Draw' });
+            const { state, draftNotice } = await this.dependencies.library.readWorkspace(world);
+            this.publish({ worlds, world, notice, draftNotice, busy: false }, state);
         }
         catch {
             this.publish({
@@ -74,17 +80,13 @@ export class StudioFiles {
             return;
         }
 
+        const { state, draftNotice } = await this.dependencies.library.readWorkspace(world);
         this.publish({
             world,
             worlds: [world, ...this.snapshot().worlds.filter((item) => item.id !== world.id)],
-            mode: world.objects.length ? 'Build' : 'Draw',
             busy: false,
-            selected: '',
-            pending: undefined,
-            tool: 'Orbit',
-            notice: '',
-            invalid: ''
-        });
+            draftNotice
+        }, state);
     }
     newWorld() {
         return this.switchWorld(this.dependencies.library.create());

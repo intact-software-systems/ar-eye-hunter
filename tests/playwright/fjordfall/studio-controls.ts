@@ -10,6 +10,7 @@ export async function picture(page: Page, name: string) {
 }
 export async function place(page: Page) {
     await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
     await expect(page.getByText('Place Creation 1')).toBeVisible();
     await button(page, 'Place').click();
     await expect(button(page, 'Drive')).toBeAttached();

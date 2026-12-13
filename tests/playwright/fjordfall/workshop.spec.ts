@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { button, worldFile } from './studio-controls.ts';
+
+test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Create')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Place')).toHaveCount(0);
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await depth.press('Home');
+    await expect(depth).toHaveValue('1');
+    await button(page, 'Draw').click();
+    await button(page, 'Build').click();
+    await expect(page.getByText('Objects · 0')).toBeVisible();
+    await button(page, 'Create').click();
+    await expect(depth).toHaveValue('1');
+    await button(page, 'Undo').click();
+    await expect(depth).toHaveValue('6');
+    await button(page, 'Redo').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(depth).toHaveValue('1');
+    await button(page, 'Place in world').click();
+    await page.getByRole('spinbutton', { name: 'Z' }).fill('4');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('spinbutton', { name: 'Z' })).toHaveValue('4');
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toMatchObject([{ z: 4, sketch: { depth: 1 } }]);
+});
+
+test('draft tools and the source drawing survive a cancelled placement', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Brush').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Create')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Draw').click();
+    await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(0);
+    expect(world.sketch.grid.some(Boolean)).toBe(true);
+});

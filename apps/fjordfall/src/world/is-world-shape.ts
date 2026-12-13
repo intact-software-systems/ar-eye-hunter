@@ -3,7 +3,11 @@ import { objectives } from '../games/game-definition.ts';
 import { partIdSchema, partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
-import { landscapes, sizes, terrainMaterials } from '../terrain/landscapes.ts';
+import {
+    landscapes,
+    sizes,
+    terrainMaterials
+} from '../terrain/landscapes.ts';
 
 import { abilities } from '../abilities/ability.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
@@ -35,7 +39,7 @@ function list(items: object, maxItems: number, minItems = 0) {
 const id = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$', not: { const: SELF } };
 const name = { type: 'string', pattern: '\\S', maxLength: 48 };
 const ink = integer(0, palette.length);
-const sketch = record({
+export const sketch = record({
     grid: list(ink, AREA, AREA),
     depth: integer(1, MAX_DEPTH),
     palette: { const: palette },
@@ -76,7 +80,7 @@ const rule = {
 };
 const coordinate = { type: 'number', minimum: -1000, maximum: 1000 };
 const point = record({ x: coordinate, z: coordinate });
-const worldObject = record({
+export const worldObject = record({
     id,
     name,
     sketch,

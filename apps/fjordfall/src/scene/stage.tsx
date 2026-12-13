@@ -58,6 +58,7 @@ export function Stage({ studio, view, audio }: StageProps) {
     const highlight = world.objects.find((item) => item.id === target?.candidate)?.id;
     const overlay = useRef<SVGSVGElement>(null);
     const from = studio.selection;
+    const draft = mode === 'Create' ? from : undefined;
     const to = world.objects.find((item) => item.id === highlight);
     useEffect(() => {
         if (scene && overlay.current && from && to) {
@@ -74,12 +75,12 @@ export function Stage({ studio, view, audio }: StageProps) {
             return;
         }
         const items = pending ? [...world.objects.filter((item) => item.id !== pending.id), pending] : world.objects;
-        scene.environment(world.terrain, view.terrainTool);
+        scene.environment(draft ? undefined : world.terrain, view.terrainTool);
         scene.partTool = view.partTool;
-        scene.show(items, pending?.id || highlight || selected, !!invalid);
-    }, [scene, world, mode, selected, pending, highlight, invalid, view.partTool, view.terrainTool]);
+        scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid);
+    }, [scene, draft, world, mode, selected, pending, highlight, invalid, view.partTool, view.terrainTool]);
     useEffect(() => {
-        if (scene && mode === 'Build') {
+        if (scene && (mode === 'Build' || mode === 'Create')) {
             return bindBuildGestures(canvas.current!, scene, studio);
         }
     }, [scene, mode, studio, canvas]);
@@ -94,7 +95,7 @@ export function Stage({ studio, view, audio }: StageProps) {
             preview.current = false;
             return;
         }
-        if (mode === 'Build' && scene) {
+        if ((mode === 'Build' || mode === 'Create') && scene) {
             if (pendingId || picking) {
                 scene.focus(undefined);
             }
@@ -134,9 +135,9 @@ export function Stage({ studio, view, audio }: StageProps) {
                     audio={audio}
                 />
             )}
-            {scene && mode === 'Build' && (
+            {scene && (mode === 'Build' || mode === 'Create') && (
                 <div className="view-tools">
-                    <button onClick={() => scene.focus(undefined)}>Map</button>
+                    {mode === 'Build' && <button onClick={() => scene.focus(undefined)}>Map</button>}
                     {selected && !pending && <button onClick={() => scene.focus(studio.selection)}>Focus</button>}
                     <button aria-label="Zoom in" onClick={() => scene.orbit(0, 0, 0.75)}>+</button>
                     <button aria-label="Zoom out" onClick={() => scene.orbit(0, 0, 1.4)}>−</button>

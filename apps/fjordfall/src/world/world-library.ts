@@ -1,9 +1,19 @@
 import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 
-import { isVersion, validAncestry, type LibraryVersion } from '../library/library-version.ts';
+import {
+    isVersion,
+    validAncestry,
+    type LibraryVersion
+} from '../library/library-version.ts';
 import { createWorld, type FjordWorld } from './fjord-world.ts';
+import {
+    validWorkspace,
+    type WorkspaceSlot,
+    type WorkspaceState
+} from './workspace-slot.ts';
 import { validateWorld } from './world-file.ts';
 
 export interface WorldSlot {
@@ -21,6 +31,7 @@ export namespace WorldLibrary {
     export type OpenVersions = () => Promise<Pick<RallarDataStore<LibraryVersion>, 'getEntries' | 'set' | 'close'>>;
     export interface Dependencies {
         readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
+        readonly openWorkspaces?: () => Promise<Pick<RallarDataStore<WorkspaceSlot>, 'get' | 'set' | 'close'>>;
         readonly open: (
             hydrate: 'eager' | 'lazy'
         ) => Promise<Pick<RallarDataStore<WorldSlot>, 'get' | 'set' | 'getAll' | 'close'>>;
@@ -33,6 +44,7 @@ export class WorldLibrary {
     private readonly runs = new KeyedSerialRuns<string>();
     private readonly dependencies: WorldLibrary.Dependencies;
     private readonly savedAt = new Map<string, number>();
+    private readonly workspaces = new Map<string, WorkspaceSlot | undefined>();
     private revision = 0;
     private disposed = false;
     private lastTime = 0;
@@ -95,6 +107,89 @@ export class WorldLibrary {
     }
     create() {
         return createWorld(this.dependencies.nextId());
+    }
+    async readWorkspace(world: FjordWorld): Promise<{ state?: WorkspaceState; draftNotice: string; }> {
+        const open = this.dependencies.openWorkspaces;
+        if (!open) {
+            return { draftNotice: '' };
+        }
+        return this.runs.run('slots', async () => {
+            this.workspaces.delete(world.id);
+            try {
+                const store = await open();
+                try {
+                    const slot = await store.get(world.id);
+                    if (
+                        slot !== undefined &&
+                        (!validWorkspace(slot, world) || slot.savedAt !== this.savedAt.get(world.id))
+                    ) {
+                        return { draftNotice: 'Invalid or outdated workspace. The saved draft was left untouched.' };
+                    }
+                    this.workspaces.set(world.id, slot);
+                    return { state: slot, draftNotice: '' };
+                }
+                finally {
+                    await store.close();
+                }
+            }
+            catch {
+                return { draftNotice: 'Could not read the saved workspace.' };
+            }
+        });
+    }
+    saveWorkspace(world: FjordWorld, state: WorkspaceState) {
+        if (!this.workspaces.has(world.id)) {
+            return;
+        }
+        return this.runs.run('slots', async () => {
+            try {
+                return await this.dependencies.exclusive(() => this.writeWorkspace(world, state));
+            }
+            catch {
+                return 'Could not save your workspace. Check available storage.';
+            }
+        });
+    }
+    private async writeWorkspace(world: FjordWorld, state: WorkspaceState) {
+        const open = this.dependencies.openWorkspaces;
+        if (!open) {
+            return '';
+        }
+        const savedAt = this.savedAt.get(world.id);
+        const previous = this.workspaces.get(world.id);
+        const conflict = 'The workspace changed in another tab. Reload before editing.';
+        const worlds = await this.dependencies.open('lazy');
+        try {
+            const current = await worlds.get(world.id);
+            if (savedAt === undefined || current?.savedAt !== savedAt || !jsonEquals(world, current.world)) {
+                return conflict;
+            }
+        }
+        finally {
+            await worlds.close();
+        }
+        const store = await open();
+        try {
+            if (!jsonEquals(previous, await store.get(world.id))) {
+                return conflict;
+            }
+            const slot: WorkspaceSlot = {
+                ...state,
+                version: 1,
+                worldId: world.id,
+                savedAt,
+                revision: (previous?.revision ?? 0) + 1
+            };
+            if (!validWorkspace(slot, world)) {
+                return 'Could not save this workspace. Check the draft and its size.';
+            }
+            await store.set(world.id, slot);
+            this.workspaces.set(world.id, slot);
+            return '';
+        }
+        finally {
+            await store.close();
+        }
     }
     save(world: FjordWorld, notify: (status: WorldLibrary.Status) => void, intent: 'create' | 'update' = 'update') {
         const revision = ++this.revision;
