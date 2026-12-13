@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_SIZE, blockCenter, computeVolume } from '../drawing/extrusion.ts';
+import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { restPose, sampleAnimation, type PartPose } from '../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
@@ -19,6 +19,26 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
     mesh.rotation.set(x * radians, y * radians, z * radians);
     mesh.scale.setScalar(pose.scale);
 }
+// Two relative shapes encode sin(phase - lag). Only their weights change per frame.
+// Use whole-model coordinates before translating each part around its own pivot.
+function addSwimWave(surface: VoxelMesh, width: number) {
+    const mesh = surface.mesh;
+    const geometry = mesh.geometry;
+    const vertices = geometry.getAttribute('position');
+    const sine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+    const cosine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+    for (let i = 0; i < vertices.count; i++) {
+        const along = vertices.getX(i) / width + .5;
+        const lag = along * Math.PI * 1.6;
+        const amplitude = width * (.006 + .08 * along * along);
+        sine.setZ(i, amplitude * Math.cos(lag));
+        cosine.setZ(i, -amplitude * Math.sin(lag));
+    }
+    geometry.morphTargetsRelative = true;
+    geometry.morphAttributes.position = [sine, cosine];
+    mesh.updateMorphTargets();
+}
+
 export class CreationMesh {
     readonly root = new THREE.Group();
     private readonly motion = new THREE.Group();
@@ -46,6 +66,9 @@ export class CreationMesh {
                 return;
             }
             const surface = createVoxelMesh({ ...volume, cells }, material.clone());
+            if (item.swim) {
+                addSwimWave(surface, computeSize(volume).width);
+            }
             const pivot = new THREE.Vector3();
             if (part) {
                 pivot.fromArray(blockCenter(volume, part.pivot)).multiplyScalar(BLOCK_SIZE);
@@ -88,6 +111,7 @@ export class CreationMesh {
                 : restPose
         );
         for (const piece of this.pieces) {
+            piece.surface.mesh.morphTargetInfluences?.fill(0);
             transform(piece.surface.mesh, piece.pivot, piece.selected ? tool?.pose ?? restPose : restPose);
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
@@ -101,6 +125,12 @@ export class CreationMesh {
             parent && this.whole?.clip ? sampleAnimation(this.whole.clip, (tick - parent.start) / 60) : restPose
         );
         for (const piece of this.pieces) {
+            const weights = piece.surface.mesh.morphTargetInfluences;
+            if (weights) {
+                const phase = tick / 60 * (4 + this.item.speed);
+                weights[0] = reduced ? 0 : Math.sin(phase);
+                weights[1] = reduced ? 0 : Math.cos(phase);
+            }
             const part = piece.part;
             const active = part && pose.animations.find((a) => a.id === part.id);
             const motion = active && part.clip ? sampleAnimation(part.clip, (tick - active.start) / 60) : restPose;

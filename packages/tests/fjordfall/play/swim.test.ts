@@ -1,7 +1,9 @@
+import { MeshLambertMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { findLagoon, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -87,4 +89,37 @@ it('frames a whole trout with room on both sides on a portrait phone', () => {
     const camera = new SoloPlay(world).advance(0, idleInput).camera;
     const width = (camera.z - fish.z) * 2 * Math.tan(29 * Math.PI / 180) * 390 / 844;
     expect(width).toBeGreaterThan(4.4 * 1.1);
+});
+
+it('sweeps the tail further than the nose and restores the authored shape for editing and reduced motion', () => {
+    const mesh = new CreationMesh(fish, new MeshLambertMaterial());
+    const pose = new SoloPlay(world).advance(0, idleInput).poses[0];
+    const surface = mesh.pieces[0].surface.mesh;
+    const vertices = surface.geometry.getAttribute('position');
+    let nose = 0, tail = 0;
+    for (let i = 0; i < vertices.count; i++) {
+        if (vertices.getX(i) < vertices.getX(nose)) {
+            nose = i;
+        }
+        if (vertices.getX(i) > vertices.getX(tail)) {
+            tail = i;
+        }
+    }
+    function offset(i: number) {
+        return surface.getVertexPosition(i, new Vector3()).z - vertices.getZ(i);
+    }
+    const sweep = [];
+    for (let tick = 0; tick < 90; tick += 5) {
+        mesh.play(pose, tick, false);
+        expect(Math.abs(offset(nose))).toBeLessThan(.05);
+        sweep.push(offset(tail));
+    }
+    expect(Math.max(...sweep)).toBeGreaterThan(.15);
+    expect(Math.min(...sweep)).toBeLessThan(-.15);
+    mesh.play(pose, 12, true);
+    expect(offset(tail)).toBeCloseTo(0);
+    mesh.play(pose, 20, false);
+    mesh.build();
+    expect(offset(tail)).toBeCloseTo(0);
+    mesh.dispose();
 });
