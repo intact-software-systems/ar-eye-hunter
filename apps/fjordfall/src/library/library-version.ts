@@ -7,7 +7,7 @@ import { abilityConflict } from '../abilities/ability.ts';
 import { AREA, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
-import { SELF } from '../rules/object-rule.ts';
+import { resolvedActions, SELF } from '../rules/object-rule.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { isWorldShape, record } from '../world/is-world-shape.ts';
 import { FILE_LIMIT, validateWorld } from '../world/world-file.ts';
@@ -84,7 +84,7 @@ function isCreation(world: FjordWorld) {
     if (settings?.enabled.includes('Teleport') && !portal) {
         return false;
     }
-    for (const action of item.rules.flatMap((rule) => rule.actions)) {
+    for (const action of resolvedActions(item)) {
         if (action.target !== SELF && action.target !== item.id) {
             continue;
         }

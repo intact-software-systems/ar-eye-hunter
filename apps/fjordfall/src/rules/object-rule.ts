@@ -74,17 +74,29 @@ export function validateRules(rules: readonly ObjectRule[], ids: ReadonlySet<str
     return issues;
 }
 
-export function teleportIssue(item: WorldObject, objects: readonly WorldObject[]): string {
+// Connected actions must keep valid targets even while another action pauses their rule.
+export function* resolvedActions(item: WorldObject) {
     for (const rule of item.rules) {
-        for (const action of rule.actions) {
-            if (action.kind !== 'Teleport') {
-                continue;
+        yield* rule.actions;
+    }
+    for (const { rule, missing } of item.disabledRules ?? []) {
+        for (const [index, action] of rule.actions.entries()) {
+            if (!missing.includes(index)) {
+                yield action;
             }
-            const portal = action.target === SELF ? item : objects.find((object) => object.id === action.target);
-            const destination = portal?.abilities?.destination;
-            if (!destination || destination === portal?.id || !objects.some((object) => object.id === destination)) {
-                return 'Choose a Teleport destination for ' + (portal?.name ?? 'the target') + ' in Abilities.';
-            }
+        }
+    }
+}
+
+export function teleportIssue(item: WorldObject, objects: readonly WorldObject[]): string {
+    for (const action of resolvedActions(item)) {
+        if (action.kind !== 'Teleport') {
+            continue;
+        }
+        const portal = action.target === SELF ? item : objects.find((object) => object.id === action.target);
+        const destination = portal?.abilities?.destination;
+        if (!destination || destination === portal?.id || !objects.some((object) => object.id === destination)) {
+            return 'Choose a Teleport destination for ' + (portal?.name ?? 'the target') + ' in Abilities.';
         }
     }
     return '';

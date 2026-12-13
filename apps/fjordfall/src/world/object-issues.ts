@@ -1,7 +1,7 @@
 import { abilityConflict } from '../abilities/ability.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
-import { teleportIssue } from '../rules/object-rule.ts';
+import { resolvedActions, teleportIssue } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
 
 export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordWorld) {
@@ -33,15 +33,11 @@ export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordW
         issues.push('Add a point to the path.');
     }
     issues.push(...validateParts(item));
-    for (const rule of item.rules) {
-        for (const action of rule.actions) {
-            if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
-                const target = action.target === 'self'
-                    ? item
-                    : world.objects.find((other) => other.id === action.target);
-                if (!target?.parts?.some((part) => part.id === action.name && part.clip)) {
-                    issues.push('Choose an animated part.');
-                }
+    for (const action of resolvedActions(item)) {
+        if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+            const target = action.target === 'self' ? item : world.objects.find((other) => other.id === action.target);
+            if (!target?.parts?.some((part) => part.id === action.name && part.clip)) {
+                issues.push('Choose an animated part.');
             }
         }
     }

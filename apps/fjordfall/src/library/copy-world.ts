@@ -1,7 +1,11 @@
 import { Either } from '@shared/resilience/Either.ts';
 
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
-import { SELF, type RuleAction } from '../rules/object-rule.ts';
+import {
+    resolvedActions,
+    SELF,
+    type RuleAction
+} from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 
 export function externalReferences(world: FjordWorld) {
@@ -13,10 +17,7 @@ export function externalReferences(world: FjordWorld) {
                 missing.add(id);
             }
         }
-        const connected = orderedRules(item).flatMap(({ rule, missing }) =>
-            rule.actions.filter((_, index) => !missing.includes(index))
-        );
-        for (const action of connected) {
+        for (const action of resolvedActions(item)) {
             if (!local.has(action.target)) {
                 missing.add(action.target);
                 if (action.kind === 'Start animation' || action.kind === 'Stop animation') {

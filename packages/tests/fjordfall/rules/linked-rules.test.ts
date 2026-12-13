@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
 
+import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { copyWorld, externalReferences } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { isVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { reconnectRule, removeRule } from '../../../../apps/fjordfall/src/rules/linked-rules.ts';
 import type { ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
@@ -84,6 +86,72 @@ it('returns a removed target to the picker without dropping other missing action
     expect(updated.objects[0].disabledRules?.[0].missing).toEqual([0, 1]);
     expect(externalReferences(updated)).toEqual([]);
     expect(validateWorld(updated)).toEqual([]);
+});
+
+it.each(['Start animation', 'Stop animation'] as const)('protects a reconnected %s clip before the rule is fully connected', (kind) => {
+    const mast = {
+        id: 'mast',
+        name: 'Mast',
+        axis: 'y',
+        travel: 1,
+        pivot: box.sketch.grid.findIndex(Boolean),
+        blocks: [box.sketch.grid.findIndex(Boolean)],
+        locked: false,
+        hidden: false,
+        light: '#ffffff',
+        ability: 'Manual',
+        clip: createClip('Spin', 'y', 2)
+    } as const;
+    const animated = { ...box, parts: [mast] };
+    const rule: ObjectRule = {
+        id: 'use',
+        trigger: 'Interact',
+        actions: [
+            { kind, target: box.id, name: mast.id },
+            { kind: 'Open', target: dock.id }
+        ]
+    };
+    const pasted = paste({ ...button, rules: [rule] });
+    const id = pasted.disabledRules![0].rule.id;
+    expect(validateWorld({ ...world, objects: [pasted] })).toEqual([]);
+    const changed = reconnectRule(pasted, id, { index: 0, target: box.id, name: mast.id });
+    expect(validateWorld({ ...world, objects: [changed, animated, dock] })).toEqual([]);
+    expect(validateWorld({ ...world, objects: [changed, box, dock] })).toContain('Choose an animated part.');
+    const ready = reconnectRule(changed, id, { index: 1, target: dock.id });
+    expect(validateWorld({ ...world, objects: [ready, animated, dock] })).toEqual([]);
+});
+
+it('rejects a nonportal immediately when the next action is still waiting for its target', () => {
+    const portal = { ...box, abilities: { ...defaults, enabled: ['Teleport'] as const, destination: dock.id } };
+    const rule: ObjectRule = {
+        id: 'use',
+        trigger: 'Interact',
+        actions: [{ kind: 'Teleport', target: box.id }, { kind: 'Open', target: dock.id }]
+    };
+    const pasted = paste({ ...button, rules: [rule] });
+    const id = pasted.disabledRules![0].rule.id;
+    expect(validateWorld({ ...world, objects: [pasted] })).toEqual([]);
+    const invalid = reconnectRule(pasted, id, { index: 0, target: dock.id });
+    expect(validateWorld({ ...world, objects: [invalid, portal, dock] }).join(' ')).toMatch(/Teleport destination/);
+    const changed = reconnectRule(pasted, id, { index: 0, target: portal.id });
+    expect(validateWorld({ ...world, objects: [changed, portal, dock] })).toEqual([]);
+    expect(validateWorld({ ...world, objects: [changed, box, dock] }).join(' ')).toMatch(/Teleport destination/);
+    const ready = reconnectRule(changed, id, { index: 1, target: dock.id });
+    expect(validateWorld({ ...world, objects: [ready, portal, dock] })).toEqual([]);
+});
+
+it('checks local library targets only once their disabled action has been connected', () => {
+    const rule = { ...trigger, actions: [{ kind: 'Teleport', target: 'self' }, { kind: 'Open', target: 'self' }] } as const;
+    const entry = (missing: number[]) => ({
+        id: 'save',
+        folder: 'Creations',
+        format: 1,
+        parent: '',
+        kind: 'Creation',
+        world: { ...world, objects: [{ ...button, disabledRules: [{ rule, missing }] }] }
+    });
+    expect(isVersion(entry([0, 1]))).toBe(true);
+    expect(isVersion(entry([1]))).toBe(false);
 });
 
 it('counts active and paused rules against the same limit for editing, library and world files', () => {
