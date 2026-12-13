@@ -99,6 +99,7 @@ export interface RuntimeStateGuardedBatchSqlDescriptor {
 }
 
 export interface RuntimeStateGuardedBatchWrite extends RuntimeStateGuardedBatch {
+    readonly hasCurrentValueUpdate: boolean;
     readonly guardSqlDescriptor: RuntimeStateGuardedBatchSqlDescriptor;
     readonly effectSqlDescriptors: readonly RuntimeStateGuardedBatchSqlDescriptor[];
 }

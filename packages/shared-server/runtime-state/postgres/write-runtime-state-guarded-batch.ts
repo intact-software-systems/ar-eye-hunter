@@ -8,9 +8,28 @@ import {
     type RuntimeStateGuardedBatchDatabaseRow
 } from './decode-runtime-state-guarded-batch-rows.ts';
 
-// A stable template identity preserves the driver's statement cache; the two holes bind only prepared descriptors.
-const GUARDED_BATCH_SQL_TEXT = [
-    `
+// Keep the snapshot lookup out of ordinary write plans. Each variant has a stable driver cache identity.
+const GUARDED_BATCH_SQL = createGuardedBatchSql(false);
+const CURRENT_VALUE_BATCH_SQL = createGuardedBatchSql(true);
+
+function createGuardedBatchSql(hasCurrentValueUpdate: boolean): TemplateStringsArray {
+    const updateOperations = hasCurrentValueUpdate
+        ? `'update', 'update-exact', 'update-current-value'`
+        : `'update', 'update-exact'`;
+    const expectedRevision = hasCurrentValueUpdate
+        ? `case when descriptor.operation = 'update-current-value' then (
+                  select observed.revision from runtime_state_store observed
+                  where observed.store_namespace = descriptor.store_namespace
+                    and observed.store_key = descriptor.store_key
+                    and observed.revision >= descriptor.expected_revision
+              ) else descriptor.expected_revision end`
+        : 'descriptor.expected_revision';
+    const expiryCheck = hasCurrentValueUpdate
+        ? `
+              and (descriptor.operation <> 'update-current-value' or target.expire_at_ts = descriptor.expire_at_ts)`
+        : '';
+    const text = [
+        `
         with guard_input as (
             select descriptor ->> 'operation' as operation,
                    descriptor ->> 'namespace' as store_namespace,
@@ -20,7 +39,7 @@ const GUARDED_BATCH_SQL_TEXT = [
                    (descriptor ->> 'expectedRevision')::bigint as expected_revision,
                    descriptor ->> 'expectedValue' as expected_value
             from (select `,
-    `::jsonb as descriptor) guard_json
+        `::jsonb as descriptor) guard_json
         ),
         effect_input as (
             select descriptor ->> 'effectId' as effect_id,
@@ -32,7 +51,7 @@ const GUARDED_BATCH_SQL_TEXT = [
                    (descriptor ->> 'expectedRevision')::bigint as expected_revision,
                    descriptor ->> 'expectedValue' as expected_value
             from jsonb_array_elements(`,
-    `::jsonb) descriptor
+        `::jsonb) descriptor
         ),
         guard_insert as (
             insert into runtime_state_store (store_namespace,
@@ -131,17 +150,11 @@ const GUARDED_BATCH_SQL_TEXT = [
                 revision = target.revision + 1
             from effect_input descriptor
             cross join authority
-            where descriptor.operation in ('update', 'update-exact', 'update-current-value')
+            where descriptor.operation in (${updateOperations})
               and target.store_namespace = descriptor.store_namespace
               and target.store_key = descriptor.store_key
-              and target.revision = case when descriptor.operation = 'update-current-value' then (
-                  select observed.revision from runtime_state_store observed
-                  where observed.store_namespace = descriptor.store_namespace
-                    and observed.store_key = descriptor.store_key
-                    and observed.revision >= descriptor.expected_revision
-              ) else descriptor.expected_revision end
-              and (descriptor.operation = 'update' or target.store_value = descriptor.expected_value)
-              and (descriptor.operation <> 'update-current-value' or target.expire_at_ts = descriptor.expire_at_ts)
+              and target.revision = ${expectedRevision}
+              and (descriptor.operation = 'update' or target.store_value = descriptor.expected_value)${expiryCheck}
             returning target.store_namespace,
                       target.store_key,
                       target.revision
@@ -202,7 +215,7 @@ const GUARDED_BATCH_SQL_TEXT = [
             join effect_input descriptor
               on descriptor.store_namespace = mutation.store_namespace
              and descriptor.store_key = mutation.store_key
-             and descriptor.operation in ('update', 'update-exact', 'update-current-value')
+             and descriptor.operation in (${updateOperations})
         ),
         effect_delete_result as (
             select descriptor.effect_id,
@@ -268,17 +281,16 @@ const GUARDED_BATCH_SQL_TEXT = [
                revision
         from effect_put_result
     `
-];
-const GUARDED_BATCH_SQL: TemplateStringsArray = Object.freeze(Object.assign(GUARDED_BATCH_SQL_TEXT, {
-    raw: Object.freeze([...GUARDED_BATCH_SQL_TEXT])
-}));
+    ];
+    return Object.freeze(Object.assign(text, { raw: Object.freeze([...text]) }));
+}
 
 export async function writeRuntimeStateGuardedBatch(
     sql: PSqlSql,
     computed: RuntimeStateGuardedBatchWrite
 ): Promise<RuntimeStateGuardedBatchResult> {
     const rows = await sql<RuntimeStateGuardedBatchDatabaseRow[]>(
-        GUARDED_BATCH_SQL,
+        computed.hasCurrentValueUpdate ? CURRENT_VALUE_BATCH_SQL : GUARDED_BATCH_SQL,
         computed.guardSqlDescriptor,
         computed.effectSqlDescriptors
     );

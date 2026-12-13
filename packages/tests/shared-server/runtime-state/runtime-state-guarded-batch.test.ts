@@ -23,6 +23,7 @@ describe('runtime-state guarded batches', () => {
 
         expect(computeRuntimeStateGuardedBatchWrite(batch)).toEqual({
             ...batch,
+            hasCurrentValueUpdate: false,
             guardSqlDescriptor: {
                 ...batch.guard,
                 expireAtTimestamp: new Date(FUTURE_MS).toISOString()
