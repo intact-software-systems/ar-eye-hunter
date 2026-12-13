@@ -1,4 +1,8 @@
-import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import {
+    Matrix,
+    Quaternion,
+    Vector3
+} from '@babylonjs/core/Maths/math.vector.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { computeLimbBend } from './compute-limb-bend.ts';

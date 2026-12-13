@@ -1,10 +1,21 @@
 import { Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import { NodeIO } from '@gltf-transform/core';
-import { beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+    beforeAll,
+    beforeEach,
+    expect,
+    it
+} from 'vitest';
 
 import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 
-import { alternate, explorer, ModelScene, prepareExplorer, world } from './model-scene.ts';
+import {
+    alternate,
+    explorer,
+    ModelScene,
+    prepareExplorer,
+    world
+} from './model-scene.ts';
 
 let prepared: Map<string, PreparedAssetLevel>;
 let fixture: ModelScene;

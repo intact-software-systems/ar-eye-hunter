@@ -17,7 +17,11 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 
 import type { AssetBudget, AssetDescription } from './asset-description.ts';
 import { checkAnimation } from './check-animation.ts';
-import { prepareTextures, type TextureCost, type TextureResize } from './prepare-textures.ts';
+import {
+    prepareTextures,
+    type TextureCost,
+    type TextureResize
+} from './prepare-textures.ts';
 import { readCoreGlb } from './read-core-glb.ts';
 import { simplifyGeometry } from './simplify-geometry.ts';
 

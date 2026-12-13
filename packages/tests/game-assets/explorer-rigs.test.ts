@@ -1,7 +1,11 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { expect, it } from 'vitest';
 
-import { explorer, ModelScene, world } from './model-scene.ts';
+import {
+    explorer,
+    ModelScene,
+    world
+} from './model-scene.ts';
 import { prepareModelLevels } from './prepare-model-levels.ts';
 
 const scout = 'rallar-scout';

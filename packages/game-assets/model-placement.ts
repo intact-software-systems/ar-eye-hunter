@@ -1,7 +1,11 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import type { Clip } from './model-blend.ts';
-import { computeModelMotion, type ModelMotion, type ModelMotionState } from './model-motion.ts';
+import {
+    computeModelMotion,
+    type ModelMotion,
+    type ModelMotionState
+} from './model-motion.ts';
 import { ProjectedModelBounds, type ModelProjection } from './model-projection.ts';
 import {
     modelProfiles,

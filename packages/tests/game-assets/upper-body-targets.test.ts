@@ -1,6 +1,11 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { NodeIO } from '@gltf-transform/core';
-import { beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+    beforeAll,
+    beforeEach,
+    expect,
+    it
+} from 'vitest';
 
 import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 import type { SceneModel } from '../../game-assets/scene-models.ts';

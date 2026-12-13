@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { computeModelMotion, computeModelTravel, type ModelMotionState } from '../../game-assets/model-motion.ts';
+import {
+    computeModelMotion,
+    computeModelTravel,
+    type ModelMotionState
+} from '../../game-assets/model-motion.ts';
 
 const durations = { Idle: 1, Walk: 1, Jump: 1, Land: 1, Interact: 1 };
 

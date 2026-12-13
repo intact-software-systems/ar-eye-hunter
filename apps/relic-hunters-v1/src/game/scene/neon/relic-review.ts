@@ -5,9 +5,17 @@ import { type RelicAnimationCue, type RelicPublicSnapshot } from '@relic-hunters
 import { facilityRoomPosition } from '../relic-scene-model.ts';
 import { type FacilityMaterials } from './relic-materials.ts';
 import { computeRelicCuePosition } from './relic-relics.ts';
-import { spawnBeamEffect, spawnBurstEffect, spawnPulseEffect } from './relic-review-effects.ts';
+import {
+    spawnBeamEffect,
+    spawnBurstEffect,
+    spawnPulseEffect
+} from './relic-review-effects.ts';
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
-import { AVATAR_Y, clamp, smoothstep } from './relic-scene-space.ts';
+import {
+    AVATAR_Y,
+    clamp,
+    smoothstep
+} from './relic-scene-space.ts';
 
 interface ReviewPlaybackCue {
     readonly eventId: string;
