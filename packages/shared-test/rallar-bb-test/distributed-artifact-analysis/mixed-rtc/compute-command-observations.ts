@@ -1,5 +1,6 @@
 import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
 
+import { computeCommandReceipts, type CommandPeer, type CommandReceipts } from './compute-command-receipts.ts';
 import { decodeTargets, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
 import { FLEET_COMMANDS, type FleetCommandId } from './decode-fleet-command-envelope.ts';
 import {
@@ -8,14 +9,21 @@ import {
     type FleetCommands
 } from './decode-fleet-commands.ts';
 import { decodeConnection, decodeReceipt, isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
+import { computeFleetSelection, type FleetSelectionEvidence } from './send-diagnosis/compute-fleet-selection.ts';
 
-export interface CommandObservation {
+export interface CommandObservation extends CommandReceipts {
     readonly agentId: string;
     readonly recipe: FleetCommands['recipe'];
     readonly steps: readonly CommandStep[];
     readonly sent: number;
-    readonly outboundReceipts: number;
-    readonly inboundReceipts: number;
+    readonly send: CommandSend | undefined;
+}
+
+interface CommandSend extends FleetSelectionEvidence {
+    readonly targets: number;
+    readonly withoutResult: number;
+    readonly notSent: number;
+    readonly noPeers: boolean;
 }
 
 interface CommandStep {
@@ -25,15 +33,12 @@ interface CommandStep {
 
 interface CommandCandidate extends FleetCommands {
     readonly agentId: string;
-    readonly connection: ReturnType<typeof decodeConnection>;
+    readonly identity: CommandIdentity | undefined;
 }
 
-interface CommandIdentity {
+interface CommandIdentity extends CommandPeer {
     readonly runId: string;
-    readonly agentId: string;
-    readonly session: string;
-    readonly client: string;
-    readonly sent: ReadonlySet<string> | undefined;
+    readonly send: CommandSend | undefined;
 }
 
 // Only final results can qualify a participant. Commands describe an absent start, never replace an invalid one.
@@ -49,51 +54,71 @@ export function computeCommandObservations(
             continue;
         }
         const { results, recipe } = decodeFleetCommands(evidence, agentId);
-        const connect = results.get('rtc-absence-connect');
-        const connection = connect?.status === 'success'
-            ? decodeConnection(evidence.runId, [connect.payload])
-            : undefined;
-        candidates.push({ agentId, results, recipe, connection });
+        candidates.push({ agentId, results, recipe, identity: decodeIdentity(evidence.runId, agentId, results) });
     }
-    const observations: CommandObservation[] = [];
-    const clients = new Set([...index.byId.values()].map((agent) => agent.client));
-    for (const candidate of candidates) {
-        const { connection } = candidate;
-        const ambiguous = connection &&
-            (clients.has(connection.clientId) || index.bySession.has(connection.sessionId) ||
-                candidates.some((other) =>
-                    other !== candidate && (other.connection?.sessionId === connection.sessionId ||
-                        other.connection?.clientId === connection.clientId)
-                ));
-        observations.push(
-            computeObservation(evidence, index, ambiguous ? { ...candidate, connection: undefined } : candidate)
-        );
-    }
-    return observations;
+    const identities = candidates.flatMap((candidate) => candidate.identity ? [candidate.identity] : []);
+    const trusted = identities.filter((identity) =>
+        !index.connections.some((agent) => agent.client === identity.client || agent.session === identity.session) &&
+        !identities.some((other) =>
+            other !== identity && (other.client === identity.client || other.session === identity.session)
+        )
+    );
+    const receipts = computeCommandReceipts(evidence, index, trusted);
+    return candidates.map(({ agentId, recipe, results, identity }) => {
+        const peer = identity && trusted.includes(identity) ? identity : undefined;
+        const steps = FLEET_COMMANDS.map(({ commandId }) => ({
+            commandId,
+            status: computeStepStatus(commandId, results.get(commandId), peer)
+        }));
+        const counts = receipts.get(agentId) ??
+            { outboundReceipts: 0, inboundReceipts: 0, commandPeerReceipts: { outbound: 0, inbound: 0 } };
+        return { agentId, recipe, steps, sent: peer?.sent?.size ?? 0, send: peer?.send, ...counts };
+    });
 }
 
-function computeObservation(
-    evidence: FleetEvidence,
-    index: FleetIndex,
-    candidate: CommandCandidate
-): CommandObservation {
-    const { agentId, results, connection } = candidate;
-    const send = results.get('rtc-absence-send-control');
-    const targets = connection && send?.status === 'success'
-        ? decodeTargets(send.value, connection.clientId, evidence.runId)
-        : undefined;
-    const sent = connection && targets?.commandSucceeded && !targets.peers.includes(connection.sessionId)
-        ? targets.sent
-        : undefined;
-    const identity = connection
-        ? { agentId, runId: evidence.runId, session: connection.sessionId, client: connection.clientId, sent }
-        : undefined;
-    const steps = FLEET_COMMANDS.map(({ commandId }) => ({
-        commandId,
-        status: computeStepStatus(commandId, results.get(commandId), identity)
-    }));
-    const receipts = identity ? matchMessages(evidence, index, identity) : { outboundReceipts: 0, inboundReceipts: 0 };
-    return { agentId, recipe: candidate.recipe, steps, sent: sent?.size ?? 0, ...receipts };
+function decodeIdentity(
+    runId: string,
+    agentId: string,
+    results: FleetCommands['results']
+): CommandIdentity | undefined {
+    const connect = results.get('rtc-absence-connect');
+    if (connect?.status !== 'success') {
+        return undefined;
+    }
+    const connection = decodeConnection(runId, [connect.payload]);
+    if (!connection?.scoped) {
+        return undefined;
+    }
+    const { sessionId: session, clientId: client } = connection;
+    const identity = { runId, agentId, session, client, runtime: connect.runtime, sent: undefined, send: undefined };
+    const result = results.get('rtc-absence-send-control');
+    if (!result || result.status === 'ambiguous' || !result.value) {
+        return identity;
+    }
+    const targets = decodeTargets(result.value, client, runId);
+    const ok = result.status === 'success';
+    if (!targets.consistent || targets.commandSucceeded !== ok || targets.peers.includes(session)) {
+        return identity;
+    }
+    const selection = computeFleetSelection({
+        runId,
+        agentId,
+        session,
+        targets,
+        scoped: true,
+        send: { record: result.payload, ok, value: result.value }
+    });
+    if (!ok && selection.selectedResults === null) {
+        return identity;
+    }
+    const send = {
+        ...selection,
+        targets: targets.peers.length,
+        withoutResult: targets.peers.length - targets.reported.size,
+        notSent: targets.notSent,
+        noPeers: targets.noPeers
+    };
+    return { ...identity, sent: ok ? targets.sent : undefined, send };
 }
 
 function computeStepStatus(
@@ -137,41 +162,4 @@ function matchesSuccessfulStep(
         case 'rtc-absence-no-send-failures':
             return value.matched === false && value.absent === true && value.event === undefined;
     }
-}
-
-function matchMessages(
-    evidence: FleetEvidence,
-    index: FleetIndex,
-    candidate: CommandIdentity
-): Pick<CommandObservation, 'outboundReceipts' | 'inboundReceipts'> {
-    const outbound = new Set<string>();
-    const inbound = new Set<string>();
-    for (const row of evidence.events) {
-        if (!isJsonObject(row)) {
-            continue;
-        }
-        const receipt = decodeReceipt(evidence.runId, row.value, row);
-        if (!receipt) {
-            continue;
-        }
-        const { peerId, remotePeerId, actor } = receipt;
-        const sender = index.bySession.get(remotePeerId);
-        const receiver = index.bySession.get(peerId);
-        if (
-            receiver && receiver.id === row.agentId && remotePeerId === candidate.session &&
-            actor === candidate.client && candidate.sent?.has(peerId)
-        ) {
-            outbound.add(peerId);
-        }
-        if (
-            sender && sender.client === actor && row.agentId === candidate.agentId && peerId === candidate.session &&
-            sender.sent.has(peerId)
-        ) {
-            inbound.add(remotePeerId);
-        }
-    }
-    return {
-        outboundReceipts: outbound.size,
-        inboundReceipts: inbound.size
-    };
 }

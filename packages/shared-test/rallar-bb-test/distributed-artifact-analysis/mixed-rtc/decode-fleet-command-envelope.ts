@@ -115,7 +115,6 @@ export function decodeFleetCommandEnvelope(
             (row.action !== 'unknown' && !matchesIfRecorded(row.action, command.kind)) ||
             ![row, event, payload, value].every((record) =>
                 matchesIfRecorded(record?.recipeId, MIXED_RECIPE_ID) &&
-                matchesIfRecorded(record?.rootCommandId, scope.rootCommandId) &&
                 matchesIfRecorded(record?.commandId, command.commandId)
             )
         )
@@ -129,7 +128,8 @@ export function decodeFleetCommandEnvelope(
 }
 
 function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
-    return matchesIfRecorded(record.replayed, false) && matchesIfRecorded(record.runId, scope.runId) &&
+    return matchesIfRecorded(record.rootCommandId, scope.rootCommandId) && matchesIfRecorded(record.replayed, false) &&
+        matchesIfRecorded(record.runId, scope.runId) &&
         matchesIfRecorded(record.agentId, scope.agentId) &&
         matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: scope.runId });
 }

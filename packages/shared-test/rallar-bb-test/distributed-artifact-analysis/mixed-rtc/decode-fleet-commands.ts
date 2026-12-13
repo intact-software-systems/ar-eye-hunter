@@ -38,7 +38,12 @@ export type FleetCommandResult =
         readonly payload: JsonComparisonObject;
         readonly value: JsonComparisonObject;
     }
-    | { readonly status: 'failed'; readonly runtime: FleetCommandRuntime; }
+    | {
+        readonly status: 'failed';
+        readonly runtime: FleetCommandRuntime;
+        readonly payload: JsonComparisonObject;
+        readonly value: JsonComparisonObject | undefined;
+    }
     | { readonly status: 'ambiguous'; };
 
 export function decodeFleetCommands(
@@ -100,7 +105,7 @@ function decodeFleetCommand(
     }
     const { payload, runtime, value } = envelope;
     if (!payload.ok) {
-        return { status: 'failed', runtime };
+        return { status: 'failed', runtime, payload, value };
     }
     if (!value) {
         return { status: 'ambiguous' };

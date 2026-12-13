@@ -7,6 +7,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
     expect,
     it,
@@ -30,6 +31,7 @@ interface Trial {
 }
 
 vi.mock('node:fs/promises', { spy: true });
+vi.mock('node:timers/promises', { spy: true });
 
 const controller = vi.hoisted((): { launched: boolean; error: Error | null; } => ({ launched: false, error: null }));
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -479,4 +481,108 @@ it('cancels a final readiness request at the remaining deadline and rejects a la
     ready.resolve();
     expect.soft(await outcome).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
     expect(controller.launched).toBe(false);
+});
+
+it.each(['complete', 'interrupted'])('drains late starts after controller failure with a %s refresh before reading events', async (mode) => {
+    const { config } = await prepareRun(fleet);
+    controller.error = new Error('private-failure');
+    const starts = [
+        createStart('github-01', 'private-a', ['private-b']),
+        createStart('github-02', 'private-b', ['private-a']),
+        createStart('cloudflare-03', 'private-c', ['private-a'])
+    ];
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+        vi.mocked(delay).mockReset();
+    });
+    vi.mocked(delay).mockImplementation(async (ms = 0) => {
+        vi.advanceTimersByTime(ms);
+    });
+    const snapshots = [
+        new Response(starts[0]),
+        new Response(starts.slice(0, 2).join('\n')),
+        mode === 'complete' ? new Response(starts.join('\n')) : new Response('private-corrupt')
+    ];
+    const request = fetch;
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url.endsWith('results.jsonl')) {
+            if (snapshots.length === 1 && performance.now() < 16000) {
+                return new Response(starts.slice(0, 2).join('\n'));
+            }
+            return snapshots.shift() ?? Response.error();
+        }
+        if (url.endsWith('events.jsonl') && snapshots.length) {
+            throw new Error('premature events');
+        }
+        return request(url);
+    });
+    const outcome = await runTrial(config);
+    const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
+    expect(receipts).not.toContain('private');
+    expect(JSON.parse(receipts)).toMatchObject({ ready: mode === 'complete' ? 3 : 2, passed: false });
+    expect(outcome).toMatchObject({ controllerSucceeded: false, stage: mode === 'complete' ? 'controller' : 'evidence' });
+    if (mode === 'interrupted') {
+        expect(outcome.collectionFailure).toEqual({ step: 'results-decode', httpStatus: 200 });
+    }
+});
+
+it.each(['events', 'results'])('keeps sanitized fleet diagnostics when %s fails', async (source) => {
+    const { config, responses } = await prepareRun(fleet);
+    responses.set('results.jsonl', new Response(createStart('github-01', 'private-a', ['private-b'])));
+    const commandId = 'rtc-absence-connect';
+    const payload = {
+        commandId,
+        kind: 'rtc.connect',
+        ok: true,
+        status: 'ok',
+        startedAtEpochMs: 1,
+        endedAtEpochMs: 2,
+        durationMs: 1,
+        value: { clientId: 'private-client', sessionId: 'private-session', roomId: 'trial' }
+    };
+    const value = {
+        commandId,
+        kind: 'result',
+        topic: 'rallar.bb.command.result',
+        eventId: 'private-event',
+        atEpochMs: 2,
+        history: { runtimeId: 'private-runtime', generation: 1, ordinal: 3 },
+        payload
+    };
+    responses.set('events.jsonl', new Response(JSON.stringify({ agentId: 'github-01', commandId, value })));
+    responses.set(source + '.jsonl', new Response('private-error', { status: 503 }));
+    expect(await runTrial(config)).toMatchObject({ stage: 'evidence', collectionFailure: { step: source + '-fetch', httpStatus: 503 } });
+    const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
+    expect(receipts).not.toContain('private');
+    const report = JSON.parse(receipts);
+    expect(report).toMatchObject({ incomplete: true, passed: false, collectionFailure: { step: source + '-fetch' } });
+    if (source === 'events') {
+        expect(report.agents[0]).toMatchObject({ agentId: 'github-01', targets: 1 });
+    }
+    else {
+        expect(report.commandOnly[0].steps[0]).toMatchObject({ status: 'success' });
+    }
+});
+
+it('stops pending result retries at cancellation and keeps the first snapshot', async () => {
+    const { config, abort } = await prepareRun(fleet);
+    controller.error = new Error('private-failure');
+    const request = fetch;
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+        calls.push(url.split('/').at(-1) ?? '');
+        if (url.endsWith('results.jsonl')) {
+            return new Response(createStart('github-01', 'private-a', ['private-b']));
+        }
+        return request(url);
+    });
+    vi.mocked(delay).mockImplementationOnce(async (_ms, _value, options) => {
+        abort.abort();
+        options?.signal?.throwIfAborted();
+    });
+    expect(await runTrial(config)).toMatchObject({ stage: 'cancelled', controllerSucceeded: false, cleanup: true });
+    expect(calls).toEqual(['trial', 'results.jsonl']);
+    const receipts = JSON.parse(await readFile(join(config.directory, 'receipts.json'), 'utf8'));
+    expect(receipts).toMatchObject({ incomplete: true, ready: 1, passed: false });
 });

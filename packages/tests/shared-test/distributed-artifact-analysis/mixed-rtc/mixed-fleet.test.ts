@@ -577,6 +577,15 @@ it('shows the complete recipe in recipe order without completing the missing sta
     expect(report.commandOnly).toEqual([{
         agentId,
         recipe: { status: 'missing' },
+        send: {
+            targets: 1,
+            withoutResult: 0,
+            notSent: 0,
+            noPeers: false,
+            selectedResults: null,
+            selection: { status: 'invalid', omissions: { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 0 } }
+        },
+        commandPeerReceipts: { outbound: 0, inbound: 0 },
         sent: 1,
         outboundReceipts: 1,
         inboundReceipts: 1,
@@ -626,6 +635,15 @@ it('reports an explicit failed wait without a value separately from absent comma
     expect(report.commandOnly).toEqual([{
         agentId,
         recipe: { status: 'missing' },
+        send: {
+            targets: 1,
+            withoutResult: 0,
+            notSent: 0,
+            noPeers: false,
+            selectedResults: null,
+            selection: { status: 'invalid', omissions: { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 0 } }
+        },
+        commandPeerReceipts: { outbound: 0, inbound: 0 },
         sent: 1,
         outboundReceipts: 1,
         inboundReceipts: 1,
@@ -900,11 +918,20 @@ it('requires one successful local connection with a unique identity before attri
     const failed = createCommandRow('rtc-absence-connect', 'rtc.connect', undefined);
     const foreign = createCommandRow('rtc-absence-connect', 'rtc.connect', { roomId: 'other', sessionId: 'session-2', clientId: 'client-2' });
     const conflict = createCommandRow('rtc-absence-connect', 'rtc.connect', { roomId: 'trial', sessionId: 'session-0', clientId: 'client-2' });
-    for (const rows of [[], [failed], [connect, connect], [{ ...connect, replayed: true }], [foreign], [conflict]]) {
+    for (
+        const [status, rows] of [
+            ['missing', []],
+            ['failed', [failed]],
+            ['ambiguous', [connect, connect]],
+            ['ambiguous', [{ ...connect, replayed: true }]],
+            ['ambiguous', [foreign]],
+            ['ambiguous', [conflict]]
+        ] as const
+    ) {
         const report = computeFleetReceipts({ ...trial, events: [...rows, ...rest] });
         const observation = report.commandOnly[0];
         expect(observation).toMatchObject({ agentId, sent: 0, outboundReceipts: 0, inboundReceipts: 0 });
-        expect(observation.steps[0].status).toBe(!rows.length ? 'missing' : rows[0] === failed ? 'failed' : 'ambiguous');
+        expect(observation.steps[0].status).toBe(status);
         expect(observation.steps.slice(1).every((step) => step.status === 'ambiguous')).toBe(true);
     }
 });
@@ -1269,3 +1296,127 @@ function createFormation(
         }
     };
 }
+
+it('correlates unique partial peers without moving commands into final delivery', async () => {
+    const trial = createPartialTrial();
+    const [connect, , send] = trial.commands;
+    const other = 'github-02';
+    const peerCommands = [connect, send].map((row, i) => {
+        const value = createTrial().rows[1].fullResult.value.results[i].value;
+        const history = { ...row.value.history, runtimeId: 'private-other' };
+        const payload = { ...row.value.payload, capture: undefined, value };
+        return { agentId: other, commandId: row.commandId, value: { ...row.value, history, control: undefined, payload } };
+    });
+    const rows = trial.rows.slice(0, 1);
+    const messages = createTrial().events;
+    const commands = [connect, send, ...peerCommands];
+    const events = [...commands, ...messages];
+    const retained = await readFleetEvents(new Response(events.toReversed().map((row) => JSON.stringify(row)).join('\n')), 'trial');
+    const report = computeFleetReceipts({ ...trial, rows, events: retained });
+    expect(report).toMatchObject({ passed: false, ready: 1, diagnosis: { targets: 1 }, delivery: { githubToCloudflare: { received: 0 } } });
+    expect(report.commandOnly).toMatchObject([
+        { agentId: other, sent: 2, outboundReceipts: 2, inboundReceipts: 2, commandPeerReceipts: { outbound: 1, inbound: 1 } },
+        { agentId, sent: 1, outboundReceipts: 1, inboundReceipts: 1, commandPeerReceipts: { outbound: 1, inbound: 1 } }
+    ]);
+    expect(JSON.stringify(report)).not.toMatch(/client-|session-|private-/);
+    const last = messages[3];
+    for (
+        const invalid of [[last, last], [{ ...last, runId: 'foreign' }], [{ ...last, agentId: 'github-01' }], [{ ...last, value: { ...last.value, control } }]]
+    ) {
+        const partial = computeFleetReceipts({ ...trial, rows, events: [...commands, ...messages.slice(0, 3), ...invalid] });
+        expect(partial.commandOnly[1]).toMatchObject({ outboundReceipts: 0, inboundReceipts: 1 });
+    }
+    const conflict = {
+        ...peerCommands[0],
+        value: { ...peerCommands[0].value, payload: { ...peerCommands[0].value.payload, value: connect.value.payload.value } }
+    };
+    const ambiguous = computeFleetReceipts({ ...trial, rows, events: events.with(2, conflict) });
+    expect(ambiguous.commandOnly).toMatchObject(Array(2).fill({ sent: 0, outboundReceipts: 0, inboundReceipts: 0 }));
+});
+
+const connectingRoom = { state: 'connecting', desiredPeerIds: ['session-1', 'session-0'], readyPeerIds: ['session-1'] };
+const failedPeer = { ok: false, status: 'failed', error: { code: 'RALLAR_BB_RTC_PEER_SEND_FAILED', message: 'private-error' } };
+const noPeers = { ok: false, status: 'failed', error: { code: 'RALLAR_BB_RTC_NO_PEERS', message: 'private-error' } };
+it.each([
+    {
+        outcome: { ok: true, status: 'ok' },
+        room: connectingRoom,
+        status: 'sent',
+        results: [{ peerId: 'session-1', laneId: 'realtime', result: { status: 'sent' } }],
+        sent: 1,
+        expected: {
+            selectedResults: 1,
+            withoutResult: 1,
+            notSent: 0,
+            noPeers: false,
+            selection: { room: { readiness: 'partially-ready' }, omissions: { desiredNotReady: 1 } }
+        }
+    },
+    {
+        outcome: failedPeer,
+        room: connectingRoom,
+        status: 'sent',
+        results: [{ peerId: 'session-1', laneId: 'realtime', result: { status: 'closed' } }],
+        sent: 0,
+        expected: {
+            selectedResults: 1,
+            withoutResult: 1,
+            notSent: 1,
+            noPeers: false,
+            selection: { room: { readiness: 'partially-ready' }, omissions: { desiredNotReady: 1 } }
+        }
+    },
+    {
+        outcome: noPeers,
+        room: { ...connectingRoom, readyPeerIds: [] },
+        status: 'no-peers',
+        results: [],
+        sent: 0,
+        expected: {
+            selectedResults: 0,
+            withoutResult: 2,
+            notSent: 0,
+            noPeers: true,
+            selection: { room: { readiness: 'none-ready' }, omissions: { desiredNotReady: 2 } }
+        }
+    }
+])('keeps command-only selection and gaps separate from send credit %#', ({ outcome, room, status, results, sent, expected }) => {
+    const trial = createPartialTrial();
+    const [connect, , send] = trial.commands;
+    const value = {
+        actor: 'client-2',
+        roomId: 'trial',
+        roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'trial' },
+        laneId: 'realtime',
+        connection: 'absenceRtc',
+        transport: 'realtime',
+        selection: { source: 'explicit', room },
+        peerIds: ['session-1', 'session-0'],
+        status,
+        results
+    };
+    const payload = { ...send.value.payload, value, ...outcome };
+    const events = [connect, { ...send, value: { ...send.value, payload } }, ...createTrial().events];
+    const report = computeFleetReceipts({ ...trial, events });
+    expect(report.commandOnly[0]).toMatchObject({ sent, outboundReceipts: sent, send: { targets: 2, ...expected } });
+    expect(report.passed).toBe(false);
+    expect(JSON.stringify(report)).not.toMatch(/client-|session-|private-/);
+});
+
+it('does not attribute diagnostic receipts to colliding final connections or conflicting root commands', () => {
+    const trial = createPartialTrial();
+    const duplicate = createTrial().rows[0];
+    const connection = duplicate.fullResult.value.results[0];
+    connection.value = { ...connection.value, sessionId: 'session-1' };
+    const conflict = computeFleetReceipts({
+        ...trial,
+        roster: { ...trial.roster, github: trial.roster.github.toReversed() },
+        rows: [trial.rows[1], duplicate]
+    });
+    expect(conflict.commandOnly[0]).toMatchObject({ sent: 1, inboundReceipts: 0, outboundReceipts: 0 });
+    const [connect, , send] = trial.commands;
+    for (const invalid of [{ ...send, rootCommandId: 'other' }, { ...send, value: { ...send.value, rootCommandId: 'other' } }]) {
+        const report = computeFleetReceipts({ ...trial, events: [connect, invalid, ...createTrial().events] });
+        expect(report.commandOnly[0]).toMatchObject({ sent: 0, inboundReceipts: 1, outboundReceipts: 0 });
+    }
+});

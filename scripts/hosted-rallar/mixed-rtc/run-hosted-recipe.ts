@@ -2,10 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type {
-    JsonComparisonObject,
-    JsonValue
-} from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
 import {
     computeFleetIceReport,
     isMeasuredKnownRoute,
@@ -29,35 +26,24 @@ import { Either } from '../../../packages/shared/resilience/Either.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import { readSelectedPairs, type MixedRtcAgent } from './join-mixed-rtc-agent.ts';
-import { readFleetEvents } from './read-fleet-events.ts';
-import { MissingRecordedRows, readMixedRtcRows } from './read-mixed-rtc-rows.ts';
+import {
+    readControl,
+    readEvidence,
+    readHostedEvidence,
+    type CollectionFailure,
+    type HostedControl
+} from './read-hosted-evidence.ts';
 
-export interface HostedRecipeConfig {
-    readonly roster: MixedRoster;
-    readonly runId: string;
+export interface HostedRecipeConfig extends HostedControl {
     readonly directory: string;
-    readonly readToken: string;
     readonly host: string;
     readonly user: string;
-    readonly signal: AbortSignal;
 }
 
 export interface HostedRecipeOutcome {
     readonly stage: 'readiness' | 'controller' | 'evidence' | 'delivery' | 'ice' | 'complete';
     readonly controllerSucceeded: boolean | undefined;
     readonly collectionFailure: CollectionFailure | undefined;
-}
-
-interface CollectionFailure {
-    readonly step:
-        | 'ice-write'
-        | 'results-fetch'
-        | 'results-decode'
-        | 'events-fetch'
-        | 'events-stream'
-        | 'report-analysis'
-        | 'receipts-write';
-    readonly httpStatus: number | undefined;
 }
 
 type FleetReceipts = FleetReport & FleetIceReport;
@@ -90,7 +76,7 @@ export async function runHostedRecipe(
     if (!samples) {
         return { stage: 'evidence', controllerSucceeded, collectionFailure: undefined };
     }
-    const collected = await collectReceipts(config, samples);
+    const collected = await collectReceipts(config, samples, controllerSucceeded);
     return collected.fold<HostedRecipeOutcome>(
         (collectionFailure) => ({ stage: 'evidence', controllerSucceeded, collectionFailure }),
         (receipts) => ({
@@ -125,7 +111,8 @@ async function readIceSamples(
 
 async function collectReceipts(
     config: HostedRecipeConfig,
-    samples: readonly JsonComparisonObject[]
+    samples: readonly JsonComparisonObject[],
+    controllerSucceeded: boolean
 ): Promise<Either<CollectionFailure, MixedRtcReceipts | FleetReceipts>> {
     const { roster, runId, directory } = config;
     const pair = roster.github.length + roster.cloudflare.length === 2;
@@ -144,58 +131,39 @@ async function collectReceipts(
         }
 
         step = 'report-analysis';
-        const results = await readEvidence(config, 'results');
-        if (!results.right) {
-            return Either.ofLeft(results.left!);
-        }
-        const rows = results.right;
         let receipts: MixedRtcReceipts | FleetReceipts;
+        let failure: CollectionFailure | undefined;
         if (!ice) {
-            receipts = computeMixedRtcReceipts(runId, rows, samples);
+            const results = await readEvidence(config, 'results');
+            if (results.left) {
+                return Either.ofLeft(results.left);
+            }
+            receipts = computeMixedRtcReceipts(runId, results.right!, samples);
         }
         else {
-            const events = await readEvidence(config, 'events');
-            if (!events.right) {
-                return Either.ofLeft(events.left!);
+            const evidence = await readHostedEvidence(config, controllerSucceeded);
+            failure = evidence.failure;
+            const report = computeFleetReceipts({ runId, roster, rows: evidence.rows, events: evidence.events });
+            if (
+                failure && !report.ready &&
+                !report.commandOnly.some((peer) =>
+                    peer.recipe.status !== 'missing' || peer.steps.some((step) => step.status !== 'missing')
+                )
+            ) {
+                return Either.ofLeft(failure);
             }
-            receipts = { ...computeFleetReceipts({ runId, roster, rows, events: events.right }), ...ice };
+            receipts = { ...report, ...ice };
         }
 
         step = 'receipts-write';
-        await writeFile(join(directory, 'receipts.json'), JSON.stringify({ runId, ...receipts }), { flag: 'wx' });
-        return Either.ofRight(receipts);
+        const artifact = failure
+            ? { runId, ...receipts, passed: false, incomplete: true, collectionFailure: failure }
+            : { runId, ...receipts };
+        await writeFile(join(directory, 'receipts.json'), JSON.stringify(artifact), { flag: 'wx' });
+        return failure ? Either.ofLeft(failure) : Either.ofRight(receipts);
     }
     catch {
         return Either.ofLeft({ step, httpStatus: undefined });
-    }
-}
-
-async function readEvidence(
-    config: HostedRecipeConfig,
-    source: 'results' | 'events'
-): Promise<Either<CollectionFailure, JsonValue[]>> {
-    let response: Response;
-    const failure = {
-        results: { fetch: 'results-fetch', decode: 'results-decode' },
-        events: { fetch: 'events-fetch', decode: 'events-stream' }
-    } as const;
-    try {
-        response = await readControl(config, '/' + source + '.jsonl', 90000);
-    }
-    catch {
-        return Either.ofLeft({ step: failure[source].fetch, httpStatus: undefined });
-    }
-    const { status } = response;
-    const httpStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
-    try {
-        const rows = source === 'events'
-            ? await readFleetEvents(response, config.runId)
-            : await readMixedRtcRows(response, 'results');
-        return Either.ofRight(rows);
-    }
-    catch (error) {
-        const step = error instanceof MissingRecordedRows ? failure[source].fetch : failure[source].decode;
-        return Either.ofLeft({ step, httpStatus });
     }
 }
 
@@ -266,14 +234,6 @@ async function readFleetReadiness(config: HostedRecipeConfig, deadline: number):
         throw new WaitingForFleet();
     }
     return state === 'ready';
-}
-
-function readControl(config: HostedRecipeConfig, suffix: string, timeoutMs: number): Promise<Response> {
-    return fetch('https://control.rallar.intactss.com/runs/' + config.runId + suffix, {
-        headers: { authorization: 'Bearer ' + config.readToken },
-        redirect: 'error',
-        signal: AbortSignal.any([config.signal, AbortSignal.timeout(timeoutMs)])
-    });
 }
 
 async function startController(config: HostedRecipeConfig, deadline: number): Promise<boolean | undefined> {

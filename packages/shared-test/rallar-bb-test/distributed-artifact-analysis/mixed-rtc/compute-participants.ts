@@ -24,6 +24,8 @@ export interface FleetEvidence {
 
 export interface Agent {
     readonly selectionEvidence: FleetSelectionEvidence;
+    readonly scopedConnection: boolean;
+    readonly verifiedSend: boolean;
     readonly id: string;
     readonly github: boolean;
     readonly client: string;
@@ -41,6 +43,7 @@ export interface Agent {
 }
 
 export interface FleetIndex {
+    readonly connections: readonly Agent[];
     readonly exactRoster: boolean;
     readonly bySession: Map<string, Agent>;
     readonly byId: Map<string, Agent>;
@@ -69,11 +72,16 @@ export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'ru
     const planned = [...github, ...cloudflare];
     const starts = resolveMixedStarts(evidence.runId, evidence.rows);
     const clients = new Set<string>();
+    const connections: Agent[] = [];
     const bySession = new Map<string, Agent>();
     const byId = new Map<string, Agent>();
     for (const id of planned) {
         const agent = decodeAgent({ runId: evidence.runId, id, starts, github: github.includes(id) });
-        if (!agent || clients.has(agent.client) || bySession.has(agent.session)) {
+        if (!agent) {
+            continue;
+        }
+        connections.push(agent);
+        if (clients.has(agent.client) || bySession.has(agent.session)) {
             continue;
         }
         clients.add(agent.client);
@@ -82,7 +90,7 @@ export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'ru
     }
     const exactRoster = starts.length === planned.length && byId.size === planned.length &&
         !validateMixedRtcRunId(evidence.runId).length;
-    return { bySession, byId, exactRoster };
+    return { connections, bySession, byId, exactRoster };
 }
 
 function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | undefined {
@@ -104,6 +112,9 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
         targets.sent.size === targets.peers.length;
     const ready = decodeFleetPeerIds(connection.readyPeerIds);
     return {
+        scopedConnection: start.scoped && connection.scoped,
+        verifiedSend: targetsConsistent && send.ok && targets.commandSucceeded &&
+            !targets.peers.includes(connection.sessionId),
         selectionEvidence: computeFleetSelection({
             send,
             targets,
