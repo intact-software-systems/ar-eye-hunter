@@ -11,16 +11,16 @@ import {
     type sounds
 } from '../rules/object-rule.ts';
 import { RuleTimeline } from '../rules/rule-timeline.ts';
-import { groundLevel } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import { createPlayObjects } from './create-play-objects.ts';
 import { moveObjects } from './move-objects.ts';
 import { Participant, step } from './participant.ts';
 import {
     blocksTransition,
     computePlaySpace,
-    PlayObject,
     resolveExit,
-    resolveSpawn
+    resolveSpawn,
+    type PlayObject
 } from './play-space.ts';
 
 export interface PlayInput {
@@ -123,15 +123,7 @@ export class SoloPlay {
         this.previewMode = previewMode;
         this.previewId = previewId;
         this.clock.advance(0);
-        this.objects = world.objects.map((item) => new PlayObject(item)).sort((a, b) => a.item.id < b.item.id ? -1 : 1);
-        if (world.terrain) {
-            for (const body of this.objects) {
-                body.floor = groundLevel(world.terrain, body.box);
-                if (body.item.swim) {
-                    body.altitude = -body.bounds.height - .12;
-                }
-            }
-        }
+        this.objects = createPlayObjects(world);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
     }
 
