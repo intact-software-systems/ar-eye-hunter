@@ -55,6 +55,10 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 Open **Options** beneath the canvas to change stroke width, mirror marks across one or both centre lines, or hide the grid. Pencil always draws one pixel wide. Fill starts in each mirrored region. Choose **Fit drawing** to centre the canvas and reset zoom without changing your work.
 
+Choose **More starters** on a blank canvas or **Options → Starters** while drawing. Pick a trout, boat, plane, door, car, house or tree. **Shuffle** changes the colours and proportions. **Original** restores the first design. Use it as an editable drawing or add it as a new layer above your artwork. Cancel leaves your drawing and undo history untouched.
+
+[Desktop starters](first-play/desktop-starters.png) · [Phone starters](first-play/phone-starters.png)
+
 Switch on **Options → Live 3D preview**, then choose **Done**. Drag the model or focus it and use the arrow keys to look around. The preview shows the drawing as you paint, including layer depth. Reset recentres the view. Hide it to give the drawing more room. **Make 3D** still opens the workshop, where you can reconcile earlier sculpting with your changes.
 
 [Desktop preview](first-play/desktop-live-drawing.png) · [Phone preview](first-play/phone-live-drawing.png)

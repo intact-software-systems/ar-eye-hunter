@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
 import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
@@ -495,4 +496,40 @@ test('a second finger changing the tool cannot turn an unfinished paint stroke i
     await expect(button(page, 'Undo edit')).toBeEnabled();
     await button(page, 'Undo edit').click();
     await expect(button(page, 'Undo edit')).toBeDisabled();
+});
+
+test('shuffle an editable starter without losing earlier art, resume and undo a stroke on its own layer', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'More starters').click();
+    await button(page, 'Car').click();
+    await button(page, 'Shuffle').click();
+    await picture(page, 'starters');
+    await button(page, 'Original').click();
+    await button(page, 'Use starter').click();
+    await button(page, 'Drawing options').click();
+    await button(page, 'Starters').click();
+    await button(page, 'Tree').click();
+    await button(page, 'Add as layer').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(button(page, 'Layers')).toContainText('2');
+    await button(page, 'Colour #cc4144').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Undo').click();
+    const { world } = await worldFile(page);
+    expect(world.sketch.layers?.[0].grid).toEqual(starterVariation('Car', 0).grid);
+    expect(world.sketch.layers?.[1].grid).toEqual(starterVariation('Tree', 0).grid);
+});
+
+test('cancel a starter on a compact phone with no mark left in history', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await button(page, 'More starters').click();
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await expect.soft(button(page, 'Use starter')).toBeInViewport({ ratio: 1, timeout: 1200 });
+    }
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(button(page, 'Try the trout')).toBeInViewport();
 });

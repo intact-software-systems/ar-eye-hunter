@@ -15,9 +15,10 @@ interface OptionsProps {
     readonly layer: string;
     readonly options: DrawingOptions;
     readonly change: (value: DrawingOptions) => void;
+    readonly starters: () => void;
     readonly fit: () => void;
 }
-export function DrawingOptionsMenu({ studio, layer, options, change, fit }: OptionsProps) {
+export function DrawingOptionsMenu({ starters, studio, layer, options, change, fit }: OptionsProps) {
     const [editing, edit] = useState<'options' | 'selection' | 'repair'>('options');
     const panel = useRef<HTMLDialogElement>(null);
     return (
@@ -46,7 +47,19 @@ export function DrawingOptionsMenu({ studio, layer, options, change, fit }: Opti
                     ? <SelectionEditor studio={studio} layer={layer} close={() => panel.current?.close()} />
                     : (
                         <>
-                            <strong>Drawing options</strong>
+                            <div className="row">
+                                <strong>Drawing options</strong>
+                                {!studio.selection && (
+                                    <button
+                                        onClick={() => {
+                                            panel.current?.close();
+                                            starters();
+                                        }}
+                                    >
+                                        Starters
+                                    </button>
+                                )}
+                            </div>
                             <label>
                                 Live 3D preview<input
                                     type="checkbox"

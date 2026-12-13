@@ -104,3 +104,24 @@
 @media(max-height: 650px) and (orientation: portrait), (max-width: 840px) and (orientation: landscape) {
     .rotate-hint:not([role=status]) { display: none; }
 }
+
+.guide .more-starters { margin: 0 auto; background: transparent; border: none; color: var(--soft); }
+.starter-picker[open] { width: min(96vw, 440px); gap: 8px; max-height: 95dvh; }
+.starter-picker > * { flex-shrink: 0; }
+.starter-picker > svg {
+    width: min(100%, 36dvh);
+    height: auto;
+    aspect-ratio: 1;
+    background: #1f3346;
+    border-radius: 12px;
+    align-self: center;
+    shape-rendering: crispEdges;
+}
+.starter-picker small { text-align: center; color: var(--soft); }
+.starter-list { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; }
+.starter-list button { font-size: 14px; padding-inline: 3px; }
+@media(max-height: 540px) and (orientation:landscape) {
+    .starter-picker[open] { display:grid; grid-template-columns: minmax(0,1fr) 285px; width: min(96vw,740px); padding:8px; gap:5px; }
+    .starter-picker > svg { grid-column:1; grid-row:1/6; width:100%; max-height:80dvh; }
+    .starter-picker > :not(svg) { grid-column:2; }
+}
