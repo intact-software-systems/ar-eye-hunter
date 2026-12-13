@@ -21,7 +21,7 @@ import type {
     TargetAvatar
 } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
 import { syncPickupAvatars, syncTargetAvatars } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-target-view.ts';
-import { prepareModelLevels } from '../game-assets/prepare-model-levels.ts';
+import { prepareModelLevels, toModelLevels } from '../game-assets/prepare-model-levels.ts';
 
 /** Only raster drawing is replaced; Babylon owns real mesh/material/texture lifetimes. */
 class LabelCanvas {
@@ -100,12 +100,7 @@ it.each(['ultra', 'low'] as const)('greets once on the first grounded peer strid
     let now = 1000;
     const models = new AdaptiveModels(scene, {
         files: {
-            'rallar-explorer': levels.map(({ textureSize, clipSeconds }, index) => ({
-                file: String(index),
-                heightMetres: 1.879,
-                textureSize,
-                clipSeconds
-            }))
+            'rallar-explorer': toModelLevels(levels, 1.879)
         },
         baseUrl: '/',
         quality,

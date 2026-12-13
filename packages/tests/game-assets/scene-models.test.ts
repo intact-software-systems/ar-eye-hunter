@@ -15,7 +15,13 @@ import {
 import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 import { SceneModels, type SceneModel } from '../../game-assets/scene-models.ts';
 
-import { alternate, explorer, ModelScene, prepareExplorer, world } from './model-scene.ts';
+import {
+    alternate,
+    explorer,
+    ModelScene,
+    prepareExplorer,
+    world
+} from './model-scene.ts';
 import { prepareModelLevels } from './prepare-model-levels.ts';
 
 const beacon = 'atlas-beacon';
@@ -302,6 +308,7 @@ it('aborts on scene replacement, ignores late completion, and permits recovery a
     });
     expect((await cache.attach(beacon, fixture.parent)).left?.message).toContain('503');
     const pending = cache.attach(beacon, fixture.parent);
+    await expect.poll(() => signals.length).toBe(2);
     fixture.scene.dispose();
     expect(signals[1].aborted).toBe(true);
     download.resolve(fixture.response(beacon));
@@ -362,4 +369,79 @@ it('finds the hand socket on a second skeleton', async () => {
 
     const actor = await fixture.attach('pair');
     expect(actor.joint('Grip.R')?.parent?.name).toBe('Hand.R-second');
+});
+
+it('aborts the last waiter immediately and never consumes a stale response on reattachment', async () => {
+    const old = Promise.withResolvers<Response>();
+    const signals: AbortSignal[] = [];
+    const cache = new SceneModels(fixture.scene, async (_, init) => {
+        signals.push(init!.signal!);
+        return signals.length === 1 ? old.promise : fixture.response(pillar);
+    });
+    const owner = new TransformNode('leaving', fixture.scene);
+    const pending = cache.attach(pillar, owner);
+    await expect.poll(() => signals.length).toBe(1);
+    owner.dispose();
+    const retry = cache.attach(pillar, fixture.parent);
+    const late = fixture.response(pillar);
+    old.resolve(late);
+    expect((await pending).left?.name).toBe('AbortError');
+    const replacement = (await retry).right!;
+    expect(signals[0].aborted).toBe(true);
+    expect(late.bodyUsed).toBe(false);
+    expect(signals).toHaveLength(2);
+    expect(replacement.getChildMeshes().length).toBeGreaterThan(0);
+    replacement.dispose();
+    expect(cache.diagnostics().retained).toBe(0);
+});
+
+it('bounds concurrent sources and promotes visible work ahead of waiting prefetches', async () => {
+    const urls: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    const cache = new SceneModels(fixture.scene, async (url) => {
+        urls.push(String(url));
+        await gate.promise;
+        return fixture.response(pillar);
+    });
+    const active = ['a', 'b', 'c', 'd', 'e'].map((url) => cache.attach(url, fixture.parent));
+    await expect.poll(() => urls.length).toBeGreaterThanOrEqual(4);
+    expect(urls).toEqual(['a', 'b', 'c', 'd']);
+    const departure = new AbortController();
+    const area = new AbortController();
+    const obsolete = cache.prefetch('gone', departure.signal);
+    const approaching = cache.prefetch('near', area.signal);
+    const shared = cache.prefetch('shared', area.signal);
+    const visible = cache.attach('shared', fixture.parent);
+    const arriving = cache.attach('arriving', fixture.parent);
+    departure.abort();
+    expect((await obsolete).left?.name).toBe('AbortError');
+    gate.resolve();
+    await Promise.all([...active, approaching, shared, visible, arriving]);
+    expect(urls.slice(4)).toEqual(['e', 'shared', 'arriving', 'near']);
+    expect((await visible).right?.isDisposed()).toBe(false);
+});
+
+it('evicts the oldest unused source while protecting pending reservations and live instances', async () => {
+    const urls: string[] = [];
+    const cache = new SceneModels(fixture.scene, async (url) => {
+        urls.push(String(url));
+        return fixture.response(pillar);
+    }, { budgetBytes: 20, estimatedBytes: new Map([['a', 10], ['b', 10], ['c', 10]]) });
+    const signal = new AbortController().signal;
+    for (const url of ['a', 'b', 'a', 'c']) {
+        expect((await cache.prefetch(url, signal)).right).toBe(true);
+    }
+    const pending = cache.attach('a', fixture.parent);
+    const other = cache.attach('c', fixture.parent);
+    const a = (await pending).right!;
+    const c = (await other).right!;
+    expect(cache.diagnostics()).toMatchObject({ retained: 2, idle: 0, estimatedBytes: 20, evictions: 1 });
+    const b = (await cache.attach('b', fixture.parent)).right!;
+    expect(urls).toEqual(['a', 'b', 'c', 'b']);
+    expect(cache.diagnostics().estimatedBytes).toBe(30);
+    expect([a, b, c].every((model) => model.getChildMeshes().length > 0)).toBe(true);
+    c.dispose();
+    expect(cache.diagnostics()).toMatchObject({ retained: 2, idle: 0, estimatedBytes: 20, evictions: 2 });
+    cache.dispose();
+    expect(cache.diagnostics()).toMatchObject({ retained: 0, pending: 0, estimatedBytes: 0 });
 });

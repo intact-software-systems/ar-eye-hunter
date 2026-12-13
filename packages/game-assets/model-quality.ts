@@ -10,6 +10,8 @@ export interface ModelDevice {
 
 export interface ModelLevel {
     readonly file: string;
+    readonly bytes: number;
+    readonly textureBytes: number;
     readonly heightMetres: number;
     readonly textureSize: number;
     readonly clipSeconds: Readonly<Record<string, number>>;

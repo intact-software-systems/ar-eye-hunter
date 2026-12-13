@@ -15,7 +15,7 @@ import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/op
 import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
 import { placeExplorer } from '../../game-assets/place-explorer.ts';
 
-import { prepareModelLevels } from './prepare-model-levels.ts';
+import { prepareModelLevels, toModelLevels } from './prepare-model-levels.ts';
 
 let scene: Scene;
 let camera: FreeCamera;
@@ -45,16 +45,13 @@ beforeEach(() => {
 });
 
 function createModels(fetch: typeof globalThis.fetch): AdaptiveModels {
+    const explorer = toModelLevels(levels, 1.88, 'art/');
+    const hero = { ...explorer[0], textureSize: 1024, clipSeconds: {} };
     return new AdaptiveModels(scene, {
         files: {
-            hero: [{ file: 'art/0', heightMetres: 1.88, textureSize: 1024, clipSeconds: {} }],
-            tiered: [{ file: 'art/0', heightMetres: 1.88, textureSize: 1024, clipSeconds: {} }, {
-                file: 'art/1',
-                heightMetres: 1.88,
-                textureSize: 512,
-                clipSeconds: {}
-            }],
-            'rallar-explorer': levels.map(({ textureSize, clipSeconds }, index) => ({ clipSeconds, heightMetres: 1.88, file: 'art/' + index, textureSize }))
+            hero: [hero],
+            tiered: [hero, { ...explorer[1], textureSize: 512, clipSeconds: {} }],
+            'rallar-explorer': explorer
         },
         baseUrl: '/nested/',
         quality: 'ultra',
@@ -159,7 +156,7 @@ it('retains the blended grip pose and clock when independent explorers cross det
     expect(scene.meshes).toHaveLength(0);
 });
 
-it('ignores superseded downloads and keeps the current actor after a corrupt replacement without retry storms', async () => {
+it('abandons superseded downloads and keeps the current actor after a corrupt replacement without retry storms', async () => {
     const slow = Promise.withResolvers<Response>();
     const cache = createModels(async (url) => {
         if (String(url).endsWith('/0')) {
@@ -169,6 +166,7 @@ it('ignores superseded downloads and keeps the current actor after a corrupt rep
     });
     const actor = cache.place('rallar-explorer', parent);
     cache.update(camera, 0);
+    await expect.poll(() => downloads.length).toBe(1);
     cache.setQuality('low');
     cache.update(camera, 0);
     await expect.poll(() => actor.level).toBe(3);
@@ -186,7 +184,7 @@ it('ignores superseded downloads and keeps the current actor after a corrupt rep
     cache.update(camera, 0);
     await expect.poll(() => actor.level).toBe(0);
     expect(actor.error).toBeUndefined();
-    expect(downloads).toHaveLength(3);
+    expect(downloads).toEqual(['/nested/art/0', '/nested/art/3', '/nested/art/2', '/nested/art/0']);
 });
 
 it('cancels live downloads on scene destruction without waking the dead scene', async () => {
@@ -200,6 +198,7 @@ it('cancels live downloads on scene destruction without waking the dead scene', 
     });
     cache.place('rallar-explorer', parent);
     cache.update(camera, 0);
+    await expect.poll(() => downloads.length).toBe(1);
     scene.dispose();
     expect(signals[0].aborted).toBe(true);
     slow.resolve(response(0));
@@ -623,4 +622,24 @@ it('refuses foreign items and cycles without taking ownership', () => {
     actor.dispose();
     expect(ancestor.isDisposed()).toBe(false);
     expect(foreign.isDisposed()).toBe(false);
+});
+
+it('warms the coarsest eligible level and measures its retained GLB and texture estimate', async () => {
+    const signal = new AbortController().signal;
+    models.setQuality('low');
+    expect((await models.prefetch('hero', signal)).left).toBeInstanceOf(Error);
+    expect((await models.prefetch('rallar-explorer', signal)).right).toBe(true);
+    expect(models.diagnostics().sources).toEqual({
+        retained: 1,
+        pending: 0,
+        idle: 1,
+        budgetBytes: 16 * 1024 * 1024,
+        estimatedBytes: levels[3].bytes.byteLength + levels[3].textureBytes,
+        evictions: 0
+    });
+    const actor = models.place('rallar-explorer', parent);
+    models.update(camera, 0);
+    await expect.poll(() => actor.level).toBe(3);
+    expect(downloads).toEqual(['/nested/art/3']);
+    expect(models.diagnostics().sources.idle).toBe(0);
 });

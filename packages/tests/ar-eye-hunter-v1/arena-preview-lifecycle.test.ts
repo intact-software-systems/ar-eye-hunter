@@ -443,8 +443,8 @@ it.each([
     const scene = new Scene(engine);
     const models = new AdaptiveModels(scene, {
         files: {
-            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, clipSeconds: {} }],
-            'atlas-beacon': [{ file: 'beacon.glb', heightMetres: 2.93, textureSize: 256, clipSeconds: {} }]
+            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, bytes: 100, textureBytes: 0, clipSeconds: {} }],
+            'atlas-beacon': [{ file: 'beacon.glb', heightMetres: 2.93, textureSize: 256, bytes: 100, textureBytes: 0, clipSeconds: {} }]
         },
         baseUrl: '/',
         quality: 'auto',

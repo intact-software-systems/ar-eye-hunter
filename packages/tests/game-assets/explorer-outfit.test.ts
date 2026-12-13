@@ -7,7 +7,7 @@ import { ExplorerOutfit } from '../../game-assets/explorer-outfit.ts';
 import { placeExplorer } from '../../game-assets/place-explorer.ts';
 
 import { ModelScene } from './model-scene.ts';
-import { prepareModelLevels } from './prepare-model-levels.ts';
+import { prepareModelLevels, toModelLevels } from './prepare-model-levels.ts';
 
 it.each(['rallar-explorer', 'rallar-scout'] as const)('changes accessories on %s through loading, hiding and switching detail', async (id) => {
     const levels = await prepareModelLevels(id);
@@ -20,7 +20,7 @@ it.each(['rallar-explorer', 'rallar-scout'] as const)('changes accessories on %s
         const ready = Promise.withResolvers<void>();
         const models = new AdaptiveModels(scene, {
             baseUrl: '',
-            files: { [id]: levels.map(({ textureSize, clipSeconds }, index) => ({ file: String(index), heightMetres: 1.879, textureSize, clipSeconds })) },
+            files: { [id]: toModelLevels(levels, 1.879) },
             quality: 'ultra',
             fetch: async (url) => {
                 await ready.promise;

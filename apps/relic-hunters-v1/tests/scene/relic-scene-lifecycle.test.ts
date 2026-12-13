@@ -412,7 +412,7 @@ function createFixture(
         materials: createFacilityMaterials(scene),
         modelFiles: {
             'rallar-explorer': [],
-            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, clipSeconds: {} }]
+            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, bytes: 100, textureBytes: 0, clipSeconds: {} }]
         },
         layouts,
         firstPersonRig: { root: new TransformNode('visor', scene) },

@@ -43,7 +43,7 @@ beforeEach(() => {
     return () => rmSync(root, { recursive: true, force: true });
 });
 
-it('supplies authored clip durations through Vite before any model downloads', async () => {
+it('supplies clip durations and source estimates through Vite before any model downloads', async () => {
     const pillar = readDescription('signal-pillar');
     mkdirSync(join(root, 'assets/3d', pillar.id));
     copyFileSync('assets/3d/signal-pillar/signal-pillar.glb', source(pillar));
@@ -56,6 +56,7 @@ it('supplies authored clip durations through Vite before any model downloads', a
         plugins: [createGameAssetPlugin(directory)]
     }, 'build');
     const files = JSON.parse(config.define?.['import.meta.env.GAME_ASSET_FILES']);
+    const index = JSON.parse(readFileSync(join(directory, '.artifacts/game-assets/index.json'), 'utf8'));
     const timings = {
         [explorer.id]: {
             Idle: 3,
@@ -70,8 +71,10 @@ it('supplies authored clip durations through Vite before any model downloads', a
     };
     for (const [id, clipSeconds] of Object.entries(timings)) {
         expect(files[id]).toHaveLength(4);
-        for (const level of files[id]) {
+        for (const [detail, level] of files[id].entries()) {
             expect(level.clipSeconds).toEqual(clipSeconds);
+            expect(level.bytes).toBe(index[id][detail].bytes);
+            expect(level.textureBytes).toBe(index[id][detail].textureBytes);
         }
     }
 });

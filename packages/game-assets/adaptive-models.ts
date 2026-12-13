@@ -4,6 +4,8 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
+import { Either } from '../shared/resilience/Either.ts';
+
 import { EnvironmentReflections } from './apply-environment.ts';
 import {
     computeLayoutTranslation,
@@ -18,6 +20,7 @@ import {
 } from './model-placement.ts';
 import { computeModelProjection } from './model-projection.ts';
 import {
+    resolveModelLevel,
     resolveModelQuality,
     type ModelDevice,
     type ModelLevel,
@@ -31,6 +34,7 @@ export type { AdaptiveModel, ModelStatus };
 
 export namespace AdaptiveModels {
     export interface Config {
+        readonly sourceBudgetBytes?: number;
         readonly files: Readonly<Record<string, readonly ModelLevel[]>>;
         readonly baseUrl: string;
         readonly quality: ModelQuality;
@@ -44,6 +48,7 @@ export namespace AdaptiveModels {
     }
     export interface Diagnostics {
         readonly quality: ResolvedModelQuality;
+        readonly sources: SceneModels.Diagnostics;
         readonly placements: readonly ModelStatus[];
         readonly failures: readonly string[];
     }
@@ -67,7 +72,16 @@ export class AdaptiveModels {
     constructor(scene: Scene, config: AdaptiveModels.Config) {
         this.scene = scene;
         this.config = config;
-        this.cache = new SceneModels(scene, config.fetch);
+        const estimatedBytes = new Map<string, number>();
+        for (const levels of Object.values(config.files)) {
+            for (const level of levels) {
+                estimatedBytes.set(config.baseUrl + level.file, level.bytes + level.textureBytes);
+            }
+        }
+        this.cache = new SceneModels(scene, config.fetch, {
+            budgetBytes: config.sourceBudgetBytes ?? 16 * 1024 * 1024,
+            estimatedBytes
+        });
         this.choice = config.quality;
         const browser = globalThis.navigator;
         this.device = {
@@ -111,6 +125,22 @@ export class AdaptiveModels {
             this.shadows = new ModelShadows(key);
         }
         this.shadows.addFloor(floor, exposure);
+    }
+
+    /** Warm the distant detail band without creating a placement or pinning its source. */
+    async prefetch(id: string, signal: AbortSignal): Promise<Either<Error, true>> {
+        const levels = this.config.files[id] ?? [];
+        const index = resolveModelLevel({
+            levels,
+            pixels: 0,
+            previous: undefined,
+            quality: this.quality,
+            maxTextureSize: this.device.maxTextureSize
+        });
+        if (index === undefined) {
+            return Either.ofLeft(new Error('No eligible level for ' + id));
+        }
+        return this.cache.prefetch(this.config.baseUrl + levels[index].file, signal);
     }
 
     place(id: string, parent: TransformNode): AdaptiveModel {
@@ -196,7 +226,7 @@ export class AdaptiveModels {
                 failures.add(placement.error);
             }
         }
-        return { quality: this.quality, placements, failures: [...failures] };
+        return { quality: this.quality, sources: this.cache.diagnostics(), placements, failures: [...failures] };
     }
 
     dispose(): void {

@@ -24,8 +24,10 @@ export async function createGameAssetPlugin(appDirectory: string): Promise<Plugi
             const folder = environment.command === 'build' ? 'assets' : '.artifacts/game-assets';
             const files: Record<string, ModelLevel[]> = {};
             for (const [id, levels] of Object.entries(index)) {
-                files[id] = levels.map(({ file, heightMetres, textureSize, clipSeconds }) => ({
+                files[id] = levels.map(({ file, bytes, textureBytes, heightMetres, textureSize, clipSeconds }) => ({
                     file: `${folder}/${file}`,
+                    bytes,
+                    textureBytes,
                     heightMetres,
                     textureSize,
                     clipSeconds

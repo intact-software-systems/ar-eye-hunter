@@ -4,12 +4,16 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
 
 import { ModelScene } from './model-scene.ts';
-import { prepareModelLevels } from './prepare-model-levels.ts';
+import { prepareModelLevels, toModelLevels } from './prepare-model-levels.ts';
 
 it('keeps a bounded local caster set on explicit Ultra and restores the floor when leaving it', async () => {
     const levels = await prepareModelLevels('signal-pillar');
@@ -27,7 +31,7 @@ it('keeps a bounded local caster set on explicit Ultra and restores the floor wh
         vi.spyOn(engine, 'version', 'get').mockReturnValue(2);
         const models = new AdaptiveModels(scene, {
             baseUrl: '',
-            files: { pillar: levels.map(({ textureSize, clipSeconds }, index) => ({ file: String(index), heightMetres: 4.8, textureSize, clipSeconds })) },
+            files: { pillar: toModelLevels(levels, 4.8) },
             quality: 'ultra',
             fetch: async (url) => fixture.response(String(url)),
             requestRedraw: () => {}
