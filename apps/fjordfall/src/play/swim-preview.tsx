@@ -37,7 +37,8 @@ export function SwimPreview({ world, paused }: { world: FjordWorld; paused: bool
             const dt = Math.max(0, Math.min(.1, (now - last) / 1000));
             last = now;
             const frame = session.advance(frozen.current ? 0 : dt, idleInput);
-            const fish = frame.poses[0];
+            const released = current.objects.at(-1)!;
+            const fish = frame.poses.find((pose) => pose.id === released.id) ?? released;
             const camera = { ...frame.camera, x: fish.x, y: 2.4, z: fish.z + 5, pitch: -.56, yaw: 0 };
             scene.play({ ...frame, camera }, dt);
             request = requestAnimationFrame(render);

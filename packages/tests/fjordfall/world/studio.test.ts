@@ -989,3 +989,25 @@ it('releases a late grant after the player switches away', async () => {
     expect(leases.release).toHaveBeenCalled();
     expect(studio.snapshot().editing).toBeUndefined();
 });
+
+it('leaves the source open and preserves the destination when a release write fails', async () => {
+    const studio = await openStudio();
+    await studio.files.save();
+    const target = studio.snapshot().world;
+    await studio.files.newWorld();
+    const source = studio.snapshot().world;
+    const item = { ...createObject(target, 'new', { x: 4, z: 3 }), sketch: target.sketch };
+    const save = vi.spyOn(WorldLibrary.prototype, 'save').mockResolvedValueOnce('Conflict');
+    try {
+        await studio.files.addCreation(target, item);
+        expect(studio.snapshot().world).toBe(source);
+        expect(studio.snapshot().busy).toBe(false);
+        expect(studio.snapshot().notice).toMatch(/changed/i);
+        await studio.files.switchWorld(target.id);
+        expect(studio.snapshot().world).toEqual(target);
+    }
+    finally {
+        save.mockRestore();
+        await studio.files.dispose();
+    }
+});

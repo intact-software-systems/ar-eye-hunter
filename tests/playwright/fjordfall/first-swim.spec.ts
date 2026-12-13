@@ -84,3 +84,28 @@ test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
         depth: .32
     }, { x: swimmer.x, z: swimmer.z, depth: .32 }]);
 });
+
+test('return to the saved lagoon and release another independent swimmer', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    for (const choice of ['Archipelago', 'Archipelago · 1 object']) {
+        await button(page, 'Bring to life').click();
+        await button(page, 'Swim').click();
+        await button(page, 'Choose world').click();
+        await button(page, choice).click();
+        await button(page, 'Release fish').click();
+        await button(page, 'Edit world').click();
+        if (choice === 'Archipelago') {
+            await button(page, 'Worlds').click();
+            await button(page, 'Fjordfall · 0 objects · 2').click();
+            await button(page, 'Create').click();
+        }
+    }
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(2);
+    const [a, b] = world.objects;
+    expect(a.id).not.toBe(b.id);
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(4.4);
+});

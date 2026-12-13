@@ -26,7 +26,23 @@ export function swimmingWater(terrain: Terrain, point: GroundPoint, clearance: S
     return true;
 }
 
-export function findLagoon(terrain: Terrain, clearance: SwimClearance) {
+const viewingDistance = 10;
+function clearChannel(terrain: Terrain, shore: GroundPoint) {
+    const x = Math.floor(shore.x);
+    for (let distance = 1; distance <= viewingDistance; distance++) {
+        const z = Math.floor(shore.z) - distance;
+        if (terrainCell(terrain, { x, z, y: -1 }) !== 'Water' || groundLevel(terrain, { x, z }) !== 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+export function findLagoon(
+    terrain: Terrain,
+    clearance: SwimClearance,
+    occupied: readonly (GroundPoint & { radius: number; })[] = []
+) {
     const margin = { ...clearance, radius: clearance.radius + 1 };
     for (let ring = 0; ring <= Math.min(96, terrain.size / 2); ring++) {
         for (let offset = -ring; offset <= ring; offset++) {
@@ -35,18 +51,20 @@ export function findLagoon(terrain: Terrain, clearance: SwimClearance) {
                 if (terrainCell(terrain, { x: dx, z: dz, y: -1 }) === 'Water' || groundLevel(terrain, shore) !== 0) {
                     continue;
                 }
-                for (let distance = 1; distance <= 10; distance++) {
-                    const point = { x: dx, z: dz - distance };
-                    if (terrainCell(terrain, { ...point, y: -1 }) !== 'Water' || groundLevel(terrain, point) !== 0) {
-                        break;
-                    }
-                    if (distance < 10) {
-                        continue;
-                    }
-                    const water = { x: shore.x, z: shore.z - distance };
-                    if (swimmingWater(terrain, water, margin)) {
-                        return { water, shore };
-                    }
+                if (!clearChannel(terrain, shore)) {
+                    continue;
+                }
+                const water = { x: shore.x, z: shore.z - viewingDistance };
+                if (
+                    occupied.some((other) =>
+                        Math.hypot(other.x - water.x, other.z - water.z) < margin.radius + other.radius ||
+                        Math.hypot(other.x - shore.x, other.z - shore.z) < 1 + other.radius
+                    )
+                ) {
+                    continue;
+                }
+                if (swimmingWater(terrain, water, margin)) {
+                    return { water, shore };
                 }
             }
         }

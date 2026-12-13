@@ -6,7 +6,7 @@ import {
     readVersionFile,
     type LibraryVersion
 } from '../library/library-version.ts';
-import type { FjordWorld } from './fjord-world.ts';
+import type { FjordWorld, WorldObject } from './fjord-world.ts';
 import type { StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
 import type { WorkspaceState } from './workspace-slot.ts';
@@ -91,6 +91,50 @@ export class StudioFiles {
             busy: false,
             draftNotice
         }, state);
+    }
+    async addCreation(target: FjordWorld, item: WorldObject) {
+        const view = this.snapshot();
+        if (
+            view.busy || view.status !== 'Saved' || view.draftSaving || view.world.id === target.id ||
+            !view.worlds.includes(target)
+        ) {
+            return;
+        }
+        this.publish({ busy: true });
+        const library = this.dependencies.library;
+        const { state, draftNotice } = await library.readWorkspace(target);
+        if (this.disposed) {
+            return;
+        }
+        if (draftNotice || state?.pending || state?.editing) {
+            this.publish({ busy: false, notice: draftNotice || 'Finish the edit in that world first.' });
+            return;
+        }
+        const world = { ...target, objects: [...target.objects, item] };
+        const result = await library.save(world, () => {});
+        if (this.disposed) {
+            return;
+        }
+        if (result !== 'Saved') {
+            this.publish({
+                busy: false,
+                notice: result === 'Conflict'
+                    ? 'That world changed. Reopen it before placing a copy.'
+                    : 'Could not save this creation. Check available storage.'
+            });
+            return;
+        }
+        const next = state && { ...state, mode: 'Build' as const, selected: item.id };
+        const notice = next ? await library.saveWorkspace(world, next) : '';
+        if (!this.disposed) {
+            this.publish({
+                world,
+                worlds: [world, ...view.worlds.filter((entry) => entry.id !== world.id)],
+                busy: false,
+                draftNotice: notice ?? '',
+                notice: ''
+            }, next);
+        }
     }
     newWorld() {
         return this.switchWorld(this.dependencies.library.create());

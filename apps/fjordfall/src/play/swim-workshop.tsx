@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { copyWorld } from '../library/copy-world.ts';
 import { createTerrain } from '../terrain/landscapes.ts';
 import { findLagoon } from '../terrain/swimming-water.ts';
-import { createWorld, type WorldObject } from '../world/fjord-world.ts';
+import { createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { SwimPath } from './swim-path.tsx';
@@ -16,10 +16,18 @@ interface WorkshopProps {
     readonly item: WorldObject;
 }
 
-type Destination = 'Archipelago' | 'Fjordfall';
+type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
 function prepareIsland({ studio, item }: WorkshopProps, destination: Destination) {
-    const terrain = createTerrain(destination, 256, destination === 'Archipelago' ? 715 : 7);
-    const lagoon = findLagoon(terrain, swimClearance(item));
+    const terrain = typeof destination === 'string'
+        ? createTerrain(destination, 256, destination === 'Archipelago' ? 715 : 7)
+        : destination.terrain;
+    if (!terrain) {
+        return { error: 'Choose a landscape with water.' };
+    }
+    const occupied = typeof destination === 'string'
+        ? []
+        : destination.objects.map((other) => ({ x: other.x, z: other.z, radius: swimClearance(other).radius }));
+    const lagoon = findLagoon(terrain, swimClearance(item), occupied);
     if (!lagoon) {
         return { error: 'This creation needs deeper water. Try a smaller shape.' };
     }
@@ -29,7 +37,12 @@ function prepareIsland({ studio, item }: WorkshopProps, destination: Destination
         return { error: copy.left };
     }
     const fish = { ...copy.right.objects[0], ...lagoon.water, solid: false };
-    return { island: { ...copy.right, terrain, name: destination }, fish };
+    return {
+        island: typeof destination === 'string'
+            ? { ...copy.right, terrain, name: destination, objects: [] }
+            : destination,
+        fish
+    };
 }
 
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
@@ -53,7 +66,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
         open,
         destination
     ]);
-    const world = useMemo(() => {
+    const trial = useMemo(() => {
         if (!prepared?.island) {
             return;
         }
@@ -63,15 +76,22 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
             radius: 6,
             route
         };
-        return { ...prepared.island, objects: [{ ...prepared.fish, speed, swim }] };
+        const fish = { ...prepared.fish, speed, swim };
+        return { fish, world: { ...prepared.island, objects: [...prepared.island.objects, fish] } };
     }, [prepared, speed, near, route]);
+    const world = trial?.world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
     async function release(play: boolean) {
-        if (!world || issue || studio.snapshot().busy) {
+        if (!world || !trial || issue || studio.snapshot().busy) {
             return;
         }
-        await studio.files.switchWorld(world);
+        if (typeof destination === 'string') {
+            await studio.files.switchWorld(world);
+        }
+        else {
+            await studio.files.addCreation(destination, trial.fish);
+        }
         if (play && studio.snapshot().world.id === world.id) {
             studio.mode('Play');
         }
@@ -105,7 +125,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                     <button onClick={() => dialog.current!.close()}>Cancel</button>
                 </div>
                 {issue && <p role="alert">{issue}</p>}
-                {world && (
+                {world && trial && (
                     <>
                         <div className="swim-window">
                             {!issue && <SwimPreview world={world} paused={paused} />}
@@ -148,12 +168,19 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                                     <Waves />Archipelago
                                 </button>
                                 <button onClick={() => choose('Fjordfall')}>New Fjordfall</button>
+                                {view.worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== view.world.id)
+                                    .map((slot) => (
+                                        <button key={slot.id} onClick={() => choose(slot)}>
+                                            {slot.name} · {slot.objects.length}{' '}
+                                            {slot.objects.length === 1 ? 'object' : 'objects'}
+                                        </button>
+                                    ))}
                             </>
                         )}
                         {step === 3 && (
                             <>
-                                <SwimPath fish={world.objects[0]} route={route} change={setRoute} />
-                                <span>{destination} · {world.objects[0].swim.mode}</span>
+                                <SwimPath fish={trial.fish} route={route} change={setRoute} />
+                                <span>{world.name} · {trial.fish.swim.mode}</span>
                                 <small>Start on shore. Your original stays in {view.world.name}.</small>
                                 {view.notice && <span role="status">{view.notice}</span>}
                                 <button
