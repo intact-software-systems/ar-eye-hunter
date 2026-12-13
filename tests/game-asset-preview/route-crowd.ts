@@ -4,8 +4,10 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { AdaptiveModel, AdaptiveModels } from '../../packages/game-assets/adaptive-models.ts';
 import { placeExplorer } from '../../packages/game-assets/place-explorer.ts';
 
+export const circuitSeconds = 15;
+
 export function followRoute(camera: FreeCamera, seconds: number): void {
-    const phase = 2 * Math.PI * seconds / 15 + 0.35;
+    const phase = 2 * Math.PI * seconds / circuitSeconds + 0.35;
     camera.position.z = 30 - 48 * Math.cos(phase);
     camera.position.x = 2.5 * Math.sin(phase * 2);
     camera.rotation.y = Math.PI / 2 * (1 - Math.tanh(9 * Math.sin(phase)));

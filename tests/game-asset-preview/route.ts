@@ -2,6 +2,7 @@ import { Engine } from '@babylonjs/core/Engines/engine.js';
 
 import { modelQualityChoices } from '../../packages/game-assets/model-quality.ts';
 
+import { circuitSeconds } from './route-crowd.ts';
 import { catalog } from './studio-catalog.ts';
 import type { StudioLayout } from './vite.config.ts';
 import { WorldRoute } from './world-route.ts';
@@ -35,6 +36,7 @@ play.onclick = () => {
     playing = !playing;
     play.textContent = playing ? 'Pause' : 'Play';
 };
+scrub.max = String(circuitSeconds - Number(scrub.step));
 scrub.oninput = () => {
     if (playing) {
         play.click();
@@ -63,8 +65,8 @@ function restart(): void {
     engine.runRenderLoop(() => {
         const delta = playing ? Math.min(.1, engine.getDeltaTime() / 1000) : 0;
         if (playing) {
-            time = (time + delta) % 15;
-            scrub.valueAsNumber = time;
+            time += delta;
+            scrub.valueAsNumber = time % circuitSeconds;
         }
         current.advance(time, delta);
         current.scene.render();
@@ -83,7 +85,7 @@ function showReadings(world: WorldRoute): void {
         sources: sources.retained,
         evictions: sources.evictions,
         memory: (sources.estimatedBytes / 1048576).toFixed(2) + ' MiB',
-        time: time.toFixed(2) + ' / 15 s',
+        time: 'Lap ' + (1 + Math.floor(time / circuitSeconds)) + ' · ' + (time % circuitSeconds).toFixed(2) + ' s',
         status: failures[0] ?? (sources.pending ? 'Loading…' : 'Ready')
     };
     for (const [id, value] of Object.entries(readings)) {
