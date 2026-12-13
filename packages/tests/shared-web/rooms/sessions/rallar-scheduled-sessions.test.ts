@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import type { SelectedViewWatch } from '@shared-web/browser/api/selected-view-watch.ts';
+import { SelectedViewWatch } from '@shared-web/browser/api/selected-view-watch.ts';
+import { writeSelectedViewWatch } from '@shared-web/browser/api/write-selected-view-watch.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
+import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { decodeGroupSessionPreview } from '@shared/api/group-sessions/decode-group-session-preview.ts';
@@ -31,6 +33,15 @@ const preview: GroupSessionPreview = {
 };
 const alice: AuthSession = { clientId: 'alice', sessionId: 'alice-session', username: 'alice', accessToken: 'test', expiresAtEpochMs: 9_999_999_999_999 };
 const cleanups: (() => void)[] = [];
+
+async function interruptedResponse(): Promise<Response> {
+    return new Response(new ReadableStream({
+        pull(controller) {
+            controller.error(new TypeError('Response interrupted'));
+        }
+    }));
+}
+
 afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
     vi.useRealTimers();
@@ -219,7 +230,7 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState().sessions[0]?.timing.phase).toBe('lobby');
     });
 
-    it.each(['connected', 'recovering'] as const)('refreshes host attendance at the observed expiry without a session notice while %s', async (connection) => {
+    it.each(['connected', 'slow clock', 'clock HTTP 503', 'clock offline', 'clock response interrupted'] as const)('refreshes host attendance at the observed expiry without a session notice (%s)', async (connection) => {
         vi.useFakeTimers();
         vi.setSystemTime(50_000);
         const test = new ScheduleBrowserFixture();
@@ -237,8 +248,17 @@ describe('scheduled-session browser ownership', () => {
         await test.owner.select(ref);
         await vi.advanceTimersByTimeAsync(59_999);
         expect(test.owner.getState().selected?.attendance?.offered).toBe(1);
-        if (connection === 'recovering') {
+        if (connection !== 'connected') {
             const samples = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+                if (connection === 'clock HTTP 503') {
+                    return new Response(null, { status: 503 });
+                }
+                if (connection === 'clock offline') {
+                    throw new TypeError('Failed to fetch');
+                }
+                if (connection === 'clock response interrupted') {
+                    return interruptedResponse();
+                }
                 await new Promise((resolve) => setTimeout(resolve, 600));
                 return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
             });
@@ -256,12 +276,14 @@ describe('scheduled-session browser ownership', () => {
             });
         }
         await vi.advanceTimersByTimeAsync(1);
-        if (connection === 'recovering') {
-            await vi.advanceTimersByTimeAsync(6_000);
+        if (connection !== 'connected') {
+            if (connection === 'slow clock') {
+                await vi.advanceTimersByTimeAsync(6_000);
+            }
             expect(test.owner.getState()).toMatchObject({
                 sessions: [directoryEntry],
                 selected: null,
-                error: 'Remote clock request exceeds the allowed round-trip time.'
+                error: connection === 'slow clock' ? 'Remote clock request exceeds the allowed round-trip time.' : expect.any(String)
             });
             await vi.advanceTimersByTimeAsync(24_000);
         }
@@ -269,6 +291,42 @@ describe('scheduled-session browser ownership', () => {
         const reads = test.api.read.mock.calls.length;
         await vi.advanceTimersByTimeAsync(30_000);
         expect(test.api.read).toHaveBeenCalledTimes(reads);
+    });
+
+    it.each([
+        ['watch', 'offline'],
+        ['watch', 'interrupted'],
+        ['read', 'offline'],
+        ['read', 'interrupted']
+    ])('recovers a selected preview after the %s exhausts transport retries (%s)', async (operation, fault) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const watch = new SelectedViewWatch({
+            createId: () => crypto.randomUUID(),
+            change: (input) => writeSelectedViewWatch({ ...scope, family: 'session-preview' }, input)
+        });
+        if (operation === 'watch') {
+            test.watch.select.mockImplementation((input) => watch.select(input));
+        }
+        else {
+            test.api.read.mockImplementation(scheduledSessionHttpApi.read);
+        }
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(
+            fault === 'interrupted' ? interruptedResponse : async () => { throw new TypeError('Failed to fetch'); }
+        );
+        cleanups.push(() => requests.mockRestore());
+        const refresh = test.owner.refresh();
+        await vi.advanceTimersByTimeAsync(1_500);
+        await refresh;
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: expect.any(String) });
+        requests.mockImplementation(async (url) => {
+            const requestId = String(url).split('/').at(-1);
+            return Response.json(operation === 'read' ? preview : { status: 'applied', resourceId: ref.groupId, registrationId: requestId, requestId });
+        });
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ selected: preview, error: null });
     });
 
     it.each(['recover', 'stop', 'replace', 'refused'] as const)('limits preview recovery to the current authorized selection after %s', async (outcome) => {
