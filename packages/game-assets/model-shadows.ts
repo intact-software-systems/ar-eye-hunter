@@ -1,5 +1,5 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera.js';
-import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
+import type { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
@@ -7,6 +7,12 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 
 import type { AdaptiveModel } from './model-placement.ts';
 import type { SceneModel } from './scene-models.ts';
+
+interface FloorReceiver {
+    readonly exposure: ModelShadows.Exposure | undefined;
+    readonly remove: () => void;
+    previouslyReceivedShadows: boolean;
+}
 
 export namespace ModelShadows {
     export interface Exposure {
@@ -19,6 +25,7 @@ export namespace ModelShadows {
 export class ModelShadows {
     private readonly key: DirectionalLight;
     private readonly floors = new Map<AbstractMesh, FloorReceiver>();
+    private readonly exposures = new Map<StandardMaterial, FloorExposure>();
     private readonly centre = new Vector3();
     private readonly forward: Vector3;
     private readonly nearby: SceneModel[] = [];
@@ -33,11 +40,15 @@ export class ModelShadows {
         if (this.floors.has(floor)) {
             return;
         }
-        const receiver = new FloorReceiver(floor, exposure, () => this.floors.delete(floor));
+        const receiver = {
+            exposure,
+            previouslyReceivedShadows: floor.receiveShadows,
+            remove: () => this.removeFloor(floor)
+        };
         this.floors.set(floor, receiver);
         floor.onDisposeObservable.addOnce(receiver.remove);
         if (this.active) {
-            receiver.apply(true);
+            this.enableFloor(floor, receiver);
         }
     }
 
@@ -52,8 +63,8 @@ export class ModelShadows {
                 return;
             }
             this.active = new ShadowPass(this.key);
-            for (const receiver of this.floors.values()) {
-                receiver.apply(true);
+            for (const [floor, receiver] of this.floors) {
+                this.enableFloor(floor, receiver);
             }
         }
         camera.getDirectionToRef(this.forward, this.centre);
@@ -86,44 +97,75 @@ export class ModelShadows {
         return Vector3.DistanceSquared(model.absolutePosition, this.centre);
     }
 
+    private enableFloor(floor: AbstractMesh, receiver: FloorReceiver): void {
+        receiver.previouslyReceivedShadows = floor.receiveShadows;
+        floor.receiveShadows = true;
+        const { exposure } = receiver;
+        if (exposure) {
+            const colours = this.exposures.get(exposure.material) ?? new FloorExposure(exposure.material);
+            this.exposures.set(exposure.material, colours);
+            colours.apply(exposure);
+        }
+    }
+
+    private removeFloor(floor: AbstractMesh): void {
+        const exposure = this.floors.get(floor)?.exposure;
+        this.floors.delete(floor);
+        const colours = exposure && this.exposures.get(exposure.material);
+        if (!colours) {
+            return;
+        }
+
+        // One material has one colour. The last remaining registration supplies its exposure.
+        let last: ModelShadows.Exposure | undefined;
+        for (const receiver of this.floors.values()) {
+            if (receiver.exposure?.material === exposure.material) {
+                last = receiver.exposure;
+            }
+        }
+        if (last) {
+            colours.apply(last);
+            return;
+        }
+        colours.restore();
+        this.exposures.delete(exposure.material);
+    }
+
     private stop(): void {
         if (!this.active) {
             return;
         }
         this.active.dispose();
         this.active = undefined;
-        for (const receiver of this.floors.values()) {
-            receiver.apply(false);
+        for (const [floor, receiver] of this.floors) {
+            floor.receiveShadows = receiver.previouslyReceivedShadows;
         }
+        for (const colours of this.exposures.values()) {
+            colours.restore();
+        }
+        this.exposures.clear();
     }
 }
 
-class FloorReceiver {
-    private readonly floor: AbstractMesh;
-    private previouslyReceivedShadows = false;
-    private readonly exposure: ModelShadows.Exposure | undefined;
+class FloorExposure {
+    private readonly material: StandardMaterial;
     private readonly emissive;
     private readonly diffuse;
-    readonly remove: () => void;
 
-    constructor(floor: AbstractMesh, exposure: ModelShadows.Exposure | undefined, remove: () => void) {
-        this.remove = remove;
-        this.floor = floor;
-        this.exposure = exposure;
-        this.emissive = exposure?.material.emissiveColor.clone();
-        this.diffuse = exposure?.material.diffuseColor.clone();
+    constructor(material: StandardMaterial) {
+        this.material = material;
+        this.emissive = material.emissiveColor.clone();
+        this.diffuse = material.diffuseColor.clone();
     }
 
-    apply(active: boolean): void {
-        if (active) {
-            this.previouslyReceivedShadows = this.floor.receiveShadows;
-        }
-        this.floor.receiveShadows = active || this.previouslyReceivedShadows;
-        if (this.exposure && this.emissive && this.diffuse) {
-            const { material, emissive, diffuse } = this.exposure;
-            this.emissive.scaleToRef(active ? emissive : 1, material.emissiveColor);
-            this.diffuse.scaleToRef(active ? diffuse : 1, material.diffuseColor);
-        }
+    apply(exposure: ModelShadows.Exposure): void {
+        this.emissive.scaleToRef(exposure.emissive, this.material.emissiveColor);
+        this.diffuse.scaleToRef(exposure.diffuse, this.material.diffuseColor);
+    }
+
+    restore(): void {
+        this.material.emissiveColor.copyFrom(this.emissive);
+        this.material.diffuseColor.copyFrom(this.diffuse);
     }
 }
 

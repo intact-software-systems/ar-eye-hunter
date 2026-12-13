@@ -11,10 +11,61 @@ import {
 } from 'vitest';
 
 import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
+import { ModelShadows } from '../../game-assets/model-shadows.ts';
 
 import { ModelScene } from './model-scene.ts';
 import { prepareModelLevels, toModelLevels } from './prepare-model-levels.ts';
 import { replayFrames } from './replay-frames.ts';
+
+it.each(['replacement', 'overlap'])('preserves shared floor colours through %s', (transition) => {
+    const { scene, engine } = new ModelScene(new Map());
+    try {
+        vi.spyOn(engine, 'version', 'get').mockReturnValue(2);
+        engine.getCaps().depthTextureExtension = true;
+        const camera = new FreeCamera('camera', new Vector3(0, 1, 0), scene);
+        const shadows = new ModelShadows(new DirectionalLight('sun', new Vector3(0.55, -0.65, 0.76), scene));
+        const material = new StandardMaterial('grid', scene);
+        material.emissiveColor.set(1, 1, 1);
+        material.diffuseColor.set(0.5, 0.5, 0.5);
+        const first = MeshBuilder.CreateGround('first', {}, scene);
+        first.material = material;
+        shadows.addFloor(first, { material, diffuse: 0.67, emissive: 0.14 });
+        shadows.update(camera, true, new Set());
+        if (transition === 'replacement') {
+            first.dispose();
+            shadows.update(camera, true, new Set());
+            expect(material.emissiveColor.r).toBe(1);
+            expect(material.diffuseColor.r).toBe(0.5);
+        }
+
+        const second = MeshBuilder.CreateGround('second', {}, scene);
+        second.material = material;
+        shadows.addFloor(second, { material, diffuse: 0.67, emissive: 0.14 });
+        shadows.update(camera, true, new Set());
+        expect(material.emissiveColor.r).toBeCloseTo(0.14);
+        expect(material.diffuseColor.r).toBeCloseTo(0.335);
+        if (transition === 'overlap') {
+            const top = MeshBuilder.CreateGround('top', {}, scene);
+            top.material = material;
+            shadows.addFloor(top, { material, diffuse: 0.8, emissive: 0.5 });
+            expect(material.emissiveColor.r).toBeCloseTo(0.5);
+            expect(material.diffuseColor.r).toBeCloseTo(0.4);
+            first.dispose();
+            expect(material.emissiveColor.r).toBeCloseTo(0.5);
+            top.dispose();
+            expect(material.emissiveColor.r).toBeCloseTo(0.14);
+            expect(material.diffuseColor.r).toBeCloseTo(0.335);
+        }
+
+        shadows.update(camera, false, new Set());
+        expect(material.emissiveColor.r).toBe(1);
+        expect(material.diffuseColor.r).toBe(0.5);
+        shadows.dispose();
+    }
+    finally {
+        engine.dispose();
+    }
+});
 
 it('keeps a bounded local caster set on explicit Ultra and restores the floor when leaving it', async () => {
     const levels = await prepareModelLevels('signal-pillar');
