@@ -2,6 +2,7 @@ import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
 import { sweep, type PlaySpace } from './play-space.ts';
+import { swim } from './swim.ts';
 import { unloadCargo } from './unload-cargo.ts';
 
 export function moveObjects(players: readonly Participant[], space: PlaySpace, tick: number) {
@@ -24,6 +25,10 @@ export function moveObjects(players: readonly Participant[], space: PlaySpace, t
         }
         const options = body.item.abilities;
         if (body.carrier || body.broken || space.occupied.has(body)) {
+            continue;
+        }
+        if (body.item.swim) {
+            swim(body, { space, tick, step, players });
             continue;
         }
         const { x, z, yaw } = body.box;

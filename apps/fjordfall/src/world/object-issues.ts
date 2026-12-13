@@ -1,5 +1,6 @@
 import { abilityConflict } from '../abilities/ability.ts';
 import { validateParts } from '../parts/part-selection.ts';
+import { swimIssue } from '../play/swim.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
 import { resolvedActions, teleportIssue } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
@@ -21,6 +22,10 @@ export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordW
         if (hasMovementCycle(item, world)) {
             issues.push('Choose a movement target that does not lead back to this creation.');
         }
+    }
+    const problem = swimIssue(item, world);
+    if (problem) {
+        issues.push(problem);
     }
     const options = item.abilities;
     if (

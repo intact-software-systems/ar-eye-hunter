@@ -1,0 +1,84 @@
+import { expect, it } from 'vitest';
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { findLagoon, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+
+const terrain = createTerrain('Archipelago', 256, 715);
+const { water, shore } = findLagoon(terrain, { radius: 2.3, height: 2 })!;
+const base = { ...createWorld('bay'), terrain };
+const fish: WorldObject = {
+    ...createObject(base, 'fish', water),
+    sketch: createTrout(),
+    speed: 2,
+    solid: false,
+    swim: { mode: 'Free swim', personality: 'Curious', radius: 6, route: [] }
+};
+const world = { ...base, objects: [fish] };
+
+it('replays a submerged swimmer after reload, with visible travel, turns and changing depth', () => {
+    expect(validateWorld(world)).toEqual([]);
+    function replay(hz: number) {
+        const play = new SoloPlay(JSON.parse(JSON.stringify(world)));
+        const frame = play.advance(0, idleInput);
+        expect(frame.camera.x).toBeCloseTo(shore.x);
+        expect(frame.camera.z).toBeCloseTo(shore.z);
+        const poses = [];
+        for (let i = 0; i < hz * 8; i++) {
+            const pose = play.advance(1 / hz, idleInput).poses[0];
+            expect(swimmingWater(terrain, pose, { radius: Math.hypot(4.4, .6) / 2, height: -pose.y })).toBe(true);
+            expect(pose.y).toBeLessThan(-1.55);
+            if ((i + 1) % hz === 0) {
+                poses.push(pose);
+            }
+        }
+        return poses;
+    }
+    const frames = replay(30);
+    expect(frames).toEqual(replay(60));
+    expect(Math.max(...frames.map((p) => Math.hypot(p.x - water.x, p.z - water.z)))).toBeGreaterThan(1);
+    expect(new Set(frames.map((p) => p.yaw)).size).toBeGreaterThan(2);
+    expect(new Set(frames.map((p) => p.y)).size).toBeGreaterThan(2);
+});
+
+it('rejects stranded, conflicting or incomplete swimmers', () => {
+    for (const item of [{ ...fish, x: 0, z: 10 }, setAbility(fish, 'Drive', true), { ...fish, swim: { ...fish.swim!, mode: 'Follow path' as const } }]) {
+        expect(validateWorld({ ...world, objects: [item] })).not.toEqual([]);
+    }
+});
+
+it('follows submerged points and respects a stay-nearby radius', () => {
+    const route = [{ ...water, x: water.x + 1, depth: .25 }];
+    for (const mode of ['Stay nearby', 'Follow path'] as const) {
+        const swimmer = { ...fish, swim: { ...fish.swim!, mode, radius: 1, route: mode === 'Follow path' ? route : [] } };
+        const scene = { ...world, objects: [swimmer] };
+        expect(validateWorld(scene)).toEqual([]);
+        const play = new SoloPlay(scene);
+        let farthest = 0;
+        for (let i = 0; i < 240; i++) {
+            const p = play.advance(1 / 60, idleInput).poses[0];
+            if (mode === 'Follow path') {
+                expect(p.z).toBeCloseTo(water.z);
+            }
+            farthest = Math.max(farthest, Math.hypot(p.x - water.x, p.z - water.z));
+        }
+        expect(farthest).toBeGreaterThan(.85);
+        expect(farthest).toBeLessThanOrEqual(1.001);
+    }
+});
+
+it('rejects routes with a dry gap even when both ends are submerged', () => {
+    const pond = {
+        ...createTerrain('Blank world', 256, 5),
+        edits: Object.fromEntries(
+            Array.from({ length: 17 }, (_, i) => i - 8).filter((x) => x !== 0).flatMap((x) =>
+                Array.from({ length: 7 }, (_, i) => i - 3).flatMap((z) => [-2, -1].map((y) => [[x, y, z].join(','), 'Water' as const]))
+            )
+        )
+    };
+    const swimmer = { ...fish, x: -4, z: 0, swim: { ...fish.swim!, mode: 'Follow path' as const, route: [{ x: 4, z: 0, depth: .1 }] } };
+    expect(validateWorld({ ...world, terrain: pond, objects: [swimmer] })).not.toEqual([]);
+});

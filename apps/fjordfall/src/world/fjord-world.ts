@@ -4,6 +4,7 @@ import type { GameDefinition } from '../games/game-definition.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
+import type { Swimming } from '../play/swim.ts';
 import { orderedRules, withRules, type LinkedRule } from '../rules/linked-rules.ts';
 import { SELF, type ObjectRule, type RuleAction } from '../rules/object-rule.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
@@ -27,6 +28,7 @@ export interface WorldObject extends GroundPoint {
     readonly material?: keyof typeof materials;
     readonly physics?: Physics;
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
+    readonly swim?: Swimming;
     readonly behavior?: Behavior;
     readonly parts?: readonly ObjectPart[];
     readonly abilities?: AbilitySettings;

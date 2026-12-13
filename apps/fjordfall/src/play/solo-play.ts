@@ -1,4 +1,5 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import { swimShore } from './swim.ts';
 
 import { controlsMotion } from '../abilities/ability.ts';
 import type { GameStatus } from '../games/game-definition.ts';
@@ -114,7 +115,7 @@ export class SoloPlay {
     private readonly previewId?: string;
     private readonly previewMode: boolean | 'workshop';
     constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false) {
-        this.spawn = world.game?.spawn;
+        this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
             this.game = new GameSession(world.game);
         }
@@ -126,6 +127,9 @@ export class SoloPlay {
         if (world.terrain) {
             for (const body of this.objects) {
                 body.floor = groundLevel(world.terrain, body.box);
+                if (body.item.swim) {
+                    body.altitude = -body.bounds.height - .12;
+                }
             }
         }
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));

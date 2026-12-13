@@ -3,6 +3,7 @@ import { objectives } from '../games/game-definition.ts';
 import { partIdSchema, partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
+import { personalities, swimModes } from '../play/swim.ts';
 import {
     landscapes,
     sizes,
@@ -94,6 +95,12 @@ export const worldObject = record({
     rules: list(rule, 8)
 }, {
     height: { type: 'number', minimum: 0, maximum: 64 },
+    swim: record({
+        mode: { enum: swimModes },
+        personality: { enum: personalities },
+        radius: integer(1, 50),
+        route: list(record({ x: coordinate, z: coordinate, depth: { type: 'number', minimum: 0, maximum: 32 } }), 32)
+    }),
     disabledRules: list(record({ rule, missing: list(integer(0, 3), 4, 1) }, { position: integer(0, 7) }), 8),
     group: id,
     material: { enum: Object.keys(materials) },
