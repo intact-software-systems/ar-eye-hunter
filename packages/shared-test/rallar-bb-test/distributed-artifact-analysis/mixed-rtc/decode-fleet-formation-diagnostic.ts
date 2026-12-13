@@ -33,15 +33,16 @@ export interface DecodedFleetFormationDiagnostic {
     readonly details: JsonComparisonObject;
 }
 
-export function resolveFleetFormationTopic(event: JsonComparisonObject): FleetFormationTopic | undefined {
-    const payloadTopic = isJsonObject(event.payload) ? event.payload.topic : undefined;
-    if (event.topic === REALTIME_SEND_STARTED || payloadTopic === REALTIME_SEND_STARTED) {
-        return REALTIME_SEND_STARTED;
-    }
-    if (event.topic === FORMATION_CHANGED || payloadTopic === FORMATION_CHANGED) {
-        return FORMATION_CHANGED;
-    }
-    return undefined;
+interface FleetPeerIds {
+    readonly listed: readonly string[];
+    readonly unique: boolean;
+    readonly strictSet: ReadonlySet<string> | undefined;
+}
+
+export function isFleetFormationCandidate(event: JsonComparisonObject, roomRef: GroupRef): boolean {
+    const payload = isJsonObject(event.payload) ? event.payload : undefined;
+    return resolveFleetFormationTopic(event.topic, payload?.topic) !== undefined &&
+        resolveFleetFormationDetails(event, payload, roomRef) !== 'foreign';
 }
 
 export function toFleetFormationDiagnostic(row: JsonComparisonObject): FleetFormationDiagnostic | undefined {
@@ -49,11 +50,11 @@ export function toFleetFormationDiagnostic(row: JsonComparisonObject): FleetForm
     if (!isJsonObject(event) || typeof agentId !== 'string') {
         return undefined;
     }
-    const topic = resolveFleetFormationTopic(event);
+    const payload = isJsonObject(event.payload) ? event.payload : undefined;
+    const topic = resolveFleetFormationTopic(event.topic, payload?.topic);
     if (!topic) {
         return undefined;
     }
-    const payload = isJsonObject(event.payload) ? event.payload : undefined;
     return { agentId, topic, event, payload, replayed: row.replayed === true };
 }
 
@@ -65,22 +66,13 @@ export function toScopedFleetFormationDiagnostic(
     const { event, payload, replayed, topic } = diagnostic;
     const clock = payload?.atEpochMs;
     const atEpochMs = typeof clock === 'number' && Number.isSafeInteger(clock) && clock >= 0 ? clock : undefined;
-    const details = payload?.data;
-    if (!payload || !isJsonObject(details)) {
-        return { status: 'malformed', atEpochMs };
-    }
-    const roomRef = toRoomRef(details.roomRef);
-    if (
-        !roomRef || !matchesFleetRoom(event, roomRef) || !matchesFleetRoom(payload, roomRef) ||
-        !matchesRoomFields(details, roomRef)
-    ) {
-        return { status: 'malformed', atEpochMs };
-    }
-    if (!isSameGroupRef(roomRef, expectedRoom)) {
+    const details = resolveFleetFormationDetails(event, payload, expectedRoom);
+    if (details === 'foreign') {
         return { status: 'foreign' };
     }
     if (
-        atEpochMs === undefined || event.kind !== 'diagnostic' || event.topic !== topic || payload.topic !== topic ||
+        details === undefined || atEpochMs === undefined ||
+        event.kind !== 'diagnostic' || event.topic !== topic || payload?.topic !== topic ||
         replayed || event.replayed === true || payload.replayed === true ||
         !matchesDiagnosticSubject(diagnostic, actor)
     ) {
@@ -89,12 +81,55 @@ export function toScopedFleetFormationDiagnostic(
     return { status: 'scoped', atEpochMs, details };
 }
 
-export function toDistinctPeerIds(peerIds: JsonValue | undefined): ReadonlySet<string> | undefined {
-    if (!Array.isArray(peerIds) || !peerIds.every((id) => typeof id === 'string' && id.trim().length > 0)) {
+function resolveFleetFormationTopic(
+    eventTopic: JsonValue | undefined,
+    payloadTopic: JsonValue | undefined
+): FleetFormationTopic | undefined {
+    if (eventTopic === REALTIME_SEND_STARTED || payloadTopic === REALTIME_SEND_STARTED) {
+        return REALTIME_SEND_STARTED;
+    }
+    if (eventTopic === FORMATION_CHANGED || payloadTopic === FORMATION_CHANGED) {
+        return FORMATION_CHANGED;
+    }
+    return undefined;
+}
+
+function resolveFleetFormationDetails(
+    event: JsonComparisonObject,
+    payload: JsonComparisonObject | undefined,
+    expectedRoom: GroupRef
+): JsonComparisonObject | 'foreign' | undefined {
+    const details = payload?.data;
+    if (!payload || !isJsonObject(details)) {
         return undefined;
     }
-    const distinctPeerIds = new Set<string>(peerIds);
-    return distinctPeerIds.size === peerIds.length ? distinctPeerIds : undefined;
+    const roomRef = toRoomRef(details.roomRef);
+    if (
+        !roomRef || !matchesFleetRoom(event, roomRef) || !matchesFleetRoom(payload, roomRef) ||
+        !matchesRoomFields(details, roomRef)
+    ) {
+        return undefined;
+    }
+    return isSameGroupRef(roomRef, expectedRoom) ? details : 'foreign';
+}
+
+export function decodeFleetPeerIds(peerIds: JsonValue | undefined): FleetPeerIds | undefined {
+    if (!Array.isArray(peerIds)) {
+        return undefined;
+    }
+    const listed: string[] = [];
+    const distinct = new Set<string>();
+    let allNonblank = true;
+    for (const peerId of peerIds) {
+        if (typeof peerId !== 'string' || peerId.length === 0) {
+            return undefined;
+        }
+        allNonblank &&= peerId.trim().length > 0;
+        listed.push(peerId);
+        distinct.add(peerId);
+    }
+    const unique = distinct.size === listed.length;
+    return { listed, unique, strictSet: unique && allNonblank ? distinct : undefined };
 }
 
 export function matchesFleetRoom(record: JsonComparisonObject, roomRef: GroupRef): boolean {

@@ -3,13 +3,15 @@ import {
     decodeReceipt,
     isJsonObject
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
-import { resolveFleetFormationTopic } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-formation-diagnostic.ts';
+import { isFleetFormationCandidate } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-formation-diagnostic.ts';
+import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
 export async function readFleetEvents(response: Response, runId: string): Promise<JsonValue[]> {
     if (!response.ok || !response.body) {
         throw new Error('Missing recorded events');
     }
     const events: JsonValue[] = [];
+    const roomRef = { ...mixedRtcRoomScope, groupId: runId };
     const reader = response.body.pipeThrough(new TextDecoderStream('utf-8', { fatal: true })).getReader();
     let partial = '';
     try {
@@ -30,7 +32,7 @@ export async function readFleetEvents(response: Response, runId: string): Promis
                     continue;
                 }
                 if (
-                    resolveFleetFormationTopic(event) !== undefined ||
+                    isFleetFormationCandidate(event, roomRef) ||
                     decodeReceipt(runId, event) !== undefined ||
                     (event.kind === 'result' && event.topic === 'rallar.bb.command.result' &&
                         (row.commandId === 'rtc-absence-connect' || row.commandId === 'rtc-absence-send-control'))

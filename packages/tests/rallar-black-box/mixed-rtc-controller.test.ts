@@ -61,3 +61,41 @@ it('streams fleet evidence across UTF-8 chunks, including malformed correlation 
     await expect(readFleetEvents(new Response('{"value":'), 'trial')).rejects.toThrow();
     await expect(readFleetEvents(new Response('denied', { status: 403 }), 'trial')).rejects.toThrow('Missing recorded events');
 });
+
+it('discards definitively foreign diagnostics while keeping conflicting scope evidence', async () => {
+    const topic = 'rallar.browser.formation.changed';
+    const roomRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'other' };
+    const foreign = {
+        agentId: 'github-01',
+        value: {
+            kind: 'diagnostic',
+            topic,
+            payload: { topic, roomId: 'other', data: { roomRef, room: { desiredPeerIds: [] } } }
+        }
+    };
+    const { value } = foreign;
+    const wrongScope = {
+        ...foreign,
+        value: {
+            ...value,
+            payload: {
+                ...value.payload,
+                roomId: 'trial',
+                data: { roomRef: { ...roomRef, groupId: 'trial', workspaceId: 'foreign' } }
+            }
+        }
+    };
+    const conflict = { ...foreign, value: { ...value, payload: { ...value.payload, roomId: 'trial' } } };
+    const inScope = {
+        ...conflict,
+        value: {
+            ...conflict.value,
+            payload: {
+                ...conflict.value.payload,
+                data: { roomRef: { ...roomRef, groupId: 'trial' } }
+            }
+        }
+    };
+    const response = new Response([foreign, conflict, wrongScope, inScope].map((row) => JSON.stringify(row)).join('\n'));
+    expect(await readFleetEvents(response, 'trial')).toEqual([conflict, inScope]);
+});

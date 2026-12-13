@@ -3,9 +3,9 @@ import type { GroupRef } from '../../../../shared/api/group-types.ts';
 import { isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import type { Agent, FleetEvidence, FleetIndex } from './compute-participants.ts';
 import {
+    decodeFleetPeerIds,
     FORMATION_CHANGED,
     REALTIME_SEND_STARTED,
-    toDistinctPeerIds,
     toFleetFormationDiagnostic,
     toScopedFleetFormationDiagnostic,
     type DecodedFleetFormationDiagnostic,
@@ -88,7 +88,7 @@ function computeAgentFormation(
             snapshots.push(scoped);
         }
     }
-    if (!send || !matchesDeclaredTargets(agent, toDistinctPeerIds(send.details.peerIds))) {
+    if (!send || !matchesDeclaredTargets(agent, decodeFleetPeerIds(send.details.peerIds)?.strictSet)) {
         return undefined;
     }
     const snapshot = resolveLastSnapshot(snapshots, send.atEpochMs);
@@ -135,8 +135,8 @@ function computeAgreement(
     if (!isJsonObject(room)) {
         return undefined;
     }
-    const desired = toDistinctPeerIds(room.desiredPeerIds);
-    const ready = toDistinctPeerIds(room.readyPeerIds);
+    const desired = decodeFleetPeerIds(room.desiredPeerIds)?.strictSet;
+    const ready = decodeFleetPeerIds(room.readyPeerIds)?.strictSet;
     if (!desired || !ready || [...ready].some((peerId) => !desired.has(peerId))) {
         return undefined;
     }

@@ -281,6 +281,45 @@ it('reports unknown for absent, inconsistent, foreign, malformed or ambiguous ob
     expect(report.agents[1]).toMatchObject({ formation: { status: 'unknown' } });
 });
 
+it.each([
+    { status: 'sent', peerStatus: 'unrecognized', sent: 1 },
+    { status: 'unrecognized', peerStatus: 'sent', sent: 2 },
+    { status: 'no-peers', peerStatus: 'sent', sent: 2 }
+])('keeps formation unknown for final send status $status and peer status $peerStatus', ({ status, peerStatus, sent }) => {
+    const trial = createTrial();
+    const send = trial.rows[1].fullResult.value.results[1].value;
+    const outcome = send.results?.[0];
+    if (!outcome) {
+        throw new Error('Expected outcome');
+    }
+    send.status = status;
+    outcome.result.status = peerStatus;
+    const report = computeFleetReceipts({
+        ...trial,
+        events: [...trial.events, createSendStarted(), createFormation(95, ['session-0', 'session-2'])]
+    });
+    expect(report).toMatchObject({
+        passed: false,
+        invalidParticipants: 1,
+        delivery: { githubToGithub: { sent, received: 2 } }
+    });
+    expect(report.agents[1]).toMatchObject({ formation: { status: 'unknown' }, withoutResult: 0 });
+});
+
+it.each([
+    { extraTarget: 'session-0', unresolvedTargets: 0, withoutResult: 0 },
+    { extraTarget: ' ', unresolvedTargets: 1, withoutResult: 1 }
+])('keeps an invalid declared target visible in delivery counts', ({ extraTarget, unresolvedTargets, withoutResult }) => {
+    const trial = createTrial();
+    trial.rows[1].fullResult.value.results[1].value.peerIds?.push(extraTarget);
+    const report = computeFleetReceipts({
+        ...trial,
+        events: [...trial.events, createSendStarted(), createFormation(95, ['session-0', 'session-2'])]
+    });
+    expect(report).toMatchObject({ passed: false, unresolvedTargets });
+    expect(report.agents[1]).toMatchObject({ targets: 3, withoutResult, formation: { status: 'unknown' } });
+});
+
 it('distinguishes explicit non-sent results, no peers and missing recipe results', () => {
     const trial = createTrial();
     const closed = trial.rows[0].fullResult.value.results[1].value.results?.[0];
@@ -292,9 +331,16 @@ it('distinguishes explicit non-sent results, no peers and missing recipe results
     send.value.status = 'no-peers';
     send.value.results = [];
     trial.rows.pop();
-    const report = computeFleetReceipts(trial);
+    const report = computeFleetReceipts({
+        ...trial,
+        events: [...trial.events, createSendStarted(), createFormation(95, [])]
+    });
     expect(report.agents[0]).toMatchObject({ notSent: 1, withoutResult: 0 });
-    expect(report.agents[1]).toMatchObject({ noPeers: true, withoutResult: 2 });
+    expect(report.agents[1]).toMatchObject({
+        noPeers: true,
+        withoutResult: 2,
+        formation: { status: 'observed', withoutResultOutsideDesired: 2, omissionsMatchOutsideDesired: true }
+    });
     expect(report.unavailableAgents).toEqual(['cloudflare-03']);
     expect(report.passed).toBe(false);
 });

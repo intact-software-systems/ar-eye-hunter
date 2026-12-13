@@ -1,8 +1,9 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
+import { decodeRtcPeerSendStatus } from '../../runtime/decode-rtc-peer-send-status.ts';
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { decodeCommand, decodeMixedStart, isJsonObject } from './compute-mixed-rtc-receipts.ts';
-import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
+import { decodeFleetPeerIds, matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export interface FleetEvidence {
@@ -92,13 +93,11 @@ export function computeParticipants(evidence: FleetEvidence): FleetIndex {
 export function decodeTargets(send: JsonComparisonObject | undefined, clientId: string, runId: string): SendTargets {
     const sent = new Set<string>();
     const reported = new Set<string>();
-    if (
-        !send || send.actor !== clientId || send.roomId !== runId || !Array.isArray(send.peerIds) ||
-        !Array.isArray(send.results) || !send.peerIds.every((peer) => typeof peer === 'string' && peer.length)
-    ) {
+    const peerIds = decodeFleetPeerIds(send?.peerIds);
+    if (!send || send.actor !== clientId || send.roomId !== runId || !peerIds || !Array.isArray(send.results)) {
         return { peers: [], sent, reported, valid: false, noPeers: false, declared: false, consistent: false };
     }
-    const peers: string[] = send.peerIds;
+    let allKnownOutcomes = true;
     for (const target of send.results) {
         if (
             !isJsonObject(target) || typeof target.peerId !== 'string' || !isJsonObject(target.result) ||
@@ -107,15 +106,20 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
             continue;
         }
         reported.add(target.peerId);
-        if (target.result.status === 'sent') {
+        const status = decodeRtcPeerSendStatus(target.result.status);
+        if (status === undefined) {
+            allKnownOutcomes = false;
+        }
+        if (status === 'sent') {
             sent.add(target.peerId);
         }
     }
-    const distinctPeers = new Set(peers);
-    const uniquePeers = distinctPeers.size === peers.length;
-    const consistent = uniquePeers && peers.every((peer) => peer.trim().length > 0) &&
-        reported.size === send.results.length && [...reported].every((peer) => distinctPeers.has(peer));
-    const valid = send.status === 'sent' && peers.length > 0 && uniquePeers &&
+    const { listed: peers, strictSet, unique } = peerIds;
+    const noPeers = send.status === 'no-peers';
+    const expectedStatus = send.results.length === 0 ? 'no-peers' : 'sent';
+    const consistent = strictSet !== undefined && allKnownOutcomes && send.status === expectedStatus &&
+        reported.size === send.results.length && [...reported].every((peer) => strictSet.has(peer));
+    const valid = send.status === 'sent' && peers.length > 0 && unique &&
         peers.length === send.results.length && peers.every((peer) => sent.has(peer));
-    return { peers, sent, reported, valid, noPeers: send.status === 'no-peers', declared: true, consistent };
+    return { peers, sent, reported, valid, noPeers, declared: true, consistent };
 }
