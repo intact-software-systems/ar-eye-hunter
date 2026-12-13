@@ -278,3 +278,37 @@ test('group two creations and place a separate library collection', async ({ pag
     expect(items).toHaveLength(4);
     expect(new Set(items.map((item) => item.group)).size).toBe(2);
 });
+
+test('place with a disabled external rule and choose its new target', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const source = {
+        ...world.objects[0],
+        x: -6,
+        rules: [{ id: 'switch', trigger: 'Interact', actions: [{ kind: 'Open', target: 'missing' }] }]
+    };
+    const entry = {
+        format: 1,
+        kind: 'Creation',
+        id: 'switch',
+        parent: '',
+        folder: 'Links',
+        world: { ...world, objects: [source] }
+    };
+    await page.getByText('My library', { exact: true }).click();
+    await page.getByLabel('Import library file').setInputFiles({
+        name: 'switch.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(entry))
+    });
+    await button(page, 'Place a copy').click();
+    await button(page, 'Place').click();
+    const field = page.getByRole('group', { name: 'Interact · Disabled' });
+    await field.getByRole('combobox').selectOption(world.objects[0].id);
+    await expect(field).toHaveCount(0);
+    expect((await worldFile(page)).world.objects[1].rules[0].actions[0].target).toBe(world.objects[0].id);
+});

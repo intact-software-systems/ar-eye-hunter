@@ -5,6 +5,7 @@ import {
     Trash2
 } from 'lucide-react';
 import { useState } from 'react';
+import { Reconnect } from '../rules/reconnect.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
@@ -191,6 +192,7 @@ function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
     }
     return (
         <>
+            <Reconnect studio={focus.studio} item={focus.item} />
             <div className="row object-tabs">
                 {['Shape', 'Abilities', 'Parts'].map((name) => (
                     <button

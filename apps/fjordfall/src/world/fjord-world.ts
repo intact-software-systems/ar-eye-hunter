@@ -13,6 +13,7 @@ export interface GroundPoint {
 }
 export interface WorldObject extends GroundPoint {
     readonly id: string;
+    readonly disabledRules?: readonly { readonly rule: ObjectRule; readonly missing: readonly number[]; }[];
     readonly group?: string;
     readonly name: string;
     readonly sketch: Sketch;

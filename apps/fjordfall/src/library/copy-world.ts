@@ -1,6 +1,6 @@
 import { Either } from '@shared/resilience/Either.ts';
 
-import { SELF, type RuleAction } from '../rules/object-rule.ts';
+import { SELF, type ObjectRule, type RuleAction } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 
 export function externalReferences(world: FjordWorld) {
@@ -30,12 +30,20 @@ interface CopyIds {
     readonly parts: ReadonlyMap<string, string>;
     readonly nextId: () => string;
 }
+export function requiresLinks(world: FjordWorld, links: ReadonlyMap<string, string>) {
+    const local = new Set(world.objects.map((item) => item.id));
+    return world.objects.some((item) =>
+        [item.abilities?.destination, item.behavior?.destination, item.behavior?.target].some((id) =>
+            id && !local.has(id) && !links.get(id)
+        )
+    );
+}
 export function copyWorld(
     world: FjordWorld,
     links: ReadonlyMap<string, string>,
     nextId: () => string
 ): Either<string, FjordWorld> {
-    if (externalReferences(world).some((ref) => !links.get(ref))) {
+    if (requiresLinks(world, links)) {
         return Either.ofLeft('Choose a new target for each link.');
     }
     const allocated = new Set([SELF, ...links.values(), ...world.objects.map((item) => item.id)]);
@@ -52,9 +60,13 @@ export function copyWorld(
             parts.set(item.id + '/' + part.id, nextId());
         }
     }
-    const anchors = new Set(
-        world.objects.filter((item) => item.group && item.id !== item.group).map((item) => item.group!)
-    );
+    // Reconnecting an external link never grants membership in its destination's group.
+    const anchors = new Set<string>();
+    for (const item of world.objects) {
+        if (item.group === item.id && world.objects.some((other) => other.id !== item.id && other.group === item.id)) {
+            anchors.add(item.id);
+        }
+    }
     const game = world.game;
     return Either.ofRight({
         ...world,
@@ -72,10 +84,36 @@ export function copyWorld(
 }
 
 function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
-    const { abilities, behavior, parts, group, ...rest } = item;
+    const { abilities, behavior, parts, group, disabledRules = [], ...rest } = item;
+    const rules: ObjectRule[] = [];
+    const paused: Array<{ rule: ObjectRule; missing: number[]; }> = [];
+    function copyRule(rule: ObjectRule, unresolved: readonly number[] = []) {
+        const missing: number[] = [];
+        const actions = rule.actions.map((action, index) => {
+            const copied = toCopiedAction(action, item.id, ids);
+            if (copied && !unresolved.includes(index)) {
+                return copied;
+            }
+            missing.push(index);
+            return { ...action, target: SELF };
+        });
+        const copy = { ...rule, id: ids.nextId(), actions };
+        if (missing.length) {
+            paused.push({ rule: copy, missing });
+        }
+        else {
+            rules.push(copy);
+        }
+    }
+    for (const rule of item.rules) {
+        copyRule(rule);
+    }
+    for (const entry of disabledRules) {
+        copyRule(entry.rule, entry.missing);
+    }
     return {
         ...rest,
-        ...(group && ids.anchors.has(group) && ids.objects.has(group) ? { group: ids.objects.get(group) } : {}),
+        ...(group && ids.anchors.has(group) ? { group: ids.objects.get(group)! } : {}),
         id: ids.objects.get(item.id)!,
         ...(abilities
             ? { abilities: { ...abilities, destination: ids.objects.get(abilities.destination) ?? '' } }
@@ -90,19 +128,23 @@ function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
             }
             : {}),
         ...(parts ? { parts: parts.map((part) => ({ ...part, id: ids.parts.get(item.id + '/' + part.id)! })) } : {}),
-        rules: item.rules.map((rule) => ({
-            ...rule,
-            id: ids.nextId(),
-            actions: rule.actions.map((action) => toCopiedAction(action, item.id, ids))
-        }))
+        rules,
+        ...(paused.length ? { disabledRules: paused } : {})
     };
 }
 
-function toCopiedAction(action: RuleAction, source: string, ids: CopyIds): RuleAction {
-    const target = action.target === SELF ? SELF : ids.objects.get(action.target)!;
+function toCopiedAction(action: RuleAction, source: string, ids: CopyIds): RuleAction | undefined {
+    const target = action.target === SELF ? SELF : ids.objects.get(action.target);
+    if (!target) {
+        return;
+    }
     if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
         const owner = action.target === SELF ? source : action.target;
-        return { ...action, target, name: ids.parts.get(owner + '/' + action.name)! };
+        const name = ids.parts.get(owner + '/' + action.name);
+        if (name) {
+            return { ...action, target, name };
+        }
+        return;
     }
     return { ...action, target };
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import { createObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { copyWorld, externalReferences } from './copy-world.ts';
+import { copyWorld, externalReferences, requiresLinks } from './copy-world.ts';
 import type { LibraryActions } from './library-panel.tsx';
 import { versionHistory, type LibraryVersion } from './library-version.ts';
 
@@ -134,7 +134,7 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
                     </select>
                 </label>
             ))}
-            <button className="primary" disabled={locked || missing.some((ref) => !links.get(ref))} onClick={useCopy}>
+            <button className="primary" disabled={locked || requiresLinks(entry.world, links)} onClick={useCopy}>
                 {entry.kind === 'Creation' || entry.kind === 'Collection' || entry.kind === 'Draft'
                     ? 'Place a copy'
                     : 'Open a copy'}

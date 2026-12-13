@@ -9,6 +9,11 @@ export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordW
     if (item.camera && !cells[item.camera.block]) {
         issues.push('Choose a solid block for the camera.');
     }
+    for (const { rule, missing } of item.disabledRules ?? []) {
+        if (missing.some((index) => !rule.actions[index])) {
+            issues.push('Choose an existing rule action.');
+        }
+    }
     const behavior = item.behavior;
     if (behavior) {
         if ([behavior.target, behavior.destination].some((id) => id && !ids.has(id))) {

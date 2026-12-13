@@ -651,28 +651,24 @@ export class Studio {
         if (!item || this.view.mode !== 'Build') {
             return;
         }
-        if (item.group) {
-            const { world } = this.view;
-            const members = moveSource(world, item);
-            if (kind === 'copy') {
-                const copy = duplicateCreations(world.id, members, this.dependencies.nextId);
-                if (copy.right) {
-                    this.beginCollection(copy.right.objects);
-                }
-                else {
-                    this.message(copy.left!);
-                }
-                return;
+        const { world } = this.view;
+        const members = moveSource(world, item);
+        if (kind === 'copy') {
+            const copy = duplicateCreations(world.id, members, this.dependencies.nextId);
+            if (!copy.right) {
+                this.message(copy.left!);
             }
-            const preview = computePlacementPreview(world, kind, collectionPlacement(members));
-            this.publish({ selected: item.group, placement: kind, tool: 'Move', ...preview });
+            else if (item.group) {
+                this.beginCollection(copy.right.objects);
+            }
+            else {
+                this.beginCopy({ ...copy.right.objects[0], name: item.name.slice(0, 42) + ' copy', x: item.x + 2 });
+            }
             return;
         }
-        const pending = kind === 'move'
-            ? item
-            : { ...item, id: this.nextId(), name: item.name.slice(0, 42) + ' copy', x: item.x + 2 };
-        this.publish({ mode: 'Build', placement: kind, tool: 'Move', notice: '' });
-        this.preview(pending);
+        const proposal = item.group ? collectionPlacement(members) : { pending: item };
+        const preview = computePlacementPreview(world, kind, proposal);
+        this.publish({ selected: proposal.pending.id, placement: kind, tool: 'Move', ...preview });
     }
     preview(pending: WorldObject) {
         const { world, placement, draft, pending: original } = this.view;

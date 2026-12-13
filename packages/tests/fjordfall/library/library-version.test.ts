@@ -4,6 +4,7 @@ import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { copyWorld, externalReferences } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { isVersion, readVersionFile, versionHeads, type LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const base = createWorld('world');
@@ -160,4 +161,33 @@ it('detaches a standalone anchor even if its group ID matches itself', () => {
     const anchor = { ...portal, group: portal.id };
     const copy = copyWorld({ ...base, objects: [anchor] }, new Map(), () => crypto.randomUUID()).right!;
     expect(copy.objects[0].group).toBeUndefined();
+});
+
+it.each([false, true])('reconnects external actions without joining the chosen target’s group (grouped %s)', (grouped) => {
+    const world = { ...base, objects: [{ ...gate, group: portal.id }] };
+    expect(isVersion({ ...entry, world })).toBe(true);
+    const dock = { ...portal, id: 'dock' };
+    const targets = grouped
+        ? [{ ...dock, group: dock.id }, { ...dock, id: 'deck', group: dock.id, x: 12 }]
+        : [dock];
+    const copied = copyWorld(world, new Map([[portal.id, dock.id]]), () => crypto.randomUUID()).right!.objects[0];
+    expect(copied.rules[0].actions[1].target).toBe(dock.id);
+    expect(copied.abilities?.destination).toBe(dock.id);
+    expect(copied.group).toBeUndefined();
+    expect(validateWorld({ ...base, objects: [...targets, copied] })).toEqual([]);
+});
+
+it('parks only unresolved rules when pasting into an empty world', () => {
+    const source = {
+        ...portal,
+        rules: [{ id: 'use', trigger: 'Interact' as const, actions: [{ kind: 'Open' as const, target: 'external' }] }, {
+            id: 'works',
+            trigger: 'Interact' as const,
+            actions: [{ kind: 'Bounce' as const, target: 'self' }]
+        }]
+    };
+    const copied = copyWorld({ ...base, objects: [source] }, new Map(), () => crypto.randomUUID()).right!;
+    expect(copied.objects[0].rules.map((rule) => rule.actions[0].kind)).toEqual(['Bounce']);
+    expect(copied.objects[0].disabledRules?.[0].missing).toEqual([0]);
+    expect(isVersion({ ...entry, kind: 'World', world: copied })).toBe(true);
 });

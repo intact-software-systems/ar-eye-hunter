@@ -322,6 +322,40 @@ it('consumes a new sketch exactly once even after preview depth edits', async ()
     expect(computeVolume(studio.sketch).count).toBe(6);
     await studio.dispose();
 });
+it('duplicates a single creation with fresh rule and part IDs and redirects explicit self targets', async () => {
+    const studio = await openStudio();
+    studio.beginPlacement('new');
+    studio.place();
+    const source = studio.selection!;
+    const original = {
+        ...source,
+        parts: [wheel],
+        rules: [{
+            id: 'my-rule',
+            trigger: 'Interact',
+            actions: [
+                { kind: 'Toggle open', target: source.id },
+                { kind: 'Start animation', target: source.id, name: wheel.id }
+            ]
+        }] as const
+    };
+    expect(studio.update(original)).toBe(true);
+    studio.beginPlacement('copy');
+    expect(studio.snapshot().pending).toMatchObject({ x: source.x + 2, name: source.name + ' copy' });
+    studio.placeAt({ x: 0, z: 3 });
+    studio.place();
+    const copy = studio.selection!;
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.rules[0].actions).toEqual([
+        { kind: 'Toggle open', target: copy.id },
+        { kind: 'Start animation', target: copy.id, name: copy.parts![0].id }
+    ]);
+    expect(copy.parts![0].id).not.toBe(wheel.id);
+    expect(copy.rules[0].id).not.toBe('my-rule');
+    expect(studio.snapshot().world.objects[0]).toEqual(original);
+    await studio.dispose();
+});
+
 it('rejects overlap, sculpts a duplicate independently and restores external links on undo', async () => {
     const studio = await openStudio();
     studio.beginPlacement('new');
