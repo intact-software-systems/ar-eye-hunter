@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
+import type { LayoutPlacement } from '../../../packages/game-assets/layout.ts';
+
 import type { StudioAsset, StudioLayout } from '../../game-asset-preview/vite.config.ts';
 
 const studio = 'http://127.0.0.1:5718/';
@@ -404,8 +406,8 @@ test(
         await expect(choice).toBeInViewport();
         await page.screenshot({ path: info.outputPath('spawn-phone.png'), fullPage: true });
         await page.getByRole('button', { name: 'Vault bay' }).click();
-        await expect(choice).toHaveValue('east');
         await expect(page.getByRole('checkbox', { name: 'Interactions' })).toBeChecked();
+        await expect(page.getByRole('heading', { name: 'Placement data' })).toBeVisible();
         await expect(page.getByText('SearchKiosk')).toHaveCount(1);
         expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(390);
         await expect(markers).toBeHidden();
@@ -424,7 +426,7 @@ test('reset view keeps both placement outlines inside a wide viewport', async ({
     await page.goto(studio);
     await page.getByRole('button', { name: 'Vault bay' }).click();
     const placement = page.getByRole('combobox', { name: 'Inspect' });
-    await expect(placement).toHaveValue('east');
+    await placement.selectOption('east');
     await page.getByRole('button', { name: 'Reset view' }).click();
     const scene = page.getByLabel('Three.js model');
     const east = await scene.screenshot({ path: info.outputPath('wide-east.png') });
@@ -450,14 +452,12 @@ test('reset view keeps both placement outlines inside a wide viewport', async ({
 test(
     'selecting each vault pillar highlights one shared model at its authored pose across view changes',
     async ({ page }, info) => {
-        const raw = await new NodeIO().read('assets/3d/layouts/vault-bay/vault-bay.glb');
-        const pillars = ['PillarEast', 'PillarWest'];
-        const anchors = raw.getRoot().listNodes().filter((node) => pillars.includes(node.getName()));
-        expect(anchors.map((node) => node.getName()).sort()).toEqual(pillars);
-        const positions = new Map(anchors.map((node) => [
-            node.getName(),
-            node.getWorldTranslation().map((value) => value.toFixed(3)).join(', ') + ' m'
-        ]));
+        const path = 'assets/3d/layouts/vault-bay/';
+        const raw = await new NodeIO().read(path + 'vault-bay.glb');
+        const { placements }: { placements: Pick<LayoutPlacement, 'id' | 'anchor' | 'model'>[]; } = JSON.parse(
+            readFileSync(path + 'layout.json', 'utf8')
+        );
+        const nodes = new Map(raw.getRoot().listNodes().map((node) => [node.getName(), node]));
         const requests: string[] = [];
         page.on('request', (request) => {
             if (request.url().includes('/relic-hunters-v1/signal-pillar.')) {
@@ -467,13 +467,14 @@ test(
         await page.goto(studio);
         const bay = page.getByRole('button', { name: 'Vault bay' });
         await bay.click({ timeout: 3000 });
-        await expect(page.getByRole('status').first()).toContainText('2 placements');
+        await expect(page.getByRole('status').first()).toHaveText(new RegExp('^' + placements.length + ' placements '));
         const anchor = page.getByRole('combobox', { name: 'Inspect' });
-        await expect(anchor).toHaveValue('east');
-        await expect(page.getByText(positions.get('PillarEast')!, { exact: true })).toBeVisible();
         const scene = page.getByLabel('Three.js model');
         const bounds = (await scene.getAttribute('data-bounds'))!.split(',').map(Number);
-        for (const node of anchors) {
+        for (const pillar of placements.filter((item) => item.model === 'signal-pillar')) {
+            await anchor.selectOption(pillar.id);
+            const node = nodes.get(pillar.anchor)!;
+            await expectPose(page, node);
             const [x, y, z] = node.getWorldTranslation();
             expect(bounds[0]).toBeLessThan(x);
             expect(bounds[3]).toBeGreaterThan(x);
@@ -481,9 +482,9 @@ test(
             expect(bounds[2]).toBeLessThan(z);
             expect(bounds[5]).toBeGreaterThan(z);
         }
+        await anchor.selectOption('east');
         const east = await scene.screenshot();
-        await anchor.selectOption({ label: 'PillarWest' });
-        await expect(page.getByText(positions.get('PillarWest')!, { exact: true })).toBeVisible();
+        await anchor.selectOption('west');
         await expect.poll(async () => (await scene.screenshot()).equals(east)).toBe(false);
         await page.screenshot({ path: info.outputPath('vault-bay.png') });
         expect(requests).toHaveLength(1);
@@ -491,6 +492,7 @@ test(
         await expect(page.getByText('Static', { exact: true })).toBeVisible();
         await expect(anchor).toBeHidden();
         await bay.click();
+        await anchor.selectOption('east');
         await expect.poll(async () => (await scene.screenshot()).equals(east)).toBe(true);
     }
 );
