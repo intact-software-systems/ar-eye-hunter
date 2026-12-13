@@ -26,19 +26,22 @@ Scale and provider comparison both depend on the unattended pair. Scheduling wai
 - Estimate browser minutes including setup, GitHub job minutes, daily peak concurrency impact and relay traffic before dispatch. Use current account allowances and reject requests beyond configured budgets. Default to the pair. Larger runs and recurring spend require explicit opt-in.
 - Keep delivery, diagnostics and infrastructure outcomes separate. Classify each selected pair with a relay endpoint as TURN, two known non-relay endpoints as direct, and incomplete evidence as unknown. Preserve route changes. Measure application RTT using correlated echoes on one monotonic clock.
 
-## Implementation plan for failed fleet analysis
+## Implementation plan for room-scoped sends
 
-The [5+5 pilot](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49034201469) passed. The [15+15 trial](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49037906538) reported missing send outcomes and one missing final result. The controller still recorded individual commands. Diagnose the existing runs before another launch.
+The retained [15+15 trial](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49037906538) has 19 omitted per-peer outcomes. Comparing send_started and send_completed with the last formation.changed observation before each send matched every omitted peer to a peer outside the observed desired set across 30 browsers. This suggests a scope mismatch. Observations are asynchronous and cannot prove selection-time state. Preserve the [5+5 baseline](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49034201469).
 
-### 9. Separate target changes, send outcomes and receipts
+## Global Constraints
 
-- In shared-test, compare connect readiness with declared targets when both are available. Report which planned agents lack a usable result or report no peers. Distinguish absent target results, non-sent results and successful sends without receipts. Keep unresolved sessions out of the provider matrix.
-- Preserve the strict connected, reciprocal delivery check, pair output and existing counts. Test changed and unknown readiness, missing send outcomes, actual receipt gaps and redaction. No change to the room authority or transport policy.
+Use the existing shared contracts and room APIs. Never change room authority, weaken receipt verification, retry sends, or launch paid browsers. Reproduce a defect with a failing test at its owner before any fix. Remove superseded code. Keep raw identities and credentials out of reports.
 
-### 10. Replay controller evidence for fleets
+### Task 11. Explain declared targets against recorded room formation
 
-- Add offline fleet replay to the existing verifier. Use the hosted event reader and shared-test analysis. Require explicit provider counts and a scoped run. Stream the event file and keep only relevant messages and commands.
-- When a final result is missing, inspect scoped command evidence separately. Reject ambiguous identities and replayed or conflicting evidence. Never promote command observations to a passing final result. Publish only planned agent labels and safe counts.
-- Exercise incomplete, malformed and successful inputs and replay both retained pilots without provisioning browsers. Check the shared-test and runner types, focused tests, repository style, structure and release gate.
+In shared-test mixed RTC artifact analysis and the hosted streaming reader, correlate the unique scoped realtime send_started observation with the latest relevant formation.changed snapshot at or before that send, on the same agent's payload clock. For agents with a final result, compare the actual declared peer set and missing per-peer outcomes to the recorded desired peers. Report counts, observation age and exact set agreement in each agent report, or explicit unknown if evidence is missing, inconsistent, ambiguous, foreign or malformed. Reject mismatched target sets, wrong room or scope, later snapshots and ambiguous same-time ties. Keep the matrix and verdict independent. Use shared decoders and avoid retaining unrelated bulk events. Cover these cases with focused behavioral tests, including streaming. Document the fields and their limits. Replay of both retained runs is owned by the parent.
 
-The existing pair verifier remains required. Roll back by removing the fleet replay option and diagnostic fields. Scaling and TURN changes remain paused.
+### Task 12. Prove and correct implicit realtime selection at its owner
+
+Trace the black-box rtc.send path to the real room target resolver and its existing coverage. Reproduce a discrepancy between global ready peers and scoped room readiness with a red test exercising the existing black-box runtime. Only after reproduction, use the existing room-scoped RTC readiness API for implicit scoped realtime sends, with the effective room and lane. Preserve explicit peer choices including empty lists, unscoped behavior, and messages.rtc. Ensure the actual request, diagnostics and results agree on intended peers, including a room with no ready neighbors. Never substitute global peers on an empty room result. Leave shared-web authority unchanged. Prove behavior with focused regression tests and explain what would remain unexplained in the hosted trial. If the premise is disproved, stop before edits and report the evidence.
+
+## Validation and rollback
+
+Run the focused suites, type checks, affected app build and release gate. Revert the two isolated changes if required. No new qualification is implied.
