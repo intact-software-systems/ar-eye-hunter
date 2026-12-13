@@ -320,8 +320,13 @@ describe('scheduled-session browser ownership', () => {
         const test = new ScheduleBrowserFixture();
         await test.owner.start();
         await test.owner.select(ref);
-        test.api.create.mockRejectedValueOnce(new Error('Response lost'));
-        await test.owner.create({ displayName: 'Friday', startsAtEpochMs: schedule.startsAtEpochMs, maxPlayers: 4 });
+        const submitted: RallarScheduledSessions.CreateRequest[] = [];
+        test.api.create.mockImplementation(async ({ request }) => {
+            submitted.push(request);
+            throw new Error('Response lost');
+        });
+        const session = { displayName: 'Friday', startsAtEpochMs: schedule.startsAtEpochMs, maxPlayers: 4 };
+        await test.owner.create(session);
         test.api.read.mockRejectedValueOnce(new ApiHttpError('GET', '/session', 503, 'Unavailable'))
             .mockRejectedValueOnce(new ApiHttpError('GET', '/session', 401, 'Expired'));
         await test.owner.refresh();
@@ -329,7 +334,7 @@ describe('scheduled-session browser ownership', () => {
         await vi.advanceTimersByTimeAsync(30_000);
         expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [], retryPending: false });
         await test.owner.retry();
-        expect(test.api.create).toHaveBeenCalledOnce();
+        expect(submitted).toEqual([expect.objectContaining(session)]);
     });
 
     it('does not postpone the lobby boundary when a local command fails just before it', async () => {
