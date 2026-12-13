@@ -40,7 +40,7 @@ export class Workspaces {
     private create: Partial<StudioView> = {};
     private build: Partial<StudioView> = {};
     private moveSource?: WorldObject;
-    private drawingSource?: Sketch;
+    submittedDraft?: string;
     drawing = new History<Sketch>();
     creation = new History<WorldObject>();
     building = new History<WorldEdit>();
@@ -138,16 +138,30 @@ export class Workspaces {
             this.moveSource = placement === 'move' && pending
                 ? view.world.objects.find((item) => item.id === pending.id)
                 : undefined;
-            this.drawingSource = placement === 'new' && pending ? view.world.sketch : undefined;
         }
     }
 
     resetCreation() {
+        this.submittedDraft = undefined;
         this.creation = new History();
         this.create = {};
         if (this.build.placement === 'new') {
             this.build = { ...this.build, pending: undefined, tool: 'Orbit' };
         }
+    }
+
+    beginPlacement(view: StudioView): Partial<StudioView> {
+        const { world, draft, draftSource } = view;
+        if (!draft || !jsonEquals(world.sketch, draftSource)) {
+            return { notice: 'The drawing changed. Open Draw and try Make 3D again.' };
+        }
+        const build = this.open('Build', view);
+        const item = build.pending?.id === draft.id ? build.pending : draft;
+        const preview = computePlacementPreview(world, 'new', item);
+        if (!preview.pending) {
+            return { notice: preview.notice ?? 'Cannot place this creation.' };
+        }
+        return { ...build, placement: 'new', tool: 'Move', ...preview };
     }
 
     open(mode: StudioMode, view: StudioView): Partial<StudioView> {
@@ -177,8 +191,7 @@ export class Workspaces {
         }
         if (
             (placement === 'move' && (!active || !jsonEquals(active, this.moveSource))) ||
-            (placement === 'new' &&
-                !jsonEquals(world.sketch, draft?.id === pending.id ? view.draftSource : this.drawingSource))
+            (placement === 'new' && (draft?.id !== pending.id || !jsonEquals(world.sketch, view.draftSource)))
         ) {
             return {
                 ...build,

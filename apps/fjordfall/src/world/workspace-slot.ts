@@ -80,6 +80,9 @@ export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {
         return false;
     }
     if (slot.pending) {
+        if (slot.placement === 'new' && slot.pending.id !== slot.draft?.id) {
+            return false;
+        }
         if (slot.placement === 'move' && (!slot.selected || slot.pending.id !== slot.selected)) {
             return false;
         }

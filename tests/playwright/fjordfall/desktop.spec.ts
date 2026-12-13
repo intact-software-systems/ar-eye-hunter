@@ -259,3 +259,21 @@ test('an unsupported local world stays downloadable beside the healthy save', as
     await button(page, 'Download recovery copy 1').click();
     expect(JSON.parse(await readFile(await (await download).path(), 'utf8'))).toEqual(unsupported);
 });
+
+test('a stale drawing tab cannot orphan a newer private draft', async ({ page, context }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const other = await context.newPage();
+    await other.goto('/');
+    await expect(button(other, 'Clear')).toBeVisible();
+    await button(page, 'Make 3D').click();
+    const name = page.getByLabel('Object name');
+    await name.fill('Ferry');
+    await name.blur();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(other, 'Clear').click();
+    await expect(other.getByRole('alert')).toContainText('another tab');
+    await page.reload();
+    await expect(name).toHaveValue('Ferry');
+});

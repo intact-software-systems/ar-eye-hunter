@@ -159,7 +159,17 @@ export class Studio {
         if (change.resetHistory) {
             this.tabs.resetSharedHistory();
         }
-        this.publish(receiveRoomView(this.view, change));
+        const next = receiveRoomView(this.view, change);
+        const id = this.tabs.submittedDraft;
+        if (id && change.world && !this.room?.edits.saving) {
+            this.tabs.submittedDraft = undefined;
+            if (change.world.objects.some((item) => item.id === id)) {
+                this.tabs.resetCreation();
+                this.publish({ ...next, draft: undefined, draftSource: undefined });
+                return;
+            }
+        }
+        this.publish(next);
     }
     async leave() {
         if (!this.room || !this.solo) {
@@ -227,6 +237,10 @@ export class Studio {
         }
     }
     mode(mode: StudioMode) {
+        if (mode === 'Create' && this.tabs.submittedDraft) {
+            this.message('Waiting for the room to confirm placement.');
+            return;
+        }
         if (mode === 'Create' && !this.view.draft) {
             this.create();
             return;
@@ -248,6 +262,10 @@ export class Studio {
         this.publish({ drawTool });
     }
     create() {
+        if (this.tabs.submittedDraft) {
+            this.message('Waiting for the room to confirm placement.');
+            return;
+        }
         const { world, draft, draftSource } = this.view;
         if (!computeVolume(world.sketch).count) {
             this.message('Draw a shape before making it 3D.');
@@ -373,31 +391,22 @@ export class Studio {
         this.preview(item);
     }
     beginPlacement(kind: PlacementKind) {
-        const { world, draft, draftSource } = this.view;
-        if (kind === 'new' && draft && this.view.mode === 'Create') {
-            if (!jsonEquals(world.sketch, draftSource)) {
-                this.message('The drawing changed. Open Draw and try Make 3D again.');
-                return;
+        if (kind === 'new') {
+            if (this.view.mode !== 'Create') {
+                this.create();
             }
-            const build = this.tabs.open('Build', this.view);
-            const item = build.pending?.id === draft.id ? build.pending : draft;
-            const preview = computePlacementPreview(world, kind, item);
-            if (!preview.pending) {
-                this.message(preview.notice ?? 'Cannot place this creation.');
-                return;
+            if (this.view.mode === 'Create') {
+                this.publish(this.tabs.beginPlacement(this.view));
             }
-            this.publish({ ...build, placement: kind, tool: 'Move', ...preview });
             return;
         }
         const item = this.selection;
-        if (kind === 'new' && !computeVolume(world.sketch).count) {
-            this.message('Draw a shape before making it 3D.');
+        if (!item || this.view.mode !== 'Build') {
             return;
         }
-        const id = this.dependencies.nextId();
-        const pending = kind === 'new' || !item ? createObject(world, id, { x: 0, z: 7.6 }) : kind === 'move'
+        const pending = kind === 'move'
             ? item
-            : { ...item, id, name: item.name.slice(0, 42) + ' copy', x: item.x + 2 };
+            : { ...item, id: this.nextId(), name: item.name.slice(0, 42) + ' copy', x: item.x + 2 };
         this.publish({ mode: 'Build', placement: kind, tool: 'Move', notice: '' });
         this.preview(pending);
     }
@@ -426,7 +435,10 @@ export class Studio {
     place() {
         const { pending } = this.view;
         if (pending && this.commit(placeObject(this.view.world, pending, this.view.placement))) {
-            if (this.view.draft?.id === pending.id) {
+            if (this.room && this.view.draft?.id === pending.id) {
+                this.tabs.submittedDraft = pending.id;
+            }
+            else if (this.view.draft?.id === pending.id) {
                 this.tabs.resetCreation();
                 this.publish({ draft: undefined, draftSource: undefined });
             }

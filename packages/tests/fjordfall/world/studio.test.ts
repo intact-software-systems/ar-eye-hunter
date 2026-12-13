@@ -224,6 +224,32 @@ async function joinRoom(studio: Studio, world: FjordWorld) {
     return attached.promise;
 }
 
+it('keeps private edits and history when the room refuses a placement, then consumes them on acceptance', async () => {
+    const studio = await openStudio();
+    const world = { ...createWorld('shared'), sketch: studio.sketch };
+    const report = await joinRoom(studio, world);
+    studio.create();
+    const draft = studio.selection!;
+    studio.update({ ...draft, name: 'Lifeboat' });
+    studio.beginPlacement('new');
+    studio.place();
+    expect(studio.selection?.name).toBe('Lifeboat');
+    report({ world, resetHistory: true, notice: 'Editing is paused.' });
+    expect(studio.snapshot().notice).toBe('Editing is paused.');
+    expect(studio.snapshot().world.objects).toHaveLength(0);
+    studio.mode('Create');
+    expect(studio.selection?.name).toBe('Lifeboat');
+    studio.history(false);
+    expect(studio.selection).toEqual(draft);
+    studio.history(true);
+    studio.beginPlacement('new');
+    studio.place();
+    report({ world: structuredClone(studio.snapshot().world), resetHistory: false });
+    expect(studio.snapshot().draft).toBeUndefined();
+    expect(studio.selection?.name).toBe('Lifeboat');
+    await studio.dispose();
+});
+
 it('ignores late edit refusals from a room after leaving', async () => {
     const studio = await openStudio();
     const original = studio.snapshot().world;

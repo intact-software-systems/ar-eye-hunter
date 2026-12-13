@@ -208,6 +208,118 @@ it('never overwrites another tab’s newer workspace', async () => {
     await final.dispose();
 });
 
+it('refuses a stale drawing save before it can invalidate a newer private draft', async () => {
+    const device = new Device();
+    const first = await device.startDraft();
+    const source = first.snapshot().world;
+    await first.dispose();
+    const older = await device.open();
+    const newer = await device.open();
+    newer.update({ ...newer.selection!, name: 'Lifeboat' });
+    await newer.dispose();
+    older.mode('Draw');
+    older.paint({ ...older.sketch, depth: 8 });
+    await expect.poll(() => older.snapshot().status).not.toBe('Saving');
+    expect(older.snapshot().status).toBe('Conflict');
+    await older.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot().world).toEqual(source);
+    expect(reopened.snapshot().draftNotice).toBe('');
+    expect(reopened.selection?.name).toBe('Lifeboat');
+    await reopened.dispose();
+});
+
+it('keeps a direct placement from Draw bound to a recoverable draft', async () => {
+    const device = new Device();
+    const studio = await device.open();
+    studio.paint(createTrout());
+    await studio.files.save();
+    studio.beginPlacement('new');
+    const pending = studio.snapshot().pending!;
+    expect(pending).toBeDefined();
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot().pending?.id).toBe(pending.id);
+    reopened.cancelPlacement();
+    expect(reopened.selection?.id).toBe(pending.id);
+    await reopened.dispose();
+});
+
+it('rejects a different pending creation before it can consume the source drawing', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const world = studio.snapshot().world;
+    studio.beginPlacement('new');
+    await studio.dispose();
+    const slot = device.workspaces.get(world.id)!;
+    const corrupt = { ...slot, pending: { ...slot.pending!, id: 'other', name: 'Other item' } };
+    device.workspaces.set(world.id, corrupt);
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toContain('Invalid');
+    expect(reopened.snapshot().pending).toBeUndefined();
+    reopened.place();
+    expect(reopened.snapshot().world).toEqual(world);
+    await reopened.dispose();
+    expect(device.workspaces.get(world.id)).toEqual(corrupt);
+});
+
+it('saves world edits without replacing an invalid workspace', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const corrupt = { ...device.workspaces.get(id)!, drawInk: -1 };
+    device.workspaces.set(id, corrupt);
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toContain('Invalid');
+    reopened.paint({ ...reopened.sketch, depth: 4 });
+    await expect.poll(() => reopened.snapshot().status).not.toBe('Saving');
+    expect(reopened.snapshot().status).toBe('Saved');
+    await reopened.dispose();
+    expect(device.worlds.get(id)?.world.sketch.depth).toBe(4);
+    expect(device.workspaces.get(id)).toEqual(corrupt);
+});
+
+it('recovers only a matching draft after the world saves but the workspace write fails', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const draft = studio.selection!;
+    studio.beginPlacement('new');
+    await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
+    device.full = true;
+    studio.commit({ ...studio.snapshot().world, name: 'Harbour' });
+    await expect.poll(() => studio.snapshot().draftNotice).toContain('save');
+    await studio.dispose();
+    device.full = false;
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toContain('Recovered');
+    expect(reopened.snapshot().world.name).toBe('Harbour');
+    expect(reopened.snapshot().pending).toBeUndefined();
+    expect(reopened.selection).toEqual(draft);
+    reopened.update({ ...draft, name: 'Boat' });
+    await reopened.dispose();
+    const final = await device.open();
+    expect(final.snapshot().draftNotice).toBe('');
+    expect(final.selection?.name).toBe('Boat');
+    await final.dispose();
+});
+
+it('does not recover a stale draft when the newer world has a different source sketch', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    studio.mode('Draw');
+    await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
+    device.full = true;
+    studio.paint({ ...studio.sketch, depth: 7 });
+    await expect.poll(() => studio.snapshot().draftNotice).toContain('save');
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toContain('outdated');
+    expect(reopened.snapshot().draft).toBeUndefined();
+    expect(reopened.sketch.depth).toBe(7);
+    await reopened.dispose();
+});
+
 it('rejects and preserves malformed and stale workspace slots', async () => {
     const device = new Device();
     const studio = await device.startDraft();
