@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReturnToPlay } from './return-to-play.ts';
 
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
@@ -8,6 +9,7 @@ import { PlayerInput } from './player-input.ts';
 import type { SoundBank } from './sound-bank.ts';
 
 export interface SessionProps {
+    readonly returnToPlay?: ReturnToPlay;
     readonly demo?: StudioView;
     readonly backHome?: () => void;
     readonly scene: FjordScene;
@@ -28,27 +30,35 @@ export interface Display {
 const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
 
 interface PlaySessionState {
+    readonly remember: (fish: string) => void;
     readonly input: PlayerInput;
     readonly hud: Display;
     readonly restart: () => void;
 }
 
 export function usePlaySession(props: SessionProps): PlaySessionState {
-    const { audio, studio, canvas, scene, demo } = props;
+    const { audio, studio, canvas, scene, demo, returnToPlay } = props;
+    const solo = useRef<SoloPlay | undefined>(undefined);
     const [input] = useState(() => new PlayerInput());
     const [reset, setReset] = useState(0);
 
     const [hud, setHud] = useState<Display>(idleDisplay);
-    useEffect(() => startSession({ audio, studio, canvas, scene, demo }, input, setHud), [
+    useEffect(() => startSession({ audio, studio, canvas, scene, demo, returnToPlay }, input, setHud, solo), [
         audio,
         studio,
         canvas,
         scene,
         input,
         demo,
-        reset
+        reset,
+        returnToPlay
     ]);
-    return { input, hud, restart: () => setReset((value) => value + 1) };
+    function remember(fish: string) {
+        if (solo.current) {
+            returnToPlay?.remember(studio.snapshot().world, fish, solo.current);
+        }
+    }
+    return { input, hud, remember, restart: () => setReset((value) => value + 1) };
 }
 
 function computeDisplay(
@@ -102,7 +112,12 @@ function createDisplayReader(view: StudioView) {
     };
 }
 
-function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
+function startSession(
+    props: SessionProps,
+    input: PlayerInput,
+    publish: (display: Display) => void,
+    solo: React.RefObject<SoloPlay | undefined>
+) {
     const { scene, studio, canvas, audio } = props;
     const view = props.demo ?? studio.snapshot();
     const world = view.testing?.world ?? view.world;
@@ -110,8 +125,13 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
         ? undefined
         : new SoloPlay(world, view.testing?.source, previewMode(view));
     const released = studio.takeRelease();
+    solo.current = play;
     if (released) {
+        props.returnToPlay?.clear();
         scene.water.release(released);
+    }
+    else if (play && !view.testing && !props.demo) {
+        props.returnToPlay?.resume(world, play);
     }
     const displayFor = createDisplayReader(view);
     const detach = input.bind(canvas);

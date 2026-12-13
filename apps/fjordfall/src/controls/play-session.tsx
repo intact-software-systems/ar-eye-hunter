@@ -40,7 +40,7 @@ function Stick({ input }: { input: PlayerInput; }) {
 }
 export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
-    const { input, hud, restart } = usePlaySession(props);
+    const { input, hud, restart, remember } = usePlaySession(props);
     const { world, testing } = props.demo ?? studio.snapshot();
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
@@ -94,6 +94,7 @@ export function PlaySession(props: SessionProps) {
                     {!mode && !props.demo && (
                         <button
                             onClick={() => {
+                                remember(swimmer.id);
                                 studio.mode('Build');
                                 studio.select(swimmer.id);
                                 void studio.editCreation();

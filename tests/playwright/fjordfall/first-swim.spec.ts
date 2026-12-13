@@ -155,6 +155,16 @@ test('edit a released swimmer directly from Play', async ({ page }) => {
     await button(page, 'Apply changes').click();
     const { world } = await worldFile(page);
     expect(world.objects[0].swim?.personality).toBe('Lazy');
+    await button(page, 'Close').click();
+    await button(page, 'Resume play').click();
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+    await expect(button(page, 'Resume play')).toHaveCount(0);
+    await button(page, 'Enter world').click();
+    await button(page, 'Edit fish').click();
+    await button(page, 'Draw').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+    await expect(button(page, 'Resume play')).toHaveCount(0);
 });
 
 test('looking at destinations preserves the loop on return to the same world', async ({ page }) => {

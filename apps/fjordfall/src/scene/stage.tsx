@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import { MotionSurface } from './motion-surface.tsx';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
@@ -12,12 +13,13 @@ import { useStageScene } from './use-stage-scene.ts';
 import { ViewTools } from './view-tools.tsx';
 
 interface StageProps {
+    readonly returnToPlay?: ReturnToPlay;
     readonly backHome?: () => void;
     readonly studio: Studio;
     readonly view: StudioView;
     readonly audio: SoundBank;
 }
-export function Stage({ studio, view, audio, backHome }: StageProps) {
+export function Stage({ studio, view, audio, backHome, returnToPlay }: StageProps) {
     const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(studio, view);
     const { mode } = view;
     const tool = view.partTool;
@@ -66,6 +68,7 @@ export function Stage({ studio, view, audio, backHome }: StageProps) {
             {issue && !backHome && <GraphicsFailure studio={studio} issue={issue} retry={retry} />}
             {scene && mode === 'Play' && canvas.current && (
                 <PlaySession
+                    returnToPlay={returnToPlay}
                     demo={backHome ? view : undefined}
                     backHome={backHome}
                     key={view.testing ? 'private' : studio.room?.round}

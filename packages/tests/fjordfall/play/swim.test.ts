@@ -193,3 +193,19 @@ it('holds the heading while diving at a waypoint', () => {
     expect(diving.y).toBeLessThan(start.y);
     expect(diving.yaw).toBeCloseTo(start.yaw);
 });
+
+it('restores the walking view after a swimmer edit and lands safely if blocked', () => {
+    const play = new SoloPlay(world);
+    play.advance(0, idleInput);
+    const before = play.advance(1 / 60, { ...idleInput, strafe: 1, lookX: .3, lookY: .1, camera: true });
+    const view = play.walkingView()!;
+    expect(view.thirdPerson).toBe(true);
+    expect(view.yaw).not.toBe(0);
+    const edited = new SoloPlay({ ...world, objects: [{ ...fish, speed: 1 }] });
+    edited.restoreWalk(view);
+    expect(edited.advance(0, idleInput).camera).toEqual(before.camera);
+    const wall = { ...fish, swim: undefined, solid: true, id: 'wall', x: view.x, z: view.z };
+    const blocked = new SoloPlay({ ...world, objects: [wall, fish] });
+    blocked.restoreWalk(view);
+    expect(blocked.walkingView()).not.toMatchObject({ x: view.x, z: view.z });
+});

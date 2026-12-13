@@ -1,5 +1,6 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 import { swimShore } from './swim.ts';
+import { syncParticipants } from './sync-participants.ts';
 
 import { controlsMotion } from '../abilities/ability.ts';
 import type { GameStatus } from '../games/game-definition.ts';
@@ -23,6 +24,12 @@ import {
     type PlayObject
 } from './play-space.ts';
 import { swimmerFrame, type Steering, type SwimmerView } from './swimmer-view.ts';
+
+export interface WalkingView extends GroundPoint {
+    readonly yaw: number;
+    readonly pitch: number;
+    readonly thirdPerson: boolean;
+}
 
 export interface PlayInput {
     readonly lift?: number;
@@ -128,6 +135,22 @@ export class SoloPlay {
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
     }
 
+    walkingView(): WalkingView | undefined {
+        const player = this.players.get('solo');
+        if (!player || player.driver || player.spectating) {
+            return;
+        }
+        const { yaw, pitch, thirdPerson, pedestrian } = player;
+        return { x: pedestrian.x, z: pedestrian.z, yaw, pitch, thirdPerson };
+    }
+    restoreWalk(view: WalkingView) {
+        const player = new Participant('solo', resolveSpawn(this.space(), view));
+        player.yaw = view.yaw;
+        player.pitch = view.pitch;
+        player.thirdPerson = view.thirdPerson;
+        this.players.set('solo', player);
+    }
+
     advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView): PlayFrame {
         const body = view && this.byId.get(view.id);
         const watching = body?.item.swim && !body.broken ? view : undefined;
@@ -145,7 +168,13 @@ export class SoloPlay {
         steering?: Steering
     ): ReadonlyMap<string, PlayFrame> {
         this.cues = [];
-        const everyone = this.syncParticipants(inputs);
+        const everyone = syncParticipants({
+            members: this.players,
+            inputs,
+            access: this.access,
+            spawn: () => resolveSpawn(this.space(), this.spawn),
+            enterPreview: (player) => this.enterPreview(player)
+        });
         const players = everyone.filter((player) => !player.spectating);
         this.game?.syncPlayers(players);
         this.elapsedMs += elapsedSeconds * 1000;
@@ -179,50 +208,6 @@ export class SoloPlay {
             }
         }
         return this.frames(everyone);
-    }
-
-    private syncParticipants(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
-        const ids = [...inputs.keys()].sort();
-        for (const [id, player] of this.players) {
-            const spectating = this.access?.members.get(id)?.role === 'Spectator';
-            if (!inputs.has(id) || player.spectating !== spectating) {
-                if (player.held) {
-                    player.held.heldBy = '';
-                    player.held.altitude = 0;
-                }
-                this.players.delete(id);
-            }
-            else if (player.driver && this.access && !this.access.canDrive(id, player.driver.item.id)) {
-                player.leaveSeat(resolveSpawn(this.space(), this.spawn));
-                player.clearEdges();
-            }
-        }
-        const players: Participant[] = [];
-        for (const id of ids) {
-            let player = this.players.get(id);
-            if (!player) {
-                player = new Participant(id, resolveSpawn(this.space(), this.spawn));
-                this.players.set(id, player);
-                this.enterPreview(player);
-            }
-            const member = this.access?.members.get(id);
-            player.spectating = member?.role === 'Spectator';
-            const team = member?.team ?? '';
-            if (team || player.assignedTeam !== team) {
-                player.team = team;
-                player.assignedTeam = team;
-            }
-            players.push(player);
-            const source = inputs.get(id)!;
-            if ('sample' in source) {
-                player.aspect = source.aspect;
-            }
-            else {
-                player.collect(source);
-            }
-        }
-
-        return players;
     }
 
     private enterPreview(player: Participant) {
