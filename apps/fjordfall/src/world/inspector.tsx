@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
+import { mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import {
     computeSize,
@@ -44,7 +45,7 @@ function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
                     min="1"
                     max={MAX_DEPTH}
                     value={sketch.depth}
-                    onChange={(event) => change({ ...sketch, depth: Number(event.target.value) })}
+                    onChange={(event) => studio.depth(Number(event.target.value))}
                 />
             </label>
             <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>
@@ -179,7 +180,9 @@ function Shape(focus: RuleFocus) {
             </div>
             {tool !== 'Orbit' && tool !== 'Pan' && tool !== 'Camera' && (
                 <>
-                    <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>
+                    {studio.snapshot().mode === 'Create'
+                        ? <BrushTools studio={studio} />
+                        : <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>}
                     <Swatches studio={studio} />
                 </>
             )}
@@ -189,6 +192,44 @@ function Shape(focus: RuleFocus) {
         </>
     );
 }
+function BrushTools({ studio }: { studio: Studio; }) {
+    const { brush } = studio.snapshot();
+    return (
+        <>
+            <label>
+                Stroke shape<select
+                    value={brush.shape}
+                    onChange={(event) => studio.brush({ ...brush, shape: event.target.value as Brush['shape'] })}
+                >
+                    {shapes.filter((shape) =>
+                        shape !== 'Push' && shape !== 'Pull' ||
+                        studio.snapshot().tool === (shape === 'Pull' ? 'Add' : 'Remove')
+                    ).map((shape) => <option key={shape}>{shape}</option>)}
+                </select>
+            </label>
+            {['Line', 'Brush', 'Rectangle'].includes(brush.shape) && (
+                <label>
+                    Brush size<select
+                        value={brush.size}
+                        onChange={(event) => studio.brush({ ...brush, size: Number(event.target.value) })}
+                    >
+                        {[1, 3, 5, 7].map((size) => <option key={size} value={size}>{size} × {size}</option>)}
+                    </select>
+                </label>
+            )}
+            <label>
+                Mirror across<select
+                    value={brush.mirror}
+                    onChange={(event) => studio.brush({ ...brush, mirror: event.target.value as Brush['mirror'] })}
+                >
+                    {mirrorAxes.map((axis) => <option key={axis}>{axis}</option>)}
+                </select>
+            </label>
+            <small>Drag on a face to edit. Drag the background to orbit. Pull with Add or push with Remove.</small>
+        </>
+    );
+}
+
 interface InspectorProps {
     readonly studio: Studio;
     readonly audio: SoundBank;

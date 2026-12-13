@@ -43,6 +43,11 @@ interface WorldEdit {
     readonly replacedSketch?: Sketch;
 }
 
+interface DraftEdit {
+    readonly draft: WorldObject;
+    readonly draftSource: Sketch;
+}
+
 export class Workspaces {
     private active: WorkspaceState['mode'] = 'Draw';
     private drawInk = 3;
@@ -51,7 +56,7 @@ export class Workspaces {
     private moveSource?: WorldObject;
     submittedDraft?: string;
     drawing = new History<Sketch>();
-    creation = new History<WorldObject>();
+    private creation = new History<DraftEdit>();
     building = new History<WorldEdit>();
 
     resetSharedHistory() {
@@ -73,6 +78,7 @@ export class Workspaces {
         });
         const restored = {
             ...view,
+            brush: state.brush ?? view.brush,
             drawTool: state.drawTool,
             draft: state.draft ?? undefined,
             draftSource: state.draftSource ?? undefined
@@ -83,6 +89,7 @@ export class Workspaces {
     snapshot(view: StudioView): WorkspaceState {
         return {
             mode: this.active,
+            brush: view.brush,
             drawTool: view.drawTool,
             drawInk: this.drawInk,
             createTool: this.create.tool ?? 'Orbit',
@@ -99,6 +106,12 @@ export class Workspaces {
 
     history(mode: StudioMode) {
         return mode === 'Create' ? this.creation : mode === 'Draw' ? this.drawing : this.building;
+    }
+
+    recordCreation({ draft, draftSource }: StudioView) {
+        if (draft && draftSource) {
+            this.creation.record({ draft, draftSource });
+        }
     }
 
     record(view: StudioView, world: FjordWorld) {
@@ -131,19 +144,19 @@ export class Workspaces {
 
     step(view: StudioView, redo: boolean): Partial<StudioView> | undefined {
         const { world } = view;
-        if (view.mode === 'Create' && view.draft) {
-            const draft = this.creation.peek(redo);
-            if (!draft) {
+        if (view.mode === 'Create' && view.draft && view.draftSource) {
+            const edit = this.creation.peek(redo);
+            if (!edit) {
                 return;
             }
-            const preview = inspectWorld(placeObject(world, draft, 'new'));
+            const preview = inspectWorld(placeObject(world, edit.draft, 'new'));
             if (!preview.world) {
                 return {
                     notice: 'Restore the missing target in Build before restoring this draft. ' + preview.issues[0]
                 };
             }
-            this.creation.step(redo, view.draft);
-            return { draft, notice: '' };
+            this.creation.step(redo, { draft: view.draft, draftSource: view.draftSource });
+            return { ...edit, partTool: undefined, notice: '' };
         }
         if (view.mode === 'Draw') {
             const sketch = this.drawing.peek(redo);

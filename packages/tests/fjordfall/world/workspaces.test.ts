@@ -435,3 +435,14 @@ it('rejects and preserves malformed and stale workspace slots', async () => {
         expect(device.workspaces.get(id)).toEqual(rejected);
     }
 });
+
+it('restores the brush, size and mirror plane with a private creation', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    studio.tool('Paint');
+    studio.brush({ shape: 'Line', size: 5, mirror: 'Height' });
+    await studio.dispose();
+    const restored = await device.open();
+    expect(restored.snapshot().brush).toEqual({ shape: 'Line', size: 5, mirror: 'Height' });
+    await restored.dispose();
+});

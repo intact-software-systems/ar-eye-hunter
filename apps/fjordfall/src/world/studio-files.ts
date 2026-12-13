@@ -18,6 +18,10 @@ export class StudioFiles {
     private readonly snapshot: () => StudioView;
     private readonly publish: (change: Partial<StudioView>, state?: WorkspaceState) => void;
     recovery: readonly string[] = [];
+    private versionWrites = 0;
+    get libraryRevision() {
+        return this.versionWrites;
+    }
     private importSequence = 0;
     private disposed = false;
     constructor(
@@ -96,6 +100,9 @@ export class StudioFiles {
     }
     async saveVersion(draft: Omit<LibraryVersion, 'id'>) {
         const result = await this.dependencies.library.writeVersion(openVersions, draft);
+        if (result.right) {
+            this.versionWrites++;
+        }
         return result.right ? this.readVersions() : Either.ofLeft<string, LibraryVersion[]>(result.left!);
     }
     async importVersion(file: File) {

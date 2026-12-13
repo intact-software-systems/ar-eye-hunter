@@ -1,13 +1,34 @@
+import { remapPull, sculptStroke, type BlockStroke } from '../drawing/block-stroke.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import { computeFaceSelection, type PartTool } from '../parts/part-selection.ts';
 import { SELF } from '../rules/object-rule.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 
 interface FaceStroke {
     readonly tool: PartTool;
     readonly hits: SceneHit[];
 }
+interface Sculpting {
+    readonly item: WorldObject;
+    readonly stroke: BlockStroke;
+    readonly hits: SceneHit[];
+}
+
+function startSculpting(studio: Studio, hit?: SceneHit): Sculpting | undefined {
+    const { mode, ink, brush, target, tool, partTool } = studio.snapshot();
+    const item = studio.selection;
+    if (mode !== 'Create' || !item || !hit || hit.id !== item.id || partTool || target) {
+        return;
+    }
+    if (tool !== 'Add' && tool !== 'Paint' && tool !== 'Remove') {
+        return;
+    }
+    const hits = [hit];
+    return { item, hits, stroke: { ...brush, tool, ink, hits } };
+}
+
 function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
     const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
@@ -65,6 +86,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     const options = { signal: controller.signal };
     let distance = 0;
     let lastTap: PointerEvent | undefined;
+    let sculpting: Sculpting | undefined;
     let stroke: FaceStroke | undefined;
     canvas.addEventListener('pointerdown', (event) => {
         scene.finishMotion();
@@ -72,6 +94,9 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         contacts.set(event.pointerId, event);
         distance = contacts.size === 1 ? 0 : Infinity;
         const tool = studio.snapshot().partTool;
+        sculpting = contacts.size === 1 && studio.snapshot().mode === 'Create' && !event.shiftKey
+            ? startSculpting(studio, scene.pick({ x: event.clientX, z: event.clientY }))
+            : undefined;
         stroke = tool && tool.shape !== 'Orbit' && !tool.pose && contacts.size === 1 ? { tool, hits: [] } : undefined;
         if (stroke) {
             extendStroke(stroke, event, scene);
@@ -84,6 +109,13 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         }
         const other = [...contacts.values()].find((point) => point.pointerId !== event.pointerId);
         contacts.set(event.pointerId, event);
+        if (sculpting) {
+            const hit = scene.pick({ x: event.clientX, z: event.clientY });
+            if (hit && hit.block !== sculpting.hits.at(-1)?.block) {
+                sculpting.hits.push(hit);
+            }
+            return;
+        }
         if (stroke) {
             extendStroke(stroke, event, scene);
             return;
@@ -105,6 +137,27 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
             return;
         }
         const item = studio.selection;
+        if (sculpting) {
+            const edit = sculpting;
+            sculpting = undefined;
+            if (item === edit.item) {
+                const hit = scene.pick({ x: event.clientX, z: event.clientY });
+                if (hit) {
+                    edit.hits.push(hit);
+                }
+                const next = sculptStroke(item.sketch, edit.stroke);
+                if (typeof next === 'string') {
+                    studio.message(next);
+                }
+                else if (next.depth !== item.sketch.depth) {
+                    studio.reshape(remapPull(item, next, edit.hits[0].face));
+                }
+                else if (next !== item.sketch) {
+                    studio.paint(next);
+                }
+            }
+            return;
+        }
         if (stroke && item && studio.snapshot().partTool === stroke.tool) {
             extendStroke(stroke, event, scene);
             studio.partTool({ ...stroke.tool, blocks: computeFaceSelection(item, stroke.tool, stroke.hits) });
@@ -130,6 +183,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     canvas.addEventListener('lostpointercapture', (event) => {
         if (contacts.delete(event.pointerId)) {
             stroke = undefined;
+            sculpting = undefined;
         }
     }, options);
     canvas.addEventListener('wheel', (event) => {

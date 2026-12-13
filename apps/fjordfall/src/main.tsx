@@ -20,6 +20,7 @@ import { createRoot } from 'react-dom/client';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
+import { RevisionPreview } from './drawing/revision-preview.tsx';
 import { LibraryPanel } from './library/library-panel.tsx';
 import { HostControls } from './multiplayer/host-controls.tsx';
 import { Together } from './multiplayer/together.tsx';
@@ -204,6 +205,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
                 <Inspector studio={studio} audio={audio} />
             )}
+            <RevisionPreview studio={studio} />
             {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
             {view.notice && (
                 <button role="alert" className="notice" onClick={() => studio.message('')}>

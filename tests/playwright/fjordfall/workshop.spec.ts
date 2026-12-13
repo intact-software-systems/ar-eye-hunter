@@ -149,3 +149,58 @@ test('single pointer Pan moves the model without changing its projection', async
     await stage.click();
     await expect(button(page, 'Reset blocks')).toBeAttached();
 });
+
+test('a mirrored surface edit is one undo step and redrawing offers a non-destructive choice', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Front').click();
+    await button(page, 'Paint').click();
+    await page.getByLabel('Stroke shape').selectOption('Fill');
+    await page.getByLabel('Mirror across').selectOption('Depth');
+    await button(page, 'Colour #cc4144').click();
+    await page.getByLabel('Creation workshop').click();
+    await expect(button(page, 'Reset blocks')).toBeAttached();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Reset blocks')).toHaveCount(0);
+    await button(page, 'Redo').click();
+    await button(page, 'Draw').click();
+    await button(page, 'Eraser').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Update creation')).toBeVisible();
+    await button(page, 'Cancel').click();
+    await button(page, 'Create').click();
+    await expect(button(page, 'Reset blocks')).toBeAttached();
+});
+
+test('pulling an outer face grows the workshop and undo returns the original depth', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Front').click();
+    await button(page, 'Add').click();
+    await page.getByLabel('Stroke shape').selectOption('Pull');
+    await page.getByLabel('Creation workshop').click();
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await expect(depth).toHaveValue('7');
+    await button(page, 'Undo').click();
+    await expect(depth).toHaveValue('6');
+});
+
+test('redrawing a copy puts the original in My library', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Draw').click();
+    await button(page, 'Eraser').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Create a copy').click();
+    await expect(page.getByRole('alert')).toContainText('Original saved');
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Workshop originals' })).toBeVisible();
+});

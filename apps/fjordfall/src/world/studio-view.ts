@@ -1,8 +1,10 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import type { Brush } from '../drawing/block-stroke.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { Stroke } from '../drawing/stroke.ts';
 import type { PartTool } from '../parts/part-selection.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
+import type { RevisionPreview } from './revision-preview.ts';
 
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
@@ -25,8 +27,10 @@ export interface StudioView {
     readonly target: { action: RuleAction; candidate: string; } | undefined;
     readonly selected: string;
     readonly mode: StudioMode;
+    readonly brush: Brush;
     readonly drawTool: Stroke['tool'];
     readonly draft?: WorldObject;
+    readonly revision?: RevisionPreview;
     readonly draftSource?: Sketch;
     readonly draftNotice: string;
     readonly draftSaving: boolean;
@@ -50,8 +54,10 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         target: undefined,
         selected: '',
         mode: playing ? 'Play' : world.objects.length ? 'Build' : 'Draw',
+        brush: { shape: 'Brush', size: 1, mirror: 'Off' },
         drawTool: 'Pencil',
         draft: undefined,
+        revision: undefined,
         draftSource: undefined,
         draftNotice: '',
         draftSaving: false,
@@ -80,7 +86,8 @@ export function workspaceChanged(view: StudioView, change: Partial<StudioView>) 
         return false;
     }
     return change.status === 'Saved' || change.mode !== undefined || change.drawTool !== undefined ||
-        change.ink !== undefined || change.tool !== undefined || change.selected !== undefined ||
+        change.brush !== undefined || change.ink !== undefined || change.tool !== undefined ||
+        change.selected !== undefined ||
         change.pending !== undefined || change.draft !== undefined;
 }
 
@@ -142,7 +149,8 @@ export function computePlacementPreview(
 }
 export function updateStudioView(view: StudioView, change: Partial<StudioView>) {
     const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;
-    const next = { ...view, target: clearTarget ? undefined : view.target, ...change };
+    const revision = clearTarget || change.pending || change.draft ? undefined : view.revision;
+    const next = { ...view, revision, target: clearTarget ? undefined : view.target, ...change };
     if (next.terrainTool && (next.mode !== 'Build' || next.pending || next.selected)) {
         return { ...next, terrainTool: undefined };
     }

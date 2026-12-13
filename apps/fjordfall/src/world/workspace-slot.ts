@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
 import { tools, type Stroke } from '../drawing/stroke.ts';
@@ -22,6 +23,7 @@ import { FILE_LIMIT, inspectWorld } from './world-file.ts';
 
 export interface WorkspaceState {
     readonly mode: Exclude<StudioMode, 'Play'>;
+    readonly brush?: Brush;
     readonly drawInk: number;
     readonly drawTool: Stroke['tool'];
     readonly createInk: number;
@@ -62,6 +64,8 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     selected: { type: 'string', maxLength: 64 },
     pending: object,
     placement: { enum: ['new', 'copy', 'move'] }
+}, {
+    brush: record({ shape: { enum: shapes }, size: { enum: [1, 3, 5, 7] }, mirror: { enum: mirrorAxes } })
 }));
 
 export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {

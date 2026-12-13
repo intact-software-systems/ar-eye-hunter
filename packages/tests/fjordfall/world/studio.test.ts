@@ -4,9 +4,12 @@ import {
     vi
 } from 'vitest';
 
-import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import {
     createObject,
     createWorld,
@@ -16,6 +19,8 @@ import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const openSession = vi.hoisted(() => vi.fn());
+const openVersions = vi.hoisted(() => vi.fn());
+vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { data: { open: openVersions } } }));
 vi.mock('../../../../apps/fjordfall/src/multiplayer/room-session.ts', () => ({ RoomSession: { open: openSession } }));
 
 async function openStudio() {
@@ -113,6 +118,176 @@ it('retains Build selection and edits when drawing and undoing an independent sk
     studio.history(false);
     expect(studio.snapshot().world.objects[0].name).toBe(placed.name);
     expect(computeVolume(studio.snapshot().world.sketch).count).toBe(0);
+    await studio.dispose();
+});
+
+const wheel: ObjectPart = {
+    id: 'wheel',
+    name: 'Wheel',
+    blocks: [5 * AREA],
+    locked: false,
+    hidden: false,
+    pivot: 5 * AREA,
+    axis: 'z',
+    travel: 3,
+    light: '#ffffff',
+    ability: 'Automatic',
+    clip: createClip('Spin', 'z', 3)
+};
+
+it('accepts shifted part and camera indices as one pull without allowing edits to a locked block', async () => {
+    const studio = await openStudio();
+    studio.create();
+    const before = {
+        ...studio.selection!,
+        camera: { block: 5 * AREA, yaw: 15, pitch: 0 },
+        parts: [{ ...wheel, locked: true }]
+    };
+    studio.update(before);
+    const pulled = {
+        ...before,
+        sketch: { ...before.sketch, depth: 7 },
+        camera: { ...before.camera, block: 6 * AREA },
+        parts: [{ ...wheel, locked: true, blocks: [6 * AREA], pivot: 6 * AREA }]
+    };
+    expect(studio.reshape({ ...pulled, id: 'other' })).toBe(false);
+    expect(studio.reshape({ ...pulled, parts: [] })).toBe(false);
+    expect(studio.reshape({ ...pulled, sketch: { ...pulled.sketch, overrides: { [6 * AREA]: 4 } } })).toBe(false);
+    expect(studio.reshape(pulled)).toBe(true);
+    expect(studio.selection).toEqual(pulled);
+    studio.history(false);
+    expect(studio.selection).toEqual(before);
+    await studio.dispose();
+});
+
+it('changes depth in the interior, keeping both painted faces, the camera and a locked animated wheel', async () => {
+    const studio = await openStudio();
+    studio.create();
+    const car = {
+        ...studio.selection!,
+        sketch: { ...studio.sketch, overrides: { 0: 2, [5 * AREA]: 5 } },
+        camera: { block: 5 * AREA, yaw: 15, pitch: 0 },
+        parts: [{ ...wheel, locked: true }]
+    };
+    expect(studio.update(car)).toBe(true);
+    studio.depth(10);
+    expect(studio.sketch.overrides).toEqual({ 0: 2, [9 * AREA]: 5 });
+    expect(studio.selection?.parts).toEqual([{ ...wheel, locked: true, blocks: [9 * AREA], pivot: 9 * AREA }]);
+    expect(studio.selection?.camera).toEqual({ ...car.camera, block: 9 * AREA });
+    studio.depth(2);
+    expect(studio.sketch.overrides).toEqual({ 0: 2, [AREA]: 5 });
+    studio.history(false);
+    expect(studio.sketch.depth).toBe(10);
+    studio.history(false);
+    expect(studio.selection).toEqual(car);
+    await studio.dispose();
+});
+
+it('previews destructive depth changes and lets Cancel leave the draft and history untouched', async () => {
+    const studio = await openStudio();
+    studio.create();
+    const before = {
+        ...studio.selection!,
+        sketch: { ...studio.sketch, overrides: { 0: 2, [2 * AREA]: 6, [5 * AREA]: 5 } },
+        camera: { block: 2 * AREA, yaw: 15, pitch: 0 }
+    };
+    expect(studio.update(before)).toBe(true);
+    studio.depth(1);
+    expect(studio.selection).toEqual(before);
+    expect(studio.snapshot().revision?.details.join(' ')).toMatch(/camera/i);
+    await studio.resolveRevision('cancel');
+    expect(studio.snapshot().revision).toBeUndefined();
+    expect(studio.selection).toEqual(before);
+    studio.depth(1);
+    await studio.resolveRevision('update');
+    expect(studio.sketch.overrides).toEqual({ 0: 5 });
+    expect(studio.selection?.camera).toBeUndefined();
+    studio.history(false);
+    expect(studio.selection).toEqual(before);
+    await studio.dispose();
+});
+
+it('previews a redraw, preserves compatible attributes and undoes its source together with the draft', async () => {
+    const studio = await openStudio();
+    studio.create();
+    const before = {
+        ...studio.selection!,
+        name: 'Car',
+        sketch: { ...studio.sketch, overrides: { 0: 2, [5 * AREA]: 5 } },
+        parts: [wheel],
+        material: 'Metal' as const,
+        rules: [{ id: 'spin', trigger: 'Interact', actions: [{ kind: 'Start animation', name: 'wheel', target: 'self' }] }] as const
+    };
+    expect(studio.update(before)).toBe(true);
+    const original = studio.snapshot().world.sketch;
+    studio.mode('Draw');
+    const redraw = { ...original, grid: original.grid.map((value, i) => i === 1 ? 3 : value) };
+    studio.paint(redraw);
+    studio.create();
+    expect(studio.snapshot().revision?.kind).toBe('Redraw');
+    await studio.resolveRevision('cancel');
+    expect(studio.snapshot().draft).toEqual(before);
+    studio.create();
+    await studio.resolveRevision('update');
+    expect(studio.selection).toEqual({ ...before, sketch: { ...before.sketch, grid: redraw.grid } });
+    expect(studio.snapshot().draftSource).toEqual(redraw);
+    studio.history(false);
+    expect(studio.snapshot().draftSource).toEqual(original);
+    expect(studio.selection).toEqual(before);
+    studio.history(true);
+    expect(studio.snapshot().draftSource).toEqual(redraw);
+    await studio.dispose();
+});
+
+it('saves the unmodified original before making a separate redraw with working local and external links', async () => {
+    const entries = new Map<string, LibraryVersion>();
+    openVersions.mockResolvedValue({
+        getEntries: async () => [...entries],
+        set: async (id: string, version: LibraryVersion) => entries.set(id, version),
+        close: async () => true
+    });
+    const studio = await openStudio();
+    studio.beginPlacement('new');
+    studio.place();
+    const gate = studio.selection!;
+    studio.mode('Draw');
+    studio.paint(gate.sketch);
+    studio.create();
+    const original = {
+        ...studio.selection!,
+        parts: [wheel],
+        rules: [{
+            id: 'start',
+            trigger: 'Interact',
+            actions: [
+                { kind: 'Start animation', name: 'wheel', target: 'self' },
+                { kind: 'Toggle open', target: gate.id }
+            ]
+        }] as const
+    };
+    expect(studio.update(original)).toBe(true);
+    studio.mode('Draw');
+    const redraw = { ...studio.sketch, grid: studio.sketch.grid.map((ink, i) => i === 2 ? 2 : ink) };
+    studio.paint(redraw);
+    studio.create();
+    expect(studio.snapshot().revision?.canCopy).toBe(true);
+    openVersions.mockRejectedValueOnce(new Error('quota'));
+    await studio.resolveRevision('copy');
+    expect(studio.snapshot().notice).toMatch(/storage/);
+    expect(studio.snapshot().draft).toEqual(original);
+    await studio.resolveRevision('copy');
+    expect([...entries.values()]).toMatchObject([{ kind: 'Creation', world: { objects: [original] } }]);
+    expect(studio.snapshot().revision).toBeUndefined();
+    expect(studio.snapshot().world.objects).toEqual([gate]);
+    const copy = studio.selection!;
+    expect(copy.id).not.toEqual(original.id);
+    expect(copy.sketch.grid).toEqual(redraw.grid);
+    expect(copy.parts?.[0].id).not.toBe(wheel.id);
+    expect(copy.rules[0].actions).toEqual([
+        { kind: 'Start animation', name: copy.parts?.[0].id, target: 'self' },
+        { kind: 'Toggle open', target: gate.id }
+    ]);
+    expect(studio.canUndo).toBe(false);
     await studio.dispose();
 });
 

@@ -27,6 +27,7 @@ export function LibraryPanel({ studio, close, children }: LibraryProps) {
     const [notice, message] = useState('');
     const [account, setAccount] = useState(false);
     const [busy, setBusy] = useState(true);
+    const revision = studio.files.libraryRevision;
     useEffect(() => {
         let active = true;
         void studio.files.readVersions().then((result) => {
@@ -38,7 +39,7 @@ export function LibraryPanel({ studio, close, children }: LibraryProps) {
         return () => {
             active = false;
         };
-    }, [studio]);
+    }, [studio, revision]);
     async function change(work: Promise<Either<string, LibraryVersion[]>>) {
         setBusy(true);
         message('');

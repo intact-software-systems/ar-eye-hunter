@@ -3,9 +3,11 @@ import {
     adjacentCell,
     AREA,
     computeVolume,
+    MAX_DEPTH,
     type SceneHit,
     type Sketch
 } from '../drawing/extrusion.ts';
+import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
 import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
@@ -21,6 +23,11 @@ import {
     type PlacementKind,
     type WorldObject
 } from './fjord-world.ts';
+import {
+    prepareCopy,
+    previewRevision,
+    type RevisionPreview
+} from './revision-preview.ts';
 import { StudioFiles } from './studio-files.ts';
 import {
     computePlacementPreview,
@@ -275,6 +282,10 @@ export class Studio {
             this.mode('Create');
             return;
         }
+        if (draft) {
+            this.publish({ revision: previewRevision(this.view, draft, world.sketch), notice: '' });
+            return;
+        }
         this.tabs.resetCreation();
         const item = createObject(world, this.nextId(), { x: 0, z: 7.6 });
         this.publish({
@@ -284,11 +295,16 @@ export class Studio {
             draftSource: world.sketch
         });
     }
+    brush(brush: StudioView['brush']) {
+        this.publish({ brush });
+    }
     ink(ink: number) {
         this.publish({ ink });
     }
     tool(tool: BuildTool) {
-        this.publish({ tool, notice: '' });
+        const brush = this.view.brush;
+        const reset = brush.shape === 'Pull' && tool !== 'Add' || brush.shape === 'Push' && tool !== 'Remove';
+        this.publish({ tool, notice: '', brush: reset ? { ...brush, shape: 'Brush' } : brush });
     }
     private accept(world: FjordWorld) {
         this.room?.edits.edit(world);
@@ -344,13 +360,28 @@ export class Studio {
             }
             item = { ...item, parts: changed.parts };
         }
+        return this.writeItem(item);
+    }
+    reshape(item: WorldObject) {
+        const original = this.selection;
+        if (!original || original.id !== item.id || this.view.pending) {
+            return false;
+        }
+        const issue = protectedPartIssue(original, item);
+        if (issue) {
+            this.message(issue);
+            return false;
+        }
+        return this.writeItem(item);
+    }
+    private writeItem(item: WorldObject) {
         if (this.view.mode === 'Create') {
             const preview = inspectWorld(placeObject(this.view.world, item, 'new'));
             if (!preview.world || !computeVolume(item.sketch).count) {
                 this.message(preview.issues[0] ?? 'Keep at least one block.');
                 return false;
             }
-            this.tabs.creation.record(original);
+            this.tabs.recordCreation(this.view);
             this.publish({ draft: item, notice: '' });
             return true;
         }
@@ -359,6 +390,78 @@ export class Studio {
     paint(sketch: Sketch) {
         const item = this.selection;
         return item ? this.update({ ...item, sketch }) : this.commit({ ...this.view.world, sketch });
+    }
+    depth(depth: number) {
+        const item = this.view.pending ?? this.selection;
+        if (!item || item.sketch.depth === depth || !Number.isInteger(depth) || depth < 1 || depth > MAX_DEPTH) {
+            return;
+        }
+        const revision = previewRevision(this.view, item, depth);
+        if (revision.destructive || revision.blocked) {
+            this.publish({ revision, notice: '' });
+            return;
+        }
+        this.applyRevision(revision);
+    }
+    async resolveRevision(choice: 'update' | 'copy' | 'cancel') {
+        const { revision } = this.view;
+        if (!revision || revision.saving) {
+            return;
+        }
+        if (choice === 'cancel') {
+            this.publish({ revision: undefined });
+        }
+        if (choice === 'update' && !revision.blocked) {
+            this.applyRevision(revision);
+        }
+        if (choice === 'copy' && revision.canCopy && this.view.draft) {
+            await this.copyRevision(revision);
+        }
+    }
+    private async copyRevision(revision: RevisionPreview) {
+        const copy = prepareCopy(this.view, revision, this.dependencies.nextId);
+        if (!copy.draft) {
+            this.message(copy.error ?? 'Could not copy this creation.');
+            return;
+        }
+        const saving = { ...revision, saving: true };
+        this.publish({ revision: saving, notice: '' });
+        const result = await this.files.saveVersion(copy.version);
+        if (this.view.revision !== saving || this.disposed) {
+            return;
+        }
+        if (!result.right) {
+            this.publish({ revision, notice: result.left! });
+            return;
+        }
+        this.tabs.resetCreation();
+        this.publish({
+            ...this.tabs.open('Create', this.view),
+            draft: copy.draft,
+            selected: copy.draft.id,
+            draftSource: revision.kind === 'Redraw' ? this.view.world.sketch : this.view.draftSource,
+            notice: 'Original saved in My library under ' + copy.version.folder + '.'
+        });
+    }
+    private applyRevision({ after, kind }: RevisionPreview) {
+        const { draft, world, pending } = this.view;
+        if (pending) {
+            this.preview(after);
+            return;
+        }
+        if (draft && draft.id === after.id) {
+            this.tabs.recordCreation(this.view);
+            this.publish({
+                ...this.tabs.open('Create', this.view),
+                draft: after,
+                draftSource: kind === 'Redraw' ? world.sketch : this.view.draftSource,
+                partTool: undefined
+            });
+            return;
+        }
+        if (this.commit(replaceObject(world, after))) {
+            this.partTool();
+        }
     }
     sculpt(hit: SceneHit) {
         const { tool, ink } = this.view;
@@ -413,8 +516,8 @@ export class Studio {
         const { world, placement, draft } = this.view;
         const preview = computePlacementPreview(world, placement, pending);
         if (preview.pending && draft?.id === pending.id && draft.sketch !== pending.sketch) {
-            this.tabs.creation.record(draft);
-            this.publish({ ...preview, draft: { ...draft, sketch: pending.sketch } });
+            this.tabs.recordCreation(this.view);
+            this.publish({ ...preview, draft: { ...pending, x: draft.x, z: draft.z, turns: draft.turns } });
             return;
         }
         this.publish(preview);
