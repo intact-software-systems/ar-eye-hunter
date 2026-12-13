@@ -52,7 +52,6 @@ import {
     readALOutboundReferenceExpiredInStore
 } from '../al-outbound-canonical-storage.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
-import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import { decodeALOutboundFirstHopWait } from '../first-hop/decode-al-outbound-first-hop-wait.ts';
@@ -62,7 +61,7 @@ import {
     type ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { toALOrderingReportReachedPeerIds } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
-import { toALOutboundAttemptSendEffectIds } from '../to-al-outbound-effect-id.ts';
+import { hasALOutboundAttemptSend } from '../to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 import {
     toALOutboundControlHistoryKey,
@@ -83,7 +82,6 @@ import type {
     ALOutboundRepairPlanner,
     ALOutboundRepairReadDto,
     ALOutboundReportTrackPositions,
-    ALOutboundSendAttemptIdentity,
     ALOutboundSupersedenceReadState
 } from './al-outbound-admission-store.ts';
 import {
@@ -310,8 +308,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const { sentPositions, endedSends } = recorded;
         const fences = {
             ...supersedence,
-            repairAttemptCommitted: input.repairAttempt !== undefined &&
-                await this.readRepairAttemptCommitted(session, input.repairAttempt, plan)
+            repairAttemptCommitted: input.repairAttempt !== undefined && stored !== undefined &&
+                hasALOutboundAttemptSend(stored.sendEffectIds, { ...input.repairAttempt, msgId: msg.id.msgId })
         };
         // Only a plan that waits on its first hop reads the wait, so no other send pays the round trip.
         const firstHopWait = plan.firstHopTracking === undefined
@@ -1138,27 +1136,6 @@ export class ALOutboundAdmissionReads<TPrepared> {
                 })
                 : undefined
         };
-    }
-
-    /**
-     * Whether a send of the attempt is already a work row; the one commit that wrote one wrote them all. Any one is the
-     * charge's answer: a later plan of the attempt that adds a copy is charged nothing more, while the repair served
-     * check (`isALOutboundRepairDispatchServed`) asks for every copy, so that copy is still written.
-     */
-    private async readRepairAttemptCommitted(
-        session: ALAdmissionReadSession,
-        attempt: ALOutboundSendAttemptIdentity,
-        plan: ALOutboundDispatchPlan<TPrepared>
-    ): Promise<boolean> {
-        const sendEffectIds = toALOutboundAttemptSendEffectIds({
-            ...attempt,
-            msgId: plan.msg.id.msgId,
-            preparedMessages: plan.preparedMessages
-        });
-        const rows = await Promise.all(
-            sendEffectIds.map((effectId) => this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId)))
-        );
-        return rows.some((row) => row !== undefined);
     }
 
     /**

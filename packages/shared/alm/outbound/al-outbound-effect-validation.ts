@@ -33,10 +33,10 @@ import {
 } from './al-outbound-pending-admission.ts';
 import {
     decodeALOutboundSendAttemptIdentity,
+    hasALOutboundAttemptSend,
     toALOutboundEffectId,
     toALOutboundEndMessageEffectId,
-    toALOutboundSendEffectId,
-    type ALOutboundSendEffectIdentity
+    type ALOutboundMessageSendAttempt
 } from './to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from './to-al-outbound-prepared-fingerprint.ts';
 import { validateALOutboundPlannedServedRecipients } from './validate-al-outbound-dispatch.ts';
@@ -47,8 +47,9 @@ export interface ALOutboundPreparedRead<TPrepared> {
 }
 
 /** A persisted send row's identity beside what its payload claims; the row's own index is read from the identity. */
-interface RequireALOutboundSendEffectIdentityInput extends Omit<ALOutboundSendEffectIdentity, 'index'> {
+interface RequireALOutboundSendEffectIdentityInput extends ALOutboundMessageSendAttempt {
     readonly effectId: string;
+    readonly preparedFingerprint: string;
 }
 
 export function decodeALOutboundPreparedMessage(value: unknown, msg: ALMessage): ALMessage {
@@ -322,20 +323,17 @@ function requireALOutboundNotYetInSyncRetryEffectIdentity(
 function requireALOutboundSendEffectIdentity(
     input: RequireALOutboundSendEffectIdentityInput
 ): void {
-    const { effectId, msgId, phase, attemptIdentity, preparedFingerprint } = input;
-    const prefix = `${toALOutboundEffectId(['send', msgId, phase, attemptIdentity])}:`;
-    const suffix = `:${encodeURIComponent(preparedFingerprint)}`;
-    if (!effectId.startsWith(prefix) || !effectId.endsWith(suffix)) {
+    const { effectId, preparedFingerprint, ...attempt } = input;
+    // Every part of an effect id is encoded, so past the attempt's four parts come the copy's place and fingerprint.
+    const [encodedIndex, encodedFingerprint, ...rest] = effectId.split(':').slice(4);
+    if (
+        !hasALOutboundAttemptSend([effectId], attempt) ||
+        encodedFingerprint !== encodeURIComponent(preparedFingerprint) || rest.length > 0
+    ) {
         throw new TypeError('Persisted AL prepared message fingerprint does not match its effect identity');
     }
-    const encodedIndex = effectId.slice(prefix.length, effectId.length - suffix.length);
     const index = Number(encodedIndex);
-    if (
-        !Number.isSafeInteger(index) ||
-        index < 0 ||
-        String(index) !== encodedIndex ||
-        effectId !== toALOutboundSendEffectId({ msgId, phase, attemptIdentity, index, preparedFingerprint })
-    ) {
+    if (!Number.isSafeInteger(index) || index < 0 || String(index) !== encodedIndex) {
         throw new TypeError('Persisted AL outbound send effect identity is invalid');
     }
 }

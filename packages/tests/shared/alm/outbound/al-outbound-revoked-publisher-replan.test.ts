@@ -90,11 +90,12 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
         const message = createOutboundMessage('hint-no-publish-grant');
         await admitDurably(stores, message);
 
-        await createRetransmission(stores, [], toRefusingPlanner('no-publish-grant')).retransmitFromRepairHint(
-            message.id.msgId,
-            { trigger: 'repair', failedPeerIds: [], missingRanges: [] },
-            'hint-1'
-        );
+        await createRetransmission(stores, [], toRefusingPlanner('no-publish-grant')).retransmitFromRepairHint({
+            msgId: message.id.msgId,
+            request: { trigger: 'repair', failedPeerIds: [], missingRanges: [] },
+            attemptIdentity: 'hint-1',
+            claims: 1
+        });
 
         expect(warnings).toEqual(['Skipping outbound repair of a refused re-plan: Refused no-publish-grant on re-plan']);
     });
