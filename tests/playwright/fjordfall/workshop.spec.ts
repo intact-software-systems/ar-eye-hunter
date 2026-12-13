@@ -579,3 +579,31 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
     await shape.selectOption('Block');
     await expect(button(page, 'Reset blocks')).toHaveCount(0);
 });
+
+test('resize Puffy and Hollow, preserving the shell on reload and reverting to flat when shallow', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const shape = page.getByLabel('Shape preset');
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await shape.selectOption('Puffy', { timeout: 2000 });
+    await depth.press('ArrowRight');
+    await expect(shape).toHaveValue('Puffy');
+    await shape.selectOption('Hollow');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(shape).toHaveValue('Hollow');
+    await depth.press('ArrowLeft');
+    await expect(shape).toHaveValue('Hollow');
+    await depth.press('ArrowLeft');
+    await depth.press('ArrowLeft');
+    await expect(shape).toHaveValue('Hollow');
+    await button(page, 'Undo').click();
+    await expect(depth).toHaveValue('5');
+    await shape.selectOption('Round');
+    await depth.press('ArrowLeft');
+    await expect(shape).toHaveValue('Round');
+    await depth.press('Home');
+    await expect(shape).toHaveCount(0);
+    await expect(button(page, 'Reset blocks')).toHaveCount(0);
+});

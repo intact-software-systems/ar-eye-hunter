@@ -26,7 +26,8 @@ export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) 
         const resized = shapePresets({ ...sketch, depth, overrides: {} });
         const match = resized.find((choice) => choice.name === active.name);
         // On a shallow model the two trims coincide or would erase the silhouette.
-        change((match ?? resized[resized.length - 1]).sketch);
+        const fallback = active.name === 'Hollow' ? undefined : resized.find((choice) => choice.name === 'Round');
+        change((match ?? fallback ?? resized[0]).sketch);
     }
     const volume = computeVolume(sketch);
     const size = computeSize(volume);
