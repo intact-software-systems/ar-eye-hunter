@@ -121,9 +121,7 @@ describe('the skip guard of a hop-ordered cell (D1109)', () => {
 
     it('names every hop-ordered cell of the catalog', () => {
         const keys = new Set(
-            ALM_CONFORMANCE_CARRIERS.flatMap((carrier) =>
-                createAlmConformanceRecipes(toConformanceInput(carrier)).map((scenario) => scenario.scenarioKey)
-            )
+            ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => createAlmConformanceRecipes(toConformanceInput(carrier)).map((scenario) => scenario.scenarioKey))
         );
 
         expect(HOP_ORDERED_SCENARIO_KEYS.filter((key) => !keys.has(key))).toEqual([]);
