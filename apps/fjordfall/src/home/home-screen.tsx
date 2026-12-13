@@ -5,7 +5,7 @@ import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import { qualities } from '../scene/graphics-quality.ts';
-import { starterTerrain } from '../terrain/landscapes.ts';
+import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import { createObject, createWorld, projectName, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';

@@ -17,8 +17,9 @@ export class TerrainMesh extends THREE.Group {
     private readonly resident = new Map<string, THREE.Mesh>();
     private queue: GroundPoint[] = [];
     private center = '';
-    update(world: Terrain, point: GroundPoint, radius: number) {
-        const center = chunkKey(point.x, point.z) + ',' + radius;
+    update(world: Terrain, point: GroundPoint & { readonly yaw?: number; }, radius: number) {
+        const here = chunkKey(point.x, point.z);
+        const center = here + ',' + radius + (point.yaw === undefined ? ',build' : ',play');
         if (world === this.current && center === this.center) {
             return;
         }
@@ -44,7 +45,13 @@ export class TerrainMesh extends THREE.Group {
                 }
             }
         }
-        const distance = (p: GroundPoint) => Math.hypot(p.x + 8 - point.x, p.z + 8 - point.z);
+        // Load the player's footing first, then favour what is ahead over terrain behind the camera.
+        const focus = point.yaw === undefined ? point : {
+            x: point.x - 14 * Math.sin(point.yaw),
+            z: point.z - 14 * Math.cos(point.yaw)
+        };
+        const distance = (p: GroundPoint) =>
+            chunkKey(p.x, p.z) === here ? -1 : Math.hypot(p.x + 8 - focus.x, p.z + 8 - focus.z);
         this.queue.sort((a, b) => distance(a) - distance(b));
         this.clearChunks(keep);
     }

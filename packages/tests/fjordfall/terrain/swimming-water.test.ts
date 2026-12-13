@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { createTerrain, starterTerrain, swimStarter } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { starterTerrain, swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { terrainCell, validateTerrain } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 
@@ -70,4 +71,19 @@ it('provides a contained four-block pond only in the swimming version of Sky Isl
     expect(terrainCell(sky, { x: 0, z: 0, y: -4 })).toBe('Water');
     expect(lagoonSites(sky, fish).length).toBeGreaterThan(1);
     expect(starterTerrain('Sky Islands').edits).toEqual({});
+});
+
+it('frames the starter lagoon with an editable cabin, pines and a timber landing without moving release sites', () => {
+    const world = starterTerrain('Archipelago');
+    expect(validateTerrain(world)).toBe('');
+    const sites = lagoonSites(world, fish);
+    expect(sites).toEqual(lagoonSites(island, fish));
+    const { shore } = sites[0];
+    const x = Math.floor(shore.x), z = Math.floor(shore.z);
+    expect(terrainCell(world, { x, y: -1, z })).toBe('Wood');
+    expect(terrainCell(world, { x, y: 0, z })).toBe('Air');
+    expect(terrainCell(world, { x: 7, y: 2, z: 16 })).toBe('Wood');
+    expect(terrainCell(world, { x: 20, y: 6, z: 13 })).toBe('Leaves');
+    expect(swimStarter('Archipelago')).toEqual(world);
+    expect(island.edits).toEqual({});
 });

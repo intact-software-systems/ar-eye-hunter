@@ -32,6 +32,7 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
     expect(world.terrain?.landscape).toBe('Archipelago');
+    expect(world.terrain?.edits['13,-1,37']).toBe('Wood');
     expect(world.objects).toHaveLength(1);
     expect(world.objects[0].swim?.mode).toBe('Free swim');
     await button(page, 'Fjordfall · 0 objects · 2').click();

@@ -11,6 +11,7 @@ import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts'
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const frame = vi.hoisted(() => vi.fn<(scene: THREE.Scene) => void>());
@@ -132,6 +133,35 @@ it('shows the lagoon under the swimmer before the first streaming callback', () 
         const ray = new THREE.Raycaster(new THREE.Vector3(34, 40, 34), new THREE.Vector3(0, -1, 0));
         const ground = frame.mock.lastCall![0].children.find((node) => node instanceof TerrainMesh)!;
         expect(ray.intersectObjects(ground.children).length).toBeGreaterThan(0);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('shows the whole far bank with its roof and pine crowns in the first shore frame', () => {
+    const { scene } = openScene();
+    const terrain = starterTerrain('Archipelago');
+    const world = { ...createWorld('jetty'), terrain };
+    const fish = {
+        ...createObject(world, 'trout', { x: 13.5, z: 27.5 }),
+        sketch: createTrout(),
+        swim: { mode: 'Free swim' as const, radius: 6, personality: 'Curious' as const, route: [] }
+    };
+    try {
+        scene.environment(terrain);
+        scene.show([fish], '', false);
+        const play = new SoloPlay({ ...world, objects: [fish] }).advance(0, idleInput);
+        scene.play(play, 0);
+        const ground = frame.mock.lastCall![0].children.find((node) => node instanceof TerrainMesh)!;
+        function surface(x: number, z: number) {
+            const ray = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
+            return ray.intersectObjects(ground.children)[0]?.point.y;
+        }
+        expect(surface(13.5, 37.5)).toBe(0);
+        expect(surface(13.5, 27.5)).toBe(0);
+        expect(surface(9.5, 13.5)).toBe(7);
+        expect(surface(20.5, 13.5)).toBe(10);
     }
     finally {
         scene.dispose();

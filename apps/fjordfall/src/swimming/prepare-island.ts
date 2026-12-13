@@ -1,6 +1,7 @@
 import { copyWorld } from '../library/copy-world.ts';
 import { swimClearance } from '../play/swim.ts';
-import { swimStarter, type Terrain } from '../terrain/landscapes.ts';
+import type { Terrain } from '../terrain/landscapes.ts';
+import { swimStarter } from '../terrain/starter-terrain.ts';
 import { lagoonSites } from '../terrain/swimming-water.ts';
 import { createWorld, projectName, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';

@@ -22,30 +22,6 @@ export interface Terrain {
 export function createTerrain(landscape: Terrain['landscape'], size: Terrain['size'], seed: number): Terrain {
     return { landscape, size, seed, edits: {}, night: false, weather: 'Clear', fog: 20 };
 }
-export function starterTerrain(name: Terrain['landscape']) {
-    return createTerrain(name, 256, name === 'Fjordfall' ? 7 : 715);
-}
-
-export function swimStarter(name: Terrain['landscape']): Terrain {
-    const terrain = starterTerrain(name);
-    if (name !== 'Sky Islands') {
-        return terrain;
-    }
-    // Leave two layers of rock below the pond and a dry bank before spawn at z=9.
-    const edits: Record<string, TerrainMaterial> = {};
-    for (let x = -10; x <= 10; x++) {
-        for (let z = -7; z <= 7; z++) {
-            if (Math.abs(x) + Math.abs(z) > 14) {
-                continue;
-            }
-            for (let y = -4; y < 0; y++) {
-                edits[[x, y, z].join(',')] = 'Water';
-            }
-        }
-    }
-    return { ...terrain, edits };
-}
-
 export function baseLevel(world: Terrain, x: number, z: number) {
     const flat = Math.max(Math.abs(x), Math.abs(z - 5));
     if (flat <= 12) {

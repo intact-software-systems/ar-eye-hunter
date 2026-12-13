@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { LandscapePreview } from './landscape-preview.tsx';
-import { landscapes, starterTerrain, swimStarter, type Terrain } from './landscapes.ts';
+import { landscapes, type Terrain } from './landscapes.ts';
+import { starterTerrain, swimStarter } from './starter-terrain.ts';
 import './world-choices.css';
 
 const allLandscapes = landscapes.map(starterTerrain);
