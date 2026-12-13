@@ -6,9 +6,8 @@ import { HostControls } from '../multiplayer/host-controls.tsx';
 import type { Studio } from '../world/studio.ts';
 import type { PlayerInput } from './player-input.ts';
 import type { SoundBank } from './sound-bank.ts';
-
 import { usePlaySession, type Display, type SessionProps } from './use-play-session.ts';
-import './trial-instructions.css';
+import './play-session.css';
 
 const instructions: Record<Ability, string> = {
     Drive: 'Hold W or Gas to drive. Steer with A and D or the stick.',

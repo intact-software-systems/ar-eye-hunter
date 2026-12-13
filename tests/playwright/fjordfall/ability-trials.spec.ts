@@ -61,3 +61,19 @@ for (const [ability, instruction] of activities) {
         }
     });
 }
+
+test('flight controls stay in place as the speed reaches double digits', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Abilities').click();
+    await button(page, 'Fly').click();
+    await button(page, 'Try Fly').click();
+    await expect(page.getByText('0 km/h', { exact: true })).toBeVisible();
+    const camera = button(page, 'Camera');
+    const before = await camera.boundingBox();
+    await page.keyboard.down('r');
+    await page.keyboard.down('w');
+    await expect(page.getByText(/^[1-9][0-9] km\/h$/)).toBeVisible();
+    expect(await camera.boundingBox()).toEqual(before);
+});

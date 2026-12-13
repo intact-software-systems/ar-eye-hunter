@@ -29,3 +29,10 @@
 .hud.top button.primary {
     background: var(--mint);
 }
+
+.hud.bottom strong {
+    min-width: 6rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+}
