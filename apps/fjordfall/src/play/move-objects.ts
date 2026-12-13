@@ -1,6 +1,8 @@
+import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
 import { sweep, type PlaySpace } from './play-space.ts';
+
 export function moveObjects(players: readonly Participant[], space: PlaySpace, tick: number) {
     for (const body of space.objects) {
         const holder = players.find((player) => player.id === body.heldBy);
@@ -11,7 +13,8 @@ export function moveObjects(players: readonly Participant[], space: PlaySpace, t
                 x: holder.pedestrian.x - Math.sin(holder.yaw) * range,
                 z: holder.pedestrian.z - Math.cos(holder.yaw) * range
             };
-            body.altitude = 1;
+            body.floor = holder.floor;
+            body.altitude = holder.altitude + 1;
             continue;
         }
         if (body.heldBy) {
@@ -41,8 +44,11 @@ export function moveObjects(players: readonly Participant[], space: PlaySpace, t
                 from: body.box,
                 to,
                 driver: body,
-                space: { ...space, objects: space.objects.filter((o) => o !== body) }
+                space: { ...space, floor: body.floor, objects: space.objects.filter((o) => o !== body) }
             }).box;
+            if (space.terrain) {
+                body.floor = supportAt(space.terrain, body.box, body.floor) ?? body.floor;
+            }
         }
     }
 }

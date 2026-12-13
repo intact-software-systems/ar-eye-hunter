@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { behaviors, defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+
 const world = createWorld('bay');
 const fish = { ...createObject(world, 'agent', { x: 0, z: 5 }), sketch: createTrout() };
 const box = { ...fish, id: 'box', z: 3 };
@@ -32,3 +34,13 @@ for (const kind of behaviors) {
         }
     });
 }
+
+it('rejects dangling and cyclic movement targets while allowing an unfinished selection', () => {
+    const seek = { ...defaultBehavior(fish), kind: 'Seek' as const };
+    const agent = { ...fish, behavior: { ...seek, target: box.id } };
+    expect(validateWorld({ ...world, objects: [{ ...fish, behavior: seek }] })).toEqual([]);
+    expect(validateWorld({ ...world, objects: [agent] })).not.toEqual([]);
+    const other = { ...box, behavior: { ...seek, kind: 'Carry' as const, target: agent.id, destination: dock.id } };
+    expect(validateWorld({ ...world, objects: [agent, other, dock] })).not.toEqual([]);
+    expect(validateWorld({ ...world, objects: [agent, box] })).toEqual([]);
+});

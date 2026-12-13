@@ -1,6 +1,9 @@
-import type { GroundPoint } from '../world/fjord-world.ts';
 import type { PlayObject, PlaySpace } from './play-space.ts';
-import { frustum, type ViewAngles } from './visibility.ts';
+import {
+    frustum,
+    type Point,
+    type ViewAngles
+} from './visibility.ts';
 import { visibleDistance } from './visible-distance.ts';
 
 export function computePrompt(target: PlayObject | undefined) {
@@ -12,7 +15,7 @@ export function computePrompt(target: PlayObject | undefined) {
 }
 
 export function nearestInteraction(
-    player: GroundPoint,
+    player: Point,
     view: ViewAngles,
     { objects, occupied }: PlaySpace
 ): PlayObject | undefined {

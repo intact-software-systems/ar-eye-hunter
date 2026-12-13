@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
 
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
-import { PlayObject, resolveExit, sweep, walkingFootprint } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import {
+    PlayObject,
+    resolveExit,
+    sweep,
+    walkingFootprint
+} from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -27,4 +32,16 @@ it('allows a vehicle exit on a high plateau', () => {
     car.floor = 21;
     const exit = resolveExit(car, { terrain, objects: [car], walkers: [], occupied: new Set([car]) });
     expect(exit?.floor).toBeGreaterThan(18);
+});
+
+it('does not trigger a floor switch when a pilot flies over it', () => {
+    const [plane, pad] = instantiate(createWorld('air'), 'Race').objects.map((item) => new PlayObject(item));
+    plane.altitude = 10;
+    const result = sweep({
+        from: plane.box,
+        to: pad.box,
+        driver: plane,
+        space: { objects: [pad], walkers: [], occupied: new Set() }
+    });
+    expect(result.contacts.has(pad)).toBe(false);
 });

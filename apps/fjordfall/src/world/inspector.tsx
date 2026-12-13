@@ -1,17 +1,26 @@
-import { Copy, Plus, RotateCw, Trash2 } from 'lucide-react';
+import {
+    Copy,
+    Plus,
+    RotateCw,
+    Trash2
+} from 'lucide-react';
 import { useState } from 'react';
+
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
+import { Swatches } from '../drawing/drawing-tools.tsx';
+import {
+    computeSize,
+    computeVolume,
+    MAX_DEPTH
+} from '../drawing/extrusion.ts';
 import { GameEditor } from '../games/game-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
-import { TerrainEditor } from '../terrain/terrain-editor.tsx';
-import { PhysicalProperties } from './physical-properties.tsx';
-
-import { Swatches } from '../drawing/drawing-tools.tsx';
-import { computeSize, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
-import { targetsObject, type WorldObject } from './fjord-world.ts';
+import { TerrainEditor } from '../terrain/terrain-editor.tsx';
+import { rulesLostOnDeletion, type WorldObject } from './fjord-world.ts';
+import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
 
 function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
@@ -228,10 +237,9 @@ export function Inspector({ studio, audio }: { studio: Studio; audio: SoundBank;
 function ObjectCommands({ studio, item }: RuleFocus) {
     const { world } = studio.snapshot();
     function remove() {
+        const lost = rulesLostOnDeletion(world, item.id);
         const affected = world.objects.flatMap((source) =>
-            source.rules.filter((rule) => targetsObject(rule, item.id)).map((rule) =>
-                source.name + ' · ' + rule.trigger
-            )
+            source.rules.filter((rule) => lost.has(rule)).map((rule) => source.name + ' · ' + rule.trigger)
         );
         for (const source of world.objects) {
             if (source.abilities?.destination === item.id) {

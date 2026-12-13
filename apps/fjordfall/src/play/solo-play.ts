@@ -1,17 +1,17 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
-import { groundLevel } from '../terrain/voxel-world.ts';
-import { moveObjects } from './object-motion.ts';
-
 import {
     SELF,
     type RuleAction,
     type sounds
 } from '../rules/object-rule.ts';
 import { RuleTimeline } from '../rules/rule-timeline.ts';
+import { groundLevel } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import { moveObjects } from './move-objects.ts';
 import { Participant, step } from './participant.ts';
 import {
     blocksTransition,
@@ -81,6 +81,7 @@ interface Pose extends GroundPoint {
 }
 
 interface Avatar extends GroundPoint {
+    readonly y: number;
     readonly id: string;
     readonly yaw: number;
 }
@@ -156,7 +157,7 @@ export class SoloPlay {
                 }
             }
             for (const player of players) {
-                player.move(inputs.get(player.id)!, tail, this.space(player));
+                player.move({ source: inputs.get(player.id)!, tail, space: this.space(player), tick: this.tick });
             }
             for (const player of players) {
                 player.interactWith(this.space(), this.tick);
@@ -387,10 +388,11 @@ export class SoloPlay {
             lit: lit || this.tick - flashTick < 15
         }));
         const walkers = players.filter((player) => !player.driver && !player.spectating).map((
-            { id, pedestrian, yaw }
+            { id, pedestrian, yaw, floor, altitude }
         ) => ({
             id,
             x: pedestrian.x,
+            y: floor + altitude,
             z: pedestrian.z,
             yaw
         }));

@@ -253,7 +253,7 @@ it('resolves racing drivers by session ID and releases the seat immediately on d
     const enter = { ...idleInput, interact: true };
     const both = new Map([['zoe', enter], ['alice', enter]]);
     const start = play.advanceRoom(0, new Map([['zoe', idleInput], ['alice', idleInput]]));
-    expect(start.get('zoe')?.players).toEqual([{ id: 'alice', x: 0, z: 10, yaw: 0 }]);
+    expect(start.get('zoe')?.players).toEqual([{ id: 'alice', x: 0, y: 0, z: 10, yaw: 0 }]);
     expect(start.get('alice')?.players.map((player) => player.id)).toEqual(['zoe']);
     const claimed = play.advanceRoom(1 / 60, both);
     expect(claimed.get('alice')?.occupied).toBe('Fish');
@@ -426,4 +426,25 @@ it('includes visible surfaces exactly three metres away', () => {
     const trout = { ...fish, z: 6.6, sketch: { ...createTrout(), depth: 8 } };
     const play = new SoloPlay({ ...world, objects: [trout] });
     expect(play.advance(0, idleInput).prompt).toBe('Drive Fish');
+});
+
+it('shows the breakage hint for a late impact and clears it two seconds later', () => {
+    const glass: WorldObject = { ...fish, material: 'Glass' };
+    const play = new SoloPlay({ ...world, objects: [glass, gate] });
+    for (let tick = 0; tick < 180; tick++) {
+        play.advance(1 / 60, idleInput);
+    }
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe(glass.id);
+    for (let tick = 0; tick < 240; tick++) {
+        const frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        if (!frame.occupied) {
+            expect(frame.message).toContain('Glass broke');
+            for (let delay = 0; delay < 120; delay++) {
+                play.advance(1 / 60, idleInput);
+            }
+            expect(play.advance(0, idleInput).message).toBe('');
+            return;
+        }
+    }
+    throw new Error('The glass never broke.');
 });

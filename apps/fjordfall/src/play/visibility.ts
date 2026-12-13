@@ -64,12 +64,12 @@ export interface Axis {
     max: number;
 }
 
-export function axes(object: PlayObject, bounds: OccupiedBounds, player: GroundPoint): Axis[] {
+export function axes(object: PlayObject, bounds: OccupiedBounds, player: Point): Axis[] {
     const { box } = object;
     const sin = Math.sin(box.yaw), cos = Math.cos(box.yaw);
     const dx = box.x - player.x, dz = box.z - player.z;
     const x = bounds.x + dx * cos - dz * sin;
-    const y = bounds.y + object.elevation - eyeHeight;
+    const y = bounds.y + object.elevation - player.y;
     const z = bounds.z + dx * sin + dz * cos;
     return [
         { project: (p) => p.x * cos - p.z * sin, min: x - bounds.width / 2, max: x + bounds.width / 2 },

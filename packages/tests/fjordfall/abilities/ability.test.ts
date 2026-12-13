@@ -1,9 +1,19 @@
 import { expect, it } from 'vitest';
-import { abilityConflict, abilityRules, setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+
+import {
+    abilityConflict,
+    abilityRules,
+    setAbility
+} from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createObject, createWorld, deleteObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    deleteObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+
 const world = createWorld('bay');
 const fish = { ...createObject(world, 'fish', { x: 0, z: 7.6 }), sketch: createTrout() };
 const drive = setAbility(fish, 'Drive', true);
@@ -104,4 +114,28 @@ it('removes linked objectives and teleport without discarding unrelated abilitie
     expect(result.game?.objectives).toEqual([]);
     expect(result.objects[0].abilities?.enabled).toEqual(['Light up']);
     expect(result.objects[0].abilities?.destination).toBe('');
+});
+
+it('removes a portal’s dependent rules when deleting its destination', () => {
+    const item = setAbility(fish, 'Teleport', true);
+    const portal = {
+        ...item,
+        abilities: { ...item.abilities!, destination: 'gate' },
+        rules: [{ id: 'jump', trigger: 'Interact', actions: [{ kind: 'Teleport', target: 'self' }] }]
+    } as const;
+    const button = {
+        ...fish,
+        id: 'button',
+        z: 3,
+        rules: [
+            { id: 'send', trigger: 'Interact', actions: [{ kind: 'Teleport', target: fish.id }] },
+            { id: 'light', trigger: 'Interact', actions: [{ kind: 'Light up', target: fish.id }] }
+        ]
+    } as const;
+    const scene = { ...world, objects: [portal, button, { ...fish, id: 'gate', x: 6 }] };
+    expect(validateWorld(scene)).toEqual([]);
+    const result = deleteObject(scene, 'gate');
+    expect(validateWorld(result)).toEqual([]);
+    expect(result.objects[0].rules).toEqual([]);
+    expect(result.objects[1].rules).toEqual([button.rules[1]]);
 });

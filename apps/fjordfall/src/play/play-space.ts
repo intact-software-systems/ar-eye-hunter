@@ -6,7 +6,12 @@ import {
     GRID_SIZE
 } from '../drawing/extrusion.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
-import { groundLevel, inside, supportAt, terrainCell } from '../terrain/voxel-world.ts';
+import {
+    groundLevel,
+    inside,
+    supportAt,
+    terrainCell
+} from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -16,7 +21,6 @@ import {
     type Footprint
 } from '../world/footprint.ts';
 import { materialFor, physicsFor } from './material-physics.ts';
-
 import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
 
@@ -83,7 +87,8 @@ export interface PlaySpace {
     readonly terrain?: Terrain;
     readonly floor?: number;
     readonly objects: readonly PlayObject[];
-    readonly walkers: readonly Footprint[];
+    readonly walkers: readonly (Footprint & { readonly elevation: number; })[];
+    readonly altitude?: number;
     readonly occupied: ReadonlySet<PlayObject>;
 }
 
@@ -117,11 +122,11 @@ export function computePlaySpace(
             occupied.add(player.driver);
         }
         else {
-            walkers.push(player.pedestrian);
+            walkers.push({ ...player.pedestrian, elevation: player.floor + player.altitude });
         }
     }
     const obstacles = exclude?.driver ? objects.filter((object) => object !== exclude.driver) : objects;
-    return { objects: obstacles, occupied, walkers };
+    return { objects: obstacles, occupied, walkers, altitude: exclude?.altitude };
 }
 
 export function walkingFootprint(point: GroundPoint): Footprint {
@@ -141,23 +146,34 @@ export function blocksTransition(target: PlayObject, space: PlaySpace) {
     );
 }
 
-export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { height: number; }) {
+export function overlapsHeight(object: PlayObject, feet: number, height: number) {
+    const bottom = object.elevation + object.bounds.y - object.bounds.height / 2;
+    return feet < bottom + object.bounds.height && feet + height > bottom;
+}
+
+export function blocked(
+    body: Footprint,
+    space: PlaySpace,
+    travel: false | { altitude: number; height: number; afloat?: boolean; }
+) {
     const driving = !!travel;
-    const height = typeof travel === 'boolean' ? 0 : travel.height;
+    const altitude = typeof travel === 'boolean' ? space.altitude ?? 0 : travel.altitude;
+    const height = typeof travel === 'boolean' ? 1.8 : travel.height;
+    const feet = (space.floor ?? 0) + altitude;
     if (space.terrain) {
         if (!inside(space.terrain, body.x, body.z)) {
             return true;
         }
-        if (height < 0.1 && supportAt(space.terrain, body, space.floor ?? 0) === undefined) {
+        if ((!driving || altitude < 0.1) && supportAt(space.terrain, body, space.floor ?? 0) === undefined) {
             return true;
         }
     }
-    else if (height < 0.1 && !onGround(body)) {
+    else if ((!travel || !travel.afloat && altitude < 0.1) && !onGround(body)) {
         return true;
     }
     for (const walker of space.walkers) {
         if (
-            height < 1.8 &&
+            feet < walker.elevation + 1.8 && feet + height > walker.elevation &&
             (driving
                 ? intersects(walker, body, true)
                 : Math.hypot(body.x - walker.x, body.z - walker.z) < 2 * radius)
@@ -167,8 +183,7 @@ export function blocked(body: Footprint, space: PlaySpace, travel: boolean | { h
     }
     return space.objects.some((object) =>
         !object.open && !object.broken && !object.heldBy && !object.carrier &&
-        height < object.altitude + object.bounds.height &&
-        height + 1.8 > object.altitude && (object.item.solid || space.occupied.has(object)) &&
+        overlapsHeight(object, feet, height) && (object.item.solid || space.occupied.has(object)) &&
         intersects(body, object.box, !driving)
     );
 }
@@ -180,7 +195,7 @@ export interface WalkingPosition {
 
 function resolveLanding(point: Footprint, space: PlaySpace): WalkingPosition | undefined {
     const floor = space.terrain ? groundLevel(space.terrain, point) : 0;
-    if (!blocked(point, { ...space, floor }, false)) {
+    if (!blocked(point, { ...space, floor, altitude: 0 }, false)) {
         return { point, floor };
     }
 }
@@ -224,13 +239,31 @@ function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpace) {
     return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');
 }
 
+function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space: PlaySpace) {
+    if (!space.terrain && (Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42)) {
+        return false;
+    }
+    if (!driver) {
+        return !blocked(candidate, space, false);
+    }
+    if (!surfaceAllows(driver, candidate, space)) {
+        return false;
+    }
+    const afloat = !space.terrain && !onGround(candidate) &&
+        (driver.material === 'Wood' || driver.item.abilities?.enabled.includes('Float') === true);
+    return !blocked(candidate, space, { altitude: driver.altitude, height: driver.bounds.height, afloat });
+}
+
 export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
     // Bound even the outer corner's travel to less than one painted cell per sample.
     const cornerTravel = Math.hypot(dx, dz) + Math.abs(turn) * Math.hypot(from.width, from.depth) / 2;
     const steps = Math.max(1, Math.ceil(cornerTravel / stride));
     const contacts = new Set<PlayObject>();
-    const active = space.objects.filter((object) => !object.open);
+    const feet = driver?.elevation ?? (space.floor ?? 0) + (space.altitude ?? 0);
+    const active = space.objects.filter((object) =>
+        !object.open && !object.broken && overlapsHeight(object, feet, driver?.bounds.height ?? 1.8)
+    );
     const path: Footprint[] = [];
     let box = from;
     let stopped = false;
@@ -241,18 +274,7 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
             z: from.z + dz * i / steps,
             yaw: from.yaw + turn * i / steps
         };
-        const afloat = !space.terrain &&
-            (driver?.item.abilities?.enabled.includes('Float') || driver?.material === 'Wood') &&
-            !onGround(candidate);
-        if (
-            driver && !surfaceAllows(driver, candidate, space) ||
-            !space.terrain && (Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42) ||
-            blocked(
-                candidate,
-                space,
-                driver ? { height: afloat ? Math.max(0.1, driver.altitude) : driver.altitude } : false
-            )
-        ) {
+        if (!canAdvance(candidate, driver, space)) {
             stopped = true;
             break;
         }

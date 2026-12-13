@@ -34,7 +34,7 @@ export class PlayerAvatars extends THREE.Group {
                 avatar.name = player.id;
                 this.add(avatar);
             }
-            avatar.position.set(player.x, 0, player.z);
+            avatar.position.set(player.x, player.y, player.z);
             avatar.rotation.y = player.yaw;
         }
     }

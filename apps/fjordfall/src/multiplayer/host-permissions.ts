@@ -1,5 +1,7 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { FjordWorld } from '../world/fjord-world.ts';
+
 export const roles = ['Builder', 'Player', 'Spectator'] as const;
 export interface Membership {
     readonly role: typeof roles[number];
@@ -40,12 +42,15 @@ export class HostPermissions {
         if (this.members.get(id)?.principalId === principalId) {
             return true;
         }
+        if (playing && !this.lateJoin) {
+            return false;
+        }
         for (const [session, member] of this.members) {
             if (member.principalId === principalId) {
                 this.remove(session);
             }
         }
-        if (this.members.size >= this.capacity || playing && !this.lateJoin) {
+        if (this.members.size >= this.capacity) {
             return false;
         }
         const assignment = this.assignments.get(principalId) ?? { role: 'Builder', team: '' };

@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+
 import { AREA } from '../drawing/extrusion.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { sounds } from '../rules/object-rule.ts';
@@ -90,7 +91,7 @@ const frameFields = {
         progress: id,
         inventory: { type: 'array', maxItems: 64, items: id }
     }),
-    players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, id }) },
+    players: { type: 'array', maxItems: maxGuests, items: fields({ ...position, y: number, id }) },
     camera: fields({ ...position, y: number, pitch: number }),
     poses: {
         type: 'array',

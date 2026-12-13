@@ -1,9 +1,15 @@
-import type { GroundPoint } from '../world/fjord-world.ts';
 import { faceDistance } from '../world/footprint.ts';
 import type { OccupiedBounds } from './occupied-bounds.ts';
 import type { PlayObject } from './play-space.ts';
-
-import { axes, clip, corners, outside, shadows, type Plane, type Point } from './visibility.ts';
+import {
+    axes,
+    clip,
+    corners,
+    outside,
+    shadows,
+    type Plane,
+    type Point
+} from './visibility.ts';
 
 function subtract(face: Point[], shadow: Plane[]): Point[][] {
     const visible: Point[][] = [];
@@ -23,7 +29,7 @@ function subtract(face: Point[], shadow: Plane[]): Point[][] {
 const faces = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
 
 interface Sight {
-    readonly player: GroundPoint;
+    readonly player: Point;
     readonly range: number;
     readonly planes: Plane[];
     readonly objects: readonly PlayObject[];
@@ -76,7 +82,7 @@ function visibleFace(face: Point[], target: PlayObject, sight: Sight) {
     }
     let pieces = [face];
     for (const other of sight.objects) {
-        if (other === target || other.open || !other.item.solid) {
+        if (other === target || other.broken || other.open || !other.item.solid) {
             continue;
         }
         pieces = removeHidden(pieces, { object: other, player: sight.player }, other.bounds);
@@ -89,7 +95,7 @@ function visibleFace(face: Point[], target: PlayObject, sight: Sight) {
 
 interface Blocker {
     object: PlayObject;
-    player: GroundPoint;
+    player: Point;
 }
 
 function removeHidden(pieces: Point[][], blocker: Blocker, bounds: OccupiedBounds): Point[][] {

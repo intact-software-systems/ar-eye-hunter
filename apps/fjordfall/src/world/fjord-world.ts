@@ -4,7 +4,7 @@ import type { GameDefinition } from '../games/game-definition.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
-import type { ObjectRule } from '../rules/object-rule.ts';
+import { SELF, type ObjectRule } from '../rules/object-rule.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 
 export interface GroundPoint {
@@ -58,10 +58,24 @@ export function createObject(world: FjordWorld, id: string, point: GroundPoint):
 export function replaceObject(world: FjordWorld, object: WorldObject): FjordWorld {
     return { ...world, objects: world.objects.map((item) => item.id === object.id ? object : item) };
 }
-export function targetsObject(rule: ObjectRule, id: string) {
-    return rule.actions.some((action) => action.target === id);
+export function rulesLostOnDeletion(world: FjordWorld, id: string) {
+    const portals = new Set(world.objects.filter((item) => item.abilities?.destination === id).map((item) => item.id));
+    const lost = new Set<ObjectRule>();
+    for (const source of world.objects) {
+        for (const rule of source.rules) {
+            const affected = rule.actions.some((action) =>
+                action.target === id ||
+                (action.kind === 'Teleport' && portals.has(action.target === SELF ? source.id : action.target))
+            );
+            if (affected) {
+                lost.add(rule);
+            }
+        }
+    }
+    return lost;
 }
 export function deleteObject(world: FjordWorld, id: string): FjordWorld {
+    const lost = rulesLostOnDeletion(world, id);
     const objects = world.objects.filter((item) => item.id !== id).map((item) => {
         let next = item;
         if (item.abilities?.destination === id) {
@@ -71,7 +85,7 @@ export function deleteObject(world: FjordWorld, id: string): FjordWorld {
             const { behavior, ...rest } = next;
             next = rest;
         }
-        return { ...next, rules: next.rules.filter((rule) => !targetsObject(rule, id)) };
+        return { ...next, rules: next.rules.filter((rule) => !lost.has(rule)) };
     });
     if (!world.game) {
         return { ...world, objects };

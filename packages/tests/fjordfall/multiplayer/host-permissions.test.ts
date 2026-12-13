@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
+
 it('enforces owner, builder, player and spectator roles and locked objects at acceptance', () => {
     const access = new HostPermissions('host', 4, (id) => id);
     expect(access.admit('b', false)).toBe(true);
@@ -58,4 +60,12 @@ it('waits for trusted membership and restores assignments and ownership across s
     expect(access.admit('next', false)).toBe(true);
     expect(access.canDrive('new', 'boat')).toBe(false);
     expect(access.canDrive('next', 'boat')).toBe(true);
+});
+
+it('leaves the active seat intact when refusing a replacement during a closed round', () => {
+    const access = new HostPermissions('host', 2, () => 'account');
+    access.admit('first', false);
+    access.lateJoin = false;
+    expect(access.admit('second', true)).toBe(false);
+    expect(access.canDrive('first', 'boat')).toBe(true);
 });

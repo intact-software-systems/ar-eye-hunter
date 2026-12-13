@@ -1,6 +1,17 @@
 import type { Participant } from '../play/participant.ts';
-import { computeDistance, walkingFootprint, type PlayObject, type WalkingPosition } from '../play/play-space.ts';
-import type { GameDefinition, GameStatus, Objective, Score } from './game-definition.ts';
+import {
+    computeDistance,
+    overlapsHeight,
+    walkingFootprint,
+    type PlayObject,
+    type WalkingPosition
+} from '../play/play-space.ts';
+import type {
+    GameDefinition,
+    GameStatus,
+    Objective,
+    Score
+} from './game-definition.ts';
 
 interface Run {
     readonly earned: Set<string>;
@@ -60,10 +71,11 @@ export class GameSession {
         const winners = new Set<string>();
         for (const player of players) {
             const run = this.run(player);
+            const feet = player.driver?.elevation ?? player.floor + player.altitude;
             for (const objective of this.definition.objectives) {
                 const target = objects.get(objective.object);
                 if (
-                    !target || target.broken ||
+                    !target || target.broken || !overlapsHeight(target, feet, player.driver?.bounds.height ?? 1.8) ||
                     computeDistance(player.driver?.box ?? player.pedestrian, target.box) > 0.21
                 ) {
                     continue;
@@ -93,13 +105,7 @@ export class GameSession {
             this.switches.set(goal.object, player.id);
         }
         if (goal.kind === 'Hazard') {
-            player.driver = undefined;
-            player.pedestrian = run.spawn.point;
-            player.floor = run.spawn.floor;
-            player.altitude = 0;
-            player.impulse = 0;
-            player.mounted = false;
-            player.thirdPerson = false;
+            player.leaveSeat(run.spawn);
             return false;
         }
         if (run.earned.has(goal.object)) {

@@ -1,5 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, loseGraphicsContext, picture, place, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    loseGraphicsContext,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
+
 async function drawBarrier(page: Page, z: number) {
     await button(page, 'Draw').last().click();
     await button(page, 'Rectangle').click();
@@ -166,4 +178,36 @@ test('other tabs cannot overwrite newer worlds by switching or editing', async (
     expect((await worldFile(page)).world.name).toBe('Local edits');
     await other.reload();
     await expect(button(other, 'Clear')).toBeVisible();
+});
+
+test('deleting a portal destination explains the linked rule and undo restores it', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await drawBarrier(page, 4);
+    await button(page, 'Creation 1').click();
+    await button(page, 'Teleport').click();
+    await page.getByLabel('Destination').selectOption({ label: 'Creation 2' });
+    await button(page, 'Keep ability').click();
+    await button(page, 'Advanced rules · 0').click();
+    await button(page, 'Add rule').click();
+    await page.getByLabel('When').selectOption('Interact');
+    await page.getByLabel('Then').selectOption('Teleport');
+    await button(page, 'Save rule').click();
+    await expect(button(page, 'Edit rule')).toBeVisible();
+    await button(page, 'Creation 2').click();
+    await button(page, 'Shape').click();
+    let confirmation = '';
+    page.once('dialog', async (dialog) => {
+        confirmation = dialog.message();
+        await dialog.accept();
+    });
+    await button(page, 'Delete').click();
+    expect(confirmation).toContain('Creation 1 · Interact');
+    await expect(button(page, 'Creation 2')).toHaveCount(0);
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Creation 2')).toBeVisible();
+    await button(page, 'Creation 1').click();
+    await button(page, 'Advanced rules · 1').click();
+    await expect(button(page, 'Edit rule')).toBeVisible();
 });

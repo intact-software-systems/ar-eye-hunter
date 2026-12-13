@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -139,4 +141,21 @@ it('ignores an early finish and awards both players a same-tick win once', () =>
     const result = play.advanceRoom(0, players).get('a')!.game!;
     expect(result.result).toBe('a + b won');
     expect(result.scores).toEqual([{ name: 'a', points: 30 }, { name: 'b', points: 30 }]);
+});
+
+it('does not collect treasure while flying overhead', () => {
+    const world = instantiate(createWorld('air'), 'Treasure');
+    const plane = setAbility({ ...world.objects[0], id: 'plane', z: 8.4 }, 'Fly', true);
+    const scene = { ...world, objects: [...world.objects, plane] };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene, plane.id);
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: 1 });
+    }
+    for (let i = 0; i < 90; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.poses.find((pose) => pose.id === plane.id)!.z).toBeLessThan(7);
+    expect(frame.game?.inventory).toEqual([]);
 });

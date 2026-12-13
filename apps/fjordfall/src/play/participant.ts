@@ -1,4 +1,9 @@
-import { Euler, Quaternion, Vector3 } from 'three';
+import {
+    Euler,
+    Quaternion,
+    Vector3
+} from 'three';
+
 import { BLOCK_SIZE } from '../drawing/extrusion.ts';
 import { sampleAnimation } from '../parts/animation.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
@@ -12,6 +17,7 @@ import {
     blocked,
     blocksTransition,
     computeDistance,
+    overlapsHeight,
     resolveExit,
     sweep,
     walkingFootprint,
@@ -19,10 +25,23 @@ import {
     type PlaySpace,
     type WalkingPosition
 } from './play-space.ts';
-import type { PlayFrame, PlayInput, TickInput } from './solo-play.ts';
+import type {
+    PlayFrame,
+    PlayInput,
+    TickInput
+} from './solo-play.ts';
 import { eyeHeight } from './visibility.ts';
 
 export const step = 1 / 60;
+
+export namespace Participant {
+    export interface Motion {
+        readonly source: PlayInput | TickInput;
+        readonly tail: number;
+        readonly space: PlaySpace;
+        readonly tick: number;
+    }
+}
 
 export class Participant {
     readonly id: string;
@@ -93,7 +112,7 @@ export class Participant {
         this.pendingLookY += input.lookY;
     }
 
-    move(source: PlayInput | TickInput, tail: number, space: PlaySpace) {
+    move({ source, tail, space, tick }: Participant.Motion) {
         let input: PlayInput;
         if ('sample' in source) {
             // Network samples precede the tick and have no local render interval to split.
@@ -119,7 +138,7 @@ export class Participant {
         this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.drive(input, driver) : this.walk(input);
-        const { box, contacts, stopped } = sweep({ from, to, driver, space });
+        const { box, contacts, stopped } = sweep({ from, to, driver, space: { ...space, altitude: this.altitude } });
         this.updateFloor(space, box);
         if (driver) {
             driver.box = box;
@@ -127,13 +146,8 @@ export class Participant {
             if (stopped) {
                 if (driver.material === 'Glass' && Math.abs(this.speed) > 6) {
                     driver.broken = true;
-                    this.driver = undefined;
-                    this.pedestrian = walkingFootprint(box);
-                    this.floor = driver.floor;
-                    this.thirdPerson = false;
-                    this.mounted = false;
-                    this.speed = 0;
-                    this.hint('Glass broke. Reset to repair it.', 0);
+                    this.leaveSeat({ point: walkingFootprint(box), floor: driver.floor });
+                    this.hint('Glass broke. Reset to repair it.', tick);
                 }
                 else {
                     this.speed = driver.item.abilities?.enabled.includes('Fly') && driver.altitude < 0.1 &&
@@ -167,6 +181,10 @@ export class Participant {
         }
     }
 
+    private get eyes() {
+        return { x: this.pedestrian.x, y: this.floor + this.altitude + eyeHeight, z: this.pedestrian.z };
+    }
+
     interactWith(space: PlaySpace, tick: number) {
         this.inputVehicle = this.driver;
         this.interaction = undefined;
@@ -175,18 +193,22 @@ export class Participant {
         }
         if (this.held) {
             const target = this.held;
-            const spaceWithout = { ...space, objects: space.objects.filter((other) => other !== target) };
-            if (blocked(target.box, spaceWithout, true)) {
+            const floor = space.terrain ? supportAt(space.terrain, target.box, this.floor) : 0;
+            const spaceWithout = { ...space, floor, objects: space.objects.filter((other) => other !== target) };
+            if (
+                floor === undefined || blocked(target.box, spaceWithout, { altitude: 0, height: target.bounds.height })
+            ) {
                 this.hint('Move to a clear spot to drop it.', tick);
                 return;
             }
+            target.floor = floor;
             target.heldBy = '';
             target.altitude = 0;
             this.held = undefined;
             return;
         }
         if (!this.driver) {
-            this.interaction = nearestInteraction(this.pedestrian, this, space);
+            this.interaction = nearestInteraction(this.eyes, this, space);
             return;
         }
         if (this.driver.altitude > 0.3) {
@@ -249,15 +271,15 @@ export class Participant {
 
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {
         const { x, z } = this.driver?.box ?? this.pedestrian;
-        const y = this.driver ? this.driver.bounds.height + 0.35 : eyeHeight;
+        const y = this.driver ? this.driver.elevation + this.driver.bounds.height + 0.35 : this.eyes.y;
         const distance = this.thirdPerson ? Math.max(3, (this.driver?.bounds.height ?? 1) * 2 + 2) : 0;
         let offset = 0;
         for (let d = 0.1; d <= distance; d += 0.1) {
             const point = walkingFootprint({ x: x + Math.sin(this.yaw) * d, z: z + Math.cos(this.yaw) * d });
             if (
                 space.objects.some((other) =>
-                    other !== this.driver && !other.open && computeDistance(point, other.box) < 0.15 &&
-                    other.elevation + other.bounds.height >= y
+                    other !== this.driver && !other.broken && !other.open && computeDistance(point, other.box) < 0.15 &&
+                    overlapsHeight(other, y + d * 0.35 - 0.15, 0.3)
                 )
             ) {
                 break;
@@ -271,7 +293,7 @@ export class Participant {
             camera: camera ?? {
                 x: x + Math.sin(this.yaw) * offset,
                 z: z + Math.cos(this.yaw) * offset,
-                y: y + (this.driver?.elevation ?? this.floor + this.altitude) + offset * 0.35,
+                y: y + offset * 0.35,
                 yaw: this.yaw,
                 pitch: this.pitch - (offset ? 0.45 : 0)
             },
@@ -279,7 +301,7 @@ export class Participant {
             speed: this.speed,
             prompt: this.spectating ? '' : this.held ? 'Drop ' + this.held.item.name : this.driver
                 ? 'Exit ' + this.driver.item.name
-                : computePrompt(nearestInteraction(this.pedestrian, this, space)),
+                : computePrompt(nearestInteraction(this.eyes, this, space)),
             message: tick < this.messageUntil ? this.message : ''
         };
     }
