@@ -6,7 +6,7 @@ import { mixedRtcRoster } from '@shared-test/rallar-bb-test/distributed-artifact
 
 import { runLocalMixedRtc } from './distributed-recipes/run-local-mixed-rtc.ts';
 
-test.skip(process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC !== '1', 'Opt in to the local mixed RTC stack.');
+test.skip(() => test.info().project.metadata.localMixedRtc !== true, 'Requires the validated local mixed RTC stack.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test('local mixed RTC pair delivers both controls and measures a selected ICE route', async ({ browser, request }) => {

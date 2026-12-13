@@ -177,6 +177,7 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
+            metadata: { localMixedRtc },
             use: {
                 ...devices['Desktop Chrome'],
                 launchOptions: {
