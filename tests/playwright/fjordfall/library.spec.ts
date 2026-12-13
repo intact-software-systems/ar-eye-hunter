@@ -5,7 +5,7 @@ import {
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-import { button } from './studio-controls.ts';
+import { button, worldFile } from './studio-controls.ts';
 
 async function library(page: Page) {
     await page.goto('/#studio');
@@ -158,4 +158,50 @@ test('keep the layered drawing in My library after placement and reopen a fresh 
     }
     await button(page, 'Save next version').click();
     await expect(page.getByText('2 versions')).toBeVisible();
+});
+
+test('preview a linked update, cancel, apply and detach with undo', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Edit creation')).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await button(page, 'Edit a copy').click();
+    await page.getByRole('slider', { name: /Depth/ }).press('ArrowRight');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    if (!await button(page, 'Save world').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    await button(page, 'Save next version').click();
+    await expect(page.getByText('2 versions')).toBeVisible();
+    await button(page, 'Review placements').click({ timeout: 2000 });
+    await button(page, 'Select all placements').click();
+    await button(page, 'Cancel update').click();
+    await button(page, 'Review placements').click();
+    await expect(button(page, 'Update selected')).toBeDisabled();
+    await page.getByRole('checkbox', { name: /Creation 1/ }).check();
+    await button(page, 'Update selected').click();
+    await expect(button(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
+    const updated = (await worldFile(page)).world.objects[0];
+    expect(updated.sketch.depth).toBe(7);
+    expect(updated.libraryVersion).toBeTruthy();
+    await button(page, 'Close').click();
+    await button(page, 'Undo').click();
+    const original = (await worldFile(page)).world.objects[0];
+    expect(original.sketch.depth).toBe(6);
+    expect(original.libraryVersion).not.toBe(updated.libraryVersion);
+    await button(page, 'Close').click();
+    await button(page, 'Worlds').click();
+    if (!await button(page, 'Save world').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    await button(page, 'Review placements').click();
+    await button(page, 'Select all placements').click();
+    await button(page, 'Detach selected').click();
+    expect((await worldFile(page)).world.objects[0]).toEqual({ ...original, libraryVersion: undefined });
 });

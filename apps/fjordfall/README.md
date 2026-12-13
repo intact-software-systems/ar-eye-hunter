@@ -120,7 +120,11 @@ document policy shown in [the local launcher](start-rallar.ts).
 ## Save and share
 
 **Worlds → My library** saves creations, worlds and editable game templates in named folders.
-A solo placement keeps its saved version even if you later choose **Save next version**. If the draft cannot be saved, the placement preview stays open so you can retry. Export a library file to transfer a draft with its layers. Restoring an earlier version creates another revision. Other users of this browser profile
+A solo placement keeps its saved version even if you later choose **Save next version**. If the draft cannot be saved, the placement preview stays open so you can retry. Export a library file to transfer a draft with its layers. Restoring an earlier version creates another revision.
+
+To revise existing placements, open **My library**, choose **Edit a copy** on a saved draft, then edit the model. Return to that card and choose **Save next version**. Select **Review placements** to see linked copies in the current world. Pick one, several or all, then choose **Update selected**. The update replaces the model and animated parts together. Placement settings, paths and rule links stay local. Conflicts block the whole selection so you can leave out a copy you sculpted separately. **Detach selected** keeps a copy unchanged and removes its library link. Use **Undo** in Build to reverse the update or detachment.
+
+Other users of this browser profile
 can see device saves. Use **Library account** to sign in, opt in and sync specific versions.
 A private code contains the key to a snapshot. Anyone with the code and an account can
 preview and copy it. Keep it private. A remix has its own history.

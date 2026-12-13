@@ -6,6 +6,7 @@ import type { Studio } from '../world/studio.ts';
 import { copyWorld, externalReferences, requiresLinks } from './copy-world.ts';
 import type { LibraryActions } from './library-panel.tsx';
 import { versionHistory, type LibraryVersion } from './library-version.ts';
+import { PlacementReview } from './placement-review.tsx';
 
 export function Preview({ entry }: { entry: LibraryVersion; }) {
     const { world, kind } = entry;
@@ -63,6 +64,7 @@ export function LibraryCard(
                     )}
                 </>
             )}
+            <PlacementReview key={world.id} actions={actions} entries={entries} locked={locked} />
             <UseCopy key={entry.id + world.id} actions={actions} entry={entry} locked={locked} />
             <button
                 disabled={locked || !next || (head.kind === 'Game' && !world.game)}

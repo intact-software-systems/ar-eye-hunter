@@ -1,0 +1,91 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { validateWorld } from '../world/world-file.ts';
+import { versionHistory, type LibraryVersion } from './library-version.ts';
+
+interface UpdateRequest {
+    readonly world: FjordWorld;
+    readonly versions: LibraryVersion[];
+    readonly target: LibraryVersion;
+    readonly ids: readonly string[];
+}
+interface Preview {
+    readonly world?: FjordWorld;
+    readonly issues: readonly string[];
+}
+
+// Part IDs are scoped to a placement. Preserve those referenced by rules here and elsewhere in the world.
+function updateModel(placed: WorldObject, source: WorldObject, target: WorldObject): WorldObject | string {
+    if (!jsonEquals(placed.sketch, source.sketch) && !jsonEquals(placed.sketch, target.sketch)) {
+        return 'The blocks were edited here. Keep this copy or detach it.';
+    }
+    const local = placed.parts ?? [];
+    const previous = source.parts ?? [];
+    if (
+        local.length !== previous.length ||
+        previous.some((part, i) => !jsonEquals({ ...part, id: local[i].id }, local[i]))
+    ) {
+        return 'The parts were edited here. Keep this copy or detach it.';
+    }
+    const { parts: removed, ...rest } = placed;
+    const matched = new Set<number>();
+    const parts = target.parts?.map((part) => {
+        const sameId = previous.findIndex((other) => other.id === part.id);
+        const matches = previous.filter((other) => other.name === part.name);
+        const index = sameId >= 0 ? sameId : matches.length === 1 ? previous.indexOf(matches[0]) : -1;
+        if (index < 0) {
+            return part;
+        }
+        matched.add(index);
+        return { ...part, id: local[index].id };
+    });
+    if (matched.size !== local.length) {
+        return 'The new version removes or renames an existing part. Check its links before replacing it.';
+    }
+    const updated = {
+        ...rest,
+        sketch: target.sketch,
+        name: placed.name === source.name ? target.name : placed.name,
+        ...(parts ? { parts } : {})
+    };
+    return protectedPartIssue(placed, updated) || updated;
+}
+export function previewUpdates({ world, versions, target, ids }: UpdateRequest): Preview {
+    const issues: string[] = [];
+    if (!ids.length || !versions.includes(target) || (target.kind !== 'Draft' && target.kind !== 'Creation')) {
+        return { issues: ['Choose a saved version and at least one placement.'] };
+    }
+    const history = versionHistory(target, versions);
+    const objects = world.objects.map((item) => {
+        if (!ids.includes(item.id)) {
+            return item;
+        }
+        const source = history.find((v) => v.id === item.libraryVersion);
+        if (source === target) {
+            return item;
+        }
+        if (!source) {
+            issues.push(item.name + ' is no longer linked to an earlier version.');
+            return item;
+        }
+        const updated = updateModel(item, source.world.objects[0], target.world.objects[0]);
+        if (typeof updated === 'string') {
+            issues.push(item.name + ' · ' + updated);
+            return item;
+        }
+        return { ...updated, libraryVersion: target.id };
+    });
+    if (objects.filter((item) => ids.includes(item.id)).length !== ids.length) {
+        issues.push('The selection changed. Choose the placements again.');
+    }
+    if (issues.length) {
+        return { issues };
+    }
+    if (objects.every((item, i) => item === world.objects[i])) {
+        return { issues: ['Already on this version.'] };
+    }
+    const candidate = { ...world, objects };
+    const invalid = validateWorld(candidate);
+    return invalid.length ? { issues: invalid } : { world: candidate, issues: [] };
+}

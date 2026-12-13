@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { copyWorld, externalReferences } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { isVersion, readVersionFile, versionHeads, type LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -199,4 +200,87 @@ it('accepts a source drawing only in a draft and checks that the layer projectio
     expect(isVersion({ ...draft, kind: 'Creation' })).toBe(false);
     const layer = { id: 'upper', name: 'Fin', visible: true, locked: false, depth: 6, offset: 0, direction: 'Front', grid: base.sketch.grid };
     expect(isVersion({ ...draft, world: { ...draft.world, sketch: { ...sketch, layers: [layer] } } })).toBe(false);
+});
+
+it('previews one, several or every pinned placement without changing local settings, targets or paths', () => {
+    const original = { ...entry, world: { ...base, objects: [portal] } };
+    const larger = { ...portal, name: 'Beacon', sketch: { ...portal.sketch, overrides: { 0: 1, 1: 2 } } };
+    const latest = { ...original, parent: original.id, id: 'v2', world: { ...base, objects: [larger] } };
+    const placed = [-7, 0, 7].map((x, i) => ({ ...portal, id: 'site' + i, x, z: 6, libraryVersion: original.id }));
+    const local = {
+        ...placed[0],
+        name: 'North gate',
+        speed: 3,
+        abilities: { ...defaults, enabled: ['Move' as const], route: [{ x: 0, z: 6 }] },
+        rules: [{ id: 'open', trigger: 'Interact' as const, actions: [{ kind: 'Open' as const, target: 'site2' }] }]
+    };
+    const world = { ...base, objects: [local, ...placed.slice(1)] };
+    for (const count of [1, 2, 3]) {
+        const ids = placed.slice(0, count).map((p) => p.id);
+        const result = previewUpdates({ world, versions: [original, latest], target: latest, ids });
+        expect(result.issues).toEqual([]);
+        expect(result.world?.objects.filter((o) => o.libraryVersion === 'v2')).toHaveLength(count);
+        expect(result.world?.objects[0]).toEqual({ ...local, sketch: larger.sketch, libraryVersion: 'v2' });
+        expect(world.objects[0].sketch).toBe(portal.sketch);
+    }
+});
+it('rejects stale pins, local sculpt changes and collisions without partially upgrading the selection', () => {
+    const original = { ...entry, world: { ...base, objects: [portal] } };
+    const latest = {
+        ...original,
+        parent: original.id,
+        id: 'v2',
+        world: { ...base, objects: [{ ...portal, sketch: { ...portal.sketch, overrides: { 0: 1, 63: 1 } } }] }
+    };
+    const placed = { ...portal, libraryVersion: original.id, x: 4, z: 6 };
+    for (
+        const other of [{ ...placed, libraryVersion: 'unrelated', x: 10 }, { ...placed, x: 10, sketch: { ...portal.sketch, overrides: { 1: 2 } } }, {
+            ...placed,
+            x: 5
+        }]
+    ) {
+        const world = { ...base, objects: [placed, { ...other, id: 'another' }] };
+        const result = previewUpdates({ world, versions: [original, latest], target: latest, ids: [placed.id, 'another'] });
+        expect(result.issues.length).toBeGreaterThan(0);
+        expect(result.world).toBeUndefined();
+    }
+});
+it('keeps animation links when the library copy has fresh part ids and refuses to strand an animation', () => {
+    const world = { ...base, objects: [{ ...gate, libraryVersion: entry.id }, portal] };
+    const part = gate.parts![0];
+    const updated = { ...gate, parts: [{ ...part, id: 'remapped', travel: 15 }] };
+    const latest = { ...entry, parent: entry.id, id: 'v2', world: { ...base, objects: [updated] } };
+    const result = previewUpdates({ world, versions: [entry, latest], target: latest, ids: ['gate'] });
+    expect(result.issues).toEqual([]);
+    expect(result.world?.objects[0].parts?.[0]).toEqual({ ...part, travel: 15 });
+    const missing = { ...latest, world: { ...base, objects: [portal] } };
+    expect(previewUpdates({ world, versions: [entry, missing], target: missing, ids: ['gate'] }).world).toBeUndefined();
+});
+
+it('keeps an already current copy in a mixed selection and flags an invalid camera mount', () => {
+    const original = { ...entry, world: { ...base, objects: [portal] } };
+    const model = { ...portal, sketch: { ...portal.sketch, overrides: { 1: 2 } } };
+    const latest = { ...original, parent: original.id, id: 'v2', world: { ...base, objects: [model] } };
+    const current = { ...model, libraryVersion: 'v2' };
+    const old = { ...portal, libraryVersion: original.id, x: 3, id: 'old' };
+    const request = { world: { ...base, objects: [current, old] }, versions: [original, latest], target: latest, ids: [current.id, old.id] };
+    const result = previewUpdates(request);
+    expect(result.issues).toEqual([]);
+    expect(result.world?.objects[0]).toBe(current);
+    expect(result.world?.objects[1].libraryVersion).toBe(latest.id);
+    const conflict = previewUpdates({ ...request, world: { ...base, objects: [current, { ...old, camera: { block: 0, yaw: 0, pitch: 0 } }] } });
+    expect(conflict.issues.join(' ')).toMatch(/camera/);
+    expect(conflict.world).toBeUndefined();
+});
+it('does not redirect a linked animation to an unrelated part just because a copied identifier matches', () => {
+    const linked = {
+        ...gate,
+        parts: [{ ...gate.parts![0], id: 'local' }],
+        rules: [{ ...gate.rules[0], actions: [{ kind: 'Start animation' as const, target: 'self', name: 'local' }] }],
+        libraryVersion: entry.id
+    };
+    const world = { ...base, objects: [linked, portal] };
+    const replacement = { ...gate, parts: [{ ...gate.parts![0], name: 'Rotor', id: 'local' }], rules: [] };
+    const latest = { ...entry, parent: entry.id, id: 'v2', world: { ...base, objects: [replacement] } };
+    expect(previewUpdates({ world, versions: [entry, latest], target: latest, ids: ['gate'] }).issues.join(' ')).toMatch(/part/i);
 });
