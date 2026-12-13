@@ -136,7 +136,7 @@ function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend):
         return undefined;
     }
     const peers = decodeFleetRoomPeers(room, input.session);
-    if (!peers || (room.state === 'open' && peers.ready.size !== peers.desired.size)) {
+    if (!peers || !matchesRoomReadiness(room.state, peers)) {
         return undefined;
     }
     const declared = input.targets.peers;
@@ -147,4 +147,21 @@ function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend):
         return undefined;
     }
     return peers;
+}
+
+function matchesRoomReadiness(state: string, peers: FleetRoomPeers): boolean {
+    const ready = peers.ready.size;
+    switch (state) {
+        case 'open':
+            return ready === peers.desired.size;
+        case 'partial':
+            return ready > 0 && ready < peers.desired.size;
+        case 'failed':
+            return ready === 0;
+        case 'degraded':
+            return ready > 0;
+        default:
+            // The remaining states depend on observations outside the selection snapshot.
+            return true;
+    }
 }

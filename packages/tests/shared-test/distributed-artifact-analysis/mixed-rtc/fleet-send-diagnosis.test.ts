@@ -101,7 +101,6 @@ it('matches room-ready as sets and keeps absent evidence unknown even with outco
 it.each([
     { selection: { source: 'room-ready', room } },
     { selection: { source: 'global-ready', room } },
-    { selection: { source: 'explicit', room: { ...room, state: 'open' } } },
     { selection: { source: 'explicit', room: { ...room, laneId: 'other' } } },
     { selection: { source: 'explicit', room, actor: 'other' } },
     { selection: { source: 'explicit', room: { ...room, state: 'private-state' } } },
@@ -261,4 +260,26 @@ it('counts a sent result without a receipt only for a known recipient', () => {
     expect(report.agents[0].sentWithoutReceipt).toBe(1);
     expect(report.diagnosis).toMatchObject({ selectedResults: 2, notSent: 1, withoutResult: 3, sentWithoutReceipt: 1 });
     expect(report.delivery.githubToCloudflare).toMatchObject({ sent: 1, received: 0, missing: 1 });
+});
+
+it.each([
+    { state: 'open', readyPeerIds: room.readyPeerIds },
+    { state: 'failed', readyPeerIds: room.readyPeerIds },
+    { state: 'degraded', readyPeerIds: [] },
+    { state: 'partial', readyPeerIds: [] },
+    { state: 'partial', readyPeerIds: room.desiredPeerIds }
+])('withholds all omission attribution for impossible $state readiness %#', ({ state, readyPeerIds }) => {
+    const report = replay({ selection: { source: 'explicit', room: { ...room, state, readyPeerIds } } });
+    const omissions = { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 3 };
+    expect(report.agents[0]).toMatchObject({ selectedResults: 2, selection: { status: 'invalid', omissions } });
+    expect(report.diagnosis).toMatchObject({ selectedResults: 2, invalidResultAgents: 0, withoutResult: 3, omissions });
+});
+
+it.each([
+    { state: 'failed', readyPeerIds: [], ready: 0 },
+    { state: 'degraded', readyPeerIds: ['private-ready'], ready: 1 },
+    { state: 'open', readyPeerIds: room.desiredPeerIds, ready: 2 }
+])('preserves valid $state selection evidence', ({ state, readyPeerIds, ready }) => {
+    const report = replay({ selection: { source: 'explicit', room: { ...room, state, readyPeerIds } } });
+    expect(report.agents[0].selection).toMatchObject({ status: 'observed', omissions: { ready, unknownSelection: 0 } });
 });
