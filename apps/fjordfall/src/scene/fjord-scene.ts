@@ -377,6 +377,7 @@ export class FjordScene {
             return;
         }
         this.graphics.frame(elapsed);
+        const entering = !this.playing;
         this.playing = true;
         this.scene.fog = this.fog;
         this.selection.visible = false;
@@ -384,6 +385,12 @@ export class FjordScene {
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);
         this.stream(frame.camera);
+        if (entering && this.chunks && frame.poses.some((pose) => this.objects.get(pose.id)?.item.swim)) {
+            // Prime the shore and its immediate neighbours before displaying the player.
+            for (let i = 0; i < 9; i++) {
+                this.chunks.buildNext();
+            }
+        }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         for (const entry of this.objects.values()) {
             entry.root.visible = false;

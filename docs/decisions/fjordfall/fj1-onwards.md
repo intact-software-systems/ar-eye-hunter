@@ -221,3 +221,14 @@
 - Reason: Players can start without selecting blocks and keep editing individual parts. Cosmetic motion leaves collision geometry at rest. Move uses the existing world simulation. Older builds may reject the new track or trigger values.
 - Code and tests (intended paths): `apps/fjordfall/src/parts/`, `apps/fjordfall/src/scene/`, `apps/fjordfall/src/play/`, `packages/tests/fjordfall/parts/`, `tests/playwright/fjordfall/animate.spec.ts`
 - Source: [Animation plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/0a4ab451cc32705e489867d08bb3ccf537886886/plans/active/fjordfall-animate.md).
+
+### FJ19
+
+- Date: 2026-12-13
+- Status: In force
+- Question: How does a player bring a drawing to life in water without losing their original?
+- Options: Require an authored path, move only the rendered model, or simulate free swimming with optional containment and paths.
+- Decision: Use free swimming by default. Check the turning footprint against edited water cells. Use the same fixed-step simulation for the isolated preview and Play. Copy the creation with fresh identifiers, validate the destination and enter it only after a successful save. Keep the source workspace private.
+- Reason: A first swimmer should move immediately, stay submerged and survive export. Visual motion alone would leave interaction positions behind. Existing worlds without swimming settings remain valid. Older readers can reject the new settings.
+- Code and tests: `apps/fjordfall/src/play/swim.ts`, `apps/fjordfall/src/play/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
+- Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).

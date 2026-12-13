@@ -22,6 +22,7 @@ import { GameEditor } from '../games/game-editor.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
+import { SwimWorkshop } from '../play/swim-workshop.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
 import { ruleDependsOnDeletion, type WorldObject } from './fjord-world.ts';
@@ -440,6 +441,7 @@ function Workshop({ studio, audio, item }: InspectorProps & { readonly item: Wor
                     </div>
                 )
                 : <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>}
+            {!studio.room && !studio.snapshot().editing && <SwimWorkshop studio={studio} item={item} />}
             <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
         </>
     );

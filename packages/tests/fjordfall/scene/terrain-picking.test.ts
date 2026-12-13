@@ -9,6 +9,7 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
+import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -108,6 +109,29 @@ it('keeps the shadow camera on the editor focus and follows the player without c
             scene.play({ ...play, camera: { ...play.camera, x: -95, y: 24, z: 72 } }, 1 / 60);
             expect(expectSunlightAt(new THREE.Vector3(-95, 24, 72))).toEqual(direction);
         }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('shows the lagoon under the swimmer before the first streaming callback', () => {
+    const { scene } = openScene();
+    const terrain = createTerrain('Archipelago', 256, 715);
+    const world = { ...createWorld('lagoon'), terrain };
+    const fish = {
+        ...createObject(world, 'fish', { x: 34, z: 34 }),
+        sketch: createTrout(),
+        swim: { mode: 'Free swim' as const, radius: 6, personality: 'Curious' as const, route: [] }
+    };
+    try {
+        scene.environment(terrain);
+        scene.show([fish], '', false);
+        const play = new SoloPlay({ ...world, objects: [fish] }).advance(0, idleInput);
+        scene.play({ ...play, camera: { ...play.camera, x: 34, y: 2, z: 40 } }, 0);
+        const ray = new THREE.Raycaster(new THREE.Vector3(34, 40, 34), new THREE.Vector3(0, -1, 0));
+        const ground = frame.mock.lastCall![0].children.find((node) => node instanceof TerrainMesh)!;
+        expect(ray.intersectObjects(ground.children).length).toBeGreaterThan(0);
     }
     finally {
         scene.dispose();

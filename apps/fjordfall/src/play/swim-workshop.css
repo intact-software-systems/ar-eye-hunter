@@ -1,0 +1,30 @@
+dialog.swim-workshop {
+    width: min(94vw, 760px);
+    max-height: 94dvh;
+    background: #101f2e;
+    border: 1px solid #315269;
+    box-shadow: 0 20px 90px #0009;
+}
+.swim-workshop .row, .swim-workshop label {
+    justify-content: space-between;
+}
+.swim-window {
+    position: relative;
+    min-height: min(43dvh, 52vw);
+    overflow: hidden;
+    background: #135b74;
+    border-radius: 12px;
+}
+.swim-window button {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    background: #0b1b2de3;
+}
+.swim-workshop input, .swim-workshop [aria-pressed] {
+    flex: 1;
+}
+.swim-workshop [aria-pressed=true] {
+    border-color: var(--mint);
+    color: var(--mint);
+}

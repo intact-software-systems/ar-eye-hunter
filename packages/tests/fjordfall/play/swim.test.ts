@@ -82,3 +82,9 @@ it('rejects routes with a dry gap even when both ends are submerged', () => {
     const swimmer = { ...fish, x: -4, z: 0, swim: { ...fish.swim!, mode: 'Follow path' as const, route: [{ x: 4, z: 0, depth: .1 }] } };
     expect(validateWorld({ ...world, terrain: pond, objects: [swimmer] })).not.toEqual([]);
 });
+
+it('frames a whole trout with room on both sides on a portrait phone', () => {
+    const camera = new SoloPlay(world).advance(0, idleInput).camera;
+    const width = (camera.z - fish.z) * 2 * Math.tan(29 * Math.PI / 180) * 390 / 844;
+    expect(width).toBeGreaterThan(4.4 * 1.1);
+});

@@ -40,7 +40,7 @@ export function findLagoon(terrain: Terrain, clearance: SwimClearance) {
                     if (terrainCell(terrain, { ...point, y: -1 }) !== 'Water' || groundLevel(terrain, point) !== 0) {
                         break;
                     }
-                    if (distance < 6) {
+                    if (distance < 10) {
                         continue;
                     }
                     const water = { x: shore.x, z: shore.z - distance };
