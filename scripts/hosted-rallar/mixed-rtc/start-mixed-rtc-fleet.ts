@@ -1,8 +1,11 @@
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
-export type MixedRtcRunStage = 'readiness' | 'controller' | 'evidence' | 'delivery' | 'ice' | 'complete';
+
+import type { HostedRecipeOutcome } from './run-hosted-recipe.ts';
 
 export interface MixedRtcOutcome {
-    readonly stage: 'github' | 'cloudflare' | 'join' | 'timeout' | 'cancelled' | MixedRtcRunStage;
+    readonly stage: 'github' | 'cloudflare' | 'join' | 'timeout' | 'cancelled' | HostedRecipeOutcome['stage'];
+    readonly controllerSucceeded: boolean | undefined;
+    readonly collectionFailure: HostedRecipeOutcome['collectionFailure'];
     readonly cleanup: boolean;
     readonly throttled: boolean;
     readonly providerHttpStatus: number | undefined;
@@ -16,7 +19,7 @@ export interface MixedRtcFleetDependencies<Session extends MixedRtcBrowser, Agen
     launchGithub(id: string): Promise<Session>;
     readonly launchCloudflare: ((id: string) => Promise<Session>) | undefined;
     join(browser: Session, provider: keyof MixedRoster, id: string): Promise<Agent>;
-    run(agents: readonly Agent[]): Promise<MixedRtcRunStage>;
+    run(agents: readonly Agent[]): Promise<HostedRecipeOutcome>;
 }
 
 export async function startMixedRtcFleet<Session extends MixedRtcBrowser, Agent>(
@@ -26,6 +29,7 @@ export async function startMixedRtcFleet<Session extends MixedRtcBrowser, Agent>
 ): Promise<MixedRtcOutcome> {
     const browsers: Session[] = [];
     let stage: MixedRtcOutcome['stage'] = 'github';
+    let recipe: HostedRecipeOutcome | undefined;
     let throttled = false;
     let providerHttpStatus: number | undefined;
     try {
@@ -47,7 +51,8 @@ export async function startMixedRtcFleet<Session extends MixedRtcBrowser, Agent>
         }
         signal.throwIfAborted();
         stage = 'readiness';
-        stage = await dependencies.run(agents);
+        recipe = await dependencies.run(agents);
+        stage = recipe.stage;
     }
     catch (error) {
         // Browser and network errors may contain a launch URL or credentials.
@@ -62,5 +67,12 @@ export async function startMixedRtcFleet<Session extends MixedRtcBrowser, Agent>
     if (signal.aborted) {
         stage = signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled';
     }
-    return { stage, cleanup, throttled, providerHttpStatus };
+    return {
+        stage,
+        cleanup,
+        throttled,
+        providerHttpStatus,
+        controllerSucceeded: recipe?.controllerSucceeded,
+        collectionFailure: recipe?.collectionFailure
+    };
 }

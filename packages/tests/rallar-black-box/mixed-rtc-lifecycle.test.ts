@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { launchCloudflare } from '../../../scripts/hosted-rallar/mixed-rtc/launch-cloudflare.ts';
 import { startMixedRtcFleet } from '../../../scripts/hosted-rallar/mixed-rtc/start-mixed-rtc-fleet.ts';
 
+const complete = { stage: 'complete', controllerSucceeded: true, collectionFailure: undefined } as const;
 const pair = { github: ['github-01'], cloudflare: ['cloudflare-02'] };
 
 it.each(['success', 'refused', 'startup', 'timeout', 'cancelled', 'cleanup'] as const)(
@@ -38,7 +39,7 @@ it.each(['success', 'refused', 'startup', 'timeout', 'cancelled', 'cleanup'] as 
                 if (scenario === 'timeout') {
                     abort.abort(new DOMException('deadline', 'TimeoutError'));
                 }
-                return 'complete' as const;
+                return complete;
             }
         }, abort.signal);
         expect(closed.sort()).toEqual(scenario === 'refused' ? ['github'] : ['cloudflare', 'github']);
@@ -91,7 +92,7 @@ it('leaves external Cloudflare lifecycle to the signed-in CLI while still closin
         join: async (_github, provider) => {
             expect(provider).toBe('github');
         },
-        run: async () => 'complete' as const
+        run: async () => complete
     }, new AbortController().signal);
     expect(outcome.stage).toBe('complete');
     expect(closed).toBe(true);
@@ -113,7 +114,7 @@ it.each([401, 429])('reports HTTP %i without retrying acquisition or leaking the
                 }
             }),
         join: async () => {},
-        run: async () => 'complete' as const
+        run: async () => complete
     }, signal);
     expect(calls).toBe(1);
     expect(outcome).toEqual({ stage: 'cloudflare', cleanup: true, throttled: status === 429, providerHttpStatus: status });
@@ -138,7 +139,7 @@ it('releases every acquired session after partial provisioning and continues pas
         launchGithub: launch,
         launchCloudflare: launch,
         join: async () => {},
-        run: async () => 'complete' as const
+        run: async () => complete
     }, new AbortController().signal);
     expect(outcome).toMatchObject({ stage: 'cloudflare', cleanup: false, throttled: true });
     expect(closed.sort()).toEqual(['cloudflare-03', 'github-01', 'github-02']);

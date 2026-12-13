@@ -1,0 +1,292 @@
+import { spawnSync } from 'node:child_process';
+import {
+    mkdtemp,
+    readFile,
+    rm,
+    writeFile
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
+
+import * as Fleet from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import * as Ice from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
+import type { MixedRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+
+import { runHostedRecipe, type HostedRecipeConfig } from '../../../scripts/hosted-rallar/mixed-rtc/run-hosted-recipe.ts';
+import { startMixedRtcFleet } from '../../../scripts/hosted-rallar/mixed-rtc/start-mixed-rtc-fleet.ts';
+import { createCountedPage } from './bounded-wait-clock-fixture.ts';
+
+interface Trial {
+    readonly config: HostedRecipeConfig;
+    readonly responses: Map<string, Response | Error>;
+    readonly abort: AbortController;
+}
+
+const controllerExit = vi.hoisted(() => vi.fn<() => Error | null>(() => null));
+vi.mock('node:child_process', async (importOriginal) => ({
+    ...await importOriginal<typeof import('node:child_process')>(),
+    execFile(_file: string, _args: string[], _options: object, callback: (error: Error | null) => void) {
+        return { stdin: { on() {}, end: () => callback(controllerExit()) } };
+    }
+}));
+
+const pair = { github: ['github-01'], cloudflare: ['cloudflare-02'] };
+const fleet = { github: ['github-01', 'github-02'], cloudflare: ['cloudflare-03'] };
+const sample = { selected: true, local: 'relay', remote: 'host', currentRoundTripTime: 0.125, address: 'private-address' };
+
+async function createTrialDirectory() {
+    const directory = await mkdtemp(join(tmpdir(), 'mixed-rtc-'));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    return directory;
+}
+
+async function prepareRun(roster: MixedRoster): Promise<Trial> {
+    const directory = await createTrialDirectory();
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        controllerExit.mockReset();
+    });
+    await writeFile(join(directory, 'manifest.json'), '{}');
+    const agents = [...roster.github, ...roster.cloudflare].map((agentId) => ({
+        runId: 'trial',
+        agentId,
+        connected: true,
+        identity: {
+            applicationId: 'rallar-server',
+            workspaceId: 'default',
+            groupId: 'trial',
+            provider: roster.github.includes(agentId) ? 'github-actions' : 'cloudflare'
+        }
+    }));
+    const responses = new Map<string, Response | Error>([
+        ['trial', Response.json({ runId: 'trial', agents })],
+        ['results.jsonl', new Response('{"private":"ignored"}')],
+        ['events.jsonl', new Response('')]
+    ]);
+    vi.stubGlobal('fetch', async (url: string) => {
+        const response = responses.get(url.slice(url.lastIndexOf('/') + 1));
+        if (!(response instanceof Response)) {
+            throw response ?? new Error('unexpected request');
+        }
+        return response;
+    });
+    const abort = new AbortController();
+    const config = { directory, roster, signal: abort.signal, host: 'private-host', user: 'private-user', readToken: 'private-token', runId: 'trial' };
+    return { config, responses, abort };
+}
+
+async function runTrial(config: HostedRecipeConfig) {
+    const launch = async () => ({ close: async () => {} });
+    const outcome = await startMixedRtcFleet(config.roster, {
+        launchGithub: launch,
+        launchCloudflare: launch,
+        join: async (_session, provider, agentId) => ({
+            agentId,
+            page: createCountedPage(() => {
+                if (provider === 'cloudflare') {
+                    throw new Error('private browser error');
+                }
+                return [sample];
+            })
+        }),
+        run: (agents) => runHostedRecipe(config, agents)
+    }, config.signal);
+    expect(JSON.stringify(outcome)).not.toContain('private');
+    return outcome;
+}
+
+function createInterruptedResponse() {
+    return new Response(
+        new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode('{}\n'));
+            },
+            pull(controller) {
+                controller.error(new Error('private interruption'));
+            }
+        })
+    );
+}
+
+const malformedUtf8 = Uint8Array.of(123, 34, 120, 34, 58, 34, 255, 34, 125);
+
+it.each(
+    [
+        ['results.jsonl', Response.error(), { step: 'results-fetch' }],
+        ['results.jsonl', new Response('true'), { step: 'results-decode', httpStatus: 200 }],
+        ['results.jsonl', new Response(malformedUtf8), { step: 'results-decode', httpStatus: 200 }],
+        ['results.jsonl', new Response(null, { status: 204 }), { step: 'results-fetch', httpStatus: 204 }],
+        ['results.jsonl', new Error('private-network'), { step: 'results-fetch' }],
+        ['results.jsonl', new Response('private-body', { status: 403 }), { step: 'results-fetch', httpStatus: 403 }],
+        ['results.jsonl', new Response('{"private":'), { step: 'results-decode', httpStatus: 200 }],
+        ['results.jsonl', createInterruptedResponse(), { step: 'results-decode', httpStatus: 200 }],
+        ['events.jsonl', new Error('private-network'), { step: 'events-fetch' }],
+        ['events.jsonl', new Response('private-body', { status: 503 }), { step: 'events-fetch', httpStatus: 503 }],
+        ['events.jsonl', new Response(null, { status: 204 }), { step: 'events-fetch', httpStatus: 204 }],
+        ['events.jsonl', new Response('{}\n{"private":'), { step: 'events-stream', httpStatus: 200 }],
+        ['events.jsonl', createInterruptedResponse(), { step: 'events-stream', httpStatus: 200 }]
+    ] as const
+)('reports %s failure case %# without losing persisted fleet ICE', async (name, response, collectionFailure) => {
+    const { config, responses } = await prepareRun(fleet);
+    responses.set(name, response);
+    expect(await runTrial(config)).toEqual({ stage: 'evidence', cleanup: true, throttled: false, controllerSucceeded: true, collectionFailure });
+    const ice = await readFile(join(config.directory, 'ice.json'), 'utf8');
+    expect(ice).not.toContain('private');
+    expect(JSON.parse(ice).observations).toEqual(fleet.github.map((agentId) => ({ agentId, route: 'TURN', iceRttMs: 125 })));
+    await expect(readFile(join(config.directory, 'receipts.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('omits the controller result if the manifest cannot be read', async () => {
+    const { config } = await prepareRun(pair);
+    await rm(join(config.directory, 'manifest.json'));
+    expect(await runTrial(config)).toEqual({ stage: 'controller', cleanup: true, throttled: false });
+});
+
+async function replayPair(results: string | Uint8Array, samples: string | Uint8Array) {
+    const directory = await createTrialDirectory();
+    const resultsPath = join(directory, 'results.jsonl');
+    const samplesPath = join(directory, 'samples.jsonl');
+    await writeFile(resultsPath, results);
+    await writeFile(samplesPath, samples);
+    return spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/verify.ts', 'trial', resultsPath, samplesPath], { encoding: 'utf8' });
+}
+
+it.each(
+    [
+        ['nonobject result', 'true', ''],
+        ['invalid UTF-8 in results', malformedUtf8, ''],
+        ['invalid UTF-8 in samples', '{}', malformedUtf8]
+    ] as const
+)('rejects %s on offline replay', async (_scenario, results, samples) => {
+    const replay = await replayPair(results, samples);
+    expect(replay.status).toBe(2);
+    expect(replay.stdout).toBe('');
+    expect(replay.stderr).toContain('Could not read RTC evidence');
+});
+
+it('keeps valid offline ICE samples independent from a failed delivery verdict', async () => {
+    const replay = await replayPair('{}', JSON.stringify({ ...sample, runId: 'trial', agentId: 'github-01' }));
+    expect(replay.status).toBe(1);
+    expect(replay.stdout).not.toContain('private');
+    expect(JSON.parse(replay.stdout)).toMatchObject({ passed: false, observations: [{ agentId: 'github-01', route: 'TURN', iceRttMs: 125 }] });
+});
+
+it.each([['ice.json', 'ice-write'], ['receipts.json', 'receipts-write']])('preserves existing %s and reports its write failure', async (name, step) => {
+    const { config } = await prepareRun(fleet);
+    const path = join(config.directory, name);
+    await writeFile(path, 'existing');
+    expect(await runTrial(config)).toEqual({ stage: 'evidence', cleanup: true, throttled: false, controllerSucceeded: true, collectionFailure: { step } });
+    expect(await readFile(path, 'utf8')).toBe('existing');
+});
+
+it.each(['ice', 'receipts'])('reports %s analysis failure separately from retrieval, writes and delivery', async (source) => {
+    const { config } = await prepareRun(fleet);
+    const fail = () => {
+        throw new Error('private-analysis');
+    };
+    if (source === 'ice') {
+        vi.spyOn(Ice, 'computeIceSummary').mockImplementationOnce(fail);
+    }
+    else {
+        vi.spyOn(Fleet, 'computeFleetReceipts').mockImplementationOnce(fail);
+    }
+    expect(await runTrial(config)).toEqual({
+        stage: 'evidence',
+        cleanup: true,
+        throttled: false,
+        controllerSucceeded: true,
+        collectionFailure: { step: 'report-analysis' }
+    });
+});
+
+it('retains the controller failure when the event stream also fails', async () => {
+    const { config, responses } = await prepareRun(fleet);
+    controllerExit.mockReturnValueOnce(new Error('private-controller'));
+    responses.set('events.jsonl', new Response('{"private":'));
+    expect(await runTrial(config)).toEqual({
+        stage: 'evidence',
+        cleanup: true,
+        throttled: false,
+        controllerSucceeded: false,
+        collectionFailure: { step: 'events-stream', httpStatus: 200 }
+    });
+});
+
+it.each([[true, 'delivery'], [false, 'controller']] as const)('keeps partial receipts when controller success is %s', async (controllerSucceeded, stage) => {
+    const { config } = await prepareRun(fleet);
+    controllerExit.mockReturnValueOnce(controllerSucceeded ? null : new Error('private-controller'));
+    expect(await runTrial(config)).toEqual({ stage, cleanup: true, throttled: false, controllerSucceeded });
+    const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
+    expect(receipts).not.toContain('private');
+    expect(JSON.parse(receipts)).toMatchObject({ planned: 3, ready: 0, passed: false });
+});
+
+it('preserves an abort over an interrupted stream and still cleans up', async () => {
+    const { config, responses, abort } = await prepareRun(fleet);
+    responses.set(
+        'events.jsonl',
+        new Response(
+            new ReadableStream({
+                pull(controller) {
+                    abort.abort();
+                    controller.error(new Error('private-cancellation'));
+                },
+                start(controller) {
+                    controller.enqueue(new Uint8Array());
+                }
+            })
+        )
+    );
+    expect(await runTrial(config)).toEqual({
+        stage: 'cancelled',
+        cleanup: true,
+        throttled: false,
+        controllerSucceeded: true,
+        collectionFailure: { step: 'events-stream', httpStatus: 200 }
+    });
+});
+
+it('qualifies a pair using results and the surviving ICE sample alone', async () => {
+    const { config, responses } = await prepareRun(pair);
+    responses.delete('events.jsonl');
+    responses.set('results.jsonl', new Response([pairStart('github-01', 'a', 'b'), pairStart('cloudflare-02', 'b', 'a')].join('\n')));
+    expect(await runTrial(config)).toEqual({ stage: 'complete', cleanup: true, throttled: false, controllerSucceeded: true });
+    const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
+    expect(receipts).not.toContain('private');
+    expect(JSON.parse(receipts)).toMatchObject({ passed: true, observations: [{ agentId: 'github-01', route: 'TURN', iceRttMs: 125 }] });
+    await expect(readFile(join(config.directory, 'ice.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+function pairStart(agentId: string, peerId: string, remotePeerId: string) {
+    const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
+    const roomId = 'trial';
+    const event = {
+        connection: 'absenceRtc',
+        kind: 'message',
+        transport: 'realtime',
+        topic: 'rallar.browser.realtime.message',
+        payload: {
+            peerId,
+            remotePeerId,
+            roomId,
+            data: { topic: 'black-box.absence.control', marker: 'same-room-positive-control', actor: remotePeerId }
+        }
+    };
+    const results = [
+        { commandId: 'rtc-absence-connect', ok: true, value: { roomId, clientId: peerId, sessionId: peerId } },
+        {
+            commandId: 'rtc-absence-send-control',
+            ok: true,
+            value: { roomId, actor: peerId, peerIds: [remotePeerId], status: 'sent', results: [{ peerId: remotePeerId, result: { status: 'sent' } }] }
+        },
+        { commandId: 'rtc-absence-positive-control', ok: true, value: { event } }
+    ];
+    return JSON.stringify({ agentId, commandId, status: 'SUCCESS', replayed: false, ok: true, fullResult: { ok: true, commandId, value: { results } } });
+}

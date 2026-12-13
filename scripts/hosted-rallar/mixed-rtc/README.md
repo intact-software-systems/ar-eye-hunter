@@ -34,7 +34,7 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc --qual
 
 The CLI requires an empty active-session list both before dispatch and immediately before acquisition. This check cannot reserve capacity or read the billing plan. Only the workstation provisions remote browsers at this size. Numeric 15 15 is limited to offline preparation and replay. Larger or uneven allocations beyond the small cohort are rejected. The runner waits up to four minutes for registration. Remote startup runs serially with a 225-second deadline. Cleanup attempts five deletions at a time. Check for residual sessions after interruption before authorizing another run.
 
-If collection fails after the controller returns, inspect ice.json for fleet observations saved before downloading the control logs. The evidence stage signals a collection failure. A controller failure can still have a partial delivery matrix. Participant results count usable runtime identities. Invalid participants include failed commands and incomplete target results. Targets without a known recipient session stay outside the matrix and appear as unresolved. A missing receipt can mean that the intended send itself failed.
+Participant results count usable runtime identities. Invalid participants include failed commands and incomplete target results. Targets without a known recipient session stay outside the matrix and appear as unresolved. A missing receipt can mean that the intended send itself failed.
 
 Fleet receipts include sample counts, measured RTT counts, median and nearest-rank p95 by route. Missing measurements remain null. Samples are pooled across observed transports, with longer connections contributing more observations. ICE RTT does not measure application round-trip time.
 
@@ -53,6 +53,22 @@ Both modes use the production environment's pinned Hetzner SSH settings and cont
 Each attempt gets a fresh room and one disposable account per browser. Only agent session tickets go in launch fragments. Browser Run acquisition is attempted once. Cancellation triggers cleanup, with a 60-second provider inactivity timeout as backup. The eight-minute pilot deadline excludes runner setup. The hosted controller keeps private artifacts in its temporary directory under normal host retention.
 
 Inspect the job summary and the seven-day artifact named for the run. The outcome records the last stage and cleanup result. HTTP 429 at acquisition indicates throttling. Check account permissions for 401 or 403. A readiness failure means the exact roster could not be confirmed. A controller failure can still have partial receipts. Pair delivery requires two matching positive controls. The ICE check requires a known route and measured RTT from at least one endpoint. The workflow publishes sanitized observations and excludes credentials and raw control snapshots.
+
+## Reading a hosted outcome
+
+Open `outcome.json` in the run artifact. When the runner has a result for the controller command, `controllerSucceeded` records it even if evidence collection failed. An absent field means the result is unknown. A successful command alone cannot prove delivery. For a failed command, check `receipts.json` for partial evidence.
+
+If collection fails, `stage` is `evidence` even when the controller command failed. Cancellation and timeout take precedence over both. In each case, `collectionFailure.step` identifies where collection stopped when a failure was observed.
+
+| Step                                | Interpretation                                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `ice-write`                         | The runner could not save the fleet's initial `ice.json`.                                             |
+| `results-fetch` or `events-fetch`   | The request failed, the response was unsuccessful or the body was absent. Only fleets request events. |
+| `results-decode` or `events-stream` | Reading or decoding the body failed. Each nonblank line must be a UTF-8 JSON object.                  |
+| `report-analysis`                   | The runner could not prepare ICE observations or compute the report.                                  |
+| `receipts-write`                    | The runner could not save `receipts.json`.                                                            |
+
+The optional `collectionFailure.httpStatus` belongs to that control request. A 2xx response can still have an interrupted or malformed body. Check `providerHttpStatus` separately for browser acquisition. Fleet runs save `ice.json` before fetching results, so it may survive a later collection failure. Existing files are never overwritten. Missing artifacts alone cannot establish why an observation or receipt is absent.
 
 ## Offline preparation and replay
 
@@ -113,7 +129,7 @@ After collecting results.jsonl, run the verifier with the same ID. Omit the last
 node --import tsx scripts/hosted-rallar/mixed-rtc/verify.ts mixed-20261212-01 results.jsonl selected-pairs.jsonl
 ```
 
-Each optional JSON line describes a selected ICE pair. Example input follows.
+Replay reads results, events and optional samples as UTF-8 JSON objects, one per nonblank line. A malformed row exits with code 2. Each sample describes a selected ICE pair. Example input follows.
 
 ```json
 {
