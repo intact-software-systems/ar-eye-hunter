@@ -7,7 +7,7 @@ import type {
     RallarBlackBoxTestRecord,
     RallarBlackBoxTestSendObservation
 } from '../rallar-black-box-test-contracts.ts';
-import { decodeRtcPeerSendStatus } from '../runtime/decode-rtc-peer-send-status.ts';
+import { decodeRtcPeerSendStatus, isRtcPeerSendFailure } from '../runtime/decode-rtc-peer-send-status.ts';
 import type { RtcSendExpectation } from '../schema/decode-rtc-send-observe.ts';
 
 import type { CommandWithId } from './browser-command-contracts.ts';
@@ -56,8 +56,6 @@ const RTC_SEND_FAILED_DELIVERY_STATES: readonly ALDeliveryState[] = [
     'superseded'
 ];
 
-const RTC_PEER_SEND_FAILED_STATUSES: readonly RtcDataChannelSendResult['status'][] = ['closed', 'dropped'];
-
 /** A messages.rtc result must carry a known delivery state and a lane result a known status for every peer. */
 export function decodeRtcSendResult(value: unknown): Either<RallarBlackBoxTestError, RtcSendResult> {
     if (!isBlackBoxCommandRecord(value)) {
@@ -94,7 +92,7 @@ export function toRtcSendFailure(result: RtcSendResult): RallarBlackBoxTestError
         };
     }
     const failedResults = result.peerResults
-        .filter((peer) => RTC_PEER_SEND_FAILED_STATUSES.includes(peer.status))
+        .filter((peer) => isRtcPeerSendFailure(peer.status))
         .map((peer) => peer.entry);
     return failedResults.length === 0 ? undefined : {
         code: 'RALLAR_BB_RTC_PEER_SEND_FAILED',

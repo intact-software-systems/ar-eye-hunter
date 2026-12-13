@@ -35,7 +35,7 @@ interface CommandIdentity {
     readonly agentId: string;
     readonly session: string;
     readonly client: string;
-    readonly sent: ReadonlySet<string>;
+    readonly sent: ReadonlySet<string> | undefined;
 }
 
 // Only final results can qualify a participant. Commands describe an absent start, never replace an invalid one.
@@ -84,9 +84,9 @@ function computeObservation(
     const targets = connection && send?.status === 'success'
         ? decodeTargets(send.value, connection.clientId, evidence.runId)
         : undefined;
-    const sent = connection && targets?.valid && targets.consistent && !targets.sent.has(connection.sessionId)
+    const sent = connection && targets?.commandSucceeded && !targets.peers.includes(connection.sessionId)
         ? targets.sent
-        : new Set<string>();
+        : undefined;
     const identity = connection
         ? { agentId, runId: evidence.runId, session: connection.sessionId, client: connection.clientId, sent }
         : undefined;
@@ -95,7 +95,7 @@ function computeObservation(
         status: computeStepStatus(commandId, results.get(commandId), identity)
     }));
     const receipts = identity ? matchMessages(evidence, index, identity) : { outboundReceipts: 0, inboundReceipts: 0 };
-    return { agentId, steps, sent: sent.size, ...receipts };
+    return { agentId, steps, sent: sent?.size ?? 0, ...receipts };
 }
 
 function computeStepStatus(
@@ -128,7 +128,7 @@ function matchesSuccessfulStep(
             return value.commandId === commandId && value.iterations === 11 && value.childResultCount === 11 &&
                 value.passed === 11 && value.failed === 0 && value.cancelled === false;
         case 'rtc-absence-send-control':
-            return identity.sent.size > 0;
+            return identity.sent !== undefined;
         case 'rtc-absence-positive-control': {
             const receipt = decodeCommandReceipt(identity.runId, value.event);
             return value.matched === true && value.absent === undefined && receipt?.peerId === identity.session &&
@@ -173,7 +173,7 @@ function matchMessages(
         const receiver = index.bySession.get(peerId);
         if (
             receiver && receiver.id === row.agentId && remotePeerId === candidate.session &&
-            actor === candidate.client && candidate.sent.has(peerId)
+            actor === candidate.client && candidate.sent?.has(peerId)
         ) {
             outbound.add(peerId);
         }
