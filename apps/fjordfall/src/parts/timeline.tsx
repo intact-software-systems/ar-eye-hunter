@@ -45,10 +45,12 @@ export function Timeline(focus: TimelineFocus) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 4 }}>
                 {presets.map((name) => (
                     <button
+                        className="motion-choice"
                         key={name}
                         aria-pressed={part.clip?.name === name}
                         onClick={() => preset(name)}
                     >
+                        <span aria-hidden="true" className={'motion-sample ' + name} />
                         {name}
                     </button>
                 ))}

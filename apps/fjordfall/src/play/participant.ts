@@ -316,9 +316,11 @@ export class Participant {
         const orientation = new Quaternion().setFromEuler(
             new Euler(camera.pitch * radians, camera.yaw * radians, 0, 'YXZ')
         );
-        const anchor = driver.cameraPart;
-        const start = anchor && driver.animations.get(anchor.part.id);
-        if (anchor?.part.clip && start !== undefined) {
+        for (const anchor of driver.cameraTracks) {
+            const start = driver.animations.get(anchor.part.id);
+            if (!anchor.part.clip || start === undefined) {
+                continue;
+            }
             const pose = sampleAnimation(anchor.part.clip, (tick - start) * step);
             const pivot = new Vector3().fromArray(anchor.pivot);
             const [x, y, z] = pose.rotation;

@@ -70,7 +70,7 @@ function PartPicker({ studio, item, tool }: SelectionFocus) {
                     )}
             >
                 <option value="">New part</option>
-                {item.parts?.map((entry) => (
+                {item.parts?.filter((entry) => !entry.whole).map((entry) => (
                     <option key={entry.id} value={entry.id}>
                         {entry.name}
                         {entry.locked ? ' · Locked' : ''}

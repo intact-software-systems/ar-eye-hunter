@@ -105,6 +105,10 @@ function reconcileParts(before: WorldObject, cells: Uint8Array, move: (block: nu
         if (pivot < 0 && (part.locked || part.hidden)) {
             blocked = 'Unlock or show ' + part.name + ' before changing its pivot.';
         }
+        if (part.whole) {
+            parts.push({ ...part, pivot: pivot < 0 ? Math.max(0, cells.findIndex(Boolean)) : pivot });
+            continue;
+        }
         if (!blocks.length) {
             details.push(part.name + (part.clip ? ' and its animation will be removed.' : ' will be removed.'));
             continue;

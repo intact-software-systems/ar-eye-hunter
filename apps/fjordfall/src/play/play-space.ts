@@ -5,6 +5,7 @@ import {
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
+import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import {
     groundLevel,
@@ -31,7 +32,7 @@ export class PlayObject {
     readonly material;
     readonly physics;
     readonly mount?: number[];
-    readonly cameraPart?: { part: NonNullable<WorldObject['parts']>[number]; pivot: number[]; };
+    readonly cameraTracks: { part: ObjectPart; pivot: number[]; }[] = [];
     broken = false;
     readonly bounds: OccupiedBounds;
     box: Footprint;
@@ -66,11 +67,14 @@ export class PlayObject {
             const part = item.parts?.find((p) => p.blocks.includes(block));
             if (!part?.hidden) {
                 this.mount = blockCenter(volume, block).map((value) => value * BLOCK_SIZE);
-                if (part) {
-                    this.cameraPart = {
-                        part,
-                        pivot: blockCenter(volume, part.pivot).map((value) => value * BLOCK_SIZE)
-                    };
+                const whole = item.parts?.find((track) => track.whole);
+                for (const track of [part, whole]) {
+                    if (track) {
+                        this.cameraTracks.push({
+                            part: track,
+                            pivot: blockCenter(volume, track.pivot).map((value) => value * BLOCK_SIZE)
+                        });
+                    }
                 }
             }
         }

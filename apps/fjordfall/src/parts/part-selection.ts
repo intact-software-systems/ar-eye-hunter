@@ -5,6 +5,7 @@ import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } fr
 
 export const partAbilities = ['Manual', 'Automatic', 'Interact', 'Light up'] as const;
 export interface ObjectPart {
+    readonly whole?: true;
     readonly id: string;
     readonly name: string;
     readonly blocks: readonly number[];
@@ -32,6 +33,9 @@ export function validateParts(item: WorldObject): string[] {
         return issues;
     }
     const cells = computeVolume(item.sketch).cells;
+    if (item.parts.filter((part) => part.whole).length > 1) {
+        issues.push('Choose one whole creation animation.');
+    }
     const used = new Set<number>();
     const ids = new Set<string>();
     for (const part of item.parts) {
@@ -39,6 +43,12 @@ export function validateParts(item: WorldObject): string[] {
             issues.push('Part IDs must be unique.');
         }
         ids.add(part.id);
+        if (
+            part.whole &&
+            (!part.clip || part.hidden || part.locked || part.blocks.length || part.ability === 'Light up')
+        ) {
+            issues.push('Whole creation motion needs a clip and cannot own blocks.');
+        }
         if (part.blocks.some((block) => !cells[block])) {
             issues.push('A part includes empty blocks.');
         }
@@ -73,7 +83,7 @@ export function computeSketchEdit(item: WorldObject, sketch: Sketch): WorldObjec
             return;
         }
         const blocks = part.blocks.filter((block) => after[block]);
-        if (blocks.length) {
+        if (part.whole || blocks.length) {
             parts.push({ ...part, blocks });
         }
     }

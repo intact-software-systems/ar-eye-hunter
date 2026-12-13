@@ -43,5 +43,10 @@ export const partsSchema = {
     type: 'array',
     minItems: 1,
     maxItems: 32,
-    items: { ...part, properties: { ...part.properties, clip } }
+    items: {
+        oneOf: [
+            { ...part, properties: { ...part.properties, clip } },
+            closed({ ...part.properties, whole: { const: true }, blocks: { type: 'array', maxItems: 0 }, clip })
+        ]
+    }
 };

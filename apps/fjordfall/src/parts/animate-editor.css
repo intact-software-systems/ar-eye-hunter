@@ -1,0 +1,26 @@
+.object-tabs { flex-wrap: wrap; gap: 4px; }
+.object-tabs button { padding: 6px 4px; font-size: 14px; }
+.motion-sample {
+    display: block;
+    width: 21px;
+    height: 15px;
+    background: var(--mint);
+    box-shadow: inset -5px -4px #138975;
+    clip-path: polygon(0 0,75% 0,100% 32%,100% 100%,0 100%);
+}
+.motion-choice {flex-direction:column; min-height:72px; padding:8px 2px;}
+@media (prefers-reduced-motion:no-preference) {
+    .motion-sample {animation: var(--motion) 1.6s ease-in-out infinite;}
+    .motion-sample.Flap {--motion:flap; transform-origin:left;}
+    .motion-sample.Bounce {--motion:bob;}
+    .motion-sample.Swing {--motion:swing; transform-origin:top;}
+    .motion-sample.Shake {--motion:shake;}
+    .motion-sample.Pulse {--motion:pulse;}
+    .motion-sample.Spin {--motion:spin;}
+}
+@keyframes flap {25%{transform:rotate(-35deg)}75%{transform:rotate(25deg)}}
+@keyframes bob {50%{transform:translateY(-7px)}}
+@keyframes swing {25%{transform:rotate(55deg)}75%{transform:rotate(-55deg)}}
+@keyframes shake {30%,60%{transform:translateX(-5px)}45%,75%{transform:translateX(5px)}}
+@keyframes pulse {50%{transform:scale(1.4)}}
+@keyframes spin {to{transform:rotate(360deg)}}

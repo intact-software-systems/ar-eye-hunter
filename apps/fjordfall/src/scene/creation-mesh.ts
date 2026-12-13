@@ -12,9 +12,8 @@ interface Piece {
     readonly pivot: THREE.Vector3;
     readonly selected: boolean;
 }
-function transform(piece: Piece, pose: PartPose) {
-    const mesh = piece.surface.mesh;
-    mesh.position.copy(piece.pivot).addScaledVector(new THREE.Vector3(...pose.translation), BLOCK_SIZE);
+function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
+    mesh.position.copy(pivot).addScaledVector(new THREE.Vector3(...pose.translation), BLOCK_SIZE);
     const [x, y, z] = pose.rotation;
     const radians = Math.PI / 180;
     mesh.rotation.set(x * radians, y * radians, z * radians);
@@ -22,6 +21,9 @@ function transform(piece: Piece, pose: PartPose) {
 }
 export class CreationMesh {
     readonly root = new THREE.Group();
+    private readonly motion = new THREE.Group();
+    private readonly pivot = new THREE.Vector3();
+    private readonly whole?: ObjectPart;
     readonly pieces: Piece[] = [];
     readonly item: WorldObject;
     readonly tool?: PartTool;
@@ -29,6 +31,15 @@ export class CreationMesh {
         this.item = item;
         this.tool = tool;
         const volume = computeVolume(item.sketch);
+        this.whole = item.parts?.find((part) => part.whole);
+        const model = new THREE.Group();
+        if (this.whole) {
+            this.pivot.fromArray(blockCenter(volume, this.whole.pivot)).multiplyScalar(BLOCK_SIZE);
+            model.position.copy(this.pivot).multiplyScalar(-1);
+            this.motion.position.copy(this.pivot);
+        }
+        this.root.add(this.motion);
+        this.motion.add(model);
         const remaining = volume.cells.slice();
         const add = (cells: Uint8Array, part?: ObjectPart, selected = false) => {
             if (!cells.some(Boolean)) {
@@ -41,7 +52,7 @@ export class CreationMesh {
             }
             surface.mesh.geometry.translate(-pivot.x, -pivot.y, -pivot.z);
             this.pieces.push({ surface, part, pivot, selected });
-            this.root.add(surface.mesh);
+            model.add(surface.mesh);
         };
         const selected = new Uint8Array(remaining.length);
         for (const block of tool?.blocks ?? []) {
@@ -49,6 +60,9 @@ export class CreationMesh {
             remaining[block] = 0;
         }
         for (const part of item.parts ?? []) {
+            if (part.whole) {
+                continue;
+            }
             const cells = new Uint8Array(remaining.length);
             for (const block of part.blocks) {
                 cells[block] = remaining[block];
@@ -66,18 +80,29 @@ export class CreationMesh {
         }
     }
     build(tool?: PartTool) {
+        transform(
+            this.motion,
+            this.pivot,
+            this.whole && tool?.part === this.whole.id ? tool.pose ?? restPose : restPose
+        );
         for (const piece of this.pieces) {
-            transform(piece, piece.selected ? tool?.pose ?? restPose : restPose);
+            transform(piece.surface.mesh, piece.pivot, piece.selected ? tool?.pose ?? restPose : restPose);
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
         this.root.updateMatrixWorld(true);
     }
     play(pose: PlayFrame['poses'][number], tick: number, reduced: boolean) {
+        const parent = this.whole && pose.animations.find((track) => track.id === this.whole?.id);
+        transform(
+            this.motion,
+            this.pivot,
+            parent && this.whole?.clip ? sampleAnimation(this.whole.clip, (tick - parent.start) / 60) : restPose
+        );
         for (const piece of this.pieces) {
             const part = piece.part;
             const active = part && pose.animations.find((a) => a.id === part.id);
             const motion = active && part.clip ? sampleAnimation(part.clip, (tick - active.start) / 60) : restPose;
-            transform(piece, motion);
+            transform(piece.surface.mesh, piece.pivot, motion);
             const glow = active && part.ability === 'Light up'
                 ? part.light
                 : pose.lit && !reduced

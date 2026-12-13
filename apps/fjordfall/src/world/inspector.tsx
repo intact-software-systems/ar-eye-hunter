@@ -19,6 +19,7 @@ import {
     MAX_DEPTH
 } from '../drawing/extrusion.ts';
 import { GameEditor } from '../games/game-editor.tsx';
+import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
@@ -195,7 +196,7 @@ function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
         <>
             <Reconnect studio={focus.studio} item={focus.item} />
             <div className="row object-tabs">
-                {['Shape', 'Abilities', 'Parts'].map((name) => (
+                {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
                     <button
                         key={name}
                         aria-pressed={tabName === name}
@@ -205,7 +206,7 @@ function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
                     </button>
                 ))}
             </div>
-            {tabName === 'Parts'
+            {tabName === 'Animate' ? <AnimateEditor {...focus} /> : tabName === 'Parts'
                 ? <PartEditor {...focus} />
                 : tabName === 'Shape'
                 ? <Shape {...focus} />
