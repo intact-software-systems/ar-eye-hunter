@@ -99,6 +99,12 @@ If collection fails, `stage` is `evidence` even when the controller command fail
 
 The optional `collectionFailure.httpStatus` belongs to that control request. A 2xx response can still have an interrupted or malformed body. Check `providerHttpStatus` separately for browser acquisition. Fleet runs save `ice.json` before fetching results, so it may survive a later collection failure. Existing files are never overwritten. Missing artifacts alone cannot establish why an observation or receipt is absent.
 
+### Fleet ICE coverage
+
+`ice.json` and completed fleet receipts share the same `runId`, selected `observations`, pooled `routes` and `coverage`. Compare `coverage.planned` with `sampled` (at least one selected sample) and `measured` (at least one direct or TURN sample with a valid RTT). These count browsers once each. One measured browser still satisfies the hosted ICE check, even when others have no samples. Delivery is evaluated separately.
+
+`coverage.observers` follows roster order, GitHub then Cloudflare. The provider identifies the observing browser. Empty routes mean no selected sample was available. An unknown route can have a measured RTT, and a known route can lack one. Route summaries count repeated samples, include zero milliseconds and show null median and p95 when no RTT was measured. Samples cannot identify the remote provider, location, individual transport, route changes or application latency.
+
 ## Offline preparation and replay
 
 Run from the repository root after npm ci. Choose a globally fresh run ID of up to 64 lowercase letters, digits or hyphens, starting with a letter or digit.

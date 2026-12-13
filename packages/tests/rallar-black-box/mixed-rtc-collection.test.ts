@@ -140,6 +140,19 @@ it.each(
     const ice = await readFile(join(config.directory, 'ice.json'), 'utf8');
     expect(ice).not.toContain('private');
     expect(JSON.parse(ice).observations).toEqual(fleet.github.map((agentId) => ({ agentId, route: 'TURN', iceRttMs: 125 })));
+    expect(JSON.parse(ice)).toMatchObject({
+        runId: 'trial',
+        coverage: {
+            planned: 3,
+            sampled: 2,
+            measured: 2,
+            observers: [
+                { agentId: 'github-01', measured: true },
+                { agentId: 'github-02', measured: true },
+                { agentId: 'cloudflare-03', routes: [], measured: false }
+            ]
+        }
+    });
     await expect(readFile(join(config.directory, 'receipts.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
@@ -321,7 +334,7 @@ it('preserves an abort over an interrupted stream and still cleans up', async ()
 it('qualifies a pair using results and the surviving ICE sample alone', async () => {
     const { config, responses } = await prepareRun(pair);
     responses.delete('events.jsonl');
-    responses.set('results.jsonl', new Response([pairStart('github-01', 'a', 'b'), pairStart('cloudflare-02', 'b', 'a')].join('\n')));
+    responses.set('results.jsonl', new Response([createStart('github-01', 'a', ['b']), createStart('cloudflare-02', 'b', ['a'])].join('\n')));
     expect(await runTrial(config)).toEqual({ stage: 'complete', cleanup: true, throttled: false, controllerSucceeded: true });
     const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
     expect(receipts).not.toContain('private');
@@ -329,10 +342,26 @@ it('qualifies a pair using results and the surviving ICE sample alone', async ()
     await expect(readFile(join(config.directory, 'ice.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-function pairStart(agentId: string, peerId: string, remotePeerId: string) {
-    const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
-    const roomId = 'trial';
-    const event = {
+it('qualifies a fleet with just one measured observer and writes the same ICE evidence to both artifacts', async () => {
+    const { config, responses } = await prepareRun({ github: ['github-01'], cloudflare: ['cloudflare-02', 'cloudflare-03'] });
+    const starts = [createStart('github-01', 'a', ['b', 'c']), createStart('cloudflare-02', 'b', ['a']), createStart('cloudflare-03', 'c', ['a'])];
+    const events = [
+        { agentId: 'github-01', value: createReceipt('a', 'b') },
+        { agentId: 'github-01', value: createReceipt('a', 'c') },
+        { agentId: 'cloudflare-02', value: createReceipt('b', 'a') },
+        { agentId: 'cloudflare-03', value: createReceipt('c', 'a') }
+    ];
+    responses.set('results.jsonl', new Response(starts.join('\n')));
+    responses.set('events.jsonl', new Response(events.map((row) => JSON.stringify(row)).join('\n')));
+    expect((await runTrial(config)).stage).toBe('complete');
+    const ice = JSON.parse(await readFile(join(config.directory, 'ice.json'), 'utf8'));
+    const receipts = JSON.parse(await readFile(join(config.directory, 'receipts.json'), 'utf8'));
+    expect(ice).toMatchObject({ runId: 'trial', coverage: { planned: 3, sampled: 1, measured: 1 } });
+    expect(receipts).toMatchObject({ ...ice, passed: true });
+});
+
+function createReceipt(peerId: string, remotePeerId: string) {
+    return {
         connection: 'absenceRtc',
         kind: 'message',
         transport: 'realtime',
@@ -340,18 +369,23 @@ function pairStart(agentId: string, peerId: string, remotePeerId: string) {
         payload: {
             peerId,
             remotePeerId,
-            roomId,
+            roomId: 'trial',
             data: { topic: 'black-box.absence.control', marker: 'same-room-positive-control', actor: remotePeerId }
         }
     };
+}
+
+function createStart(agentId: string, peerId: string, peerIds: string[]) {
+    const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
+    const roomId = 'trial';
     const results = [
         { commandId: 'rtc-absence-connect', ok: true, value: { roomId, clientId: peerId, sessionId: peerId } },
         {
             commandId: 'rtc-absence-send-control',
             ok: true,
-            value: { roomId, actor: peerId, peerIds: [remotePeerId], status: 'sent', results: [{ peerId: remotePeerId, result: { status: 'sent' } }] }
+            value: { roomId, actor: peerId, peerIds, status: 'sent', results: peerIds.map((target) => ({ peerId: target, result: { status: 'sent' } })) }
         },
-        { commandId: 'rtc-absence-positive-control', ok: true, value: { event } }
+        { commandId: 'rtc-absence-positive-control', ok: true, value: { event: createReceipt(peerId, peerIds[0]) } }
     ];
     return JSON.stringify({ agentId, commandId, status: 'SUCCESS', replayed: false, ok: true, fullResult: { ok: true, commandId, value: { results } } });
 }

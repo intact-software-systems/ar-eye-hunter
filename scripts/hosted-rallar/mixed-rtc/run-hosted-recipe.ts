@@ -7,18 +7,18 @@ import type {
     JsonValue
 } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
 import {
+    computeFleetIceReport,
+    isMeasuredKnownRoute,
+    type FleetIceReport
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
+import {
     computeFleetReceipts,
     type FleetReport
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
-import {
-    computeIceSummary,
-    type IceRouteSummary
-} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import {
     computeMixedRtcReceipts,
     decodeObservation,
-    type MixedRtcObservation,
     type MixedRtcReceipts
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import {
@@ -60,10 +60,7 @@ interface CollectionFailure {
     readonly httpStatus: number | undefined;
 }
 
-interface FleetReceipts extends FleetReport {
-    readonly routes: readonly IceRouteSummary[];
-    readonly observations: readonly MixedRtcObservation[];
-}
+type FleetReceipts = FleetReport & FleetIceReport;
 
 class WaitingForFleet extends Error {}
 
@@ -132,11 +129,16 @@ async function collectReceipts(
     const pair = roster.github.length + roster.cloudflare.length === 2;
     let step: CollectionFailure['step'] = 'report-analysis';
     try {
-        const observations = pair ? [] : samples.flatMap((sample) => decodeObservation(runId, sample, roster));
-        const routes = computeIceSummary(observations);
-        if (!pair) {
+        const ice = pair
+            ? undefined
+            : computeFleetIceReport(
+                runId,
+                roster,
+                samples.flatMap((sample) => decodeObservation(runId, sample, roster))
+            );
+        if (ice) {
             step = 'ice-write';
-            await writeFile(join(directory, 'ice.json'), JSON.stringify({ routes, observations }), { flag: 'wx' });
+            await writeFile(join(directory, 'ice.json'), JSON.stringify(ice), { flag: 'wx' });
         }
 
         step = 'report-analysis';
@@ -146,7 +148,7 @@ async function collectReceipts(
         }
         const rows = results.right;
         let receipts: MixedRtcReceipts | FleetReceipts;
-        if (pair) {
+        if (!ice) {
             receipts = computeMixedRtcReceipts(runId, rows, samples);
         }
         else {
@@ -154,7 +156,7 @@ async function collectReceipts(
             if (!events.right) {
                 return Either.ofLeft(events.left!);
             }
-            receipts = { ...computeFleetReceipts({ runId, roster, rows, events: events.right }), observations, routes };
+            receipts = { ...computeFleetReceipts({ runId, roster, rows, events: events.right }), ...ice };
         }
 
         step = 'receipts-write';
@@ -204,9 +206,7 @@ function resolveRunStage(
     if (!receipts.passed) {
         return 'delivery';
     }
-    const measured = receipts.observations.some((sample) =>
-        sample.route !== 'unknown' && sample.iceRttMs !== undefined
-    );
+    const measured = receipts.observations.some(isMeasuredKnownRoute);
     return measured ? 'complete' : 'ice';
 }
 
