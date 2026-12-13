@@ -14,6 +14,7 @@ import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
 
 import { ModelScene } from './model-scene.ts';
 import { prepareModelLevels, toModelLevels } from './prepare-model-levels.ts';
+import { replayFrames } from './replay-frames.ts';
 
 it('keeps a bounded local caster set on explicit Ultra and restores the floor when leaving it', async () => {
     const levels = await prepareModelLevels('signal-pillar');
@@ -53,13 +54,24 @@ it('keeps a bounded local caster set on explicit Ultra and restores the floor wh
         expect(material.emissiveColor.r).toBeCloseTo(0.14);
         const map = key.getShadowGenerator()!.getShadowMap()!;
         expect(map.renderList?.some((mesh) => mesh.isDescendantOf(pillar.model!))).toBe(true);
+
+        replayFrames(models, 40, 50);
+        models.update(camera, 0);
+        await expect.poll(() => pillar.level).toBe(1);
+        expect(floor.receiveShadows).toBe(false);
+
+        replayFrames(models, 120, 33.4);
+        models.update(camera, 0);
+        await expect.poll(() => pillar.level).toBe(0);
+        expect(floor.receiveShadows).toBe(true);
+        const restored = key.getShadowGenerator()!.getShadowMap()!;
         const old = pillar.model!;
         parent.position.z = 9;
         models.update(camera, 0);
         await expect.poll(() => pillar.model !== old).toBe(true);
         models.update(camera, 0);
-        expect(map.renderList?.some((mesh) => mesh.isDescendantOf(pillar.model!))).toBe(true);
-        expect(map.renderList?.some((mesh) => mesh.isDisposed())).toBe(false);
+        expect(restored.renderList?.some((mesh) => mesh.isDescendantOf(pillar.model!))).toBe(true);
+        expect(restored.renderList?.some((mesh) => mesh.isDisposed())).toBe(false);
 
         const positions = Array.from({ length: 20 }, () => new TransformNode('pillar', scene));
         const others = positions.map((position, i) => {
@@ -69,19 +81,19 @@ it('keeps a bounded local caster set on explicit Ultra and restores the floor wh
         models.update(camera, 0);
         await expect.poll(() => others).toMatchObject(others.map(() => ({ model: expect.anything() })));
         models.update(camera, 0);
-        expect(map.renderList).toHaveLength(16);
+        expect(restored.renderList).toHaveLength(16);
         parent.position.z = 36;
         models.update(camera, 0);
-        expect(map.renderList?.some((mesh) => mesh.isDescendantOf(parent))).toBe(false);
+        expect(restored.renderList?.some((mesh) => mesh.isDescendantOf(parent))).toBe(false);
         const previous = key.position.clone();
         camera.position.z = 28;
         models.update(camera, 0);
         expect(key.position.z - previous.z).toBeCloseTo(28);
-        expect(map.renderList?.length).toBeGreaterThan(0);
-        expect(map.renderList?.every((mesh) => mesh.isDescendantOf(parent))).toBe(true);
+        expect(restored.renderList?.length).toBeGreaterThan(0);
+        expect(restored.renderList?.every((mesh) => mesh.isDescendantOf(parent))).toBe(true);
         camera.position.x = 100;
         models.update(camera, 0);
-        expect(map.renderList).toHaveLength(0);
+        expect(restored.renderList).toHaveLength(0);
         camera.position.x = 0;
         models.setQuality('high');
         models.update(camera, 0);

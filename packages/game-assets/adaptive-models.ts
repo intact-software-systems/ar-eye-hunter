@@ -21,8 +21,8 @@ import {
 } from './model-placement.ts';
 import { computeModelProjection } from './model-projection.ts';
 import {
+    ModelFrameQuality,
     resolveModelLevel,
-    resolveModelQuality,
     type ModelDevice,
     type ModelLevel,
     type ModelQuality,
@@ -68,6 +68,7 @@ export class AdaptiveModels {
     private reflections: EnvironmentReflections | undefined;
     private environmentChanged = false;
     private choice: ModelQuality;
+    private frames: ModelFrameQuality;
     private disposed = false;
 
     constructor(scene: Scene, config: AdaptiveModels.Config) {
@@ -92,18 +93,36 @@ export class AdaptiveModels {
                 ? browser.deviceMemory
                 : undefined
         };
+        this.frames = new ModelFrameQuality(this.choice, this.device);
         scene.onDisposeObservable.addOnce(this.onSceneDisposed);
     }
 
     get quality(): ResolvedModelQuality {
-        return resolveModelQuality(this.choice, this.device);
+        return this.frames.quality;
     }
 
     setQuality(choice: ModelQuality): void {
         if (this.choice !== choice) {
             this.choice = choice;
+            this.frames = new ModelFrameQuality(choice, this.device);
             this.environmentChanged = true;
         }
+    }
+
+    /** Supply wall-clock time between live draws before update. Motion deltas may be capped. */
+    observeFrame(frameMs: number, targetMs = 1000 / 30): void {
+        if (this.disposed) {
+            return;
+        }
+        const previous = this.quality;
+        this.frames.observeFrame(frameMs, targetMs);
+        if (this.quality !== previous) {
+            this.environmentChanged = true;
+        }
+    }
+
+    resetFrameHistory(): void {
+        this.frames.reset();
     }
 
     setEnvironment(environment: LayoutEnvironment | undefined): void {

@@ -16,6 +16,8 @@ import {
     environmentIntensity
 } from '../../game-assets/environment-cube.ts';
 
+import { replayFrames } from './replay-frames.ts';
+
 const palette = { sky: '#0044ff', ground: '#8c000c', key: '#00ff00' };
 
 it('places the authored sky above the horizon and ground below on all four sides', () => {
@@ -79,6 +81,33 @@ it('uploads once per Ultra palette, releases on downgrade and restores the previ
     finally {
         engine.dispose();
         vi.unstubAllGlobals();
+    }
+});
+
+it('releases and recreates the Ultra cube as measured draw spacing changes', () => {
+    const { engine, scene, camera, models } = new ReflectionScene();
+    try {
+        models.setEnvironment(palette);
+        models.setQuality('ultra');
+        models.update(camera, 0);
+        const original = scene.environmentTexture;
+        expect(original).toBeTruthy();
+        for (let i = 0; i < 40; i++) {
+            models.update(camera, 0.05);
+        }
+        expect(scene.environmentTexture).toBe(original);
+        replayFrames(models, 40, 50);
+        models.update(camera, 0);
+        expect(scene.environmentTexture).toBeNull();
+        expect(scene.textures).not.toContain(original);
+
+        replayFrames(models, 120, 33.4);
+        models.update(camera, 0);
+        expect(scene.environmentTexture).toBeTruthy();
+        expect(scene.environmentTexture).not.toBe(original);
+    }
+    finally {
+        engine.dispose();
     }
 });
 
