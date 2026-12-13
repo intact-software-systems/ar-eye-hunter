@@ -69,6 +69,7 @@ export class Studio {
     private draftSave?: Promise<string>;
     readonly files: StudioFiles;
     private disposed = false;
+    private requesting = false;
     constructor(dependencies: Studio.Dependencies) {
         this.dependencies = dependencies;
         this.files = new StudioFiles(dependencies, this.snapshot, (change, state) => {
@@ -108,7 +109,14 @@ export class Studio {
         if (this.disposed) {
             return;
         }
-        this.view = updateStudioView(this.view, change);
+        const previous = this.view;
+        this.view = updateStudioView(previous, change);
+        if (this.room && previous.editing && !this.view.editing) {
+            this.room.leases.release();
+        }
+        if (this.room && this.view.editing && this.view.draft && previous.draft !== this.view.draft) {
+            this.room.leases.preview(this.view.draft);
+        }
         this.tabs.remember(this.view);
         if (!this.room && workspaceChanged(this.view, change)) {
             this.saveWorkspace();
@@ -379,14 +387,14 @@ export class Studio {
         const reset = brush.shape === 'Pull' && tool !== 'Add' || brush.shape === 'Push' && tool !== 'Remove';
         this.publish({ tool, notice: '', brush: reset ? { ...brush, shape: 'Brush' } : brush });
     }
-    private accept(world: FjordWorld) {
-        this.room?.edits.edit(world);
+    private accept(world: FjordWorld, token?: string) {
+        this.room?.edits.edit(world, token);
         this.publish(editView(this.view, world));
         if (!this.room) {
             void this.files.save();
         }
     }
-    commit(world: FjordWorld) {
+    commit(world: FjordWorld, token?: string) {
         if (this.room?.offline || this.view.busy || this.view.mode === 'Play') {
             return false;
         }
@@ -396,7 +404,7 @@ export class Studio {
             return false;
         }
         this.tabs.record(this.view, world);
-        this.accept(world);
+        this.accept(world, token);
         return true;
     }
     history(redo: boolean) {
@@ -557,7 +565,7 @@ export class Studio {
     remove() {
         this.commit(deleteObject(this.view.world, this.view.selected));
     }
-    editCreation() {
+    async editCreation() {
         const item = this.selection;
         if (!item || this.view.mode !== 'Build' || this.view.pending || this.tabs.submittedDraft) {
             return;
@@ -566,6 +574,29 @@ export class Studio {
             this.mode('Create');
             this.message('Finish the current edit first.');
             return;
+        }
+        const room = this.room;
+        if (room) {
+            if (this.requesting || room.edits.saving) {
+                this.message('Wait for the current edit to finish.');
+                return;
+            }
+            this.requesting = true;
+            const granted = await room.leases.acquire(item).catch(() => false);
+            this.requesting = false;
+            if (this.room !== room || this.disposed) {
+                return;
+            }
+            if (!granted) {
+                this.message('Editing unavailable. Check permissions or try again shortly.');
+                return;
+            }
+            if (
+                this.view.mode !== 'Build' || this.view.pending || !this.selection || !jsonEquals(this.selection, item)
+            ) {
+                room.leases.release();
+                return;
+            }
         }
         this.publish(this.tabs.editCreation(this.view, item));
     }
@@ -591,6 +622,10 @@ export class Studio {
         const current = world.objects.find((item) => item.id === editing.id);
         if (!current || !jsonEquals(current, editing)) {
             this.message('The original changed or was removed. Save as new or cancel this edit.');
+            return;
+        }
+        if (this.room && !this.room.leases.token(editing.id)) {
+            this.message('Editing access expired. Save as new or cancel this edit.');
             return;
         }
         this.placeRevision(withPlacement(draft, editing), 'move');
@@ -729,7 +764,12 @@ export class Studio {
             this.message('The original changed. Return to Create to save as new.');
             return;
         }
-        if (!this.commit(placementWorld(world, placement, { pending, companions: this.view.companions }))) {
+        const token = editing && placement === 'move' ? this.room?.leases.token(editing.id) : undefined;
+        if (editing && placement === 'move' && this.room && !token) {
+            this.message('Editing access expired. Return to Create and save as new.');
+            return;
+        }
+        if (!this.commit(placementWorld(world, placement, { pending, companions: this.view.companions }), token)) {
             return;
         }
         if (editing || draft?.id === pending.id) {

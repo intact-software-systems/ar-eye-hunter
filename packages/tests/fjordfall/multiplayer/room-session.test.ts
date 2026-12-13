@@ -1,14 +1,16 @@
 import { Either } from '@shared/resilience/Either.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { isCommand } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
 import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
-import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const room = vi.hoisted(() => ({
     ref: { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' },
     listen: vi.fn(),
+    send: vi.fn(),
     subscribe: vi.fn(),
     sendIntent: vi.fn()
 }));
@@ -22,7 +24,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
         ws: { onStatus: () => () => {} },
         director: { createRelay: () => ({ stop: () => {}, sendIntent: room.sendIntent }) },
-        messages: { room: () => ({ onWs: room.listen, send: async () => {} }) },
+        messages: { room: () => ({ onWs: room.listen, send: room.send }) },
         crdt: {
             open: async () => ({
                 subscribe: room.subscribe,
@@ -38,6 +40,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
 beforeEach(() => {
     vi.stubGlobal('window', globalThis);
     room.sendIntent.mockResolvedValue({ status: 'sent' });
+    room.send.mockResolvedValue({ status: 'sent' });
     room.listen.mockReturnValue(() => {});
 });
 afterEach(() => {
@@ -70,8 +73,7 @@ it('rejects delayed edits across a complete play round even when the document re
 });
 
 const digests: string[] = [];
-async function startGuest() {
-    const world = createWorld('shared');
+async function startGuest(world = createWorld('shared')) {
     const data = await packWorld(world);
     for (let revision = 1; revision <= 16; revision++) {
         digests[revision] = await revisionDigest({ epoch: 1, revision, data, author: 'host' });
@@ -219,5 +221,193 @@ it('refreshes participant controls without replacing an unconfirmed edit', async
     }
     finally {
         await host.close();
+    }
+});
+
+const drawing = { ...createWorld('shared'), sketch: createTrout() };
+const fish = createObject(drawing, 'fish', { x: -5, z: 3 });
+const dock = createObject(drawing, 'dock', { x: 5, z: 3 });
+const workshop = { ...drawing, objects: [fish, dock] };
+const login = { username: 'host', password: '', register: false, roomId: '' };
+
+function claim(object: string, seq = 1) {
+    return {
+        kind: 'lease',
+        round: 0,
+        operation: 'claim',
+        object,
+        seq,
+        id: 'request-' + seq,
+        base: 1,
+        stamp: Math.floor(performance.now())
+    } as const;
+}
+
+it('admits one editor per creation, keeps other objects editable and requires a matching actor and token', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const request = claim(fish.id);
+        expect(isCommand(request)).toBe(true);
+        const [first, second] = await Promise.all([host.command('guest', request), host.command('other', request)]);
+        expect(first?.error).toBe('');
+        expect(second?.error).toBeTruthy();
+        expect(await host.leases.acquire(fish)).toBe(false);
+        const token = host.leases.snapshot()[0].token;
+        const data = await packWorld({ ...workshop, objects: [{ ...fish, name: 'Red' }, dock] });
+        const proposal = { base: 1, data, lease: token, id: 'forged' };
+        const edit = { kind: 'edit', round: 0, proposal } as const;
+        expect(isCommand(edit)).toBe(true);
+        expect((await host.command('other', edit))?.error).toBeTruthy();
+        expect((await host.command('host', { ...edit, proposal: { base: 1, data, id: 'bypass' } }))?.error).toBeTruthy();
+        const unrelated = await packWorld({ ...workshop, objects: [fish, { ...dock, name: 'Blue' }] });
+        expect((await host.command('host', { ...edit, proposal: { base: 1, data: unrelated, id: 'other' } }))?.error).toBe('');
+        expect((await host.command('guest', edit))?.error).toBe('');
+        expect(host.head.world.objects.map((item) => item.name)).toEqual(['Red', 'Blue']);
+        expect(host.leases.list).toEqual([]);
+        expect((await host.command('other', claim(fish.id, 2)))?.error).toBeTruthy();
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('rejects applying an old draft under a newer lease even when the changed fields merge', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const renamed = { ...fish, name: 'Renamed' };
+        const data = await packWorld({ ...workshop, objects: [renamed, dock] });
+        await host.command('guest', { kind: 'edit', round: 0, proposal: { base: 1, data, id: 'rename' } });
+        expect(await host.leases.acquire(renamed)).toBe(true);
+        const resized = { ...fish, sketch: { ...fish.sketch, depth: 4 } };
+        const stale = await packWorld({ ...workshop, objects: [resized, dock] });
+        const proposal = { id: 'old', data: stale, base: 1, lease: host.leases.token(fish.id) };
+        expect((await host.command('host', { kind: 'edit', round: 0, proposal }))?.error).toBeTruthy();
+        expect(host.head.world.objects[0]).toEqual(renamed);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('cancels before an async apply and refuses the old proof even after the same editor reacquires', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        expect(await host.leases.acquire(fish)).toBe(true);
+        const lease = host.leases.token(fish.id)!;
+        const data = await packWorld({ ...workshop, objects: [dock] });
+        const pending = host.command('host', { kind: 'edit', round: 0, proposal: { lease, base: 1, data, id: 'late' } });
+        host.leases.release();
+        expect((await pending)?.error).toBeTruthy();
+        expect(await host.leases.acquire(fish)).toBe(true);
+        expect(host.leases.token(fish.id)).not.toBe(lease);
+        const replay = { kind: 'edit', round: 0, proposal: { lease, base: 1, data, id: 'replay' } } as const;
+        expect((await host.command('host', replay))?.error).toBeTruthy();
+        expect(host.head.world).toEqual(workshop);
+        host.edits.edit({ ...workshop, objects: [{ ...fish, speed: 5 }, dock] }, host.leases.token(fish.id));
+        await expect.poll(() => host.head.world.objects[0].speed).toBe(5);
+        expect(host.leases.list).toEqual([]);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('expires silent leases, ignores forged renewals and clears previews on departure or permission loss', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const request = claim(fish.id);
+        await host.command('guest', request);
+        const token = host.leases.snapshot()[0].token;
+        const preview = { name: 'Salmon', depth: 4, pixels: 'ffeecc'.repeat(256) };
+        const live = { kind: 'lease-live', round: 0, token, stamp: 0, preview } as const;
+        const packet = { epoch: 1, recipient: '', seq: 2, data: live };
+        expect(isTransmission(packet)).toBe(true);
+        expect(isTransmission({ ...packet, data: { ...live, preview: { ...preview, pixels: preview.pixels + '0' } } })).toBe(false);
+        host.signal('other', live);
+        expect(host.leases.list[0].preview).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(2500);
+        host.signal('guest', { ...live, stamp: 2500 });
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(host.leases.list[0].preview).toEqual(preview);
+        expect(host.head.world).toEqual(workshop);
+        host.signal('other', { ...live, stamp: 5000 });
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(host.leases.list).toEqual([]);
+        host.signal('guest', { ...live, stamp: 7500 });
+        await host.command('guest', request);
+        expect(host.leases.list).toEqual([]);
+        await host.command('guest', claim(fish.id, 2));
+        expect(host.leases.list).toHaveLength(1);
+        host.access.assign('guest', { role: 'Player', team: '' });
+        await vi.advanceTimersByTimeAsync(500);
+        expect(host.leases.list).toEqual([]);
+        host.access.assign('guest', { role: 'Builder', team: '' });
+        await host.command('guest', claim(fish.id, 3));
+        expect(host.leases.list).toHaveLength(1);
+        await host.command('guest', { kind: 'depart', round: 0 });
+        expect(host.leases.list).toEqual([]);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('rejects delayed renewals that only echo the original pulse and cancels on temporary revocation', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        await host.command('guest', claim(fish.id));
+        const token = host.leases.snapshot()[0].token;
+        await vi.advanceTimersByTimeAsync(3500);
+        host.signal('guest', { kind: 'lease-live', round: 0, stamp: 0, token });
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(host.leases.list).toEqual([]);
+        await host.command('guest', claim(fish.id, 2));
+        expect(host.leases.list).toHaveLength(1);
+        host.access.locked = true;
+        host.access.locked = false;
+        expect(host.leases.list).toEqual([]);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('requires a host grant in the current room and epoch before publishing a bounded preview, then clears on host loss', async () => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest(workshop);
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        const waiting = guest.leases.acquire(fish);
+        const request = room.sendIntent.mock.calls[0][0];
+        expect(isCommand(request)).toBe(true);
+        const grant = { owner: 'guest', object: fish.id, token: 'token', request: request.id, base: 2 };
+        const data = { kind: 'pulse', digest: digests[2], revision: 2, round: 2, stamp: 500, playing: false, leases: [grant] };
+        const packet = { data, epoch: 1, recipient: '', seq: 2 };
+        const message = { senderId: 'host', raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } } };
+        const deliver = room.listen.mock.calls[0][0];
+        deliver(packet, { ...message, senderId: 'other' });
+        deliver({ ...packet, epoch: 2 }, message);
+        deliver(packet, { ...message, raw: { targets: { ...message.raw.targets, groupRef: { ...room.ref, groupId: 'elsewhere' } } } });
+        expect(guest.leases.list).toEqual([]);
+        deliver(packet, message);
+        expect(await waiting).toBe(true);
+        guest.leases.preview({ ...fish, name: 'Salmon' });
+        await vi.advanceTimersByTimeAsync(500);
+        const live = room.send.mock.calls.find(([sent]) => sent.data.kind === 'lease-live')![0];
+        expect(isTransmission(live)).toBe(true);
+        expect(live.data.preview.pixels).toHaveLength(1536);
+        expect(live.data.preview.name).toBe('Salmon');
+        expect(guest.head.world).toEqual(workshop);
+        await vi.advanceTimersByTimeAsync(6500);
+        expect(guest.offline).toBe(true);
+        deliver({ ...packet, seq: 3 }, message);
+        expect(guest.leases.list).toEqual([]);
+    }
+    finally {
+        await guest.close();
     }
 });

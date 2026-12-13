@@ -72,7 +72,7 @@ export class ProposalInbox {
         }
         if (
             entry.part.manifest.digest !== manifest.digest || entry.part.manifest.count !== manifest.count ||
-            entry.part.base !== base
+            entry.part.base !== base || entry.part.lease !== part.lease
         ) {
             return;
         }
@@ -86,7 +86,7 @@ export class ProposalInbox {
             Array.from({ length: manifest.count }, (_, index) => entry.pieces.get(index)!)
         );
         if (data) {
-            return { id, base, data };
+            return { id, base, data, ...(part.lease ? { lease: part.lease } : {}) };
         }
     }
 }

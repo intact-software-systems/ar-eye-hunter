@@ -5,6 +5,7 @@ import {
     Trash2
 } from 'lucide-react';
 import { useState } from 'react';
+import { EditCreation } from '../multiplayer/editing-preview.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
 
@@ -362,7 +363,7 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
                     </button>
                 ))}
             </div>
-            {item && !multi && <button onClick={() => studio.editCreation()}>Edit creation</button>}
+            {item && !multi && <EditCreation studio={studio} id={item.id} />}
             {multi ? null : item
                 ? <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}

@@ -5,6 +5,8 @@ import type { Verdict } from './room-protocol.ts';
 import { packWorld, transferLimit } from './world-packet.ts';
 
 interface PendingEdit {
+    lease?: string;
+    nextLease?: string;
     id: string;
     base: number;
     sent: FjordWorld;
@@ -44,12 +46,14 @@ export class RoomEdits {
     get saving() {
         return !!this.pending;
     }
-    edit(world: FjordWorld) {
+    edit(world: FjordWorld, lease?: string) {
         if (this.pending) {
             this.pending.latest = world;
+            this.pending.nextLease ??= lease;
             return;
         }
         const pending = {
+            lease,
             id: crypto.randomUUID(),
             base: this.current().revision,
             sent: world,
@@ -68,7 +72,7 @@ export class RoomEdits {
         if (data.length > transferLimit) {
             return this.reject(edit.id, 'Too large for a room. Simplify the drawing.');
         }
-        await this.submitProposal({ base, data, id: edit.id });
+        await this.submitProposal({ base, data, id: edit.id, ...(edit.lease ? { lease: edit.lease } : {}) });
     }
     private reject(id: string, notice: string) {
         if (this.pending?.id !== id) {
@@ -88,7 +92,7 @@ export class RoomEdits {
         this.pending = undefined;
         const rebased = mergeWorld(edit.sent, entry.world, edit.latest);
         if (rebased.right && edit.latest !== edit.sent) {
-            this.edit(rebased.right);
+            this.edit(rebased.right, edit.nextLease);
         }
         this.changed({
             world: rebased.right ?? entry.world,

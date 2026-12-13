@@ -289,7 +289,7 @@ export class RoomPlay {
     command(sender: string, data: Command) {
         if (
             (this.paused && data.kind !== 'depart') || !this.simulation || data.kind === 'chunk' ||
-            data.kind === 'edit' ||
+            data.kind === 'edit' || data.kind === 'lease' ||
             data.round !== this.round
         ) {
             return;

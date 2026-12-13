@@ -1,6 +1,7 @@
 import type { RallarCrdtDocument } from '@shared-web/browser/rallar-crdt.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
@@ -11,6 +12,7 @@ import { mergeWorld } from './merge-world.ts';
 import { packetLimit, packWorld, transferLimit, unpackWorld } from './world-packet.ts';
 
 export interface Proposal {
+    readonly lease?: string;
     readonly base: number;
     readonly data: string;
     readonly id: string;
@@ -75,6 +77,18 @@ export class RoomDocument {
     }
     get head() {
         return this.current;
+    }
+    unchangedSince(object: string, base: number) {
+        const current = this.current?.world.objects.find((item) => item.id === object);
+        if (!current || !this.history.has(base)) {
+            return false;
+        }
+        for (const [revision, world] of this.history) {
+            if (revision >= base && !jsonEquals(current, world.objects.find((item) => item.id === object))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     get failed() {

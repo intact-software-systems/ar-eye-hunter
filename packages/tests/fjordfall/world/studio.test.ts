@@ -439,12 +439,16 @@ it('keeps private slots locked throughout an in-flight room connection', async (
     await studio.dispose();
 });
 
-async function joinRoom(studio: Studio, world: FjordWorld) {
+function leaseSession() {
+    return { acquire: vi.fn(async () => true), token: vi.fn((): string | undefined => 'lease'), preview: vi.fn(), release: vi.fn(), list: [] };
+}
+async function joinRoom(studio: Studio, world: FjordWorld, leases = leaseSession(), edit = vi.fn()) {
     await studio.files.save();
     const attached = Promise.withResolvers<(change: RoomChange) => void>();
     openSession.mockResolvedValueOnce({
         head: { world, revision: 1, author: 'host' },
-        edits: { edit: () => {}, saving: false },
+        leases,
+        edits: { edit, saving: false },
         attach: attached.resolve,
         close: async () => {}
     });
@@ -665,7 +669,7 @@ it('retains an edit when the room refuses it and never applies over a remote rev
     const world = { ...createWorld('shared'), objects: [gate] };
     const report = await joinRoom(studio, world);
     studio.select(gate.id);
-    studio.editCreation();
+    await studio.editCreation();
     studio.update({ ...gate, name: 'My gate' });
     studio.applyChanges();
     report({ world, resetHistory: true, notice: 'Editing is paused.' });
@@ -904,4 +908,40 @@ it('tests the private draft without committing course props or replacing the sel
     expect(studio.snapshot().world).toBe(before.world);
     studio.history(false);
     expect(studio.selection).toEqual(before.draft);
+});
+
+it('requires an active lease before editing and before apply, retaining a revoked draft', async () => {
+    const studio = await openStudio();
+    const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
+    const world = { ...createWorld('shared'), objects: [gate] };
+    const leases = leaseSession(), edit = vi.fn();
+    await joinRoom(studio, world, leases, edit);
+    studio.select(gate.id);
+    leases.acquire.mockResolvedValueOnce(false);
+    await studio.editCreation();
+    expect(studio.snapshot().editing).toBeUndefined();
+    await studio.editCreation();
+    const draft = { ...gate, name: 'Mine' };
+    studio.update(draft);
+    expect(leases.preview).toHaveBeenCalledWith(draft);
+    leases.token.mockReturnValue(undefined);
+    studio.applyChanges();
+    expect(edit).not.toHaveBeenCalled();
+    expect(studio.snapshot().draft).toEqual(draft);
+    studio.cancelEdit();
+    expect(leases.release).toHaveBeenCalled();
+});
+it('releases a late grant after the player switches away', async () => {
+    const studio = await openStudio();
+    const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
+    const leases = leaseSession(), grant = Promise.withResolvers<boolean>();
+    await joinRoom(studio, { ...createWorld('shared'), objects: [gate] }, leases);
+    studio.select(gate.id);
+    leases.acquire.mockReturnValueOnce(grant.promise);
+    const request = studio.editCreation();
+    studio.mode('Draw');
+    grant.resolve(true);
+    await request;
+    expect(leases.release).toHaveBeenCalled();
+    expect(studio.snapshot().editing).toBeUndefined();
 });

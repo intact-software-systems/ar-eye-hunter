@@ -2,6 +2,15 @@ import { expect, it } from 'vitest';
 import { combineTransfer, ProposalInbox, splitTransfer } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
 import { packetLimit } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
 const data = 'a'.repeat(packetLimit) + 'b'.repeat(packetLimit) + 'c';
+it('keeps the same lease on every chunk of a large creation edit', async () => {
+    const inbox = new ProposalInbox();
+    const { chunks, manifest } = await splitTransfer(data);
+    const part = (index: number) => ({ base: 2, id: 'test', index, data: chunks[index], manifest, lease: 'original' });
+    await inbox.add('a', part(0));
+    await inbox.add('a', part(1));
+    expect(await inbox.add('a', { ...part(2), lease: 'different' })).toBeUndefined();
+    expect(await inbox.add('a', part(2))).toEqual({ base: 2, id: 'test', data, lease: 'original' });
+});
 it('rejects reordered, partial or corrupted revisions before replacement', async () => {
     const { manifest, chunks } = await splitTransfer(data);
     expect(chunks.length).toBe(3);

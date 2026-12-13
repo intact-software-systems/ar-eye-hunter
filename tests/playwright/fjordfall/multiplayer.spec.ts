@@ -224,3 +224,42 @@ test('a returning account keeps the role and team assigned by the host', async (
     await leave(guest.page);
     await button(page, 'Leave room').click();
 });
+
+test('exclusive workshop edits show previews without changing exports until apply', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await browser.newPage({ baseURL });
+    const guest = await startPlayer(visitor);
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const code = await share(host);
+    await together(guest, code);
+    for (const profile of [page, visitor]) {
+        await button(profile, 'Build').click();
+        await button(profile, 'Creation 1').click();
+    }
+    await button(visitor, 'Edit creation').click();
+    await expect(button(visitor, 'Apply changes')).toBeVisible();
+    await expect(button(page, 'Edit creation')).toBeDisabled();
+    await visitor.getByRole('slider', { name: /Depth/ }).press('End');
+    await expect(page.getByText(/Live preview/)).toBeVisible();
+    expect((await exported(page)).objects[0].sketch.depth).toBe(6);
+    await button(visitor, 'Cancel').click();
+    await expect(button(page, 'Edit creation')).toBeEnabled();
+    await button(page, 'Edit creation').click();
+    await expect(button(page, 'Apply changes')).toBeVisible();
+    await expect(button(visitor, 'Edit creation')).toBeDisabled();
+    await page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await button(page, 'Apply changes').click();
+    await expect(button(visitor, 'Guest · 2')).toBeVisible();
+    await expect(button(visitor, 'Edit creation')).toBeEnabled();
+    expect((await exported(visitor)).objects[0].sketch.depth).toBe(1);
+    await button(visitor, 'Edit creation').click();
+    await expect(button(visitor, 'Apply changes')).toBeVisible();
+    await visitor.getByRole('slider', { name: /Depth/ }).press('End');
+    await button(visitor, 'Apply changes').click();
+    await expect(button(page, 'Host · 3')).toBeVisible();
+    expect((await exported(page)).objects[0].sketch.depth).toBe(16);
+    await expect(button(page, 'Edit creation')).toBeEnabled();
+    await visitor.close();
+});

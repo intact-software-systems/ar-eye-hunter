@@ -4,6 +4,7 @@ import { connectRoom, disconnectRoom, resolvePrincipal, type Login, type RoomIde
 import { HostPermissions } from './host-permissions.ts';
 import { RoomDocument, type Proposal } from './room-document.ts';
 import { RoomEdits, type RoomChange } from './room-edits.ts';
+import { RoomLeases } from './room-leases.ts';
 import { RoomLink } from './room-link.ts';
 import { RoomPlay } from './room-play.ts';
 import { RoomPointers } from './room-pointers.ts';
@@ -18,6 +19,7 @@ export class RoomSession {
     readonly code: string;
     readonly edits: RoomEdits;
     readonly pointers: RoomPointers;
+    readonly leases: RoomLeases;
     private readonly inbox = new ProposalInbox();
     private readonly seen = new Set<string>();
     private readonly identity: RoomIdentity;
@@ -46,6 +48,27 @@ export class RoomSession {
         this.host = identity.own === identity.director;
         this.link = new RoomLink(identity, this);
         this.pointers = new RoomPointers(this.link);
+        this.leases = new RoomLeases({
+            identity,
+            document,
+            access: this.access,
+            round: () => this.round,
+            available: () => !this.closed && !this.offline && !this.play,
+            changed: () => this.refreshControls(),
+            live: (data) => void this.link.send(data).catch(() => this.pause()),
+            command: async (request) => {
+                if (this.host) {
+                    const result = await this.command(identity.own, request);
+                    if (!result || result.error) {
+                        this.leases.refuse(request.id);
+                    }
+                }
+                else if ((await this.link.command(request)).status !== 'sent') {
+                    this.leases.refuse(request.id);
+                }
+            }
+        });
+        this.access.permissionsChanged = () => this.leases.prune();
         this.edits = new RoomEdits(
             () => this.head,
             (proposal) => this.submit(proposal),
@@ -132,15 +155,19 @@ export class RoomSession {
         }
     }
     verdict(result: Verdict) {
+        if (result.error) {
+            this.leases.refuse(result.id);
+        }
         this.edits.verdict(result);
     }
     async command(sender: string, command: Command): Promise<Verdict | undefined> {
-        if (this.closed || !this.host) {
+        if (this.closed || this.offline || !this.host) {
             return;
         }
         if (command.kind === 'depart') {
             if (command.round === this.round) {
                 this.access.remove(sender);
+                this.leases.depart(sender);
                 this.present.delete(sender);
                 this.refreshControls();
                 this.play?.command(sender, command);
@@ -152,6 +179,14 @@ export class RoomSession {
                 return { id: command.proposal.id, revision: this.head.revision, error: 'Room admission refused.' };
             }
             return;
+        }
+        if (command.kind === 'lease') {
+            const granted = await this.leases.command(sender, command);
+            return {
+                id: command.id,
+                revision: this.head.revision,
+                error: granted ? '' : 'This creation is unavailable.'
+            };
         }
         if (command.kind === 'chunk') {
             if (this.play || command.round !== this.round || !this.access.canEdit(sender)) {
@@ -178,9 +213,13 @@ export class RoomSession {
         const error = await this.document.propose(
             command.proposal,
             (world) =>
-                !this.offline && !this.play && command.round === this.round &&
-                this.access.allows(sender, this.head.world, world)
+                !this.closed && !this.offline && !this.play && command.round === this.round &&
+                this.access.allows(sender, this.head.world, world) &&
+                this.leases.allows(sender, world, command.proposal)
         );
+        if (!error && command.proposal.lease) {
+            this.leases.accepted(sender, command.proposal.lease);
+        }
         return { id: command.proposal.id, revision: this.head.revision, error: error ?? '' };
     }
     signal(sender: string, data: Signal) {
@@ -214,6 +253,9 @@ export class RoomSession {
         if (this.host && !this.access.admit(sender, !!this.play)) {
             return;
         }
+        if (data.kind === 'lease-live') {
+            return this.leases.receive(sender, data);
+        }
         if (data.kind === 'cursor') {
             return this.pointers.receive(sender, data);
         }
@@ -245,6 +287,9 @@ export class RoomSession {
         this.pendingPulse = undefined;
         if (data.round > this.round) {
             this.transition(data.round, data.playing);
+        }
+        if (data.round === this.round && !this.play) {
+            this.leases.pulse(data.stamp ?? 0, data.leases ?? []);
         }
         if (this.access.paused !== !!data.paused) {
             this.access.paused = !!data.paused;
@@ -294,6 +339,7 @@ export class RoomSession {
         });
     }
     private transition(round: number, playing: boolean) {
+        this.leases.clear();
         this.inbox.clear();
         this.round = round;
         this.access.paused = false;
@@ -333,9 +379,12 @@ export class RoomSession {
                 this.refreshControls();
             }
         }
+        this.leases.beat();
         if (this.host) {
             void this.link.send({
                 kind: 'pulse',
+                stamp: Math.floor(now),
+                leases: this.leases.snapshot(),
                 digest: this.document.digest,
                 revision: this.head.revision,
                 round: this.round,
@@ -349,6 +398,7 @@ export class RoomSession {
             return;
         }
         this.offline = true;
+        this.leases.clear();
         this.pendingPulse = undefined;
         this.firstRound.resolve();
         this.play = undefined;
@@ -362,6 +412,7 @@ export class RoomSession {
     }
     async close() {
         this.closed = true;
+        this.leases.clear();
         this.pendingPulse = undefined;
         this.edits.clear();
         this.changed = () => {};

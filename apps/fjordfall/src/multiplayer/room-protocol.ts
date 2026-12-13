@@ -7,7 +7,29 @@ import type { Proposal } from './room-document.ts';
 import type { ProposalChunk } from './transfer.ts';
 import { packetLimit } from './world-packet.ts';
 
+export interface LeaseGrant {
+    readonly owner: string;
+    readonly object: string;
+    readonly token: string;
+    readonly request: string;
+    readonly base: number;
+}
+export interface LeasePreview {
+    readonly name: string;
+    readonly depth: number;
+    readonly pixels: string;
+}
 export type Command =
+    | {
+        kind: 'lease';
+        round: number;
+        operation: 'claim' | 'release';
+        object: string;
+        id: string;
+        base: number;
+        seq: number;
+        stamp: number;
+    }
     | { kind: 'chunk'; round: number; part: ProposalChunk; }
     | { kind: 'edit'; round: number; proposal: Proposal; }
     | {
@@ -36,7 +58,17 @@ export type Signal =
     | Snapshot
     | { kind: 'presence'; }
     | { kind: 'refused'; }
-    | { kind: 'pulse'; digest: string; paused?: boolean; revision: number; round: number; playing: boolean; }
+    | { kind: 'lease-live'; round: number; token: string; stamp: number; preview?: LeasePreview; }
+    | {
+        kind: 'pulse';
+        digest: string;
+        paused?: boolean;
+        revision: number;
+        round: number;
+        playing: boolean;
+        stamp?: number;
+        leases?: readonly LeaseGrant[];
+    }
     | { kind: 'cursor'; object: string; cell: number; }
     | {
         kind: 'move';
@@ -74,6 +106,7 @@ function fields(properties: Record<string, object>, ...optional: string[]) {
     };
 }
 const id = { type: 'string', maxLength: 128 };
+const lease = { ...id, minLength: 1 };
 const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 const flag = { type: 'boolean' };
 const aspect = { type: 'number', exclusiveMinimum: 0, maximum: 10000 };
@@ -135,13 +168,35 @@ export const isTransmission = validator.compile<Transmission>(fields({
             fields({ kind: { const: 'presence' } }),
             fields({ kind: { const: 'refused' } }),
             fields({
-                kind: { const: 'pulse' },
-                digest: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
-                revision: seq,
+                kind: { const: 'lease-live' },
                 round: seq,
-                playing: flag,
-                paused: flag
-            }, 'paused'),
+                stamp: seq,
+                token: lease,
+                preview: fields({
+                    name: { type: 'string', maxLength: 48 },
+                    depth: { type: 'integer', minimum: 1, maximum: 16 },
+                    pixels: { type: 'string', maxLength: 1536, pattern: '^[a-fA-F0-9]{1536}$' }
+                })
+            }, 'preview'),
+            fields(
+                {
+                    kind: { const: 'pulse' },
+                    digest: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+                    revision: seq,
+                    stamp: seq,
+                    leases: {
+                        type: 'array',
+                        maxItems: 16,
+                        items: fields({ owner: id, object: id, token: lease, request: lease, base: seq })
+                    },
+                    round: seq,
+                    playing: flag,
+                    paused: flag
+                },
+                'paused',
+                'stamp',
+                'leases'
+            ),
             fields({
                 kind: { const: 'cursor' },
                 object: id,
@@ -165,20 +220,31 @@ export const isTransmission = validator.compile<Transmission>(fields({
 export const isCommand = validator.compile<Command>({
     oneOf: [
         fields({
+            kind: { const: 'lease' },
+            operation: { enum: ['claim', 'release'] },
+            round: seq,
+            object: id,
+            id: lease,
+            base: seq,
+            seq,
+            stamp: seq
+        }),
+        fields({
             kind: { const: 'chunk' },
             round: seq,
             part: fields({
                 base: seq,
+                lease,
                 id,
                 index: seq,
                 data: { type: 'string', maxLength: packetLimit },
                 manifest: fields({ count: { type: 'integer', minimum: 1, maximum: 128 }, digest: id })
-            })
+            }, 'lease')
         }),
         fields({
             kind: { const: 'edit' },
             round: seq,
-            proposal: fields({ base: seq, data: { type: 'string', maxLength: packetLimit }, id })
+            proposal: fields({ base: seq, data: { type: 'string', maxLength: packetLimit }, id, lease }, 'lease')
         }),
         fields({
             kind: { const: 'action' },

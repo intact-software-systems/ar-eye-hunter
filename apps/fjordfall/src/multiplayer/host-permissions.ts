@@ -21,7 +21,15 @@ export class HostPermissions {
     readonly locks = new Map<string, ObjectAccess>();
     lateJoin = true;
     paused = false;
-    locked = false;
+    private editingLocked = false;
+    permissionsChanged?: () => void;
+    get locked() {
+        return this.editingLocked;
+    }
+    set locked(value: boolean) {
+        this.editingLocked = value;
+        this.permissionsChanged?.();
+    }
     constructor(director: string, capacity: number, resolvePrincipal: (session: string) => string | undefined) {
         this.resolvePrincipal = resolvePrincipal;
         this.director = director;
@@ -62,14 +70,16 @@ export class HostPermissions {
         if (id !== this.director && member) {
             this.assignments.set(member.principalId, role);
             this.members.set(id, { ...role, principalId: member.principalId });
+            this.permissionsChanged?.();
         }
     }
     lock(id: string, access: ObjectAccess) {
         this.locks.set(id, access);
+        this.permissionsChanged?.();
     }
     remove(id: string) {
-        if (id !== this.director) {
-            this.members.delete(id);
+        if (id !== this.director && this.members.delete(id)) {
+            this.permissionsChanged?.();
         }
     }
     canEdit(id: string) {
@@ -80,6 +90,10 @@ export class HostPermissions {
     private owns(id: string, lock: ObjectAccess) {
         const member = this.members.get(id);
         return (!lock.owner || lock.owner === member?.principalId) && (!lock.team || lock.team === member?.team);
+    }
+    canEditObject(id: string, object: string) {
+        const lock = this.locks.get(object);
+        return this.canEdit(id) && (id === this.director || !lock || this.owns(id, lock));
     }
     canDrive(id: string, object: string) {
         if (id === this.director) {
