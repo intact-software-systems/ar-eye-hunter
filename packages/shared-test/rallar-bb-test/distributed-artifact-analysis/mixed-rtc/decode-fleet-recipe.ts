@@ -4,16 +4,23 @@ import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine
 import {
     decodeFleetCommandEnvelope,
     FLEET_COMMANDS,
+    matchesIfRecorded,
     resolveFleetCommands,
-    type FleetCommandEnvelope
+    type FleetCommandEnvelope,
+    type FleetCommandId
 } from './decode-fleet-command-envelope.ts';
-import { matchesFleetCommandRuntime } from './decode-fleet-command-runtime.ts';
-import type { FleetCommands } from './decode-fleet-commands.ts';
+import { matchesFleetCommandRuntime, type FleetCommandRuntime } from './decode-fleet-command-runtime.ts';
 import { isJsonObject, MIXED_RECIPE_ID, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
 
 export type FleetRecipeObservation =
     | { readonly status: 'missing' | 'ambiguous'; }
     | FleetRecipeCounts;
+
+export interface FleetRecipeStep {
+    readonly commandId: FleetCommandId;
+    readonly runtime: FleetCommandRuntime;
+    readonly status: 'success' | 'failed';
+}
 
 interface FleetRecipeCounts {
     readonly status: 'success' | 'failed';
@@ -47,7 +54,7 @@ export function selectFleetCommandEvent(
     }
     const { payload, value, runtime } = envelope;
     const { runtimeId, generation, eventOrdinal, eventId } = runtime;
-    const { status, ok, startedAtEpochMs, endedAtEpochMs, durationMs, capture } = payload;
+    const { status, ok, startedAtEpochMs, endedAtEpochMs, durationMs } = payload;
     const { recipeId, childResultCount, passed, failed, timedOut, cancelled } = value;
     return {
         agentId,
@@ -67,9 +74,6 @@ export function selectFleetCommandEvent(
                 startedAtEpochMs,
                 endedAtEpochMs,
                 durationMs,
-                capture: isJsonObject(capture)
-                    ? { runtimeId, generation, assignment: runtime.assignment, ordinal: capture.ordinal, rootCommandId }
-                    : undefined,
                 value: { recipeId, childResultCount, passed, failed, timedOut, cancelled }
             }
         }
@@ -78,23 +82,19 @@ export function selectFleetCommandEvent(
 
 export function decodeFleetRecipe(
     recipe: FleetCommandEnvelope | 'ambiguous' | undefined,
-    results: FleetCommands['results'],
-    sequenceCounts: ReadonlyMap<string, number>
+    observedSteps: readonly FleetRecipeStep[]
 ): FleetRecipeObservation {
     if (!recipe || recipe === 'ambiguous') {
         return { status: recipe ?? 'missing' };
     }
     const observation = decodeRecipeCounts(recipe);
     const { runtime } = recipe;
-    if (!observation || runtime.sequenceKeys.some((key) => sequenceCounts.has(key))) {
+    if (!observation) {
         return { status: 'ambiguous' };
     }
-    // Missing children are independent. An observed child cannot follow the root or a terminal failure.
-    for (const [index, command] of FLEET_COMMANDS.entries()) {
-        const step = results.get(command.commandId);
-        if (!step || step.status === 'ambiguous') {
-            continue;
-        }
+    // A duplicate makes the displayed step ambiguous but cannot hide a contradictory result.
+    for (const step of observedSteps) {
+        const index = FLEET_COMMANDS.findIndex((command) => command.commandId === step.commandId);
         const position = SETUP_COMMANDS + index + 1;
         if (
             !matchesFleetCommandRuntime(runtime, step.runtime) ||
@@ -110,7 +110,8 @@ export function decodeFleetRecipe(
 function decodeRecipeCounts(envelope: FleetCommandEnvelope): FleetRecipeCounts | undefined {
     const { payload, value } = envelope;
     if (
-        !value || value.recipeId !== MIXED_RECIPE_ID || value.results !== undefined || value.groups !== undefined ||
+        payload.capture !== undefined || !value || value.recipeId !== MIXED_RECIPE_ID ||
+        value.results !== undefined || value.groups !== undefined ||
         (value.invocation !== undefined && (!isJsonObject(value.invocation) || value.invocation.segment !== undefined))
     ) {
         return undefined;
@@ -120,11 +121,22 @@ function decodeRecipeCounts(envelope: FleetCommandEnvelope): FleetRecipeCounts |
     if (
         !isNonnegativeInteger(childResultCount) || !isNonnegativeInteger(passed) || !isNonnegativeInteger(failed) ||
         childResultCount > total || passed + failed !== childResultCount || failed > 1 ||
-        !matchesRecipeOutcome(payload, value, childResultCount === total)
+        !matchesRecipeOutcome(payload, value, childResultCount === total) ||
+        !matchesTimeoutCounts(payload, value, total)
     ) {
         return undefined;
     }
     return { status: payload.ok ? 'success' : 'failed', childResultCount, passed, failed };
+}
+
+function matchesTimeoutCounts(payload: JsonComparisonObject, value: JsonComparisonObject, total: number): boolean {
+    if (!isJsonObject(payload.error) || payload.error.code !== 'RALLAR_BLACK_BOX_RECIPE_TIMEOUT') {
+        return true;
+    }
+    const { details } = payload.error;
+    return value.timedOut === true && (details === undefined || (isJsonObject(details) &&
+        matchesIfRecorded(details.completedCommands, value.childResultCount) &&
+        matchesIfRecorded(details.totalCommands, total)));
 }
 
 function matchesRecipeOutcome(payload: JsonComparisonObject, value: JsonComparisonObject, complete: boolean): boolean {

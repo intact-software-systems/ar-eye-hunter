@@ -16,7 +16,7 @@ import {
     type FleetCommandRuntime,
     type FleetCommandScope
 } from './decode-fleet-command-runtime.ts';
-import { decodeFleetRecipe, type FleetRecipeObservation } from './decode-fleet-recipe.ts';
+import { decodeFleetRecipe, type FleetRecipeObservation, type FleetRecipeStep } from './decode-fleet-recipe.ts';
 import { isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
 
 export interface FleetCommands {
@@ -42,6 +42,7 @@ export function decodeFleetCommands(
     const scope = { runId, agentId, rootCommandId: toMixedStartCommandId(runId, agentId) };
     const results = new Map<FleetCommandId, FleetCommandResult>();
     const sequenceCounts = new Map<string, number>();
+    const observedSteps: FleetRecipeStep[] = [];
     let recipe: FleetCommandEnvelope | 'ambiguous' | undefined;
     for (const row of evidence.events) {
         if (!isJsonObject(row) || row.agentId !== agentId || !isJsonObject(row.value)) {
@@ -55,13 +56,13 @@ export function decodeFleetCommands(
             }
             const result = decodeFleetCommand(envelope, command, scope);
             const { commandId } = command;
+            if (result.status !== 'ambiguous') {
+                observedSteps.push({ commandId, status: result.status, runtime: result.runtime });
+                for (const key of result.runtime.sequenceKeys) {
+                    sequenceCounts.set(key, (sequenceCounts.get(key) ?? 0) + 1);
+                }
+            }
             results.set(commandId, results.has(commandId) ? { status: 'ambiguous' } : result);
-            if (result.status === 'ambiguous') {
-                continue;
-            }
-            for (const key of result.runtime.sequenceKeys) {
-                sequenceCounts.set(key, (sequenceCounts.get(key) ?? 0) + 1);
-            }
         }
     }
 
@@ -75,7 +76,7 @@ export function decodeFleetCommands(
             results.set(commandId, { status: 'ambiguous' });
         }
     }
-    return { results, recipe: decodeFleetRecipe(recipe, results, sequenceCounts) };
+    return { results, recipe: decodeFleetRecipe(recipe, observedSteps) };
 }
 
 function decodeFleetCommand(

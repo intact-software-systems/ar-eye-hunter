@@ -17,6 +17,7 @@ import type { FleetEvidence } from '@shared-test/rallar-bb-test/distributed-arti
 import { decodeJsonValue } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
+import { readFleetEvents } from '../../../../../scripts/hosted-rallar/mixed-rtc/read-fleet-events.ts';
 import { createBrowserRallarRequiredMethodsTestDouble } from '../../browser-rallar-required-methods-test-double.ts';
 
 interface TrialStart extends JsonComparisonObject {
@@ -658,6 +659,54 @@ it('reports a failed recipe alongside its failed wait without changing receipt o
     const impossible = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     expect(computeFleetReceipts({ ...trial, events: [...events, impossible] }).commandOnly[0].recipe).toEqual({ status: 'ambiguous' });
 });
+
+it('keeps a duplicated failed wait from disappearing behind a successful recipe summary', async () => {
+    const trial = createPartialTrial();
+    const wait = createCommandRow('rtc-absence-positive-control', 'wait', undefined);
+    const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
+    const events = [...trial.commands.slice(0, 3), wait, wait, ...trial.events.slice(trial.commands.length), root];
+    for (const rows of [events, await readFleetEvents(new Response(events.toReversed().map((row) => JSON.stringify(row)).join('\n')), 'trial')]) {
+        const observed = computeFleetReceipts({ ...trial, events: rows }).commandOnly[0];
+        expect(observed.steps[3].status).toBe('ambiguous');
+        expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
+        expect.soft(observed.recipe).toEqual({ status: 'ambiguous' });
+    }
+});
+
+it('rejects a recipe summary carrying an otherwise valid and unused result capture', async () => {
+    const trial = createPartialTrial();
+    const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
+    const capture = { ...runtime, assignment: 0, ordinal: 1, rootCommandId: control.rootCommandId };
+    const payload = { ...root.value.payload, capture };
+    const events = [...trial.events, { ...root, value: { ...root.value, payload } }];
+    const retained = await readFleetEvents(new Response(events.map((row) => JSON.stringify(row)).join('\n')), 'trial');
+    for (const rows of [events, retained]) {
+        const observed = computeFleetReceipts({ ...trial, events: rows }).commandOnly[0];
+        expect.soft(observed.recipe).toEqual({ status: 'ambiguous' });
+        expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
+    }
+});
+
+it.each([
+    { completedCommands: 2, totalCommands: 9, expected: { status: 'failed', childResultCount: 2, passed: 2, failed: 0 } },
+    { completedCommands: 3, totalCommands: 9, expected: { status: 'ambiguous' } },
+    { completedCommands: 2, totalCommands: 7, expected: { status: 'ambiguous' } }
+])(
+    'checks recorded deadline counts $completedCommands/$totalCommands before dropping timeout details',
+    async ({ completedCommands, totalCommands, expected }) => {
+        const trial = createPartialTrial();
+        const root = createCommandRow(control.rootCommandId, 'recipe.run', undefined);
+        const value = { ...recipeSummary, childResultCount: 2, passed: 2, failed: 0, timedOut: true };
+        const error = { code: 'RALLAR_BLACK_BOX_RECIPE_TIMEOUT', message: 'private-timeout', details: { completedCommands, totalCommands } };
+        const payload = { ...root.value.payload, value, error };
+        const row = { ...root, value: { ...root.value, payload } };
+        const retained = await readFleetEvents(new Response(JSON.stringify(row)), 'trial');
+        expect(JSON.stringify(retained)).not.toMatch(/completedCommands|totalCommands|private-timeout/);
+        for (const events of [[row], retained]) {
+            expect.soft(computeFleetReceipts({ ...trial, events }).commandOnly[0].recipe).toEqual(expected);
+        }
+    }
+);
 
 it('isolates replayed, duplicate, conflicting and malformed recipe evidence from commands and receipts', () => {
     const trial = createPartialTrial();
