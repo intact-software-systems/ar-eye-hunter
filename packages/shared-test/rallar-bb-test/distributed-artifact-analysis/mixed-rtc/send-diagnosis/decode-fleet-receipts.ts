@@ -1,7 +1,10 @@
 import { Either } from '../../../../../shared/resilience/Either.ts';
 
 import type { JsonComparisonObject, JsonValue } from '../../../../json-compare/compare-json-values.ts';
-import { isNonnegativeInteger } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import {
+    isClosedRecord,
+    isNonnegativeInteger
+} from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
 import { computeMixedFleet } from '../compute-mixed-fleet.ts';
 import { isJsonObject } from '../decode-mixed-rtc-evidence.ts';
@@ -11,7 +14,7 @@ import {
     type FleetAgentOutcomes,
     type FleetDiagnosis
 } from './compute-fleet-diagnosis.ts';
-import type { FleetSelectionEvidence } from './compute-fleet-selection.ts';
+import { toFleetSelectionRoom, type FleetSelectionEvidence } from './compute-fleet-selection.ts';
 
 export function decodeFleetReceipts(artifact: JsonValue): Either<string, FleetDiagnosis> {
     if (
@@ -60,7 +63,9 @@ function decodeAgentOutcomes(agent: JsonComparisonObject): FleetAgentOutcomes | 
         return undefined;
     }
     const evidence = decodeSelectionEvidence(agent, targets - withoutResult, withoutResult);
-    return evidence ? { targets, withoutResult, notSent, sentWithoutReceipt, formation, ...evidence } : undefined;
+    return evidence
+        ? { noPeers, targets, withoutResult, notSent, sentWithoutReceipt, formation, ...evidence }
+        : undefined;
 }
 
 function decodeSelectionEvidence(
@@ -73,12 +78,16 @@ function decodeSelectionEvidence(
             selectedResults: coverage,
             selection: {
                 status: 'missing',
+                room: undefined,
                 omissions: { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: withoutResult }
             }
         };
     }
     const { selectedResults } = agent;
     const selection = decodeSelectionSummary(agent.selection, withoutResult);
+    if (selection?.status === 'observed' && agent.noPeers !== (coverage === 0)) {
+        return undefined;
+    }
     if (!selection || (selectedResults === null ? selection.status !== 'invalid' : selectedResults !== coverage)) {
         return undefined;
     }
@@ -103,7 +112,25 @@ function decodeSelectionSummary(
     ) {
         return undefined;
     }
-    return { status, omissions: { ready, desiredNotReady, outsideDesired, unknownSelection } };
+    const omissions = { ready, desiredNotReady, outsideDesired, unknownSelection };
+    const snapshot = value.room;
+    if (snapshot === undefined) {
+        return { status, room: undefined, omissions };
+    }
+    if (
+        status !== 'observed' || !isJsonObject(snapshot) ||
+        !isClosedRecord(snapshot, ['state', 'desiredPeers', 'readyPeers', 'readiness'])
+    ) {
+        return undefined;
+    }
+    const room = toFleetSelectionRoom(snapshot.state, snapshot.desiredPeers, snapshot.readyPeers);
+    if (
+        !room || room.readiness !== snapshot.readiness ||
+        ready > room.readyPeers || desiredNotReady > room.desiredPeers - room.readyPeers
+    ) {
+        return undefined;
+    }
+    return { status, room, omissions };
 }
 
 function decodeFormationAgreement(

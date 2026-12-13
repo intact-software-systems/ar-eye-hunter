@@ -21,7 +21,6 @@ interface Received {
 interface AgentReport extends FleetAgentOutcomes {
     readonly agentId: string;
     readonly targetChanges: { readonly added: number; readonly removed: number; } | null;
-    readonly noPeers: boolean;
     readonly formation: FleetFormationComparison;
 }
 

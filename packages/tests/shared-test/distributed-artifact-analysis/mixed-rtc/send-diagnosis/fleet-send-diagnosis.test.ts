@@ -334,3 +334,105 @@ it.each([
     const report = replay({ selection: { source: 'explicit', room: { ...room, state, readyPeerIds } } });
     expect(report.agents[0].selection).toMatchObject({ status: 'observed', omissions: { ready, unknownSelection: 0 } });
 });
+
+it.each([
+    { state: 'open', desiredPeerIds: [], readiness: 'empty-desired' },
+    { state: 'connecting', desiredPeerIds: room.desiredPeerIds, readiness: 'none-ready' }
+])('retains $readiness at selection even with zero targets and no returned rows', ({ state, desiredPeerIds, readiness }) => {
+    const report = replay({
+        status: 'no-peers',
+        peerIds: [],
+        results: [],
+        selection: { source: 'room-ready', room: { state, desiredPeerIds, readyPeerIds: [] } }
+    });
+    expect(report.agents[0]).toMatchObject({
+        targets: 0,
+        noPeers: true,
+        selection: { room: { state, desiredPeers: desiredPeerIds.length, readyPeers: 0, readiness } }
+    });
+    expect(report.diagnosis).toMatchObject({
+        affectedAgents: 0,
+        sendReadiness: { [readiness]: 1, 'unknown-room': 0 },
+        noPeersReadiness: { [readiness]: 1, 'unknown-room': 0 }
+    });
+    expect(report.passed).toBe(false);
+    expect(JSON.stringify(report)).not.toContain('private-');
+    expect(diagnose({ runId: 'trial', ...report })).toEqual(report.diagnosis);
+});
+
+it('separates a ready room from returned rows and from the no-peers subset', () => {
+    const report = replay({});
+    expect(report.agents[0].selection).toMatchObject({
+        room: { state: 'connecting', desiredPeers: 4, readyPeers: 2, readiness: 'partially-ready' }
+    });
+    expect(report.diagnosis).toMatchObject({
+        sendReadiness: { 'partially-ready': 1 },
+        noPeersReadiness: { 'partially-ready': 0 }
+    });
+    const explicit = replay({
+        status: 'no-peers',
+        results: [],
+        peerIds: [],
+        selection: {
+            source: 'explicit',
+            room: { ...room, state: 'open', readyPeerIds: room.desiredPeerIds }
+        }
+    });
+    expect(explicit.diagnosis).toMatchObject({ noPeersReadiness: { 'fully-ready': 1 } });
+});
+
+it('keeps earlier formation separate when an older receipt observed selection but retained no room counts', () => {
+    const report = replay({ status: 'no-peers', results: [], peerIds: [] });
+    const [agent] = report.agents;
+    const formation = {
+        status: 'observed',
+        observationAgeMs: 469,
+        desiredPeers: 4,
+        readyPeers: 0,
+        readiness: 'none-ready',
+        withoutResultOutsideDesired: 0,
+        withoutResultInDesired: 0,
+        declaredOutsideDesired: 0,
+        omissionsMatchOutsideDesired: true
+    };
+    const selection = { status: 'observed', omissions: agent.selection.omissions };
+    diagnose({ ...report, runId: 'trial', agents: [{ ...agent, noPeers: false, selection, formation }] }, 2);
+    const result = diagnose({ ...report, runId: 'trial', agents: [{ ...agent, selection, formation }] });
+    expect(result).toMatchObject({
+        selectionAgents: { observed: 1 },
+        sendReadiness: { 'unknown-room': 1, 'none-ready': 0 },
+        noPeersReadiness: { 'unknown-room': 1, 'none-ready': 0 },
+        fleetFormationAgeMs: { min: 469, max: 469 }
+    });
+});
+
+it('rejects invalid room summaries instead of publishing contradictory readiness', () => {
+    const report = replay({});
+    const [agent] = report.agents;
+    const snapshot = { state: 'connecting', desiredPeers: 4, readyPeers: 2, readiness: 'partially-ready' };
+    for (
+        const patch of [
+            { state: 'private-state' },
+            { state: 'open' },
+            { readyPeers: 5 },
+            { desiredPeers: 4.5 },
+            { readiness: 'none-ready' },
+            { readyPeers: 0, readiness: 'none-ready' },
+            { peerIds: ['private-peer'] }
+        ]
+    ) {
+        const selection = { ...agent.selection, room: { ...snapshot, ...patch } };
+        diagnose({ ...report, runId: 'trial', agents: [{ ...agent, selection }] }, 2);
+    }
+});
+
+it.each([
+    { selection: undefined, status: 'missing' },
+    { selection: { source: 'room-ready', room }, status: 'invalid' }
+])('keeps $status room evidence unknown for no-peer sends', ({ selection, status }) => {
+    const report = replay({ status: 'no-peers', peerIds: [], results: [], selection });
+    expect(report.agents[0].selection.status).toBe(status);
+    expect(report.agents[0].selection.room).toBeUndefined();
+    expect(report.diagnosis.noPeersReadiness['unknown-room']).toBe(1);
+    expect(diagnose({ runId: 'trial', ...report })).toEqual(report.diagnosis);
+});

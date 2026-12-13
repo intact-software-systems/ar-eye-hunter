@@ -1,11 +1,12 @@
 import type { BlackBoxRallarRealtimeSelection } from '../../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
-import type { JsonComparisonObject } from '../../../../json-compare/compare-json-values.ts';
+import type { JsonComparisonObject, JsonValue } from '../../../../json-compare/compare-json-values.ts';
 import {
     isClosedRecord,
-    isNonnegativeNumber,
-    isOneOf
+    isNonnegativeInteger,
+    isNonnegativeNumber
 } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
+import { resolveReadiness, type FleetReadiness } from '../compute-fleet-formation.ts';
 import type { SendTargets } from '../compute-participants.ts';
 import { matchesIfRecorded } from '../decode-fleet-command-envelope.ts';
 import {
@@ -16,10 +17,22 @@ import {
 import { isJsonObject, type MixedCommand } from '../decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from '../mixed-rtc-pair.ts';
 
+export interface FleetSelectionRoom {
+    readonly state: NonNullable<BlackBoxRallarRealtimeSelection['room']>['state'];
+    readonly desiredPeers: number;
+    readonly readyPeers: number;
+    readonly readiness: FleetReadiness;
+}
+
+interface SelectionSnapshot extends FleetRoomPeers {
+    readonly room: FleetSelectionRoom;
+}
+
 export interface FleetSelectionEvidence {
     readonly selectedResults: number | null;
     readonly selection: {
         readonly status: 'observed' | 'missing' | 'invalid';
+        readonly room: FleetSelectionRoom | undefined;
         readonly omissions: {
             readonly ready: number;
             readonly desiredNotReady: number;
@@ -38,23 +51,12 @@ interface FleetSend {
     readonly scoped: boolean;
 }
 
-const roomStates: Readonly<Record<NonNullable<BlackBoxRallarRealtimeSelection['room']>['state'], true>> = {
-    off: true,
-    halted: true,
-    idle: true,
-    connecting: true,
-    partial: true,
-    open: true,
-    degraded: true,
-    failed: true
-};
-
 export function computeFleetSelection(input: FleetSend): FleetSelectionEvidence {
     const { send, targets, session } = input;
     const absent = targets.peers.filter((peer) => !targets.reported.has(peer));
     const omissions = { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: absent.length };
     if (!send || !input.scoped || targets.peers.includes(session) || !matchesSendCommand(send, input)) {
-        return { selectedResults: null, selection: { status: 'invalid', omissions } };
+        return { selectedResults: null, selection: { status: 'invalid', room: undefined, omissions } };
     }
 
     const selectedResults = targets.reported.size;
@@ -64,11 +66,11 @@ export function computeFleetSelection(input: FleetSend): FleetSelectionEvidence 
         (isJsonObject(selection) && isClosedRecord(selection, ['source', 'room']) && selection.source === 'explicit' &&
             selection.room === undefined)
     ) {
-        return { selectedResults, selection: { status: 'missing', omissions } };
+        return { selectedResults, selection: { status: 'missing', room: undefined, omissions } };
     }
     const snapshot = isJsonObject(selection) ? decodeSelectionRoom(selection, input) : undefined;
     if (!snapshot) {
-        return { selectedResults, selection: { status: 'invalid', omissions } };
+        return { selectedResults, selection: { status: 'invalid', room: undefined, omissions } };
     }
 
     const ready = absent.filter((peer) => snapshot.ready.has(peer)).length;
@@ -77,6 +79,7 @@ export function computeFleetSelection(input: FleetSend): FleetSelectionEvidence 
         selectedResults,
         selection: {
             status: 'observed',
+            room: snapshot.room,
             omissions: {
                 ready,
                 desiredNotReady: absent.length - ready - outsideDesired,
@@ -126,17 +129,16 @@ function matchesSendObservation({ record, value }: MixedCommand, targets: SendTa
         isNonnegativeNumber(observation.durationMs) && observation.transport === value.transport);
 }
 
-function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend): FleetRoomPeers | undefined {
+function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend): SelectionSnapshot | undefined {
     const { source, room } = selection;
     if (
         !isClosedRecord(selection, ['source', 'room']) || (source !== 'room-ready' && source !== 'explicit') ||
-        !isJsonObject(room) || !isClosedRecord(room, ['state', 'desiredPeerIds', 'readyPeerIds']) ||
-        !isOneOf(room.state, Object.keys(roomStates))
+        !isJsonObject(room) || !isClosedRecord(room, ['state', 'desiredPeerIds', 'readyPeerIds'])
     ) {
         return undefined;
     }
     const peers = decodeFleetRoomPeers(room, input.session);
-    if (!peers || !matchesRoomReadiness(room.state, peers)) {
+    if (!peers) {
         return undefined;
     }
     const declared = input.targets.peers;
@@ -146,12 +148,29 @@ function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend):
     ) {
         return undefined;
     }
-    return peers;
+    const summary = toFleetSelectionRoom(room.state, peers.desired.size, peers.ready.size);
+    return summary ? { ...peers, room: summary } : undefined;
 }
 
-function matchesRoomReadiness(state: string, peers: FleetRoomPeers): boolean {
-    const ready = peers.ready.size;
-    const desired = peers.desired.size;
+export function toFleetSelectionRoom(
+    state: JsonValue | undefined,
+    desiredPeers: JsonValue | undefined,
+    readyPeers: JsonValue | undefined
+): FleetSelectionRoom | undefined {
+    if (
+        !isNonnegativeInteger(desiredPeers) || !isNonnegativeInteger(readyPeers) ||
+        readyPeers > desiredPeers || !matchesRoomReadiness(state, desiredPeers, readyPeers)
+    ) {
+        return undefined;
+    }
+    return { state, desiredPeers, readyPeers, readiness: resolveReadiness(desiredPeers, readyPeers) };
+}
+
+function matchesRoomReadiness(
+    state: JsonValue | undefined,
+    desired: number,
+    ready: number
+): state is FleetSelectionRoom['state'] {
     // Send selection passes only laneId. Lazy mode requires every desired peer, even for an empty layout.
     switch (state) {
         case 'open':

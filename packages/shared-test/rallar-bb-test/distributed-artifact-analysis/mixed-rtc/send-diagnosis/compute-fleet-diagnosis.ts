@@ -1,7 +1,8 @@
 import type { FleetFormationAgreement } from '../compute-fleet-formation.ts';
-import type { FleetSelectionEvidence } from './compute-fleet-selection.ts';
+import type { FleetSelectionEvidence, FleetSelectionRoom } from './compute-fleet-selection.ts';
 
 export interface FleetAgentOutcomes extends FleetSelectionEvidence {
+    readonly noPeers: boolean;
     readonly targets: number;
     readonly withoutResult: number;
     readonly notSent: number;
@@ -9,7 +10,11 @@ export interface FleetAgentOutcomes extends FleetSelectionEvidence {
     readonly formation: FleetFormationAgreement | { readonly status: 'unknown'; };
 }
 
+type ReadinessCounts = Readonly<Record<FleetSelectionRoom['readiness'] | 'unknown-room', number>>;
+
 export interface FleetDiagnosis {
+    readonly sendReadiness: ReadinessCounts;
+    readonly noPeersReadiness: ReadinessCounts;
     readonly targets: number;
     readonly selectedResults: number;
     readonly invalidResultAgents: number;
@@ -53,10 +58,20 @@ export function computeFleetDiagnosis(agents: readonly FleetAgentOutcomes[]): Fl
         sentWithoutReceipt: agents.reduce((total, agent) => total + agent.sentWithoutReceipt, 0),
         affectedAgents: affected.length,
         selectionAgents,
+        sendReadiness: computeReadinessCounts(agents),
+        noPeersReadiness: computeReadinessCounts(agents.filter((agent) => agent.noPeers)),
         omissions,
         formation: computeAffectedFormation(affected),
         fleetFormationAgeMs: ages.length ? { min: Math.min(...ages), max: Math.max(...ages) } : null
     };
+}
+
+function computeReadinessCounts(agents: readonly FleetAgentOutcomes[]): ReadinessCounts {
+    const counts = { 'empty-desired': 0, 'none-ready': 0, 'partially-ready': 0, 'fully-ready': 0, 'unknown-room': 0 };
+    for (const { selection } of agents) {
+        counts[selection.room?.readiness ?? 'unknown-room']++;
+    }
+    return counts;
 }
 
 function computeAffectedFormation(affected: readonly FleetAgentOutcomes[]): FleetDiagnosis['formation'] {

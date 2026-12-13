@@ -19,6 +19,8 @@ import {
 import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
+export type FleetReadiness = 'empty-desired' | 'none-ready' | 'partially-ready' | 'fully-ready';
+
 export type FleetFormationComparison = ObservedFleetFormation | { readonly status: 'unknown'; };
 
 export interface FleetFormationAgreement {
@@ -31,7 +33,7 @@ export interface FleetFormationAgreement {
 interface ObservedFleetFormation extends FleetFormationAgreement {
     readonly desiredPeers: number;
     readonly readyPeers: number;
-    readonly readiness: 'empty-desired' | 'none-ready' | 'partially-ready' | 'fully-ready';
+    readonly readiness: FleetReadiness;
     readonly readyNotDeclared: number;
     readonly declaredNotReady: number;
     readonly desiredNotReady: number;
@@ -175,7 +177,7 @@ function computeAgreement(
     };
 }
 
-function resolveReadiness(desiredPeers: number, readyPeers: number): ObservedFleetFormation['readiness'] {
+export function resolveReadiness(desiredPeers: number, readyPeers: number): FleetReadiness {
     if (desiredPeers === 0) {
         return 'empty-desired';
     }
