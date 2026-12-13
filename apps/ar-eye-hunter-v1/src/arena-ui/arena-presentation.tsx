@@ -13,6 +13,9 @@ import type {
 } from '@ar-eye-hunter/arena-contracts.ts';
 import { createInitialCombatState, createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { createInitialLoadoutState, getWeaponStats } from '@ar-eye-hunter/arena-weapons.ts';
+import { ModelQualitySelect } from '../../../../packages/game-assets/model-quality-select.tsx';
+import type { ModelQuality } from '../../../../packages/game-assets/model-quality.ts';
+
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { BabylonArena } from '../game/babylon-arena.tsx';
 import { colorForId } from '../game/color.ts';
@@ -25,6 +28,8 @@ interface ArenaPresentationClock {
 }
 
 interface ArenaPresentation {
+    readonly quality: ModelQuality;
+    readonly chooseQuality: (quality: ModelQuality) => void;
     readonly localCombat: PlayerCombatState;
     readonly localVitals: PlayerVitalsState;
     readonly localLoadout: PlayerLoadoutState;
@@ -50,6 +55,7 @@ interface ArenaHudProps extends ArenaPresentationProps {
 }
 
 export function useArenaPresentation(arena: ArenaConnection, nowMs: () => number): ArenaPresentation {
+    const [quality, chooseQuality] = useState<ModelQuality>('auto');
     const [localCombat, setLocalCombat] = useState(createInitialCombatState);
     const [localVitals, setLocalVitals] = useState(createInitialVitalsState);
     const [localLoadout, setLocalLoadout] = useState(createInitialLoadoutState);
@@ -64,6 +70,8 @@ export function useArenaPresentation(arena: ArenaConnection, nowMs: () => number
     }, [match?.status, match?.matchId, nowMs]);
     const clockNow = clock.matchId === match?.matchId ? clock.nowEpochMs : nowMs();
     return {
+        quality,
+        chooseQuality,
         localCombat,
         localVitals,
         localLoadout,
@@ -79,6 +87,7 @@ export function useArenaPresentation(arena: ArenaConnection, nowMs: () => number
 export function ArenaScene({ arena, presentation, diagnosticsAttributes }: ArenaSceneProps) {
     return (
         <BabylonArena
+            modelQuality={presentation.quality}
             localSessionId={arena.tournament.mode === 'tournament' ? arena.session?.clientId : arena.session?.sessionId}
             localUsername={arena.session?.username ?? 'hunter'}
             localColor={presentation.localColor}
@@ -134,8 +143,9 @@ export function ArenaHud(
     const [linkDetailsOpen, setLinkDetailsOpen] = useState(false);
     const currentRoom = arena.rooms.find((room) => room.roomId === arena.roomId);
     const rows = toHudRows(arena, presentation);
+    const primary = arena.spectating ? ['Arena', 'Match', 'Threats'] : ['Score', 'Health', 'Match', 'Threats'];
     return (
-        <section className="hud hud--top">
+        <section aria-label="Arena status" className="hud hud--top">
             <div className="brand">
                 <span className="brand__mark" />
                 <div>
@@ -143,11 +153,13 @@ export function ArenaHud(
                     <p>{currentRoom?.name ?? 'No arena room selected'}</p>
                 </div>
             </div>
-            <div className="status-strip">
-                {rows.map(([label, value]) => (
-                    <div className="status-pill" key={label}>
+            <div className="status-strip" data-spectating={arena.spectating}>
+                {rows.filter(([key]) => primary.includes(key)).map(([label, value]) => (
+                    <div className="status-pill" key={label} data-stat={label}>
                         <span>{label}</span>
-                        <strong>{value}</strong>
+                        <strong role={label === 'Threats' && value === 'incoming' ? 'alert' : undefined}>
+                            {value}
+                        </strong>
                     </div>
                 ))}
                 <SquadLinkChip
@@ -160,14 +172,10 @@ export function ArenaHud(
                     }}
                     directorLabel={toDirectorLabel(arena.directorStatus)}
                 />
-                <div className="status-pill">
-                    <span>Director</span>
-                    <strong>{toDirectorLabel(arena.directorStatus)}</strong>
-                </div>
-                <div className="status-pill">
-                    <span>AI</span>
-                    <strong>{arena.aiStatus}</strong>
-                </div>
+                <ArenaDetails arena={arena} rows={rows} />
+                <label className="arena-quality">
+                    Quality<ModelQualitySelect value={presentation.quality} onChange={presentation.chooseQuality} />
+                </label>
                 <button
                     type="button"
                     className="diagnostics-toggle"
@@ -178,6 +186,29 @@ export function ArenaHud(
                 </button>
             </div>
         </section>
+    );
+}
+
+interface ArenaDetailsProps {
+    readonly arena: ArenaConnection;
+    readonly rows: readonly (readonly [string, string])[];
+}
+
+function ArenaDetails({ arena, rows }: ArenaDetailsProps) {
+    return (
+        <details className="arena-details">
+            <summary>Stats</summary>
+            <dl>
+                {[...rows, ['Director', toDirectorLabel(arena.directorStatus)], ['AI', arena.aiStatus]].map((
+                    [label, value]
+                ) => (
+                    <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{value}</dd>
+                    </div>
+                ))}
+            </dl>
+        </details>
     );
 }
 

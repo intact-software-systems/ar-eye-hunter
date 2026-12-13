@@ -1,13 +1,23 @@
+import assert from 'node:assert/strict';
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
+
 import { computeTournamentStorage, TournamentRepository } from '@shared-server/rallar-system/tournaments/tournament-repository.ts';
-import { writeTournamentGame } from '@shared-server/rallar-system/tournaments/tournament-result-repository.ts';
-import { computeTournamentResultPublication } from '@shared-server/rallar-system/tournaments/tournament-result-repository.ts';
+import {
+    computeTournamentAttemptFence,
+    computeTournamentResultPublication,
+    writeTournamentGame
+} from '@shared-server/rallar-system/tournaments/tournament-result-repository.ts';
 import { createTournamentResult } from '@shared-server/rallar-system/tournaments/tournament-result.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import { computeTournament, createTournament } from '@shared/tournaments/compute-tournament.ts';
 import type { TournamentCommand } from '@shared/tournaments/tournament-command.ts';
-import { describe, expect, it } from 'vitest';
+
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 
 const REF = { applicationId: 'game', workspaceId: 'default', tournamentId: 'cup' };
@@ -20,18 +30,7 @@ describe('tournament bracket persistence', () => {
                 await change(game, { type: 'register' }, actor);
             }
             const before = await game.repository.read(REF);
-            const contenders = ['dana', 'eve'].map((actor) =>
-                computeTournamentStorage(before, {
-                    ...before.record!,
-                    tournament: computeTournament({
-                        state: before.record!.tournament,
-                        command: { type: 'register' },
-                        actorPrincipalId: actor,
-                        nowEpochMs: 1000,
-                        results: []
-                    }).state
-                })
-            );
+            const contenders = ['dana', 'eve'].map((actor) => prepareChange(before, { type: 'register' }, actor));
             await game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, contenders[0]));
             await expect(game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, contenders[1]))).rejects.toBeInstanceOf(
                 RuntimeStateWriteConflictError
@@ -48,34 +47,52 @@ describe('tournament bracket persistence', () => {
         }
     });
 
+    it('cancels through concurrent checkpoints and fences the next in-flight checkpoint', async () => {
+        const game = await fixture();
+        try {
+            const before = await startMatch(game);
+            const cancel = prepareChange(before, { type: 'cancel' }, 'host');
+            const checkpoint = computeTournamentAttemptFence(before.attempts[0], 'playing');
+            await game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, checkpoint));
+            const advanced = await game.repository.read(REF);
+            const pending = computeTournamentAttemptFence(advanced.attempts[0], 'playing');
+            await game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, cancel));
+            await expect(game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, pending)))
+                .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+            const after = await game.repository.read(REF);
+            expect(after.record?.tournament.status).toBe('cancelled');
+            expect(after.attempts[0].attempt?.status).toBe('cancelled');
+            expect(after.attempts[0].attemptEntry!.revision).toBe(advanced.attempts[0].attemptEntry!.revision + 1);
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
+    it('rolls back cancellation when a final result has already consumed the playing attempt', async () => {
+        const game = await fixture();
+        try {
+            const before = await startMatch(game);
+            const cancel = prepareChange(before, { type: 'cancel' }, 'host');
+            const completion = prepareCompletion(before);
+            await game.storage.sql.begin((transaction) => writeTournamentGame(transaction, completion));
+            await expect(game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, cancel)))
+                .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+            const after = await game.repository.read(REF);
+            expect(after.entry).toEqual(before.entry);
+            expect(after.attempts[0].attempt?.status).toBe('finished');
+            expect(after.attempts[0].result?.standings[0].principalId).toBe('alice');
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
     it('atomically revokes an old attempt on rescheduling and preserves exact check-in consent privately', async () => {
         const game = await fixture();
         try {
-            await prepareBracket(game);
-            await change(game, {
-                type: 'schedule',
-                slot: 'semifinal-1',
-                attemptId: 'first',
-                roomId: 'first-room',
-                gameId: 'first-room',
-                scheduledAtEpochMs: 1000
-            });
-            let before = await game.repository.read(REF);
-            expect(before.attempts[0].attempt?.status).toBe('scheduled');
-            const first = before.attempts[0].binding;
-            await checkIn(game, 'alice');
-            await checkIn(game, 'bob');
-            await change(game, { type: 'start', slot: 'semifinal-1', attemptId: 'first' });
-            before = await game.repository.read(REF);
-            const result = createTournamentResult({
-                binding: first,
-                authority: { kind: 'server', id: 'game-owner', epoch: 1 },
-                startedAtEpochMs: 1000,
-                finishedAtEpochMs: 2000,
-                scores: [10, 0]
-            });
-            const completion = computeTournamentResultPublication(before.attempts[0], result, Date.now());
-            expect(completion.kind).toBe('publish');
+            const before = await startMatch(game);
+            const completion = prepareCompletion(before);
             await change(game, {
                 type: 'schedule',
                 slot: 'semifinal-1',
@@ -84,10 +101,7 @@ describe('tournament bracket persistence', () => {
                 gameId: 'second-room',
                 scheduledAtEpochMs: 2000
             });
-            if (completion.kind !== 'publish') {
-                throw new Error('Expected prepared final result');
-            }
-            await expect(game.storage.sql.begin((transaction) => writeTournamentGame(transaction, completion.write))).rejects.toBeInstanceOf(
+            await expect(game.storage.sql.begin((transaction) => writeTournamentGame(transaction, completion))).rejects.toBeInstanceOf(
                 RuntimeStateWriteConflictError
             );
             const after = await game.repository.read(REF);
@@ -103,16 +117,7 @@ describe('tournament bracket persistence', () => {
     it('rejects a private consent whose account or attempt differs from the public check-in', async () => {
         const game = await fixture();
         try {
-            await prepareBracket(game);
-            await change(game, {
-                type: 'schedule',
-                slot: 'semifinal-1',
-                attemptId: 'first',
-                roomId: 'first-room',
-                gameId: 'first-room',
-                scheduledAtEpochMs: 1000
-            });
-            const before = await game.repository.read(REF);
+            const before = await scheduleMatch(game);
             expect(() =>
                 computeTournamentStorage(before, {
                     ...before.record!,
@@ -128,8 +133,7 @@ describe('tournament bracket persistence', () => {
 
 async function fixture() {
     const storage = await createResourceInboxTestStorage('tournament_bracket', 4);
-    const runtime = new PSqlRuntimeStateRepository(storage.sql);
-    const repository = new TournamentRepository(runtime);
+    const repository = new TournamentRepository(new PSqlRuntimeStateRepository(storage.sql));
     const initial = createTournament({
         ref: REF,
         title: 'Friday cup',
@@ -142,11 +146,29 @@ async function fixture() {
     await storage.sql.begin((transaction) =>
         writeRuntimeStateConditionalBatch(transaction, computeTournamentStorage(before, { tournament: initial, checkIns: [] }))
     );
-    return { storage, runtime, repository };
+    return { storage, repository };
+}
+
+function prepareCompletion(before: TournamentRepository.Read) {
+    const result = createTournamentResult({
+        binding: before.attempts[0].binding,
+        authority: { kind: 'server', id: 'game-owner', epoch: 1 },
+        startedAtEpochMs: 1000,
+        finishedAtEpochMs: 2000,
+        scores: [10, 0]
+    });
+    const completion = computeTournamentResultPublication(before.attempts[0], result, 2000);
+    assert.equal(completion.kind, 'publish');
+    return completion.write;
 }
 
 async function change(game: Awaited<ReturnType<typeof fixture>>, command: TournamentCommand, actorPrincipalId = 'host') {
     const before = await game.repository.read(REF);
+    const prepared = prepareChange(before, command, actorPrincipalId);
+    await game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, prepared));
+}
+
+function prepareChange(before: TournamentRepository.Read, command: TournamentCommand, actorPrincipalId: string) {
     const decision = computeTournament({
         state: before.record!.tournament,
         command,
@@ -161,14 +183,32 @@ async function change(game: Awaited<ReturnType<typeof fixture>>, command: Tourna
             decision.state.matches.some((match) => match.slot === consent.slot && match.attempt?.binding.attemptId === consent.attemptId)
         )
     };
-    await game.storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, computeTournamentStorage(before, record)));
+    return computeTournamentStorage(before, record);
 }
 
-async function prepareBracket(game: Awaited<ReturnType<typeof fixture>>) {
+async function startMatch(game: Awaited<ReturnType<typeof fixture>>) {
+    const scheduled = await scheduleMatch(game);
+    expect(scheduled.attempts[0].attempt?.status).toBe('scheduled');
+    await checkIn(game, 'alice');
+    await checkIn(game, 'bob');
+    await change(game, { type: 'start', slot: 'semifinal-1', attemptId: 'first' });
+    return await game.repository.read(REF);
+}
+
+async function scheduleMatch(game: Awaited<ReturnType<typeof fixture>>) {
     for (const actor of ['alice', 'bob', 'charlie', 'dana']) {
         await change(game, { type: 'register' }, actor);
     }
     await change(game, { type: 'launch' });
+    await change(game, {
+        type: 'schedule',
+        slot: 'semifinal-1',
+        attemptId: 'first',
+        roomId: 'first-room',
+        gameId: 'first-room',
+        scheduledAtEpochMs: 1000
+    });
+    return await game.repository.read(REF);
 }
 
 async function checkIn(game: Awaited<ReturnType<typeof fixture>>, principalId: string) {

@@ -23,7 +23,7 @@ export interface RuntimeStateGuardedBatchDatabaseRow {
 interface DecodedRuntimeStateGuardedBatchRow {
     readonly resultKind: 'guard' | 'effect';
     readonly effectId: string | null;
-    readonly operation: 'insert' | 'update' | 'update-exact' | 'delete' | 'put';
+    readonly operation: RuntimeStateGuardedBatchEffect['operation'];
     readonly namespace: string;
     readonly key: string;
     readonly revision: number;
@@ -152,6 +152,7 @@ function decodeRow(
         operation !== 'insert' &&
         operation !== 'update' &&
         operation !== 'update-exact' &&
+        operation !== 'update-current-value' &&
         operation !== 'delete' &&
         operation !== 'put'
     ) {

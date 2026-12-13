@@ -1,0 +1,210 @@
+.side-panel[hidden] {
+    display: none;
+}
+
+.side-panel-menu:has([aria-expanded="false"]) {
+    align-self: end;
+    width: 118px;
+}
+
+.model-quality select {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: capitalize;
+    min-height: 32px;
+    height: 100%;
+    color: #ffd884;
+    padding: 0 6px;
+}
+
+.app-root:has(.relic-scene) {
+    --fresh-border: rgb(93 209 216 / 32%);
+    --fresh-paper: rgb(5 22 31 / 91%);
+    --neon-panel: rgb(5 22 31 / 91%);
+    --fresh-shadow: rgb(0 14 19 / 18%);
+    --hud-bottom-reserve: 130px;
+}
+
+.scene-layer:has(.relic-scene)::after {
+    opacity: 1;
+    background: radial-gradient(ellipse, transparent 36%, rgb(1 8 15 / 62%) 100%);
+}
+
+.app-root .scene-view-controls button.active {
+    border-color: #ffd884;
+    background: #493415;
+    color: #ffdf9e;
+    box-shadow: none;
+}
+
+@media (min-width: 1025px) {
+    .app-root:has(.relic-scene) {
+        .brand h1 {
+            font-size: 1.6rem;
+            letter-spacing: 0.015em;
+        }
+
+        .brand p {
+            font-size: 0.8rem;
+            color: #ffda8e;
+        }
+
+        .status-row {
+            gap: 3px;
+        }
+
+        .status-pill {
+            min-width: 74px;
+            padding: 4px 8px;
+            font-size: 0.86rem;
+            border: 0;
+            border-radius: 2px;
+        }
+
+        .scene-view-controls {
+            top: 75px;
+            left: var(--hud-edge);
+            gap: 3px;
+            padding: 4px;
+        }
+
+        .scene-view-controls button {
+            min-width: 54px;
+            padding: 0 7px;
+            font-size: 0.67rem;
+        }
+
+        .scene-objective-panel {
+            top: 124px;
+            left: var(--hud-edge);
+            min-width: 0;
+            width: min(23vw, 285px);
+            max-height: 36vh;
+            overflow: auto;
+        }
+
+        .bottom-panel {
+            grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
+            gap: 8px;
+        }
+
+        .hunter-list {
+            display: grid;
+            max-height: 115px;
+            overflow: auto;
+            padding: 4px;
+            gap: 4px;
+        }
+
+        .hunter-chip {
+            padding: 5px 8px;
+            gap: 2px 6px;
+            font-size: 0.82rem;
+            background: #0f2930;
+        }
+
+        .hunter-chip.active {
+            background: #253530;
+        }
+
+        .hunter-chip small {
+            grid-column: 1 / -1;
+        }
+
+        .turn-timeline-panel {
+            grid-template-columns: 1.35fr 1fr;
+            align-items: end;
+            font-size: 0.88rem;
+        }
+
+        .turn-summary, .chronicle {
+            max-height: 114px;
+            overflow: auto;
+            grid-template-columns: 1fr;
+            gap: 4px;
+            padding: 8px 10px;
+        }
+
+        .turn-summary-stats {
+            justify-content: start;
+        }
+
+        .scene-minimap {
+            bottom: 152px;
+        }
+    }
+}
+
+@media (max-width: 1199px) {
+    .app-root .action-nudge {
+        display: none;
+    }
+}
+
+@media (max-width: 1024px) {
+    .app-root:has(.relic-scene) .scene-layer {
+        height: min(66vh, 550px);
+        min-height: 350px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+    }
+
+    .app-root .scene-view-controls {
+        left: 10px;
+        top: 10px;
+        gap: 3px;
+        padding: 4px;
+    }
+
+    .app-root .scene-view-controls button {
+        padding: 0 5px;
+    }
+
+    .app-root .scene-objective-panel {
+        left: 10px;
+        top: 62px;
+        max-height: 50%;
+        overflow: auto;
+        width: min(224px, calc(100% - 20px));
+        padding: 8px;
+        gap: 4px;
+    }
+
+    .app-root .scene-objective-panel small {
+        font-size: 0.75rem;
+    }
+
+    .app-root .scene-interaction-prompt,
+    .app-root .scene-pickup-prompt {
+        position: static;
+        transform: none;
+    }
+}
+
+@media (max-width: 1024px) and (orientation: landscape) {
+    .app-root:has(.relic-scene) .scene-layer {
+        height: 100dvh;
+        min-height: 300px;
+        align-items: flex-end;
+    }
+
+    .app-root .scene-interaction-prompt,
+    .app-root .scene-pickup-prompt {
+        width: min(240px, 32vw);
+    }
+
+    .app-root .scene-objective-panel {
+        top: auto;
+        bottom: 10px;
+        width: min(23vw, 200px);
+    }
+}
+
+.side-panel .panel-label {
+    display: block;
+    margin-bottom: 3px;
+}

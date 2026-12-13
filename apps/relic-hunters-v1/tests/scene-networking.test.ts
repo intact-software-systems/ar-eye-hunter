@@ -128,7 +128,11 @@ describe('Relic scene realtime motion networking', () => {
 
     it('sends local avatar motion through a Rallar room realtime channel', async () => {
         const runtime = sceneRuntime();
-
+        const snapshot: RelicPublicSnapshot = {
+            ...createSceneSnapshot(),
+            map: [{ id: 'entrance', name: 'Entrance', kind: 'entrance', x: 2, z: -1, neighbors: [] }]
+        };
+        runtime.snapshot.value = snapshot;
         await broadcastLocalPosition(runtime);
 
         expect(rallarMock.room).toHaveBeenCalledWith(expect.objectContaining({
@@ -157,6 +161,18 @@ describe('Relic scene realtime motion networking', () => {
             })
         );
         expect(runtime.motion.diagnostics.lastSendStatus).toBe('sent');
+        const receiver = sceneRuntime();
+        receiver.snapshot.value = snapshot;
+        receiver.localPlayerId.value = 'bob-session';
+        const [payload] = rallarMock.roomSend.mock.calls[0];
+        expect(applyRelicMotionPayload({
+            runtime: receiver,
+            payload,
+            senderPeerId: 'alice-session',
+            receivedAtEpochMs: 1000
+        })).toBe(true);
+        const received = receiver.motion.buffer.sample('alice-session', 1100);
+        expect(received?.position).toEqual([31.65, 0.65, -15.7]);
     });
 
     it('does not send motion until a realtime room lane has a ready peer', async () => {
@@ -270,10 +286,15 @@ describe('Relic scene realtime motion networking', () => {
                 ox: 1.2,
                 oz: -0.8
             }),
-            createSceneSnapshot()
+            {
+                ...createSceneSnapshot(),
+                map: [{ id: 'entrance', name: 'Entrance', kind: 'entrance', x: 2, z: -1, neighbors: [] }]
+            }
         );
 
-        expect(position).toEqual([1.2, 0.65, -0.8]);
+        expect(position?.[0]).toBeCloseTo(31.6);
+        expect(position?.[1]).toBe(0.65);
+        expect(position?.[2]).toBeCloseTo(-16);
     });
 
     it('pushes received realtime motion into the Rallar Motion buffer', () => {
@@ -428,6 +449,7 @@ function sceneRuntime(): RelicScenePositionRuntime {
 
 function createSceneSnapshot(): RelicPublicSnapshot {
     return {
+        tournament: null,
         protocolVersion: 1,
         gameId: 'room-1',
         roomId: 'room-1',
@@ -468,7 +490,8 @@ function createRoomState(transportState: 'flowing' | 'halted'): ReturnType<Ralla
             status: member.status,
             isOwner: member.role === 'owner',
             isOnline: true,
-            sessionIds: [member.principalId]
+            sessionIds: [member.principalId],
+            topicGrants: {}
         })),
         currentRoomId: gameRoomRef.groupId,
         currentRoomRef: gameRoomRef,

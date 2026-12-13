@@ -4,16 +4,25 @@ import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/brows
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import { newALMulticastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import {
+    newALMulticastMessage,
+    newALUnicastMessage,
+    type ALMessage
+} from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundControlAdmissionResult, ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { describe, expect, it, vi } from 'vitest';
-
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import {
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import {
     createOriginOverlay,
@@ -56,7 +65,7 @@ const KIND_SENDS = {
 } as const satisfies Record<string, { readonly options: RoomSendOptions; readonly grantedTopics: RtcGrantedTopicReader; }>;
 const STRATEGIES = ['rtc', 'rtc-with-ws-fallback'] as const satisfies readonly Strategy[];
 const RECEIPTS = ['receiptless', 'receipted'] as const satisfies readonly Receipt[];
-const SENDS = (['receiptless', 'receipted'] as const).flatMap((receipt) => STRATEGIES.map((strategy) => [receipt, strategy] as const));
+const SENDS = RECEIPTS.flatMap((receipt) => STRATEGIES.map((strategy) => [receipt, strategy] as const));
 
 /**
  * T6: what the RTC origin of a room send states when its sender `a` has left the room. The page's room cache decides
@@ -188,6 +197,7 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
  * send was held, sent or handed to WS before the page read its leave, or an earlier origin refusal answers it first.
  */
 describe('a left member\'s room send the origin\'s own refusal does not reach (T6)', () => {
+    // Advancing fake time cannot complete a WebCrypto signature. Wait for admission on signed sends.
     useFakeClock();
 
     /**
@@ -202,6 +212,7 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
             const fixture = createLeftSenderFixture(before);
             fixture.origin.overlays.delete('room');
             const handle = fixture.send(createRoomSend(`held-${receipt}`, receipt), 'rtc');
+            await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
             await vi.advanceTimersByTimeAsync(100);
             expect(handle.lifecycle().state).toBe('accepted');
             const settledBeforeLeave = fixture.origin.settlements.length;
@@ -320,6 +331,7 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
             const fixture = createLeftSenderFixture(before);
             fixture.afterLegAdmitted(() => fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a')));
             const handle = fixture.send(createRoomSend(`admitted-${receipt}-${strategy}`, receipt), strategy);
+            await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
             await vi.advanceTimersByTimeAsync(TTL_MS);
 
             expect(handle.lifecycle()).toMatchObject({

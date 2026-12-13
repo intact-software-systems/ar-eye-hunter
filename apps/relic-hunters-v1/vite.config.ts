@@ -3,17 +3,21 @@ import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
+
+const directory = import.meta.dirname;
+
 export default defineConfig({
-    plugins: [react()],
+    plugins: [react(), createGameAssetPlugin(directory)],
     envPrefix: ['VITE_', 'API_'],
     resolve: {
         alias: {
-            '@relic-hunters': path.resolve(__dirname, '../../packages/relic-hunters'),
-            '@shared-react': path.resolve(__dirname, '../../packages/shared-react'),
-            '@shared-web': path.resolve(__dirname, '../../packages/shared-web'),
-            '@shared-server': path.resolve(__dirname, '../../packages/shared-server'),
-            '@shared-graph': path.resolve(__dirname, '../../packages/shared-graph'),
-            '@shared': path.resolve(__dirname, '../../packages/shared')
+            '@relic-hunters': path.resolve(directory, '../../packages/relic-hunters'),
+            '@shared-react': path.resolve(directory, '../../packages/shared-react'),
+            '@shared-web': path.resolve(directory, '../../packages/shared-web'),
+            '@shared-server': path.resolve(directory, '../../packages/shared-server'),
+            '@shared-graph': path.resolve(directory, '../../packages/shared-graph'),
+            '@shared': path.resolve(directory, '../../packages/shared')
         }
     },
     server: {
@@ -34,7 +38,8 @@ export default defineConfig({
         rolldownOptions: {
             input: { app: 'index.html', 'seat-alert-worker': 'seat-alert-worker.js' },
             output: {
-                entryFileNames: chunk => chunk.name === 'seat-alert-worker' ? 'seat-alert-worker.js' : 'assets/[name]-[hash].js',
+                entryFileNames: (chunk) =>
+                    chunk.name === 'seat-alert-worker' ? 'seat-alert-worker.js' : 'assets/[name]-[hash].js',
                 manualChunks(id) {
                     if (id.includes('@babylonjs/core')) {
                         return 'babylon';
