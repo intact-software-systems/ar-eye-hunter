@@ -3,8 +3,7 @@ import {
     mkdtempSync,
     readFileSync,
     realpathSync,
-    renameSync,
-    rmSync
+    renameSync
 } from 'node:fs';
 import {
     isAbsolute,
@@ -17,7 +16,11 @@ import { isApiJsonObject, type ApiJsonValue } from '../../packages/shared/api/ap
 import { Either } from '../../packages/shared/resilience/Either.ts';
 import { toError } from '../../packages/shared/resilience/to-error.ts';
 
-import { computeDigest, prepareGameAssets } from './prepare-game-assets.ts';
+import {
+    computeDigest,
+    prepareGameAssets,
+    removeAssetStaging
+} from './prepare-game-assets.ts';
 import type { PreparedLayout } from './read-game-layouts.ts';
 import {
     parseAssetKey,
@@ -90,7 +93,7 @@ export async function authorGameAsset(
             return await stageExport({ source, command, exporter: request.exporter, stage }, run);
         }
         finally {
-            rmSync(stage, { recursive: true, force: true });
+            await removeAssetStaging(stage);
         }
     }
     catch (error) {

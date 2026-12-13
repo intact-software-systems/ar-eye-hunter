@@ -104,12 +104,16 @@ async function publishGameAssets(
         return Either.ofRight({ directory, index, layouts });
     }
     finally {
-        try {
-            await rm(staging, { recursive: true, force: true });
-        }
-        catch (error) {
-            console.warn(`Could not remove staging directory ${staging}. ${String(error)}`);
-        }
+        await removeAssetStaging(staging);
+    }
+}
+
+export async function removeAssetStaging(staging: string) {
+    try {
+        await rm(staging, { recursive: true, force: true });
+    }
+    catch (error) {
+        console.warn(`Could not remove staging directory ${staging}. ${String(error)}`);
     }
 }
 

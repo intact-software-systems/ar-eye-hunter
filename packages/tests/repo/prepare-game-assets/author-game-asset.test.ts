@@ -1,3 +1,4 @@
+import { Document, NodeIO } from '@gltf-transform/core';
 import {
     cpSync,
     existsSync,
@@ -11,6 +12,7 @@ import {
     symlinkSync,
     writeFileSync
 } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -22,6 +24,8 @@ import {
 
 import { authorGameAsset } from '../../../../scripts/prepare-game-assets/author-game-asset.ts';
 import { computeDigest } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
+
+vi.mock('node:fs/promises', { spy: true });
 
 const id = 'signal-pillar';
 const directory = 'assets/3d/signal-pillar';
@@ -96,6 +100,26 @@ it('prepares both consumers, replacing only the selected GLB', async () => {
     expect(existsSync(join(root, 'apps/first/.artifacts'))).toBe(false);
 });
 
+it('preserves the published export and warns when staging cleanup fails', async ({ onTestFinished }) => {
+    const path = join(root, glb);
+    writeFileSync(path, 'old');
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(rm).mockImplementation(async (directory, options) => {
+        if (readFileSync(path).equals(candidate)) {
+            throw new Error('cleanup denied');
+        }
+        rmSync(directory, options);
+    });
+    onTestFinished(() => {
+        vi.mocked(rm).mockReset();
+        warning.mockRestore();
+    });
+    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    expect(readFileSync(path).equals(candidate)).toBe(true);
+    expect(result.right?.digest, result.left).toBe(computeDigest(candidate));
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('cleanup denied'));
+});
+
 it('keeps the original when the second consumer rejects the model', async () => {
     writeFileSync(join(root, glb), 'old');
     writeFileSync(join(root, 'apps/second/game-assets.json'), JSON.stringify([{ id, budget: { ...budget, bytes: 1 } }]));
@@ -106,21 +130,31 @@ it('keeps the original when the second consumer rejects the model', async () => 
 });
 
 it('resolves a new binding against the candidate layout', async () => {
-    const key = 'layouts/vault-bay';
-    const layout = 'assets/3d/' + key;
-    cpSync(layout, join(root, layout), { recursive: true });
-    writeFileSync(join(root, 'apps/second/game-layouts.json'), '["vault-bay"]');
-    const description = join(root, layout, 'layout.json');
-    writeFileSync(description, readFileSync(description, 'utf8').replace('PillarWest', 'PillarLeft'));
-    const bytes = readFileSync(layout + '/vault-bay.glb');
-    bytes.write('PillarLeft', bytes.indexOf('PillarWest'));
+    const key = 'layouts/hall';
+    const layout = join(root, 'assets/3d', key);
+    mkdirSync(layout, { recursive: true });
+    writeFileSync(join(root, 'apps/second/game-layouts.json'), '["hall"]');
+    writeFileSync(join(layout, 'hall.blend'), 'scene');
+    writeFileSync(join(layout, 'hall.glb'), 'obsolete');
+    writeFileSync(
+        join(layout, 'layout.json'),
+        JSON.stringify({
+            id: 'hall',
+            creator: 'Studio',
+            sourceRevision: '2',
+            rights: 'Original',
+            placements: [{ id: 'left', anchor: 'PillarLeft', model: id }]
+        })
+    );
+    const scene = new Document();
+    scene.createScene().addChild(scene.createNode('PillarLeft').setTranslation([2, 0, 4]));
     run.mockImplementationOnce(async (args) => {
         expect(args.at(-1)).toBe('layout');
-        writeFileSync(args[args.length - 2], bytes);
+        writeFileSync(args[args.length - 2], await new NodeIO().writeBinary(scene));
     });
     const result = await authorGameAsset({ root, args: ['export', key], exporter }, run);
     expect(result.right?.prepared?.second).toMatchObject({
-        placements: expect.arrayContaining([expect.objectContaining({ anchor: 'PillarLeft', translation: expect.any(Array) })])
+        placements: [expect.objectContaining({ anchor: 'PillarLeft', translation: [2, 0, 4] })]
     });
 });
 
