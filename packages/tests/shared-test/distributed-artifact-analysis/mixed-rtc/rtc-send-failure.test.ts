@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 
+import type { RallarBlackBoxTestError } from '../../../../shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+
 import {
     computeFailedDistributedRunAnalysis,
     createControlRunSnapshot,
@@ -81,4 +83,73 @@ it('links a send command failure to retained control evidence when the streams a
         title: 'RTC send resolved no peers',
         evidenceFile: 'control-run.json'
     });
+});
+
+function createRecipeChildren(sendError: RallarBlackBoxTestError) {
+    const success = { startedAtEpochMs: 2, endedAtEpochMs: 3, durationMs: 1, ok: true, status: 'ok' };
+    return [
+        { ...success, commandId: 'rtc-absence-ensure-group', kind: 'http.request' },
+        { ...success, commandId: 'rtc-absence-ensure-member', kind: 'http.request' },
+        { ...success, commandId: 'rtc-absence-connect', kind: 'rtc.connect' },
+        {
+            ...success,
+            commandId: 'mixed-settle',
+            kind: 'loop',
+            value: { commandId: 'mixed-settle', iterations: 0, childResultCount: 0, passed: 0, failed: 0, cancelled: false, results: [] }
+        },
+        { commandId, kind: 'rtc.send', ok: false, status: 'failed', startedAtEpochMs: 4, endedAtEpochMs: 5, durationMs: 1, error: sendError }
+    ];
+}
+
+function computeNestedSendAnalysis(sendError: RallarBlackBoxTestError) {
+    const identity = { runId: 'run', agentId: 'sender', commandId: 'distributed-dist-run-start-sender-rtc-absence-wait-recipe' };
+    const recipeId = 'rtc-absence-wait-recipe';
+    const start = { phase: 'start' as const, agentId: 'sender', commandId: identity.commandId, recipeId, queuedAtEpochMs: 1 };
+    const result = createResultEnvelope({
+        ...identity,
+        kind: 'recipe.run',
+        ok: false,
+        startedAtEpochMs: 2,
+        durationMs: 5,
+        error: { code: 'RALLAR_BLACK_BOX_RECIPE_FAILED', message: 'Recipe failed.' },
+        value: { recipeId, results: createRecipeChildren(sendError) }
+    });
+    const artifacts = toDistributedRunArtifactFiles({
+        distributedRun: createDistributedRunSnapshot({
+            distributedRunId: 'dist-run',
+            controlRunId: 'run',
+            agentIds: ['sender'],
+            state: 'failed',
+            commandLinks: [start],
+            completedAtEpochMs: 8
+        }),
+        controlRun: createControlRunSnapshot({
+            runId: 'run',
+            commands: [createQueuedCommandSnapshot({ ...identity, queuedAtEpochMs: 1, command: { kind: 'recipe.run' } })],
+            results: [result]
+        })
+    });
+    return computeFailedDistributedRunAnalysis(artifacts, 123);
+}
+
+it('retains the structured RTC failure of a nested send after the settling loop', () => {
+    const analysis = computeNestedSendAnalysis(error);
+    expect(analysis.failure).toMatchObject({
+        category: 'command',
+        commandId,
+        title: 'RTC send resolved no peers',
+        minimalFixArea: 'RTC/TURN',
+        evidenceFile: 'control-run.json'
+    });
+    expect(analysis.spa?.report.firstFailure).toMatchObject({
+        commandId,
+        code: 'RALLAR_BB_RTC_NO_PEERS',
+        message: 'RALLAR_BB_RTC_NO_PEERS: RTC send resolved no target peers.'
+    });
+});
+
+it('keeps a generic command failure when only the message mentions the no-peers code', () => {
+    const analysis = computeNestedSendAnalysis({ code: 'RTC_OTHER', message: 'RALLAR_BB_RTC_NO_PEERS' });
+    expect(analysis.spa?.report.firstFailure?.code).toBe('RTC_OTHER');
+    expect(analysis.failure.title).toBe('Distributed command failed');
 });
