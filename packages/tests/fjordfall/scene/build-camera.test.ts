@@ -114,6 +114,35 @@ it('relabels the visible side when Right becomes front without moving the camera
     expect(build.camera.position.distanceTo(position)).toBeCloseTo(0);
 });
 
+it.each(['Top', 'Bottom'] as const)('retains the visible %s orientation after a forward change and reload', (view) => {
+    const session = tab();
+    const live = new BuildCamera(perspective(1.6), session);
+    live.open(workshop);
+    live.snap(view);
+    const before = live.camera.quaternion.clone();
+    const changed = { ...workshop, item: { ...item, forward: 1 } };
+    live.open(changed);
+    expect(live.camera.quaternion.angleTo(before)).toBeCloseTo(0);
+    const restored = new BuildCamera(perspective(1.6), session);
+    expect(restored.open(changed)).toBe('restored');
+    expect(restored.view).toBe(view);
+    expect(restored.camera.quaternion.angleTo(live.camera.quaternion)).toBeCloseTo(0);
+    expect(restored.angles.yaw).toBeCloseTo(live.angles.yaw);
+});
+
+it('keeps the visible 3D orientation when a rotated Build item is restored', () => {
+    const session = tab();
+    const live = new BuildCamera(perspective(1.6), session);
+    const placement = { ...workshop, mode: 'Build' as const };
+    live.open(placement);
+    const changed = { ...placement, item: { ...item, turns: 1 } };
+    live.open(changed);
+    live.flush();
+    const restored = new BuildCamera(perspective(1.6), session);
+    restored.open(changed);
+    expect(restored.camera.quaternion.angleTo(live.camera.quaternion)).toBeCloseTo(0);
+});
+
 it('snaps to a lower corner and supports screen-plane pan and zoom without losing the projection', () => {
     const build = new BuildCamera(perspective(1.3));
     build.open(workshop);

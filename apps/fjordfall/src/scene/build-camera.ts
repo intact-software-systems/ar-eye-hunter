@@ -73,6 +73,7 @@ export class BuildCamera {
     private key = '';
     private readonly poses: CameraPoses;
     private start?: { yaw: number; elevation: number; };
+    private revealing = false;
     view: CameraView | 'Free' = 'Free';
 
     constructor(camera: THREE.PerspectiveCamera, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
@@ -99,6 +100,7 @@ export class BuildCamera {
         this.item = item;
         this.floor = floor;
         this.start = undefined;
+        this.revealing = false;
         const pose = this.poses.read(key, cameraViews);
         if (pose && (item || pose.framing !== 'object')) {
             this.bounds = pose.framing === 'object' && item ? cameraBounds(item) : undefined;
@@ -169,8 +171,11 @@ export class BuildCamera {
         if (this.bounds && this.item) {
             center.sub(new THREE.Vector3(this.item.x, this.floor + this.bounds.height / 2, this.item.z));
         }
-        // Replacing the renderer during a transition must recover its destination, not a partial frame.
-        const angles = this.item && this.view !== 'Free' ? direction(this.view, this.item) : undefined;
+        // A named view can keep its screen orientation when forward changes. Only an unfinished
+        // transition needs the target angles instead of the actual ones.
+        const angles = (this.start || this.revealing) && this.item && this.view !== 'Free'
+            ? direction(this.view, this.item)
+            : undefined;
         this.poses.write(this.key, {
             view: this.view,
             framing: this.mapVisible ? 'map' : this.bounds ? 'object' : 'world',
@@ -233,6 +238,7 @@ export class BuildCamera {
         if (!this.item) {
             return;
         }
+        this.revealing = progress < 1;
         this.yaw = this.item.turns * quarter + 0.48 * progress;
         this.elevation = 0.33 * progress;
         this.project();

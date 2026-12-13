@@ -27,6 +27,10 @@ function ViewCube({ scene, studio }: Props) {
         const redraw = () => {
             const { yaw, elevation } = scene.angles;
             if (cube.current) {
+                cube.current.style.setProperty(
+                    '--face-camera',
+                    'rotateY(' + yaw + 'rad) rotateX(' + elevation + 'rad) translateZ(4px)'
+                );
                 cube.current.style.transform = 'rotateX(' + -elevation + 'rad) rotateY(' + -yaw + 'rad)';
             }
             setView(scene.view);
@@ -102,7 +106,8 @@ function ViewCube({ scene, studio }: Props) {
                                             name.includes('left') ? -1 : 1,
                                             name.includes('top') ? -1 : 1,
                                             name.startsWith('Back') ? -1 : 1
-                                        ].map((sign) => 'calc(var(--half) * ' + sign + ')').join(',') + ')'
+                                        ].map((sign) => 'calc(var(--half) * ' + sign + ')').join(',') +
+                                        ') var(--face-camera)'
                                 }}
                                 onClick={() => scene.snap(name)}
                             />

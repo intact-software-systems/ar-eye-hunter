@@ -116,3 +116,36 @@ function centerIsClear(element: Element) {
     const box = element.getBoundingClientRect();
     return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element;
 }
+
+test('the visible back corner is clickable on the default cube', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'View Back top left').click();
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Back top left');
+});
+
+test('single pointer Pan moves the model without changing its projection', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Front').click();
+    await button(page, 'Pan').click();
+    const stage = page.getByLabel('Creation workshop', { exact: true });
+    const box = (await stage.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + Math.min(box.width, box.height) * 0.44, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Front');
+    await button(page, 'Paint').click();
+    await stage.click();
+    await expect(button(page, 'Reset blocks')).toHaveCount(0);
+    await button(page, 'Focus').click();
+    await stage.click();
+    await expect(button(page, 'Reset blocks')).toBeAttached();
+});

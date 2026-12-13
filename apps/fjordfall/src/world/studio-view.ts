@@ -16,7 +16,7 @@ import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
 export type StudioMode = 'Draw' | 'Create' | 'Build' | 'Play';
-export const buildTools = ['Orbit', 'Add', 'Remove', 'Paint', 'Move', 'Camera'] as const;
+export const buildTools = ['Orbit', 'Pan', 'Add', 'Remove', 'Paint', 'Move', 'Camera'] as const;
 export type BuildTool = typeof buildTools[number];
 export interface StudioView {
     readonly world: FjordWorld;

@@ -166,8 +166,8 @@ function Shape(focus: RuleFocus) {
         <>
             <ObjectCommands {...focus} />
             <Depth studio={studio} item={item} />
-            <div className="row">
-                {(['Orbit', 'Add', 'Paint', 'Remove'] as const).map((value) => (
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+                {(['Orbit', 'Pan', 'Add', 'Paint', 'Remove'] as const).map((value) => (
                     <button
                         key={value}
                         aria-pressed={tool === value}
@@ -177,7 +177,7 @@ function Shape(focus: RuleFocus) {
                     </button>
                 ))}
             </div>
-            {tool !== 'Orbit' && tool !== 'Camera' && (
+            {tool !== 'Orbit' && tool !== 'Pan' && tool !== 'Camera' && (
                 <>
                     <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>
                     <Swatches studio={studio} />

@@ -35,7 +35,7 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         }
         return;
     }
-    if (view.partTool) {
+    if (view.partTool || view.tool === 'Pan') {
         return;
     }
     if (view.tool === 'Orbit' || hit?.id !== view.selected) {
@@ -92,6 +92,9 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         distance += Math.hypot(dx, dy);
         if (other) {
             scene.pinch(dx / 2, dy / 2, zoom);
+        }
+        else if (distance > 4 && (studio.snapshot().tool === 'Pan' || event.shiftKey)) {
+            scene.pinch(dx, dy, 1);
         }
         else if (distance > 4) {
             scene.orbit(-dx / 150, dy / 150, 1);
