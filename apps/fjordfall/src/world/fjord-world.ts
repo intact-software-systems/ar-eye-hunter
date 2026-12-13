@@ -44,6 +44,15 @@ export interface FjordWorld {
     readonly sketch: Sketch;
     readonly objects: readonly WorldObject[];
 }
+export function projectName(landscape: string, worlds: readonly FjordWorld[]) {
+    let name = landscape;
+    let number = 2;
+    while (worlds.some((world) => world.name === name)) {
+        name = landscape + ' ' + number++;
+    }
+    return name;
+}
+
 export function createWorld(id: string): FjordWorld {
     return { version: 1, landscape: 'cove', name: 'Fjordfall', id, sketch: createSketch(), objects: [] };
 }

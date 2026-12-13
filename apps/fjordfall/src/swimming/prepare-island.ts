@@ -2,8 +2,7 @@ import { copyWorld } from '../library/copy-world.ts';
 import { swimClearance } from '../play/swim.ts';
 import { starterTerrain } from '../terrain/landscapes.ts';
 import { lagoonSites } from '../terrain/swimming-water.ts';
-import { createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
-import { projectName } from '../world/project-name.ts';
+import { createWorld, projectName, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 export type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
 export function hasReleaseSite(world: FjordWorld, item: WorldObject) {
