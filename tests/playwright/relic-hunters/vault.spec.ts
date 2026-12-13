@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import type { ModelStatus } from '../../../packages/game-assets/adaptive-models.ts';
 import type { RelicCommand, RelicPublicSnapshot } from '../../../packages/relic-hunters/mod.ts';
@@ -38,7 +42,8 @@ async function enterVault(
 }
 
 async function readHunters(page: Page): Promise<ModelStatus[]> {
-    return (await readSceneModels(page)).placements.filter((model) => model.visible && model.id === 'rallar-explorer');
+    const { placements } = await readSceneModels(page);
+    return placements.filter(({ visible, id }) => visible && (id === 'rallar-explorer' || id === 'rallar-scout'));
 }
 
 async function waitForVisibleModels(page: Page): Promise<ModelStatus[]> {
@@ -63,7 +68,8 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 734, height: 343 
             }
         });
         await enterVault(page);
-        await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
+        await expect.poll(async () => (await readHunters(page)).map((model) => model.id).sort(), modelTimeout)
+            .toEqual(['rallar-explorer', 'rallar-scout']);
         const visible = await waitForVisibleModels(page);
         await page.screenshot({ path: test.info().outputPath('entry.png') });
         expect(requests.size).toBe(new Set(visible.map((model) => model.id + '.' + model.level)).size);
