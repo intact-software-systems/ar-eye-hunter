@@ -1,0 +1,31 @@
+.hud.top:has(.trial-instruction) {
+    flex-wrap: wrap;
+    max-width: min(34rem, calc(100% - 16px));
+    z-index: 2;
+}
+
+.trial-instruction {
+    flex-basis: 100%;
+    text-align: center;
+    color: var(--mint);
+    padding: 2px 6px;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+@media (max-width: 540px) {
+    .hud.top:has(.trial-instruction) strong {
+        order: 1;
+        flex-basis: 100%;
+        text-align: center;
+    }
+
+    .trial-instruction {
+        order: 2;
+        font-size: 14px;
+    }
+}
+
+.hud.top button.primary {
+    background: var(--mint);
+}

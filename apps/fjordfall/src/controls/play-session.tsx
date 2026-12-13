@@ -1,125 +1,49 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useState, type PointerEvent } from 'react';
-import { HostControls } from '../multiplayer/host-controls.tsx';
+import { useState, type PointerEvent } from 'react';
 
-import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
-import type { FjordScene } from '../scene/fjord-scene.ts';
+import { abilities, controlsMotion, type Ability } from '../abilities/ability.ts';
+import { HostControls } from '../multiplayer/host-controls.tsx';
 import type { Studio } from '../world/studio.ts';
-import { PlayerInput } from './player-input.ts';
+import type { PlayerInput } from './player-input.ts';
 import type { SoundBank } from './sound-bank.ts';
 
-interface SessionProps {
-    readonly scene: FjordScene;
-    readonly canvas: HTMLCanvasElement;
-    readonly studio: Studio;
-    readonly audio: SoundBank;
-}
-interface Display {
-    game?: PlayFrame['game'];
-    prompt: string;
-    speed: number;
-    driving: boolean;
-    occupied?: string;
-    message: string;
-    lit: boolean;
-    glow: string | undefined;
-}
-function computeDisplay(frame: PlayFrame, colours: ReadonlyMap<string, string>): Display {
-    let lit = false;
-    let glow: string | undefined;
-    for (const pose of frame.poses) {
-        if (pose.lit) {
-            lit = true;
-            if (pose.id === frame.occupied) {
-                glow = colours.get(pose.id);
-            }
-        }
-    }
-    return {
-        game: frame.game,
-        prompt: frame.prompt,
-        message: frame.message,
-        speed: Math.round(Math.abs(frame.speed) * 3.6),
-        occupied: frame.occupied,
-        driving: !!frame.occupied,
-        lit,
-        glow
-    };
-}
-function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
-    const { scene, studio, canvas, audio } = props;
-    const view = studio.snapshot();
-    const world = view.testing?.world ?? view.world;
-    const play = studio.room && !view.testing
-        ? undefined
-        : new SoloPlay(
-            world,
-            view.testing?.source,
-            view.testing?.label === 'Camera' ? true : view.testing?.candidate ? 'workshop' : false
-        );
-    const colours = new Map(world.objects.map((item) => [item.id, item.light]));
-    const detach = input.bind(canvas);
-    let then = performance.now();
-    let handle = 0;
-    let driving = false;
-    let previous = '';
-    let lightUntil = 0;
-    let glow: string | undefined;
-    let lastFrame: PlayFrame | undefined;
-    function render(now: number) {
-        const elapsed = Math.max(0, (now - then) / 1000);
-        then = now;
-        if (!play && studio.room?.access.paused) {
-            input.clear();
-        }
-        const sample = input.sample(driving, scene.aspect);
-        const frame = play ? play.advance(elapsed, sample) : studio.room?.play?.advance(elapsed, sample);
-        handle = requestAnimationFrame(render);
-        if (!frame) {
-            if (previous !== 'waiting') {
-                publish({
-                    message: 'Waiting for host…',
-                    prompt: '',
-                    speed: 0,
-                    driving: false,
-                    lit: false,
-                    glow: undefined
-                });
-                previous = 'waiting';
-            }
-            return;
-        }
+import { usePlaySession, type Display, type SessionProps } from './use-play-session.ts';
+import './trial-instructions.css';
 
-        if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
-            scene.play(frame, elapsed);
-            lastFrame = frame;
-        }
-        for (const sound of frame.sounds) {
-            audio.play(sound);
-        }
-        const display = computeDisplay(frame, colours);
-        if (display.lit) {
-            lightUntil = performance.now() + 550;
-            glow = display.glow;
-        }
-        else if (performance.now() < lightUntil) {
-            display.lit = true;
-            display.glow = glow;
-        }
-        driving = display.driving;
-        const signature = JSON.stringify(display);
-        if (signature !== previous) {
-            publish(display);
-            previous = signature;
-        }
+const instructions: Record<Ability, string> = {
+    Drive: 'Hold W or Gas to drive. Steer with A and D or the stick.',
+    Fly: 'Hold R or Ascend to lift off. Use Q or Descend to land.',
+    Float: 'Hold W or Gas to sail on water. Steer with A and D or the stick.',
+    'Light up': 'Get close and press E or tap Interact to switch the light on or off.',
+    'Play sound': 'Get close and press E or tap Interact to hear the sound.',
+    Bounce: 'Walk into your creation to launch yourself into the air. Step away to try again.',
+    'Open and close': 'Get close and press E or tap Interact to open it. Use it again to close.',
+    Follow: 'Walk away, then look back to see your creation follow you.',
+    Move: 'Watch your creation travel along its path and return to the start.',
+    'Pick up': 'Get close and press E or tap Interact to carry it. Press E or tap Drop to let go.',
+    Teleport: 'Walk into your creation to travel to the destination you chose.',
+    Spin: 'Watch your creation turn. Walk around it to see the spin from another angle.'
+};
+
+function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
+    const trial = studio.snapshot().testing;
+    const ability = abilities.find((name) => name === trial?.label);
+    if (!trial || !ability) {
+        return null;
     }
-    handle = requestAnimationFrame(render);
-    return () => {
-        cancelAnimationFrame(handle);
-        detach();
-        audio.stop();
-    };
+    let hint = instructions[ability];
+    if (hud.driving && (!controlsMotion(ability) || hud.occupied !== trial.source)) {
+        hint = 'Press E or tap Exit first. ' + hint;
+    }
+    else if (!hud.driving && controlsMotion(ability)) {
+        hint = 'Get close and press E or tap Drive to take control.';
+    }
+    if (ability === 'Play sound' && muted) {
+        hint = 'Turn sound on first. ' + hint;
+    }
+    return <div className="trial-instruction" role="note" aria-label={'How to try ' + ability}>{hint}</div>;
 }
+
 function Stick({ input }: { input: PlayerInput; }) {
     function move(event: PointerEvent<HTMLButtonElement>) {
         const target = event.currentTarget;
@@ -189,52 +113,47 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
     );
 }
 
-export function PlaySession(props: SessionProps) {
-    const { audio, studio, canvas, scene } = props;
-    const [input] = useState(() => new PlayerInput());
-    const [reset, setReset] = useState(0);
+interface SessionBarProps {
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+    readonly hud: Display;
+    readonly restart: () => void;
+}
+function SessionBar({ studio, audio, hud, restart }: SessionBarProps) {
     const [muted, setMuted] = useState(audio.muted);
-    const [hud, setHud] = useState<Display>({
-        prompt: '',
-        message: '',
-        driving: false,
-        lit: false,
-        glow: undefined,
-        speed: 0
-    });
-    useEffect(() => startSession({ audio, studio, canvas, scene }, input, setHud), [
-        audio,
-        studio,
-        canvas,
-        scene,
-        input,
-        reset
-    ]);
+    return (
+        <div className="hud top">
+            <PlayControls
+                studio={studio}
+                reset={() => studio.room && !studio.snapshot().testing ? studio.room.setPlaying(true) : restart()}
+            />
+            <button
+                aria-label="Mute"
+                aria-pressed={muted}
+                onClick={() => {
+                    audio.muted = !muted;
+                    setMuted(!muted);
+                    if (audio.muted) {
+                        audio.stop();
+                    }
+                    else {
+                        audio.unlock();
+                    }
+                }}
+            >
+                {muted ? <VolumeX /> : <Volume2 />}
+            </button>
+            <TrialInstructions studio={studio} hud={hud} muted={muted} />
+        </div>
+    );
+}
+
+export function PlaySession(props: SessionProps) {
+    const { studio, audio } = props;
+    const { input, hud, restart } = usePlaySession(props);
     return (
         <>
-            <div className="hud top">
-                <PlayControls
-                    studio={studio}
-                    reset={() =>
-                        studio.room && !studio.snapshot().testing ? studio.room.setPlaying(true) : setReset(reset + 1)}
-                />
-                <button
-                    aria-label="Mute"
-                    aria-pressed={muted}
-                    onClick={() => {
-                        audio.muted = !muted;
-                        setMuted(!muted);
-                        if (audio.muted) {
-                            audio.stop();
-                        }
-                        else {
-                            audio.unlock();
-                        }
-                    }}
-                >
-                    {muted ? <VolumeX /> : <Volume2 />}
-                </button>
-            </div>
+            <SessionBar studio={studio} audio={audio} hud={hud} restart={restart} />
             {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">
                     <HostControls room={studio.room} />
@@ -262,7 +181,7 @@ export function PlaySession(props: SessionProps) {
                 fly={!!(studio.snapshot().testing?.world ?? studio.snapshot().world).objects.find((o) =>
                     o.id === hud.occupied
                 )?.abilities?.enabled.includes('Fly')}
-            />{' '}
+            />
             {!hud.driving && (
                 <span className="key-hint">WASD move · Drag to look · Double-click to lock · Esc release</span>
             )}

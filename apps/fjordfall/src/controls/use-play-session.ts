@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+
+import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
+import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { StudioView } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
+import { PlayerInput } from './player-input.ts';
+import type { SoundBank } from './sound-bank.ts';
+
+export interface SessionProps {
+    readonly scene: FjordScene;
+    readonly canvas: HTMLCanvasElement;
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+}
+export interface Display {
+    game?: PlayFrame['game'];
+    prompt: string;
+    speed: number;
+    driving: boolean;
+    occupied?: string;
+    message: string;
+    lit: boolean;
+    glow: string | undefined;
+}
+const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
+
+interface PlaySessionState {
+    readonly input: PlayerInput;
+    readonly hud: Display;
+    readonly restart: () => void;
+}
+
+export function usePlaySession(props: SessionProps): PlaySessionState {
+    const { audio, studio, canvas, scene } = props;
+    const [input] = useState(() => new PlayerInput());
+    const [reset, setReset] = useState(0);
+
+    const [hud, setHud] = useState<Display>(idleDisplay);
+    useEffect(() => startSession({ audio, studio, canvas, scene }, input, setHud), [
+        audio,
+        studio,
+        canvas,
+        scene,
+        input,
+        reset
+    ]);
+    return { input, hud, restart: () => setReset((value) => value + 1) };
+}
+
+function computeDisplay(
+    frame: PlayFrame,
+    colours: ReadonlyMap<string, string>
+): Display {
+    let lit = false;
+    let glow: string | undefined;
+    for (const pose of frame.poses) {
+        if (pose.lit) {
+            lit = true;
+            if (pose.id === frame.occupied) {
+                glow = colours.get(pose.id);
+            }
+        }
+    }
+    return {
+        game: frame.game,
+        prompt: frame.prompt,
+        message: frame.message,
+        speed: Math.round(Math.abs(frame.speed) * 3.6),
+        occupied: frame.occupied,
+        driving: !!frame.occupied,
+        lit,
+        glow
+    };
+}
+function previewMode({ testing }: StudioView) {
+    if (testing?.label === 'Camera') {
+        return true;
+    }
+    return testing?.candidate ? 'workshop' : false;
+}
+
+function createDisplayReader(view: StudioView) {
+    const world = view.testing?.world ?? view.world;
+    const colours = new Map(world.objects.map((item) => [item.id, item.light]));
+    let lightUntil = 0;
+    let glow: string | undefined;
+    return (frame: PlayFrame, now: number) => {
+        const display = computeDisplay(frame, colours);
+        if (display.lit) {
+            lightUntil = now + 550;
+            glow = display.glow;
+        }
+        else if (now < lightUntil) {
+            display.lit = true;
+            display.glow = glow;
+        }
+        return display;
+    };
+}
+
+function startSession(props: SessionProps, input: PlayerInput, publish: (display: Display) => void) {
+    const { scene, studio, canvas, audio } = props;
+    const view = studio.snapshot();
+    const world = view.testing?.world ?? view.world;
+    const play = studio.room && !view.testing
+        ? undefined
+        : new SoloPlay(world, view.testing?.source, previewMode(view));
+    const displayFor = createDisplayReader(view);
+    const detach = input.bind(canvas);
+    let then = performance.now();
+    let handle = 0;
+    let driving = false;
+    let previous = '';
+    let lastFrame: PlayFrame | undefined;
+    function render(now: number) {
+        const elapsed = Math.max(0, (now - then) / 1000);
+        then = now;
+        if (!play && studio.room?.access.paused) {
+            input.clear();
+        }
+        const sample = input.sample(driving, scene.aspect);
+        const frame = play ? play.advance(elapsed, sample) : studio.room?.play?.advance(elapsed, sample);
+        handle = requestAnimationFrame(render);
+        if (!frame) {
+            if (previous !== 'waiting') {
+                publish({ ...idleDisplay, message: 'Waiting for host…' });
+                previous = 'waiting';
+            }
+            return;
+        }
+
+        if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
+            scene.play(frame, elapsed);
+            lastFrame = frame;
+        }
+        for (const sound of frame.sounds) {
+            audio.play(sound);
+        }
+        const display = displayFor(frame, now);
+        driving = display.driving;
+        const signature = JSON.stringify(display);
+        if (signature !== previous) {
+            publish(display);
+            previous = signature;
+        }
+    }
+    handle = requestAnimationFrame(render);
+    return () => {
+        cancelAnimationFrame(handle);
+        detach();
+        audio.stop();
+    };
+}
