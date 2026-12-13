@@ -116,7 +116,7 @@ it('shows the affected prior seat before accepting a live offer and leaves entry
     } finally { await act(async () => root.unmount()); }
 });
 
-it('shows the current host attendance, the next expiry and a start control, then removes them on handover', async () => {
+it('limits host attendance to the current room and makes it read-only during clock recovery', async () => {
     const schedule = { liveStandby: true as const, revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
     const nextExpiry = 3_660_000;
     const selected = {
@@ -150,6 +150,24 @@ it('shows the current host attendance, the next expiry and a start control, then
         await act(async () => start?.click());
         expect(owner.act).toHaveBeenCalledWith('start-session');
         await act(async () => notify.listener?.({ ...state, selected }));
+        expect(container.querySelector('[aria-label="Live attendance"]')).toBeNull();
+
+        const expired = { ...selected, attendance: { ...state.selected.attendance, offered: 0, nextDeadlineEpochMs: null } };
+        const other = { ...state.selected, roomRef: { ...selected.roomRef, groupId: 'another' } };
+        const reconnecting = {
+            ...state,
+            selected: null,
+            sessions: [other, expired],
+            reconnectingRoom: selected.roomRef,
+            error: 'Remote clock request exceeds the allowed round-trip time.'
+        };
+        await act(async () => notify.listener?.(reconnecting));
+        const totals = container.querySelectorAll('[aria-label="Live attendance"]');
+        expect([...totals].map((panel) => panel.textContent)).toEqual([expect.stringContaining('Outstanding offers0')]);
+        expect(totals[0]?.querySelector('time, button')).toBeNull();
+        expect(container.querySelector('[aria-label="Session details"]')).toBeNull();
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe(reconnecting.error);
+        await act(async () => notify.listener?.({ ...reconnecting, sessions: [other, selected] }));
         expect(container.querySelector('[aria-label="Live attendance"]')).toBeNull();
     } finally { await act(async () => root.unmount()); }
 });

@@ -308,6 +308,39 @@ describe('scheduled-session browser ownership', () => {
         expect(test.api.read).toHaveBeenCalledTimes(reads);
     });
 
+    it('keeps the current room identifiable for directory attendance while clock recovery blocks the watched preview', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(1_000);
+        const test = new ScheduleBrowserFixture();
+        const attendance = { checkedIn: 2, awaitingEntry: 0, offered: 1, waiting: 0, nextDeadlineEpochMs: 61_000 };
+        const hosted = { ...preview, attendance, canEnter: true };
+        test.api.list.mockResolvedValue({ sessions: [hosted], nextKey: null });
+        test.api.read.mockResolvedValue(hosted);
+        await test.owner.start();
+        await test.owner.select(ref);
+        const expired = {
+            ...hosted,
+            serverNowEpochMs: 61_000,
+            attendance: { ...attendance, offered: 0, nextDeadlineEpochMs: null }
+        };
+        test.api.list.mockResolvedValue({ sessions: [expired], nextKey: null });
+        const samples = vi.spyOn(globalThis, 'fetch').mockImplementation(slowClockResponse);
+        cleanups.push(() => samples.mockRestore());
+        test.readConnectionGeneration.mockImplementation(readClockConnection);
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(test.owner.getState()).toMatchObject({
+            sessions: [expired],
+            selected: null,
+            reconnectingRoom: ref,
+            error: 'Remote clock request exceeds the allowed round-trip time.'
+        });
+        test.readConnectionGeneration.mockResolvedValue('connection-2');
+        test.api.read.mockRejectedValue(new ApiHttpError('GET', '/session', 403, 'Forbidden'));
+        await test.owner.refresh();
+        expect(test.owner.getState()).not.toHaveProperty('reconnectingRoom');
+        expect(test.owner.getState().selected).toBeNull();
+    });
+
     it.each([
         { failure: 'HTTP 401', response: new Response(null, { status: 401 }) },
         { failure: 'invalid JSON', response: new Response('{') },
