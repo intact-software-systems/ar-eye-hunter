@@ -11,6 +11,11 @@ import { isJsonObject } from '../../../packages/shared-test/rallar-bb-test/distr
 
 import { createCloudflareLaunchScript, hostedEndpoints } from './join-mixed-rtc-agent.ts';
 
+export interface CloudflareCollection {
+    readonly observations: readonly MixedRtcObservation[];
+    readonly complete: boolean;
+}
+
 const execute = promisify(execFile);
 const readSamples = `async ({page})=>{
     const browser=page.context().browser();
@@ -82,28 +87,34 @@ export class CloudflareSessions {
         return true;
     }
 
-    async readObservations(signal: AbortSignal): Promise<MixedRtcObservation[] | undefined> {
+    async readObservations(signal: AbortSignal): Promise<CloudflareCollection> {
         const observations: MixedRtcObservation[] = [];
+        let complete = true;
         for (const [session, agentId] of this.sessions) {
-            const result = await runBrowserScript(session, readSamples, signal);
+            if (signal.aborted) {
+                return { observations, complete: false };
+            }
+            const result = await runBrowserScript(session, readSamples, signal).catch(() => null);
             if (
                 !isJsonObject(result) || result.runId !== this.runId || result.agentId !== agentId ||
                 !Array.isArray(result.samples)
             ) {
-                return undefined;
+                complete = false;
+                continue;
             }
             for (const sample of result.samples) {
                 if (!isJsonObject(sample) || sample.agentId !== undefined || sample.runId !== undefined) {
-                    return undefined;
+                    complete = false;
+                    continue;
                 }
                 const decoded = decodeObservation(this.runId, { ...sample, agentId, runId: this.runId }, this.roster);
                 if (!decoded.length) {
-                    return undefined;
+                    complete = false;
                 }
                 observations.push(...decoded);
             }
         }
-        return observations;
+        return { observations, complete };
     }
 
     async close(): Promise<number> {

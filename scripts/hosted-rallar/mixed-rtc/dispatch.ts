@@ -1,8 +1,11 @@
 import type { MixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import type { MixedQualification } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-qualification.ts';
-import type { MixedRtcObservation } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 
-import { CloudflareSessions, isCloudflareIdle } from './cloudflare-sessions.ts';
+import {
+    CloudflareSessions,
+    isCloudflareIdle,
+    type CloudflareCollection
+} from './cloudflare-sessions.ts';
 import {
     cancelWorkflow,
     readBranchCommit,
@@ -11,7 +14,11 @@ import {
     waitForRunner,
     watchWorkflow
 } from './github-workflow.ts';
-import { decodeDispatchPlan, matchesDeployment, type DispatchPlan } from './qualification-plan.ts';
+import {
+    decodeDispatchPlan,
+    matchesDeployment,
+    type DispatchPlan
+} from './qualification-plan.ts';
 
 type StopReason =
     | MixedQualification['stopReason']
@@ -60,7 +67,7 @@ class HostedTrial {
     private readonly signal: AbortSignal;
     private readonly sessions: CloudflareSessions;
     private workflow: boolean | undefined;
-    private cloudflare: readonly MixedRtcObservation[] | undefined;
+    private cloudflare: CloudflareCollection | undefined;
     private stopReason: StopReason = 'workflow';
 
     constructor(id: string, fleet: MixedFleet, signal: AbortSignal) {
@@ -87,11 +94,11 @@ class HostedTrial {
             evidence = await readQualification({
                 id: this.id,
                 fleet: this.fleet,
-                cloudflare: this.cloudflare ?? [],
+                cloudflare: this.cloudflare?.observations ?? [],
                 signal: this.signal
             })
                 .catch(() => undefined);
-            if (this.workflow && this.cloudflare && evidence) {
+            if (this.workflow && this.cloudflare?.complete && evidence) {
                 this.stopReason = evidence.stopReason;
             }
         }
@@ -99,6 +106,7 @@ class HostedTrial {
             ...evidence,
             runId: this.id,
             workflow: this.workflow,
+            cloudflareCollectionComplete: this.cloudflare?.complete,
             acquired,
             deleted,
             cleanup,

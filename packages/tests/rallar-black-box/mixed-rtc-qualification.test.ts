@@ -1,5 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -99,6 +104,45 @@ it.each([
     }
 });
 
+it('rejects disconnected GitHub pairs even when all 26 directed sends arrived', () => {
+    const result = simulate('disconnected', approval);
+    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    expect(summary).toMatchObject({
+        planned: 10,
+        stopReason: 'delivery',
+        delivery: { passed: false, sent: 26, received: 26 }
+    });
+    expect(result.status).toBe(1);
+    expect(result.events).not.toContain('dispatch30');
+});
+
+it.each(
+    [
+        ['failedRead', 9],
+        ['malformedRead', 9],
+        ['mixedSamples', 10]
+    ] as const
+)('retains validated ICE and stops after incomplete Cloudflare collection on %s', (scenario, measured) => {
+    const result = simulate(scenario, approval);
+    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    expect(summary).toMatchObject({
+        planned: 10,
+        passed: false,
+        stopReason: 'evidence',
+        cloudflareCollectionComplete: false,
+        delivery: { passed: true, sent: 50, received: 50 },
+        sampled: measured,
+        measured,
+        routes: [{ route: 'TURN', samples: measured, measured, medianMs: 10, p95Ms: 10 }],
+        acquired: 5,
+        deleted: 5,
+        cleanup: true,
+        idle: true
+    });
+    expect(result.status).toBe(1);
+    expect(result.events).not.toContain('dispatch30');
+});
+
 it('ends after the authorized 5+5 and accounts for setup across both cohorts', () => {
     const result = simulate('success', ['--qualify', '5', ...pins, '--peak', '5', '--cloudflare-minutes', '90']);
     expect(result.status, result.output).toBe(0);
@@ -196,8 +240,10 @@ function writeArtifacts(root: string, size: number, scenario: string) {
 }
 
 function createFleetReceipt(size: number, scenario: string, observers: readonly { agentId: string; }[]) {
-    const inside = { planned: 0, sent: 0, received: 0, missing: 0, duplicates: 0 };
-    const cross = { planned: size * size / 4, sent: size * size / 4, received: size * size / 4, missing: 0, duplicates: 0 };
+    const disconnected = scenario === 'disconnected' && size === 10;
+    const targets = disconnected ? [1, 1, 1, 1, 1, 5, 4, 4, 4, 4] : undefined;
+    const delivered = (count: number) => ({ planned: count, sent: count, received: count, missing: 0, duplicates: 0 });
+    const cross = delivered(disconnected ? 1 : size * size / 4);
     return {
         ...(scenario === 'fleetConflict' ? { githubToCloudflare: false } : {}),
         passed: scenario !== 'loss',
@@ -209,15 +255,15 @@ function createFleetReceipt(size: number, scenario: string, observers: readonly 
         unavailableAgents: [],
         agents: observers.map(({ agentId }, i) => ({
             agentId,
-            targets: scenario === 'impossible' && i < 2 ? [9, 1][i] : size / 2,
+            targets: scenario === 'impossible' && i < 2 ? [9, 1][i] : targets?.[i] ?? size / 2,
             noPeers: false,
             withoutResult: 0,
             notSent: 0,
             sentWithoutReceipt: 0
         })),
         delivery: {
-            githubToGithub: inside,
-            cloudflareToCloudflare: inside,
+            githubToGithub: delivered(disconnected ? 4 : 0),
+            cloudflareToCloudflare: delivered(disconnected ? 20 : 0),
             githubToCloudflare: cross,
             cloudflareToGithub: scenario === 'loss'
                 ? { ...cross, received: cross.received - 1, missing: 1 }
@@ -310,6 +356,11 @@ execute:*)
  id=$(printf '%02d' $((n/2+i)))
  if [ "$SCENARIO" = wrongAgent ]; then id=99; fi
  samples='[{"selected":true,"local":"relay","remote":"host","currentRoundTripTime":0.01}]'
+ case "$SCENARIO:$4" in
+ failedRead:10-5) echo private >&2; exit 1 ;;
+ malformedRead:10-2) samples='[{"selected":false}]' ;;
+ mixedSamples:10-2) samples='[{"selected":false},{"selected":true,"local":"relay","remote":"host","currentRoundTripTime":0.01}]' ;;
+ esac
  if [ "$SCENARIO" = unknown ]; then samples='[{"selected":true,"local":"host","currentRoundTripTime":0}]'; fi
  if [ "$SCENARIO" = badWrapper ]; then echo '{"success":false,"result":{"samples":[]}}'; exit 0; fi
  if [ "$SCENARIO" = unmeasured ]; then samples='[{"selected":true,"local":"relay"}]'; fi

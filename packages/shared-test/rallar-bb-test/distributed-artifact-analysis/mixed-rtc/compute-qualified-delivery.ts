@@ -121,7 +121,8 @@ function fitsProvider(
     opposite: readonly number[],
     { within, cross }: ProviderTraffic
 ): boolean {
-    if (within % 2 !== 0) {
+    // Contract the other provider to one vertex. Connecting it and these agents needs at least one edge per agent.
+    if (within % 2 !== 0 || within / 2 + cross < targets.length) {
         return false;
     }
     let total = 0;
