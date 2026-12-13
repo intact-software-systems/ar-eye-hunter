@@ -38,12 +38,49 @@
 }
 
 .hud.swim-actions {
-    top: 84px;
-    left: 16px;
+    top: 14px;
+    right: 14px;
     gap: 6px;
-    flex-wrap: wrap;
-    max-width: calc(100% - 32px);
+    max-width: calc(100% - 260px);
 }
-@media(max-width:700px) {
-    .hud.swim-actions { top: 72px; left: 6px; font-size: 13px; }
+
+@media (max-width: 900px) {
+    .hud.swim-actions {
+        top: 6px;
+        right: 6px;
+        max-width: calc(100% - 238px);
+        gap: 4px;
+        font-size: 13px;
+    }
+
+    .hud.swim-actions > button {
+        padding: 2px 6px;
+        line-height: 1.15;
+    }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+    .hud.swim-actions {
+        top: auto;
+        bottom: 144px;
+        left: 6px;
+        margin: auto;
+        width: max-content;
+        max-width: calc(100% - 12px);
+    }
+}
+
+@media (max-width: 700px) and (orientation: landscape) {
+    .hud.top:has(~ .swim-actions) {
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    .hud.top:has(~ .swim-actions) button {
+        padding: 6px;
+    }
+
+    .hud.swim-actions {
+        max-width: calc(100% - 200px);
+    }
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
+import { button, hasTroutAndWater, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
 
 test('release a swimming copy and keep the original drawing private', async ({ page }) => {
     await page.goto('/');
@@ -728,27 +728,7 @@ test('the orange trout stays vivid against blue-green water in a paused preview'
     const preview = page.getByLabel('Swimming preview');
     await expect.poll(async () => {
         const png = await preview.screenshot();
-        return page.evaluate(async (bytes) => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + bytes;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            const w = canvas.width = image.width, h = canvas.height = image.height;
-            const context = canvas.getContext('2d')!;
-            context.drawImage(image, 0, 0);
-            const pixels = context.getImageData(0, 0, w, h).data;
-            let orange = 0, turquoise = 0;
-            for (let i = 0; i < pixels.length; i += 4) {
-                const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-                if (r > 165 && r > g + 48 && g > b + 12) {
-                    orange++;
-                }
-                if (g > r + 45 && b > r + 45) {
-                    turquoise++;
-                }
-            }
-            return orange > w * h * .003 && turquoise > w * h * .2;
-        }, png.toString('base64'));
+        return page.evaluate(hasTroutAndWater, png.toString('base64'));
     }, { timeout: 6000 }).toBe(true);
     await picture(page, 'water-colour');
 });
@@ -772,3 +752,42 @@ for (const landscape of ['Snowlands', 'Sky Islands']) {
         expect(world.objects[0].swim?.mode).toBe('Free swim');
     });
 }
+
+test('keep fish actions clear of the island skyline, reticle and movement controls when rotating', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const action of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    const size = page.viewportSize()!;
+    for (
+        const viewport of [size, { width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }]
+    ) {
+        await page.setViewportSize(viewport);
+        for (const name of ['Follow fish', 'Become fish', 'Add another', 'Edit fish']) {
+            const action = button(page, name);
+            await expect(action).toBeInViewport({ ratio: 1 });
+            const rect = (await action.boundingBox())!;
+            expect(rect.height).toBeGreaterThanOrEqual(44);
+            expect(
+                rect.y + rect.height <= 70 ||
+                    (rect.y >= viewport.height * .6 && rect.y + rect.height <= viewport.height - 135),
+                name + ' at ' + viewport.width
+            ).toBe(true);
+            await action.click({ trial: true });
+        }
+        await button(page, 'Edit world').click({ trial: true });
+        await button(page, 'Camera').click({ trial: true });
+    }
+    await picture(page, 'shore-landscape');
+});

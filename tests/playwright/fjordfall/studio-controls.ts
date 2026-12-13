@@ -29,3 +29,25 @@ export function loseGraphicsContext(node: HTMLCanvasElement) {
     document.addEventListener('recover', () => extension.restoreContext(), { once: true });
     extension.loseContext();
 }
+
+export async function hasTroutAndWater(bytes: string) {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bytes;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const w = canvas.width = image.width, h = canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, w, h).data;
+    let orange = 0, turquoise = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+        if (r > 165 && r > g + 48 && g > b + 12) {
+            orange++;
+        }
+        if (g > r + 45 && b > r + 45) {
+            turquoise++;
+        }
+    }
+    return orange > w * h * .003 && turquoise > w * h * .2;
+}
