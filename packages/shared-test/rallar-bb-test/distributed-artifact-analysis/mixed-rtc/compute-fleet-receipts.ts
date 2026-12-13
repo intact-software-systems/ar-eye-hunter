@@ -154,7 +154,7 @@ function describeAgent(
         targets: sender.targets.length,
         noPeers: sender.noPeers,
         withoutResult: sender.targets.filter((peer) => !sender.reported.has(peer)).length,
-        notSent: sender.targets.filter((peer) => sender.reported.has(peer) && !sender.sent.has(peer)).length,
+        notSent: sender.notSent,
         sentWithoutReceipt,
         formation
     };

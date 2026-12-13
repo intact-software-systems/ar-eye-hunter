@@ -15,8 +15,16 @@ import {
     type FleetCommandRuntime,
     type FleetCommandScope
 } from './decode-fleet-command-runtime.ts';
-import { decodeFleetRecipe, type FleetRecipeObservation, type FleetRecipeStep } from './decode-fleet-recipe.ts';
-import { isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
+import {
+    decodeFleetRecipe,
+    type FleetRecipeObservation,
+    type FleetRecipeStep
+} from './decode-fleet-recipe.ts';
+import {
+    isJsonObject,
+    matchesMixedConnection,
+    toMixedStartCommandId
+} from './decode-mixed-rtc-evidence.ts';
 
 export interface FleetCommands {
     readonly results: ReadonlyMap<FleetCommandId, FleetCommandResult>;
@@ -111,20 +119,15 @@ function matchesSuccessValue(command: FleetCommand, value: JsonComparisonObject)
             return matchesIfRecorded(value.cancelled, false) && matchesIfRecorded(value.timedOut, false);
         case 'loop':
             return true;
+        case 'rtc.connect':
+            return matchesMixedConnection(value);
     }
     if (!matchesIfRecorded(value.connection, 'absenceRtc') || !matchesIfRecorded(value.transport, 'realtime')) {
         return false;
     }
-    if (command.kind === 'rtc.send') {
-        const observation = value.sendObservation;
-        return observation === undefined || (isJsonObject(observation) && observation.commandId === command.commandId &&
-            observation.kind === command.kind && observation.ok === true && observation.errorCode === undefined &&
-            matchesIfRecorded(observation.transport, 'realtime') && matchesIfRecorded(observation.status, 'sent') &&
-            isNonnegativeNumber(observation.durationMs));
-    }
-    return (
-        matchesIfRecorded(value.status, 'connected') &&
-        matchesIfRecorded(value.actor, value.clientId) &&
-        (value.readiness === undefined || (isJsonObject(value.readiness) && value.readiness.ready === true))
-    );
+    const observation = value.sendObservation;
+    return observation === undefined || (isJsonObject(observation) && observation.commandId === command.commandId &&
+        observation.kind === command.kind && observation.ok === true && observation.errorCode === undefined &&
+        matchesIfRecorded(observation.transport, 'realtime') && matchesIfRecorded(observation.status, 'sent') &&
+        isNonnegativeNumber(observation.durationMs));
 }

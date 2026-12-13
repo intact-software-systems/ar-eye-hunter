@@ -30,6 +30,7 @@ export interface Agent {
     readonly session: string;
     readonly targets: readonly string[];
     readonly targetsConsistent: boolean;
+    readonly notSent: number;
     readonly sent: ReadonlySet<string>;
     readonly sendSucceeded: boolean;
     readonly positiveControl: Receipt | undefined;
@@ -54,6 +55,7 @@ interface AgentEvidence {
 
 export interface SendTargets {
     readonly peers: readonly string[];
+    readonly notSent: number;
     readonly sent: ReadonlySet<string>;
     readonly commandSucceeded: boolean;
     readonly reported: ReadonlySet<string>;
@@ -108,13 +110,14 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
             agentId: id,
             runId,
             session: connection.sessionId,
-            scoped: start.scoped && targetsConsistent
+            scoped: start.scoped && connection.scoped && targetsConsistent
         }),
         id,
         github,
         client: connection.clientId,
         session: connection.sessionId,
         targets: targets.peers,
+        notSent: targets.notSent,
         targetsConsistent,
         readyAtConnect: ready && targets.declared ? new Set(ready.listed) : undefined,
         noPeers: targets.noPeers,
@@ -133,6 +136,7 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
     if (!send || send.actor !== clientId || send.roomId !== runId || !peerIds || !Array.isArray(send.results)) {
         return {
             peers: [],
+            notSent: 0,
             sent,
             reported,
             commandSucceeded: false,
@@ -141,6 +145,7 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
             consistent: false
         };
     }
+    const nonSends = new Set<string>();
     let allKnownOutcomes = true;
     let peerFailed = false;
     for (const target of send.results) {
@@ -160,6 +165,9 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
         if (status === 'sent') {
             sent.add(target.peerId);
         }
+        else {
+            nonSends.add(target.peerId);
+        }
     }
     const { listed: peers, strictSet } = peerIds;
     const noPeers = send.status === 'no-peers';
@@ -167,5 +175,6 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
     const consistent = strictSet !== undefined && allKnownOutcomes && send.status === expectedStatus &&
         reported.size === send.results.length && [...reported].every((peer) => strictSet.has(peer));
     const commandSucceeded = consistent && !noPeers && !peerFailed;
-    return { peers, sent, reported, commandSucceeded, noPeers, declared: true, consistent };
+    const notSent = [...nonSends].filter((peer) => peers.includes(peer) && !sent.has(peer)).length;
+    return { peers, sent, reported, notSent, commandSucceeded, noPeers, declared: true, consistent };
 }

@@ -14,7 +14,7 @@ import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-ar
 const agentId = 'github-01';
 const roomRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'trial' };
 const room = {
-    state: 'partial',
+    state: 'connecting',
     desiredPeerIds: ['private-ready', 'private-pending', 'private-closed', 'private-sent'],
     readyPeerIds: ['private-ready', 'private-sent']
 };
@@ -36,7 +36,13 @@ const connectedReceiver = {
     }
 };
 
-function replay(changes: JsonComparisonObject, envelope: JsonComparisonObject = {}, receiver = false) {
+interface ReplayOptions {
+    readonly connection?: JsonComparisonObject;
+    readonly connectRecord?: JsonComparisonObject;
+    readonly receiver?: boolean;
+}
+
+function replay(changes: JsonComparisonObject, envelope: JsonComparisonObject = {}, options: ReplayOptions = {}) {
     const commandId = 'distributed-dist-trial-start-github-01-rtc-absence-wait-recipe';
     const value = {
         transport: 'realtime',
@@ -55,7 +61,8 @@ function replay(changes: JsonComparisonObject, envelope: JsonComparisonObject = 
         ok: true,
         kind: 'rtc.connect',
         commandId: 'rtc-absence-connect',
-        value: { roomId: 'trial', clientId: 'private-client', sessionId: 'private-self' }
+        ...options.connectRecord,
+        value: { roomId: 'trial', clientId: 'private-client', sessionId: 'private-self', ...options.connection }
     };
     const send = { commandId: 'rtc-absence-send-control', kind: 'rtc.send', ok: false, status: 'failed', value, ...envelope };
     const fullResult = { commandId, ok: false, value: { results: [connect, send] } };
@@ -63,7 +70,7 @@ function replay(changes: JsonComparisonObject, envelope: JsonComparisonObject = 
     return computeFleetReceipts({
         runId: 'trial',
         roster: { github: [agentId], cloudflare: ['cloudflare-02'] },
-        rows: receiver ? [...rows, connectedReceiver] : rows,
+        rows: options.receiver ? [...rows, connectedReceiver] : rows,
         events: []
     });
 }
@@ -122,7 +129,6 @@ it.each([
     { results: [results[0], results[0]] },
     { results: [{ ...results[0], laneId: 'other' }] },
     { results: [{ ...results[0], peerId: 'private-foreign' }] },
-    { results: [{ ...results[0], result: { status: 'invalid' } }] },
     { peerIds: [...peerIds, 'private-self'] },
     { peerIds: [...peerIds, 'private-outside'] }
 ])('withholds selected coverage for malformed or foreign result %#', (changes) => {
@@ -133,10 +139,51 @@ it.each([
     expect(report.passed).toBe(false);
 });
 
+it('keeps an unknown result distinct from an omission and a recognized non-send', () => {
+    const invalid = { ...results[0], result: { status: 'invalid' } };
+    const report = replay({ results: [invalid, results[1]] });
+    expect(report.agents[0]).toMatchObject({ selectedResults: null, notSent: 0, withoutResult: 3, selection: { status: 'invalid' } });
+    expect(report.diagnosis).toMatchObject({ invalidResultAgents: 1, notSent: 0, withoutResult: 3, omissions: { unknownSelection: 3 } });
+    expect(report.delivery).toEqual(replay({}).delivery);
+    expect(report.passed).toBe(false);
+});
+
+it('counts a recognized non-send once per declared peer and never alongside a send', () => {
+    const duplicate = replay({ peerIds: [...peerIds, 'private-closed'], results: [...results, results[0], { ...results[0], peerId: 'private-sent' }] });
+    expect(duplicate.agents[0]).toMatchObject({ selectedResults: null, notSent: 1 });
+    expect(duplicate.diagnosis.notSent).toBe(1);
+    expect(duplicate.passed).toBe(false);
+});
+
+it.each([
+    { actor: 'private-other' },
+    { connection: 'other' },
+    { transport: 'other' },
+    { laneId: 'other' },
+    { status: 'failed' },
+    { readiness: { ready: false } }
+])('withholds attribution for contradictory final connection metadata %#', (connection) => {
+    const report = replay({}, {}, { connection });
+    expect(report.agents[0]).toMatchObject({ selectedResults: null, selection: { status: 'invalid', omissions: { unknownSelection: 3 } } });
+    expect(report.diagnosis.omissions.unknownSelection).toBe(3);
+    expect(report.delivery).toEqual(replay({}).delivery);
+    expect(report.passed).toBe(false);
+});
+
 it('does not accept a replayed or wrong command', () => {
     for (const envelope of [{ replayed: true }, { kind: 'wait' }, { agentId: 'other' }]) {
         expect(replay({}, envelope).agents[0].selection.status).toBe('invalid');
     }
+});
+
+it('checks the recorded connection actor against the connected client', () => {
+    const report = replay({}, {}, { connectRecord: { actor: 'other' } });
+    expect(report.agents[0]).toMatchObject({ selectedResults: null, selection: { status: 'invalid', omissions: { unknownSelection: 3 } } });
+});
+
+it.each(['connecting', 'failed'])('rejects %s for an empty desired set', (state) => {
+    const report = replay({ selection: { source: 'explicit', room: { state, desiredPeerIds: [], readyPeerIds: [] } } });
+    expect(report.agents[0]).toMatchObject({ selectedResults: 2, selection: { status: 'invalid', omissions: { unknownSelection: 3 } } });
 });
 
 function diagnose(artifact: object, expectedStatus = 0) {
@@ -256,7 +303,7 @@ it('refuses conflicting or duplicated stored counts and does not echo private va
 });
 
 it('counts a sent result without a receipt only for a known recipient', () => {
-    const report = replay({}, {}, true);
+    const report = replay({}, {}, { receiver: true, connection: { actor: 'private-client' } });
     expect(report.agents[0].sentWithoutReceipt).toBe(1);
     expect(report.diagnosis).toMatchObject({ selectedResults: 2, notSent: 1, withoutResult: 3, sentWithoutReceipt: 1 });
     expect(report.delivery.githubToCloudflare).toMatchObject({ sent: 1, received: 0, missing: 1 });
@@ -266,6 +313,10 @@ it.each([
     { state: 'open', readyPeerIds: room.readyPeerIds },
     { state: 'failed', readyPeerIds: room.readyPeerIds },
     { state: 'degraded', readyPeerIds: [] },
+    { state: 'degraded', readyPeerIds: room.desiredPeerIds },
+    { state: 'connecting', readyPeerIds: room.desiredPeerIds },
+    { state: 'off', readyPeerIds: [] },
+    { state: 'partial', readyPeerIds: room.readyPeerIds },
     { state: 'partial', readyPeerIds: [] },
     { state: 'partial', readyPeerIds: room.desiredPeerIds }
 ])('withholds all omission attribution for impossible $state readiness %#', ({ state, readyPeerIds }) => {

@@ -12,6 +12,7 @@ export interface Receipt {
 }
 
 interface Connection {
+    readonly scoped: boolean;
     readonly clientId: string;
     readonly sessionId: string;
     readonly readyPeerIds: JsonValue | undefined;
@@ -84,9 +85,12 @@ export function decodeMixedStart(
 
 export function decodeConnection(runId: string, results: readonly JsonComparisonObject[]): Connection | undefined {
     const command = decodeCommand(results, 'rtc-absence-connect');
-    const connection = command?.ok ? command.value : undefined;
+    if (!command?.ok) {
+        return undefined;
+    }
+    const { record, value: connection } = command;
     if (
-        !connection || connection.roomId === undefined ||
+        connection.roomId === undefined ||
         !matchesFleetRoom(connection, { ...mixedRtcRoomScope, groupId: runId }) ||
         typeof connection.clientId !== 'string' ||
         !connection.clientId.trim() || typeof connection.sessionId !== 'string' || !connection.sessionId.trim()
@@ -94,10 +98,21 @@ export function decodeConnection(runId: string, results: readonly JsonComparison
         return undefined;
     }
     return {
+        scoped: matchesMixedConnection(connection) &&
+            (record.actor === undefined || record.actor === connection.clientId) &&
+            (connection.laneId === undefined || connection.laneId === 'realtime'),
         clientId: connection.clientId,
         sessionId: connection.sessionId,
         readyPeerIds: isJsonObject(connection.readiness) ? connection.readiness.readyPeerIds : undefined
     };
+}
+
+export function matchesMixedConnection(value: JsonComparisonObject): boolean {
+    return (value.connection === undefined || value.connection === 'absenceRtc') &&
+        (value.transport === undefined || value.transport === 'realtime') &&
+        (value.status === undefined || value.status === 'connected') &&
+        (value.actor === undefined || value.actor === value.clientId) &&
+        (value.readiness === undefined || (isJsonObject(value.readiness) && value.readiness.ready === true));
 }
 
 export function decodeReceipt(

@@ -151,17 +151,22 @@ function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend):
 
 function matchesRoomReadiness(state: string, peers: FleetRoomPeers): boolean {
     const ready = peers.ready.size;
+    const desired = peers.desired.size;
+    // Send selection passes only laneId. Lazy mode requires every desired peer, even for an empty layout.
     switch (state) {
         case 'open':
-            return ready === peers.desired.size;
-        case 'partial':
-            return ready > 0 && ready < peers.desired.size;
+            return ready === desired;
+        case 'connecting':
+            return ready < desired;
         case 'failed':
-            return ready === 0;
+            return ready === 0 && desired > 0;
         case 'degraded':
-            return ready > 0;
-        default:
-            // The remaining states depend on observations outside the selection snapshot.
+            return ready > 0 && ready < desired;
+        case 'halted':
+        case 'idle':
+            // Authoritative halt and layout acceptance take precedence over peer counts.
             return true;
+        default:
+            return false;
     }
 }
