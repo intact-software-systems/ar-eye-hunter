@@ -83,7 +83,9 @@ export class CreationMesh {
         transform(
             this.motion,
             this.pivot,
-            this.whole && tool?.part === this.whole.id ? tool.pose ?? restPose : restPose
+            (this.whole && tool?.part === this.whole.id) || (tool?.gesture?.kind === 'Record' && !tool.part)
+                ? tool.pose ?? restPose
+                : restPose
         );
         for (const piece of this.pieces) {
             transform(piece.surface.mesh, piece.pivot, piece.selected ? tool?.pose ?? restPose : restPose);

@@ -23,7 +23,10 @@ export interface PartTool {
     readonly part: string;
     readonly blocks: readonly number[];
     readonly isolate: boolean;
-    readonly gesture?: { readonly kind: 'Pivot'; readonly hit?: { block: number; x: number; y: number; }; };
+    readonly gesture?: { readonly kind: 'Record'; readonly clip?: AnimationClip; } | {
+        readonly kind: 'Pivot';
+        readonly hit?: { block: number; x: number; y: number; };
+    };
     readonly pose?: PartPose;
     readonly subtract: boolean;
     readonly shape: SelectionStroke['tool'] | 'Orbit';

@@ -96,6 +96,11 @@ function usePlayback({ part, clip, studio }: ClipFocus) {
     }, [studio, part, clip, playing]);
     return { playing, play, time, seek };
 }
+export function RecordingPreview(focus: ClipFocus) {
+    const { playing, play } = usePlayback(focus);
+    return <button onClick={() => play(!playing)}>{playing ? 'Stop replay' : 'Replay recording'}</button>;
+}
+
 function Playback(focus: ClipFocus) {
     const { clip, part, studio } = focus;
     const { playing, play, time, seek } = usePlayback(focus);
