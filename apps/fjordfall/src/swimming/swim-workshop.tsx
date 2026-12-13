@@ -1,4 +1,4 @@
-import { Fish, Waves } from 'lucide-react';
+import { Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { type Swimming, type SwimPoint } from '../play/swim.ts';
@@ -11,6 +11,7 @@ import { hasReleaseSite, prepareIsland, releaseDestinations, type Destination } 
 import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
+import { SwimRecipe } from './swim-recipe.tsx';
 import { SwimmerParts } from './swimmer-parts.tsx';
 import './swim-workshop.css';
 
@@ -145,17 +146,14 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                                 {paused ? 'Resume preview' : 'Pause preview'}
                             </button>
                         </div>
-                        {step === 0 && (
-                            <>
-                                <span>Give {item.name} a way to move.</span>
-                                <button className="primary" onClick={() => setStep(1)}>
-                                    <Fish />Swim
-                                </button>
-                            </>
-                        )}
+                        {step === 0 && <SwimRecipe item={source} choose={() => setStep(1)} />}
                         {step === 1 && (
                             <>
-                                <SwimmerParts item={source} design={design} change={setDesign} />
+                                <SwimmerParts
+                                    item={source}
+                                    design={design}
+                                    change={setDesign}
+                                />
                                 <PersonalityPicker value={personality} choose={setPersonality} />
                                 <label>
                                     Speed{' '}

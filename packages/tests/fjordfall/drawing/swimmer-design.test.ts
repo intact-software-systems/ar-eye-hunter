@@ -89,3 +89,21 @@ it('suggests only a tail on a small hand-drawn swimmer without an eye or top fin
     expect(model.parts?.map((p) => p.name)).toEqual(['Tail']);
     expect(validateParts(model)).toEqual([]);
 });
+
+it('offers light wood for a painted fish and uses it only on request', () => {
+    expect(suggestSwimmer(source)?.material).toBe('Wood');
+    expect(designSwimmer(source, options).material).toBeUndefined();
+    const model = designSwimmer(source, { ...options, useMaterial: true });
+    expect(model.material).toBe('Wood');
+    expect(model.sketch).toEqual(source.sketch);
+    expect(source.material).toBeUndefined();
+});
+it('matches the dominant visible finish and respects explicit physics or material', () => {
+    const steel = { ...source, sketch: { ...source.sketch, grid: source.sketch.grid.map((ink, i) => ink && i >= 26 * GRID_SIZE ? ink + 32 : ink) } };
+    expect(suggestSwimmer(steel)?.material).toBe('Metal');
+    expect(designSwimmer(steel, { ...options, useMaterial: true }).material).toBe('Metal');
+    const chosen = { ...steel, material: 'Rubber' as const };
+    expect(suggestSwimmer(chosen)?.material).toBeUndefined();
+    expect(designSwimmer(chosen, { ...options, useMaterial: true }).material).toBe('Rubber');
+    expect(suggestSwimmer({ ...steel, physics: { weight: 1, grip: 1, restitution: 0, gravity: 9 } })?.material).toBeUndefined();
+});

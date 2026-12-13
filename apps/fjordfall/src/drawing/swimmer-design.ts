@@ -1,10 +1,12 @@
 import { restPose } from '../parts/animation.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { AREA, computeVolume, GRID_SIZE, type Sketch } from './extrusion.ts';
+import { AREA, computeVolume, GRID_SIZE } from './extrusion.ts';
 import { fishProfile } from './fish-profile.ts';
+import { roundSketch } from './round-sketch.ts';
 
 export interface SwimmerDesign {
+    readonly useMaterial?: boolean;
     readonly flip: boolean;
     readonly rounded: boolean;
     readonly tail: boolean;
@@ -16,32 +18,32 @@ export function suggestSwimmer(item: WorldObject) {
     if (item.parts || item.camera) {
         return;
     }
-    return fishProfile(item.sketch, computeVolume(item.sketch));
+    const volume = computeVolume(item.sketch);
+    const profile = fishProfile(item.sketch, volume);
+    if (!profile) {
+        return;
+    }
+    return { ...profile, material: suggestedMaterial(item, volume.cells) };
 }
 
-function round(sketch: Sketch) {
-    const overrides: Record<number, number> = {};
-    const { grid, depth } = sketch;
-    for (let i = 0; i < AREA; i++) {
-        if (!grid[i]) {
-            continue;
-        }
-        const x = i % GRID_SIZE;
-        for (let inset = 1; inset < depth / 2; inset++) {
-            if (
-                x >= inset && x + inset < GRID_SIZE && grid[i - inset] && grid[i + inset] &&
-                grid[i - inset * GRID_SIZE] && grid[i + inset * GRID_SIZE]
-            ) {
-                continue;
-            }
-            for (let layer = 0; layer <= Math.floor((depth - 1) / 2) - inset; layer++) {
-                overrides[i + layer * AREA] = 0;
-                overrides[i + (depth - layer - 1) * AREA] = 0;
-            }
-            break;
+function suggestedMaterial(item: WorldObject, cells: Uint8Array) {
+    if (item.material || item.physics) {
+        return;
+    }
+    const counts = { Paint: 0, Steel: 0, Timber: 0, Glass: 0 };
+    for (const ink of cells) {
+        if (ink) {
+            counts[item.sketch.palette[ink - 1].material]++;
         }
     }
-    return { ...sketch, overrides };
+    const most = Math.max(...Object.values(counts));
+    if (counts.Steel === most) {
+        return 'Metal' as const;
+    }
+    if (counts.Glass === most) {
+        return 'Glass' as const;
+    }
+    return 'Wood' as const;
 }
 
 function makePart(name: string, blocks: number[], pivot: number): ObjectPart {
@@ -86,6 +88,10 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
     if (!options || item.parts || item.camera) {
         return item;
     }
+    const material = options.useMaterial && suggestSwimmer(item)?.material;
+    if (material) {
+        item = { ...item, material };
+    }
     if (options.flip) {
         const mirror = (offset: number) => offset + GRID_SIZE - 1 - 2 * (offset % GRID_SIZE);
         const grid = sketch.grid.map((_, i) => sketch.grid[mirror(i)]);
@@ -95,7 +101,7 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
         sketch = { ...sketch, grid, overrides };
     }
     if (options.rounded && !Object.keys(sketch.overrides).length) {
-        sketch = round(sketch);
+        sketch = roundSketch(sketch);
     }
     const volume = computeVolume(sketch);
     const shape = fishProfile(sketch, volume);

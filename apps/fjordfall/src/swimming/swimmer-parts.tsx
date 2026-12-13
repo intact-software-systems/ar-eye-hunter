@@ -9,6 +9,7 @@ interface Props {
 }
 export function SwimmerParts({ item, design, change }: Props) {
     const suggestion = useMemo(() => suggestSwimmer(item), [item]);
+    const material = suggestion?.material;
     const fresh = !Object.keys(item.sketch.overrides).length;
     if (item.parts || item.camera) {
         return <small>Your existing parts and camera settings stay in place.</small>;
@@ -37,7 +38,7 @@ export function SwimmerParts({ item, design, change }: Props) {
             <label>
                 <input
                     type="checkbox"
-                    checked={design[key]}
+                    checked={!!design[key]}
                     onChange={(event) => change({ ...design, [key]: event.target.checked })}
                 />
                 {label}
@@ -54,6 +55,11 @@ export function SwimmerParts({ item, design, change }: Props) {
                 {suggestion?.eye !== undefined && option('eye', 'Eye')}
                 {fresh && item.sketch.depth >= 3 && option('rounded', 'Round edges')}
                 {option('flip', 'Flip copy')}
+                {material &&
+                    option(
+                        'useMaterial',
+                        { Wood: 'Wood · lighter', Metal: 'Metal · heavier', Glass: 'Glass · standard weight' }[material]
+                    )}
             </div>
             <small>Only the released copy changes. Swimmers move left in the preview.</small>
             <button onClick={() => change()}>Use whole shape</button>
