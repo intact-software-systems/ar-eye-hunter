@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+
+test('inspect the game rig on steps, change quality mid-gesture and switch game builds', async ({ page }) => {
+    await page.goto('http://127.0.0.1:5718/');
+    await page.getByRole('link', { name: 'Pose viewer' }).click();
+    const status = page.locator('#status');
+    await expect(status).toHaveText(/AR Eye Hunter · LOD/);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const left = page.getByRole('slider', { name: 'Left foot' });
+    await expect(left).toHaveValue('8');
+    await page.getByRole('button', { name: 'Level ground' }).click();
+    await expect(left).toHaveValue('0');
+    await left.press('ArrowRight');
+    await expect(left).toHaveValue('1');
+    await page.getByLabel('Reach with right hand').check();
+    await page.getByLabel('Look at target').check();
+    const error = page.locator('#error');
+    await expect(error).toHaveText('0.0 cm');
+    const depth = page.getByRole('slider', { name: 'Forward' });
+    await depth.press('End');
+    await expect(error).toHaveText(/^[1-9]\d+\.\d cm$/);
+    await page.getByLabel('Reach with right hand').uncheck();
+    await expect(error).toHaveText('—');
+    await page.getByLabel('Gait').selectOption({ label: 'Walk' });
+    await page.getByRole('button', { name: 'Interact' }).click();
+    await page.getByLabel('Quality').selectOption('low');
+    await expect(status).toHaveText('AR Eye Hunter · LOD 3');
+    await expect(page.locator('#body')).toHaveText('Walk');
+    await expect(page.locator('#count')).toHaveText('1');
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const model = page.getByLabel('Game pose');
+    const plain = await model.screenshot();
+    const lamp = page.getByLabel('Helmet lamp');
+    const guard = page.getByLabel('Shoulder guard');
+    await lamp.check();
+    const equipped = await model.screenshot();
+    expect(equipped.equals(plain)).toBe(false);
+    await guard.check();
+    expect((await model.screenshot()).equals(equipped)).toBe(false);
+    await expect(page.locator('#count')).toHaveText('1');
+    await page.getByLabel('Selection').selectOption({ label: 'Relic Hunters' });
+    await expect(status).toHaveText('Relic Hunters · LOD 3');
+    await expect(guard).toBeChecked();
+    await expect(page.locator('#count')).toHaveText('0');
+    await page.getByLabel('Selection').selectOption({ label: 'Relic Hunters · Scout' });
+    await expect(page.getByRole('heading', { name: 'Ridgeline scout' })).toBeVisible();
+    await expect(status).toHaveText('Relic Hunters · LOD 3');
+    await expect(page.locator('#body')).toHaveText('Walk');
+    await page.getByRole('link', { name: 'Asset studio' }).click();
+    await expect(page.getByLabel('Three.js model')).toBeVisible();
+});
+
+test('compare the fern screen in both renderers without loading it for a bare pose', async ({ page }) => {
+    const panels: string[] = [];
+    page.on('response', (response) => {
+        if (response.url().includes('/fern-screen.') && response.ok()) {
+            panels.push(response.url());
+        }
+    });
+    await page.goto('http://127.0.0.1:5718/');
+    await page.getByRole('button', { name: 'Fern screen' }).click();
+    await expect(page.getByRole('status').first()).toContainText('LOD 0');
+    await page.getByLabel('Quality').selectOption('low');
+    await expect(page.getByRole('status').first()).toContainText('LOD 3');
+    expect(new Set(panels).size).toBe(2);
+    await page.getByRole('link', { name: 'Pose viewer' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByLabel('Quality').selectOption('low');
+    await expect(page.locator('#status')).toHaveText('AR Eye Hunter · LOD 3');
+    const pose = page.getByLabel('Game pose');
+    const before = await pose.screenshot();
+    expect(panels).toHaveLength(2);
+    const show = page.getByLabel('Fern screen');
+    await show.check();
+    await expect.poll(() => panels.length).toBe(3);
+    expect(panels[2]).toBe(panels[1]);
+    await expect.poll(async () => (await pose.screenshot()).equals(before)).toBe(false);
+    await show.uncheck();
+    await expect.poll(async () => (await pose.screenshot()).equals(before)).toBe(true);
+});

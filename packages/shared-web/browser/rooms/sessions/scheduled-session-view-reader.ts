@@ -25,7 +25,7 @@ export namespace ScheduledSessionViewReader {
     }
 }
 
-/** Reads canonical page ranges and watched previews, anchoring phase deadlines at each response receipt. */
+/** Reads canonical page ranges and watched previews, anchoring deadlines at each response receipt. */
 export class ScheduledSessionViewReader {
     private readonly dependencies: Pick<
         RallarScheduledSessions.Dependencies,
@@ -114,16 +114,20 @@ export class ScheduledSessionViewReader {
     }
 }
 
-/** Anchor a server-observed phase when its response arrives, before waiting for other views. */
+/** A host can see an offer or entry expire before the next session phase, even without a watch notification. */
 function observeSessionDeadline(preview: GroupSessionPreview, receivedAtEpochMs: number): number | null {
     const timing = preview.timing;
-    const deadline = timing.phase === 'upcoming'
+    const phaseDeadline = timing.phase === 'upcoming'
         ? timing.lobbyOpensAtEpochMs
         : timing.phase === 'lobby'
         ? timing.startsAtEpochMs
         : timing.phase === 'start-ready'
         ? timing.reservationsExpireAtEpochMs
         : null;
+    const expiry = preview.attendance?.nextDeadlineEpochMs ?? null;
+    const deadline = expiry !== null && expiry > preview.serverNowEpochMs
+        ? earliestSessionDeadline(phaseDeadline, expiry)
+        : phaseDeadline;
     return deadline === null ? null : receivedAtEpochMs + deadline - preview.serverNowEpochMs;
 }
 

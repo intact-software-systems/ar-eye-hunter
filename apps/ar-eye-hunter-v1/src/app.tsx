@@ -1,11 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
-import { ArenaHud, ArenaPeers, ArenaScene, useArenaPresentation } from './arena-ui/arena-presentation.tsx';
+import {
+    ArenaHud,
+    ArenaPeers,
+    ArenaScene,
+    useArenaPresentation
+} from './arena-ui/arena-presentation.tsx';
 import { DiagnosticsDrawer } from './arena-ui/diagnostics-drawer.tsx';
 import { ArenaMatchOutcome } from './arena-ui/match-winner-overlay.tsx';
 import { PresenceToastStack } from './arena-ui/squad-link-chip.tsx';
 import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
+import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
 import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 
 export default function App() {
@@ -14,16 +20,18 @@ export default function App() {
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
+    const showScene = useArenaSceneEnabled(operationsOpen && !arena.session && !arena.roomId);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const diagnosticsAttributes = toArenaDiagnosticsAttributes(arena, diagnosticsOpen);
-    const winnerMatch = presentation.winnerMatch;
     return (
-        <main
-            className="app-root"
-            data-operations={operationsOpen ? 'open' : 'closed'}
-            {...diagnosticsAttributes}
-        >
-            <ArenaScene arena={arena} presentation={presentation} diagnosticsAttributes={diagnosticsAttributes} />
+        <main className="app-root" data-operations={operationsOpen ? 'open' : 'closed'} {...diagnosticsAttributes}>
+            {showScene
+                ? <ArenaScene arena={arena} presentation={presentation} diagnosticsAttributes={diagnosticsAttributes} />
+                : (
+                    <div className="arena-blocker">
+                        <div className="arena-blocker__panel">Close Ops to preview the arena.</div>
+                    </div>
+                )}
             <ArenaHud
                 arena={arena}
                 presentation={presentation}
@@ -54,7 +62,7 @@ export default function App() {
                 />
             )}
             <ArenaMatchOutcome
-                match={winnerMatch}
+                match={presentation.winnerMatch}
                 arena={arena}
                 onReturnToBracket={() => {
                     setOperationsOpen(true);
@@ -63,4 +71,25 @@ export default function App() {
             />
         </main>
     );
+}
+
+// Guest booking needs IndexedDB turns before it can send. Let Ops review a session link
+// before starting WebGL. Once started, the arena stays mounted across drawer changes.
+function useArenaSceneEnabled(guestOperationsOpen: boolean): boolean {
+    const [enabled, setEnabled] = useState(!guestOperationsOpen);
+    useEffect(() => {
+        if (enabled) {
+            return;
+        }
+        if (!guestOperationsOpen) {
+            setEnabled(true);
+            return;
+        }
+        return arenaRoomEntry.onChange(({ destination }) => {
+            if (destination?.intent !== 'preview-session') {
+                setEnabled(true);
+            }
+        });
+    }, [enabled, guestOperationsOpen]);
+    return enabled;
 }

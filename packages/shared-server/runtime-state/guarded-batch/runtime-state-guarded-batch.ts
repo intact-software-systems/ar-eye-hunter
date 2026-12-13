@@ -37,6 +37,19 @@ export interface RuntimeStateGuardedBatchExactUpdate extends RuntimeStateGuarded
     readonly expireAtTimestamp: number;
 }
 
+/**
+ * Effect only, behind a separate authority guard. Resolve the CAS revision in the statement snapshot
+ * when the exact value and expiry still match and the revision has not regressed. The value must
+ * identify an immutable incarnation whose lifecycle cannot return to an earlier state.
+ */
+export interface RuntimeStateGuardedBatchCurrentValueUpdate extends RuntimeStateGuardedBatchIdentity {
+    readonly operation: 'update-current-value';
+    readonly expectedRevision: number;
+    readonly expectedValue: string;
+    readonly value: string;
+    readonly expireAtTimestamp: number;
+}
+
 export type RuntimeStateGuardedBatchDelete =
     & RuntimeStateGuardedBatchIdentity
     & Readonly<{
@@ -64,6 +77,7 @@ export type RuntimeStateGuardedBatchEffect =
         | RuntimeStateGuardedBatchInsert
         | RuntimeStateGuardedBatchUpdate
         | RuntimeStateGuardedBatchExactUpdate
+        | RuntimeStateGuardedBatchCurrentValueUpdate
         | RuntimeStateGuardedBatchDelete
         | RuntimeStateGuardedBatchPut
     );
@@ -85,6 +99,7 @@ export interface RuntimeStateGuardedBatchSqlDescriptor {
 }
 
 export interface RuntimeStateGuardedBatchWrite extends RuntimeStateGuardedBatch {
+    readonly hasCurrentValueUpdate: boolean;
     readonly guardSqlDescriptor: RuntimeStateGuardedBatchSqlDescriptor;
     readonly effectSqlDescriptors: readonly RuntimeStateGuardedBatchSqlDescriptor[];
 }
@@ -116,7 +131,7 @@ export type RuntimeStateGuardedBatchEffectResult =
     | Readonly<{
         status: 'applied';
         effectId: string;
-        operation: 'insert' | 'update' | 'update-exact' | 'put';
+        operation: 'insert' | 'update' | 'update-exact' | 'update-current-value' | 'put';
         namespace: string;
         key: string;
         resultingRevision: number;

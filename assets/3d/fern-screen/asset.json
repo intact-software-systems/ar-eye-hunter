@@ -1,0 +1,25 @@
+{
+  "id": "fern-screen",
+  "sourceRevision": "1",
+  "rights": "Original Rallar conservatory screen and fern artwork created with Codex for reuse in Rallar games.",
+  "bounds": {
+    "min": [
+      -0.82,
+      0,
+      -0.22
+    ],
+    "max": [
+      0.82,
+      1.6,
+      0.22
+    ]
+  },
+  "pivot": "base-centre",
+  "budget": {
+    "bytes": 65536,
+    "triangles": 80,
+    "materials": 3,
+    "textureSize": 256,
+    "textureBytes": 349524
+  }
+}

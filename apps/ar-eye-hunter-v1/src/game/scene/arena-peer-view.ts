@@ -3,8 +3,20 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { clamp } from '@ar-eye-hunter/arena-math.ts';
+import { ExplorerOutfit } from '../../../../../packages/game-assets/explorer-outfit.ts';
+import type { Action } from '../../../../../packages/game-assets/model-blend.ts';
+import {
+    canStartInteraction,
+    computeModelTravel,
+    resolveLocomotion
+} from '../../../../../packages/game-assets/model-motion.ts';
+import { placeExplorer } from '../../../../../packages/game-assets/place-explorer.ts';
 
-import type { PlayerPose, RemotePlayer, RemoteShot } from '../arena-contracts.ts';
+import type {
+    PlayerPose,
+    RemotePlayer,
+    RemoteShot
+} from '../arena-contracts.ts';
 import { avatarAccentForPalette } from '../avatarProfile.ts';
 import type { RemoteAvatar } from './arena-scene-contracts.ts';
 import { createImpact, createTracer } from './arena-scene-effects.ts';
@@ -34,17 +46,32 @@ export function syncRemoteAvatars(
         const avatar = runtime.avatars.get(sessionId) ?? createPeer(runtime, sessionId, pose);
         const elapsedSeconds = Math.max(0, (now - avatar.observedAtMs) / 1000);
         const previous = avatar.root.position;
-        const distance = Math.hypot(position[0] - previous.x, position[2] - previous.z);
-        const speed = elapsedSeconds > 0 ? distance / elapsedSeconds : 0;
+        const { speed, direction } = computeModelTravel({
+            deltaX: position[0] - previous.x,
+            deltaZ: position[2] - previous.z,
+            facing: rotation[1],
+            elapsedSeconds
+        });
         const wasAirborne = previous.y > 0.06;
         const height = Math.max(0, position[1] - 1.72);
         const airborne = height > 0.06;
-        const action = airborne === wasAirborne || !elapsedSeconds ? undefined : airborne ? 'Jump' : 'Land';
-        avatar.explorer.update({ elapsedSeconds, speed, action });
+        const alive = (pose.vitals?.deadUntilEpochMs ?? 0) <= now;
+        let action: Action | undefined;
+        if (elapsedSeconds && airborne !== wasAirborne) {
+            action = airborne ? 'Jump' : 'Land';
+        }
+        else if (
+            alive && avatar.root.isEnabled() && !airborne && !avatar.greeted &&
+            resolveLocomotion(speed) !== 'Idle' && canStartInteraction(avatar.explorer.baseClip)
+        ) {
+            avatar.greeted = true;
+            action = 'Interact';
+        }
+        avatar.explorer.update({ elapsedSeconds, speed, direction, action });
         avatar.observedAtMs = now;
         avatar.root.position.set(position[0], height, position[2]);
         avatar.root.rotation.y = rotation[1];
-        avatar.root.setEnabled((pose.vitals?.deadUntilEpochMs ?? 0) <= now);
+        avatar.root.setEnabled(alive);
         updatePeerIdentity(avatar, pose);
     }
 
@@ -119,7 +146,8 @@ export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonl
 function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPose): RemoteAvatar {
     const { scene, modelView } = runtime;
     const root = new TransformNode('remote-' + sessionId, scene);
-    const explorer = modelView.models.place('rallar-explorer', root, 1.879);
+    const explorer = placeExplorer(modelView.models, root);
+    new ExplorerOutfit(explorer, scene).update({ headlamp: false, shoulderGuard: true });
     const accentMaterial = createMatrixMaterial({
         scene,
         name: 'peer-colour-' + sessionId,
@@ -138,7 +166,14 @@ function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPos
     ring.material = accentMaterial;
 
     const status = createPeerStatus(runtime, root, sessionId);
-    const avatar = { root, explorer, accentMaterial, ...status, observedAtMs: runtime.clock.nowEpochMs() };
+    const avatar = {
+        root,
+        explorer,
+        accentMaterial,
+        ...status,
+        observedAtMs: runtime.clock.nowEpochMs(),
+        greeted: false
+    };
     runtime.avatars.set(sessionId, avatar);
     return avatar;
 }

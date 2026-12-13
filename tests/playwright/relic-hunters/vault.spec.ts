@@ -5,7 +5,7 @@ import {
 } from '@playwright/test';
 
 import type { ModelStatus } from '../../../packages/game-assets/adaptive-models.ts';
-import type { RelicCommand } from '../../../packages/relic-hunters/mod.ts';
+import type { RelicCommand, RelicPublicSnapshot } from '../../../packages/relic-hunters/mod.ts';
 
 import {
     createGroupSnapshot,
@@ -13,14 +13,19 @@ import {
     restoreAuthenticatedSession,
     startRelicBrowserBackend
 } from './relic-browser-backend.ts';
-import { createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
+import {
+    createContinuedStoragePlanningSnapshot,
+    createRelicSnapshotWithPlayers,
+    createReviewStorageSearchSnapshot
+} from './relic-browser-snapshots.ts';
 import { readSceneModels } from './relic-scene-observations.ts';
 
 const modelTimeout = { timeout: 15000 };
 
 async function enterVault(
     page: Page,
-    relicSnapshot = createRelicSnapshotWithPlayers(2, 'planning')
+    relicSnapshot = createRelicSnapshotWithPlayers(2, 'planning'),
+    commandSnapshots: readonly RelicPublicSnapshot[] = []
 ): Promise<RelicCommand[]> {
     const commandBodies: RelicCommand[] = [];
     await initBrowserTestTransport(page);
@@ -28,6 +33,7 @@ async function enterVault(
     await startRelicBrowserBackend(page, {
         rooms: [createGroupSnapshot({ onlineMemberCount: 2 })],
         relicSnapshot,
+        commandSnapshots,
         commandBodies
     });
     await page.goto('/');
@@ -36,7 +42,8 @@ async function enterVault(
 }
 
 async function readHunters(page: Page): Promise<ModelStatus[]> {
-    return (await readSceneModels(page)).placements.filter((model) => model.visible && model.id === 'rallar-explorer');
+    const { placements } = await readSceneModels(page);
+    return placements.filter(({ visible, id }) => visible && (id === 'rallar-explorer' || id === 'rallar-scout'));
 }
 
 async function waitForVisibleModels(page: Page): Promise<ModelStatus[]> {
@@ -61,7 +68,8 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 734, height: 343 
             }
         });
         await enterVault(page);
-        await expect.poll(() => readHunters(page), modelTimeout).toHaveLength(2);
+        await expect.poll(async () => (await readHunters(page)).map((model) => model.id).sort(), modelTimeout)
+            .toEqual(['rallar-explorer', 'rallar-scout']);
         const visible = await waitForVisibleModels(page);
         await page.screenshot({ path: test.info().outputPath('entry.png') });
         expect(requests.size).toBe(new Set(visible.map((model) => model.id + '.' + model.level)).size);
@@ -153,6 +161,55 @@ test('a nearby pickup leaves the selected doorway usable on a landscape phone', 
     await expect(page.getByLabel('Round plan')).toContainText('Step into an adjacent room');
     await expect(pickup).toBeVisible();
 });
+
+for (const mode of ['low', 'high', 'offline pillars']) {
+    test('keeps the same room move, search and review with ' + mode, async ({ page }) => {
+        test.setTimeout(60_000);
+        if (mode === 'offline pillars') {
+            await page.route('**/signal-pillar.*.glb', (route) => route.fulfill({ status: 503 }));
+        }
+        const entrance = createRelicSnapshotWithPlayers(1, 'planning', { includeStorage: true });
+        const storage = createRelicSnapshotWithPlayers(1, 'planning', {
+            includeStorage: true,
+            playerRoomId: 'storage'
+        });
+        const snapshots = [
+            entrance,
+            storage,
+            createReviewStorageSearchSnapshot(),
+            createContinuedStoragePlanningSnapshot()
+        ]
+            .map((snapshot) => ({ ...snapshot, adminPlayerId: 'alice-session' }));
+        const commands = await enterVault(page, snapshots[0], snapshots.slice(1));
+        if (mode === 'offline pillars') {
+            await expect.poll(async () => (await readSceneModels(page)).failures, modelTimeout)
+                .toContainEqual(expect.stringMatching(/signal-pillar.*503/));
+        }
+        else {
+            await page.getByRole('combobox', { name: 'Model quality' }).selectOption(mode);
+            await expect.poll(async () => (await readSceneModels(page)).quality, modelTimeout).toBe(mode);
+            expect(await waitForVisibleModels(page)).toContainEqual(expect.objectContaining({ id: 'signal-pillar' }));
+        }
+        await page.getByLabel('Castle room map').getByRole('button', { name: 'Storage' }).click();
+        await page.getByRole('button', { name: 'Prime Move → Storage' }).click();
+        const submit = page.getByRole('button', { name: 'Submit Plan' });
+        await submit.click();
+        // Only Storage opens onto the Trap Room on this map.
+        await expect(page.getByLabel('Round plan').getByRole('button', { name: /Trap Room/ })).toBeVisible();
+        await page.getByRole('button', { name: /^Search 2/ }).click();
+        await submit.click();
+        await expect(page.locator('canvas.relic-scene')).toHaveAttribute('data-review-playback-state', 'playing');
+        await expect(page.getByLabel('Turn timeline')).toContainText(
+            'Alice searched the crates and marked a false supply trail.'
+        );
+        await expect.poll(() => commands, modelTimeout).toEqual([
+            expect.objectContaining({ kind: 'submit-action', action: { kind: 'move', targetRoomId: 'storage' } }),
+            expect.objectContaining({ kind: 'submit-action', action: { kind: 'search' } }),
+            expect.objectContaining({ kind: 'continue-review' })
+        ]);
+        await expect(submit).toBeEnabled();
+    });
+}
 
 test('keeps a playable turn when every model download fails', async ({ page }) => {
     await page.route('**/*.glb', (route) => route.fulfill({ status: 503 }));

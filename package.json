@@ -9,8 +9,9 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspaces",
-    "assets:studio": "cd tests/game-asset-preview && tsc -p tsconfig.json && vite build && vite preview --host 127.0.0.1 --port 5718 --strictPort",
+    "assets:studio": "cd tests/game-asset-preview && tsc -p tsconfig.json && tsc -p tsconfig.pose.json && vite build && vite preview --host 127.0.0.1 --port 5718 --strictPort",
     "assets:prepare": "tsx scripts/prepare-game-assets/run-asset-preparation.ts",
+    "assets:author": "tsx scripts/prepare-game-assets/run-asset-author.ts",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces",
     "format": "dprint fmt",

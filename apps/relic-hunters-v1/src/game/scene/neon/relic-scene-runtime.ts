@@ -13,6 +13,12 @@ import { Scene } from '@babylonjs/core/scene.js';
 
 import { type RelicActionInput, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { AdaptiveModels } from '../../../../../../packages/game-assets/adaptive-models.ts';
+import { applyEnvironment } from '../../../../../../packages/game-assets/apply-environment.ts';
+import type {
+    GameLayout,
+    GameLayouts,
+    LayoutEnvironment
+} from '../../../../../../packages/game-assets/layout.ts';
 
 import { type RelicSceneProps } from '../../relic-scene.tsx';
 import { ROOM_ROAM_SPRINT_SPEED, ROOM_ROAM_WALK_SPEED } from '../motionTuning.ts';
@@ -29,7 +35,12 @@ import {
 import { type ScenePrompt } from '../types.ts';
 import { computeRelicTerminalPresentationKey } from './compute-relic-terminal-presentation-key.ts';
 import { readRelicFrameReadiness, type RelicFrameReadiness } from './read-relic-frame-readiness.ts';
-import { createFirstPersonRig, syncAvatars, type AvatarBundle, type FirstPersonRig } from './relic-avatars.ts';
+import {
+    createFirstPersonRig,
+    syncAvatars,
+    type AvatarBundle,
+    type FirstPersonRig
+} from './relic-avatars.ts';
 import {
     ensureCameraModeHasPlayer,
     isAvatarCameraMode,
@@ -38,9 +49,20 @@ import {
     resolveDefaultCameraMode,
     updateCamera
 } from './relic-camera.ts';
-import { createWorldBase, rebuildFacility, updateRoomHighlights, type RoomBundle } from './relic-facility.ts';
+import {
+    createWorldBase,
+    rebuildFacility,
+    updateRoomHighlights,
+    VAULT_BAY,
+    type RoomBundle
+} from './relic-facility.ts';
 import { createFacilityMaterials, type FacilityMaterials } from './relic-materials.ts';
-import { syncRelics, updateRelicMeshes, type RelicBundle, type RelicPickupPrompt } from './relic-relics.ts';
+import {
+    syncRelics,
+    updateRelicMeshes,
+    type RelicBundle,
+    type RelicPickupPrompt
+} from './relic-relics.ts';
 import { updateSceneEffects, type SceneEffect } from './relic-review-effects.ts';
 import {
     syncReviewPlayback,
@@ -48,7 +70,11 @@ import {
     type ReviewAvatarMotion,
     type ReviewPlaybackState
 } from './relic-review.ts';
-import { updateCameraYawFromKeys, updatePromptForSelection, type PointerLookState } from './relic-scene-input.ts';
+import {
+    updateCameraYawFromKeys,
+    updatePromptForSelection,
+    type PointerLookState
+} from './relic-scene-input.ts';
 import { clamp, ROOM_HALF_ROAM } from './relic-scene-space.ts';
 import { updateAvatarPositions } from './update-avatar-positions.ts';
 
@@ -60,9 +86,9 @@ interface RelicSceneGraphics {
     readonly engine: Engine;
     readonly scene: Scene;
     readonly camera: UniversalCamera;
-    readonly glow: GlowLayer;
     readonly materials: FacilityMaterials;
     readonly modelFiles: AdaptiveModels.Config['files'];
+    readonly layouts: GameLayouts;
     readonly firstPersonRig: FirstPersonRig;
     readonly initialCameraMode: RelicCameraMode;
     readonly reducedMotion: boolean;
@@ -133,6 +159,7 @@ export class RelicSceneRuntime {
     onReviewPlaybackComplete: { value: () => void; };
     private frameReadinessBeforeDraw: RelicFrameReadiness | undefined;
     readonly models: AdaptiveModels;
+    readonly vaultBay: GameLayout | undefined;
     readonly modelRedraw = new Observable<void>();
     nextModelReportMs = 0;
     renderCount = 0;
@@ -144,7 +171,8 @@ export class RelicSceneRuntime {
         this.engine = graphics.engine;
         this.scene = graphics.scene;
         this.camera = graphics.camera;
-        this.glow = graphics.glow;
+        this.vaultBay = graphics.layouts[VAULT_BAY];
+        this.glow = createRelicSceneLighting(this.scene, this.vaultBay?.environment);
         this.materials = graphics.materials;
         this.models = new AdaptiveModels(this.scene, {
             files: graphics.modelFiles,
@@ -153,6 +181,7 @@ export class RelicSceneRuntime {
             fetch: globalThis.fetch,
             requestRedraw: () => this.modelRedraw.notifyObservers()
         });
+        this.models.setEnvironment(this.vaultBay?.environment);
         this.snapshot = { value: input.snapshot };
         this.localPlayerId = { value: input.localPlayerId };
         this.selectedRoomId = { value: input.selectedRoomId };
@@ -233,7 +262,6 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
     camera.maxZ = 220;
     scene.activeCamera = camera;
 
-    const glow = createRelicSceneLighting(scene);
     const materials = createFacilityMaterials(scene);
     const initialCameraMode = resolveDefaultCameraMode(snapshot, localPlayerId, readStoredCameraMode());
     const runtime = new RelicSceneRuntime(input, {
@@ -241,9 +269,9 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
         engine,
         scene,
         camera,
-        glow,
         materials,
         modelFiles: import.meta.env.GAME_ASSET_FILES,
+        layouts: import.meta.env.GAME_ASSET_LAYOUTS,
         initialCameraMode,
         reducedMotion: readReducedMotionPreference(),
         firstPersonRig: createFirstPersonRig(scene, camera, materials)
@@ -256,15 +284,13 @@ function createRelicSceneOnEngine(input: RelicSceneRuntime.Input, engine: Engine
     return runtime;
 }
 
-function createRelicSceneLighting(scene: Scene): GlowLayer {
+function createRelicSceneLighting(scene: Scene, environment: LayoutEnvironment | undefined): GlowLayer {
     const hemi = new HemisphericLight('neon-dystopia-hemi', new Vector3(0.2, 1, 0.1), scene);
     hemi.intensity = 1.25;
-    hemi.diffuse = Color3.FromHexString('#b6f7ff');
-    hemi.groundColor = Color3.FromHexString('#22334a');
 
     const key = new DirectionalLight('neon-dystopia-key', new Vector3(-0.35, -0.88, -0.42), scene);
     key.intensity = 2.2;
-    key.diffuse = Color3.FromHexString('#ffe0b7');
+    applyEnvironment(hemi, key, environment);
 
     const fill = new PointLight('neon-dystopia-fill', new Vector3(0, 10, -10), scene);
     fill.intensity = 0.35;

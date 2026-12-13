@@ -14,6 +14,8 @@ import {
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import type { AdaptiveModel } from '../../../../../../packages/game-assets/adaptive-models.ts';
+import { ExplorerOutfit } from '../../../../../../packages/game-assets/explorer-outfit.ts';
+import { placeExplorer } from '../../../../../../packages/game-assets/place-explorer.ts';
 
 import { facilityRoomPosition } from '../relic-scene-model.ts';
 import {
@@ -25,10 +27,18 @@ import {
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
 import { AVATAR_Y, FLOOR_Y } from './relic-scene-space.ts';
 
-export interface AvatarBundle {
+export interface AvatarBundle extends HunterAnchor {
+    readonly local: boolean;
+    readonly explorer: AdaptiveModel;
+}
+
+export interface FirstPersonRig {
+    root: TransformNode;
+}
+
+interface HunterAnchor {
     playerId: string;
     root: TransformNode;
-    readonly explorer: AdaptiveModel;
     action: 'Interact' | undefined;
     readonly feet: TransformNode;
     ring: Mesh;
@@ -38,10 +48,6 @@ export interface AvatarBundle {
     trail: Mesh;
     target: Vector3;
     lastPosition: Vector3;
-}
-
-export interface FirstPersonRig {
-    root: TransformNode;
 }
 
 export function createFirstPersonRig(
@@ -99,14 +105,7 @@ export function syncAvatars(runtime: RelicSceneRuntime, snapshot: RelicPublicSna
 
     for (const player of snapshot.players) {
         const target = computeSnapshotPlayerPosition(snapshot, player, runtime.localPlayerId.value);
-        let avatar = runtime.avatars.get(player.playerId);
-        if (!avatar) {
-            avatar = createAvatarBundle(runtime, player, target);
-            runtime.avatars.set(player.playerId, avatar);
-        }
-        else {
-            avatar.target.copyFrom(target);
-        }
+        const avatar = syncHunter(runtime, player, target);
         updateAvatarLabel(avatar, findRelicCharacter(player.characterId), player);
         avatar.root.setEnabled(!player.escaped && !player.defeated);
     }
@@ -120,19 +119,45 @@ export function syncAvatars(runtime: RelicSceneRuntime, snapshot: RelicPublicSna
     }
 }
 
-function createAvatarBundle(runtime: RelicSceneRuntime, player: RelicPlayer, target: Vector3): AvatarBundle {
-    const { scene } = runtime;
+function syncHunter(runtime: RelicSceneRuntime, player: RelicPlayer, target: Vector3): AvatarBundle {
+    const local = player.playerId === runtime.localPlayerId.value;
+    const existing = runtime.avatars.get(player.playerId);
+    let hunter: HunterAnchor;
+    if (existing) {
+        existing.target.copyFrom(target);
+        if (existing.local === local) {
+            return existing;
+        }
+        existing.explorer.dispose();
+        hunter = existing;
+    }
+    else {
+        hunter = createHunterAnchor(runtime.scene, player, target);
+        hunter.root.rotation.y = local ? runtime.cameraYaw.value : 2.6;
+    }
+
+    const explorer = placeExplorer(runtime.models, hunter.feet, local ? 'rallar-explorer' : 'rallar-scout');
+    if (!local) {
+        new ExplorerOutfit(explorer, runtime.scene).update({ headlamp: true, shoulderGuard: false });
+    }
+    const avatar = { ...hunter, local, explorer };
+    runtime.avatars.set(player.playerId, avatar);
+    return avatar;
+}
+
+function createHunterAnchor(
+    scene: Scene,
+    player: RelicPlayer,
+    target: Vector3
+): HunterAnchor {
     const root = new TransformNode(`hunter-${player.playerId}`, scene);
     root.position.copyFrom(target);
-    root.rotation.y = player.playerId === runtime.localPlayerId.value ? runtime.cameraYaw.value : 2.6;
     const feet = new TransformNode(`boots-${player.playerId}`, scene);
     feet.parent = root;
     feet.position.y = FLOOR_Y - AVATAR_Y;
-    const explorer = runtime.models.place('rallar-explorer', feet, 1.879);
     return {
         playerId: player.playerId,
         root,
-        explorer,
         action: undefined,
         feet,
         ...createHunterMarkers(feet, root, player),
@@ -145,7 +170,7 @@ function createHunterMarkers(
     feet: TransformNode,
     root: TransformNode,
     player: RelicPlayer
-): Pick<AvatarBundle, 'ring' | 'trail' | 'label' | 'labelTexture' | 'materials'> {
+): Pick<HunterAnchor, 'ring' | 'trail' | 'label' | 'labelTexture' | 'materials'> {
     const scene = root.getScene();
     const character = findRelicCharacter(player.characterId);
     const accent = createEmissiveMaterial({
@@ -211,7 +236,7 @@ function computeSnapshotPlayerPosition(
 }
 
 function updateAvatarLabel(
-    avatar: Pick<AvatarBundle, 'labelTexture'>,
+    avatar: Pick<HunterAnchor, 'labelTexture'>,
     character: RelicCharacter,
     player: RelicPlayer
 ): void {

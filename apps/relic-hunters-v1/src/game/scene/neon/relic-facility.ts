@@ -23,6 +23,8 @@ import {
 import { type RelicSceneRuntime } from './relic-scene-runtime.ts';
 import { FLOOR_Y, ROOM_FLOOR_SIZE } from './relic-scene-space.ts';
 
+export const VAULT_BAY = 'vault-bay';
+
 interface RoomArchitecture {
     readonly runtime: RelicSceneRuntime;
     readonly room: RelicRoom;
@@ -156,18 +158,16 @@ function createRoomBundle(runtime: RelicSceneRuntime, room: RelicRoom): RoomBund
     floor.material = room.collapsed ? materials.danger : materials.floorPanel;
     floor.metadata = { roomId: room.id };
     floor.parent = root;
+    runtime.models.addShadowFloor(floor);
 
     const architecture = { runtime, room, root, accent };
     createRoomRails(architecture);
     const signMaterial = createRoomSign(architecture);
     createSearchKiosk(runtime, room, root);
-    for (const side of [-1, 1]) {
-        const pillar = new TransformNode('vault-pillar', scene);
-        pillar.parent = root;
-        pillar.position.set(side * 5.85, FLOOR_Y, 5.86);
-        pillar.scaling.setAll(1.17);
-        runtime.models.place('signal-pillar', pillar, 4.8);
-    }
+    const bay = new TransformNode(VAULT_BAY, scene);
+    bay.parent = root;
+    bay.position.y = FLOOR_Y;
+    runtime.models.placeLayout(bay, runtime.vaultBay);
     const light = new PointLight(
         `facility-room-${room.id}-accent-light`,
         new Vector3(position.x, 3.2, position.z),
@@ -261,7 +261,7 @@ function createSearchKiosk(
     const beacon = new TransformNode('atlas', runtime.scene);
     beacon.parent = root;
     beacon.position.set(kiosk.position.x, FLOOR_Y, kiosk.position.z);
-    runtime.models.place('atlas-beacon', beacon, 2.93);
+    runtime.models.place('atlas-beacon', beacon);
     const pad = MeshBuilder.CreateCylinder(
         'search-pad',
         { height: 0.04, diameter: 1.65, tessellation: 24 },

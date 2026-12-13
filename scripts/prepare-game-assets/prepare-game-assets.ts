@@ -13,46 +13,43 @@ import { join } from 'node:path';
 
 import { Either } from '../../packages/shared/resilience/Either.ts';
 
-import {
-    decodeAssetDescription,
-    decodeAssetSelection,
-    identifier,
-    type SelectedAsset
-} from './asset-description.ts';
+import { decodeAssetDescription, type SelectedAsset } from './asset-description.ts';
 import { optimizeAsset, type ModelMeasurements } from './optimize-asset.ts';
 import type { TextureCost } from './prepare-textures.ts';
+import { readAssetSource } from './read-asset-source.ts';
+import type { PreparedLayouts } from './read-game-layouts.ts';
+import { readGameSelection } from './read-game-selection.ts';
 
 export interface PreparedGameAssets {
+    readonly layouts: PreparedLayouts;
     readonly directory: string;
     readonly index: Readonly<Record<string, readonly GameAssetFile[]>>;
 }
 
 interface GameAssetFile extends TextureCost, ModelMeasurements {
     readonly file: string;
+    readonly heightMetres: number;
     readonly digest: string;
     readonly bytes: number;
+}
+
+interface AssetPublication {
+    readonly sources: string;
+    readonly selection: readonly SelectedAsset[];
+    readonly layouts: PreparedLayouts;
+    readonly directory: string;
 }
 
 export async function prepareGameAssets(
     repositoryRoot: string,
     app: string
 ): Promise<Either<string, PreparedGameAssets>> {
-    if (!identifier.test(app)) {
-        return Either.ofLeft(`App ID actual ${app}, expected lowercase kebab-case`);
+    const game = await readGameSelection(repositoryRoot, app);
+    if (!game.right) {
+        return Either.ofLeft(String(game.left));
     }
-
     try {
-        const root = await realpath(repositoryRoot);
-        const appDirectory = join(root, 'apps', app);
-        const selectionPath = join(appDirectory, 'game-assets.json');
-        if (await realpath(selectionPath) !== selectionPath) {
-            return Either.ofLeft(`${app} selection actual redirected path, expected local game-assets.json`);
-        }
-        const selection = decodeAssetSelection(JSON.parse(await readFile(selectionPath, 'utf8')));
-        if (!selection.right) {
-            return Either.ofLeft(`${app} ${selection.left}`);
-        }
-
+        const { appDirectory, sources, selection, layouts } = game.right;
         const artifacts = join(appDirectory, '.artifacts');
         const directory = join(artifacts, 'game-assets');
         for (const path of [artifacts, directory]) {
@@ -61,19 +58,17 @@ export async function prepareGameAssets(
                 return Either.ofLeft(`${app} output actual redirected path, expected local .artifacts/game-assets`);
             }
         }
-        return await publishGameAssets(join(root, 'assets/3d'), selection.right, directory);
+        return await publishGameAssets({ sources, selection, layouts, directory });
     }
     catch (error) {
         return Either.ofLeft(
-            `${app} preparation actual ${String(error)}, expected readable selection and writable output`
+            `${app} preparation actual ${String(error)}, expected writable output`
         );
     }
 }
 
 async function publishGameAssets(
-    sources: string,
-    selection: readonly SelectedAsset[],
-    directory: string
+    { sources, selection, layouts, directory }: AssetPublication
 ): Promise<Either<string, PreparedGameAssets>> {
     const staging = await mkdtemp(join(directory, '.stage-'));
     try {
@@ -106,15 +101,19 @@ async function publishGameAssets(
             }
         }
         await rename(join(staging, 'index.json'), join(directory, 'index.json'));
-        return Either.ofRight({ directory, index });
+        return Either.ofRight({ directory, index, layouts });
     }
     finally {
-        try {
-            await rm(staging, { recursive: true, force: true });
-        }
-        catch (error) {
-            console.warn(`Could not remove staging directory ${staging}. ${String(error)}`);
-        }
+        await removeAssetStaging(staging);
+    }
+}
+
+export async function removeAssetStaging(staging: string) {
+    try {
+        await rm(staging, { recursive: true, force: true });
+    }
+    catch (error) {
+        console.warn(`Could not remove staging directory ${staging}. ${String(error)}`);
     }
 }
 
@@ -124,19 +123,20 @@ async function writeStagedAsset(
     staging: string
 ): Promise<Either<string, GameAssetFile[]>> {
     try {
-        const descriptionPath = join(source, 'asset.json');
-        const exportPath = join(source, `${selected.id}.glb`);
-        for (const path of [descriptionPath, exportPath]) {
-            if (await realpath(path) !== path) {
-                return Either.ofLeft(`source actual redirected path, expected local ${path}`);
-            }
+        const asset = await readAssetSource(source, selected.id, 'asset.json');
+        if (!asset.right) {
+            return Either.ofLeft(String(asset.left));
         }
-        const description = decodeAssetDescription(JSON.parse(await readFile(descriptionPath, 'utf8')), selected);
+        const description = decodeAssetDescription(asset.right.metadata, selected);
         if (!description.right) {
             return Either.ofLeft(`metadata ${description.left}`);
         }
-        const raw = await readFile(exportPath);
-        const prepared = await optimizeAsset(raw, description.right, selected.budget);
+        const { min, max } = description.right.bounds;
+        const heightMetres = max[1] - min[1];
+        if (heightMetres <= 0) {
+            return Either.ofLeft(`bounds actual ${heightMetres} m, expected positive height for LOD projection`);
+        }
+        const prepared = await optimizeAsset(asset.right.glb, description.right, selected.budget);
         if (!prepared.right) {
             return Either.ofLeft(`export ${prepared.left}`);
         }
@@ -146,7 +146,7 @@ async function writeStagedAsset(
             const digest = computeDigest(bytes);
             const file = `${selected.id}.${digest}.glb`;
             await writeFile(join(staging, file), bytes);
-            levels.push({ file, digest, bytes: bytes.byteLength, ...measurements });
+            levels.push({ file, digest, heightMetres, bytes: bytes.byteLength, ...measurements });
         }
         return Either.ofRight(levels);
     }
@@ -155,6 +155,6 @@ async function writeStagedAsset(
     }
 }
 
-function computeDigest(bytes: Uint8Array) {
+export function computeDigest(bytes: Uint8Array) {
     return createHash('sha256').update(bytes).digest('hex');
 }

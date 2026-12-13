@@ -1,3 +1,4 @@
+import { computeModelTravel } from '../../../../../../packages/game-assets/model-motion.ts';
 import type { ModelQuality } from '../../../../../../packages/game-assets/model-quality.ts';
 
 import { ROOM_ROAM_SPRINT_SPEED } from '../motionTuning.ts';
@@ -6,7 +7,11 @@ import { startCappedRenderLoop, type CappedRenderLoop } from '../start-capped-re
 import { computeRelicTerminalPresentationKey } from './compute-relic-terminal-presentation-key.ts';
 import { readRelicFrameReadiness } from './read-relic-frame-readiness.ts';
 import { changeRuntimeCameraMode, updateCamera } from './relic-camera.ts';
-import { clearSceneDiagnostics, writeDiagnostics, writeRelicFrameObservation } from './relic-scene-diagnostics.ts';
+import {
+    clearSceneDiagnostics,
+    writeDiagnostics,
+    writeRelicFrameObservation
+} from './relic-scene-diagnostics.ts';
 import { RelicSceneInput } from './relic-scene-input.ts';
 import {
     createRelicSceneRuntime,
@@ -139,7 +144,11 @@ function startRelicSceneRendering(runtime: RelicSceneRuntime): CappedRenderLoop 
     }
 }
 
-export function renderRelicFrame(runtime: RelicSceneRuntime, frameTimeMs: number): 'ready' | 'pending' {
+export function renderRelicFrame(
+    runtime: RelicSceneRuntime,
+    frameTimeMs: number,
+    nowMs = performance.now()
+): 'ready' | 'pending' {
     if (runtime.terminal) {
         for (const avatar of runtime.avatars.values()) {
             avatar.root.position.copyFrom(avatar.target);
@@ -153,12 +162,23 @@ export function renderRelicFrame(runtime: RelicSceneRuntime, frameTimeMs: number
     const elapsedSeconds = runtime.terminal ? 0 : frameTimeMs / 1000;
     for (const avatar of runtime.avatars.values()) {
         const position = avatar.root.position;
-        const distance = Math.hypot(position.x - avatar.lastPosition.x, position.z - avatar.lastPosition.z);
-        const speed = elapsedSeconds > 0 ? Math.min(ROOM_ROAM_SPRINT_SPEED, distance / elapsedSeconds) : 0;
-        avatar.explorer.update({ elapsedSeconds, speed, action: avatar.action });
+        const { speed, direction } = computeModelTravel({
+            deltaX: position.x - avatar.lastPosition.x,
+            deltaZ: position.z - avatar.lastPosition.z,
+            facing: avatar.root.rotation.y,
+            elapsedSeconds
+        });
+        avatar.explorer.update({
+            elapsedSeconds,
+            speed: Math.min(ROOM_ROAM_SPRINT_SPEED, speed),
+            direction,
+            action: avatar.action
+        });
         avatar.action = undefined;
         avatar.lastPosition.copyFrom(position);
     }
+    // The motion step excludes callbacks skipped by the render cap.
+    runtime.models.observeLiveDraw(runtime.terminal ? undefined : nowMs);
     runtime.models.update(runtime.camera, elapsedSeconds);
     const before = runtime.renderScene();
     const after = readRelicFrameReadiness(runtime);
@@ -190,6 +210,7 @@ function writeRelicSceneInput(runtime: RelicSceneRuntime, input: RelicSceneRunti
 
 function resetRelicSceneMotion(runtime: RelicSceneRuntime): void {
     runtime.engine.performanceMonitor.reset();
+    runtime.models.resetFrameHistory();
     runtime.nearbyRelic.value = undefined;
     runtime.onPickupPromptChange.value(undefined);
     runtime.onPromptChange.value(undefined);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera.js';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { GlowLayer } from '@babylonjs/core/Layers/glowLayer.js';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
@@ -9,15 +9,21 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { CappedFrameLoop } from '@shared/resilience/timing/capped-frame-loop.ts';
+import type { GameLayouts } from '../../../../packages/game-assets/layout.ts';
 
 import { computeRelicTerminalPresentationKey } from '../../src/game/scene/neon/compute-relic-terminal-presentation-key.ts';
 import { syncAvatars } from '../../src/game/scene/neon/relic-avatars.ts';
+import { rebuildFacility } from '../../src/game/scene/neon/relic-facility.ts';
 import { createFacilityMaterials } from '../../src/game/scene/neon/relic-materials.ts';
 import { updateRelicMeshes, type RelicPickupPrompt } from '../../src/game/scene/neon/relic-relics.ts';
-import { syncReviewPlayback } from '../../src/game/scene/neon/relic-review.ts';
+import { syncReviewPlayback, updateReviewPlayback } from '../../src/game/scene/neon/relic-review.ts';
 import { RelicSceneInput } from '../../src/game/scene/neon/relic-scene-input.ts';
 import { RelicSceneLifecycle, renderRelicFrame } from '../../src/game/scene/neon/relic-scene-lifecycle.ts';
 import { RelicSceneRuntime } from '../../src/game/scene/neon/relic-scene-runtime.ts';
@@ -373,7 +379,11 @@ function aimAtRegion(runtime: RelicSceneRuntime, roomX: number): void {
     runtime.camera.position.set(roomX * NEON_ROOM_GRID_SCALE - 22, 40, -35);
 }
 
-function createFixture(onPickupPromptChange: RelicSceneRuntime.Input['onPickupPromptChange']): SceneFixture {
+function createFixture(
+    onPickupPromptChange: RelicSceneRuntime.Input['onPickupPromptChange'],
+    layouts: GameLayouts = {},
+    maxTextureSize = 512
+): SceneFixture {
     const input: RelicSceneRuntime.Input = {
         canvas: document.createElement('canvas'),
         snapshot: createFinishedSnapshot(),
@@ -393,6 +403,7 @@ function createFixture(onPickupPromptChange: RelicSceneRuntime.Input['onPickupPr
         onCameraModeChange: () => undefined
     };
     const engine = new NullEngine();
+    engine.getCaps().maxTextureSize = maxTextureSize;
     const scene = new Scene(engine);
     const camera = new UniversalCamera('camera', Vector3.Zero(), scene);
     const runtime = new RelicSceneRuntime(input, {
@@ -400,9 +411,12 @@ function createFixture(onPickupPromptChange: RelicSceneRuntime.Input['onPickupPr
         engine,
         scene,
         camera,
-        glow: new GlowLayer('glow', scene),
         materials: createFacilityMaterials(scene),
-        modelFiles: { 'rallar-explorer': [] },
+        modelFiles: {
+            'rallar-explorer': [],
+            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, bytes: 100, textureBytes: 0, clipSeconds: {} }]
+        },
+        layouts,
         firstPersonRig: { root: new TransformNode('visor', scene) },
         initialCameraMode: 'overview',
         reducedMotion: false
@@ -456,6 +470,74 @@ function createFinishedSnapshot(): RelicSceneRuntime.Input['snapshot'] {
         winnerIds: []
     };
 }
+
+it.each(
+    [
+        ['hall', 750, 'Interact'],
+        ['vault', 750, undefined],
+        ['missing', 750, undefined],
+        ['hall', 0, undefined]
+    ] as const
+)('signals a journey from %s over %i ms only once and only if moving', (fromRoomId, durationMs, action) => {
+    const { runtime, lifecycle } = createFixture(() => undefined);
+    try {
+        showVaultHunters(runtime, 'alice');
+        const event = {
+            id: 'arrive',
+            round: 1,
+            type: 'player_moved',
+            message: 'Alice moved to the vault.',
+            tone: 'neutral',
+            createdAtEpochMs: 1,
+            animationCue: { type: 'camera_move', playerId: 'alice', roomId: 'vault', fromRoomId, durationMs }
+        } as const;
+        runtime.snapshot.value = {
+            ...runtime.snapshot.value,
+            phase: 'review',
+            map: [...runtime.snapshot.value.map, { id: 'hall', name: 'Hall', kind: 'hallway', x: 1, z: 0, neighbors: ['vault'] }],
+            events: [event, event]
+        };
+        const alice = runtime.avatars.get('alice')!;
+        syncReviewPlayback(runtime, runtime.snapshot.value);
+        updateReviewPlayback(runtime);
+        expect(alice.action).toBe(action);
+        expect(runtime.avatars.get('bob')?.action).toBeUndefined();
+        renderRelicFrame(runtime, 16);
+        syncReviewPlayback(runtime, runtime.snapshot.value);
+        updateReviewPlayback(runtime);
+        expect(alice.action).toBeUndefined();
+        runtime.review.cueStartedAtMs = performance.now() - 1000;
+        updateReviewPlayback(runtime);
+        expect(runtime.review.completed).toBe(true);
+    }
+    finally {
+        lifecycle.dispose();
+    }
+});
+
+it('keeps the scout on the remote hunter as the local viewpoint changes and players leave', () => {
+    const { runtime, lifecycle } = createFixture(() => undefined);
+    showVaultHunters(runtime, 'bob');
+    const drawing = mockLabelCanvas();
+    try {
+        const actors = runtime.models.diagnostics().placements;
+        expect(actors.map((placement) => placement.id).sort()).toEqual(['rallar-explorer', 'rallar-scout']);
+        const alice = runtime.avatars.get('alice')!;
+        syncAvatars(runtime, runtime.snapshot.value);
+        expect(runtime.avatars.get('alice')!.explorer).toBe(alice.explorer);
+        runtime.localPlayerId.value = 'alice';
+        syncAvatars(runtime, {
+            ...runtime.snapshot.value,
+            players: runtime.snapshot.value.players.filter((player) => player.playerId === 'alice')
+        });
+        expect(runtime.models.diagnostics().placements).toMatchObject([{ id: 'rallar-explorer' }]);
+        expect(runtime.avatars.get('alice')!.root).toBe(alice.root);
+    }
+    finally {
+        drawing.mockRestore();
+        lifecycle.dispose();
+    }
+});
 
 it('shows the local hunter in tactical review and restores the selected visor when the cue ends', () => {
     const fixture = createFixture(() => undefined);
@@ -562,13 +644,7 @@ function showVaultHunters(runtime: RelicSceneRuntime, local: string): void {
             relicIds: []
         }))
     };
-    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
-    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
-        clearRect: vi.fn(),
-        fillRect: vi.fn(),
-        strokeRect: vi.fn(),
-        fillText: vi.fn()
-    });
+    const labelContext = mockLabelCanvas();
     try {
         syncAvatars(runtime, runtime.snapshot.value);
     }
@@ -576,3 +652,119 @@ function showVaultHunters(runtime: RelicSceneRuntime, local: string): void {
         labelContext.mockRestore();
     }
 }
+
+function mockLabelCanvas() {
+    const labelContext = vi.spyOn(DynamicTexture.prototype, 'getContext');
+    vi.mocked(DynamicTexture.prototype.getContext, { partial: true }).mockReturnValue({
+        clearRect: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn(),
+        measureText: () => ({
+            width: 12,
+            actualBoundingBoxLeft: 0,
+            actualBoundingBoxRight: 12,
+            actualBoundingBoxAscent: 8,
+            actualBoundingBoxDescent: 2
+        })
+    });
+    return labelContext;
+}
+
+const pillar = { model: 'signal-pillar', yaw: 0, scale: 1.17 };
+const east = { ...pillar, id: 'east', anchor: 'East', translation: [5.85, 0, -5.86] } as const;
+const west = { ...pillar, id: 'west', anchor: 'West', translation: [-5.85, 0, -5.86] } as const;
+const moved = { ...west, translation: [-2, 1, -4], yaw: Math.PI / 2, scale: 2 } as const;
+
+it('lights the vault with the selected bay palette', () => {
+    const environment = { sky: '#AECBDD', ground: '#113344', key: '#FECEAB' };
+    const { runtime, lifecycle } = createFixture(() => undefined, { 'vault-bay': { placements: [east, west], environment } });
+    try {
+        const sky = runtime.scene.getLightByName('neon-dystopia-hemi');
+        expect(sky?.diffuse.toHexString()).toBe(environment.sky);
+        expect(sky instanceof HemisphericLight && sky.groundColor.toHexString()).toBe(environment.ground);
+        expect(runtime.scene.getLightByName('neon-dystopia-key')?.diffuse.toHexString()).toBe(environment.key);
+    }
+    finally {
+        lifecycle.dispose();
+    }
+});
+
+it.each([
+    { name: 'reference', bay: [east, west], westPose: [-5.85, 0.2, 5.86, 1.17, 0] },
+    { name: 'relocated', bay: [east, moved], westPose: [-2, 1.2, 4, 0, 2] },
+    { name: 'missing', bay: undefined, westPose: undefined }
+])('preserves each search target with a $name vault bay', ({ bay, westPose }) => {
+    const { runtime, lifecycle } = createFixture(() => undefined, bay ? { 'vault-bay': { placements: bay } } : {});
+    const drawing = mockLabelCanvas();
+    try {
+        rebuildFacility(runtime, {
+            ...runtime.snapshot.value,
+            map: [
+                { id: 'vault', name: 'Vault', kind: 'entrance', x: 0, z: 0, neighbors: [] },
+                { id: 'hall', name: 'Hall', kind: 'hallway', x: 2, z: 0, neighbors: [] }
+            ]
+        });
+        const pillars = runtime.scene.transformNodes.filter((node) => node.name === 'West' || node.name === 'East');
+        expect(pillars).toHaveLength(westPose ? 4 : 0);
+        for (const [roomId, room] of runtime.rooms) {
+            const x = roomId === 'vault' ? 0 : 30.4;
+            const kiosk = room.root.getChildMeshes().find((mesh) => mesh.metadata?.primeAction === 'search' && !mesh.visibility);
+            expect(kiosk?.isPickable).toBe(true);
+            expect(kiosk?.metadata.roomId).toBe(roomId);
+            expect(kiosk?.computeWorldMatrix(true).getTranslation().asArray()).toEqual(
+                [expect.closeTo(x + 4.1), expect.closeTo(1.7), expect.closeTo(2.85)]
+            );
+            if (westPose) {
+                const poses = pillars.filter((node) => node.isDescendantOf(room.root)).map((node) => {
+                    const { m } = node.computeWorldMatrix(true);
+                    return [m[12] - x, m[13], m[14], m[0], m[2]];
+                });
+                expect(poses).toEqual(expect.arrayContaining(
+                    [westPose, [5.85, 0.2, 5.86, 1.17, 0]].map((pose) => pose.map((n) => expect.closeTo(n, 4)))
+                ));
+            }
+        }
+        if (!westPose) {
+            expect(runtime.models.diagnostics().failures).toEqual([expect.stringContaining('vault-bay')]);
+        }
+    }
+    finally {
+        drawing.mockRestore();
+        lifecycle.dispose();
+    }
+});
+
+it('measures live vault draws independently of motion steps and discards terminal intervals', () => {
+    const cores = vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8);
+    const { runtime, lifecycle } = createFixture(() => undefined, {}, 2048);
+    let now = 0;
+    function draw(count: number, intervalMs: number): void {
+        for (let frame = 0; frame < count; frame++) {
+            now += intervalMs;
+            renderRelicFrame(runtime, 16.7, now);
+        }
+    }
+    try {
+        showPlanningRelic(runtime);
+        draw(61, 33.4);
+        expect(runtime.models.quality).toBe('high');
+        draw(20, 50);
+        runtime.terminal = true;
+        draw(42, 50);
+        runtime.terminal = false;
+        draw(21, 50);
+        expect(runtime.models.quality).toBe('high');
+        draw(20, 50);
+        expect(runtime.models.quality).toBe('medium');
+        draw(120, 33.4);
+        expect(runtime.models.quality).toBe('high');
+        lifecycle.changeQuality('medium');
+        draw(50, 50);
+        expect(runtime.models.quality).toBe('medium');
+    }
+    finally {
+        cores.mockRestore();
+        lifecycle.dispose();
+    }
+});

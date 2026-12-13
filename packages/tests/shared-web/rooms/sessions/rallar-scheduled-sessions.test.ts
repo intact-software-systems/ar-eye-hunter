@@ -131,7 +131,9 @@ describe('scheduled-session browser ownership', () => {
         test.api.list.mockResolvedValue({ sessions: [{ ...invitation, serverNowEpochMs: 1_010 }], nextKey: null });
         await test.owner.refresh();
         const confirmed = { ...invitation, participation: 'standby-waiting' as const };
-        test.api.change.mockImplementation(async () => { test.api.list.mockResolvedValue({ sessions: [confirmed], nextKey: null }); });
+        test.api.change.mockImplementation(async () => {
+            test.api.list.mockResolvedValue({ sessions: [confirmed], nextKey: null });
+        });
         await test.owner.act('confirm-standby', null, reviewed);
         expect(test.owner.getState().sessions).toEqual([confirmed]);
         const switched = { ...invitation, previousStandbyRoom: { ...ref, groupId: 'other' } };
@@ -159,6 +161,8 @@ describe('scheduled-session browser ownership', () => {
     it('does not poll and refreshes from a scoped notification or foreground restoration', async () => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();
+        const attendance = { checkedIn: 1, awaitingEntry: 0, offered: 0, waiting: 0, nextDeadlineEpochMs: preview.serverNowEpochMs };
+        test.api.list.mockResolvedValueOnce({ sessions: [{ ...preview, attendance }], nextKey: null });
         await test.owner.start();
         await vi.advanceTimersByTimeAsync(60_000);
         expect(test.api.list).toHaveBeenCalledOnce();
@@ -209,6 +213,27 @@ describe('scheduled-session browser ownership', () => {
         await vi.advanceTimersByTimeAsync(2_999_000);
         expect(test.api.list).toHaveBeenCalledTimes(2);
         expect(test.owner.getState().sessions[0]?.timing.phase).toBe('lobby');
+    });
+
+    it('refreshes host attendance at the observed expiry without a session notice', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(50_000);
+        const test = new ScheduleBrowserFixture();
+        const serverNowEpochMs = 3_100_000;
+        const attendance = { checkedIn: 2, awaitingEntry: 0, offered: 1, waiting: 0, nextDeadlineEpochMs: serverNowEpochMs + 60_000 };
+        const hosted = { ...preview, timing: toGroupSessionTiming(schedule, serverNowEpochMs), serverNowEpochMs, attendance };
+        test.api.list.mockResolvedValue({ sessions: [], nextKey: null });
+        test.api.read.mockResolvedValueOnce(hosted).mockResolvedValue({
+            ...hosted,
+            serverNowEpochMs: attendance.nextDeadlineEpochMs,
+            attendance: { ...attendance, offered: 0, nextDeadlineEpochMs: null }
+        });
+        await test.owner.start();
+        await test.owner.select(ref);
+        await vi.advanceTimersByTimeAsync(59_999);
+        expect(test.owner.getState().selected?.attendance?.offered).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(test.owner.getState().selected?.attendance).toMatchObject({ offered: 0, nextDeadlineEpochMs: null });
     });
 
     it('does not postpone the lobby boundary when a local command fails just before it', async () => {
@@ -412,13 +437,21 @@ it('accepts the reviewed standby offer without entering and identifies the seat 
         activeRoom = ref;
         return { status: 'entered', destination: null, principalId: alice.clientId, failure: null };
     });
-    test.api.read.mockResolvedValue({ ...preview, standbyOpen: true, participation: 'standby-offered',
-        offer: { revision: 7, expiresAtEpochMs: 9_000 }, previousSeatRoom });
+    test.api.read.mockResolvedValue({
+        ...preview,
+        standbyOpen: true,
+        participation: 'standby-offered',
+        offer: { revision: 7, expiresAtEpochMs: 9_000 },
+        previousSeatRoom
+    });
     await test.owner.start();
     await test.owner.select(ref);
     await test.owner.act('accept-standby');
     expect(test.api.change.mock.lastCall?.[0].request).toMatchObject({
-        action: 'accept-standby', expectedScheduleRevision: 1, offerRevision: 7, previousSeatRoom
+        action: 'accept-standby',
+        expectedScheduleRevision: 1,
+        offerRevision: 7,
+        previousSeatRoom
     });
     expect(activeRoom).toEqual(previousSeatRoom);
 });

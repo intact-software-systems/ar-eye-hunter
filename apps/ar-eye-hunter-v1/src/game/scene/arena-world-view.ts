@@ -11,8 +11,14 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
-import type { ArenaLayoutProp, ArenaLayoutSpec, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import type {
+    ArenaLayoutProp,
+    ArenaLayoutSpec,
+    Vec3Tuple
+} from '@ar-eye-hunter/arena-contracts.ts';
 import type { AdaptiveModel, AdaptiveModels } from '../../../../../packages/game-assets/adaptive-models.ts';
+import { applyEnvironment } from '../../../../../packages/game-assets/apply-environment.ts';
+import type { GameLayout, LayoutEnvironment } from '../../../../../packages/game-assets/layout.ts';
 
 import { ARENA_SCENE_THEME } from './arena-scene-theme.ts';
 import { createMatrixGridTexture, createStadiumTexture } from './stadium-textures.ts';
@@ -20,6 +26,7 @@ import { createMatrixGridTexture, createStadiumTexture } from './stadium-texture
 interface ArenaWorldInput {
     readonly scene: Scene;
     readonly layout: ArenaLayoutSpec;
+    readonly lanes: GameLayout | undefined;
     readonly nowMs: () => number;
     readonly models: AdaptiveModels;
 }
@@ -32,39 +39,36 @@ const PROP_ACCENTS = {
     cover: ARENA_SCENE_THEME.cyan
 };
 
-export function createArenaWorld({ scene, layout, models, nowMs }: ArenaWorldInput): ArenaShadows {
+export function createArenaWorld({ scene, layout, lanes, models, nowMs }: ArenaWorldInput): ArenaShadows {
     const shadows = new ArenaShadows(scene);
     const size = layout.halfSize * 2;
-    createArenaFloor(scene, size);
+    createArenaLights(scene, lanes?.environment);
+    models.setEnvironment(lanes?.environment);
+    createArenaFloor(scene, size, models);
     createArenaWalls(scene, layout.halfSize);
+    const root = new TransformNode('arena-lanes', scene);
     const laneRings = new Map<string, Mesh>();
-    for (const [column, x] of [-0.32, -0.12, 0.16, 0.34].entries()) {
-        const accent = column % 2 === 0 ? ARENA_SCENE_THEME.acid : ARENA_SCENE_THEME.magenta;
-        for (const z of [-0.34, -0.08, 0.22]) {
-            const pillar = new TransformNode('signal-' + column + '-' + z, scene);
-            pillar.position.set(x * size, 0, z * size);
-            pillar.rotation.y = column * 0.4;
-            models.place('signal-pillar', pillar, 4.8);
-
-            const name = 'ring-' + pillar.name;
+    for (const { placement, anchor, model } of models.placeLayout(root, lanes, size)) {
+        if (placement.model === 'atlas-beacon') {
+            shadows.attach(model, anchor, 2.4);
+        }
+        if (placement.model === 'signal-pillar') {
+            const accent = placement.id.startsWith('magenta-') ? ARENA_SCENE_THEME.magenta : ARENA_SCENE_THEME.acid;
+            const name = 'ring-' + placement.id;
             const source = laneRings.get(accent);
             const ring = source ? source.createInstance(name) : createLaneRing(scene, name, accent);
-            ring.position.set(pillar.position.x, 4.25, pillar.position.z);
+            ring.parent = anchor;
+            ring.position.y = 4.25;
             ring.rotation.x = Math.PI / 2;
+            // Lane rings face down the arena regardless of the decorative pillar's yaw.
+            ring.rotation.y = -anchor.rotation.y;
             ring.isPickable = false;
             if (ring instanceof Mesh) {
                 laneRings.set(accent, ring);
             }
         }
     }
-    for (const [x, z] of [[-0.399, -0.289], [0.41, 0.29], [-0.36, 0.33], [0.35, -0.32]]) {
-        const beacon = new TransformNode('atlas-' + x, scene);
-        beacon.position.set(x * size, 0, z * size);
-        const atlas = models.place('atlas-beacon', beacon, 2.93);
-        shadows.attach(atlas, beacon, 2.4);
-    }
     createArenaSigns(scene, layout.halfSize, nowMs);
-    createArenaLights(scene);
     createLayoutProps(scene, layout, nowMs);
     return shadows;
 }
@@ -120,7 +124,7 @@ export class ArenaShadows {
     }
 }
 
-function createArenaFloor(scene: Scene, arenaSize: number): void {
+function createArenaFloor(scene: Scene, arenaSize: number, models: AdaptiveModels): void {
     const floorMaterial = createMatrixMaterial({
         scene,
         name: 'matrix-floor-mat',
@@ -145,6 +149,8 @@ function createArenaFloor(scene: Scene, arenaSize: number): void {
         subdivisions: 24
     }, scene);
     floor.material = floorMaterial;
+    // Leave headroom for the key. The full-strength emissive grid saturates even in shade.
+    models.addShadowFloor(floor, { material: floorMaterial, emissive: 0.14, diffuse: 0.67 });
 }
 
 function createArenaWalls(scene: Scene, halfSize: number): void {
@@ -203,14 +209,12 @@ function createArenaSigns(scene: Scene, halfSize: number, nowMs: () => number): 
     }
 }
 
-function createArenaLights(scene: Scene): void {
+function createArenaLights(scene: Scene, environment: LayoutEnvironment | undefined): void {
     const hemi = new HemisphericLight('arena-hemi', new Vector3(0, 1, 0), scene);
     hemi.intensity = 1.12;
-    hemi.diffuse = Color3.FromHexString('#bbd9ff');
-    hemi.groundColor = Color3.FromHexString('#35405e');
     const key = new DirectionalLight('concourse-amber', new Vector3(0.55, -0.65, 0.76), scene);
     key.intensity = 2.4;
-    key.diffuse = Color3.FromHexString('#ffd39f');
+    applyEnvironment(hemi, key, environment);
     const rim = new DirectionalLight('concourse-cyan', new Vector3(-0.7, -0.3, -1), scene);
     rim.intensity = 2.2;
     rim.diffuse = Color3.FromHexString('#42dbff');

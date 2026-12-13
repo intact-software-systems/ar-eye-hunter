@@ -173,10 +173,11 @@ roomBrowserTest(
             await assertRunningMatch(aliceOperations, bobOperations);
             const canvas = bob.getByLabel('AR Eye Hunter gameplay canvas');
             const shotsBefore = Number(await canvas.getAttribute('data-arena-shot-sequence'));
-            await canvas.click({ position: { x: 400, y: 200 } });
+            await clickArenaCanvas(canvas, { x: 400, y: 200 });
             await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence')))
                 .toBeGreaterThan(shotsBefore);
             await bob.keyboard.press('Escape');
+            expect(await bob.evaluate(() => document.pointerLockElement === null)).toBe(true);
             await expect(aliceOperations.getByLabel('Account reference', { exact: true })).toHaveValue('alice');
             await expect(bobOperations.getByLabel('Account reference', { exact: true })).toHaveValue('bob');
             await expect(aliceOperations.locator('.room-row.active')).toHaveAttribute(
@@ -190,6 +191,12 @@ roomBrowserTest(
         });
     }
 );
+
+async function clickArenaCanvas(canvas: Locator, position?: { x: number; y: number; }): Promise<void> {
+    await canvas.click({ position });
+    // Synthetic Escape leaves headless Linux Chromium generating pointer moves under lock.
+    await canvas.page().evaluate(() => document.exitPointerLock());
+}
 
 async function signIn(page: Page, username: string) {
     await page.goto('http://127.0.0.1:5186/');
@@ -251,7 +258,7 @@ roomBrowserTest(
         await page.getByRole('button', { name: 'Play without session' }).click();
         const canvas = page.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
-        await canvas.click();
+        await clickArenaCanvas(canvas);
         await page.keyboard.down('w');
         await page.waitForTimeout(500);
         await page.keyboard.up('w');
@@ -274,20 +281,18 @@ roomBrowserTest('director canvas shots keep current room state and reuse shaders
     await page.evaluate(() => window.dispatchEvent(new Event('test-pause-animation-frames')));
     await page.getByRole('button', { name: 'Accept match snapshot' }).click();
     await expect(page.getByTestId('accepted-match')).toHaveText('accepted-match');
-    await canvas.click({ position: { x: 320, y: 240 } });
+    await clickArenaCanvas(canvas, { x: 320, y: 240 });
     await expect(page.getByTestId('shot-hit')).toHaveText('true');
     await expect(page.getByTestId('published-match')).toHaveText('accepted-match');
-    await page.evaluate(() => document.exitPointerLock());
     await page.getByRole('button', { name: 'Change room' }).click();
     await page.evaluate(() => window.dispatchEvent(new Event('test-resume-animation-frames')));
     await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');
     await expect(canvas).toHaveAttribute('data-arena-pointer-down-count', '0');
     await expect(page.getByTestId('published-match')).toHaveText('none');
-    await canvas.click({ position: { x: 320, y: 240 } });
+    await clickArenaCanvas(canvas, { x: 320, y: 240 });
     await expect(page.getByTestId('shot-hit')).toHaveText('true');
     await expect(page.getByTestId('published-room')).toHaveText('replacement-arena');
     await expect(page.getByTestId('published-match')).toHaveText('none');
-    await page.evaluate(() => document.exitPointerLock());
     await page.getByRole('button', { name: 'Change player' }).click();
     await expect(canvas).toHaveAttribute('data-arena-pointer-down-count', '0');
     await page.getByRole('button', { name: 'Inspect renderer' }).click();
@@ -483,11 +488,10 @@ roomBrowserTest(
         await page.waitForTimeout(250);
         expect(await inspectRendererFrame(page)).toEqual(initial);
         await assertIdleResize(page, initial);
-        await canvas.click({ position: { x: 320, y: 200 } });
+        await clickArenaCanvas(canvas, { x: 320, y: 200 });
         await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence'))).toBeGreaterThan(0);
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(1);
         await page.keyboard.press('Escape');
-        await page.evaluate(() => document.exitPointerLock());
         await page.getByRole('button', { name: 'Join fixture room', exact: true }).click();
         await expect.poll(async () => (await inspectRendererFrame(page)).loops).toBe(1);
         await expect(canvas).toHaveAttribute('data-arena-runtime-ready', 'true');

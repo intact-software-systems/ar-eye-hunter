@@ -77,6 +77,12 @@ it('publishes only selected assets by stable ID, with reproducible bytes and new
     expect((await readPrepared()).index).toEqual({});
 });
 
+it('rejects flat geometry with a matching zero-height sidecar before it can silently disappear at every LOD', async () => {
+    await writeMarker(0);
+    writeDescription({ ...marker, bounds: { ...marker.bounds, max: [2, 0, 1] } });
+    expect((await prepareGameAssets(root, app)).left).toMatch(/marker.*positive height/);
+});
+
 it('keeps an untextured base that fits exactly even if indexing the same triangles costs more', async () => {
     const original = await readPrepared();
     writeSelection([{ id: 'marker', budget: { ...marker.budget, bytes: original.index.marker[0].bytes } }]);
@@ -165,6 +171,47 @@ it('resamples colour and emission in linear light, preserves linear channels, sh
     expect((await readPrepared()).index.marker[0].file).not.toBe(original.index.marker[0].file);
 });
 
+it('keeps fern openings and glass transparency across all prepared detail levels', async () => {
+    cpSync('assets/3d/fern-screen', join(root, 'assets/3d/fern-screen'), { recursive: true });
+    writeSelection([{
+        id: 'fern-screen',
+        budget: { bytes: 65536, triangles: 80, materials: 3, textureSize: 256, textureBytes: 349524 }
+    }]);
+    const { directory, index } = await readPrepared();
+    const levels = index['fern-screen'];
+    expect(levels.map((level) => level.textureSize)).toEqual([256, 128, 64, 32]);
+    for (const level of levels) {
+        const model = await io.read(join(directory, level.file));
+        const materials = model.getRoot().listMaterials();
+        const glass = materials.find((material) => material.getAlphaMode() === 'BLEND');
+        expect(glass?.getBaseColorFactor()[3]).toBeCloseTo(0.29);
+        const fern = materials.find((material) => material.getAlphaMode() === 'MASK');
+        expect(fern?.getAlphaCutoff()).toBe(0.5);
+        const image = fern?.getBaseColorTexture()?.getImage();
+        if (!image) {
+            throw new Error('Missing foliage map');
+        }
+        const { data: rgba, info } = await sharp(image).raw().toBuffer({ resolveWithObject: true });
+        expect(info.channels).toBe(4);
+        const coverage = rgba.filter((value, i) => i % 4 === 3 && value >= 128).length / level.textureSize ** 2;
+        expect(coverage).toBeGreaterThan(0.32);
+        expect(coverage).toBeLessThan(0.43);
+    }
+});
+
+it('weights blended colours by opacity without leaking hidden white texels', async () => {
+    const document = await writeTexturedMarker(80);
+    const source = document.getRoot().listMaterials()[0];
+    source.setAlphaMode('BLEND');
+    writeFileSync(join(root, 'assets/3d/marker/marker.glb'), await io.writeBinary(document));
+    const { directory, index } = await readPrepared();
+    const model = await io.read(join(directory, index.marker[0].file));
+    const material = model.getRoot().listMaterials()[0];
+    const [red, green, blue, alpha] = await readPixel(material.getBaseColorTexture()?.getImage());
+    expect([red, green, blue]).toEqual([0, 0, 0]);
+    expect(alpha).toBeCloseTo(127.5, -1);
+});
+
 it('filters identical colour and occlusion images independently at lower detail', async () => {
     const document = await writeTexturedMarker(80);
     const source = document.getRoot().listMaterials()[0];
@@ -204,19 +251,26 @@ it.each([
     { change: 'external image', failure: /external/i },
     { change: 'broken texture reference', failure: /UNRESOLVED_REFERENCE/i },
     { change: 'mixed colour spaces', failure: /sRGB.*linear/i },
+    { change: 'mixed opacity', failure: /shared.*alpha/i },
+    { change: 'shared alpha', failure: /shared.*alpha/i },
+    { change: 'negative cutoff', failure: /alphaCutoff/ },
+    { change: 'excessive cutoff', failure: /alphaCutoff/ },
+    { change: 'invalid opacity', failure: /baseColorFactor/ },
+    { change: 'invalid mode', failure: /alpha mode.*BROKE/ },
     { change: 'wrong UV set', failure: /TEXCOORD/i }
 ])('keeps the last good index on $change', async ({ change, failure }) => {
     const original = await readPrepared();
     const document = await writeTexturedMarker(80);
     const material = document.getRoot().listMaterials()[0];
     const source = join(root, 'assets/3d/marker/marker.glb');
+    let malformed: Uint8Array | undefined;
     switch (change) {
         case 'corrupt pixels': {
             const bytes = readFileSync(source);
             const start = bytes.indexOf('IDAT');
             expect(start).toBeGreaterThan(0);
             bytes[start + 4] ^= 255;
-            writeFileSync(source, bytes);
+            malformed = bytes;
             break;
         }
         case 'broken texture reference':
@@ -232,18 +286,42 @@ it.each([
             }
             bytes.fill(32, 20, end);
             bytes.write(JSON.stringify(json), 20, end - 20);
-            writeFileSync(source, bytes);
+            malformed = bytes;
+            break;
+        }
+        case 'mixed opacity': {
+            material.setAlphaMode('MASK');
+            const mesh = document.getRoot().listMeshes()[0];
+            const opaque = document.createMaterial().setBaseColorTexture(material.getBaseColorTexture());
+            mesh.addPrimitive(mesh.listPrimitives()[0].clone().setMaterial(opaque));
+            writeDescription({ ...marker, budget: { ...sourceBudget, triangles: 4, materials: 2 } });
+            break;
+        }
+        case 'shared alpha':
+            material.setAlphaMode('BLEND').setEmissiveTexture(material.getBaseColorTexture());
+            break;
+        case 'negative cutoff':
+        case 'excessive cutoff':
+            material.setAlphaMode('MASK').setAlphaCutoff(change === 'negative cutoff' ? -0.1 : 1.1);
+            break;
+        case 'invalid opacity':
+            material.setAlphaMode('BLEND').setBaseColorFactor([1, 1, 1, 1.1]);
+            break;
+        case 'invalid mode': {
+            material.setAlphaMode('BLEND');
+            const bytes = Buffer.from(await io.writeBinary(document));
+            bytes.write('BROKE', bytes.indexOf('BLEND'));
+            malformed = bytes;
             break;
         }
         case 'wrong UV set':
             material.getNormalTextureInfo()?.setTexCoord(1);
-            writeFileSync(source, await io.writeBinary(document));
             break;
         case 'mixed colour spaces':
             material.setOcclusionTexture(material.getBaseColorTexture());
-            writeFileSync(source, await io.writeBinary(document));
             break;
     }
+    writeFileSync(source, malformed ?? await io.writeBinary(document));
     expect((await prepareGameAssets(root, app)).left).toMatch(failure);
     expect(readIndex(original.directory)).toEqual(original.index);
 });
@@ -357,7 +435,7 @@ it('rejects invalid glTF even when its visible geometry is unchanged', async () 
     expect((await prepareGameAssets(root, app)).left).toMatch(/marker.*glTF.*expected/i);
 });
 
-it('rejects a camera, unapplied transform, and transparent surface on an otherwise valid model', async () => {
+it('rejects a camera, unapplied transform and a missing material on an otherwise valid model', async () => {
     const source = join(root, 'assets/3d/marker/marker.glb');
     const document = await io.read(source);
     const node = document.getRoot().listNodes()[0];
@@ -366,11 +444,11 @@ it('rejects a camera, unapplied transform, and transparent surface on an otherwi
     expect((await prepareGameAssets(root, app)).left).toMatch(/marker.*cameras.*expected/i);
     node.getCamera()?.dispose();
     node.setScale([1, 1.001, 1]);
-    document.getRoot().listMeshes()[0].listPrimitives()[0].getMaterial()?.setAlphaMode('BLEND');
+    document.getRoot().listMeshes()[0].listPrimitives()[0].setMaterial(null);
     writeFileSync(source, await io.writeBinary(document));
     const failure = (await prepareGameAssets(root, app)).left;
     expect(failure).toMatch(/transform.*identity/);
-    expect(failure).toMatch(/BLEND.*OPAQUE/);
+    expect(failure).toMatch(/expected a material/);
 });
 
 it('rejects an external URI without resolving it', async () => {

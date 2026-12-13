@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { InstantiatedEntries } from '@babylonjs/core/assetContainer.js';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { Color3 } from '@babylonjs/core/Maths/math.color.js';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { Scene } from '@babylonjs/core/scene.js';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -11,8 +14,11 @@ import {
     vi
 } from 'vitest';
 
+import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { createTournamentArena, type TournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
+import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
+import { SceneModel } from '../../game-assets/scene-models.ts';
 
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
@@ -21,10 +27,24 @@ import { createEyeBeamWindup } from '../../../apps/ar-eye-hunter-v1/src/game/sce
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
 import { applyLook } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { ArenaTouchInput } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-touch-input.ts';
+import { createArenaWorld } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-world-view.ts';
 import type { ArenaTournamentClient } from '../../../apps/ar-eye-hunter-v1/src/game/tournament/arena-tournament-client.ts';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 afterEach(() => vi.restoreAllMocks());
+
+function stubCanvasDrawing() {
+    vi.mocked(vi.spyOn(HTMLCanvasElement.prototype, 'getContext'), { partial: true }).mockReturnValue({
+        clearRect: () => {},
+        fillRect: () => {},
+        strokeRect: () => {},
+        fillText: () => {},
+        beginPath: () => {},
+        moveTo: () => {},
+        lineTo: () => {},
+        stroke: () => {}
+    });
+}
 
 class PreviewFixture {
     now = 1_000;
@@ -33,17 +53,9 @@ class PreviewFixture {
     readonly props = { current: previewProps() };
     readonly runtime: ArenaSceneRuntime;
 
-    constructor() {
-        vi.mocked(vi.spyOn(HTMLCanvasElement.prototype, 'getContext'), { partial: true }).mockReturnValue({
-            clearRect: () => {},
-            fillRect: () => {},
-            strokeRect: () => {},
-            fillText: () => {},
-            beginPath: () => {},
-            moveTo: () => {},
-            lineTo: () => {},
-            stroke: () => {}
-        });
+    constructor(maxTextureSize = 512) {
+        this.engine.getCaps().maxTextureSize = maxTextureSize;
+        stubCanvasDrawing();
         this.runtime = new ArenaSceneRuntime({
             canvas: this.canvas,
             engine: this.engine,
@@ -57,9 +69,9 @@ class PreviewFixture {
         this.runtime.start();
     }
 
-    frames(count: number): void {
+    frames(count: number, intervalMs = 20): void {
         for (let index = 0; index < count; index++) {
-            this.now += 20;
+            this.now += intervalMs;
             for (const frame of [...this.engine.activeRenderLoops]) {
                 frame();
             }
@@ -361,6 +373,52 @@ it('keeps attack warnings visible without surrounding the local eye with geometr
     }
 });
 
+it.each([
+    { initialDelayMs: 20, intervalMs: 20 },
+    { initialDelayMs: 60_000, intervalMs: 400 }
+])('greets on the first moving frame and settles after 1.6 seconds at $intervalMs ms per frame', ({ initialDelayMs, intervalMs }) => {
+    const greetings: string[] = [];
+    const seconds = new Map<string, number>();
+    const place = AdaptiveModels.prototype.place;
+    vi.spyOn(AdaptiveModels.prototype, 'place').mockImplementation(function (this: AdaptiveModels, id, parent) {
+        if (id !== 'rallar-explorer') {
+            return place.call(this, id, parent);
+        }
+        const model = new SceneModel(id, new InstantiatedEntries(), parent);
+        return {
+            model,
+            level: 0,
+            error: undefined,
+            attachItem: () => false,
+            baseClip: undefined,
+            interactions: 0,
+            dispose: () => model.dispose(),
+            update({ elapsedSeconds, action }) {
+                const elapsed = seconds.get(parent.name) ?? 0;
+                if (action === 'Interact') {
+                    expect(elapsed).toBe(0);
+                    expect(elapsedSeconds).toBeGreaterThan(0);
+                    greetings.push(parent.name);
+                }
+                seconds.set(parent.name, elapsed + elapsedSeconds);
+            }
+        };
+    });
+    const fixture = new PreviewFixture();
+    try {
+        fixture.frames(1, initialDelayMs);
+        expect(greetings).toHaveLength(1);
+        expect(fixture.engine.activeRenderLoops).toHaveLength(1);
+        fixture.frames(1600 / intervalMs, intervalMs);
+        expect(greetings).toHaveLength(1);
+        expect([...seconds.values()]).toEqual([expect.closeTo(1.6), expect.closeTo(1.6)]);
+        expect(fixture.engine.activeRenderLoops).toHaveLength(0);
+    }
+    finally {
+        fixture.dispose();
+    }
+});
+
 it('shows a scenic pair only in preview and retires their placements before play', () => {
     const fixture = new PreviewFixture();
     try {
@@ -369,7 +427,6 @@ it('shows a scenic pair only in preview and retires their placements before play
         const explorers = () => runtime.modelView.models.diagnostics().placements.filter((entry) => entry.id === 'rallar-explorer');
         expect(explorers()).toHaveLength(2);
         expect(runtime.avatars.size).toBe(0);
-        expect(runtime.modelView.models.diagnostics().placements.filter((entry) => entry.id === 'signal-pillar')).toHaveLength(12);
         runtime.beginInteraction();
         fixture.frames(1);
         expect(explorers()).toHaveLength(0);
@@ -379,26 +436,95 @@ it('shows a scenic pair only in preview and retires their placements before play
     }
 });
 
-it('shows alternating floating lane rings at every pillar without model downloads', () => {
-    const fixture = new PreviewFixture();
+const pillar = { model: 'signal-pillar', yaw: 0.45, scale: 1.5 };
+const beacon = { id: 'beacon-1', anchor: 'Light', model: 'atlas-beacon', yaw: 0, scale: 1, translation: [18, 0, -6] } as const;
+
+it.each([
+    { width: 120, offset: 12, expected: [12, 8.375, -9], shadow: [18, 0.016, 6] },
+    { width: 80, offset: 12, expected: [8, 8.375, -6], shadow: [12, 0.016, 4] },
+    { width: 80, offset: -6, expected: [-4, 8.375, -6], shadow: [12, 0.016, 4] },
+    { width: 80, offset: undefined, expected: undefined, shadow: undefined }
+])('binds only selected lane decorations at width $width with pillar X $offset', ({ width, offset, expected, shadow }) => {
+    stubCanvasDrawing();
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const models = new AdaptiveModels(scene, {
+        files: {
+            'signal-pillar': [{ file: 'pillar.glb', heightMetres: 4.8, textureSize: 512, bytes: 100, textureBytes: 0, clipSeconds: {} }],
+            'atlas-beacon': [{ file: 'beacon.glb', heightMetres: 2.93, textureSize: 256, bytes: 100, textureBytes: 0, clipSeconds: {} }]
+        },
+        baseUrl: '/',
+        quality: 'auto',
+        fetch,
+        requestRedraw: () => {}
+    });
+    const layout = { ...FALLBACK_ARENA_LAYOUT, halfSize: width / 2 };
+    const lanes = offset === undefined ? undefined : {
+        environment: { sky: '#EDF4FF', ground: '#554433', key: '#FEDCAB' },
+        referenceSpanMetres: 120,
+        placements: [
+            { ...pillar, id: 'magenta-3', anchor: 'First', translation: [offset, 2, 9] },
+            beacon,
+            { ...pillar, id: 'acid-4', anchor: 'Second', translation: [-12, 0, 12] },
+            { ...pillar, id: 'acid-1', anchor: 'Third', translation: [-15, 0, -12] }
+        ]
+    } as const;
     try {
-        fixture.frames(10);
-        const { scene, arenaState } = fixture.runtime;
-        const size = arenaState.layout.halfSize * 2;
-        const rings = scene.meshes.filter((mesh) => mesh.isEnabled() && mesh.isVisible && mesh.position.y === 4.25);
-        expect(rings).toHaveLength(12);
-        for (const [column, x] of [-0.32, -0.12, 0.16, 0.34].entries()) {
-            for (const z of [-0.34, -0.08, 0.22]) {
-                const ring = rings.find(({ position }) => position.x === x * size && position.z === z * size);
-                expect(ring?.material).toMatchObject({
-                    diffuseColor: Color3.FromHexString(column % 2 === 0 ? '#49ff86' : '#ff3df2')
-                });
-                const bounds = ring?.getBoundingInfo().boundingBox.extendSizeWorld;
-                expect(bounds?.x).toBeCloseTo(1.03, 1);
-                expect(bounds?.y).toBeCloseTo(1.03, 1);
-                expect(bounds?.z).toBeLessThan(0.03);
-            }
+        createArenaWorld({ scene, models, layout, lanes, nowMs: () => 0 });
+        const sky = scene.getLightByName('arena-hemi');
+        expect(sky?.diffuse.toHexString()).toBe(lanes?.environment.sky ?? '#FFFFFF');
+        expect(sky instanceof HemisphericLight && sky.groundColor.toHexString()).toBe(lanes?.environment.ground ?? '#000000');
+        expect(scene.getLightByName('concourse-amber')?.diffuse.toHexString()).toBe(lanes?.environment.key ?? '#FFFFFF');
+        expect(scene.getMeshByName('floor')?.getBoundingInfo().boundingBox.maximum.x).toBe(width / 2);
+        expect(models.diagnostics().placements).toHaveLength(expected ? 4 : 0);
+        if (!expected || !shadow) {
+            expect(models.diagnostics().failures).toEqual([expect.stringContaining('arena-lanes')]);
+            return;
         }
+        const rings = ['First', 'Second', 'Third'].map((name) => scene.getTransformNodeByName(name)!.getChildMeshes()[0]);
+        expect(rings.map((ring) => ring.isPickable)).toEqual([false, false, false]);
+        expect(rings.map((ring) => ring.material instanceof StandardMaterial && ring.material.diffuseColor.toHexString())).toEqual([
+            '#FF3DF2',
+            '#49FF86',
+            '#49FF86'
+        ]);
+        expect(rings[2].isAnInstance).toBe(true);
+        expect(rings[0].computeWorldMatrix(true).getTranslation().asArray()).toEqual(expected.map((n) => expect.closeTo(n, 5)));
+        const bounds = rings[0].getBoundingInfo().boundingBox.extendSizeWorld;
+        expect(bounds.x).toBeCloseTo(1.54, 1);
+        expect(bounds.y).toBeCloseTo(1.54, 1);
+        expect(bounds.z).toBeLessThan(0.045);
+        const contact = scene.getTransformNodeByName('Light')!.getChildMeshes()[0];
+        expect(contact.computeWorldMatrix(true).getTranslation().asArray()).toEqual(shadow.map((n) => expect.closeTo(n, 5)));
+        scene.onBeforeRenderObservable.notifyObservers(scene);
+        expect(contact.isVisible).toBe(false);
+    }
+    finally {
+        engine.dispose();
+    }
+});
+
+it('adapts Auto only during live arena draws and starts fresh after an idle preview', () => {
+    vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8);
+    const fixture = new PreviewFixture(2048);
+    const { modelView } = fixture.runtime;
+    try {
+        fixture.frames(2);
+        for (let i = 0; i < 43; i++) {
+            fixture.now += 50;
+            window.dispatchEvent(new Event('resize'));
+        }
+        expect(modelView.models.quality).toBe('high');
+        fixture.runtime.beginInteraction();
+        fixture.frames(20, 50);
+        expect(modelView.models.quality).toBe('high');
+        fixture.frames(20, 50);
+        expect(modelView.models.quality).toBe('medium');
+        fixture.frames(120, 33.4);
+        expect(modelView.models.quality).toBe('high');
+        modelView.chooseQuality('medium');
+        fixture.frames(50, 50);
+        expect(modelView.models.quality).toBe('medium');
     }
     finally {
         fixture.dispose();
