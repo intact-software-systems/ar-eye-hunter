@@ -382,7 +382,7 @@ describe('runtime-state guarded batches', () => {
         expect(captured).toHaveLength(1);
     });
 
-    it('uses one fixed parameterized guard-dependent statement without lock syntax', async () => {
+    it('writes ordinary batches in one parameterized guard-dependent statement without locks or a revision lookup', async () => {
         const batch: RuntimeStateGuardedBatch = {
             guard: {
                 operation: 'update',
@@ -449,6 +449,7 @@ describe('runtime-state guarded batches', () => {
         expect(query.source).not.toMatch(
             /for\s+update|pg_advisory/iu
         );
+        expect(query.source).not.toMatch(/select\s+(?:\w+\.)?revision\s+from\s+runtime_state_store/iu);
         for (
             const secret of [
                 'guard-secret',
