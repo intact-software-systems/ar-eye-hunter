@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, worldFile } from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -41,5 +41,61 @@ test('recover offline edits then transfer a tested creation without carrying the
     }
     finally {
         await other.close();
+    }
+});
+
+test('keep the draft status, depth and next steps easy to reach after Make 3D', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const life = button(page, 'Bring to life');
+    const place = button(page, 'Place in world');
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await expect(life).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
+    await expect(place).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(page.getByText('Draft saved', { exact: true })).toBeInViewport();
+    await expect(depth).toBeInViewport({ ratio: 1 });
+    await expect(life).toBeInViewport({ ratio: 1 });
+    await picture(page, 'create-actions');
+    await page.getByLabel('Object name').fill('Harbour trout');
+    await page.getByLabel('Object name').press('Enter');
+    await button(page, 'Paint').click();
+    await page.getByLabel('Mirror across').scrollIntoViewIfNeeded();
+    await expect(life).toBeInViewport({ ratio: 1 });
+    await expect(place).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Hide tools')).toBeInViewport({ ratio: 1 });
+    await life.click();
+    await button(page, 'Cancel').click();
+    await button(page, 'Hide tools').click();
+    await expect(life).toBeHidden();
+    await button(page, 'Show tools').click();
+    await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Object name')).toHaveValue('Harbour trout');
+    await place.click();
+    await button(page, 'Place').click();
+    expect((await worldFile(page)).world.objects[0].name).toBe('Harbour trout');
+});
+
+test('fit the five editing tools together and keep depth reachable on a small phone', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        const orbit = (await button(page, 'Orbit').boundingBox())!;
+        const remove = (await button(page, 'Remove').boundingBox())!;
+        expect(remove.y, 'single tool row at ' + viewport.width).toBeCloseTo(orbit.y);
+        expect(remove.x + remove.width).toBeLessThanOrEqual(viewport.width);
+        if (viewport.width === 320) {
+            await expect(depth).toBeInViewport({ ratio: 1, timeout: 1200 });
+            await picture(page, 'create-compact');
+            const stage = page.getByLabel('Creation workshop');
+            const height = (await stage.boundingBox())!.height;
+            await button(page, 'Expand tools').click();
+            expect((await stage.boundingBox())!.height).toBeLessThan(height);
+            await button(page, 'Shrink tools').click();
+        }
+        await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
     }
 });

@@ -1,0 +1,68 @@
+.build .inspector:has(.workshop-actions):not(.collapsed) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0,1fr) auto;
+    gap: 10px 6px;
+    overflow: hidden;
+}
+.workshop-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    gap: 4px;
+    grid-column: 1;
+    grid-row: 1;
+}
+.workshop-info small { color: var(--soft); }
+.inspector:has(.workshop-actions) > .sheet[aria-expanded=true] {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+}
+.inspector:has(.workshop-actions) > .expand { grid-column: 3; grid-row: 1; }
+.workshop-tools {
+    grid-column: 1/-1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: auto;
+    min-width: 0;
+    padding: 4px;
+    margin: 0 -4px;
+    overscroll-behavior: contain;
+}
+.workshop-tools > * { flex-shrink: 0; }
+.workshop-actions {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 6px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+}
+.inspector .workshop-actions > button { flex: 1; padding-inline: 4px; font-size: 14px; }
+.inspector .workshop-actions > button.primary { flex: 1.15; }
+.workshop-actions > button svg { width: 18px; }
+@media (max-width:700px) and (orientation:portrait) {
+    .build .inspector:has(.workshop-actions):not(.collapsed) {
+        height: 52dvh;
+        gap: 6px;
+        padding: 8px 12px max(8px,env(safe-area-inset-bottom));
+    }
+    .workshop:has(.workshop-actions) .stage { min-height: 148px; }
+    .workshop-info button { white-space: nowrap; }
+    .build .inspector.expanded:has(.workshop-actions) { height:72dvh; max-height:72dvh; }
+    .inspector:has(.workshop-actions) > :is(.expand,.sheet), .workshop-info button {
+        padding: 4px;
+        font-size: 13px;
+    }
+    .workshop-tools { gap: 6px; }
+    .workshop-actions { padding-top: 6px; }
+}
+
+.shape-tools {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr) 1.3fr;
+    gap: 4px;
+}
+.inspector .shape-tools button { font-size: 13px; padding-inline: 2px; }

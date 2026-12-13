@@ -4,10 +4,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ObjectCommands } from '../controls/object-commands.tsx';
+import { WorkshopPanel } from '../controls/workshop-panel.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { EditCreation } from '../multiplayer/editing-preview.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
-import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
@@ -20,7 +20,6 @@ import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
-import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
 import type { WorldObject } from './fjord-world.ts';
 import { PhysicalProperties } from './physical-properties.tsx';
@@ -161,7 +160,7 @@ function Shape(focus: RuleFocus) {
         <>
             <ObjectCommands {...focus} />
             <Depth studio={studio} item={item} />
-            <div className="row" style={{ flexWrap: 'wrap' }}>
+            <div role="group" aria-label="Shape tools" className="shape-tools">
                 {(['Orbit', 'Pan', 'Add', 'Paint', 'Remove'] as const).map((value) => (
                     <button
                         key={value}
@@ -250,7 +249,11 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
     const mode = testing?.candidate ? 'Create' : testing ? 'Build' : active;
     const item = mode === 'Create' ? draft : studio.selection;
     if (mode === 'Create' && item) {
-        return <Workshop studio={studio} audio={audio} item={item} />;
+        return (
+            <WorkshopPanel studio={studio} audio={audio} item={item}>
+                <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
+            </WorkshopPanel>
+        );
     }
     if (pending) {
         return <Placement studio={studio} item={pending} />;
@@ -287,42 +290,6 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
             {multi ? null : item
                 ? <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
-        </>
-    );
-}
-
-function Workshop({ studio, audio, item }: InspectorProps & { readonly item: WorldObject; }) {
-    return (
-        <>
-            <div className="row">
-                <strong>Workshop</strong>
-                <small>Private draft</small>
-                <button
-                    onClick={() => {
-                        audio.unlock();
-                        studio.tryObject(item, 'creation');
-                    }}
-                >
-                    Try it
-                </button>
-            </div>
-            {studio.snapshot().editing
-                ? (
-                    <div className="row">
-                        <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
-                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                        <button onClick={() => studio.cancelEdit()}>Cancel</button>
-                    </div>
-                )
-                : <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>}
-            {!studio.room && item.swim && (
-                <PersonalityPicker
-                    value={item.swim.personality}
-                    choose={(personality) => studio.update({ ...item, swim: { ...item.swim!, personality } })}
-                />
-            )}
-            {!studio.room && !studio.snapshot().editing && <SwimWorkshop studio={studio} item={item} />}
-            <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
         </>
     );
 }

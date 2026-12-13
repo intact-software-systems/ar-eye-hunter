@@ -99,6 +99,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
     return (
         <>
             <button
+                className="primary"
                 onClick={() => {
                     chooseMotion(undefined);
                     changeRate(1);

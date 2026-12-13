@@ -55,6 +55,10 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 **Make 3D** opens a private, fitted view. Drag empty space to orbit, pinch to zoom and slide two fingers to pan. On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find the creation. The cube selects faces and corners. **Set as front** changes travel direction. It leaves the blocks intact.
 
+In a new solo draft, **Bring to life** opens the motion picker. **Place in world** skips motion and goes straight to placement. Both stay visible while you scroll through tools. **Hide tools** gives the model more room. **Show tools** restores the same tool and edits. On phones in portrait, **Expand tools** makes more room for settings.
+
+[Desktop workshop](first-play/desktop-create-actions.png) · [Phone workshop](first-play/phone-create-actions.png)
+
 Choose **Shape** for depth, surface tools and mirror controls. Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
 Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
