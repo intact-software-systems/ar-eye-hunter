@@ -1,0 +1,102 @@
+import { MeshLambertMaterial, Vector3 } from 'three';
+import { expect, it } from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const fish: WorldObject = {
+    ...createObject(createWorld('bay'), 'fish', { x: 0, z: 0 }),
+    sketch: createTrout(),
+    speed: 3,
+    swim: { mode: 'Free swim', personality: 'Curious', radius: 6, route: [] }
+};
+const model = designSwimmer(fish, { flip: false, rounded: false, eye: true, tail: true, fin: true });
+const pose = {
+    id: 'fish',
+    x: 0,
+    y: -2,
+    z: 0,
+    yaw: 0,
+    rx: 0,
+    rz: 0,
+    lit: false,
+    animations: model.parts!.filter((p) => p.clip).map((p) => ({ id: p.id, start: 0 }))
+};
+
+function sample(speed: number, yawRate: number, interval = 1) {
+    const mesh = new CreationMesh(model, new MeshLambertMaterial());
+    for (let tick = 0; tick <= 30; tick += interval) {
+        mesh.play({ ...pose, x: -speed * tick / 60, yaw: yawRate * tick / 60 }, tick, false);
+    }
+    const fin = mesh.pieces.find((piece) => piece.part?.name === 'Dorsal fin')!.surface.mesh;
+    const vertices = fin.geometry.getAttribute('position');
+    let tip = 0;
+    for (let i = 1; i < vertices.count; i++) {
+        if (vertices.getY(i) > vertices.getY(tip)) {
+            tip = i;
+        }
+    }
+    const offset = fin.getVertexPosition(tip, new Vector3()).z - vertices.getZ(tip);
+    const [sine, cosine] = fin.morphTargetInfluences!;
+    mesh.dispose();
+    return { offset, sine, cosine };
+}
+
+it('deflects the dorsal fin in opposite directions when the swimmer turns', () => {
+    const straight = sample(2, 0).offset;
+    const left = sample(2, 2).offset - straight;
+    const right = sample(2, -2).offset - straight;
+    expect(Math.abs(left)).toBeGreaterThan(.03);
+    expect(left).toBeCloseTo(-right);
+});
+
+it('changes propulsion with measured travel and agrees across render rates', () => {
+    const idle = sample(0, 0);
+    const fast = sample(3, 0);
+    expect(Math.hypot(fast.sine, fast.cosine)).toBeGreaterThan(Math.hypot(idle.sine, idle.cosine) + .2);
+    const slowerFrames = sample(3, 0, 3);
+    expect(slowerFrames.sine).toBeCloseTo(fast.sine, 5);
+    expect(slowerFrames.cosine).toBeCloseTo(fast.cosine, 5);
+});
+
+it('stops automatic swimming clips as well as body waves under reduced motion', () => {
+    const mesh = new CreationMesh(model, new MeshLambertMaterial());
+    const tail = mesh.pieces.find((piece) => piece.part?.name === 'Tail')!.surface.mesh;
+    mesh.play(pose, 15, false);
+    expect(tail.rotation.y).not.toBe(0);
+    mesh.play(pose, 15, true);
+    expect(tail.rotation.y).toBe(0);
+    expect(tail.morphTargetInfluences!.every((w) => w === 0)).toBe(true);
+    mesh.dispose();
+});
+
+it('keeps paused frames identical and drops the previous turn after restarts and edits', () => {
+    const mesh = new CreationMesh(model, new MeshLambertMaterial());
+    const weights = () => mesh.pieces[0].surface.mesh.morphTargetInfluences!.slice();
+    mesh.play(pose, 0, false);
+    const initial = weights();
+    const turning = { ...pose, x: -.5, yaw: .25 };
+    mesh.play(turning, 10, false);
+    const moving = weights();
+    expect(moving[2]).toBeGreaterThan(0);
+    mesh.play(turning, 10, false);
+    expect(weights()).toEqual(moving);
+    mesh.play(pose, 0, false);
+    expect(weights()).toEqual(initial);
+    mesh.play(turning, 10, false);
+    mesh.build();
+    mesh.play(pose, 11, false);
+    expect(weights()[2]).toBe(0);
+    mesh.dispose();
+});
+
+it('respects reduced motion on a whole swimmer while keeping player-triggered clips active', () => {
+    const [tail, fin] = model.parts!;
+    const whole = { ...fin, whole: true as const, blocks: [] };
+    const mesh = new CreationMesh({ ...model, parts: [whole, { ...tail, ability: 'Interact' }] }, new MeshLambertMaterial());
+    mesh.play(pose, 15, true);
+    expect(mesh.root.children[0].rotation.x).toBe(0);
+    expect(mesh.pieces[0].surface.mesh.rotation.y).not.toBe(0);
+    mesh.dispose();
+});

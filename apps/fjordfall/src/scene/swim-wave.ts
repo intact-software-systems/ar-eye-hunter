@@ -1,31 +1,81 @@
 import * as THREE from 'three';
+import { BLOCK_SIZE, type Sketch, type Volume } from '../drawing/extrusion.ts';
+import { fishProfile } from '../drawing/fish-profile.ts';
+import type { PlayFrame } from '../play/solo-play.ts';
 import type { VoxelMesh } from './voxel-mesh.ts';
 
-// Two relative shapes encode sin(phase - lag). Only their weights change per frame.
-// Use whole-model coordinates before translating each part around its own pivot.
-export function addSwimWave(surface: VoxelMesh, width: number) {
-    const mesh = surface.mesh;
-    const geometry = mesh.geometry;
-    const vertices = geometry.getAttribute('position');
-    const sine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
-    const cosine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
-    for (let i = 0; i < vertices.count; i++) {
-        const along = vertices.getX(i) / width + .5;
-        const lag = along * Math.PI * 1.6;
-        const amplitude = width * (.006 + .08 * along * along);
-        sine.setZ(i, amplitude * Math.cos(lag));
-        cosine.setZ(i, -amplitude * Math.sin(lag));
+// Sample only displayed poses. Neither the shader nor the draw rate controls simulation.
+export class SwimWave {
+    private readonly fin;
+    private readonly base;
+    private readonly center;
+    private readonly width;
+    constructor(sketch: Sketch, volume: Volume) {
+        const shape = fishProfile(sketch, volume);
+        this.width = (volume.maxX - volume.minX + 1) * BLOCK_SIZE;
+        this.center = (volume.minX + volume.maxX) / 2;
+        this.fin = new Set(shape?.fin.map((column) => column.x));
+        this.base = shape ? (volume.maxRow + 1 - shape.base) * BLOCK_SIZE : 0;
     }
-    geometry.morphTargetsRelative = true;
-    geometry.morphAttributes.position = [sine, cosine];
-    mesh.updateMorphTargets();
-}
+    // Two relative shapes encode sin(phase - lag). A third bends the tail and dorsal fin on turns.
+    // Use whole-model coordinates before translating each part around its own pivot.
+    attach(surface: VoxelMesh) {
+        const { width, center, fin, base } = this;
+        const mesh = surface.mesh;
+        const geometry = mesh.geometry;
+        const vertices = geometry.getAttribute('position');
+        const sine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+        const cosine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+        const steering = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+        for (let i = 0; i < vertices.count; i++) {
+            const along = vertices.getX(i) / width + .5;
+            const lag = along * Math.PI * 1.6;
+            const amplitude = width * (.006 + .08 * along * along);
+            const column = Math.round(vertices.getX(i) / BLOCK_SIZE + center - .5);
+            const height = fin.has(column) || fin.has(column + 1) ? Math.max(0, vertices.getY(i) - base) : 0;
+            steering.setZ(i, height * .45 + width * .035 * along * along);
+            sine.setZ(i, amplitude * Math.cos(lag));
+            cosine.setZ(i, -amplitude * Math.sin(lag));
+        }
+        geometry.morphTargetsRelative = true;
+        geometry.morphAttributes.position = [sine, cosine, steering];
+        mesh.updateMorphTargets();
+    }
 
-export function swimWave(surface: VoxelMesh, phase: number, reduced: boolean) {
-    const weights = surface.mesh.morphTargetInfluences;
-    if (!weights) {
-        return;
+    private tick = -1;
+    private previous?: PlayFrame['poses'][number];
+    private phase = 0;
+    private speed = 0;
+    private turn = 0;
+    reset() {
+        this.previous = undefined;
     }
-    weights[0] = reduced ? 0 : Math.sin(phase);
-    weights[1] = reduced ? 0 : Math.cos(phase);
+    advance(pose: PlayFrame['poses'][number], tick: number) {
+        const before = this.previous;
+        const elapsed = (tick - this.tick) / 60;
+        if (!before || elapsed < 0 || elapsed > .5) {
+            this.phase = tick / 60 * 4;
+            this.speed = 0;
+            this.turn = 0;
+        }
+        else if (elapsed > 0) {
+            const distance = Math.hypot(pose.x - before.x, pose.z - before.z, pose.y - before.y);
+            const speed = Math.min(8, distance / elapsed);
+            const delta = pose.yaw - before.yaw;
+            const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) / elapsed;
+            const blend = 1 - Math.exp(-elapsed * 10);
+            this.turn += (Math.max(-1, Math.min(1, rate / 2)) - this.turn) * blend;
+            this.speed += (speed - this.speed) * blend;
+            this.phase += elapsed * (4 + speed);
+        }
+        this.previous = pose;
+        this.tick = tick;
+    }
+    apply(surface: VoxelMesh, reduced: boolean) {
+        const weights = surface.mesh.morphTargetInfluences!;
+        const strength = reduced ? 0 : .6 + Math.min(.4, this.speed * .14);
+        weights[0] = strength * Math.sin(this.phase);
+        weights[1] = strength * Math.cos(this.phase);
+        weights[2] = reduced ? 0 : this.turn;
+    }
 }

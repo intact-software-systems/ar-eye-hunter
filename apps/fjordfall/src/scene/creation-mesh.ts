@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
+import { BLOCK_SIZE, blockCenter, computeVolume } from '../drawing/extrusion.ts';
 import { restPose, sampleAnimation, type PartPose } from '../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { addSwimWave, swimWave } from './swim-wave.ts';
+import { SwimWave } from './swim-wave.ts';
 import { createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
 
 interface Piece {
@@ -22,6 +22,7 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
 }
 export class CreationMesh {
     readonly root = new THREE.Group();
+    private readonly wave?: SwimWave;
     private readonly motion = new THREE.Group();
     private readonly pivot = new THREE.Vector3();
     private readonly whole?: ObjectPart;
@@ -32,6 +33,9 @@ export class CreationMesh {
         this.item = item;
         this.tool = tool;
         const volume = computeVolume(item.sketch);
+        if (item.swim) {
+            this.wave = new SwimWave(item.sketch, volume);
+        }
         this.whole = item.parts?.find((part) => part.whole);
         const model = new THREE.Group();
         if (this.whole) {
@@ -47,9 +51,7 @@ export class CreationMesh {
                 return;
             }
             const surface = createVoxelMesh({ ...volume, cells }, material.clone());
-            if (item.swim) {
-                addSwimWave(surface, computeSize(volume).width);
-            }
+            this.wave?.attach(surface);
             const pivot = new THREE.Vector3();
             if (part) {
                 pivot.fromArray(blockCenter(volume, part.pivot)).multiplyScalar(BLOCK_SIZE);
@@ -84,6 +86,7 @@ export class CreationMesh {
         }
     }
     build(tool?: PartTool) {
+        this.wave?.reset();
         transform(
             this.motion,
             this.pivot,
@@ -99,19 +102,27 @@ export class CreationMesh {
         this.root.updateMatrixWorld(true);
     }
     play(pose: PlayFrame['poses'][number], tick: number, reduced: boolean) {
-        const parent = this.whole && pose.animations.find((track) => track.id === this.whole?.id);
+        this.wave?.advance(pose, tick);
+        const quiet = reduced && !!this.wave;
+        function activeTrack(part?: ObjectPart) {
+            if (!part || (quiet && part.ability === 'Automatic')) {
+                return;
+            }
+            return pose.animations.find((track) => track.id === part.id);
+        }
+        const parent = activeTrack(this.whole);
         transform(
             this.motion,
             this.pivot,
             parent && this.whole?.clip ? sampleAnimation(this.whole.clip, (tick - parent.start) / 60) : restPose
         );
         for (const piece of this.pieces) {
-            swimWave(piece.surface, tick / 60 * (4 + this.item.speed), reduced);
+            this.wave?.apply(piece.surface, reduced);
             const part = piece.part;
-            const active = part && pose.animations.find((a) => a.id === part.id);
-            const motion = active && part.clip ? sampleAnimation(part.clip, (tick - active.start) / 60) : restPose;
+            const active = activeTrack(part);
+            const motion = active && part?.clip ? sampleAnimation(part.clip, (tick - active.start) / 60) : restPose;
             transform(piece.surface.mesh, piece.pivot, motion);
-            const glow = active && part.ability === 'Light up'
+            const glow = active && part?.ability === 'Light up'
                 ? part.light
                 : pose.lit && !reduced
                 ? this.item.light

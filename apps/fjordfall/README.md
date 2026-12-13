@@ -25,6 +25,8 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 6. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)
 7. In solo Play, **Follow fish** tracks the most recently placed swimmer. **Become fish** steers it with the stick or WASD. Hold **Dive** (Q) or **Rise** (R) to change depth. **Return to shore** restores the avatar view. **Edit fish** opens the last swimmer in Create. Change its personality, choose **Apply changes**, then **Resume play** to return to your previous position and view. If something blocks the spot, you start on safe ground nearby. The simulation starts over. Leaving for Home, Draw or another world clears this shortcut. If you walked before following the fish, you return to that position.
 
+As a swimmer speeds up, the body bends farther and beats faster. The tail and dorsal fin deflect on turns. Reduced motion holds automatic swimming clips and waves still. Player-triggered animations continue to work.
+
 Release starts a single splash above the new swimmer. Moving swimmers leave a wake near the surface. Bubbles rise underwater. Low graphics quality and reduced motion turn these effects off. [Phone release](first-play/phone-release.png)
 
 [Desktop preview](first-play/desktop-swim.png) · [Tablet shoreline](first-play/tablet-shore.png) · [Phone path controls](first-play/phone-route.png)
