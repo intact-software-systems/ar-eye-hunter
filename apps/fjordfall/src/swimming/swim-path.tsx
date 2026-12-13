@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { SwimPoint } from '../play/swim.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
@@ -12,13 +11,14 @@ const directions = [
 ];
 
 interface PathProps {
+    readonly editing: boolean;
+    readonly setEditing: (open: boolean) => void;
     readonly fish: WorldObject;
     readonly route: readonly SwimPoint[];
     readonly change: (route: readonly SwimPoint[]) => void;
 }
 
-export function SwimPath({ fish, route, change }: PathProps) {
-    const [editing, setEditing] = useState(route.length > 0);
+export function SwimPath({ fish, route, change, editing, setEditing }: PathProps) {
     if (!editing) {
         return <button onClick={() => setEditing(true)}>Set swim path</button>;
     }
@@ -35,7 +35,7 @@ export function SwimPath({ fish, route, change }: PathProps) {
                     <circle r=".75" fill="white" />
                     <circle cx={(last.x - fish.x) * scale} cy={(last.z - fish.z) * scale} r=".6" fill="orange" />
                 </svg>
-                <span>Depth {last.depth} m · Returns to start</span>
+                <span>Tap the preview to add a point. Depth {last.depth} m · Returns to start</span>
             </div>
             <div className="row">
                 {directions.map((direction) => {

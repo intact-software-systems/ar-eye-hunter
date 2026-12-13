@@ -5,6 +5,14 @@ import { lagoonSites } from '../terrain/swimming-water.ts';
 import { createWorld, projectName, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 export type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
+export function releaseDestinations(worlds: readonly FjordWorld[], current: FjordWorld, allowCurrent: boolean) {
+    const saved = worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== current.id);
+    if (allowCurrent && current.terrain && !current.game) {
+        return [current, ...saved];
+    }
+    return saved;
+}
+
 export function hasReleaseSite(world: FjordWorld, item: WorldObject) {
     if (!world.terrain) {
         return false;

@@ -6,7 +6,7 @@ import { type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { PersonalityPicker } from './personality-picker.tsx';
-import { hasReleaseSite, prepareIsland, type Destination } from './prepare-island.ts';
+import { hasReleaseSite, prepareIsland, releaseDestinations, type Destination } from './prepare-island.ts';
 import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
@@ -21,6 +21,7 @@ const emptyRoute: readonly SwimPoint[] = [];
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
 export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const [drawingLoop, setDrawingLoop] = useState(false);
     const [step, setStep] = useState(0);
     const [personality, setPersonality] = useState<Swimming['personality']>('Curious');
     const [speed, setSpeed] = useState(2);
@@ -35,6 +36,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
         setRoutes((previous) => new Map(previous).set(destination, points));
     }
     function choose(name: Destination) {
+        setDrawingLoop(!!routes.get(name)?.length);
         setDestination(name);
         setStep(3);
     }
@@ -69,13 +71,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
     const destinations = useMemo(
-        () => {
-            const saved = view.worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== view.world.id);
-            if (view.world.terrain && !view.world.game && !view.editing && !studio.room) {
-                return [view.world, ...saved];
-            }
-            return saved;
-        },
+        () => releaseDestinations(view.worlds, view.world, !view.editing && !studio.room),
         [view.worlds, view.world, view.editing, studio.room]
     );
     const checkWater = useMemo(() => (world: typeof view.world) => hasReleaseSite(world, item), [item]);
@@ -136,8 +132,10 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                                     paused={paused}
                                     quality={studio.graphics.choice}
                                     placement={step === 3}
+                                    editLoop={step === 3 && drawingLoop ? setRoute : undefined}
                                 />
                             )}
+
                             <button onClick={() => setPaused(!paused)}>
                                 {paused ? 'Resume preview' : 'Pause preview'}
                             </button>
@@ -196,7 +194,13 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                                         setPlacements((previous) => new Map(previous).set(destination, history));
                                     }}
                                 />
-                                <SwimPath fish={trial.fish} route={route} change={setRoute} />
+                                <SwimPath
+                                    editing={drawingLoop}
+                                    setEditing={setDrawingLoop}
+                                    fish={trial.fish}
+                                    route={route}
+                                    change={setRoute}
+                                />
                                 <span>{world.name} · {trial.fish.swim.mode}</span>
                                 <small>
                                     {destination === view.world

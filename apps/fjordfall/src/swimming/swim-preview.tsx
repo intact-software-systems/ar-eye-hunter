@@ -1,22 +1,26 @@
 import { useEffect, useRef } from 'react';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
+import type { SwimPoint } from '../play/swim.ts';
 import { FjordScene } from '../scene/fjord-scene.ts';
 import { GraphicsQuality, type Quality } from '../scene/graphics-quality.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import { LoopOverlay, loopView } from './loop-view.tsx';
 
 interface PreviewProps {
     readonly world: FjordWorld;
+    readonly editLoop?: (route: readonly SwimPoint[]) => void;
     readonly paused: boolean;
     readonly placement: boolean;
     readonly quality: Quality;
 }
 
-export function SwimPreview({ world, paused, placement, quality }: PreviewProps) {
+export function SwimPreview({ world, paused, editLoop, placement, quality }: PreviewProps) {
+    const editing = !!editLoop;
     const canvas = useRef<HTMLCanvasElement>(null);
-    const latest = useRef({ world, placement });
+    const latest = useRef({ world, placement, editing });
     useEffect(() => {
-        latest.current = { world, placement };
-    }, [world, placement]);
+        latest.current = { world, placement, editing };
+    }, [world, placement, editing]);
     const frozen = useRef(paused);
     useEffect(() => {
         frozen.current = paused;
@@ -35,6 +39,7 @@ export function SwimPreview({ world, paused, placement, quality }: PreviewProps)
         }
         scene.environment(current.world.terrain);
         let session = preview();
+        let overview = current.editing ? loopView(current.world.objects.at(-1)!) : undefined;
         const resize = new ResizeObserver(() => scene.resize());
         resize.observe(node);
         let last = performance.now();
@@ -46,13 +51,17 @@ export function SwimPreview({ world, paused, placement, quality }: PreviewProps)
                 }
                 current = latest.current;
                 session = preview();
+                overview = current.editing ? loopView(current.world.objects.at(-1)!) : undefined;
             }
             const dt = Math.max(0, Math.min(.1, (now - last) / 1000));
             last = now;
             const frame = session.advance(frozen.current ? 0 : dt, idleInput);
             const released = current.world.objects.at(-1)!;
             const fish = frame.poses.find((pose) => pose.id === released.id) ?? released;
-            const camera = { ...frame.camera, x: fish.x, y: 2.4, z: fish.z + 5, pitch: -.56, yaw: 0 };
+            const camera = {
+                ...frame.camera,
+                ...(overview ?? { x: fish.x, y: 2.4, z: fish.z + 5, pitch: -.56, yaw: 0 })
+            };
             scene.play({ ...frame, camera }, dt);
             request = requestAnimationFrame(render);
         }
@@ -62,5 +71,10 @@ export function SwimPreview({ world, paused, placement, quality }: PreviewProps)
             scene.dispose();
         };
     }, [quality]);
-    return <canvas aria-label={placement ? 'Translucent placement preview' : 'Swimming preview'} ref={canvas} />;
+    return (
+        <>
+            <canvas aria-label={placement ? 'Translucent placement preview' : 'Swimming preview'} ref={canvas} />
+            {editLoop && <LoopOverlay world={world} change={editLoop} />}
+        </>
+    );
 }

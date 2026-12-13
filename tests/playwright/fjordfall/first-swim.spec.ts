@@ -384,3 +384,40 @@ test('move the fish on the release map and undo the drag in one step', async ({ 
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world.objects[0].x).toBe(14.5);
 });
+
+test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Set swim path'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const overlay = page.getByLabel('Edit loop in 3D');
+    await expect(overlay).toBeVisible();
+    const box = (await overlay.boundingBox())!;
+    await overlay.click({ position: { x: 3, y: 3 } });
+    await expect(page.getByText('Keep the swim path in open water.')).toBeVisible();
+    await expect(overlay).toBeVisible();
+    await expect(button(page, 'Undo point')).toBeDisabled();
+    await overlay.click({ position: { x: box.width / 2 + box.height / 8, y: box.height / 2 } });
+    await expect(page.getByText('Swim loop · 1/32 points')).toBeVisible();
+    await button(page, 'Dive').click();
+    await overlay.click({ position: { x: box.width / 2, y: box.height * .43 } });
+    await expect(overlay.locator('circle')).toHaveCount(4);
+    await picture(page, 'loop-3d');
+    await button(page, 'Place and build').click();
+    const fish = (await worldFile(page)).world.objects[0];
+    const route = fish.swim!.route;
+    expect(route.map((p) => p.depth)).toEqual([.12, .32, .32]);
+    expect(route[0].x).toBeGreaterThan(fish.x);
+    expect(route[2].z).toBeLessThan(fish.z);
+});
