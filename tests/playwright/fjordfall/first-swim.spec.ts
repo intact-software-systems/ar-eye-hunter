@@ -86,6 +86,7 @@ test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
     await expect(button(page, 'Enter world')).toBeVisible();
     const { world } = await worldFile(page);
     expect(world.terrain?.landscape).toBe('Fjordfall');
+    expect(world.name).toBe('Fjordfall 2');
     const swimmer = world.objects[0];
     expect(swimmer.swim?.mode).toBe('Follow path');
     expect(swimmer.swim?.route).toEqual([{ x: swimmer.x - 1, z: swimmer.z, depth: .12 }, {
@@ -283,4 +284,29 @@ test('add another swimmer from Play with preview, cancel and one undo', async ({
     await button(page, 'Close').click();
     await button(page, 'Undo').click();
     expect((await worldFile(page)).world.objects).toEqual([first]);
+});
+
+test('compare illustrated swim destinations with the swimmer in sight and check a dry world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Blank world').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'Highlands').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Swim').click();
+    await button(page, 'Choose world').click();
+    await expect(button(page, 'Archipelago').getByRole('img')).toBeInViewport();
+    await expect(button(page, 'New Fjordfall').getByRole('img')).toBeInViewport();
+    const dry = button(page, 'Blank world · 0 objects');
+    await expect(dry.getByRole('img')).toBeVisible();
+    await expect(dry).toBeDisabled();
+    await expect(dry).toContainText('No clear water');
+    await expect(page.getByLabel('Swimming preview')).toBeInViewport();
+    await picture(page, 'destinations');
+    await button(page, 'Archipelago').click();
+    await expect(button(page, 'Release fish')).toBeEnabled();
 });

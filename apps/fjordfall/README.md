@@ -7,7 +7,7 @@ copy elsewhere. **Import** creates a separate slot. A failed save leaves export 
 
 ## From Home
 
-Choose **Start drawing** to open your canvas or **Continue** to resume. **Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio). Select a recent project or use **Choose world** to see saved worlds and start a new landscape. Each new landscape has its own save.
+Choose **Start drawing** to open your canvas or **Continue** to resume. **Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio). Select a recent project or use **Choose world** to see saved worlds and start a new landscape. Each new landscape has its own save. The small illustrations sample terrain heights and surface colours. Trees and sky are decorative. [Compare the seven landscapes](first-play/desktop-landscapes.png)
 
 Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits the demo without saving a project. Tap the bird to choose a world. For a still scene, select **Settings → Graphics quality → Low** or turn on reduced motion on your device.
 
@@ -17,7 +17,7 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 1. In a solo world, choose **Draw mine**, **Trace one** or **Try the trout**. You can draw any shape. The tracing guide stays off the saved grid.
 2. Choose **Make 3D → Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the player, Shy to turn away, or Social to swim alongside a group. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** keeps the swimmer within six metres of its starting point.
-3. Choose **Archipelago** or **New Fjordfall** to start a new world. To add a swimmer to another saved landscape, select its name and object count. Game worlds and the source world are excluded. A suitable spot needs deep water and a clear bank.
+3. Choose **Archipelago** or **New Fjordfall** to start a new world. To add a swimmer to another saved landscape, select its name and object count. Game worlds and the source world are excluded. A suitable spot needs deep water and a clear bank. Saved landscapes marked **No clear water** have no suitable spot for this swimmer in the searched area. [Compare destinations on a phone](first-play/phone-destinations.png)
 4. **Next spot** previews another clear stretch of water. **Turn fish** rotates the swimmer and its loop together. **Undo placement** steps back through moves and turns. Compare destinations with **Back**. Each keeps its own route until you cancel or release. For a loop, choose **Set swim path**. Each horizontal tap adds one metre. Dive or rise in 20 cm steps. The route closes automatically. **Undo point** removes the last step. **Clear path** restores the previous swimming mode.
 5. **Release fish** starts you on shore. **Place and build** opens the destination for editing. Your drawing stays in the source world. Reopen it from **Worlds** to make another copy.
 6. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)

@@ -1,20 +1,30 @@
 import { copyWorld } from '../library/copy-world.ts';
 import { swimClearance } from '../play/swim.ts';
-import { createTerrain } from '../terrain/landscapes.ts';
+import { starterTerrain } from '../terrain/landscapes.ts';
 import { lagoonSites } from '../terrain/swimming-water.ts';
 import { createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import { projectName } from '../world/project-name.ts';
 import type { Studio } from '../world/studio.ts';
 export type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
+export function hasReleaseSite(world: FjordWorld, item: WorldObject) {
+    if (!world.terrain) {
+        return false;
+    }
+    return lagoonSites(world.terrain, swimClearance(item), occupiedSpace(world)).length > 0;
+}
+function occupiedSpace(world: FjordWorld) {
+    return world.objects.map((other) => ({ x: other.x, z: other.z, radius: swimClearance(other).radius }));
+}
 export function prepareIsland({ studio, item }: { studio: Studio; item: WorldObject; }, destination: Destination) {
     const terrain = typeof destination === 'string'
-        ? createTerrain(destination, 256, destination === 'Archipelago' ? 715 : 7)
+        ? starterTerrain(destination)
         : destination.terrain;
     if (!terrain) {
         return { error: 'Choose a landscape with water.' };
     }
     const occupied = typeof destination === 'string'
         ? []
-        : destination.objects.map((other) => ({ x: other.x, z: other.z, radius: swimClearance(other).radius }));
+        : occupiedSpace(destination);
     const sites = lagoonSites(terrain, swimClearance(item), occupied);
     if (!sites.length) {
         return { error: 'This creation needs deeper water. Try a smaller shape.' };
@@ -28,7 +38,7 @@ export function prepareIsland({ studio, item }: { studio: Studio; item: WorldObj
     return {
         sites,
         island: typeof destination === 'string'
-            ? { ...copy.right, terrain, name: destination, objects: [] }
+            ? { ...copy.right, terrain, name: projectName(destination, studio.snapshot().worlds), objects: [] }
             : destination,
         fish
     };

@@ -122,3 +122,24 @@ test('distinguish two projects made from the same landscape', async ({ page }) =
     await expect(button(page, 'Worlds')).toContainText('Archipelago');
     await expect(button(page, 'Worlds')).not.toContainText('2');
 });
+
+test('compare illustrated landscapes before starting and recognise a saved world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    const dialog = page.getByRole('dialog');
+    const pictures = dialog.getByRole('img');
+    await expect(pictures).toHaveCount(7);
+    const images = await pictures.evaluateAll((nodes) =>
+        nodes.map((node) => node instanceof HTMLCanvasElement ? node.toDataURL() : '')
+    );
+    expect(new Set(images).size).toBe(7);
+    await picture(page, 'landscapes');
+    await button(page, 'Archipelago').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await button(page, 'Choose world').click();
+    const saved = button(page, 'Archipelago · 0 objects');
+    await expect(saved.getByRole('img')).toBeVisible();
+    await saved.click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
+});

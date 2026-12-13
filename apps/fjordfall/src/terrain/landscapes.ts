@@ -22,6 +22,10 @@ export interface Terrain {
 export function createTerrain(landscape: Terrain['landscape'], size: Terrain['size'], seed: number): Terrain {
     return { landscape, size, seed, edits: {}, night: false, weather: 'Clear', fog: 20 };
 }
+export function starterTerrain(name: Terrain['landscape']) {
+    return createTerrain(name, 256, name === 'Fjordfall' ? 7 : 715);
+}
+
 export function baseLevel(world: Terrain, x: number, z: number) {
     const flat = Math.max(Math.abs(x), Math.abs(z - 5));
     if (flat <= 12) {

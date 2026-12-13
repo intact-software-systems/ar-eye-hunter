@@ -1,0 +1,42 @@
+dialog:has(.world-choices) {
+    width: min(94vw, 760px);
+    max-height: 94dvh;
+    overflow: hidden;
+    padding: 16px;
+}
+.world-choices { overflow: auto; min-height: 0; padding: 3px; }
+.world-choices h3 { font-size: 16px; margin: 0 0 10px; }
+.world-choices section {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(138px, 46%), 1fr));
+    gap: 10px;
+}
+.world-choices section + h3 { margin-top: 18px; }
+.world-choices button {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 5px 5px 9px;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+    background: #192d40;
+}
+.world-choices button:hover:not(:disabled) { border-color: var(--mint); }
+.world-choices button:disabled { opacity: .78; }
+.world-choices button small { color: var(--mint); }
+.world-choices button:disabled small { color: #ffca92; }
+.world-choices canvas {
+    position: static;
+    width: 100%;
+    height: auto;
+    max-height: 120px;
+    object-fit: cover;
+    border-radius: 8px;
+    image-rendering: pixelated;
+    pointer-events: none;
+}
+.swim-workshop:has(.world-choices) .swim-window { min-height: min(29dvh,48vw); }
+@media(max-height:500px) {
+    .swim-workshop:has(.world-choices) .swim-window { min-height: 27dvh; }
+    .world-choices canvas { max-height: 66px; }
+}

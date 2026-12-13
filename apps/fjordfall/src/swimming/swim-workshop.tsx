@@ -1,11 +1,12 @@
 import { Fish, Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { type Swimming, type SwimPoint } from '../play/swim.ts';
+import { WorldChoices } from '../terrain/world-choices.tsx';
 import { type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { PersonalityPicker } from './personality-picker.tsx';
-import { prepareIsland, type Destination } from './prepare-island.ts';
+import { hasReleaseSite, prepareIsland, type Destination } from './prepare-island.ts';
 import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
@@ -67,6 +68,11 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const world = trial?.world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
+    const destinations = useMemo(
+        () => view.worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== view.world.id),
+        [view.worlds, view.world.id]
+    );
+    const checkWater = useMemo(() => (world: typeof view.world) => hasReleaseSite(world, item), [item]);
     async function release(play: boolean) {
         if (!world || !trial || issue || studio.snapshot().busy) {
             return;
@@ -148,20 +154,17 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                             </>
                         )}
                         {step === 2 && (
-                            <>
-                                <span>New world · A sheltered lagoon for your swimmer</span>
-                                <button className="primary" onClick={() => choose('Archipelago')}>
-                                    <Waves />Archipelago
-                                </button>
-                                <button onClick={() => choose('Fjordfall')}>New Fjordfall</button>
-                                {view.worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== view.world.id)
-                                    .map((slot) => (
-                                        <button key={slot.id} onClick={() => choose(slot)}>
-                                            {slot.name} · {slot.objects.length}{' '}
-                                            {slot.objects.length === 1 ? 'object' : 'objects'}
-                                        </button>
-                                    ))}
-                            </>
+                            <WorldChoices
+                                worlds={destinations}
+                                locked={false}
+                                open={choose}
+                                create={(name) => {
+                                    if (name === 'Fjordfall' || name === 'Archipelago') {
+                                        choose(name);
+                                    }
+                                }}
+                                checkWater={checkWater}
+                            />
                         )}
                         {step === 3 && (
                             <>

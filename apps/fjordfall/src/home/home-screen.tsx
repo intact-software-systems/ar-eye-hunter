@@ -5,8 +5,10 @@ import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import { qualities } from '../scene/graphics-quality.ts';
-import { createTerrain, landscapes } from '../terrain/landscapes.ts';
+import { starterTerrain } from '../terrain/landscapes.ts';
+import { WorldChoices } from '../terrain/world-choices.tsx';
 import { createObject, createWorld, type FjordWorld } from '../world/fjord-world.ts';
+import { projectName } from '../world/project-name.ts';
 import type { Studio } from '../world/studio.ts';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
@@ -19,15 +21,6 @@ interface HomeProps {
     readonly audio: SoundBank;
     readonly enter: () => void;
 }
-function projectName(landscape: string, worlds: readonly FjordWorld[]) {
-    let name = landscape;
-    let number = 2;
-    while (worlds.some((world) => world.name === name)) {
-        name = landscape + ' ' + number++;
-    }
-    return name;
-}
-
 export function HomeScreen({ studio, audio, enter }: HomeProps) {
     const [demo, setDemo] = useState(false);
     const [panel, setPanel] = useState<Panel>();
@@ -129,33 +122,18 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
                         </button>
                     </div>
                     {panel === 'Choose world' && (
-                        <>
-                            {returning && <strong>My worlds</strong>}
-                            {view.worlds.map((slot) => (
-                                <button
-                                    disabled={locked && slot.id !== view.world.id}
-                                    key={slot.id}
-                                    onClick={() => open(slot.id)}
-                                >
-                                    {slot.name} · {slot.objects.length} objects
-                                </button>
-                            ))}
-                            <strong>New world</strong>
-                            {landscapes.map((name) => (
-                                <button
-                                    key={name}
-                                    disabled={locked}
-                                    onClick={() =>
-                                        open({
-                                            ...createWorld(studio.nextId()),
-                                            name: projectName(name, view.worlds),
-                                            terrain: createTerrain(name, 256, name === 'Fjordfall' ? 7 : 715)
-                                        })}
-                                >
-                                    {name}
-                                </button>
-                            ))}
-                        </>
+                        <WorldChoices
+                            worlds={view.worlds}
+                            current={view.world.id}
+                            locked={locked}
+                            open={(slot) => open(slot.id)}
+                            create={(name) =>
+                                open({
+                                    ...createWorld(studio.nextId()),
+                                    name: projectName(name, view.worlds),
+                                    terrain: starterTerrain(name)
+                                })}
+                        />
                     )}
                     {panel === 'My library' && (
                         <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>
