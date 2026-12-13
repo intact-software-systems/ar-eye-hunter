@@ -5,6 +5,7 @@ import {
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
+import { animationRules } from '../parts/animation-triggers.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import {
@@ -58,7 +59,10 @@ export class PlayObject {
 
     constructor(item: WorldObject) {
         this.placementHeight = item.height ?? 0;
-        this.item = { ...item, rules: structuredClone([...item.rules, ...abilityRules(item)]) };
+        this.item = {
+            ...item,
+            rules: structuredClone([...item.rules, ...abilityRules(item), ...animationRules(item)])
+        };
         const volume = computeVolume(item.sketch);
         this.material = materialFor(item);
         this.physics = physicsFor(item);

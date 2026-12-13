@@ -74,3 +74,26 @@ it('applies parent motion to the rendered body and the camera attached to a movi
     expect(frame.camera.y - start.camera.y).toBeCloseTo(.4);
     mesh.dispose();
 });
+
+it('starts on approach then contact, holds the tick and retriggers on return', () => {
+    const target = { ...fish, z: 5, parts: [{ ...whole, ability: 'Approach' as const }, { ...tail, ability: 'Touch' as const }] };
+    const level = { ...world, objects: [target] };
+    const play = new SoloPlay(level);
+    function walk(move: number, steps: number) {
+        let frame = play.advance(0, idleInput);
+        for (let i = 0; i < steps; i++) {
+            frame = play.advance(1 / 60, { ...idleInput, move });
+        }
+        return frame.poses[0].animations;
+    }
+    expect(walk(0, 1)).toEqual([]);
+    const first = walk(1, 110);
+    expect(first.map((a) => a.id)).toEqual(['body', 'tail']);
+    expect(first[0].start).toBeLessThan(first[1].start);
+    expect(walk(1, 20)).toEqual(first);
+    walk(-1, 90);
+    const again = walk(1, 110);
+    expect(again[0].start).toBeGreaterThan(first[1].start);
+    expect(again[1].start).toBeGreaterThan(again[0].start);
+    expect(validateWorld(level)).toEqual([]);
+});

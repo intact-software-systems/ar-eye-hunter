@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MotionSurface } from './motion-surface.tsx';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
 import { CreationActions } from '../controls/creation-actions.tsx';
@@ -17,6 +18,7 @@ interface StageProps {
 export function Stage({ studio, view, audio }: StageProps) {
     const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(studio, view);
     const { mode } = view;
+    const tool = view.partTool;
     const editable = mode === 'Build' || mode === 'Create';
     const [actions, setActions] = useState('');
     useEffect(() => {
@@ -63,7 +65,9 @@ export function Stage({ studio, view, audio }: StageProps) {
                     audio={audio}
                 />
             )}
-            {scene && (mode === 'Build' || mode === 'Create') && <ViewTools scene={scene} studio={studio} />}
+            {scene && editable && (tool?.gesture && tool.object === from?.id
+                ? <MotionSurface tool={tool} scene={scene} studio={studio} />
+                : <ViewTools scene={scene} studio={studio} />)}
         </div>
     );
 }

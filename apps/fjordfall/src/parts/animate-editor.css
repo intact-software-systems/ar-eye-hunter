@@ -24,3 +24,6 @@
 @keyframes shake {30%,60%{transform:translateX(-5px)}45%,75%{transform:translateX(5px)}}
 @keyframes pulse {50%{transform:scale(1.4)}}
 @keyframes spin {to{transform:rotate(360deg)}}
+
+.motion-surface {position:absolute;inset:0;touch-action:none;cursor:crosshair;z-index:2}
+.motion-surface span {position:absolute;pointer-events:none;width:20px;height:20px;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white;box-shadow:0 0 0 2px #122337;background:#007966}

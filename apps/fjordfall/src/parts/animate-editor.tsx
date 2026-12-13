@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PartAbility } from './motion-settings.tsx';
 
 import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
@@ -57,6 +58,27 @@ export function AnimateEditor({ studio, item }: RuleFocus) {
             : [...tracks, { ...next, id: studio.nextId() }];
         return studio.update({ ...item, parts });
     }
+    const tool = studio.snapshot().partTool;
+    if (tool?.gesture) {
+        const hit = tool.gesture.hit;
+        return (
+            <>
+                <p>Tap a block to set the centre of rotation.</p>
+                <button
+                    disabled={!hit}
+                    onClick={() => {
+                        if (hit) {
+                            save({ ...part, pivot: hit.block });
+                            studio.partTool({ ...tool, gesture: undefined });
+                        }
+                    }}
+                >
+                    Use pivot
+                </button>
+                <button onClick={() => studio.partTool({ ...tool, gesture: undefined })}>Cancel</button>
+            </>
+        );
+    }
     return (
         <>
             <label>
@@ -73,7 +95,22 @@ export function AnimateEditor({ studio, item }: RuleFocus) {
             <small>Choose a motion or use Parts to select a tail, wing or wheel.</small>
             {part.hidden || part.locked
                 ? <p>Show and unlock this part in Parts to animate it.</p>
-                : <Timeline key={part.id} studio={studio} part={part} save={save} />}
+                : (
+                    <>
+                        {part.clip && tool && (
+                            <>
+                                <PartAbility part={part} save={save} animate />
+                                <button
+                                    onClick={() =>
+                                        studio.partTool({ ...tool, pose: undefined, gesture: { kind: 'Pivot' } })}
+                                >
+                                    Pick pivot
+                                </button>
+                            </>
+                        )}
+                        <Timeline key={part.id} studio={studio} part={part} save={save} />
+                    </>
+                )}
         </>
     );
 }

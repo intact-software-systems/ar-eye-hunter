@@ -1,6 +1,7 @@
 import { createClip } from './animation.ts';
 import { partAbilities, type ObjectPart } from './part-selection.ts';
 interface MotionFocus {
+    readonly animate?: boolean;
     readonly part: ObjectPart;
     readonly save: (next: ObjectPart) => boolean;
 }
@@ -54,17 +55,18 @@ export function MotionSettings({ part, save }: MotionFocus) {
     );
 }
 
-function PartAbility({ part, save }: MotionFocus) {
+export function PartAbility({ part, save, animate }: MotionFocus) {
     return (
         <label>
-            Ability<select
+            {animate ? 'Start animation' : 'Ability'}
+            <select
                 value={part.ability}
                 onChange={(event) => {
                     const ability = partAbilities.find((value) => value === event.target.value);
                     if (!ability) {
                         return;
                     }
-                    if ((ability === 'Automatic' || ability === 'Interact') && !part.clip) {
+                    if (ability !== 'Manual' && ability !== 'Light up' && !part.clip) {
                         save({ ...part, ability, clip: createClip('Spin', part.axis, part.travel) });
                     }
                     else {
@@ -72,8 +74,19 @@ function PartAbility({ part, save }: MotionFocus) {
                     }
                 }}
             >
-                {partAbilities.map((value) => <option key={value}>{value}</option>)}
+                {partAbilities.filter((value) => !part.whole || value !== 'Light up').map((value) => (
+                    <option key={value} value={value}>{animate ? starts[value] : value}</option>
+                ))}
             </select>
         </label>
     );
 }
+
+const starts = {
+    Automatic: 'Automatically',
+    Interact: 'On interaction',
+    Touch: 'On touch',
+    Approach: 'On approach (3 m)',
+    Manual: 'From a rule',
+    'Light up': 'Light up on interaction'
+};

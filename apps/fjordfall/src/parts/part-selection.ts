@@ -3,7 +3,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 import type { AnimationClip, Axis, PartPose } from './animation.ts';
 import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
 
-export const partAbilities = ['Manual', 'Automatic', 'Interact', 'Light up'] as const;
+export const partAbilities = ['Manual', 'Automatic', 'Interact', 'Touch', 'Approach', 'Light up'] as const;
 export interface ObjectPart {
     readonly whole?: true;
     readonly id: string;
@@ -23,6 +23,7 @@ export interface PartTool {
     readonly part: string;
     readonly blocks: readonly number[];
     readonly isolate: boolean;
+    readonly gesture?: { readonly kind: 'Pivot'; readonly hit?: { block: number; x: number; y: number; }; };
     readonly pose?: PartPose;
     readonly subtract: boolean;
     readonly shape: SelectionStroke['tool'] | 'Orbit';
@@ -59,7 +60,7 @@ export function validateParts(item: WorldObject): string[] {
             used.add(block);
         }
         const clip = part.clip;
-        if (!clip && (part.ability === 'Automatic' || part.ability === 'Interact')) {
+        if (!clip && part.ability !== 'Manual' && part.ability !== 'Light up') {
             issues.push('Choose a clip for this part ability.');
         }
         if (
