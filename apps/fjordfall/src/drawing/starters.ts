@@ -1,4 +1,12 @@
+import type { StudioView } from '../world/studio-view.ts';
 import { createSketch, GRID_SIZE } from './extrusion.ts';
+
+export function challengeCreation(current: string | undefined, view: StudioView) {
+    if (view.draft && !view.editing && (!current || current === view.draftCopyOf)) {
+        return view.draft.id;
+    }
+    return current;
+}
 
 export const challenges = [
     {

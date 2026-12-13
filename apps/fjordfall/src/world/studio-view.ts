@@ -37,6 +37,7 @@ export interface StudioView {
     readonly brush: Brush;
     readonly drawTool: Stroke['tool'];
     readonly draft?: WorldObject;
+    readonly draftCopyOf?: string;
     readonly editing?: WorldObject;
     readonly revision?: RevisionPreview;
     readonly draftSource?: Sketch;
@@ -167,7 +168,16 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     const revision = clearTarget || change.pending || change.draft ? undefined : view.revision;
     const multi = change.world || change.mode ? undefined : view.multi;
     const companions = 'pending' in change ? undefined : view.companions;
-    const next = { ...view, revision, multi, companions, target: clearTarget ? undefined : view.target, ...change };
+    const draftCopyOf = 'draft' in change && change.draft?.id !== view.draft?.id ? undefined : view.draftCopyOf;
+    const next = {
+        ...view,
+        revision,
+        multi,
+        companions,
+        draftCopyOf,
+        target: clearTarget ? undefined : view.target,
+        ...change
+    };
     if (next.terrainTool && (next.mode !== 'Build' || next.pending || next.selected)) {
         return { ...next, terrainTool: undefined };
     }

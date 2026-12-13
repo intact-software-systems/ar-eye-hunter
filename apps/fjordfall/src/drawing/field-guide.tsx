@@ -3,7 +3,11 @@ import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Studio } from '../world/studio.ts';
 import { palette } from './palette.ts';
-import { challenges, starter } from './starters.ts';
+import {
+    challengeCreation,
+    challenges,
+    starter
+} from './starters.ts';
 import './field-guide.css';
 
 const tips = [
@@ -72,13 +76,15 @@ export function FieldGuide(
     const [warning, warn] = useState('');
     const [step, tour] = useState<number>();
     const [task, begin] = challengeState;
-    const { mode, world, draft, editing, pending, status } = studio.snapshot();
+    const view = studio.snapshot();
+    const { mode, world, draft, editing, pending, status } = view;
     const challenge = !studio.room && task?.world === world.id ? task.challenge : undefined;
+    const creation = challengeCreation(task?.creation, view);
     useEffect(() => {
-        if (task && challenge && draft && !editing && !task.creation) {
-            begin({ ...task, creation: draft.id });
+        if (task && challenge && creation !== task.creation) {
+            begin({ ...task, creation });
         }
-    }, [task, challenge, draft, editing, begin]);
+    }, [task, challenge, creation, begin]);
     const placed = task && challenge &&
         world.objects.some((item) => item.id === task.creation && item.abilities?.enabled.includes(challenge.ability));
     const done = placed && challenge && completed.includes(challenge.name);

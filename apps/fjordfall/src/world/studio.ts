@@ -525,6 +525,7 @@ export class Studio {
         this.publish({
             ...this.tabs.open('Create', this.view),
             draft: copy.draft,
+            draftCopyOf: revision.before.id,
             selected: copy.draft.id,
             draftSource: revision.kind === 'Redraw' ? this.view.world.sketch : this.view.draftSource,
             notice: 'Original saved in My library under ' + copy.version.folder + '.'

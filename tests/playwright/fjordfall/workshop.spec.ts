@@ -391,6 +391,13 @@ test('find a guided boat, edit it and remember completed learning after reload',
     await help.getByRole('searchbox').fill('');
     await button(page, 'Start boat').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Draw').click();
+    await button(page, 'Eraser').click();
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Create a copy').click();
+    await expect(page.getByRole('alert')).toContainText('Original saved');
+    await page.getByRole('alert').click();
     await button(page, 'Abilities').click();
     await button(page, 'Float').click();
     await button(page, 'Keep ability').click();

@@ -4,7 +4,13 @@ import {
     vi
 } from 'vitest';
 
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    challengeCreation,
+    challenges,
+    starter
+} from '../../../../apps/fjordfall/src/drawing/starters.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
@@ -237,6 +243,44 @@ it('previews a redraw, preserves compatible attributes and undoes its source tog
     expect(studio.selection).toEqual(before);
     studio.history(true);
     expect(studio.snapshot().draftSource).toEqual(redraw);
+    await studio.dispose();
+});
+
+it('tracks an explicit redraw copy of the challenge boat without crediting later duplicates and new drafts', async () => {
+    const entries = new Map<string, LibraryVersion>();
+    openVersions.mockResolvedValue({
+        getEntries: async () => [...entries],
+        set: async (id: string, version: LibraryVersion) => entries.set(id, version),
+        close: async () => true
+    });
+    const studio = await openStudio();
+    const boat = starter(challenges[0].rows);
+    studio.paint(boat);
+    studio.create();
+    const first = studio.selection!;
+    const tracked = challengeCreation(undefined, studio.snapshot());
+    expect(tracked).toBe(first.id);
+    studio.mode('Draw');
+    studio.paint({ ...boat, grid: boat.grid.map((ink, i) => i === 0 ? 2 : ink) });
+    studio.create();
+    await studio.resolveRevision('copy');
+    const copy = studio.selection!;
+    expect(copy.id).not.toBe(first.id);
+    const active = challengeCreation(tracked, studio.snapshot());
+    expect(active).toBe(copy.id);
+    studio.update(setAbility(copy, 'Float', true));
+    studio.beginPlacement('new');
+    studio.place();
+    expect(studio.snapshot().world.objects.find((item) => item.id === active)?.abilities?.enabled).toContain('Float');
+    studio.beginPlacement('copy');
+    expect(challengeCreation(active, studio.snapshot())).toBe(copy.id);
+    studio.placeAt({ x: 10, z: 2 });
+    studio.place();
+    studio.mode('Draw');
+    studio.paint(boat);
+    studio.create();
+    expect(studio.selection?.id).not.toBe(copy.id);
+    expect(challengeCreation(active, studio.snapshot())).toBe(copy.id);
     await studio.dispose();
 });
 
