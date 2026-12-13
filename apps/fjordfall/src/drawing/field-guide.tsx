@@ -61,7 +61,7 @@ function Illustration({ rows }: { rows: readonly string[]; }) {
     );
 }
 export function useChallenge() {
-    return useState<{ challenge: typeof challenges[number]; world: string; existing: string[]; }>();
+    return useState<{ challenge: typeof challenges[number]; world: string; creation?: string; }>();
 }
 export function FieldGuide(
     { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
@@ -74,13 +74,17 @@ export function FieldGuide(
     const [task, begin] = challengeState;
     const { mode, world, draft, editing, pending, status } = studio.snapshot();
     const challenge = !studio.room && task?.world === world.id ? task.challenge : undefined;
-    const done = task && challenge &&
-        world.objects.some((item) =>
-            !task.existing.includes(item.id) && item.abilities?.enabled.includes(challenge.ability)
-        );
+    useEffect(() => {
+        if (task && challenge && draft && !editing && !task.creation) {
+            begin({ ...task, creation: draft.id });
+        }
+    }, [task, challenge, draft, editing, begin]);
+    const placed = task && challenge &&
+        world.objects.some((item) => item.id === task.creation && item.abilities?.enabled.includes(challenge.ability));
+    const done = placed && challenge && completed.includes(challenge.name);
     useEffect(() => {
         let current = true;
-        const key = done && status === 'Saved' ? challenge?.name : undefined;
+        const key = placed && status === 'Saved' ? challenge?.name : undefined;
         void progress(key).then((names) => {
             if (current) {
                 setCompleted(names);
@@ -93,7 +97,7 @@ export function FieldGuide(
         return () => {
             current = false;
         };
-    }, [done, challenge, status === 'Saved']);
+    }, [placed, challenge, status === 'Saved']);
     function open() {
         find('');
         tour(undefined);
@@ -123,10 +127,10 @@ export function FieldGuide(
         if (!studio.paint(starter(entry.rows))) {
             return;
         }
-        begin({ challenge: entry, world: world.id, existing: world.objects.map((o) => o.id) });
+        begin({ challenge: entry, world: world.id });
         guide.current?.close();
     }
-    const hint = mode === 'Draw'
+    const hint = placed ? 'Saving progress…' : mode === 'Draw'
         ? 'Choose Make 3D'
         : pending
         ? 'Choose Place'

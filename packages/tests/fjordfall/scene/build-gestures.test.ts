@@ -92,6 +92,45 @@ it('tolerates small finger jitter but cancels actions once a drag leaves the sta
     expect(actions).toHaveBeenCalledOnce();
 });
 
+for (const gesture of ['Shift pan', 'background press', 'wheel zoom']) {
+    it('never removes a block after ' + gesture + ' and accepts the next tap', () => {
+        const { pointer, studio, canvas, scene } = workshop({ tool: 'Remove' });
+        if (gesture === 'Shift pan') {
+            canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+                pointerId: 1,
+                clientX: 1,
+                clientY: 10,
+                pointerType: 'mouse',
+                button: 0,
+                shiftKey: true
+            }));
+        }
+        else {
+            pointer('pointerdown', gesture === 'background press' ? -1 : 1);
+        }
+        if (gesture === 'wheel zoom') {
+            canvas.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: -30 }));
+            expect(scene.orbit).toHaveBeenCalledOnce();
+        }
+        pointer('pointerup', 1);
+        expect(studio.sculpt).not.toHaveBeenCalled();
+        expect(studio.paint).not.toHaveBeenCalled();
+        pointer('pointerdown');
+        pointer('pointerup');
+        expect(studio.paint).toHaveBeenCalledOnce();
+    });
+}
+
+it('requires a press on the creation to assign a camera by tapping', () => {
+    const { pointer, studio } = workshop({ tool: 'Camera' });
+    pointer('pointerdown', -1);
+    pointer('pointerup', 1);
+    expect(studio.sculpt).not.toHaveBeenCalled();
+    pointer('pointerdown');
+    pointer('pointerup');
+    expect(studio.sculpt).toHaveBeenCalledOnce();
+});
+
 it('orbits from empty space with a part brush selected, even when crossing the model', () => {
     const { pointer, scene, studio } = workshop({ partTool: parts });
     pointer('pointerdown', -15);

@@ -50,7 +50,7 @@ function finishSculpting(studio: GestureOptions['studio'], edit: Sculpting, hit?
     }
 }
 
-function tap(event: PointerEvent, scene: GestureOptions['scene'], studio: GestureOptions['studio']) {
+function tap(event: PointerEvent, { scene, studio }: GestureOptions, pressedId?: string) {
     const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
     if (view.terrainTool && view.world.terrain) {
@@ -91,7 +91,7 @@ function tap(event: PointerEvent, scene: GestureOptions['scene'], studio: Gestur
             studio.select(hit?.id ?? '');
         }
     }
-    else if (hit) {
+    else if (hit && pressedId === hit.id) {
         studio.sculpt(hit);
     }
 }
@@ -149,7 +149,8 @@ function selectForActions(studio: GestureOptions['studio'], id: string) {
     return true;
 }
 
-export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOptions) {
+export function bindBuildGestures(gestures: GestureOptions) {
+    const { canvas, scene, studio, actions } = gestures;
     const contacts = new Map<number, PointerEvent>();
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -157,6 +158,7 @@ export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOpt
     rectangle.style.cssText =
         'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
     let start: PointerEvent | undefined;
+    let pressedId: string | undefined;
     let originX = 0, originY = 0;
     let distance = 0;
     let lastTap: PointerEvent | undefined;
@@ -171,16 +173,20 @@ export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOpt
         clearHold();
         rectangle.remove();
         start = undefined;
+        pressedId = undefined;
         stroke = undefined;
         sculpting = undefined;
+    }
+    function cancelGesture() {
+        resetStroke();
+        contacts.clear();
+        lastTap = undefined;
     }
     function showActions(id: string) {
         if (!selectForActions(studio, id)) {
             return;
         }
-        resetStroke();
-        contacts.clear();
-        lastTap = undefined;
+        cancelGesture();
         actions(id);
     }
     canvas.addEventListener('keydown', (event) => {
@@ -221,6 +227,7 @@ export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOpt
         if (!hit) {
             return;
         }
+        pressedId = hit.id;
         hold = setTimeout(() => showActions(hit.id), 550);
         sculpting = startSculpting(studio, hit);
         if (partTool && partTool.object === hit.id && partTool.shape !== 'Orbit' && !partTool.pose) {
@@ -268,7 +275,7 @@ export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOpt
             scene.pinch(dx, dy, 1);
         }
         else if (distance > 4 && distance !== Infinity && studio.snapshot().pending) {
-            tap(event, scene, studio);
+            tap(event, gestures);
         }
         else if (distance > 4) {
             scene.orbit(-dx / 150, dy / 150, 1);
@@ -314,7 +321,7 @@ export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOpt
                 }
                 lastTap = event;
             }
-            tap(event, scene, studio);
+            tap(event, gestures, pressedId);
         }
         stroke = undefined;
     }, options);
@@ -328,11 +335,11 @@ export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOpt
     canvas.addEventListener('lostpointercapture', cancel, options);
     canvas.addEventListener('wheel', (event) => {
         event.preventDefault();
+        cancelGesture();
         scene.orbit(0, 0, Math.exp(event.deltaY / 600));
     }, { ...options, passive: false });
     return () => {
-        resetStroke();
-        contacts.clear();
+        cancelGesture();
         controller.abort();
     };
 }

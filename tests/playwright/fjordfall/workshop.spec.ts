@@ -396,7 +396,7 @@ test('find a guided boat, edit it and remember completed learning after reload',
     await button(page, 'Keep ability').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await expect(page.getByText('Boat complete')).toBeVisible();
+    await expect(button(page, 'Boat complete')).toBeVisible();
     await page.reload();
     await button(page, 'Help').click();
     await expect(help.getByText('Boat complete')).toBeVisible();
@@ -439,4 +439,59 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await button(page, 'Try Fly').click();
     await button(page, 'Keep ability').click();
     await expect(page.getByText(/Flight · Place in world/)).toBeVisible();
+});
+
+test('challenge hints leave all workspace controls clickable', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Help').click();
+    await button(page, 'Start door').click();
+    await button(page, 'Make 3D').click();
+    for (const [width, height] of [[1440, 900], [960, 700], [820, 1180], [390, 844], [844, 390], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        for (const name of ['Draw', 'Create', 'Build', 'Undo', 'Help', 'Worlds']) {
+            expect(
+                await button(page, name).first().evaluate((node) => {
+                    const box = node.getBoundingClientRect();
+                    return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+                }),
+                name + ' at ' + width
+            ).toBe(true);
+        }
+    }
+});
+
+test('hold completion until durable and never count an unrelated duplicate', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Help').click();
+    await button(page, 'Start boat').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Abilities').click();
+    await button(page, 'Float').click();
+    await button(page, 'Keep ability').click();
+    await button(page, 'Place in world').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(() =>
+        new Promise<void>((acquired) => {
+            void navigator.locks.request('fjordfall-worlds', () =>
+                new Promise<void>((release) => {
+                    document.addEventListener('release-save', () => release(), { once: true });
+                    acquired();
+                }));
+        })
+    );
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saving')).toBeVisible();
+    await expect(button(page, 'Boat complete')).toHaveCount(0);
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await button(page, 'Boat complete').click();
+    await button(page, 'Help').click();
+    await button(page, 'Start boat').click();
+    await button(page, 'Build').click();
+    await button(page, 'Creation 1').click();
+    await button(page, 'Shape').click();
+    await button(page, 'Duplicate').click();
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('8');
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Boat complete')).toHaveCount(0);
 });

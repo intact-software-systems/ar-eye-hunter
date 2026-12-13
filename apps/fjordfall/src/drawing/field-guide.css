@@ -6,7 +6,10 @@
 .field-guide article svg{flex:none;background:#122431;border-radius:10px}
 .field-guide strong{color:var(--mint)}
 .field-guide p{margin:6px 0 10px;line-height:1.45}
-header .challenge{position:fixed;bottom:12px;left:12px;background:#173448!important;border:1px solid var(--mint)!important;z-index:4;max-width:min(320px,50vw);font-size:13px}
+header nav:has(.challenge){position:static;transform:none;flex-wrap:wrap;width:min(390px,100%);margin-left:auto}
+header nav button.challenge{flex:1 0 100%;background:#173448;color:var(--mint);font-size:13px;min-height:30px;padding:3px;white-space:normal}
+@media(max-width:900px){header nav:has(.challenge){width:min(315px,100%);margin:0}}
+@media(max-width:700px) and (orientation:portrait){header nav:has(.challenge){width:100%}}
 .pinch-demo{display:flex;justify-content:center;gap:20px;padding:14px}
 .pinch-demo i{width:18px;height:18px;border:3px solid var(--mint);border-radius:50%;animation:pinch-left 1.7s ease-in-out infinite alternate}
 .pinch-demo i+i{animation-name:pinch-right}
@@ -19,7 +22,7 @@ header .challenge{position:fixed;bottom:12px;left:12px;background:#173448!import
 @media(max-width:700px) and (orientation:portrait){
  .build .inspector:not(.collapsed)>.expand{display:block}
  .build .inspector.expanded{max-height:72dvh}
- header .challenge{bottom:auto;top:4px;left:50%;transform:translateX(-50%);max-width:55vw;min-height:36px}
+
 }
 @media(max-width:960px){header nav .help-button svg{display:block}}
 @media(max-width:700px){header nav button.help-button{flex:0 0 42px}}
