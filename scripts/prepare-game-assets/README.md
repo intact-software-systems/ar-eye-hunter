@@ -214,6 +214,52 @@ view allowed by a device profile. In a game, moving the camera away may reduce d
 Restart the studio after changing a selection or export. Stop it before the browser suite,
 which uses the same port.
 
+### Find a clip and compare revisions
+
+Type `relic walk explorer` in **Search collection**. Choose the Walk
+result to load that game's explorer paused at the start of the action.
+Try `vault-bay` for a layout or **Clear search** for the whole collection.
+
+1. Pause playback, choose the game and detail, then use **Reset view**.
+   Choose **Save PNG** to download the viewport.
+2. Rebuild after the edit. Return to the same view, pose, lighting,
+   detail and window size on the same device.
+3. Choose the saved file under **Compare PNG**. Review the reference and
+   current frame side by side. The pixel count includes any camera or
+   lighting difference. A size mismatch needs a matching viewport.
+   Choose **Back to live view** to continue.
+
+The image stays on your device. The comparison covers the rendered
+canvas only. Verify gameplay separately. See [GA17](../../docs/decisions/game-assets/ga17.md#ga17).
+
+### Transfer a placement to Blender
+
+Choose **Vault bay** and select **PillarWest** under **Inspect**.
+Under **Temporary placement**, try changing world X, Y and Z, yaw in
+degrees and positive uniform scale. **Reset view** reframes the scene.
+**Reset placement** restores just the selected model. Switching layers
+or selecting another placement keeps your edits. Reopening the layout
+or reloading the page discards them. Record the values before leaving.
+
+Studio shows the world pose in metres. Enter the Blender values
+for the named empty, before applying any game-specific field scaling.
+For example, the Studio position (−3.5, 1.25, 4.25) maps to Blender
+Location (−3.5, −4.25, 1.25). A yaw of 35° stays positive around Z.
+For a scale of 1.4, set all three axes to 1.4.
+
+1. Select the empty in Object Mode. For the original `PillarWest` under
+   `VaultBay`, enter the values under **N → Item → Transform** with XYZ Euler
+   rotation. Both the parent transform and parent inverse are identity.
+2. If the parent is transformed or the parent inverse is uncertain, first
+   note the parent. Select only the leaf, then use **Alt+P → Clear and Keep
+   Transformation**. Enter the world values. Shift-select the original
+   parent last and choose **Ctrl+P → Object (Keep Transform)**.
+3. Save the Blender file and update the layout revision. Run
+   `npm run assets:author -- export layouts/vault-bay` and restart
+   Studio. Verify the pose and review the separate collision boxes. Moving
+   a visual does not move a gameplay obstacle or a sibling proxy.
+
+
 ## Assemble a layout in Blender
 
 1. Open [Vault bay](../../assets/3d/layouts/vault-bay/vault-bay.blend) in Blender 5.3.

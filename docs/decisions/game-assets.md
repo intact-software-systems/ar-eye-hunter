@@ -18,3 +18,4 @@
 | [GA14](game-assets/ga14.md#ga14) | Bound source lifetime and stream connected layouts | In force                 |
 | [GA15](game-assets/ga15.md#ga15) | Adapt detail from live frame intervals | In force                 |
 | [GA16](game-assets/ga16.md#ga16) | Validate an author export across affected games | In force                 |
+| [GA17](game-assets/ga17.md#ga17) | Compare frames and rehearse world poses in Studio | In force |
