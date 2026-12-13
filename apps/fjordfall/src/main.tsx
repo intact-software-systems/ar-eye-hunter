@@ -17,6 +17,7 @@ import {
     useSyncExternalStore
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import { FieldGuide, useChallenge } from './drawing/field-guide.tsx';
 import { qualities } from './scene/graphics-quality.ts';
 
 import { SoundBank } from './controls/sound-bank.ts';
@@ -148,7 +149,13 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
         </>
     );
 }
-function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
+function Header(
+    { studio, audio, challengeState }: {
+        studio: Studio;
+        audio: SoundBank;
+        challengeState: ReturnType<typeof useChallenge>;
+    }
+) {
     const menu = useRef<HTMLDialogElement>(null);
     const room = studio.room;
     const { mode, status, pending, draftSaving } = studio.snapshot();
@@ -173,6 +180,7 @@ function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build
                 </button>
+                <FieldGuide studio={studio} challengeState={challengeState} />
             </nav>
             {room
                 ? (
@@ -200,6 +208,7 @@ function Header({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     );
 }
 function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
+    const challengeState = useChallenge();
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
     useEffect(() => {
         void studio.files.start();
@@ -213,7 +222,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     }
     return (
         <div className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}>
-            {view.mode !== 'Play' && <Header studio={studio} audio={audio} />}
+            {view.mode !== 'Play' && <Header studio={studio} audio={audio} challengeState={challengeState} />}
             {view.mode === 'Draw'
                 ? <DrawingTools studio={studio} />
                 : <Stage studio={studio} view={view} audio={audio} />}

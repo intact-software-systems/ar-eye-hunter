@@ -381,3 +381,62 @@ test('switch graphics quality without moving the workshop camera', async ({ page
     await canvas.screenshot({ path: test.info().outputPath('ultra-cove.png') });
     expect(errors).toEqual([]);
 });
+
+test('find a guided boat, edit it and remember completed learning after reload', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Help').click();
+    const help = page.getByRole('dialog', { name: 'Field guide' });
+    await help.getByRole('searchbox').fill('pinch');
+    await expect(help.getByText(/two fingers/i).first()).toBeVisible();
+    await help.getByRole('searchbox').fill('');
+    await button(page, 'Start boat').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Abilities').click();
+    await button(page, 'Float').click();
+    await button(page, 'Keep ability').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(page.getByText('Boat complete')).toBeVisible();
+    await page.reload();
+    await button(page, 'Help').click();
+    await expect(help.getByText('Boat complete')).toBeVisible();
+});
+test('open creation actions by keyboard and keep unsaved work when hiding tools', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await canvas.press('Shift+F10');
+    const actions = page.getByRole('dialog', { name: 'Creation actions' });
+    await actions.getByRole('button', { name: 'Paint' }).click();
+    await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Parts').click();
+    await page.getByLabel('Select painted columns').click();
+    await page.getByLabel('Part name').fill('Fin');
+    await button(page, 'Hide tools').click();
+    await button(page, 'Show tools').click();
+    await expect(page.getByLabel('Part name')).toHaveValue('Fin');
+});
+
+test('a flight challenge survives a private flight and a long press opens tools', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Help').click();
+    await button(page, 'Play quick tour').click();
+    await button(page, 'Skip tour').click();
+    await button(page, 'Help').click();
+    await button(page, 'Start flight').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Front').click();
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(page.getByRole('dialog', { name: 'Creation actions' })).toBeVisible();
+    await page.mouse.up();
+    await button(page, 'Close').click();
+    await button(page, 'Abilities').click();
+    await button(page, 'Fly').click();
+    await button(page, 'Try Fly').click();
+    await button(page, 'Keep ability').click();
+    await expect(page.getByText(/Flight · Place in world/)).toBeVisible();
+});

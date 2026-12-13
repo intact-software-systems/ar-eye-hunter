@@ -17,10 +17,10 @@ interface Sculpting {
     readonly hits: SceneHit[];
 }
 
-function startSculpting(studio: Studio, hit?: SceneHit): Sculpting | undefined {
-    const { mode, ink, brush, target, tool, partTool } = studio.snapshot();
+function startSculpting(studio: GestureOptions['studio'], hit: SceneHit): Sculpting | undefined {
+    const { mode, ink, brush, tool, partTool } = studio.snapshot();
     const item = studio.selection;
-    if (mode !== 'Create' || !item || !hit || hit.id !== item.id || partTool || target) {
+    if (mode !== 'Create' || !item || hit.id !== item.id || partTool) {
         return;
     }
     if (tool !== 'Add' && tool !== 'Paint' && tool !== 'Remove') {
@@ -30,7 +30,27 @@ function startSculpting(studio: Studio, hit?: SceneHit): Sculpting | undefined {
     return { item, hits, stroke: { ...brush, tool, ink, hits } };
 }
 
-function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
+function finishSculpting(studio: GestureOptions['studio'], edit: Sculpting, hit?: SceneHit) {
+    const { item, stroke, hits } = edit;
+    if (studio.selection !== item) {
+        return;
+    }
+    if (hit?.id === item.id) {
+        hits.push(hit);
+    }
+    const next = sculptStroke(item.sketch, stroke, item.parts);
+    if (typeof next === 'string') {
+        studio.message(next);
+    }
+    else if (next.depth !== item.sketch.depth) {
+        studio.reshape(remapPull(item, next, hits[0].face));
+    }
+    else if (next !== item.sketch) {
+        studio.paint(next);
+    }
+}
+
+function tap(event: PointerEvent, scene: GestureOptions['scene'], studio: GestureOptions['studio']) {
     const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
     if (view.terrainTool && view.world.terrain) {
@@ -75,7 +95,7 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         studio.sculpt(hit);
     }
 }
-function extendStroke(stroke: FaceStroke, event: PointerEvent, scene: FjordScene) {
+function extendStroke(stroke: FaceStroke, event: PointerEvent, scene: GestureOptions['scene']) {
     const hit = scene.pick({ x: event.clientX, z: event.clientY });
     if (hit?.id === stroke.tool.object && hit.block !== stroke.hits.at(-1)?.block) {
         stroke.hits.push(hit);
@@ -87,7 +107,49 @@ function orbitGesture(previous: PointerEvent, event: PointerEvent, other: Pointe
         other ? Math.max(1, Math.hypot(other.clientX - point.clientX, other.clientY - point.clientY)) : 1;
     return { dx, dy, zoom: range(previous) / range(event) };
 }
-export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, studio: Studio) {
+interface GestureOptions {
+    canvas: Pick<HTMLCanvasElement, 'addEventListener' | 'setPointerCapture'>;
+    scene: Pick<
+        FjordScene,
+        'finishMotion' | 'pick' | 'placement' | 'inRectangle' | 'ground' | 'orbit' | 'pinch' | 'focus'
+    >;
+    studio: Pick<
+        Studio,
+        | 'snapshot'
+        | 'selection'
+        | 'sculpt'
+        | 'paint'
+        | 'message'
+        | 'select'
+        | 'multi'
+        | 'partTool'
+        | 'reshape'
+        | 'terrainTool'
+        | 'preview'
+        | 'gridSnap'
+        | 'pickTarget'
+    >;
+    actions(id: string): void;
+}
+
+function selectForActions(studio: GestureOptions['studio'], id: string) {
+    const view = studio.snapshot();
+    if (view.multi || view.pending || view.target || view.terrainTool) {
+        return false;
+    }
+    if (view.mode === 'Create') {
+        return studio.selection?.id === id;
+    }
+    if (view.mode !== 'Build' || !view.world.objects.some((item) => item.id === id)) {
+        return false;
+    }
+    if (view.selected !== id) {
+        studio.select(id);
+    }
+    return true;
+}
+
+export function bindBuildGestures({ canvas, scene, studio, actions }: GestureOptions) {
     const contacts = new Map<number, PointerEvent>();
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -95,24 +157,74 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     rectangle.style.cssText =
         'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
     let start: PointerEvent | undefined;
+    let originX = 0, originY = 0;
     let distance = 0;
     let lastTap: PointerEvent | undefined;
     let sculpting: Sculpting | undefined;
     let stroke: FaceStroke | undefined;
+    let hold: ReturnType<typeof setTimeout> | undefined;
+    function clearHold() {
+        clearTimeout(hold);
+        hold = undefined;
+    }
+    function resetStroke() {
+        clearHold();
+        rectangle.remove();
+        start = undefined;
+        stroke = undefined;
+        sculpting = undefined;
+    }
+    function showActions(id: string) {
+        if (!selectForActions(studio, id)) {
+            return;
+        }
+        resetStroke();
+        contacts.clear();
+        lastTap = undefined;
+        actions(id);
+    }
+    canvas.addEventListener('keydown', (event) => {
+        if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) {
+            event.preventDefault();
+            const item = studio.selection;
+            if (item) {
+                showActions(item.id);
+            }
+        }
+    }, options);
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault(), options);
     canvas.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) {
+            return;
+        }
         scene.finishMotion();
         canvas.setPointerCapture(event.pointerId);
         contacts.set(event.pointerId, event);
-        rectangle.remove();
-        start = contacts.size === 1 && studio.snapshot().multi ? event : undefined;
-        distance = contacts.size === 1 ? 0 : Infinity;
-        const tool = studio.snapshot().partTool;
-        sculpting = contacts.size === 1 && studio.snapshot().mode === 'Create' && !event.shiftKey
-            ? startSculpting(studio, scene.pick({ x: event.clientX, z: event.clientY }))
-            : undefined;
-        stroke = tool && tool.shape !== 'Orbit' && !tool.pose && contacts.size === 1 ? { tool, hits: [] } : undefined;
-        if (stroke) {
-            extendStroke(stroke, event, scene);
+        resetStroke();
+        if (contacts.size > 1) {
+            distance = Infinity;
+            lastTap = undefined;
+            return;
+        }
+        distance = 0;
+        originX = event.clientX;
+        originY = event.clientY;
+        const { multi, target, pending, terrainTool, partTool } = studio.snapshot();
+        if (multi) {
+            start = event;
+            return;
+        }
+        if (target || pending || terrainTool || event.shiftKey) {
+            return;
+        }
+        const hit = scene.pick({ x: event.clientX, z: event.clientY });
+        if (!hit) {
+            return;
+        }
+        hold = setTimeout(() => showActions(hit.id), 550);
+        sculpting = startSculpting(studio, hit);
+        if (partTool && partTool.object === hit.id && partTool.shape !== 'Orbit' && !partTool.pose) {
+            stroke = { tool: partTool, hits: [hit] };
         }
     }, options);
     canvas.addEventListener('pointermove', (event) => {
@@ -122,9 +234,14 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         }
         const other = [...contacts.values()].find((point) => point.pointerId !== event.pointerId);
         contacts.set(event.pointerId, event);
+        const { dx, dy, zoom } = orbitGesture(previous, event, other);
+        distance = Math.max(distance, Math.hypot(event.clientX - originX, event.clientY - originY));
+        if (distance > 4) {
+            clearHold();
+        }
         if (sculpting) {
             const hit = scene.pick({ x: event.clientX, z: event.clientY });
-            if (hit && hit.block !== sculpting.hits.at(-1)?.block) {
+            if (hit?.id === sculpting.item.id && hit.block !== sculpting.hits.at(-1)?.block) {
                 sculpting.hits.push(hit);
             }
             return;
@@ -133,8 +250,6 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
             extendStroke(stroke, event, scene);
             return;
         }
-        const { dx, dy, zoom } = orbitGesture(previous, event, other);
-        distance += Math.hypot(dx, dy);
         if (start && distance > 4) {
             const x = start.clientX, y = start.clientY;
             Object.assign(rectangle.style, {
@@ -163,6 +278,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         if (!contacts.delete(event.pointerId)) {
             return;
         }
+        clearHold();
         start = undefined;
         if (rectangle.isConnected) {
             const ids = scene.inRectangle(rectangle.getBoundingClientRect());
@@ -177,22 +293,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         if (sculpting) {
             const edit = sculpting;
             sculpting = undefined;
-            if (item === edit.item) {
-                const hit = scene.pick({ x: event.clientX, z: event.clientY });
-                if (hit) {
-                    edit.hits.push(hit);
-                }
-                const next = sculptStroke(item.sketch, edit.stroke, item.parts);
-                if (typeof next === 'string') {
-                    studio.message(next);
-                }
-                else if (next.depth !== item.sketch.depth) {
-                    studio.reshape(remapPull(item, next, edit.hits[0].face));
-                }
-                else if (next !== item.sketch) {
-                    studio.paint(next);
-                }
-            }
+            finishSculpting(studio, edit, scene.pick({ x: event.clientX, z: event.clientY }));
             return;
         }
         if (stroke && item && studio.snapshot().partTool === stroke.tool) {
@@ -201,7 +302,7 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         }
         else if (!stroke && distance <= 4) {
             const view = studio.snapshot();
-            if (view.tool === 'Orbit' && !view.target && !view.terrainTool && !view.partTool) {
+            if (view.tool === 'Orbit' && !view.multi && !view.target && !view.terrainTool && !view.partTool) {
                 if (
                     lastTap && event.timeStamp - lastTap.timeStamp < 360 &&
                     Math.hypot(lastTap.clientX - event.clientX, lastTap.clientY - event.clientY) < 16 &&
@@ -217,20 +318,21 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         }
         stroke = undefined;
     }, options);
-    canvas.addEventListener('lostpointercapture', (event) => {
+    function cancel(event: PointerEvent) {
         if (contacts.delete(event.pointerId)) {
-            rectangle.remove();
-            start = undefined;
-            stroke = undefined;
-            sculpting = undefined;
+            resetStroke();
+            lastTap = undefined;
         }
-    }, options);
+    }
+    canvas.addEventListener('pointercancel', cancel, options);
+    canvas.addEventListener('lostpointercapture', cancel, options);
     canvas.addEventListener('wheel', (event) => {
         event.preventDefault();
         scene.orbit(0, 0, Math.exp(event.deltaY / 600));
     }, { ...options, passive: false });
     return () => {
-        rectangle.remove();
+        resetStroke();
+        contacts.clear();
         controller.abort();
     };
 }

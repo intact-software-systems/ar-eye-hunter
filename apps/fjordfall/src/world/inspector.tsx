@@ -290,12 +290,16 @@ interface InspectorProps {
 
 export function Inspector({ studio, audio }: InspectorProps) {
     const [collapsed, collapse] = useState(false);
+    const [expanded, expand] = useState(false);
     return (
-        <aside className={collapsed ? 'inspector collapsed' : 'inspector'}>
+        <aside className={collapsed ? 'inspector collapsed' : expanded ? 'inspector expanded' : 'inspector'}>
             <button className="sheet" aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
                 {collapsed ? 'Show tools' : 'Hide tools'}
             </button>
-            {!collapsed && <WorkspaceTools studio={studio} audio={audio} />}
+            <button className="expand" onClick={() => expand(!expanded)}>
+                {expanded ? 'Shrink tools' : 'Expand tools'}
+            </button>
+            <WorkspaceTools studio={studio} audio={audio} />
         </aside>
     );
 }

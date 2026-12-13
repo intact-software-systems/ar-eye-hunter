@@ -1,0 +1,212 @@
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { CircleHelp } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { Studio } from '../world/studio.ts';
+import { palette } from './palette.ts';
+import { challenges, starter } from './starters.ts';
+import './field-guide.css';
+
+const tips = [
+    ['Draw', 'Paint the grid or start a challenge. Make 3D opens a private workshop.'],
+    ['Create', 'Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'],
+    ['Build', 'Choose Place in world, then drag to position. Green means it fits. Place adds it to the world.'],
+    [
+        'Actions',
+        'Hold a creation or focus its canvas and press Shift + F10. Choose Paint to colour blocks or Orbit to look around.'
+    ],
+    [
+        'Abilities',
+        'Choose an ability and try it. Keep ability saves it to your creation. Advanced rules can link objects.'
+    ],
+    ['Play', 'Enter world to explore. Use WASD to walk or drag the stick. Drag to look around.']
+];
+async function progress(key?: string) {
+    const store = await rallar.data.open<boolean>('learning', {
+        dbName: 'fjordfall-learning',
+        scope: 'app',
+        durability: 'write-through',
+        hydrate: 'lazy',
+        sync: false
+    });
+    try {
+        if (key) {
+            await store.set(key, true);
+        }
+        return (await store.getEntries()).filter(([, done]) => done).map(([name]) => name);
+    }
+    finally {
+        await store.close();
+    }
+}
+
+function Illustration({ rows }: { rows: readonly string[]; }) {
+    const { grid } = starter(rows);
+    return (
+        <svg width="80" height="74" viewBox="0 0 64 64" aria-hidden="true">
+            {grid.map((ink, i) =>
+                ink
+                    ? (
+                        <rect
+                            key={i}
+                            fill={palette[ink - 1].colour}
+                            x={i % 64}
+                            y={Math.floor(i / 64)}
+                            width="1.08"
+                            height="1.08"
+                        />
+                    )
+                    : null
+            )}
+        </svg>
+    );
+}
+export function useChallenge() {
+    return useState<{ challenge: typeof challenges[number]; world: string; existing: string[]; }>();
+}
+export function FieldGuide(
+    { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
+) {
+    const guide = useRef<HTMLDialogElement>(null);
+    const [search, find] = useState('');
+    const [completed, setCompleted] = useState<string[]>([]);
+    const [warning, warn] = useState('');
+    const [step, tour] = useState<number>();
+    const [task, begin] = challengeState;
+    const { mode, world, draft, editing, pending, status } = studio.snapshot();
+    const challenge = !studio.room && task?.world === world.id ? task.challenge : undefined;
+    const done = task && challenge &&
+        world.objects.some((item) =>
+            !task.existing.includes(item.id) && item.abilities?.enabled.includes(challenge.ability)
+        );
+    useEffect(() => {
+        let current = true;
+        const key = done && status === 'Saved' ? challenge?.name : undefined;
+        void progress(key).then((names) => {
+            if (current) {
+                setCompleted(names);
+            }
+        }).catch(() => {
+            if (current) {
+                warn('Progress is unavailable on this device. You can still practise.');
+            }
+        });
+        return () => {
+            current = false;
+        };
+    }, [done, challenge, status === 'Saved']);
+    function open() {
+        find('');
+        tour(undefined);
+        guide.current?.showModal();
+    }
+    useEffect(() => {
+        function help(event: KeyboardEvent) {
+            if (
+                event.key === '?' && !document.querySelector('dialog[open]') &&
+                !(event.target instanceof HTMLElement &&
+                    event.target.closest('input,select,textarea,[contenteditable]'))
+            ) {
+                open();
+            }
+        }
+        window.addEventListener('keydown', help);
+        return () => window.removeEventListener('keydown', help);
+    }, []);
+    function matches(text: string) {
+        return text.toLowerCase().includes(search.toLowerCase().trim());
+    }
+    function start(entry: typeof challenges[number]) {
+        if (world.sketch.grid.some(Boolean) && !window.confirm('Replace the drawing? Undo restores it.')) {
+            return;
+        }
+        studio.mode('Draw');
+        if (!studio.paint(starter(entry.rows))) {
+            return;
+        }
+        begin({ challenge: entry, world: world.id, existing: world.objects.map((o) => o.id) });
+        guide.current?.close();
+    }
+    const hint = mode === 'Draw'
+        ? 'Choose Make 3D'
+        : pending
+        ? 'Choose Place'
+        : draft?.abilities?.enabled.includes(challenge?.ability ?? 'Float')
+        ? 'Place in world'
+        : 'Abilities → ' + challenge?.ability + ' → Keep ability';
+    return (
+        <>
+            <button className="help-button" aria-label="Help" title="Help (?)" onClick={open}>
+                <CircleHelp />
+            </button>
+            {challenge && (
+                <button className="challenge" onClick={() => begin(undefined)} title="Dismiss challenge">
+                    {done ? challenge.name + ' complete' : challenge.name + ' · ' + hint}
+                </button>
+            )}
+            <dialog className="field-guide" aria-label="Field guide" ref={guide}>
+                <div className="row">
+                    <h2>Field guide</h2>
+                    <button onClick={() => guide.current?.close()}>Close guide</button>
+                </div>
+                {warning && <p>{warning}</p>}
+                {step !== undefined
+                    ? (
+                        <section>
+                            <small>Tour · {step + 1} of 3</small>
+                            <h3>{tips[step][0]}</h3>
+                            <p>{tips[step][1]}</p>
+                            <div className="row">
+                                <button onClick={() => guide.current?.close()}>Skip tour</button>
+                                <button className="primary" onClick={() => tour(step === 2 ? undefined : step + 1)}>
+                                    {step === 2 ? 'Finish' : 'Next'}
+                                </button>
+                            </div>
+                        </section>
+                    )
+                    : (
+                        <>
+                            <input
+                                aria-label="Search help"
+                                type="search"
+                                placeholder="Search controls and challenges"
+                                value={search}
+                                onChange={(event) => find(event.target.value)}
+                            />
+                            <button onClick={() => tour(0)}>Play quick tour</button>
+                            {(studio.room || draft || editing || pending) && (
+                                <small>Start challenges in a solo world after placing your current creation.</small>
+                            )}
+                            {challenges.filter((entry) => matches(entry.name + ' ' + entry.ability)).map((entry) => (
+                                <article key={entry.name}>
+                                    <Illustration rows={entry.rows} />
+                                    <div>
+                                        <strong>{entry.name}{completed.includes(entry.name) ? ' complete' : ''}</strong>
+                                        <p>Make 3D · Add {entry.ability} · Place</p>
+                                        <button
+                                            disabled={!!studio.room || !!draft || !!editing || !!pending}
+                                            onClick={() => start(entry)}
+                                        >
+                                            Start {entry.name.toLowerCase()}
+                                        </button>
+                                    </div>
+                                </article>
+                            ))}
+                            {tips.filter((tip) => matches(tip.join(' '))).map(([name, body]) => (
+                                <section key={name}>
+                                    <strong>{name}</strong>
+                                    <p>{body}</p>
+                                    {name === 'Create' && (
+                                        <div aria-label="Two fingers moving apart" className="pinch-demo">
+                                            <i />
+                                            <i />
+                                        </div>
+                                    )}
+                                </section>
+                            ))}
+                            <small>Press ? to reopen this guide.</small>
+                        </>
+                    )}
+            </dialog>
+        </>
+    );
+}

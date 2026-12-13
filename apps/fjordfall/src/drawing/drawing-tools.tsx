@@ -57,7 +57,7 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 {empty && (
                     <div className="guide">
                         <strong>Draw your first shape</strong>
-                        <span>Paint the grid or try a starter.</span>
+                        <span>Paint here or open Help for a quick tour.</span>
                         <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
                     </div>
                 )}

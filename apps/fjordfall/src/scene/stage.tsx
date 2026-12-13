@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
+import { CreationActions } from '../controls/creation-actions.tsx';
 import { PlayControls, PlaySession } from '../controls/play-session.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { StudioView } from '../world/studio-view.ts';
@@ -59,6 +60,8 @@ export function Stage({ studio, view, audio }: StageProps) {
     const choice = studio.graphics.choice;
     useEffect(() => scene?.draw(), [choice, scene]);
     const { mode, selected, pending, invalid, target } = view;
+    const [actions, setActions] = useState('');
+    const editable = mode === 'Build' || mode === 'Create';
     const world = view.testing?.world ?? view.world;
     const highlight = world.objects.find((item) => item.id === target?.candidate)?.id;
     const overlay = useRef<SVGSVGElement>(null);
@@ -119,17 +122,32 @@ export function Stage({ studio, view, audio }: StageProps) {
         view.terrainTool
     ]);
     useEffect(() => {
-        if (scene && (mode === 'Build' || mode === 'Create')) {
-            return bindBuildGestures(canvas.current!, scene, studio);
+        setActions('');
+        if (scene && editable) {
+            return bindBuildGestures({ canvas: canvas.current!, scene, studio, actions: setActions });
         }
-    }, [scene, mode, studio, canvas]);
+    }, [scene, mode, studio, canvas, editable]);
 
     return (
         <div className="stage">
             {!draft && world.terrain && world.terrain.weather !== 'Clear' && (
                 <div className={'weather ' + world.terrain.weather} />
             )}
-            <canvas key={generation} ref={canvas} aria-label={draft ? 'Creation workshop' : 'Fjordfall landscape'} />
+            <canvas
+                key={generation}
+                ref={canvas}
+                aria-label={draft ? 'Creation workshop' : 'Fjordfall landscape'}
+                tabIndex={editable ? 0 : undefined}
+                aria-keyshortcuts={editable ? 'Shift+F10' : undefined}
+            />
+            {editable && scene && actions && from?.id === actions && (
+                <CreationActions
+                    scene={scene}
+                    studio={studio}
+                    item={from}
+                    dismiss={() => setActions('')}
+                />
+            )}
             {from && to && (
                 <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
                     <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />
