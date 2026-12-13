@@ -229,3 +229,36 @@ it('respawns beside a solid checkpoint so the player can walk away', () => {
     expect(Math.abs(player.pedestrian.z - 7)).toBeLessThan(1);
     expect(blocked(player.pedestrian, computePlaySpace([checkpoint, hazard], []), false)).toBe(false);
 });
+
+for (const delay of [0, 5]) {
+    it('leaves room to walk after two checkpoint respawns ' + delay + ' ticks apart', () => {
+        const scene = instantiate(createWorld('shared'), 'Obstacle course');
+        const [gate, rock, flag] = scene.objects;
+        const world = { ...scene, objects: [gate, { ...rock, x: 0.34 }, flag] };
+        expect(validateWorld(world)).toEqual([]);
+        const play = new SoloPlay(world);
+        const forward = { ...idleInput, move: 1 };
+        for (let tick = 0; tick < 125; tick++) {
+            play.advanceRoom(
+                1 / 60,
+                new Map([
+                    ['a', tick < 116 ? forward : idleInput],
+                    ['b', tick < delay ? idleInput : forward]
+                ])
+            );
+        }
+        const inputs = new Map([['a', forward], ['b', forward]]);
+        const respawn = play.advanceRoom(0, inputs);
+        const a = respawn.get('a')!.camera;
+        const b = respawn.get('b')!.camera;
+        expect(a.z).toBeGreaterThan(6.5);
+        expect(b.z).toBeGreaterThan(6);
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(0.64);
+        for (let tick = 0; tick < 15; tick++) {
+            play.advanceRoom(1 / 60, inputs);
+        }
+        const moved = play.advanceRoom(0, inputs);
+        expect(moved.get('a')!.camera.z).toBeLessThan(a.z - 0.9);
+        expect(moved.get('b')!.camera.z).toBeLessThan(b.z - 0.9);
+    });
+}

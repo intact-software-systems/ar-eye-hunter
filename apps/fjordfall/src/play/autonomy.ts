@@ -1,6 +1,13 @@
+import { supportAt } from '../terrain/voxel-world.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { overlaps, projectedRadius } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
-import type { PlayObject, PlaySpace } from './play-space.ts';
+import {
+    blocked,
+    touchesSolid,
+    type PlayObject,
+    type PlaySpace
+} from './play-space.ts';
 
 export const behaviors = ['Follow', 'Wander', 'Patrol', 'Flee', 'Return home', 'Seek', 'Carry', 'React'] as const;
 export interface Behavior {
@@ -50,18 +57,51 @@ function cargoGoal(body: PlayObject, settings: Behavior, space: PlaySpace) {
     if (cargo.carrier && cargo.carrier !== body) {
         return;
     }
-    if (Math.hypot(cargo.box.x - dock.box.x, cargo.box.z - dock.box.z) < 1.2) {
-        cargo.carrier = undefined;
+    if (!cargo.carrier) {
+        if (touchesSolid(cargo.box, dock.box, true)) {
+            return;
+        }
+        if (!touchesSolid(body.box, cargo.box, true)) {
+            return cargo.box;
+        }
+        cargo.carrier = body;
+    }
+    if (!touchesSolid(body.box, dock.box, true)) {
+        return dock.box;
+    }
+    unloadCargo({ cargo, carrier: body, dock, space });
+}
+
+interface Delivery {
+    readonly cargo: PlayObject;
+    readonly carrier: PlayObject;
+    readonly dock: PlayObject;
+    readonly space: PlaySpace;
+}
+
+function unloadCargo({ cargo, carrier, dock, space }: Delivery) {
+    // Try each dock face. The cargo can have a different orientation and size.
+    for (let side = 0; side < 4; side++) {
+        const axis = dock.box.yaw + side * Math.PI / 2;
+        const offset = projectedRadius(dock.box, axis) + projectedRadius(cargo.box, axis) + 0.01;
+        const box = {
+            ...cargo.box,
+            x: dock.box.x + offset * Math.cos(axis),
+            z: dock.box.z - offset * Math.sin(axis)
+        };
+        const floor = space.terrain ? supportAt(space.terrain, box, dock.floor) : 0;
+        if (floor === undefined || overlaps(box, carrier.box)) {
+            continue;
+        }
+        if (blocked(box, { ...space, floor }, { altitude: 0, height: cargo.bounds.height })) {
+            continue;
+        }
+        cargo.box = box;
+        cargo.floor = floor;
         cargo.altitude = 0;
+        cargo.carrier = undefined;
         return;
     }
-    if (Math.hypot(cargo.box.x - body.box.x, cargo.box.z - body.box.z) > 1 && !cargo.carrier) {
-        return cargo.box;
-    }
-    cargo.carrier = body;
-    cargo.box = { ...cargo.box, x: body.box.x, z: body.box.z };
-    cargo.altitude = body.bounds.height;
-    return dock.box;
 }
 export function destinationFor(body: PlayObject, context: Context): GroundPoint | undefined {
     const settings = body.item.behavior;

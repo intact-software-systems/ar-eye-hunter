@@ -51,4 +51,13 @@ export function moveObjects(players: readonly Participant[], space: PlaySpace, t
             }
         }
     }
+    // Attach after movement so cargo follows this tick's position and terrain height in either object order.
+    for (const cargo of space.objects) {
+        const carrier = cargo.carrier;
+        if (carrier) {
+            cargo.box = { ...cargo.box, x: carrier.box.x, z: carrier.box.z };
+            cargo.floor = carrier.floor;
+            cargo.altitude = carrier.elevation - carrier.floor + carrier.bounds.height;
+        }
+    }
 }

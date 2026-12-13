@@ -1,14 +1,15 @@
 import type { Participant } from '../play/participant.ts';
 import {
     computeDistance,
+    computePlaySpace,
     overlapsHeight,
     resolveExit,
+    resolveSpawn,
     touchesSolid,
-    walkingFootprint,
     type PlayObject,
-    type PlaySpace,
-    type WalkingPosition
+    type PlaySpace
 } from '../play/play-space.ts';
+import type { GroundPoint } from '../world/fjord-world.ts';
 import type {
     GameDefinition,
     GameStatus,
@@ -20,7 +21,7 @@ interface Run {
     readonly earned: Set<string>;
     points: number;
     team: string;
-    spawn: WalkingPosition;
+    spawn: GroundPoint;
 }
 export class GameSession {
     private readonly definition: GameDefinition;
@@ -46,7 +47,7 @@ export class GameSession {
     private run(player: Participant) {
         let run = this.runs.get(player.id);
         if (!run) {
-            run = { earned: new Set(), points: 0, team: '', spawn: { point: player.pedestrian, floor: player.floor } };
+            run = { earned: new Set(), points: 0, team: '', spawn: player.pedestrian };
             this.runs.set(player.id, run);
         }
         run.team = this.definition.teams ? player.team || 'Together' : player.id;
@@ -86,6 +87,16 @@ export class GameSession {
                     : computeDistance(body, target.box) <= 0.21;
                 if (!touching) {
                     continue;
+                }
+                if (objective.kind === 'Hazard') {
+                    // Earlier respawns in this tick have already occupied their landing spots.
+                    const others = players.filter((other) => other !== player);
+                    const landing = resolveSpawn({
+                        ...computePlaySpace(space.objects, others),
+                        terrain: space.terrain
+                    }, run.spawn);
+                    player.leaveSeat(landing);
+                    break;
                 }
                 if (this.contact(player, objective, target, space)) {
                     winners.add(run.team);
@@ -137,10 +148,6 @@ export class GameSession {
             occupants.push(player.id);
             this.switches.set(goal.object, occupants);
         }
-        if (goal.kind === 'Hazard') {
-            player.leaveSeat(run.spawn);
-            return false;
-        }
         if (run.earned.has(goal.object)) {
             return false;
         }
@@ -159,9 +166,7 @@ export class GameSession {
             player.inventory.add(goal.item || target.item.name);
         }
         if (goal.kind === 'Checkpoint' || goal.kind === 'Spawn') {
-            run.spawn = target.item.solid
-                ? resolveExit(target, space) ?? run.spawn
-                : { point: walkingFootprint(target.box), floor: target.floor };
+            run.spawn = target.item.solid ? resolveExit(target, space)?.point ?? run.spawn : target.box;
         }
         run.earned.add(goal.object);
         run.points += goal.points;
