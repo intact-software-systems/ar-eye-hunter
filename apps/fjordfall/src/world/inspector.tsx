@@ -5,6 +5,7 @@ import {
     Trash2
 } from 'lucide-react';
 import { useState } from 'react';
+import { GroupTools, toggleMember } from './group-tools.tsx';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -297,7 +298,7 @@ export function Inspector({ studio, audio }: InspectorProps) {
 }
 
 function WorkspaceTools({ studio, audio }: InspectorProps) {
-    const { pending, selected, world, mode } = studio.snapshot();
+    const { pending, selected, world, mode, multi } = studio.snapshot();
     const item = studio.selection;
     if (mode === 'Create' && item) {
         return (
@@ -337,20 +338,21 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
             </div>
             {!item && <GameEditor studio={studio} />}
             {!item && <TerrainEditor studio={studio} />}
+            <GroupTools studio={studio} />
             <div className="objects">
                 {world.objects.map((object) => (
                     <button
                         key={object.id}
-                        aria-pressed={selected === object.id}
-                        onClick={() => studio.select(object.id)}
+                        aria-pressed={multi ? multi.includes(object.id) : selected === object.id}
+                        onClick={() => multi ? studio.multi(toggleMember(multi, object.id)) : studio.select(object.id)}
                     >
                         <Thumbnail item={object} />
                         {object.name}
                     </button>
                 ))}
             </div>
-            {item && <button onClick={() => studio.editCreation()}>Edit creation</button>}
-            {item
+            {item && !multi && <button onClick={() => studio.editCreation()}>Edit creation</button>}
+            {multi ? null : item
                 ? <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
         </>

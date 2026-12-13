@@ -4,6 +4,7 @@ import { mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
 import { tools, type Stroke } from '../drawing/stroke.ts';
+import { moveSource, placementWorld } from './collection.ts';
 import {
     placeObject,
     type FjordWorld,
@@ -42,6 +43,7 @@ export interface WorkspaceState {
     readonly buildTool: BuildTool;
     readonly selected: string;
     readonly pending: WorldObject | null;
+    readonly companions?: readonly WorldObject[];
     readonly placement: PlacementKind;
 }
 
@@ -75,6 +77,7 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
 }, {
     brush: record({ shape: { enum: shapes }, size: { enum: [1, 3, 5, 7] }, mirror: { enum: mirrorAxes } }),
     editing: worldObject,
+    companions: { type: 'array', items: worldObject, minItems: 1, maxItems: 63 },
     parked: record({ draft: worldObject, draftSource: sketch, ink, tool: { enum: buildTools } })
 }));
 
@@ -102,20 +105,46 @@ export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {
     if (slot.draft && !inspectWorld(placeObject(world, slot.draft, slot.editing ? 'move' : 'new')).world) {
         return false;
     }
-    if (slot.pending) {
-        if (
-            slot.editing &&
-            (slot.placement === 'new' || (slot.placement === 'move' && slot.pending.id !== slot.editing.id))
-        ) {
-            return false;
-        }
-        if (slot.placement === 'new' && slot.pending.id !== slot.draft?.id) {
-            return false;
-        }
-        if (slot.placement === 'move' && (!slot.selected || slot.pending.id !== slot.selected)) {
-            return false;
-        }
-        return !!inspectWorld(placeObject(world, slot.pending, slot.placement)).world;
+    const { pending, companions, placement } = slot;
+    if (!pending) {
+        return !companions;
     }
-    return true;
+    if (!validPlacementSource(slot, world, pending)) {
+        return false;
+    }
+    return !!inspectWorld(placementWorld(world, placement, { pending, companions })).world;
+}
+
+function validPlacementSource(slot: WorkspaceSlot, world: FjordWorld, pending: WorldObject) {
+    const { companions, editing, placement, draft } = slot;
+    if (placement === 'new') {
+        return !editing && !companions && pending.id === draft?.id;
+    }
+    if (placement === 'move' && pending.id !== slot.selected) {
+        return false;
+    }
+    if (
+        placement === 'copy' && draft &&
+        (pending.id === draft.id || companions?.some((item) => item.id === draft.id))
+    ) {
+        return false;
+    }
+    if (editing) {
+        return !companions && (placement === 'copy' || pending.id === editing.id);
+    }
+    if (!companions) {
+        return !pending.group;
+    }
+    if (pending.id !== pending.group || companions.some((item) => item.group !== pending.id)) {
+        return false;
+    }
+    const ids = new Set([pending.id, ...companions.map((item) => item.id)]);
+    if (ids.size !== companions.length + 1) {
+        return false;
+    }
+    if (placement === 'copy') {
+        return true;
+    }
+    const source = moveSource(world, pending);
+    return source.length === ids.size && source.every((item) => ids.has(item.id));
 }

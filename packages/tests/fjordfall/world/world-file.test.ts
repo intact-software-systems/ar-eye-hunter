@@ -29,6 +29,16 @@ it('checks rotated bounds, overlap and the spawn pad', () => {
     expect(validateWorld({ ...document, objects: [tower, { ...other, z: 0 }] })).toContain('Objects cannot overlap.');
     expect(validateWorld({ ...document, objects: [{ ...other, z: 10 }] })).toContain('Keep the spawn pad clear.');
 });
+it('accepts one self-anchored group and rejects orphaned or cyclic anchors', async () => {
+    const anchor = { ...tower, group: tower.id };
+    const member = { ...anchor, id: 'wing', x: 8 };
+    const grouped = { ...document, objects: [anchor, member] };
+    expect((await decode(JSON.stringify(grouped))).right).toEqual(grouped);
+    expect(validateWorld({ ...document, objects: [anchor] })[0]).toMatch(/group/i);
+    expect(validateWorld({ ...document, objects: [tower, member] })[0]).toMatch(/group/i);
+    expect(validateWorld({ ...document, objects: [{ ...anchor, group: member.id }, member] })[0]).toMatch(/group/i);
+});
+
 it('refuses fragmented geometry before rendering', () => {
     const grid = world.sketch.grid.map((_, i) => (i + Math.floor(i / 64)) % 2);
     const sketch = { ...world.sketch, grid, depth: 16 };

@@ -3,6 +3,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { gameIssues } from '../games/game-definition.ts';
 import { materialFor } from '../play/material-physics.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
+import { groupIssue } from './collection.ts';
 import { objectIssues } from './object-issues.ts';
 
 import { AREA, computeSize, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
@@ -99,6 +100,10 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
     const ids = new Set(world.objects.map((item) => item.id));
     if (ids.size !== world.objects.length) {
         issues.push('Object IDs must be unique.');
+    }
+    const groupError = groupIssue(world);
+    if (groupError) {
+        issues.push(groupError);
     }
     const bounds: PlacementBounds[] = [];
     let blocks = 0, faces = 0;

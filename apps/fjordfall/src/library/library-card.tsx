@@ -14,6 +14,9 @@ export function Preview({ entry }: { entry: LibraryVersion; }) {
         <div className="row">
             <Thumbnail item={item} />
             <strong>{world.name}</strong>
+            {kind === 'Collection' &&
+                world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} />)}
+            {entry.description && <span>{entry.description}</span>}
             <small>{kind}{kind !== 'Creation' && ' · ' + world.objects.length + ' objects'}</small>
         </div>
     );
@@ -30,7 +33,11 @@ export function LibraryCard(
     const selection = studio.selection;
     const locked = status !== 'Saved' || busy || !!studio.snapshot().pending || studio.snapshot().mode === 'Play';
     const fork = head.parent && versions.some((item) => item.parent === head.parent && item.id !== head.id);
-    const next = head.kind === 'Creation'
+    const next = head.kind === 'Collection'
+        ? (selection?.group
+            ? { ...head.world, objects: world.objects.filter((object) => object.group === selection.group) }
+            : undefined)
+        : head.kind === 'Creation' || head.kind === 'Draft'
         ? (selection ? { ...head.world, name: selection.name, objects: [selection] } : undefined)
         : world;
     return (
@@ -59,6 +66,16 @@ export function LibraryCard(
             >
                 Save next version
             </button>
+            <button
+                onClick={() =>
+                    void save({
+                        ...entry,
+                        parent: '',
+                        world: { ...entry.world, name: entry.world.name.slice(0, 42) + ' copy' }
+                    })}
+            >
+                Duplicate in library
+            </button>
             <button onClick={() => download(entry)}>Export library file</button>
         </article>
     );
@@ -74,8 +91,13 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
             message(result.left!);
             return;
         }
-        if (entry.kind === 'Creation') {
-            studio.beginCopy(result.right.objects[0]);
+        if (entry.kind === 'Collection' || entry.kind === 'Creation' || entry.kind === 'Draft') {
+            if (entry.kind === 'Collection') {
+                studio.beginCollection(result.right.objects);
+            }
+            else {
+                studio.beginCopy(result.right.objects[0]);
+            }
             if (!studio.snapshot().pending) {
                 message(studio.snapshot().notice);
                 return;
@@ -98,6 +120,9 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
     }
     return (
         <>
+            {missing.length > 0 && (
+                <small>Choose object to reconnect each missing link. Linked actions stay disabled until then.</small>
+            )}
             {missing.map((ref) => (
                 <label key={ref}>
                     Choose {ref.includes('/') ? 'clip' : 'target'} · {ref}
@@ -110,7 +135,9 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
                 </label>
             ))}
             <button className="primary" disabled={locked || missing.some((ref) => !links.get(ref))} onClick={useCopy}>
-                {entry.kind === 'Creation' ? 'Place a copy' : 'Open a copy'}
+                {entry.kind === 'Creation' || entry.kind === 'Collection' || entry.kind === 'Draft'
+                    ? 'Place a copy'
+                    : 'Open a copy'}
             </button>
         </>
     );

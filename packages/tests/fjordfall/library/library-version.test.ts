@@ -133,3 +133,31 @@ it('never writes an invalid clone or replaces a slot if a newly allocated id col
     expect(await library.openWorld({ ...base, name: 'Replacement' })).toBeUndefined();
     expect(slots.get(base.id)?.world.name).toBe('Fjordfall');
 });
+
+it('round trips linked collections, drafts and descriptions with independent identities', async () => {
+    const world = { ...base, objects: [{ ...gate, group: 'portal' }, { ...portal, group: 'portal' }] };
+    const collection = { ...entry, kind: 'Collection', description: 'Two linked pieces', world };
+    expect(isVersion(collection)).toBe(true);
+    expect(isVersion({ ...entry, kind: 'Draft' })).toBe(true);
+    expect(isVersion({ ...collection, description: 'a'.repeat(241) })).toBe(false);
+    expect(isVersion({ ...collection, world: { ...world, objects: [...world.objects, world.objects[0]] } })).toBe(false);
+    expect((await readVersionFile(new File([JSON.stringify(collection)], 'x.json'))).right).toEqual(collection);
+    const copies = Array.from({ length: 2 }, () => copyWorld(world, new Map(), () => crypto.randomUUID()).right!.objects);
+    for (const [a, b] of copies) {
+        expect(a.group).toBe(b.id);
+        expect(b.group).toBe(b.id);
+        expect(a.abilities?.destination).toBe(b.id);
+        expect(a.rules[0].actions[1].target).toBe(b.id);
+    }
+    expect(copies[0][0].id).not.toBe(copies[1][0].id);
+});
+it('rejects allocation collisions before a collection can be pasted', () => {
+    const world = { ...base, objects: [gate, portal] };
+    expect(copyWorld(world, new Map(), () => 'collision').left).toBeTruthy();
+});
+
+it('detaches a standalone anchor even if its group ID matches itself', () => {
+    const anchor = { ...portal, group: portal.id };
+    const copy = copyWorld({ ...base, objects: [anchor] }, new Map(), () => crypto.randomUUID()).right!;
+    expect(copy.objects[0].group).toBeUndefined();
+});

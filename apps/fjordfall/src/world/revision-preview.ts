@@ -1,7 +1,7 @@
 import { computeVolume, type Sketch } from '../drawing/extrusion.ts';
 import { reconcileCreation, type CreationRevision } from '../drawing/reconcile-creation.ts';
-import { copyWorld, externalReferences } from '../library/copy-world.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
+import { duplicateCreations, placementWorld } from './collection.ts';
 import {
     createWorld,
     placeObject,
@@ -20,7 +20,7 @@ export function previewRevision(view: StudioView, before: WorldObject, change: n
     const edit = reconcileCreation(before, change);
     const privateDraft = view.draft?.id === before.id;
     const candidate = view.pending
-        ? placeObject(view.world, edit.after, view.placement)
+        ? placementWorld(view.world, view.placement, { pending: edit.after, companions: view.companions })
         : privateDraft && !view.editing
         ? placeObject(view.world, edit.after, 'new')
         : replaceObject(view.world, edit.after);
@@ -43,18 +43,11 @@ export function prepareCopy(view: StudioView, revision: RevisionPreview, nextId:
         kind: 'Creation',
         world: { ...createWorld(view.world.id), name: original.name, objects: [original] }
     };
-    const copy = duplicateCreation(view.world.id, revision.after, nextId);
+    const copy = duplicateCreations(view.world.id, [revision.after], nextId);
     const draft = copy.right?.objects[0];
     if (!draft) {
         return { error: copy.left };
     }
     const result = inspectWorld(placeObject(view.world, draft, 'new'));
     return result.world ? { version, draft } : { error: result.issues[0] };
-}
-
-export function duplicateCreation(worldId: string, item: WorldObject, nextId: () => string) {
-    // A duplicate in the same landscape keeps external object and animation targets.
-    const source = { ...createWorld(worldId), objects: [item] };
-    const links = new Map(externalReferences(source).map((ref) => [ref, ref.split('/').at(-1)!]));
-    return copyWorld(source, links, nextId);
 }

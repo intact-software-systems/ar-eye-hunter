@@ -138,6 +138,84 @@ it('keeps drawing undo separate from an applied edit to another creation', async
     await restored.dispose();
 });
 
+it('restores an entire pending library collection across tabs and reload', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const a = { ...studio.selection!, id: 'a', x: 0, z: 0, group: 'a' };
+    const b = { ...a, id: 'b', x: 6 };
+    studio.beginCollection([b, a]);
+    studio.placeAt({ x: 1, z: 2 });
+    studio.mode('Draw');
+    await studio.dispose();
+    const restored = await device.open();
+    restored.mode('Build');
+    expect(restored.snapshot().pending).toMatchObject({ id: 'a', x: 1, z: 2 });
+    expect(restored.snapshot().companions).toMatchObject([{ id: 'b', x: 7, z: 2 }]);
+    restored.place();
+    expect(restored.snapshot().world.objects.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(restored.snapshot().draft).toBeDefined();
+    restored.beginPlacement('move');
+    restored.placeAt({ x: 3, z: 3 });
+    await restored.dispose();
+    const moved = await device.open();
+    expect(moved.snapshot().companions).toMatchObject([{ id: 'b', x: 9, z: 3 }]);
+    moved.place();
+    expect(moved.snapshot().world.objects.map((item) => item.x)).toEqual([3, 9]);
+    await moved.dispose();
+});
+
+it('drops hidden companions when placing a separate draft', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const draft = studio.selection!;
+    const a = { ...draft, id: 'a', x: 0, z: 0, group: 'a' };
+    const b = { ...a, id: 'b', x: 6 };
+    studio.beginCollection([a, b]);
+    studio.mode('Create');
+    studio.beginPlacement('new');
+    expect(studio.snapshot().companions).toBeUndefined();
+    studio.place();
+    expect(studio.snapshot().world.objects).toEqual([draft]);
+    await studio.dispose();
+});
+
+it('rejects a persisted group move that lost a companion before reload', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const a = { ...studio.selection!, id: 'a', x: 0, z: 0, group: 'a' };
+    const b = { ...a, id: 'b', x: 6 };
+    studio.beginCollection([a, b, { ...a, id: 'c', x: -6 }]);
+    studio.place();
+    studio.beginPlacement('move');
+    studio.placeAt({ x: 1, z: 2 });
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const slot = device.workspaces.get(id)!;
+    expect(slot.companions).toHaveLength(2);
+    device.workspaces.set(id, { ...slot, companions: [b] });
+    const reopened = await device.open();
+    expect(reopened.snapshot().pending).toBeUndefined();
+    expect(reopened.snapshot().draftNotice).toMatch(/invalid/i);
+    expect(reopened.snapshot().world.objects.map((item) => item.x)).toEqual([0, 6, -6]);
+    await reopened.dispose();
+});
+
+it('rejects a saved collection whose anchor impersonates a private draft', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const draft = studio.selection!;
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const slot = device.workspaces.get(id)!;
+    const anchor = { ...draft, name: 'Other item', group: draft.id };
+    const companions = [{ ...anchor, id: 'copy', x: 6 }];
+    device.workspaces.set(id, { ...slot, mode: 'Build', placement: 'copy', pending: anchor, companions });
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toMatch(/invalid/i);
+    expect(reopened.snapshot().pending).toBeUndefined();
+    await reopened.dispose();
+});
+
 it('restores a library copy started from Create with the previous Build selection', async () => {
     const device = new Device();
     const { studio, target } = await device.linkedDraft();
@@ -437,11 +515,16 @@ it('saves world edits without replacing an invalid workspace', async () => {
     expect(device.workspaces.get(id)).toEqual(corrupt);
 });
 
-it('recovers only a matching draft after the world saves but the workspace write fails', async () => {
+it.each(['new', 'collection'])('recovers only a matching draft after a failed workspace write during %s placement', async (kind) => {
     const device = new Device();
     const studio = await device.startDraft();
     const draft = studio.selection!;
-    studio.beginPlacement('new');
+    if (kind === 'new') {
+        studio.beginPlacement('new');
+    }
+    else {
+        studio.beginCollection([{ ...draft, id: 'a' }, { ...draft, id: 'b', x: 6 }]);
+    }
     await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
     device.full = true;
     studio.commit({ ...studio.snapshot().world, name: 'Harbour' });
@@ -451,6 +534,9 @@ it('recovers only a matching draft after the world saves but the workspace write
     const reopened = await device.open();
     expect(reopened.snapshot().draftNotice).toContain('Recovered');
     expect(reopened.snapshot().world.name).toBe('Harbour');
+    reopened.mode('Build');
+    expect(reopened.snapshot().companions).toBeUndefined();
+    reopened.mode('Create');
     expect(reopened.snapshot().pending).toBeUndefined();
     expect(reopened.selection).toEqual(draft);
     reopened.update({ ...draft, name: 'Boat' });

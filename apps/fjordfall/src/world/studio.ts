@@ -14,6 +14,13 @@ import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import {
+    collectionPlacement,
+    duplicateCreations,
+    moveSource,
+    placementWorld,
+    transformCollection
+} from './collection.ts';
+import {
     createObject,
     deleteObject,
     placeObject,
@@ -24,7 +31,6 @@ import {
     type WorldObject
 } from './fjord-world.ts';
 import {
-    duplicateCreation,
     prepareCopy,
     previewRevision,
     type RevisionPreview
@@ -221,6 +227,46 @@ export class Studio {
             return;
         }
         this.publish({ selected, pending: undefined, tool: 'Orbit', notice: '', invalid: '' });
+    }
+    multi(ids?: readonly string[]) {
+        this.publish({ multi: ids });
+    }
+    group(ids: readonly string[], anchor: string) {
+        const { world, mode, pending } = this.view;
+        const selected = new Set(ids);
+        const members = world.objects.filter((item) => selected.has(item.id));
+        if (
+            mode !== 'Build' || pending || !selected.has(anchor) || members.length < 2 || members.length !== ids.length
+        ) {
+            this.message('Select at least two creations and choose one as the anchor.');
+            return false;
+        }
+        const groups = new Set(members.map((item) => item.group));
+        if (world.objects.some((item) => item.group && groups.has(item.group) && !selected.has(item.id))) {
+            this.message('Select the entire group or ungroup it first.');
+            return false;
+        }
+        const objects = world.objects.map((item) => selected.has(item.id) ? { ...item, group: anchor } : item);
+        if (!this.commit({ ...world, objects })) {
+            return false;
+        }
+        this.select(anchor);
+        return true;
+    }
+    ungroup() {
+        const anchor = this.selection?.group;
+        const { world, mode, pending } = this.view;
+        if (!anchor || mode !== 'Build' || pending) {
+            return false;
+        }
+        const objects = world.objects.map((item) => {
+            if (item.group !== anchor) {
+                return item;
+            }
+            const { group, ...rest } = item;
+            return rest;
+        });
+        return this.commit({ ...world, objects });
     }
     tryObject(item: WorldObject, label: string) {
         if (this.view.mode !== 'Build' || item.id !== this.selection?.id || this.view.pending) {
@@ -536,7 +582,8 @@ export class Studio {
         if (!editing || !draft || mode !== 'Create') {
             return;
         }
-        const copy = duplicateCreation(world.id, draft, this.dependencies.nextId);
+        const { group, ...source } = draft;
+        const copy = duplicateCreations(world.id, [source], this.dependencies.nextId);
         if (!copy.right) {
             this.message(copy.left!);
             return;
@@ -548,7 +595,7 @@ export class Studio {
             this.message('Wait for the connection before placing your changes.');
             return;
         }
-        const preview = computePlacementPreview(this.view.world, placement, item);
+        const preview = computePlacementPreview(this.view.world, placement, { pending: item });
         if (!preview.pending) {
             this.publish(preview);
             return;
@@ -566,11 +613,20 @@ export class Studio {
         }
     }
     beginCopy(item: WorldObject) {
+        this.beginCollection([item]);
+    }
+    beginCollection(items: readonly WorldObject[]) {
         if (this.view.editing) {
             this.message('Finish editing in Create before starting another placement.');
             return;
         }
-        const preview = computePlacementPreview(this.view.world, 'copy', item);
+        const ids = new Set(items.map((item) => item.id));
+        if (!ids.size || ids.size !== items.length || (this.view.draft && ids.has(this.view.draft.id))) {
+            this.message('Choose a collection with unique creation IDs.');
+            return;
+        }
+        const proposal = items.length === 1 ? { pending: items[0] } : collectionPlacement(items);
+        const preview = computePlacementPreview(this.view.world, 'copy', proposal);
         if (!preview.pending) {
             this.publish(preview);
             return;
@@ -595,6 +651,23 @@ export class Studio {
         if (!item || this.view.mode !== 'Build') {
             return;
         }
+        if (item.group) {
+            const { world } = this.view;
+            const members = moveSource(world, item);
+            if (kind === 'copy') {
+                const copy = duplicateCreations(world.id, members, this.dependencies.nextId);
+                if (copy.right) {
+                    this.beginCollection(copy.right.objects);
+                }
+                else {
+                    this.message(copy.left!);
+                }
+                return;
+            }
+            const preview = computePlacementPreview(world, kind, collectionPlacement(members));
+            this.publish({ selected: item.group, placement: kind, tool: 'Move', ...preview });
+            return;
+        }
         const pending = kind === 'move'
             ? item
             : { ...item, id: this.nextId(), name: item.name.slice(0, 42) + ' copy', x: item.x + 2 };
@@ -610,7 +683,10 @@ export class Studio {
                 return;
             }
         }
-        const preview = computePlacementPreview(world, placement, pending);
+        const proposal = original && this.view.companions
+            ? transformCollection({ pending: original, companions: this.view.companions }, pending)
+            : { pending };
+        const preview = computePlacementPreview(world, placement, proposal);
         if (preview.pending && draft?.id === pending.id && draft.sketch !== pending.sketch) {
             this.tabs.recordCreation(this.view);
             this.publish({ ...preview, draft: withPlacement(pending, draft) });
@@ -639,7 +715,7 @@ export class Studio {
             this.message('The original changed. Return to Create to save as new.');
             return;
         }
-        if (!this.commit(placeObject(world, pending, placement))) {
+        if (!this.commit(placementWorld(world, placement, { pending, companions: this.view.companions }))) {
             return;
         }
         if (editing || draft?.id === pending.id) {

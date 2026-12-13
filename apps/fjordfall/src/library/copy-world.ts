@@ -25,6 +25,7 @@ export function externalReferences(world: FjordWorld) {
 }
 
 interface CopyIds {
+    readonly anchors: ReadonlySet<string>;
     readonly objects: ReadonlyMap<string, string>;
     readonly parts: ReadonlyMap<string, string>;
     readonly nextId: () => string;
@@ -37,19 +38,28 @@ export function copyWorld(
     if (externalReferences(world).some((ref) => !links.get(ref))) {
         return Either.ofLeft('Choose a new target for each link.');
     }
+    const allocated = new Set([SELF, ...links.values(), ...world.objects.map((item) => item.id)]);
     const objects = new Map(links);
     const parts = new Map(links);
     for (const item of world.objects) {
-        objects.set(item.id, nextId());
+        const id = nextId();
+        if (allocated.has(id)) {
+            return Either.ofLeft('Could not allocate unique creation IDs.');
+        }
+        allocated.add(id);
+        objects.set(item.id, id);
         for (const part of item.parts ?? []) {
             parts.set(item.id + '/' + part.id, nextId());
         }
     }
+    const anchors = new Set(
+        world.objects.filter((item) => item.group && item.id !== item.group).map((item) => item.group!)
+    );
     const game = world.game;
     return Either.ofRight({
         ...world,
         id: nextId(),
-        objects: world.objects.map((item) => copyObject(item, { objects, parts, nextId })),
+        objects: world.objects.map((item) => copyObject(item, { objects, parts, nextId, anchors })),
         ...(game
             ? {
                 game: {
@@ -62,9 +72,10 @@ export function copyWorld(
 }
 
 function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
-    const { abilities, behavior, parts } = item;
+    const { abilities, behavior, parts, group, ...rest } = item;
     return {
-        ...item,
+        ...rest,
+        ...(group && ids.anchors.has(group) && ids.objects.has(group) ? { group: ids.objects.get(group) } : {}),
         id: ids.objects.get(item.id)!,
         ...(abilities
             ? { abilities: { ...abilities, destination: ids.objects.get(abilities.destination) ?? '' } }

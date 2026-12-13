@@ -245,3 +245,36 @@ test('place above ground, revise privately and apply in place', async ({ page })
         sketch: { depth: 16 }
     }]);
 });
+
+test('group two creations and place a separate library collection', async ({ page }) => {
+    await page.goto('/');
+    for (const x of ['-5', '5']) {
+        await button(page, 'Try the trout').click();
+        await button(page, 'Make 3D').click();
+        await button(page, 'Place in world').click();
+        await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(x);
+        await button(page, 'Place').click();
+        if (x === '-5') {
+            await button(page, 'Draw').last().click();
+        }
+    }
+    await button(page, 'Select multiple').click();
+    await button(page, 'Creation 1').click();
+    await button(page, 'Group').click();
+    await expect(button(page, 'Ungroup')).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await page.getByLabel('Library name').fill('Twin fish');
+    await page.getByLabel('Description').fill('Two trout');
+    await button(page, 'Save collection').click();
+    await expect(page.getByText('Two trout', { exact: true })).toBeVisible();
+    await button(page, 'Place a copy').click();
+    await expect(button(page, 'Place')).toBeDisabled();
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('3');
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const items = (await worldFile(page)).world.objects;
+    expect(items).toHaveLength(4);
+    expect(new Set(items.map((item) => item.group)).size).toBe(2);
+});

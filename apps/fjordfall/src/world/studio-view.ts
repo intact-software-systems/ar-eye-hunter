@@ -8,8 +8,8 @@ import type { RevisionPreview } from './revision-preview.ts';
 
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
+import { moveSource, placementWorld, type Placement } from './collection.ts';
 import {
-    placeObject,
     type FjordWorld,
     type PlacementKind,
     type WorldObject
@@ -26,6 +26,8 @@ export interface StudioView {
     readonly worlds: readonly FjordWorld[];
     readonly target: { action: RuleAction; candidate: string; } | undefined;
     readonly selected: string;
+    readonly multi?: readonly string[];
+    readonly companions?: readonly WorldObject[];
     readonly mode: StudioMode;
     readonly brush: Brush;
     readonly drawTool: Stroke['tool'];
@@ -117,9 +119,9 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
     const { pending, placement } = view;
     const world = change.world;
     if (placement === 'move') {
-        const source = view.world.objects.find((item) => item.id === pending.id);
-        const current = world.objects.find((item) => item.id === pending.id);
-        if (!current || !jsonEquals(source, current)) {
+        const source = moveSource(view.world, pending);
+        const current = moveSource(world, pending);
+        if (!current.length || !jsonEquals(source, current)) {
             return {
                 ...next,
                 tool: 'Orbit',
@@ -134,25 +136,27 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
             notice: change.notice || 'The shared drawing changed. Open Draw and try Make 3D again.'
         };
     }
-    const preview = computePlacementPreview(world, placement, pending);
+    const preview = computePlacementPreview(world, placement, { pending, companions: view.companions });
     return { ...next, ...preview, tool: preview.pending ? 'Move' : 'Orbit', notice: change.notice || preview.notice };
 }
 
 export function computePlacementPreview(
     world: FjordWorld,
     placement: PlacementKind,
-    pending: WorldObject
+    proposal: Placement
 ): Partial<StudioView> {
-    const result = inspectWorld(placeObject(world, pending, placement));
+    const result = inspectWorld(placementWorld(world, placement, proposal));
     if (!result.world) {
         return { notice: result.issues[0] };
     }
-    return { pending, invalid: result.issues[0] ?? '', notice: '' };
+    return { pending: proposal.pending, companions: proposal.companions, invalid: result.issues[0] ?? '', notice: '' };
 }
 export function updateStudioView(view: StudioView, change: Partial<StudioView>) {
     const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;
     const revision = clearTarget || change.pending || change.draft ? undefined : view.revision;
-    const next = { ...view, revision, target: clearTarget ? undefined : view.target, ...change };
+    const multi = change.world || change.mode ? undefined : view.multi;
+    const companions = 'pending' in change ? undefined : view.companions;
+    const next = { ...view, revision, multi, companions, target: clearTarget ? undefined : view.target, ...change };
     if (next.terrainTool && (next.mode !== 'Build' || next.pending || next.selected)) {
         return { ...next, terrainTool: undefined };
     }

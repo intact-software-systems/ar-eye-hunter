@@ -84,18 +84,43 @@ function SaveControls(
     }
 ) {
     const [folder, setFolder] = useState('Favorites');
+    const [name, setName] = useState('');
+    const [description, describe] = useState('');
     const { studio } = actions;
     const { world, busy, status } = studio.snapshot();
     const selection = studio.selection;
     const locked = busy || status !== 'Saved' || !folder.trim();
     function save(kind: LibraryVersion['kind']) {
-        const snapshot = kind === 'Creation' && selection
-            ? { ...createWorld(studio.nextId()), name: selection.name, objects: [selection] }
+        const snapshot = (kind === 'Creation' || kind === 'Draft' || kind === 'Collection') && selection
+            ? {
+                ...createWorld(studio.nextId()),
+                name: name.trim() || selection.name,
+                objects: kind === 'Collection'
+                    ? world.objects.filter((item) => item.group === selection.group)
+                    : [selection]
+            }
             : world;
-        void actions.save({ format: 1, kind, folder: folder.trim(), world: snapshot, parent: '' });
+        void actions.save({ format: 1, kind, folder: folder.trim(), world: snapshot, parent: '', description });
     }
     return (
         <>
+            {selection && (
+                <label>
+                    Library name<input
+                        maxLength={48}
+                        placeholder={selection.name}
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                    />
+                </label>
+            )}
+            <label>
+                Description<input
+                    maxLength={240}
+                    value={description}
+                    onChange={(event) => describe(event.target.value)}
+                />
+            </label>
             <label>
                 Save in folder<input
                     maxLength={40}
@@ -110,6 +135,22 @@ function SaveControls(
             <div className="row">
                 <button disabled={locked} onClick={() => save('World')}>Save world</button>
                 {selection && <button disabled={locked} onClick={() => save('Creation')}>Save creation</button>}
+                {studio.snapshot().mode === 'Create' && selection && (
+                    <button
+                        disabled={locked}
+                        onClick={() => save('Draft')}
+                    >
+                        Save draft
+                    </button>
+                )}
+                {selection?.group && studio.snapshot().mode === 'Build' && (
+                    <button
+                        disabled={locked}
+                        onClick={() => save('Collection')}
+                    >
+                        Save collection
+                    </button>
+                )}
                 {world.game && <button disabled={locked} onClick={() => save('Game')}>Save game template</button>}
             </div>
             <label>

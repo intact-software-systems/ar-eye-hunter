@@ -4,6 +4,7 @@ import { computeFaceSelection, type PartTool } from '../parts/part-selection.ts'
 import { SELF } from '../rules/object-rule.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { toggleMember } from '../world/group-tools.tsx';
 import type { Studio } from '../world/studio.ts';
 
 interface FaceStroke {
@@ -50,6 +51,12 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         return;
     }
     const hit = scene.pick(point);
+    if (view.multi) {
+        if (hit) {
+            studio.multi(toggleMember(view.multi, hit.id));
+        }
+        return;
+    }
     if (view.target) {
         if (hit) {
             studio.pickTarget(view.target.action, hit.id === view.selected ? SELF : hit.id);
@@ -84,6 +91,10 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     const contacts = new Map<number, PointerEvent>();
     const controller = new AbortController();
     const options = { signal: controller.signal };
+    const rectangle = document.createElement('div');
+    rectangle.style.cssText =
+        'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
+    let start: PointerEvent | undefined;
     let distance = 0;
     let lastTap: PointerEvent | undefined;
     let sculpting: Sculpting | undefined;
@@ -92,6 +103,8 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         scene.finishMotion();
         canvas.setPointerCapture(event.pointerId);
         contacts.set(event.pointerId, event);
+        rectangle.remove();
+        start = contacts.size === 1 && studio.snapshot().multi ? event : undefined;
         distance = contacts.size === 1 ? 0 : Infinity;
         const tool = studio.snapshot().partTool;
         sculpting = contacts.size === 1 && studio.snapshot().mode === 'Create' && !event.shiftKey
@@ -122,6 +135,17 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         }
         const { dx, dy, zoom } = orbitGesture(previous, event, other);
         distance += Math.hypot(dx, dy);
+        if (start && distance > 4) {
+            const x = start.clientX, y = start.clientY;
+            Object.assign(rectangle.style, {
+                left: Math.min(x, event.clientX) + 'px',
+                top: Math.min(y, event.clientY) + 'px',
+                width: Math.abs(x - event.clientX) + 'px',
+                height: Math.abs(y - event.clientY) + 'px'
+            });
+            document.body.append(rectangle);
+            return;
+        }
         if (other) {
             scene.pinch(dx / 2, dy / 2, zoom);
         }
@@ -137,6 +161,16 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     }, options);
     canvas.addEventListener('pointerup', (event) => {
         if (!contacts.delete(event.pointerId)) {
+            return;
+        }
+        start = undefined;
+        if (rectangle.isConnected) {
+            const ids = scene.inRectangle(rectangle.getBoundingClientRect());
+            rectangle.remove();
+            const { multi } = studio.snapshot();
+            if (multi) {
+                studio.multi([...new Set([...multi, ...ids])]);
+            }
             return;
         }
         const item = studio.selection;
@@ -185,6 +219,8 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     }, options);
     canvas.addEventListener('lostpointercapture', (event) => {
         if (contacts.delete(event.pointerId)) {
+            rectangle.remove();
+            start = undefined;
             stroke = undefined;
             sculpting = undefined;
         }
@@ -193,5 +229,8 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         event.preventDefault();
         scene.orbit(0, 0, Math.exp(event.deltaY / 600));
     }, { ...options, passive: false });
-    return () => controller.abort();
+    return () => {
+        rectangle.remove();
+        controller.abort();
+    };
 }

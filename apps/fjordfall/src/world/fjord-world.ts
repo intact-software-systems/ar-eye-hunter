@@ -13,6 +13,7 @@ export interface GroundPoint {
 }
 export interface WorldObject extends GroundPoint {
     readonly id: string;
+    readonly group?: string;
     readonly name: string;
     readonly sketch: Sketch;
     readonly height?: number;
@@ -69,10 +70,16 @@ export function ruleDependsOnDeletion(world: FjordWorld, id: string) {
 }
 export function deleteObject(world: FjordWorld, id: string): FjordWorld {
     const losesRule = ruleDependsOnDeletion(world, id);
+    const group = world.objects.find((item) => item.id === id)?.group;
+    const survivors = group ? world.objects.filter((item) => item.id !== id && item.group === group) : [];
     const objects = world.objects.filter((item) => item.id !== id).map((item) => {
         let next = item;
+        if (group && item.group === group) {
+            const { group: removed, ...rest } = item;
+            next = survivors.length === 1 ? rest : { ...item, group: group === id ? survivors[0].id : group };
+        }
         if (item.abilities?.destination === id) {
-            next = setAbility({ ...item, abilities: { ...item.abilities, destination: '' } }, 'Teleport', false);
+            next = setAbility({ ...next, abilities: { ...item.abilities, destination: '' } }, 'Teleport', false);
         }
         if (next.behavior?.target === id || next.behavior?.destination === id) {
             const { behavior, ...rest } = next;

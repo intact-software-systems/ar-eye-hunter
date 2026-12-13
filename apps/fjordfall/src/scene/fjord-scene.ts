@@ -138,7 +138,14 @@ export class FjordScene {
         }
     }
     partTool?: PartTool;
-    show(objects: readonly WorldObject[], selected: string, invalid: boolean, preview?: string, isolated = false) {
+    show(
+        objects: readonly WorldObject[],
+        selected: string,
+        invalid: boolean,
+        preview: readonly string[] = [],
+        isolated = false,
+        multi?: readonly string[]
+    ) {
         for (const lamp of this.lamps) {
             lamp.intensity = 0;
         }
@@ -162,12 +169,17 @@ export class FjordScene {
             mesh.position.set(item.x, isolated ? 0 : this.base(item), item.z);
             for (const { surface } of entry.pieces) {
                 const material = surface.mesh.material;
-                material.transparent = preview === item.id;
+                material.transparent = preview.includes(item.id);
                 material.opacity = material.transparent ? 0.62 : 1;
             }
             mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
             mesh.visible = true;
             entry.build(this.partTool?.object === item.id ? this.partTool : undefined);
+            if (multi?.includes(item.id) || preview.includes(item.id)) {
+                for (const { surface } of entry.pieces) {
+                    surface.mesh.material.emissive.setHex(invalid ? 0x902010 : 0x12654d);
+                }
+            }
             mesh.updateMatrixWorld();
             if (selected === item.id) {
                 this.showSelection(mesh, invalid);
@@ -283,10 +295,25 @@ export class FjordScene {
         );
         return ray;
     }
+    inRectangle(rect: DOMRect) {
+        const canvas = this.renderer.domElement.getBoundingClientRect();
+        const ids: string[] = [];
+        for (const [id, entry] of this.objects) {
+            const center = new THREE.Box3().setFromObject(entry.root).getCenter(new THREE.Vector3()).project(this.lens);
+            const x = canvas.left + (center.x + 1) * canvas.width / 2;
+            const y = canvas.top + (1 - center.y) * canvas.height / 2;
+            if (Math.abs(center.z) <= 1 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                ids.push(id);
+            }
+        }
+        return ids;
+    }
     placement(point: GroundPoint, pending: WorldObject, grid: boolean) {
         this.build.releaseFrame();
         const ray = this.ray(point);
-        const surfaces = [...this.objects.values()].filter((entry) => entry.item.id !== pending.id)
+        const surfaces = [...this.objects.values()].filter((entry) =>
+            entry.item.id !== pending.id && (!pending.group || entry.item.group !== pending.group)
+        )
             .flatMap((entry) => entry.pieces.map((piece) => piece.surface.mesh));
         const hit = ray.intersectObjects(surfaces, false)[0];
         const ground = hit ? { x: hit.point.x, z: hit.point.z } : this.ground(point);

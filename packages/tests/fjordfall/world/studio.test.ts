@@ -10,6 +10,7 @@ import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
+import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import {
     createObject,
     createWorld,
@@ -435,6 +436,121 @@ async function openWorkshop() {
     studio.editCreation();
     return { studio, gate, button };
 }
+
+it('moves a group about its chosen anchor, preserves height offsets and undoes it as one edit', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    studio.cancelEdit();
+    const sensor = { ...button, x: 6, z: 2, height: 2 };
+    studio.update(sensor);
+    studio.multi([button.id, gate.id]);
+    expect(studio.group([button.id, gate.id], gate.id)).toBe(true);
+    expect(studio.snapshot().multi).toBeUndefined();
+    const grouped = studio.snapshot().world;
+    expect(grouped.objects.map((item) => item.group)).toEqual([gate.id, gate.id]);
+    studio.select(button.id);
+    studio.beginPlacement('move');
+    expect(studio.snapshot().pending?.id).toBe(gate.id);
+    studio.preview({ ...studio.snapshot().pending!, x: 0, z: 4, height: 1, turns: 2 });
+    expect(studio.snapshot().companions).toMatchObject([{ id: button.id, x: 0, z: 1, height: 3, turns: 1 }]);
+    expect(studio.snapshot().world).toBe(grouped);
+    studio.place();
+    expect(studio.snapshot().companions).toBeUndefined();
+    expect(studio.snapshot().world.objects).toMatchObject([
+        { id: gate.id, x: 0, z: 4, turns: 2 },
+        { id: button.id, x: 0, z: 1, height: 3, turns: 1 }
+    ]);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(grouped);
+    studio.history(true);
+    expect(studio.ungroup()).toBe(true);
+    expect(studio.snapshot().world.objects.every((item) => !item.group)).toBe(true);
+    await studio.dispose();
+});
+
+it('duplicates linked members with a new anchor, remaps links and refuses a partial collision', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    studio.cancelEdit();
+    studio.update({ ...button, x: 6 });
+    expect(studio.group([gate.id, button.id], gate.id)).toBe(true);
+    const original = studio.snapshot().world;
+    studio.beginPlacement('copy');
+    const copied = studio.snapshot().pending!;
+    const member = studio.snapshot().companions![0];
+    expect(copied.id).not.toBe(gate.id);
+    expect(member.id).not.toBe(button.id);
+    expect(copied.group).toBe(copied.id);
+    expect(member.group).toBe(copied.id);
+    expect(member.rules[0].actions[0].target).toBe(copied.id);
+    studio.placeAt({ x: 0, z: 2 });
+    expect(studio.snapshot().invalid).toMatch(/overlap/);
+    studio.place();
+    expect(studio.snapshot().world).toBe(original);
+    studio.placeAt({ x: 8, z: 2 });
+    studio.place();
+    expect(studio.snapshot().world.objects).toHaveLength(4);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(original);
+    await studio.dispose();
+});
+
+it('supports member edits, changing the anchor and removing the anchor without dangling groups', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    studio.cancelEdit();
+    expect(studio.group([gate.id, button.id], gate.id)).toBe(true);
+    studio.select(button.id);
+    studio.editCreation();
+    expect(studio.update({ ...studio.selection!, name: 'New switch' })).toBe(true);
+    studio.applyChanges();
+    expect(studio.selection).toMatchObject({ group: gate.id, name: 'New switch' });
+    expect(studio.group([gate.id, button.id], button.id)).toBe(true);
+    expect(studio.snapshot().world.objects.map((item) => item.group)).toEqual([button.id, button.id]);
+    studio.select(button.id);
+    studio.remove();
+    expect(studio.snapshot().world.objects).toEqual([gate]);
+    studio.history(false);
+    expect(studio.snapshot().world.objects).toHaveLength(2);
+    await studio.dispose();
+});
+
+it('abandons the whole move when a peer changes one companion', async () => {
+    const studio = await openStudio();
+    const anchor = { ...createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 }), group: 'gate' };
+    const button = { ...anchor, id: 'switch', x: 6 };
+    const world = { ...createWorld('shared'), objects: [anchor, button] };
+    const report = await joinRoom(studio, world);
+    studio.select(anchor.id);
+    studio.beginPlacement('move');
+    studio.placeAt({ x: 1, z: 3 });
+    expect(studio.snapshot().companions).toHaveLength(1);
+    const theirs = { ...world, objects: [anchor, { ...button, x: 7 }] };
+    report({ world: theirs, resetHistory: true });
+    expect(studio.snapshot().pending).toBeUndefined();
+    expect(studio.snapshot().companions).toBeUndefined();
+    expect(studio.snapshot().notice).toMatch(/changed/);
+    studio.place();
+    expect(studio.snapshot().world).toEqual(theirs);
+    await studio.dispose();
+});
+
+it('rejects repeated IDs before starting a paste and moves a patrol route about the anchor', async () => {
+    const studio = await openStudio();
+    const anchor = createObject(studio.snapshot().world, 'a', { x: 2, z: 2 });
+    const member = { ...anchor, id: 'b', x: 5 };
+    const patrol = {
+        ...member,
+        behavior: { ...defaultBehavior(member), kind: 'Patrol' as const, route: [{ x: 6, z: 2 }] }
+    };
+    studio.beginCollection([anchor, anchor, patrol]);
+    expect(studio.snapshot().pending).toBeUndefined();
+    studio.beginCollection([anchor, patrol]);
+    studio.preview({ ...studio.snapshot().pending!, turns: 1, x: 3 });
+    studio.place();
+    expect(studio.snapshot().world.objects[1].behavior).toMatchObject({
+        home: { x: 3, z: -1 },
+        route: [{ x: 3, z: -2 }]
+    });
+    await studio.dispose();
+});
 
 it('applies an isolated edit once, preserving both directions of links and the world transform', async () => {
     const { studio, gate, button } = await openWorkshop();

@@ -17,7 +17,8 @@ export interface LibraryVersion {
     readonly id: string;
     readonly parent: string;
     readonly folder: string;
-    readonly kind: 'Creation' | 'World' | 'Game';
+    readonly description?: string;
+    readonly kind: 'Draft' | 'Collection' | 'Creation' | 'World' | 'Game';
     readonly world: FjordWorld;
 }
 
@@ -27,9 +28,9 @@ const isEnvelope = new Ajv({ strict: true }).compile<LibraryVersion>(record({
     id: identifier,
     parent: { anyOf: [identifier, { const: '' }] },
     folder: { type: 'string', pattern: '\\S', maxLength: 40 },
-    kind: { enum: ['Creation', 'World', 'Game'] },
+    kind: { enum: ['Creation', 'World', 'Game', 'Draft', 'Collection'] },
     world: { type: 'object' }
-}));
+}, { description: { type: 'string', maxLength: 240 } }));
 
 export function isVersion(value: unknown): value is LibraryVersion {
     if (!isEnvelope(value) || !isWorldShape(value.world) || value.parent === value.id) {
@@ -38,7 +39,14 @@ export function isVersion(value: unknown): value is LibraryVersion {
     if (new TextEncoder().encode(JSON.stringify(value)).length > FILE_LIMIT) {
         return false;
     }
-    if (value.kind === 'Creation') {
+    if (value.kind === 'Collection') {
+        const { objects } = value.world;
+        const anchor = objects[0]?.group;
+        return objects.length > 1 && !!anchor && objects.some((item) => item.id === anchor) &&
+            new Set(objects.map((item) => item.id)).size === objects.length &&
+            objects.every((item) => item.group === anchor && isCreation({ ...value.world, objects: [item] }));
+    }
+    if (value.kind === 'Creation' || value.kind === 'Draft') {
         return isCreation(value.world);
     }
     if (value.kind === 'Game' && !value.world.game) {

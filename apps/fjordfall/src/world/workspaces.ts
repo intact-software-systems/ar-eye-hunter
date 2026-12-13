@@ -1,5 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
+import { moveSource } from './collection.ts';
 import {
     placeObject,
     type FjordWorld,
@@ -64,7 +65,7 @@ export class Workspaces {
     private drawInk = 3;
     private create: Partial<StudioView> = {};
     private build: Partial<StudioView> = {};
-    private moveSource?: WorldObject;
+    private moveSource?: readonly WorldObject[];
     submittedDraft?: WorldObject;
     private parked?: WorkspaceState['parked'];
     private parkedHistory?: History<DraftEdit>;
@@ -88,6 +89,7 @@ export class Workspaces {
             tool: state.buildTool,
             selected: state.selected,
             pending: state.pending ?? undefined,
+            companions: state.pending ? state.companions : undefined,
             placement: state.placement
         });
         const restored = {
@@ -114,6 +116,7 @@ export class Workspaces {
             selected: this.build.selected ?? '',
             placement: this.build.placement ?? 'new',
             pending: this.build.pending ?? null,
+            ...(this.build.companions ? { companions: this.build.companions } : {}),
             draft: view.draft ?? null,
             ...(view.editing ? { editing: view.editing } : {}),
             ...(this.parked ? { parked: this.parked } : {}),
@@ -229,9 +232,18 @@ export class Workspaces {
             this.create = { ink, tool, partTool };
         }
         if (view.mode === 'Build') {
-            this.build = { ink, tool, partTool, terrainTool, selected, pending, placement };
+            this.build = {
+                ink,
+                tool,
+                partTool,
+                terrainTool,
+                selected,
+                pending,
+                placement,
+                companions: view.companions
+            };
             this.moveSource = placement === 'move' && pending
-                ? view.world.objects.find((item) => item.id === pending.id)
+                ? moveSource(view.world, pending)
                 : undefined;
         }
     }
@@ -284,7 +296,7 @@ export class Workspaces {
         }
         const build = this.open('Build', view);
         const item = build.pending?.id === draft.id ? build.pending : draft;
-        const preview = computePlacementPreview(world, 'new', item);
+        const preview = computePlacementPreview(world, 'new', { pending: item });
         if (!preview.pending) {
             return { notice: preview.notice ?? 'Cannot place this creation.' };
         }
@@ -317,12 +329,13 @@ export class Workspaces {
             return build;
         }
         if (
-            (placement === 'move' && (!active || !jsonEquals(active, this.moveSource))) ||
+            (placement === 'move' && (!active || !jsonEquals(moveSource(world, pending), this.moveSource))) ||
             (placement === 'new' && (draft?.id !== pending.id || !jsonEquals(world.sketch, view.draftSource)))
         ) {
             return {
                 ...build,
                 pending: undefined,
+                companions: undefined,
                 tool: 'Orbit',
                 notice: 'The source changed. Start placement again.'
             };
@@ -330,7 +343,13 @@ export class Workspaces {
         const item = draft?.id === pending.id
             ? withPlacement(draft, pending)
             : pending;
-        const preview = computePlacementPreview(world, placement, item);
-        return { ...build, pending: undefined, ...preview, tool: preview.pending ? 'Move' : 'Orbit' };
+        const preview = computePlacementPreview(world, placement, { pending: item, companions: this.build.companions });
+        return {
+            ...build,
+            pending: undefined,
+            companions: undefined,
+            ...preview,
+            tool: preview.pending ? 'Move' : 'Orbit'
+        };
     }
 }
