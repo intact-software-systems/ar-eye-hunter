@@ -53,6 +53,8 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 ## From drawing to workshop
 
+Open **Options** beneath the canvas to change stroke width, mirror marks across one or both centre lines, or hide the grid. Pencil always draws one pixel wide. Fill starts in each mirrored region. Choose **Fit drawing** to centre the canvas and reset zoom without changing your work.
+
 Choose **Layers** under the drawing to add a detail on a separate sheet. Select the layer you want to paint, then choose **Done**. You can duplicate, reorder, lock, hide or clear each layer. Undo reverses one change at a time. A drawing holds up to eight layers.
 
 For a coloured eye, give the body six blocks of depth and draw the eye on a new layer. Set the eye to **Front**, depth two and offset zero. Choose **Back** for the other face or **Centre** for a slice through the middle. Offset moves inward from either face. From the centre, positive values move forward and negative values move back. Visible painted layers share up to 16 blocks of depth. The higher layer wins where blocks overlap. Empty and hidden layers leave the model unchanged.

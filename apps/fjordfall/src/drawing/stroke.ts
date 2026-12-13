@@ -1,7 +1,10 @@
 import { GRID_SIZE } from './extrusion.ts';
 
 export const tools = ['Pencil', 'Brush', 'Line', 'Rectangle', 'Ellipse', 'Fill', 'Eraser'] as const;
+export const symmetries = ['Off', 'Left and right', 'Top and bottom', 'Both'] as const;
 export interface Stroke {
+    readonly symmetry?: typeof symmetries[number];
+    readonly size?: number;
     readonly tool: typeof tools[number];
     readonly ink: number;
     readonly points: readonly number[];
@@ -15,7 +18,9 @@ export function computeStroke(original: readonly number[], stroke: Stroke): numb
     const first = points[0];
     const last = points[points.length - 1];
     if (tool === 'Fill') {
-        flood(grid, first, ink);
+        for (const seed of reflections(first, stroke.symmetry)) {
+            flood(grid, seed, ink);
+        }
     }
     else if (tool === 'Ellipse' || tool === 'Rectangle') {
         outline(grid, stroke);
@@ -29,10 +34,32 @@ export function computeStroke(original: readonly number[], stroke: Stroke): numb
     return grid;
 }
 
-function paint(grid: number[], point: readonly number[], ink: number) {
+function reflections(point: number, symmetry: Stroke['symmetry']) {
+    const points = [point];
+    if (symmetry === 'Left and right' || symmetry === 'Both') {
+        points.push(point + GRID_SIZE - 1 - 2 * (point % GRID_SIZE));
+    }
+    if (symmetry === 'Top and bottom' || symmetry === 'Both') {
+        const offset = (GRID_SIZE - 1 - 2 * Math.floor(point / GRID_SIZE)) * GRID_SIZE;
+        points.push(...points.map((p) => p + offset));
+    }
+    return points;
+}
+function stamp(grid: number[], point: readonly number[], stroke: Stroke) {
     const [x, y] = point;
-    if (x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE) {
-        grid[y * GRID_SIZE + x] = ink;
+    const size = stroke.size ?? (stroke.tool === 'Brush' ? 3 : 1);
+    const radius = stroke.tool === 'Pencil' ? 0 : Math.floor(size / 2);
+    const ink = stroke.tool === 'Eraser' ? 0 : stroke.ink;
+    for (let row = Math.max(0, y - radius); row <= Math.min(GRID_SIZE - 1, y + radius); row++) {
+        for (let column = Math.max(0, x - radius); column <= Math.min(GRID_SIZE - 1, x + radius); column++) {
+            const i = row * GRID_SIZE + column;
+            grid[i] = ink;
+            if (stroke.symmetry && stroke.symmetry !== 'Off') {
+                for (const reflected of reflections(i, stroke.symmetry)) {
+                    grid[reflected] = ink;
+                }
+            }
+        }
     }
 }
 function segment(grid: number[], ends: number[], stroke: Stroke) {
@@ -40,17 +67,8 @@ function segment(grid: number[], ends: number[], stroke: Stroke) {
     const x = a % GRID_SIZE, y = Math.floor(a / GRID_SIZE);
     const dx = b % GRID_SIZE - x, dy = Math.floor(b / GRID_SIZE) - y;
     const length = Math.max(1, Math.abs(dx), Math.abs(dy));
-    const radius = stroke.tool === 'Brush' ? 1 : 0;
     for (let i = 0; i <= length; i++) {
-        for (let u = -radius; u <= radius; u++) {
-            for (let v = -radius; v <= radius; v++) {
-                paint(
-                    grid,
-                    [Math.round(x + i * dx / length) + u, Math.round(y + i * dy / length) + v],
-                    stroke.tool === 'Eraser' ? 0 : stroke.ink
-                );
-            }
-        }
+        stamp(grid, [Math.round(x + i * dx / length), Math.round(y + i * dy / length)], stroke);
     }
 }
 function outline(grid: number[], stroke: Stroke) {
@@ -61,10 +79,10 @@ function outline(grid: number[], stroke: Stroke) {
         const steps = Math.ceil(Math.PI * Math.max(1, Math.abs(dx), Math.abs(dy)) * 2);
         for (let i = 0; i < steps; i++) {
             const angle = i * Math.PI * 2 / steps;
-            paint(grid, [
+            stamp(grid, [
                 Math.round(x + dx * (1 + Math.cos(angle)) / 2),
                 Math.round(y + dy * (1 + Math.sin(angle)) / 2)
-            ], stroke.ink);
+            ], stroke);
         }
     }
     else {

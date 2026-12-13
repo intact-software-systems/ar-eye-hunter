@@ -166,3 +166,57 @@ test('reorder, duplicate and clear just one drawing layer without losing the ori
     await button(page, 'Make 3D').click();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
 });
+
+test('mirror one five pixel brush dab, undo and redo once, then export the same drawing', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await button(page, 'Brush').click();
+    await button(page, 'Drawing options').click({ timeout: 1800 });
+    await page.getByLabel('Stroke width').selectOption('5');
+    await page.getByLabel('Drawing symmetry').selectOption('Both');
+    await page.getByLabel('Show drawing grid').uncheck();
+    await button(page, 'Done').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const size = Math.min(box.width, box.height);
+    await canvas.click({ position: { x: box.width / 2 - size / 4, y: box.height / 2 - size / 4 } });
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Clear')).toHaveCount(0);
+    await button(page, 'Redo').click();
+    await button(page, 'Drawing options').click();
+    await expect(page.getByLabel('Show drawing grid')).not.toBeChecked();
+    await button(page, 'Fit drawing').click();
+    await expect(button(page, 'Make 3D')).toBeInViewport({ ratio: 1 });
+    expect((await worldFile(page)).world.sketch.grid.filter(Boolean)).toHaveLength(100);
+});
+
+test('keep drawing controls in reach on a small phone and centre the canvas again after zooming', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(viewport);
+        const box = (await canvas.boundingBox())!;
+        await canvas.click();
+        expect.soft((await button(page, 'Enter world').boundingBox())!.y).toBeLessThan(15);
+        if (viewport.width === 320) {
+            await expect.soft(button(page, 'Eraser')).toBeInViewport({ ratio: 1, timeout: 1200 });
+        }
+        for (const name of ['Clear', 'Drawing options', 'Layers', 'Make 3D']) {
+            await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1400 });
+        }
+        await canvas.dispatchEvent('wheel', {
+            deltaY: -2000,
+            clientX: box.x + box.width / 2,
+            clientY: box.y + box.height / 2
+        });
+        await button(page, 'Drawing options').click();
+        await button(page, 'Fit drawing').click();
+        await picture(page, 'board-' + viewport.width);
+        await button(page, 'Clear').click();
+    }
+    const area = (await canvas.boundingBox())!;
+    const size = Math.min(area.width, area.height);
+    await canvas.click({ position: { x: area.width / 2 - size * 0.4, y: area.height / 2 - size * 0.4 } });
+    expect((await worldFile(page)).world.sketch.grid.findIndex(Boolean)).toBe(390);
+});

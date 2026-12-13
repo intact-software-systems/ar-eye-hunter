@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { drawOnLayer, type Drawing } from '../layers/drawing-layers.ts';
+import type { DrawingOptions } from '../layers/drawing-options.tsx';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
 import { replaceObject, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
@@ -8,6 +9,7 @@ import { GRID_SIZE, type Sketch } from './extrusion.ts';
 import type { Stroke } from './stroke.ts';
 
 interface BoardProps {
+    readonly options: DrawingOptions;
     readonly layer: string;
     readonly guide?: Sketch;
     readonly studio: Studio;
@@ -30,7 +32,7 @@ function transform(canvas: HTMLCanvasElement, view: View) {
         y: (canvas.clientHeight - step * GRID_SIZE) / 2 + view.y
     };
 }
-function renderBoard(canvas: HTMLCanvasElement, view: View, sketch: Sketch) {
+function renderBoard(canvas: HTMLCanvasElement, view: View & { options: DrawingOptions; }, sketch: Sketch) {
     const scale = Math.min(devicePixelRatio, 2);
     const width = Math.round(canvas.clientWidth * scale);
     const height = Math.round(canvas.clientHeight * scale);
@@ -52,10 +54,21 @@ function renderBoard(canvas: HTMLCanvasElement, view: View, sketch: Sketch) {
         pen.fillStyle = sketch.palette[ink - 1].colour;
         pen.fillRect(index % GRID_SIZE * step, Math.floor(index / GRID_SIZE) * step, step + 0.5, step + 0.5);
     });
-    for (let i = 0; i <= GRID_SIZE; i++) {
-        pen.fillStyle = i % 8 === 0 ? '#92b4d34a' : '#92b4d31a';
-        pen.fillRect(i * step, 0, 1, step * GRID_SIZE);
-        pen.fillRect(0, i * step, step * GRID_SIZE, 1);
+    const { grid, symmetry } = view.options;
+    if (grid) {
+        for (let i = 0; i <= GRID_SIZE; i++) {
+            pen.fillStyle = i % 8 === 0 ? '#92b4d34a' : '#92b4d31a';
+            pen.fillRect(i * step, 0, 1, step * GRID_SIZE);
+            pen.fillRect(0, i * step, step * GRID_SIZE, 1);
+        }
+    }
+    pen.fillStyle = '#60edc3ac';
+    const extent = GRID_SIZE * step;
+    if (symmetry === 'Left and right' || symmetry === 'Both') {
+        pen.fillRect(extent / 2, 0, 1, extent);
+    }
+    if (symmetry === 'Top and bottom' || symmetry === 'Both') {
+        pen.fillRect(0, extent / 2, extent, 1);
     }
     return { pen, step };
 }
@@ -110,6 +123,7 @@ function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colour: stri
 class BoardGesture {
     private readonly canvas: HTMLCanvasElement;
     private readonly view: View;
+    private readonly options: DrawingOptions;
     private readonly layer: string;
     private readonly guide?: Sketch;
     private readonly studio: Studio;
@@ -120,7 +134,8 @@ class BoardGesture {
     private points: number[] = [];
     private base: FjordWorld | undefined;
 
-    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer }: BoardProps) {
+    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer, options }: BoardProps) {
+        this.options = options;
         this.canvas = canvas;
         this.view = view;
         this.studio = studio;
@@ -214,7 +229,13 @@ class BoardGesture {
     };
 
     private preview(sketch: Drawing): Drawing {
-        const stroke = { tool: this.tool, ink: this.studio.snapshot().ink, points: this.points };
+        const stroke = {
+            symmetry: this.options.symmetry,
+            size: this.options.width || undefined,
+            tool: this.tool,
+            ink: this.studio.snapshot().ink,
+            points: this.points
+        };
         return drawOnLayer(sketch, this.layer, stroke);
     }
 
@@ -236,7 +257,7 @@ class BoardGesture {
     private readonly redraw = () => {
         const sketch = this.studio.sketch;
         const visible = this.base ? this.preview(sketch) : sketch;
-        const { pen, step } = renderBoard(this.canvas, this.view, visible);
+        const { pen, step } = renderBoard(this.canvas, { ...this.view, options: this.options }, visible);
         if (this.guide) {
             pen.save();
             pen.fillStyle = '#5cecc35c';
@@ -255,14 +276,15 @@ class BoardGesture {
     };
 }
 
-export function DrawingBoard({ studio, tool, guide, layer }: BoardProps) {
+export function DrawingBoard({ studio, tool, guide, layer, options }: BoardProps) {
     const board = useRef<HTMLCanvasElement>(null);
     const view = useRef<View>({ x: 0, y: 0, zoom: 1 });
     const { selected, world, ink } = studio.snapshot();
-    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool, guide, layer }).bind(), [
+    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool, guide, layer, options }).bind(), [
         studio,
         tool,
         selected,
+        options,
         layer,
         guide,
         world.id,
