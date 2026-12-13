@@ -26,20 +26,19 @@ Scale and provider comparison both depend on the unattended pair. Scheduling wai
 - Estimate browser minutes including setup, GitHub job minutes, daily peak concurrency impact and relay traffic before dispatch. Use current account allowances and reject requests beyond configured budgets. Default to the pair. Larger runs and recurring spend require explicit opt-in.
 - Keep delivery, diagnostics and infrastructure outcomes separate. Classify each selected pair with a relay endpoint as TURN, two known non-relay endpoints as direct, and incomplete evidence as unknown. Preserve route changes. Measure application RTT using correlated echoes on one monotonic clock.
 
-## Implementation plan for 15+15
+## Implementation plan for failed fleet analysis
 
-The [pilot scripts](../../scripts/hosted-rallar/mixed-rtc/README.md) verified the [pair](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49027228357) and [5+5](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49034201469). The ten browsers exchanged 18 directed neighbor messages without loss or duplicates. The operator approved one larger CLI trial conditional on capacity. Unattended mode still requires separate credentials.
+The [5+5 pilot](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49034201469) passed. The [15+15 trial](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49037906538) reported missing send outcomes and one missing final result. The controller still recorded individual commands. Diagnose the existing runs before another launch.
 
-### 7. Bound the larger dispatch
+### 9. Separate target changes, send outcomes and receipts
 
-- Preserve pair defaults and independent counts through five. Add exactly one larger cohort, 15 GitHub browsers and 15 Browser Run sessions, behind an explicit workstation flag. Do not expand unattended acquisition. Validate the workflow allocation independently.
-- Print the time and concurrency envelope, including provider minutes and maximum directed payload count. Require an empty active session list before dispatch and again before acquisition, and fail closed on unknown capacity. The prior five-session run establishes paid access. Check the published paid limits and allow no automatic provisioning retries.
-- Test invalid and uneven larger allocations, mode restrictions, malformed capacity evidence, scoped preparation and deterministic participant IDs. Review workflow routing and credential isolation.
+- In shared-test, compare connect readiness with declared targets when both are available. Report which planned agents lack a usable result or report no peers. Distinguish absent target results, non-sent results and successful sends without receipts. Keep unresolved sessions out of the provider matrix.
+- Preserve the strict connected, reciprocal delivery check, pair output and existing counts. Test changed and unknown readiness, missing send outcomes, actual receipt gaps and redaction. No change to the room authority or transport policy.
 
-### 8. Qualify thirty browsers
+### 10. Replay controller evidence for fleets
 
-- Keep the single hosted controller and existing TURN configuration. Bound Cloudflare startup, preserve every acquired handle for teardown, wait for the full roster and leave time for the actual recipe. Keep local and remote cleanup visible.
-- Verify a thirty-participant graph offline including missing and duplicate evidence. Report route sample counts and median and p95 ICE RTT separately from delivery. Preserve unknown routes and missing RTT values. No inference of individual message routes or geographic spread.
-- Attempt one signed-in 15+15 run after checks pass. Inspect the sanitized matrix, selected routes, and teardown even on failure. Record actual evidence, including any gaps, in the PR. Run focused tests, type and style checks and follow the branch release gate.
+- Add offline fleet replay to the existing verifier. Use the hosted event reader and shared-test analysis. Require explicit provider counts and a scoped run. Stream the event file and keep only relevant messages and commands.
+- When a final result is missing, inspect scoped command evidence separately. Reject ambiguous identities and replayed or conflicting evidence. Never promote command observations to a passing final result. Publish only planned agent labels and safe counts.
+- Exercise incomplete, malformed and successful inputs and replay both retained pilots without provisioning browsers. Check the shared-test and runner types, focused tests, repository style, structure and release gate.
 
-Rollback by removing the qualification option and restoring the smaller limits. No schedule, TURN replacement, second large attempt or 50+50 run is authorized here.
+The existing pair verifier remains required. Roll back by removing the fleet replay option and diagnostic fields. Scaling and TURN changes remain paused.
