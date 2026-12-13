@@ -1060,3 +1060,19 @@ it('a local release cannot replace an unfinished placement in Build', async () =
     expect(studio.snapshot().pending).toMatchObject({ id: pending.id, x: 3, z: 1 });
     await studio.dispose();
 });
+
+it('signals a new release only to the first Play session that consumes it', async () => {
+    const studio = await openStudio();
+    studio.beginPlacement('new');
+    studio.place();
+    const placed = studio.selection!;
+    studio.mode('Play', placed.id);
+    expect(studio.takeRelease()).toBe(placed.id);
+    expect(studio.takeRelease()).toBeUndefined();
+    studio.mode('Build');
+    studio.mode('Play', placed.id);
+    studio.mode('Build');
+    studio.mode('Play');
+    expect(studio.takeRelease()).toBeUndefined();
+    await studio.dispose();
+});

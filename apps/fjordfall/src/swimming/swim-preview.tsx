@@ -1,43 +1,56 @@
 import { useEffect, useRef } from 'react';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
 import { FjordScene } from '../scene/fjord-scene.ts';
-import { GraphicsQuality } from '../scene/graphics-quality.ts';
+import { GraphicsQuality, type Quality } from '../scene/graphics-quality.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 
-export function SwimPreview({ world, paused }: { world: FjordWorld; paused: boolean; }) {
+interface PreviewProps {
+    readonly world: FjordWorld;
+    readonly paused: boolean;
+    readonly placement: boolean;
+    readonly quality: Quality;
+}
+
+export function SwimPreview({ world, paused, placement, quality }: PreviewProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
-    const latest = useRef(world);
+    const latest = useRef({ world, placement });
     useEffect(() => {
-        latest.current = world;
-    }, [world]);
+        latest.current = { world, placement };
+    }, [world, placement]);
     const frozen = useRef(paused);
     useEffect(() => {
         frozen.current = paused;
     }, [paused]);
     useEffect(() => {
         const node = canvas.current!;
-        const scene = new FjordScene(node, new GraphicsQuality());
+        const graphics = new GraphicsQuality();
+        graphics.choose(quality);
+        const scene = new FjordScene(node, graphics);
         let current = latest.current;
-        let session = new SoloPlay(current);
-        scene.environment(current.terrain);
-        scene.show(current.objects, '', false);
+        function preview() {
+            const { world, placement } = current;
+            const ghost = placement ? [world.objects.at(-1)!.id] : [];
+            scene.show(world.objects, '', false, ghost);
+            return new SoloPlay(world);
+        }
+        scene.environment(current.world.terrain);
+        let session = preview();
         const resize = new ResizeObserver(() => scene.resize());
         resize.observe(node);
         let last = performance.now();
         let request = requestAnimationFrame(render);
         function render(now: number) {
             if (current !== latest.current) {
-                if (current.terrain !== latest.current.terrain) {
-                    scene.environment(latest.current.terrain);
+                if (current.world.terrain !== latest.current.world.terrain) {
+                    scene.environment(latest.current.world.terrain);
                 }
                 current = latest.current;
-                session = new SoloPlay(current);
-                scene.show(current.objects, '', false);
+                session = preview();
             }
             const dt = Math.max(0, Math.min(.1, (now - last) / 1000));
             last = now;
             const frame = session.advance(frozen.current ? 0 : dt, idleInput);
-            const released = current.objects.at(-1)!;
+            const released = current.world.objects.at(-1)!;
             const fish = frame.poses.find((pose) => pose.id === released.id) ?? released;
             const camera = { ...frame.camera, x: fish.x, y: 2.4, z: fish.z + 5, pitch: -.56, yaw: 0 };
             scene.play({ ...frame, camera }, dt);
@@ -48,6 +61,6 @@ export function SwimPreview({ world, paused }: { world: FjordWorld; paused: bool
             resize.disconnect();
             scene.dispose();
         };
-    }, []);
-    return <canvas aria-label="Swimming preview" ref={canvas} />;
+    }, [quality]);
+    return <canvas aria-label={placement ? 'Translucent placement preview' : 'Swimming preview'} ref={canvas} />;
 }

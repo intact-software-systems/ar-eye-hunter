@@ -306,7 +306,13 @@ export class Studio {
             this.commit(testing.world);
         }
     }
-    mode(mode: StudioMode) {
+    private released?: string;
+    takeRelease() {
+        const released = this.released;
+        this.released = undefined;
+        return released;
+    }
+    mode(mode: StudioMode, released?: string) {
         if (mode === 'Create' && this.tabs.submittedDraft) {
             this.message('Waiting for the room to confirm placement.');
             return;
@@ -329,6 +335,7 @@ export class Studio {
             this.room.setPlaying(mode === 'Play');
             return;
         }
+        this.released = released;
         this.publish(this.tabs.open(mode, this.view));
     }
     drawTool(drawTool: StudioView['drawTool']) {

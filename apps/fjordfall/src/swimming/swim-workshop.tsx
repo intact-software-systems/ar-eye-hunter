@@ -95,7 +95,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
             await studio.files.addCreation(destination, trial.fish);
         }
         if (play && studio.snapshot().world.id === world.id) {
-            studio.mode('Play');
+            studio.mode('Play', trial.fish.id);
         }
     }
     return (
@@ -130,7 +130,14 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                 {world && trial && (
                     <>
                         <div className="swim-window">
-                            {!issue && <SwimPreview world={world} paused={paused} />}
+                            {!issue && (
+                                <SwimPreview
+                                    world={world}
+                                    paused={paused}
+                                    quality={studio.graphics.choice}
+                                    placement={step === 3}
+                                />
+                            )}
                             <button onClick={() => setPaused(!paused)}>
                                 {paused ? 'Resume preview' : 'Pause preview'}
                             </button>

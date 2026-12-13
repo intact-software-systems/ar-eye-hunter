@@ -15,6 +15,7 @@ import { BuildCamera, type CameraView } from './build-camera.ts';
 import { CreationMesh } from './creation-mesh.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import { PlayerAvatars } from './player-avatars.ts';
+import { SwimEffects } from './swim-effects.ts';
 import { createAtlas } from './voxel-mesh.ts';
 import { Workshop } from './workshop.ts';
 export class FjordScene {
@@ -29,6 +30,7 @@ export class FjordScene {
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
+    readonly water = new SwimEffects(this.scene);
     private readonly objects = new Map<string, CreationMesh>();
     private readonly material = createAtlas();
     private readonly build = new BuildCamera(this.camera);
@@ -164,6 +166,7 @@ export class FjordScene {
             lamp.intensity = 0;
         }
         this.avatars.show([]);
+        this.water.show(objects);
         const current = new Map(objects.map((item) => [item.id, item]));
         for (const [id, entry] of this.objects) {
             const tool = this.partTool?.object === id ? this.partTool : undefined;
@@ -382,6 +385,7 @@ export class FjordScene {
         this.scene.fog = this.fog;
         this.selection.visible = false;
         this.avatars.show(frame.players);
+        this.water.play(frame, this.graphics.level, this.reducedMotion.matches);
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);
         this.stream(frame.camera);

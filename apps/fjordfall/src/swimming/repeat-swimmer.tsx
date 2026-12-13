@@ -77,12 +77,12 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
             swim: { ...item.swim, route }
         };
         const world = { ...source, objects: [...source.objects, fish] };
-        return { world, issue: validateWorld(world)[0] };
+        return { world, fish, issue: validateWorld(world)[0] };
     }, [source, item, history, prepared]);
     if (!preview || !prepared.sites) {
         return <p role="alert">{prepared.error ?? 'Choose a swimmer.'}</p>;
     }
-    const { world, issue } = preview;
+    const { world, fish, issue } = preview;
     function release() {
         const current = studio.snapshot();
         if (current.world !== source || current.mode !== 'Play' || studio.room || current.status !== 'Saved' || issue) {
@@ -90,7 +90,7 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
         }
         studio.mode('Build');
         if (studio.commit(world)) {
-            studio.mode('Play');
+            studio.mode('Play', fish.id);
             restart();
         }
     }
@@ -98,7 +98,7 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
         <>
             {issue ? <p role="alert">{issue}</p> : (
                 <div className="swim-window">
-                    <SwimPreview world={world} paused={paused} />
+                    <SwimPreview world={world} paused={paused} quality={studio.graphics.choice} placement={true} />
                     <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
                 </div>
             )}

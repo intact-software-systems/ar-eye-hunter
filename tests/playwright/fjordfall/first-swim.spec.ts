@@ -15,6 +15,7 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     await picture(page, 'swim');
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').click();
+    await expect(page.getByLabel('Translucent placement preview')).toBeVisible();
     await picture(page, 'lagoon');
     await button(page, 'Back').click();
     await button(page, 'Archipelago').click();
@@ -269,6 +270,7 @@ test('add another swimmer from Play with preview, cancel and one undo', async ({
     await page.keyboard.up('KeyD');
     expect(before.equals(await shore())).toBe(true);
     await button(page, 'Undo placement').click();
+    await expect(page.getByLabel('Translucent placement preview')).toBeVisible();
     await picture(page, 'repeat');
     await button(page, 'Turn fish').click();
     await button(page, 'Release fish').click();

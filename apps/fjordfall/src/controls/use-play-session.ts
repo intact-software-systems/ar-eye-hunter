@@ -109,6 +109,10 @@ function startSession(props: SessionProps, input: PlayerInput, publish: (display
     const play = studio.room && !view.testing
         ? undefined
         : new SoloPlay(world, view.testing?.source, previewMode(view));
+    const released = studio.takeRelease();
+    if (released) {
+        scene.water.release(released);
+    }
     const displayFor = createDisplayReader(view);
     const detach = input.bind(canvas);
     let then = performance.now();
