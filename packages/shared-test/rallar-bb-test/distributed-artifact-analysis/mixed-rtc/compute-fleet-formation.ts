@@ -1,6 +1,10 @@
 import type { GroupRef } from '../../../../shared/api/group-types.ts';
 
-import type { Agent, FleetEvidence, FleetIndex } from './compute-participants.ts';
+import type {
+    Agent,
+    FleetEvidence,
+    FleetIndex
+} from './compute-participants.ts';
 import {
     decodeFleetPeerIds,
     FORMATION_CHANGED,
@@ -21,6 +25,10 @@ interface ObservedFleetFormation {
     readonly observationAgeMs: number;
     readonly desiredPeers: number;
     readonly readyPeers: number;
+    readonly readiness: 'empty-desired' | 'none-ready' | 'partially-ready' | 'fully-ready';
+    readonly readyNotDeclared: number;
+    readonly declaredNotReady: number;
+    readonly desiredNotReady: number;
     readonly declaredOutsideDesired: number;
     readonly withoutResultInDesired: number;
     readonly withoutResultOutsideDesired: number;
@@ -140,6 +148,8 @@ function computeAgreement(
     if (!desired || desired.has(agent.session) || !ready || [...ready].some((peerId) => !desired.has(peerId))) {
         return undefined;
     }
+
+    const declaredReady = agent.targets.filter((peerId) => ready.has(peerId)).length;
     const outsideDesired = agent.targets.filter((peerId) => !desired.has(peerId));
     const withoutResultOutsideDesired = outsideDesired.filter((peerId) => !agent.reported.has(peerId)).length;
     const withoutResultInDesired =
@@ -149,10 +159,24 @@ function computeAgreement(
         observationAgeMs: sendAtEpochMs - snapshot.atEpochMs,
         desiredPeers: desired.size,
         readyPeers: ready.size,
+        readiness: resolveReadiness(desired.size, ready.size),
+        readyNotDeclared: ready.size - declaredReady,
+        declaredNotReady: agent.targets.length - declaredReady,
+        desiredNotReady: desired.size - ready.size,
         declaredOutsideDesired: outsideDesired.length,
         withoutResultInDesired,
         withoutResultOutsideDesired,
         omissionsMatchOutsideDesired: withoutResultInDesired === 0 &&
             withoutResultOutsideDesired === outsideDesired.length
     };
+}
+
+function resolveReadiness(desiredPeers: number, readyPeers: number): ObservedFleetFormation['readiness'] {
+    if (desiredPeers === 0) {
+        return 'empty-desired';
+    }
+    if (readyPeers === 0) {
+        return 'none-ready';
+    }
+    return readyPeers === desiredPeers ? 'fully-ready' : 'partially-ready';
 }

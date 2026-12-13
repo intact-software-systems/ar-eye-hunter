@@ -1,5 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    mkdtempSync,
+    rmSync,
+    writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -206,6 +210,10 @@ it('compares exact omitted sets with the latest same-agent desired peers on the 
             observationAgeMs: 5,
             desiredPeers: 1,
             readyPeers: 1,
+            readiness: 'fully-ready',
+            desiredNotReady: 0,
+            readyNotDeclared: 0,
+            declaredNotReady: 1,
             declaredOutsideDesired: 1,
             withoutResultInDesired: 0,
             withoutResultOutsideDesired: 1,
@@ -231,6 +239,49 @@ it('compares exact omitted sets with the latest same-agent desired peers on the 
             omissionsMatchOutsideDesired: false
         }
     });
+});
+
+it('compares disjoint ready and declared peers by identity without changing successful delivery', () => {
+    const trial = createTrial();
+    const baseline = computeFleetReceipts(trial);
+    const snapshot = createFormation(1, ['session-0', 'session-2', 'private-a', 'private-b', 'private-c'], {
+        readyPeerIds: ['private-a', 'private-b']
+    });
+    const events = [...trial.events, snapshot, createSendStarted(undefined, {}, { atEpochMs: 60001 })];
+    const report = computeFleetReceipts({ ...trial, events });
+    expect(report.agents[1]).toMatchObject({
+        targets: 2,
+        formation: {
+            status: 'observed',
+            observationAgeMs: 60000,
+            readiness: 'partially-ready',
+            readyNotDeclared: 2,
+            declaredNotReady: 2,
+            desiredNotReady: 3,
+            declaredOutsideDesired: 0
+        }
+    });
+    expect(report.passed).toBe(true);
+    expect(report.delivery).toEqual(baseline.delivery);
+    expect(JSON.stringify(report)).not.toMatch(/private-|session-|client-/);
+});
+
+it.each([
+    { desired: [], readiness: 'empty-desired', desiredNotReady: 0 },
+    { desired: ['session-0'], readiness: 'none-ready', desiredNotReady: 1 }
+])('distinguishes $readiness on a no-peers send with no declared targets', ({ desired, readiness, desiredNotReady }) => {
+    const trial = createTrial([[2], [], [0]]);
+    const send = trial.rows[1].fullResult.value.results[1];
+    send.ok = false;
+    send.value.status = 'no-peers';
+    const events = [...trial.events, createFormation(90, desired, { readyPeerIds: [] }), createSendStarted([])];
+    const report = computeFleetReceipts({ ...trial, events });
+    expect(report.agents[1]).toMatchObject({
+        noPeers: true,
+        targets: 0,
+        formation: { status: 'observed', readiness, desiredNotReady, readyNotDeclared: 0, declaredNotReady: 0 }
+    });
+    expect(report.passed).toBe(false);
 });
 
 it('reports unknown for absent, inconsistent, foreign, malformed or ambiguous observations', () => {
@@ -259,11 +310,12 @@ it('reports unknown for absent, inconsistent, foreign, malformed or ambiguous ob
         [createSendStarted(undefined, {}, { roomId: 'other' }), snapshot],
         [sendStarted, createFormation(95, ['session-0'], { payload: { workspaceId: 'foreign' } })],
         [sendStarted, createFormation(95, ['session-0'], { payload: { atEpochMs: '95' } })],
+        [sendStarted, snapshot, createFormation(96, ['session-0'], { readyPeerIds: ['session-2'] })],
         [sendStarted, snapshot, createFormation(96, ['session-0', 'session-0'])]
     ];
     for (const observations of invalidObservations) {
         const report = computeFleetReceipts({ ...trial, events: [...trial.events, ...observations] });
-        expect(report.agents[1]).toMatchObject({ formation: { status: 'unknown' } });
+        expect(report.agents[1].formation).toEqual({ status: 'unknown' });
         expect(report.passed).toBe(true);
     }
 
@@ -709,6 +761,7 @@ function createSendStarted(
 }
 
 interface FormationEventOverrides {
+    readonly readyPeerIds?: readonly string[];
     readonly roomRef?: JsonComparisonObject;
     readonly payload?: JsonComparisonObject;
 }
@@ -732,7 +785,7 @@ function createFormation(
                 applicationId: roomRef.applicationId,
                 workspaceId: roomRef.workspaceId,
                 roomId: roomRef.groupId,
-                data: { roomRef, room: { desiredPeerIds, readyPeerIds: desiredPeerIds } },
+                data: { roomRef, room: { desiredPeerIds, readyPeerIds: overrides.readyPeerIds ?? desiredPeerIds } },
                 ...overrides.payload
             }
         }

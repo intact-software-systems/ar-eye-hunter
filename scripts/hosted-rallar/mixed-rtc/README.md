@@ -83,10 +83,12 @@ Each entry in `agents` uses the planned agent label. `targetChanges` counts addi
 `formation.status` is `observed` when one scoped realtime send-start observation matches the final declared targets and one latest room formation snapshot is available at or before that send on the same agent's payload clock. Otherwise the status is `unknown`.
 
 - `observationAgeMs` is the time between the two payload timestamps. `desiredPeers` and `readyPeers` are the snapshot's peer counts.
+- `readiness` describes the desired set in that snapshot. `empty-desired` means there were no desired neighbors. For a nonempty set, `none-ready`, `partially-ready` and `fully-ready` mean zero, some or all were ready. `desiredNotReady` counts the desired neighbors still unready.
+- `readyNotDeclared` counts ready peers omitted from the send targets. `declaredNotReady` counts targets absent from the snapshot's ready set, including targets outside the desired set. Both counts can be positive even when the totals match.
 - `declaredOutsideDesired` counts declared targets outside the recorded desired set. `withoutResultInDesired` and `withoutResultOutsideDesired` break down the omitted per-peer outcomes against that set.
 - `omissionsMatchOutsideDesired` is true when the omitted set equals the declared targets outside the desired set, including when both sets are empty.
 
-Formation events are asynchronous browser observations. Even a zero age leaves ordering within the same clock tick unresolved. The comparison cannot establish the selection-time RTC state or why an outcome is missing. All fields are aggregate diagnostics and leave the delivery matrix and qualification unchanged.
+For a `noPeers` result, check `readiness` alongside `observationAgeMs`. An older snapshot can show ready peers even when the send returned no peers. An `unknown` formation gives no readiness counts. Formation events are asynchronous browser observations. Even a zero age leaves ordering within the same clock tick unresolved. The comparison cannot establish the selection-time RTC state or why an outcome is missing. All fields are aggregate diagnostics and leave the delivery matrix and qualification unchanged.
 
 `unavailableAgents` lists planned labels without a usable final connection result. `commandOnly` includes a planned agent only when its final start row is absent. A present but invalid start stays out of this diagnostic.
 
