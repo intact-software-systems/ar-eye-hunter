@@ -199,3 +199,14 @@
 - Reason, as the implementation review records it: Room membership grants platform document access. A valid drawing and an increasing revision alone do not establish host approval. A conflicting direct write can still disrupt synchronization.
 - Code and tests: `apps/fjordfall/src/multiplayer/room-document.ts`, `apps/fjordfall/src/multiplayer/room-session.ts`, `packages/tests/fjordfall/multiplayer/room-document.test.ts`
 - Source: [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181), phase 6 integration review.
+
+### FJ17
+
+- Date: 2026-12-13
+- Status: In force
+- Question: What should Make 3D open and how should workshop changes reach the world?
+- Options: Direct map placement, a temporary editor or permanent Draw, Create and Build workspaces.
+- Decision: Three persistent workspaces. Reveal an isolated editable creation before placement. Keep drafts local, test privately, explicitly apply or copy existing creations and preserve internal collection links. In rooms use exclusive editing with live previews and host approval.
+- Reason: Players lost sight of their drawing in the overhead placement view. Close framing and independent drafts let them inspect and revise it safely.
+- Code and tests (intended paths): `apps/fjordfall/src/world/`, `apps/fjordfall/src/scene/`, `packages/tests/fjordfall/`, `tests/playwright/fjordfall/`
+- Source: Maintainer workshop decisions for [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181).
