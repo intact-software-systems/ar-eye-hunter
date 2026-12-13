@@ -53,7 +53,7 @@ on:
         type: number
         default: 39
       run_id:
-        description: Control run id; leave blank to derive one from this workflow run
+        description: Mixed CLI uses the expected commit SHA (required for 30 agents). Other modes use the control run id or leave blank.
         required: false
         default: ''
       room_id:
@@ -135,7 +135,11 @@ concurrency:
 
 jobs:
   mixed-rtc:
-    if: ${{ inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet' || inputs.execution_mode == 'mixed-fleet-cli' }}
+    if: >-
+      ${{ inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet' ||
+          ((inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') &&
+           ((!inputs.run_id && (inputs.execution_mode != 'mixed-fleet-cli' || inputs.target_agent_count != 30)) ||
+            inputs.run_id == github.sha)) }}
     name: Verify GitHub and Cloudflare RTC delivery
     runs-on: ubuntu-latest
     environment: production
@@ -146,6 +150,7 @@ jobs:
       - name: Checkout mixed RTC source
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Setup mixed RTC runtime
         uses: actions/setup-node@v7

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
+import { load } from 'js-yaml';
 import { expect, it } from 'vitest';
 
 const commit = 'a'.repeat(40);
@@ -32,6 +33,7 @@ it('qualifies only after every smaller cohort passes with both providers measure
     expect(result.events.filter((event) => event === 'api')).toHaveLength(3);
     expect(result.events.filter((event) => event === 'spa')).toHaveLength(3);
     expect(result.events.filter((event) => event === 'pin')).toHaveLength(3);
+    expect(result.events.filter((event) => event === 'pinned')).toHaveLength(3);
     const sessions = result.events.filter((event) => event.startsWith('deleted'));
     expect(new Set(sessions).size).toBe(21);
     expect(result.output).toContain('"runId":"30"');
@@ -107,6 +109,7 @@ it('ends after the authorized 5+5 and accounts for setup across both cohorts', (
 it('keeps a manual small fleet independent of qualification', () => {
     const result = simulate('manual', ['2', '1']);
     expect(result.status, result.output).toBe(0);
+    expect(result.events).not.toContain('pinned');
     expect(result.events).toContain('dispatch3');
     expect(result.events).toContain('deleted3-1');
 });
@@ -179,6 +182,7 @@ function writeArtifacts(root: string, size: number, scenario: string) {
         coverage: { planned: size, sampled: size / 2, measured: size / 2, observers }
     };
     const pair = {
+        ...(scenario === 'pairConflict' ? { planned: 30, ready: 0, invalidParticipants: 1 } : {}),
         runId: scenario === 'foreign' ? 'private' : runId,
         observations,
         passed: true,
@@ -195,19 +199,29 @@ function createFleetReceipt(size: number, scenario: string, observers: readonly 
     const inside = { planned: 0, sent: 0, received: 0, missing: 0, duplicates: 0 };
     const cross = { planned: size * size / 4, sent: size * size / 4, received: size * size / 4, missing: 0, duplicates: 0 };
     return {
-        passed: true,
+        ...(scenario === 'fleetConflict' ? { githubToCloudflare: false } : {}),
+        passed: scenario !== 'loss',
         planned: size,
         ready: size,
         invalidParticipants: 0,
         unresolvedTargets: 0,
         commandOnly: [],
         unavailableAgents: [],
-        agents: observers.map(({ agentId }) => ({ agentId, targets: size / 2, noPeers: false, withoutResult: 0, notSent: 0, sentWithoutReceipt: 0 })),
+        agents: observers.map(({ agentId }, i) => ({
+            agentId,
+            targets: scenario === 'impossible' && i < 2 ? [9, 1][i] : size / 2,
+            noPeers: false,
+            withoutResult: 0,
+            notSent: 0,
+            sentWithoutReceipt: 0
+        })),
         delivery: {
             githubToGithub: inside,
             cloudflareToCloudflare: inside,
             githubToCloudflare: cross,
-            cloudflareToGithub: { ...cross, missing: scenario === 'matrix' ? 1 : 0 }
+            cloudflareToGithub: scenario === 'loss'
+                ? { ...cross, received: cross.received - 1, missing: 1 }
+                : { ...cross, missing: scenario === 'matrix' ? 1 : 0 }
         }
     };
 }
@@ -229,6 +243,7 @@ api:*)
  echo pin >> "$PATH/events"
  if [ "$SCENARIO" = moved ]; then echo private; else echo ${commit}; fi ;;
 workflow:run)
+ case "$*" in *"run_id=${commit}"*) echo pinned >> "$PATH/events" ;; esac
  for arg in "$@"; do case "$arg" in target_agent_count=*) n=${'\${arg#*=}'} ;; esac; done
  echo "$n" > "$PATH/current"
  echo 0 > "$PATH/count"
@@ -252,6 +267,7 @@ run:download)
  while [ "$1" != "--dir" ]; do shift; done
  for file in outcome receipts ice; do
  if [ "$file" = ice ] && [ "$n" = 2 ]; then continue; fi
+ if [ "$file" = receipts ] && [ "$SCENARIO" = missingFleet ] && [ "$n" = 10 ]; then continue; fi
  if [ "$file" = receipts ] && [ "$SCENARIO" = missing ]; then continue; fi
  read -r json < "$PATH/$n$file"
  echo "$json" > "$2/$file.json"
@@ -376,3 +392,41 @@ class FakePeer {
         ]);
     }
 }
+
+it.each(['pairConflict', 'fleetConflict', 'impossible', 'missingFleet', 'loss'])('blocks escalation and preserves independent evidence on %s', (scenario) => {
+    const result = simulate(scenario, approval);
+    expect(result.status).toBe(1);
+    expect(result.events).not.toContain(scenario === 'pairConflict' ? 'dispatch10' : 'dispatch30');
+    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    expect(summary.passed).toBe(false);
+    if (scenario === 'loss') {
+        expect(summary.delivery).toMatchObject({ passed: false, sent: 50, received: 49 });
+    }
+    if (scenario === 'missingFleet') {
+        expect(summary).toMatchObject({ stopReason: 'evidence', sampled: 10, measured: 10 });
+        expect(summary.routes).toEqual([{ route: 'TURN', samples: 10, measured: 10, medianMs: 10, p95Ms: 10 }]);
+    }
+});
+
+it('checks the requested mixed CLI revision before admitting the production job', () => {
+    const workflow = load(readFileSync('.github/workflows/github-free-distributed-recipe.yml', 'utf8'));
+    if (!workflow || typeof workflow !== 'object') {
+        throw new Error('Missing workflow');
+    }
+    const condition = Reflect.get(workflow, 'jobs')['mixed-rtc'].if;
+    const expression = condition.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, '$1');
+    const admits = (mode: string, total: number, pin: string) =>
+        runInNewContext(expression, {
+            inputs: { execution_mode: mode, target_agent_count: total, run_id: pin },
+            github: { sha: commit }
+        }, { timeout: 1000 });
+    for (const total of [2, 10, 30]) {
+        const mode = total === 2 ? 'mixed-rtc-cli' : 'mixed-fleet-cli';
+        expect(admits(mode, total, apiBuild)).toBe(false);
+        expect(admits(mode, total, commit)).toBe(true);
+        expect(admits(mode, total, '')).toBe(total !== 30);
+    }
+    expect(admits('mixed-rtc', 2, 'other')).toBe(true);
+    expect(admits('mixed-fleet', 10, 'other')).toBe(true);
+    expect(admits('all-local', 2, commit)).toBe(false);
+});

@@ -41,7 +41,7 @@ async function dispatch(plan: DispatchPlan, fleet: MixedFleet, signal: AbortSign
             }
         }
         stopReason = 'workflow';
-        const id = await startWorkflow(ref, fleet, signal);
+        const id = await startWorkflow(plan, fleet, signal);
         if (!id || runs.has(id)) {
             return { stopReason };
         }

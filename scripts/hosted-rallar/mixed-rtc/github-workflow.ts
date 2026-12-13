@@ -13,6 +13,8 @@ import {
 import type { MixedRtcObservation } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
+import type { DispatchPlan } from './qualification-plan.ts';
+
 const execute = promisify(execFile);
 const repo = 'intact-software-systems/ar-eye-hunter';
 class PreparingRunner extends Error {}
@@ -25,7 +27,11 @@ export async function readBranchCommit(ref: string, signal: AbortSignal): Promis
     return response.stdout.trim();
 }
 
-export async function startWorkflow(ref: string, fleet: MixedFleet, signal: AbortSignal): Promise<string | undefined> {
+export async function startWorkflow(
+    { ref, qualification }: DispatchPlan,
+    fleet: MixedFleet,
+    signal: AbortSignal
+): Promise<string | undefined> {
     signal.throwIfAborted();
     const run = await execute('gh', [
         'workflow',
@@ -42,7 +48,8 @@ export async function startWorkflow(ref: string, fleet: MixedFleet, signal: Abor
         '-f',
         'target_agent_count=' + fleet.total,
         '-f',
-        'agents_per_job=' + fleet.roster.github.length
+        'agents_per_job=' + fleet.roster.github.length,
+        ...(qualification ? ['-f', 'run_id=' + qualification.commit] : [])
     ], { timeout: 30000 });
     return /^https:\/\/github\.com\/intact-software-systems\/ar-eye-hunter\/actions\/runs\/([1-9]\d{0,18})$/.exec(
         run.stdout.trim()
