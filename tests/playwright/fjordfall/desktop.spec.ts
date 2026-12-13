@@ -277,3 +277,29 @@ test('a stale drawing tab cannot orphan a newer private draft', async ({ page, c
     await page.reload();
     await expect(name).toHaveValue('Ferry');
 });
+
+test('a private workshop link is protected when deleting its destination', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'Draw').first().click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Abilities').click();
+    await button(page, 'Teleport').click();
+    await page.getByLabel('Destination').selectOption({ label: 'Creation 1' });
+    await button(page, 'Keep ability').click();
+    await expect(button(page, 'Teleport')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Build').click();
+    await button(page, 'Creation 1').click();
+    await button(page, 'Shape').click();
+    await button(page, 'Delete').click();
+    await expect(page.getByRole('alert')).toContainText(/draft/i);
+    await expect(button(page, 'Creation 1')).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await button(page, 'Create').click();
+    await button(page, 'Abilities').click();
+    await expect(button(page, 'Teleport')).toHaveAttribute('aria-pressed', 'true');
+});

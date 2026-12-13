@@ -1,16 +1,25 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
-import type { FjordWorld, WorldObject } from './fjord-world.ts';
+import {
+    placeObject,
+    type FjordWorld,
+    type WorldObject
+} from './fjord-world.ts';
 import {
     computePlacementPreview,
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
 import type { WorkspaceState } from './workspace-slot.ts';
+import { inspectWorld, validateWorld } from './world-file.ts';
 
 class History<T> {
     readonly past: T[] = [];
     readonly future: T[] = [];
+
+    peek(redo: boolean) {
+        return (redo ? this.future : this.past).at(-1);
+    }
 
     record(value: T) {
         this.past.push(value);
@@ -105,20 +114,63 @@ export class Workspaces {
         }
     }
 
-    step(view: StudioView, redo: boolean) {
-        const { world } = view;
-        if (view.mode === 'Draw') {
-            const sketch = this.drawing.step(redo, world.sketch);
-            return sketch && { ...world, sketch };
+    worldIssue(view: StudioView, world: FjordWorld) {
+        const [issue] = validateWorld(world);
+        if (issue || !view.draft) {
+            return issue;
         }
-        const entry = (redo ? this.building.future : this.building.past).at(-1);
+        const { draft, pending } = view;
+        if ((pending?.id === draft.id && world.objects.includes(pending)) || this.submittedDraft === draft.id) {
+            return;
+        }
+        const preview = inspectWorld(placeObject(world, draft, 'new'));
+        if (!preview.world) {
+            return 'This change would break your draft. Open Create and update it first. ' + preview.issues[0];
+        }
+    }
+
+    step(view: StudioView, redo: boolean): Partial<StudioView> | undefined {
+        const { world } = view;
+        if (view.mode === 'Create' && view.draft) {
+            const draft = this.creation.peek(redo);
+            if (!draft) {
+                return;
+            }
+            const preview = inspectWorld(placeObject(world, draft, 'new'));
+            if (!preview.world) {
+                return {
+                    notice: 'Restore the missing target in Build before restoring this draft. ' + preview.issues[0]
+                };
+            }
+            this.creation.step(redo, view.draft);
+            return { draft, notice: '' };
+        }
+        if (view.mode === 'Draw') {
+            const sketch = this.drawing.peek(redo);
+            if (!sketch) {
+                return;
+            }
+            const previous = { ...world, sketch };
+            const notice = this.worldIssue(view, previous);
+            if (notice) {
+                return { notice };
+            }
+            this.drawing.step(redo, world.sketch);
+            return { world: previous };
+        }
+        const entry = this.building.peek(redo);
         if (!entry) {
             return;
         }
         // Undoing placement may restore its consumed drawing, never overwrite a later one.
         const replace = entry.replacedSketch && jsonEquals(entry.replacedSketch, world.sketch);
+        const previous = replace ? entry.world : { ...entry.world, sketch: world.sketch };
+        const notice = this.worldIssue(view, previous);
+        if (notice) {
+            return { notice };
+        }
         this.building.step(redo, { world, replacedSketch: replace ? entry.world.sketch : undefined });
-        return replace ? entry.world : { ...entry.world, sketch: world.sketch };
+        return { world: previous };
     }
 
     remember(view: StudioView) {

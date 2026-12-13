@@ -61,7 +61,105 @@ class Device {
         studio.paint({ ...studio.sketch, depth: 3 });
         return studio;
     }
+    async linkedDraft() {
+        const studio = await this.startDraft();
+        studio.beginPlacement('new');
+        studio.place();
+        const target = studio.selection!;
+        studio.mode('Draw');
+        studio.paint(createTrout());
+        await studio.files.save();
+        studio.create();
+        expect(studio.update({
+            ...studio.selection!,
+            name: 'Button',
+            rules: [{ id: 'open', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: target.id }] }]
+        })).toBe(true);
+        return { studio, target };
+    }
 }
+
+it('restores a library copy started from Create with the previous Build selection', async () => {
+    const device = new Device();
+    const { studio, target } = await device.linkedDraft();
+    const draft = studio.selection;
+    studio.beginCopy({ ...target, id: 'copy' });
+    studio.placeAt({ x: 3, z: 1 });
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot()).toMatchObject({
+        mode: 'Build',
+        placement: 'copy',
+        selected: target.id,
+        pending: { id: 'copy', x: 3, z: 1 }
+    });
+    expect(reopened.snapshot().draft).toEqual(draft);
+    reopened.place();
+    expect(reopened.selection?.id).toBe('copy');
+    await reopened.dispose();
+});
+
+it('keeps a pending library copy separate when editing the draft and reloading', async () => {
+    const device = new Device();
+    const { studio, target } = await device.linkedDraft();
+    studio.beginCopy({ ...target, id: 'copy' });
+    studio.placeAt({ x: 3, z: 1 });
+    studio.mode('Create');
+    studio.update({ ...studio.selection!, name: 'Gate opener' });
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.selection?.name).toBe('Gate opener');
+    reopened.mode('Build');
+    expect(reopened.snapshot().pending).toMatchObject({ id: 'copy', x: 3, z: 1, name: target.name });
+    await reopened.dispose();
+});
+
+it.each(['delete', 'undo', 'replace'])('protects a draft link when a world change would remove its target via %s', async (action) => {
+    const device = new Device();
+    const { studio, target } = await device.linkedDraft();
+    const draft = studio.selection;
+    studio.mode('Build');
+    expect(studio.selection?.id).toBe(target.id);
+    if (action === 'delete') {
+        studio.remove();
+    }
+    else if (action === 'undo') {
+        studio.history(false);
+    }
+    else {
+        studio.commit({ ...studio.snapshot().world, objects: [] });
+    }
+    expect(studio.snapshot().notice).toMatch(/draft.*Create/i);
+    expect(studio.snapshot().world.objects).toEqual([target]);
+    expect(studio.canUndo).toBe(true);
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toBe('');
+    reopened.mode('Create');
+    expect(reopened.selection).toEqual(draft);
+    await reopened.dispose();
+});
+
+it('leaves draft undo available until its deleted target is restored', async () => {
+    const device = new Device();
+    const { studio, target } = await device.linkedDraft();
+    const linked = studio.selection;
+    studio.update({ ...studio.selection!, rules: [] });
+    studio.mode('Build');
+    studio.remove();
+    expect(studio.snapshot().world.objects).toHaveLength(0);
+    studio.mode('Create');
+    studio.history(false);
+    expect(studio.selection?.rules).toEqual([]);
+    expect(studio.snapshot().notice).toMatch(/draft/i);
+    studio.mode('Build');
+    studio.history(false);
+    expect(studio.snapshot().world.objects).toEqual([target]);
+    studio.mode('Create');
+    studio.history(false);
+    expect(studio.selection).toEqual(linked);
+    await studio.dispose();
+});
 
 it('reopens a private draft, pending placement and independent tools without changing the saved world', async () => {
     const device = new Device();

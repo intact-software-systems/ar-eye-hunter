@@ -301,9 +301,9 @@ export class Studio {
         if (this.room?.offline || this.view.busy || this.view.mode === 'Play') {
             return false;
         }
-        const issues = validateWorld(world);
-        if (issues.length) {
-            this.message(issues[0]);
+        const issue = this.tabs.worldIssue(this.view, world);
+        if (issue) {
+            this.message(issue);
             return false;
         }
         this.tabs.record(this.view, world);
@@ -311,22 +311,17 @@ export class Studio {
         return true;
     }
     history(redo: boolean) {
-        if (this.view.mode === 'Create' && this.view.draft) {
-            const draft = this.tabs.creation.step(redo, this.view.draft);
-            if (draft) {
-                this.publish({ draft, notice: '' });
-            }
-            return;
-        }
-        if (this.room?.offline || this.view.mode === 'Play') {
+        if ((this.room?.offline && this.view.mode !== 'Create') || this.view.mode === 'Play') {
             return;
         }
         const previous = this.tabs.step(this.view, redo);
-        if (!previous) {
-            return;
+        if (previous?.world) {
+            this.accept(previous.world);
+            this.tool('Orbit');
         }
-        this.accept(previous);
-        this.tool('Orbit');
+        else if (previous) {
+            this.publish(previous);
+        }
     }
     terrainTool(terrainTool?: TerrainTool) {
         this.publish({ terrainTool });
@@ -387,8 +382,12 @@ export class Studio {
         this.commit(deleteObject(this.view.world, this.view.selected));
     }
     beginCopy(item: WorldObject) {
-        this.publish({ mode: 'Build', placement: 'copy', tool: 'Move', notice: '' });
-        this.preview(item);
+        const preview = computePlacementPreview(this.view.world, 'copy', item);
+        if (!preview.pending) {
+            this.publish(preview);
+            return;
+        }
+        this.publish({ ...this.tabs.open('Build', this.view), placement: 'copy', tool: 'Move', ...preview });
     }
     beginPlacement(kind: PlacementKind) {
         if (kind === 'new') {
