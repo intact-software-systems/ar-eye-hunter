@@ -11,8 +11,10 @@ import type { LayoutPose } from '../../scripts/prepare-game-assets/read-game-lay
 
 import { InspectedLayout } from './inspected-layout.ts';
 import { readStudioModel, type InspectedModel } from './inspected-model.ts';
+import { startCollectionSearch } from './start-collection-search.ts';
 import { startLighting } from './start-lighting.ts';
 import { catalog, toTitle } from './studio-catalog.ts';
+import { ViewportComparison } from './viewport-comparison.ts';
 import type { StudioAsset, StudioLayout } from './vite.config.ts';
 
 interface LayerItem {
@@ -51,6 +53,7 @@ const time = document.querySelector<HTMLOutputElement>('#time')!;
 const metrics = document.querySelector('#metrics')!;
 const maps = document.querySelector('#maps div')!;
 const collection = document.querySelector('nav')!;
+const comparison = new ViewportComparison();
 
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -135,6 +138,7 @@ function showCollection() {
         button.onclick = () => selectAsset(id);
         collection.append(button);
     }
+    startCollectionSearch(collection, ({ asset, action }) => selectAsset(entryKey(asset), asset.game, action));
     const initial = catalog.find((asset) => 'attachments' in asset && asset.attachments.length) ??
         catalog[0];
     if (initial) {
@@ -146,12 +150,11 @@ function showCollection() {
     }
 }
 
-function selectAsset(id: string) {
+function selectAsset(id: string, preferredGame = game.value, action?: string) {
     const consumers = catalog.filter((asset) => entryKey(asset) === id);
-    const previous = game.value;
     game.replaceChildren(...consumers.map((asset) => new Option(asset.label, asset.game)));
-    if (consumers.some((asset) => asset.game === previous)) {
-        game.value = previous;
+    if (consumers.some((asset) => asset.game === preferredGame)) {
+        game.value = preferredGame;
     }
     for (const button of collection.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.value === id));
@@ -159,11 +162,17 @@ function selectAsset(id: string) {
     document.querySelector('h1')!.textContent = toTitle(consumers[0].id);
     document.querySelector('#consumers')!.textContent = 'Used in ' +
         consumers.map((asset) => asset.label).join(' and ');
-    if (selection?.id !== id) {
+    const changed = selection?.id !== id;
+    if (changed || action !== undefined) {
         togglePlayback(false);
-        needsFraming = true;
         clip.replaceChildren();
+        if (action !== undefined) {
+            clip.add(new Option(action, action));
+        }
         scrub.value = '0';
+    }
+    if (changed) {
+        needsFraming = true;
         surface.replaceChildren();
         bones.checked = sockets.checked = false;
     }
@@ -241,6 +250,7 @@ async function loadLevel() {
             needsFraming = false;
         }
         showModel(loaded, cost);
+        comparison.enable();
         status.textContent = `LOD ${index} · ${
             cost.triangles.toLocaleString('en-US')
         } triangles · ${loaded.skeleton.bones.length} joints`;
@@ -275,6 +285,7 @@ async function loadLayout(asset: StudioLayout) {
         resetView();
         reset.disabled = light.disabled = false;
         showLayerControls(loaded);
+        comparison.enable();
     }
     catch (error) {
         loaded.dispose();
@@ -419,6 +430,7 @@ function formatMetres(values: readonly number[]) {
 }
 
 function clearModel() {
+    comparison.clear();
     layout?.dispose();
     layout = undefined;
     grid.scale.setScalar(1);
@@ -605,6 +617,7 @@ function render(now: number) {
     }
     last = now;
     renderer.render(scene, camera);
+    comparison.captureRequestedFrame(canvas);
 }
 
 function toSize(bytes: number) {
