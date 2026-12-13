@@ -22,7 +22,8 @@ export function computeIceSummary(observations: readonly MixedRtcObservation[]):
         const middle = Math.floor(measured / 2);
         let medianMs = null;
         if (measured > 0) {
-            medianMs = measured % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2;
+            const lower = times[Math.floor((measured - 1) / 2)];
+            medianMs = lower + (times[middle] - lower) / 2;
         }
         summary.push({
             route,

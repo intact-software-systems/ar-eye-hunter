@@ -68,20 +68,22 @@ export async function runHostedRecipe(
     config: HostedRecipeConfig,
     agents: readonly MixedRtcAgent[]
 ): Promise<HostedRecipeOutcome> {
-    const deadline = config.roster.cloudflare.length === 15 ? 240000 : 165000;
-    const policy = TryWithPolicy.defaults().maxAttempts(180).maxElapsedMsecs(deadline).maxRetryIntervalMsecs(1500)
+    const budgetMs = config.roster.cloudflare.length === 15 ? 240000 : 165000;
+    const deadline = performance.now() + budgetMs;
+    const policy = TryWithPolicy.defaults().maxAttempts(180).maxElapsedMsecs(budgetMs).maxRetryIntervalMsecs(1500)
         .retryIf((error) => error instanceof WaitingForFleet && !config.signal.aborted);
-    const ready = await policy.run(() => readFleetReadiness(config));
-    if (!ready) {
-        return { stage: 'readiness', controllerSucceeded: undefined, collectionFailure: undefined };
-    }
-
-    let controllerSucceeded: boolean;
+    const ready = await policy.run(() => readFleetReadiness(config, deadline));
+    let controllerSucceeded: boolean | undefined;
     try {
-        controllerSucceeded = await startController(config);
+        if (ready && performance.now() < deadline) {
+            controllerSucceeded = await startController(config, deadline);
+        }
     }
     catch {
         return { stage: 'controller', controllerSucceeded: undefined, collectionFailure: undefined };
+    }
+    if (controllerSucceeded === undefined) {
+        return { stage: 'readiness', controllerSucceeded, collectionFailure: undefined };
     }
 
     const samples = await readIceSamples(config, agents);
@@ -173,12 +175,15 @@ async function readEvidence(
     source: 'results' | 'events'
 ): Promise<Either<CollectionFailure, JsonValue[]>> {
     let response: Response;
-    const step = source === 'events' ? 'events-fetch' : 'results-fetch';
+    const failure = {
+        results: { fetch: 'results-fetch', decode: 'results-decode' },
+        events: { fetch: 'events-fetch', decode: 'events-stream' }
+    } as const;
     try {
-        response = await readControl(config, '/' + source + '.jsonl');
+        response = await readControl(config, '/' + source + '.jsonl', 90000);
     }
     catch {
-        return Either.ofLeft({ step, httpStatus: undefined });
+        return Either.ofLeft({ step: failure[source].fetch, httpStatus: undefined });
     }
     const { status } = response;
     const httpStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
@@ -189,10 +194,8 @@ async function readEvidence(
         return Either.ofRight(rows);
     }
     catch (error) {
-        if (error instanceof MissingRecordedRows) {
-            return Either.ofLeft({ step, httpStatus });
-        }
-        return Either.ofLeft({ step: source === 'events' ? 'events-stream' : 'results-decode', httpStatus });
+        const step = error instanceof MissingRecordedRows ? failure[source].fetch : failure[source].decode;
+        return Either.ofLeft({ step, httpStatus });
     }
 }
 
@@ -245,8 +248,12 @@ export function computeMixedRosterState(
     return connected === roster.github.length + roster.cloudflare.length ? 'ready' : 'waiting';
 }
 
-async function readFleetReadiness(config: HostedRecipeConfig): Promise<boolean> {
-    const response = await readControl(config, '');
+async function readFleetReadiness(config: HostedRecipeConfig, deadline: number): Promise<boolean> {
+    const remainingMs = Math.floor(deadline - performance.now());
+    if (remainingMs <= 0) {
+        return false;
+    }
+    const response = await readControl(config, '', Math.min(15000, remainingMs));
     if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
         if (response.status === 404) {
@@ -261,15 +268,15 @@ async function readFleetReadiness(config: HostedRecipeConfig): Promise<boolean> 
     return state === 'ready';
 }
 
-function readControl(config: HostedRecipeConfig, suffix: string): Promise<Response> {
+function readControl(config: HostedRecipeConfig, suffix: string, timeoutMs: number): Promise<Response> {
     return fetch('https://control.rallar.intactss.com/runs/' + config.runId + suffix, {
         headers: { authorization: 'Bearer ' + config.readToken },
         redirect: 'error',
-        signal: AbortSignal.any([config.signal, AbortSignal.timeout(suffix ? 90000 : 15000)])
+        signal: AbortSignal.any([config.signal, AbortSignal.timeout(timeoutMs)])
     });
 }
 
-async function startController(config: HostedRecipeConfig): Promise<boolean> {
+async function startController(config: HostedRecipeConfig, deadline: number): Promise<boolean | undefined> {
     const { runId, signal } = config;
     if (validateMixedRtcRunId(runId).length) {
         return false;
@@ -301,6 +308,9 @@ async function startController(config: HostedRecipeConfig): Promise<boolean> {
         config.user + '@' + config.host,
         command
     ];
+    if (signal.aborted || performance.now() >= deadline) {
+        return undefined;
+    }
     return new Promise((resolve) => {
         const ssh = execFile('ssh', args, {
             signal,

@@ -14,6 +14,7 @@ import {
     vi
 } from 'vitest';
 
+import type { JsonComparisonObject } from '@shared-test/json-compare/compare-json-values.ts';
 import * as Fleet from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
 import * as Ice from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
 import type { MixedRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
@@ -27,6 +28,8 @@ interface Trial {
     readonly responses: Map<string, Response | Error>;
     readonly abort: AbortController;
 }
+
+vi.mock('node:fs/promises', { spy: true });
 
 const controllerExit = vi.hoisted(() => vi.fn<() => Error | null>(() => null));
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -390,7 +393,7 @@ it('qualifies a fleet with just one measured observer and writes the same ICE ev
     expect(JSON.parse(empty.stdout)).toMatchObject({ passed: true, routes: [], coverage: { sampled: 0, measured: 0 } });
 });
 
-function createReceipt(peerId: string, remotePeerId: string) {
+function createReceipt(peerId: string, remotePeerId: string): JsonComparisonObject {
     return {
         connection: 'absenceRtc',
         kind: 'message',
@@ -419,3 +422,35 @@ function createStart(agentId: string, peerId: string, peerIds: string[]) {
     ];
     return JSON.stringify({ agentId, commandId, status: 'SUCCESS', replayed: false, ok: true, fullResult: { ok: true, commandId, value: { results } } });
 }
+
+it('limits a final readiness retry to the remaining budget and rejects a late ready response', async () => {
+    const { config } = await prepareRun(pair);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const request = fetch;
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(request).mockImplementationOnce(async () => {
+            clock.mockReturnValue(164000);
+            return new Response(null, { status: 404 });
+        }).mockImplementationOnce(async (...args) => {
+            clock.mockReturnValue(165001);
+            return request(...args);
+        })
+    );
+    expect.soft(await runTrial(config)).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
+    expect.soft(timeout.mock.calls.map(([milliseconds]) => milliseconds)).toContain(1000);
+    expect(controllerExit).not.toHaveBeenCalled();
+});
+
+it('withholds controller launch if the readiness deadline expires while reading the manifest', async () => {
+    const { config } = await prepareRun(pair);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const manifest = await readFile(join(config.directory, 'manifest.json'));
+    vi.mocked(readFile).mockImplementationOnce(async () => {
+        clock.mockReturnValue(165000);
+        return manifest;
+    });
+    expect.soft(await runTrial(config)).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
+    expect(controllerExit).not.toHaveBeenCalled();
+});

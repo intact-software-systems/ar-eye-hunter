@@ -51,3 +51,10 @@ it('publishes only observation fields even when a normalized row carries extra p
     const report = computeFleetIceReport('trial', { github: ['g'], cloudflare: ['c'] }, [row]);
     expect(report.observations).toEqual([{ agentId: 'g', route: 'direct', iceRttMs: 0 }]);
 });
+
+it('keeps large finite RTT medians numeric in both pooled and observer JSON', () => {
+    const sample = { agentId: 'g', route: 'direct' as const, iceRttMs: 1e308 };
+    const report = computeFleetIceReport('trial', { github: ['g'], cloudflare: ['c'] }, [sample, sample]);
+    const serialized = JSON.parse(JSON.stringify(report));
+    expect([serialized.routes[0].medianMs, serialized.coverage.observers[0].routes[0].medianMs]).toEqual([1e308, 1e308]);
+});

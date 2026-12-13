@@ -1,8 +1,20 @@
 import { expect, it } from 'vitest';
 
+import type { JsonComparisonObject } from '@shared-test/json-compare/compare-json-values.ts';
+import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
 import { computeMixedRtcReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 
-function createStart(agentId: string, local: string, remote: string) {
+interface TrialStart {
+    readonly row: JsonComparisonObject & {
+        ok: boolean;
+        fullResult: JsonComparisonObject & { value: { results: JsonComparisonObject[]; }; };
+    };
+    readonly event: JsonComparisonObject & { payload: { remotePeerId: string; data: { actor: string; marker: string; }; }; };
+    readonly send: JsonComparisonObject & { results: { result: { status: string; }; }[]; };
+    readonly connection: JsonComparisonObject & { sessionId: string; };
+}
+
+function createStart(agentId: string, local: string, remote: string): TrialStart {
     const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
     const event = {
         connection: 'absenceRtc',
@@ -153,3 +165,31 @@ it.each([{ status: 'failed' }, { replayed: true }, { recipeId: 'different' }])(
         expect(computeMixedRtcReceipts('trial', [github.row, cloudflare.row], []).passed).toBe(false);
     }
 );
+
+it.each([
+    { workspaceId: 'foreign' },
+    { roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'other' } }
+])('withholds both directions and fleet readiness for a foreign connection %j', (scope) => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    Object.assign(github.connection, scope);
+    const rows = [github.row, cloudflare.row];
+    const roster = { github: ['github-01'], cloudflare: ['cloudflare-02'] };
+    const events = [github, cloudflare].map(({ row, event }) => ({ agentId: row.agentId, value: event }));
+    expect.soft(computeMixedRtcReceipts('trial', rows, [])).toMatchObject({ passed: false, githubToCloudflare: false, cloudflareToGithub: false });
+    expect(computeFleetReceipts({ runId: 'trial', roster, rows, events })).toMatchObject({ passed: false, ready: 1, unavailableAgents: ['github-01'] });
+});
+
+it.each([{ status: 'failed' }, { replayed: true }])('rejects a contradictory successful child %j without losing unrelated controls', (contradiction) => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    const rows = [github.row, cloudflare.row];
+    const results = github.row.fullResult.value.results;
+    const stats = { commandId: 'rtc-absence-stats', ok: true, ...contradiction };
+    const fullResult = { ...github.row.fullResult, value: { results: [...results, stats] } };
+    const withStats = [{ ...github.row, fullResult }, cloudflare.row];
+    expect.soft(computeMixedRtcReceipts('trial', withStats, [])).toMatchObject({ passed: false, githubToCloudflare: true, cloudflareToGithub: true });
+
+    Object.assign(results[1], contradiction);
+    expect(computeMixedRtcReceipts('trial', rows, [])).toMatchObject({ passed: false, githubToCloudflare: false, cloudflareToGithub: true });
+});

@@ -62,14 +62,13 @@ export function decodeMixedStart(
     ) {
         return undefined;
     }
-    const { status = 'ok', replayed = false } = full;
     const { recipeId = MIXED_RECIPE_ID } = full.value;
     const results = full.value.results.filter(isJsonObject);
     return {
         results,
-        succeeded: start.ok === true && start.status === 'SUCCESS' && full.ok === true &&
-            status === 'ok' && replayed === false && recipeId === MIXED_RECIPE_ID &&
-            results.length === full.value.results.length && results.every((result) => result.ok === true)
+        succeeded: start.ok === true && start.status === 'SUCCESS' && isSuccessfulResult(full) &&
+            recipeId === MIXED_RECIPE_ID && results.length === full.value.results.length &&
+            results.every(isSuccessfulResult)
     };
 }
 
@@ -77,7 +76,9 @@ export function decodeConnection(runId: string, results: readonly JsonComparison
     const command = decodeCommand(results, 'rtc-absence-connect');
     const connection = command?.ok ? command.value : undefined;
     if (
-        !connection || connection.roomId !== runId || typeof connection.clientId !== 'string' ||
+        !connection || connection.roomId === undefined ||
+        !matchesFleetRoom(connection, { ...mixedRtcRoomScope, groupId: runId }) ||
+        typeof connection.clientId !== 'string' ||
         !connection.clientId.trim() || typeof connection.sessionId !== 'string' || !connection.sessionId.trim()
     ) {
         return undefined;
@@ -123,8 +124,13 @@ export function decodeCommand(
     const matches = results.filter((result) => result.commandId === commandId);
     const command = matches[0];
     return matches.length === 1 && isJsonObject(command.value)
-        ? { ok: command.ok === true, value: command.value }
+        ? { ok: isSuccessfulResult(command), value: command.value }
         : undefined;
+}
+
+function isSuccessfulResult(result: JsonComparisonObject): boolean {
+    const { ok, status = 'ok', replayed = false } = result;
+    return ok === true && status === 'ok' && replayed === false;
 }
 
 export function isJsonObject(value: JsonValue | undefined): value is JsonComparisonObject {
