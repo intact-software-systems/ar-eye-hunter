@@ -569,3 +569,152 @@ test('retry a preview when the browser initially refuses its graphics context', 
     await button(page, 'Swim').click();
     await expect(button(page, 'Choose world')).toBeVisible();
 });
+
+test('move a loop handle, undo once, then adjust it with keys and keep the other points', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Set swim path',
+            'Add left',
+            'Away',
+            'Add right'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const overlay = page.getByLabel('Edit loop in 3D');
+    const handle = button(page, 'Move point 1');
+    await expect(handle).toBeVisible();
+    await overlay.scrollIntoViewIfNeeded();
+    const point = async () => {
+        const b = (await handle.boundingBox())!;
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const origin = await point();
+    await page.mouse.move(origin.x, origin.y);
+    await page.mouse.down();
+    await page.mouse.move(origin.x - 17, origin.y, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await point()).x).toBeLessThan(origin.x - 6);
+    await expect(page.getByText('Swim loop · 3/32 points')).toBeVisible();
+    await button(page, 'Undo point').click();
+    await expect.poll(async () => (await point()).x).toBeCloseTo(origin.x, 0);
+    await handle.press('ArrowLeft');
+    const dialog = page.getByRole('dialog');
+    const picker = page.getByRole('combobox', { name: 'Point to move' });
+    expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await dialog.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+    await picture(page, 'move-loop');
+    await button(page, 'Place and build').click();
+    const fish = (await worldFile(page)).world.objects[0];
+    expect(fish.swim?.route).toEqual([{ x: fish.x - 1.5, z: fish.z, depth: .12 }, {
+        x: fish.x - 1,
+        z: fish.z - 1,
+        depth: .12
+    }, { x: fish.x, z: fish.z - 1, depth: .12 }]);
+});
+test('tap to move a loop point, reject land and retry without adding points', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Set swim path',
+            'Add left'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const overlay = page.getByLabel('Edit loop in 3D');
+    await button(page, 'Move point 1').click();
+    await overlay.click({ position: { x: 3, y: 3 } });
+    await expect(page.getByText('Keep the swim path in open water.')).toBeVisible();
+    const box = (await overlay.boundingBox())!;
+    await overlay.click({ position: { x: box.width / 2 + box.height / 8, y: box.height / 2 } });
+    await button(page, 'Place and build').click();
+    const fish = (await worldFile(page)).world.objects[0];
+    expect(fish.swim?.route).toHaveLength(1);
+    expect(fish.swim!.route[0].x).toBeGreaterThan(fish.x);
+});
+
+test('pick a covered dive point, rotate and undo the move in the new orientation', async ({ page }, info) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Set swim path',
+            'Add left',
+            'Dive'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const choice = page.getByRole('combobox', { name: 'Point to move' });
+    await choice.selectOption({ label: 'Point 1 · 0.12 m' });
+    const handle = button(page, 'Move point 1');
+    await expect(handle).toHaveAttribute('aria-pressed', 'true');
+    const overlay = page.getByLabel('Edit loop in 3D');
+    const rect = (await overlay.boundingBox())!;
+    const position = { x: rect.width / 2 + rect.height / 8, y: rect.height / 2 };
+    if (info.project.use.hasTouch) {
+        await overlay.tap({ position });
+    }
+    else {
+        await overlay.click({ position });
+    }
+    await expect(choice).toHaveValue('');
+    await button(page, 'Turn fish').click();
+    await button(page, 'Undo point').click();
+    await button(page, 'Place and build').click();
+    const fish = (await worldFile(page)).world.objects[0];
+    expect(fish.swim?.route).toEqual([.12, .32].map((depth) => ({ x: fish.x, z: fish.z + 1, depth })));
+});
+test('cancel a loop drag without changing the route or adding an undo step', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Set swim path',
+            'Add left'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const handle = button(page, 'Move point 1');
+    await handle.scrollIntoViewIfNeeded();
+    const rect = (await handle.boundingBox())!;
+    await handle.evaluate((node) =>
+        node.addEventListener(
+            'pointerdown',
+            (event) => node.setAttribute('data-pointer', String((event as PointerEvent).pointerId)),
+            { once: true }
+        )
+    );
+    await page.mouse.move(rect.x + 12, rect.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 40, rect.y + 12, { steps: 3 });
+    await handle.dispatchEvent('pointercancel', { pointerId: Number(await handle.getAttribute('data-pointer')) });
+    await page.mouse.up();
+    await button(page, 'Undo point').click();
+    await expect(button(page, 'Undo point')).toBeDisabled();
+});

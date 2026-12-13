@@ -15,10 +15,11 @@ interface PathProps {
     readonly setEditing: (open: boolean) => void;
     readonly fish: WorldObject;
     readonly route: readonly SwimPoint[];
+    readonly undo: () => void;
     readonly change: (route: readonly SwimPoint[]) => void;
 }
 
-export function SwimPath({ fish, route, change, editing, setEditing }: PathProps) {
+export function SwimPath({ fish, route, change, undo, editing, setEditing }: PathProps) {
     if (!editing) {
         return <button onClick={() => setEditing(true)}>Set swim path</button>;
     }
@@ -35,7 +36,7 @@ export function SwimPath({ fish, route, change, editing, setEditing }: PathProps
                     <circle r=".75" fill="white" />
                     <circle cx={(last.x - fish.x) * scale} cy={(last.z - fish.z) * scale} r=".6" fill="orange" />
                 </svg>
-                <span>Tap the preview to add a point. Depth {last.depth} m · Returns to start</span>
+                <span>Tap to add. Drag a point or select it and tap to move. Depth {last.depth} m</span>
             </div>
             <div className="row">
                 {directions.map((direction) => {
@@ -52,7 +53,7 @@ export function SwimPath({ fish, route, change, editing, setEditing }: PathProps
                         </button>
                     );
                 })}
-                <button disabled={!route.length} onClick={() => change(route.slice(0, -1))}>Undo point</button>
+                <button disabled={!route.length} onClick={undo}>Undo point</button>
                 <button
                     onClick={() => {
                         change([]);

@@ -4,6 +4,7 @@ import { swimIssue } from '../play/swim-issue.ts';
 import type { SwimPoint } from '../play/swim.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { LoopHandle } from './loop-handle.tsx';
 
 export function loopView(fish: WorldObject) {
     const radius = Math.max(3, ...fish.swim!.route.map((p) => Math.hypot(p.x - fish.x, p.z - fish.z, p.depth)));
@@ -13,7 +14,7 @@ export function loopView(fish: WorldObject) {
 export function LoopOverlay({ world, change }: { world: FjordWorld; change: (points: readonly SwimPoint[]) => void; }) {
     const fish = world.objects.at(-1)!;
     const [notice, setNotice] = useState('');
-    useEffect(() => setNotice(''), [fish]);
+
     const overlay = useRef<SVGSVGElement>(null);
     const [size, resize] = useState({ width: 1, height: 1 });
     useEffect(() => {
@@ -28,71 +29,118 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
     camera.rotation.set(view.pitch, 0, 0, 'YXZ');
     camera.updateMatrixWorld();
     const start = { x: fish.x, z: fish.z, depth: .12 };
-    const points = [start, ...route].map((p) => {
+
+    const [selected, select] = useState<number>();
+    const [drag, preview] = useState<{ index: number; x: number; y: number; }>();
+    useEffect(() => {
+        setNotice('');
+        select(undefined);
+        preview(undefined);
+    }, [fish]);
+    function commit(point: SwimPoint, index?: number) {
+        if (index === undefined && route.length >= 32) {
+            setNotice('Move a point or undo one to make room.');
+            return;
+        }
+        const points = [...route];
+        points[index ?? points.length] = point;
+        const issue = swimIssue({ ...fish, swim: { ...fish.swim!, mode: 'Follow path', route: points } }, world);
+        if (issue) {
+            setNotice(issue);
+            return;
+        }
+        change(points);
+    }
+    function place(x: number, y: number, index?: number) {
+        const depth = (index === undefined ? route.at(-1) : route[index])?.depth ?? start.depth;
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(2 * x / size.width - 1, 1 - 2 * y / size.height), camera);
+        const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), depth), new THREE.Vector3());
+        if (hit) {
+            commit({ x: Math.round(hit.x * 10) / 10, z: Math.round(hit.z * 10) / 10, depth }, index);
+        }
+    }
+    const points = [start, ...route].map((p, i) => {
+        if (drag && drag.index === i - 1) {
+            return drag;
+        }
         const pos = new THREE.Vector3(p.x, -p.depth, p.z).project(camera);
         return { x: (1 + pos.x) * size.width / 2, y: (1 - pos.y) * size.height / 2 };
     });
     return (
         <>
-            {notice && <span className="loop-notice" role="alert">{notice}</span>}{' '}
+            {(notice || selected !== undefined) && (
+                <span className="loop-notice" role="alert">{notice || 'Tap a new spot or use the arrow keys.'}</span>
+            )}
             <svg
                 ref={overlay}
                 className="loop-overlay"
                 aria-label="Edit loop in 3D"
                 onClick={(event) => {
-                    if (route.length >= 32) {
-                        return;
-                    }
                     const rect = event.currentTarget.getBoundingClientRect();
-                    const ray = new THREE.Raycaster();
-                    ray.setFromCamera(
-                        new THREE.Vector2(
-                            2 * (event.clientX - rect.left) / rect.width - 1,
-                            1 - 2 * (event.clientY - rect.top) / rect.height
-                        ),
-                        camera
-                    );
-                    const depth = route.at(-1)?.depth ?? start.depth;
-                    const hit = ray.ray.intersectPlane(
-                        new THREE.Plane(new THREE.Vector3(0, 1, 0), depth),
-                        new THREE.Vector3()
-                    );
-                    if (hit) {
-                        const points = [...route, {
-                            x: Math.round(hit.x * 10) / 10,
-                            z: Math.round(hit.z * 10) / 10,
-                            depth
-                        }];
-                        const issue = swimIssue({
-                            ...fish,
-                            swim: { ...fish.swim!, mode: 'Follow path', route: points }
-                        }, world);
-                        if (issue) {
-                            setNotice(issue);
-                            return;
-                        }
-                        change(points);
-                    }
+                    place(event.clientX - rect.left, event.clientY - rect.top, selected);
                 }}
             >
                 <polygon
                     points={points.map((p) => p.x + ',' + p.y).join(' ')}
-                    stroke="var(--mint)"
-                    strokeWidth="3"
+                    stroke="white"
+                    strokeDasharray="5 4"
+                    strokeWidth="2.5"
                     fill="none"
                 />
-                {points.map((p, index) => (
-                    <circle
+                {points.map((p, i) => {
+                    const next = points[(i + 1) % points.length];
+                    const dx = next.x - p.x, dy = next.y - p.y;
+                    if (Math.hypot(dx, dy) < 28) {
+                        return null;
+                    }
+                    return (
+                        <path
+                            key={i}
+                            fill="white"
+                            d="M-5,-5 L6,0 L-5,5 L-2,0Z"
+                            transform={'translate(' + (p.x + dx / 2) + ' ' + (p.y + dy / 2) + ') rotate(' +
+                                Math.atan2(dy, dx) * 180 / Math.PI + ')'}
+                        />
+                    );
+                })}
+                <circle cx={points[0].x} cy={points[0].y} r="5" stroke="#102033" strokeWidth="2" fill="white" />
+                {route.map((point, index) => (
+                    <LoopHandle
                         key={index}
-                        cx={p.x}
-                        cy={p.y}
-                        r="5"
-                        stroke="#102033"
-                        strokeWidth="2"
-                        fill={index === route.length ? 'orange' : 'white'}
+                        index={index}
+                        position={points[index + 1]}
+                        selected={selected === index}
+                        choose={() => {
+                            setNotice('');
+                            select(selected === index ? undefined : index);
+                        }}
+                        nudge={(x, z) => commit({ ...point, x: point.x + x, z: point.z + z }, index)}
+                        move={(x, y) => preview({ index, x, y })}
+                        cancel={() => preview(undefined)}
+                        drop={(x, y) => {
+                            preview(undefined);
+                            place(x, y, index);
+                        }}
                     />
                 ))}
             </svg>
+            {route.length > 0 && (
+                <select
+                    className="loop-picker"
+                    aria-label="Point to move"
+                    value={selected ?? ''}
+                    onChange={(event) => {
+                        setNotice('');
+                        select(event.target.value === '' ? undefined : Number(event.target.value));
+                    }}
+                >
+                    <option value="">Move point…</option>
+                    {route.map((point, index) => (
+                        <option key={index} value={index}>Point {index + 1} · {point.depth} m</option>
+                    ))}
+                </select>
+            )}
         </>
     );
 }

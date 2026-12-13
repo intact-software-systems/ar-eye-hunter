@@ -8,11 +8,12 @@ import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { PersonalityPicker } from './personality-picker.tsx';
 import { hasReleaseSite, prepareIsland, releaseDestinations, type Destination } from './prepare-island.ts';
-import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
+import { ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 import { SwimRecipe } from './swim-recipe.tsx';
 import { SwimmerParts } from './swimmer-parts.tsx';
+import { useSwimRoutes } from './use-swim-routes.ts';
 import './swim-workshop.css';
 
 interface WorkshopProps {
@@ -35,13 +36,10 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
     const [open, setOpen] = useState(false);
     const [destination, setDestination] = useState<Destination>('Archipelago');
     const [placements, setPlacements] = useState(new Map<Destination, readonly ReleasePosition[]>());
-    const [routes, setRoutes] = useState(new Map<Destination, readonly SwimPoint[]>());
-    const route = step === 3 ? routes.get(destination) ?? emptyRoute : emptyRoute;
-    function setRoute(points: readonly SwimPoint[]) {
-        setRoutes((previous) => new Map(previous).set(destination, points));
-    }
+    const routes = useSwimRoutes(destination);
+    const route = step === 3 ? routes.route : emptyRoute;
     function choose(name: Destination) {
-        setDrawingLoop(!!routes.get(name)?.length);
+        setDrawingLoop(routes.has(name));
         setDestination(name);
         setStep(3);
     }
@@ -105,7 +103,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                 onClick={() => {
                     setDesign(undefined);
                     setStep(0);
-                    setRoutes(new Map());
+                    routes.reset();
                     setPlacements(new Map());
                     setDestination('Archipelago');
                     setOpen(true);
@@ -138,7 +136,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                                     paused={paused}
                                     quality={studio.graphics.choice}
                                     placement={step === 3}
-                                    editLoop={step === 3 && drawingLoop ? setRoute : undefined}
+                                    editLoop={step === 3 && drawingLoop ? routes.change : undefined}
                                 />
                             )}
 
@@ -194,7 +192,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                                     history={trial.history}
                                     sites={trial.sites}
                                     change={(history) => {
-                                        setRoute(moveLoop(route, trial.history.at(-1)!, history.at(-1)!));
+                                        routes.move(trial.history.at(-1)!, history.at(-1)!);
                                         setPlacements((previous) => new Map(previous).set(destination, history));
                                     }}
                                 />
@@ -203,7 +201,8 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                                     setEditing={setDrawingLoop}
                                     fish={trial.fish}
                                     route={route}
-                                    change={setRoute}
+                                    change={routes.change}
+                                    undo={routes.undo}
                                 />
                                 <span>{world.name} · {trial.fish.swim.mode}</span>
                                 <small>
