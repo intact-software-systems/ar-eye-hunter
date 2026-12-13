@@ -4,6 +4,8 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { RemoteClockObservation } from '@shared/resilience/remote-clock.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { isRetryableApiViewStatus } from '../../api/read-api-view.ts';
+
 export interface ReadServerClockSampleInput {
     readonly baseUrl: string;
     readonly expectedServerPeerId: string;
@@ -20,6 +22,9 @@ export interface ServerClockReadFailure {
     readonly cause: Error;
 }
 
+/** Fresh acquisition may recover without relaxing the clock policy. */
+export class TransientClockError extends Error {}
+
 export async function readServerClockSample(
     input: ReadServerClockSampleInput,
     dependencies: ServerClockSampleDependencies
@@ -34,9 +39,11 @@ export async function readServerClockSample(
             signal: input.signal
         });
         if (!response.ok) {
+            // An anonymous clock request carries no account authority.
+            const Failure = isRetryableApiViewStatus(response.status) ? TransientClockError : Error;
             return Either.ofLeft({
                 code: 'http',
-                cause: new Error(`Server clock request returned HTTP ${response.status}.`)
+                cause: new Failure(`Server clock request returned HTTP ${response.status}.`)
             });
         }
         const value: ApiJsonValue = await response.json();
@@ -56,6 +63,10 @@ export async function readServerClockSample(
     }
     catch (error) {
         const code = input.signal?.aborted ? 'aborted' : error instanceof SyntaxError ? 'invalid-response' : 'network';
-        return Either.ofLeft({ code, cause: toError(error) });
+        const cause = toError(error);
+        return Either.ofLeft({
+            code,
+            cause: code === 'network' ? new TransientClockError(cause.message, { cause }) : cause
+        });
     }
 }

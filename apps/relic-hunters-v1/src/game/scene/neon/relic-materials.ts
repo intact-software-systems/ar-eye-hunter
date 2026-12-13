@@ -48,7 +48,6 @@ export interface FacilityMaterials {
     readonly floor: PBRMaterial;
     readonly floorPanel: PBRMaterial;
     readonly wall: PBRMaterial;
-    readonly glass: PBRMaterial;
     readonly corridor: PBRMaterial;
     readonly cyan: PBRMaterial;
     readonly magenta: PBRMaterial;
@@ -57,7 +56,6 @@ export interface FacilityMaterials {
     readonly green: PBRMaterial;
     readonly danger: PBRMaterial;
     readonly white: PBRMaterial;
-    readonly avatarCore: PBRMaterial;
 }
 
 const FACILITY_MATERIAL_DEFINITIONS: Readonly<Record<keyof FacilityMaterials, Omit<PbrMaterialInput, 'scene'>>> = {
@@ -65,43 +63,35 @@ const FACILITY_MATERIAL_DEFINITIONS: Readonly<Record<keyof FacilityMaterials, Om
         name: 'next-floor',
         albedo: RELIC_NEON_THEME.floor,
         emissive: '#18344a',
-        emissiveScale: 0.26,
+        emissiveScale: 0.02,
         metallic: 0.34,
         roughness: 0.22,
         alpha: 1
     },
     floorPanel: {
         name: 'next-floor-panel',
-        albedo: RELIC_NEON_THEME.floorPanel,
+        albedo: '#ffffff',
         emissive: '#20536b',
-        emissiveScale: 0.36,
+        emissiveScale: 0.012,
         metallic: 0.42,
-        roughness: 0.2,
+        roughness: 0.61,
         alpha: 1
     },
     wall: {
         name: 'next-wall',
         albedo: RELIC_NEON_THEME.graphiteLift,
         emissive: '#101c2c',
-        emissiveScale: 0.15,
+        emissiveScale: 0.006,
         metallic: 0.36,
         roughness: 0.45,
         alpha: 1
     },
-    glass: {
-        name: 'next-hologlass',
-        albedo: RELIC_NEON_THEME.glass,
-        emissive: '#0e3447',
-        emissiveScale: 0.52,
-        metallic: 0.05,
-        roughness: 0.08,
-        alpha: 0.34
-    },
+
     corridor: {
         name: 'next-corridor',
         albedo: RELIC_NEON_THEME.graphite,
         emissive: '#152d40',
-        emissiveScale: 0.22,
+        emissiveScale: 0.03,
         metallic: 0.48,
         roughness: 0.28,
         alpha: 1
@@ -168,15 +158,6 @@ const FACILITY_MATERIAL_DEFINITIONS: Readonly<Record<keyof FacilityMaterials, Om
         metallic: 0.08,
         roughness: 0.16,
         alpha: 1
-    },
-    avatarCore: {
-        name: 'next-avatar-core',
-        albedo: '#172434',
-        emissive: '#25445c',
-        emissiveScale: 0.12,
-        metallic: 0.36,
-        roughness: 0.38,
-        alpha: 1
     }
 };
 
@@ -185,7 +166,6 @@ export function createFacilityMaterials(scene: Scene): FacilityMaterials {
         floor: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.floor }),
         floorPanel: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.floorPanel }),
         wall: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.wall }),
-        glass: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.glass }),
         corridor: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.corridor }),
         cyan: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.cyan }),
         magenta: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.magenta }),
@@ -193,9 +173,47 @@ export function createFacilityMaterials(scene: Scene): FacilityMaterials {
         amber: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.amber }),
         green: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.green }),
         danger: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.danger }),
-        white: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.white }),
-        avatarCore: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.avatarCore })
+        white: createPbrMaterial({ scene, ...FACILITY_MATERIAL_DEFINITIONS.white })
     };
+}
+
+export function createVaultFloor(scene: Scene): DynamicTexture {
+    const texture = new DynamicTexture('compass-inlay', 1024, scene, true);
+    const drawing = texture.getContext();
+    drawing.fillStyle = '#071116';
+    drawing.fillRect(0, 0, 1024, 1024);
+    for (let x = 0; x < 1024; x += 128) {
+        for (let y = 0; y < 1024; y += 128) {
+            const tile = drawing.createLinearGradient(x, y, x + 92, y + 128);
+            tile.addColorStop(0, '#264051');
+            tile.addColorStop(1, RELIC_NEON_THEME.floorPanel);
+            drawing.fillStyle = tile;
+            drawing.fillRect(x + 1, y + 1, 126, 126);
+            drawing.fillStyle = '#739297';
+            drawing.fillRect(x + 3, y + 2, 122, 1);
+            drawing.fillRect(x + 8, y + 9, 4, 4);
+            drawing.fillRect(x + 116, y + 116, 4, 4);
+        }
+    }
+    drawing.translate(512, 512);
+    drawing.lineWidth = 3;
+    for (const radius of [189, 199, 232, 363, 380]) {
+        drawing.strokeStyle = radius === 199 ? '#83f7ff' : '#e0ac5e';
+        drawing.beginPath();
+        drawing.arc(0, 0, radius, 0, 2 * Math.PI);
+        drawing.stroke();
+    }
+    for (let index = 0; index < 96; index++) {
+        drawing.fillStyle = index % 12 === 0 ? '#ffe781' : '#96c7ce';
+        drawing.fillRect(-2, 205, 4, index % 4 === 0 ? 24 : 11);
+        drawing.rotate(Math.PI / 48);
+    }
+    drawing.strokeStyle = '#c09856';
+    drawing.strokeRect(-268, -268, 536, 536);
+    drawing.rotate(Math.PI / 4);
+    drawing.strokeRect(-268, -268, 536, 536);
+    texture.update();
+    return texture;
 }
 
 export function createTextMaterial(
@@ -212,10 +230,10 @@ export function createTextMaterial(
     drawing.lineWidth = 6;
     drawing.strokeRect(8, 8, 752, 240);
     drawing.fillStyle = options.accent;
-    drawing.font = '700 46px monospace';
+    drawing.font = '700 62px monospace';
     drawing.fillText(options.title, 34, 74);
     drawing.fillStyle = '#e6fbff';
-    drawing.font = '600 34px monospace';
+    drawing.font = '600 41px monospace';
     writeWrappedText({ drawing: drawing, text: options.detail, x: 34, y: 132, maxWidth: 700, lineHeight: 42 });
     texture.update();
     return createLabelMaterial(scene, `${name}-material`, texture);
@@ -223,8 +241,8 @@ export function createTextMaterial(
 
 export function createLabelMaterial(scene: Scene, name: string, texture: DynamicTexture): StandardMaterial {
     const material = new StandardMaterial(name, scene);
-    material.diffuseTexture = texture;
-    material.emissiveColor = Color3.White();
+    material.emissiveTexture = texture;
+    material.diffuseColor = Color3.Black();
     material.disableLighting = true;
     material.backFaceCulling = false;
     return material;

@@ -31,7 +31,6 @@ export function RelicFloatingHud({ game, turn, preferences, playback }: RelicOve
             {view.lowHealthWarning && (
                 <div className="low-health-banner" role="alert">{view.lowHealthWarning.message}</div>
             )}
-            {turn.planning && <RelicKeyboardHints />}
             {choosing && (
                 <div className="action-nudge" aria-live="polite">
                     {view.currentRoom
@@ -42,33 +41,6 @@ export function RelicFloatingHud({ game, turn, preferences, playback }: RelicOve
             {game.snapshot && <SceneMinimapOverlay snapshot={game.snapshot} localPlayerId={game.playerId} />}
             <RelicPhaseAnnouncements playback={playback} />
         </>
-    );
-}
-
-function RelicKeyboardHints() {
-    return (
-        <div className="controls-hud" aria-hidden="true">
-            <span>
-                <kbd>W</kbd>
-                <kbd>A</kbd>
-                <kbd>S</kbd>
-                <kbd>D</kbd> Move
-            </span>
-            <span>
-                <kbd>Q</kbd>
-                <kbd>E</kbd> Turn
-            </span>
-            <span>
-                <kbd>1</kbd>–<kbd>4</kbd> Pick action
-            </span>
-            <span>
-                <kbd>←</kbd>
-                <kbd>→</kbd> Target
-            </span>
-            <span>
-                <kbd>↵</kbd> Submit
-            </span>
-        </div>
     );
 }
 
@@ -157,6 +129,10 @@ function RelicHelpDialog({ close }: RelicHelpDialogProps) {
                 <div className="help-grid">
                     <kbd>WASD</kbd>
                     <span>Move in 3D scene</span>
+                    <kbd>Q / E</kbd>
+                    <span>Turn, or pick up a nearby relic with E</span>
+                    <kbd>← / →</kbd>
+                    <span>Change target</span>
                     <kbd>Mouse</kbd>
                     <span>Look around</span>
                     <kbd>1 – 4</kbd>

@@ -1,13 +1,18 @@
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import type { SelectedViewWatch } from '@shared-web/browser/api/selected-view-watch.ts';
+import { SelectedViewWatch } from '@shared-web/browser/api/selected-view-watch.ts';
+import { writeSelectedViewWatch } from '@shared-web/browser/api/write-selected-view-watch.ts';
+import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
+import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { decodeGroupSessionPreview } from '@shared/api/group-sessions/decode-group-session-preview.ts';
 import { toGroupSessionTiming, type GroupSessionPage, type GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 const scope = { applicationId: 'game', workspaceId: 'default' };
 const ref = { ...scope, groupId: 'friday' };
@@ -28,6 +33,38 @@ const preview: GroupSessionPreview = {
 };
 const alice: AuthSession = { clientId: 'alice', sessionId: 'alice-session', username: 'alice', accessToken: 'test', expiresAtEpochMs: 9_999_999_999_999 };
 const cleanups: (() => void)[] = [];
+
+async function offlineResponse(): Promise<Response> {
+    throw new TypeError('Failed to fetch');
+}
+
+async function interruptedResponse(): Promise<Response> {
+    return new Response(
+        new ReadableStream({
+            pull(controller) {
+                controller.error(new TypeError('Response interrupted'));
+            }
+        })
+    );
+}
+
+async function slowClockResponse(): Promise<Response> {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+}
+
+async function readClockConnection(signal: AbortSignal): Promise<string> {
+    const session = await startDefaultBrowserServerClockSession({
+        baseUrl: 'https://api.example.test',
+        serverPeerId: 'server',
+        readSocket: () => undefined,
+        signal,
+        renewalDiagnostics: () => {}
+    });
+    await session.close();
+    return 'connection-2';
+}
+
 afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
     vi.useRealTimers();
@@ -55,6 +92,7 @@ function createScheduleTestApi(): ScheduleTestApi {
 class ScheduleBrowserFixture {
     readonly owner: RallarScheduledSessions;
     readonly api = createScheduleTestApi();
+    readonly readConnectionGeneration = vi.fn<RallarScheduledSessions.Dependencies['readConnectionGeneration']>(() => Promise.resolve('connection-1'));
     readonly watch: ScheduleTestWatch = {
         select: vi.fn(() => Promise.resolve()),
         release: vi.fn(() => Promise.resolve())
@@ -98,7 +136,7 @@ class ScheduleBrowserFixture {
             api: this.api,
             activity: { isActive: () => this.active, onChange: (listener) => this.activity.subscribe(listener).unsubscribe },
             watch: this.watch,
-            readConnectionGeneration: () => Promise.resolve('connection-1'),
+            readConnectionGeneration: this.readConnectionGeneration,
             onChanged: (listener) => this.changes.subscribe(listener).unsubscribe,
             timers: createDefaultTimers(),
             createId: () => crypto.randomUUID()
@@ -108,6 +146,14 @@ class ScheduleBrowserFixture {
 
     notifyChange(): void {
         this.changes.publishLatest(undefined);
+    }
+
+    useHttpWatch(): void {
+        const watch = new SelectedViewWatch({
+            createId: () => crypto.randomUUID(),
+            change: (input) => writeSelectedViewWatch({ ...scope, family: 'session-preview' }, input)
+        });
+        this.watch.select.mockImplementation((input) => watch.select(input));
     }
 
     changeActivity(value: boolean): void {
@@ -131,7 +177,9 @@ describe('scheduled-session browser ownership', () => {
         test.api.list.mockResolvedValue({ sessions: [{ ...invitation, serverNowEpochMs: 1_010 }], nextKey: null });
         await test.owner.refresh();
         const confirmed = { ...invitation, participation: 'standby-waiting' as const };
-        test.api.change.mockImplementation(async () => { test.api.list.mockResolvedValue({ sessions: [confirmed], nextKey: null }); });
+        test.api.change.mockImplementation(async () => {
+            test.api.list.mockResolvedValue({ sessions: [confirmed], nextKey: null });
+        });
         await test.owner.act('confirm-standby', null, reviewed);
         expect(test.owner.getState().sessions).toEqual([confirmed]);
         const switched = { ...invitation, previousStandbyRoom: { ...ref, groupId: 'other' } };
@@ -159,6 +207,8 @@ describe('scheduled-session browser ownership', () => {
     it('does not poll and refreshes from a scoped notification or foreground restoration', async () => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();
+        const attendance = { checkedIn: 1, awaitingEntry: 0, offered: 0, waiting: 0, nextDeadlineEpochMs: preview.serverNowEpochMs };
+        test.api.list.mockResolvedValueOnce({ sessions: [{ ...preview, attendance }], nextKey: null });
         await test.owner.start();
         await vi.advanceTimersByTimeAsync(60_000);
         expect(test.api.list).toHaveBeenCalledOnce();
@@ -209,6 +259,240 @@ describe('scheduled-session browser ownership', () => {
         await vi.advanceTimersByTimeAsync(2_999_000);
         expect(test.api.list).toHaveBeenCalledTimes(2);
         expect(test.owner.getState().sessions[0]?.timing.phase).toBe('lobby');
+    });
+
+    it.each([
+        { connection: 'connected', sample: null },
+        { connection: 'slow clock', sample: slowClockResponse },
+        { connection: 'clock HTTP 503', sample: async () => new Response(null, { status: 503 }) },
+        { connection: 'clock offline', sample: offlineResponse },
+        { connection: 'clock response interrupted', sample: interruptedResponse }
+    ])('refreshes host attendance at the observed expiry without a session notice ($connection)', async ({ connection, sample }) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(50_000);
+        const test = new ScheduleBrowserFixture();
+        const serverNowEpochMs = 3_100_000;
+        const attendance = { checkedIn: 2, awaitingEntry: 0, offered: 1, waiting: 0, nextDeadlineEpochMs: serverNowEpochMs + 60_000 };
+        const hosted = { ...preview, timing: toGroupSessionTiming(schedule, serverNowEpochMs), serverNowEpochMs, attendance };
+        const directoryEntry = { ...preview, roomRef: { ...ref, groupId: 'another' } };
+        test.api.list.mockResolvedValue({ sessions: [directoryEntry], nextKey: null });
+        test.api.read.mockResolvedValueOnce(hosted).mockResolvedValue({
+            ...hosted,
+            serverNowEpochMs: attendance.nextDeadlineEpochMs,
+            attendance: { ...attendance, offered: 0, nextDeadlineEpochMs: null }
+        });
+        await test.owner.start();
+        await test.owner.select(ref);
+        await vi.advanceTimersByTimeAsync(59_999);
+        expect(test.owner.getState().selected?.attendance?.offered).toBe(1);
+        if (sample) {
+            const samples = vi.spyOn(globalThis, 'fetch').mockImplementation(sample);
+            cleanups.push(() => samples.mockRestore());
+            test.readConnectionGeneration.mockImplementationOnce(readClockConnection);
+        }
+        await vi.advanceTimersByTimeAsync(1);
+        if (sample) {
+            if (connection === 'slow clock') {
+                await vi.advanceTimersByTimeAsync(6_000);
+            }
+            expect(test.owner.getState()).toMatchObject({
+                sessions: [directoryEntry],
+                selected: null,
+                error: connection === 'slow clock' ? 'Remote clock request exceeds the allowed round-trip time.' : expect.any(String)
+            });
+            await vi.advanceTimersByTimeAsync(24_000);
+        }
+        expect(test.owner.getState()).toMatchObject({ selected: { attendance: { offered: 0, nextDeadlineEpochMs: null } }, error: null });
+        const reads = test.api.read.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.api.read).toHaveBeenCalledTimes(reads);
+    });
+
+    it.each([
+        { failure: 'HTTP 401', response: new Response(null, { status: 401 }) },
+        { failure: 'invalid JSON', response: new Response('{') },
+        { failure: 'wrong peer', response: Response.json({ serverPeerId: 'another', serverNowEpochMs: 10_000 }) }
+    ])('keeps the account but stops preview retries on a public clock refusal ($failure)', async ({ response }) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const samples = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+        cleanups.push(() => samples.mockRestore());
+        test.readConnectionGeneration.mockImplementationOnce(readClockConnection);
+        await test.owner.refresh();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: expect.any(String) });
+    });
+
+    it.each([
+        ['watch', 'offline'],
+        ['watch', 'interrupted'],
+        ['read', 'offline'],
+        ['read', 'interrupted']
+    ])('recovers a selected preview after the %s exhausts transport retries (%s)', async (operation, fault) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        if (operation === 'watch') {
+            test.useHttpWatch();
+        }
+        else {
+            test.api.read.mockImplementation(scheduledSessionHttpApi.read);
+        }
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(
+            fault === 'interrupted' ? interruptedResponse : offlineResponse
+        );
+        cleanups.push(() => requests.mockRestore());
+        const refresh = test.owner.refresh();
+        await vi.advanceTimersByTimeAsync(1_500);
+        await refresh;
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: expect.any(String) });
+        requests.mockImplementation(async (url) => {
+            const requestId = String(url).split('/').at(-1);
+            return Response.json(operation === 'read' ? preview : { status: 'applied', resourceId: ref.groupId, registrationId: requestId, requestId });
+        });
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ selected: preview, error: null });
+    });
+
+    it.each(['recover', 'stop', 'replace', 'refused'] as const)('limits preview recovery to the current authorized selection after %s', async (outcome) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const failure = new ApiHttpError('GET', '/session', outcome === 'refused' ? 403 : 503, 'Preview unavailable');
+        test.api.read.mockRejectedValueOnce(failure);
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: failure.message });
+
+        if (outcome === 'stop') {
+            test.owner.stop();
+        }
+        if (outcome === 'replace') {
+            const replacement = { ...preview, roomRef: { ...ref, groupId: 'replacement' } };
+            test.api.read.mockResolvedValue(replacement);
+            await test.owner.select(replacement.roomRef);
+            expect(test.owner.getState().selected).toEqual(replacement);
+        }
+        const before = test.api.read.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(30_000);
+        if (outcome === 'recover') {
+            expect(test.owner.getState()).toMatchObject({ selected: preview, error: null });
+        }
+        else {
+            expect(test.api.read).toHaveBeenCalledTimes(before);
+        }
+    });
+
+    it.each(['wrong room', 'invalid payload'])('does not retry a rejected preview with %s', async (reason) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        test.api.read.mockImplementation(async () =>
+            reason === 'wrong room' ? { ...preview, roomRef: { ...ref, groupId: 'another' } } : decodeGroupSessionPreview({})
+        );
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: expect.any(String) });
+        const before = test.api.read.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(test.api.read).toHaveBeenCalledTimes(before);
+    });
+
+    it('clears private sessions and uncertain writes when preview recovery loses account authority', async () => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const submitted: RallarScheduledSessions.CreateRequest[] = [];
+        test.api.create.mockImplementation(async ({ request }) => {
+            submitted.push(request);
+            throw new Error('Response lost');
+        });
+        const session = { displayName: 'Friday', startsAtEpochMs: schedule.startsAtEpochMs, maxPlayers: 4 };
+        await test.owner.create(session);
+        test.api.read.mockRejectedValueOnce(new ApiHttpError('GET', '/session', 503, 'Unavailable'))
+            .mockRejectedValueOnce(new ApiHttpError('GET', '/session', 401, 'Expired'));
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], retryPending: true });
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [], retryPending: false });
+        await test.owner.retry();
+        expect(submitted).toEqual([expect.objectContaining(session)]);
+    });
+
+    it.each(['watch', 'create', 'change'])('clears private state on a %s 401 without resubmitting the refused request', async (operation) => {
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const session = { displayName: 'Friday', startsAtEpochMs: schedule.startsAtEpochMs, maxPlayers: 4 };
+        if (operation === 'watch') {
+            test.useHttpWatch();
+            test.api.create.mockRejectedValueOnce(new Error('Response lost'));
+            await test.owner.create(session);
+            expect(test.owner.getState().retryPending).toBe(true);
+        }
+        test.api.create.mockImplementation(scheduledSessionHttpApi.create);
+        test.api.change.mockImplementation(scheduledSessionHttpApi.change);
+        const responses: number[] = [];
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+            const status = responses.length === 0 ? 401 : 503;
+            responses.push(status);
+            return new Response(null, { status });
+        });
+        cleanups.push(() => requests.mockRestore());
+        if (operation === 'watch') {
+            await test.owner.refresh();
+        }
+        else if (operation === 'create') {
+            await test.owner.create(session);
+        }
+        else {
+            await test.owner.act('reserve');
+        }
+        const refused = test.owner.getState();
+        await test.owner.retry();
+        expect(refused).toMatchObject({ selected: null, sessions: [], retryPending: false });
+        expect(responses).toEqual([401]);
+    });
+
+    it.each([
+        { problem: 'malformed page', page: {} },
+        { problem: 'wrong scope', page: { sessions: [{ ...preview, roomRef: { ...ref, workspaceId: 'another' } }], nextKey: null } },
+        { problem: 'repeated cursor', page: { sessions: [preview], nextKey: 'again' } }
+    ])('stops automatic directory reads after a $problem', async ({ page }) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        test.api.list.mockResolvedValueOnce({ sessions: [preview], nextKey: 'next' });
+        await test.owner.start();
+        test.api.list.mockImplementation(scheduledSessionHttpApi.list);
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(page));
+        cleanups.push(() => requests.mockRestore());
+        await test.owner.loadMore();
+        const failed = test.owner.getState();
+        expect(failed).toMatchObject({ sessions: [], error: expect.any(String) });
+        requests.mockImplementation(async () => Response.json({ sessions: [preview], nextKey: null }));
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(test.owner.getState()).toEqual(failed);
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ sessions: [preview], error: null });
+    });
+
+    it('automatically recovers the directory after transport retries run out', async () => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        test.api.list.mockImplementation(scheduledSessionHttpApi.list);
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(offlineResponse);
+        cleanups.push(() => requests.mockRestore());
+        const start = test.owner.start();
+        await vi.advanceTimersByTimeAsync(1_500);
+        await start;
+        expect(test.owner.getState()).toMatchObject({ sessions: [], error: expect.any(String) });
+        requests.mockImplementation(async () => Response.json({ sessions: [preview], nextKey: null }));
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ sessions: [preview], error: null });
     });
 
     it('does not postpone the lobby boundary when a local command fails just before it', async () => {
@@ -412,13 +696,21 @@ it('accepts the reviewed standby offer without entering and identifies the seat 
         activeRoom = ref;
         return { status: 'entered', destination: null, principalId: alice.clientId, failure: null };
     });
-    test.api.read.mockResolvedValue({ ...preview, standbyOpen: true, participation: 'standby-offered',
-        offer: { revision: 7, expiresAtEpochMs: 9_000 }, previousSeatRoom });
+    test.api.read.mockResolvedValue({
+        ...preview,
+        standbyOpen: true,
+        participation: 'standby-offered',
+        offer: { revision: 7, expiresAtEpochMs: 9_000 },
+        previousSeatRoom
+    });
     await test.owner.start();
     await test.owner.select(ref);
     await test.owner.act('accept-standby');
     expect(test.api.change.mock.lastCall?.[0].request).toMatchObject({
-        action: 'accept-standby', expectedScheduleRevision: 1, offerRevision: 7, previousSeatRoom
+        action: 'accept-standby',
+        expectedScheduleRevision: 1,
+        offerRevision: 7,
+        previousSeatRoom
     });
     expect(activeRoom).toEqual(previousSeatRoom);
 });

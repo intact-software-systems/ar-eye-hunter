@@ -10,6 +10,7 @@ export function computeRuntimeStateGuardedBatchWrite(
 ): RuntimeStateGuardedBatchWrite {
     return {
         ...batch,
+        hasCurrentValueUpdate: batch.effects.some((effect) => effect.operation === 'update-current-value'),
         guardSqlDescriptor: computeSqlDescriptor(batch.guard),
         effectSqlDescriptors: batch.effects.map(computeSqlDescriptor)
     };

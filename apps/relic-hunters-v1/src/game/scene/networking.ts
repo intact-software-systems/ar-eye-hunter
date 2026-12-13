@@ -35,7 +35,7 @@ import {
     RELIC_MOTION_MIN_ROTATION_DELTA,
     RELIC_MOTION_SEND_CADENCE_MS
 } from './motionTuning.ts';
-import { roomWorldPosition } from './rooms.ts';
+import { facilityRoomPosition } from './relic-scene-model.ts';
 
 const POS_MAX_AGE_MS = 2500;
 export const RELIC_MOTION_PROTOCOL = 'relic.motion.v2';
@@ -316,7 +316,7 @@ export function resolveRelicMotionPosition(
     if (!room) {
         return undefined;
     }
-    const world = roomWorldPosition(room);
+    const world = facilityRoomPosition(room);
     return [world.x + update.ox, update.y, world.z + update.oz];
 }
 
@@ -421,7 +421,7 @@ function resolveRelicLocalMotionSample(
     if (!room) {
         return undefined;
     }
-    const world = roomWorldPosition(room);
+    const world = facilityRoomPosition(room);
     return {
         roomRef,
         playerId: localPlayer.playerId,

@@ -6,6 +6,7 @@ import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
@@ -36,6 +37,10 @@ export namespace AuthenticatedResource {
     /** Adapters validate account, scope and command binding before accepting any response. */
     export interface Api<View, Request> {
         read(input: ReadInput): Promise<View>;
+        /** A view whose adapter separates transport and decoding failures can narrow automatic recovery. */
+        readonly shouldRetryRead?: (error: Error) => boolean;
+        /** A composite view may keep a current directory when its selected resource failed to load. */
+        shouldRetryPartialRead?(view: View): boolean;
         change(input: ChangeInput<Request>): Promise<string | null>;
     }
     export interface Dependencies {
@@ -60,7 +65,7 @@ export class AuthenticatedResource<View, Request> {
     private readonly dependencies: AuthenticatedResource.Dependencies;
     private readonly config: AuthenticatedResource.Config;
     private readonly api:
-        & Pick<AuthenticatedResource.Api<View, Request>, 'read'>
+        & Omit<AuthenticatedResource.Api<View, Request>, 'change'>
         & Partial<Pick<AuthenticatedResource.Api<View, Request>, 'change'>>;
     private readonly notifications = new SynchronousNotifications<AuthenticatedResource.State<View>>((error) =>
         console.error('Authenticated resource listener failed', error)
@@ -81,7 +86,7 @@ export class AuthenticatedResource<View, Request> {
     constructor(
         dependencies: AuthenticatedResource.Dependencies,
         config: AuthenticatedResource.Config,
-        api: [Request] extends [never] ? Pick<AuthenticatedResource.Api<View, Request>, 'read'> :
+        api: [Request] extends [never] ? Omit<AuthenticatedResource.Api<View, Request>, 'change'> :
             AuthenticatedResource.Api<View, Request>
     ) {
         this.dependencies = dependencies;
@@ -214,16 +219,20 @@ export class AuthenticatedResource<View, Request> {
         }
     }
 
+    #isCurrentRead(attempt: AuthenticatedResource.ReadInput, revision: number): boolean {
+        return this.current(attempt) && revision === this.revision;
+    }
+
     private async readCurrent(attempt: AuthenticatedResource.ReadInput, revision: number): Promise<void> {
-        if (!this.current(attempt) || revision !== this.revision) {
+        if (!this.#isCurrentRead(attempt, revision)) {
             return;
         }
         // Only a streamed view can replace the state while this read is in flight.
         const previousView = this.state.view;
         try {
             const view = await this.api.read(attempt);
-            if (this.current(attempt) && revision === this.revision) {
-                this.endReadRetries();
+            if (this.#isCurrentRead(attempt, revision)) {
+                this.updateReadRecovery(this.api.shouldRetryPartialRead?.(view));
                 this.publish({
                     ...this.state,
                     view: this.resolveReadView(view, attempt),
@@ -232,19 +241,15 @@ export class AuthenticatedResource<View, Request> {
             }
         }
         catch (error) {
-            if (this.current(attempt) && revision === this.revision) {
+            if (this.#isCurrentRead(attempt, revision)) {
                 const failure = toError(error);
                 this.invalidateLostAuthority(failure);
-                const retryable = isRetryableApiViewFailure(failure);
+                const shouldRetryRead = this.api.shouldRetryRead ?? isRetryableApiViewFailure;
+                const retryable = shouldRetryRead(failure);
                 const superseded = previousView !== this.state.view && retryable;
                 this.errorFromRead = true;
                 this.publish({ ...this.state, view: superseded ? this.state.view : null, error: failure.message });
-                if (retryable) {
-                    this.scheduleReadRetry();
-                }
-                else {
-                    this.endReadRetries();
-                }
+                this.updateReadRecovery(retryable);
             }
         }
     }
@@ -314,9 +319,14 @@ export class AuthenticatedResource<View, Request> {
         }
     }
 
-    /** Nothing else reads a view again that failed on the way, so the resource does, backing off while it fails. */
-    private scheduleReadRetry(): void {
+    /** Keep one backoff across complete and partial failures until the whole read succeeds. */
+    private updateReadRecovery(retryable?: boolean): void {
         this.cancelReadRetry?.();
+        this.cancelReadRetry = null;
+        if (!retryable) {
+            this.readRetries.recordSuccess();
+            return;
+        }
         const { timers, activity } = this.dependencies;
         const nowMs = timers.nowMs();
         this.cancelReadRetry = timers.schedule(() => {
@@ -327,20 +337,13 @@ export class AuthenticatedResource<View, Request> {
         }, this.readRetries.recordFailure(nowMs) - nowMs);
     }
 
-    private endReadRetries(): void {
-        this.cancelReadRetry?.();
-        this.cancelReadRetry = null;
-        this.readRetries.recordSuccess();
-    }
-
     private invalidate(): void {
-        this.endReadRetries();
+        this.updateReadRecovery(false);
         this.revision++;
         this.controller.abort();
         this.controller = new AbortController();
         const reads = this.reads;
         this.reads = null;
-        this.readRevision = -1;
         void reads?.stop();
         this.pending = null;
         this.publish({ view: null, busy: false, retryPending: false, error: null });

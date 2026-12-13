@@ -28,6 +28,7 @@ import {
 } from './relic-browser-snapshots.ts';
 import {
     readSceneCanvasMetrics,
+    readSceneModels,
     readSceneVisibility,
     type SceneCanvasMetrics
 } from './relic-scene-observations.ts';
@@ -225,8 +226,7 @@ test('captures scene upgrade baselines and verifies canvas render contracts', as
                 ...(scenario.expectedCameraMode ? { cameraMode: scenario.expectedCameraMode } : {}),
                 ...(scenario.expectedLightingPreset
                     ? { lightingPreset: scenario.expectedLightingPreset }
-                    : {}),
-                assetPipeline: 'procedural'
+                    : {})
             });
 
             const metrics = await readSceneCanvasMetrics(page);
@@ -610,6 +610,7 @@ test('renders the neon dystopian canvas and switches camera modes', async ({ pag
     const canvas = page.locator('canvas.relic-scene');
     await expect(canvas).toBeVisible();
     await expect.poll(() => readSceneVisibility(page)).toBe(true);
+    await expect(canvas).toHaveAttribute('data-scene-ready', 'true', { timeout: 15000 });
     await expect.poll(() => canvas.getAttribute('data-scene-runtime')).toBe(
         'next'
     );
@@ -618,8 +619,13 @@ test('renders the neon dystopian canvas and switches camera modes', async ({ pag
     );
     await expect.poll(async () => (await readSceneCanvasMetrics(page)).activeRoomLightCount)
         .toBeGreaterThan(0);
-    await expect.poll(async () => (await readSceneCanvasMetrics(page)).meshCount)
-        .toBeGreaterThan(60);
+    await expect.poll(async () => (await readSceneModels(page)).placements, { timeout: 15000 }).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({ id: 'rallar-explorer', visible: true }),
+            expect.objectContaining({ id: 'signal-pillar', visible: true }),
+            expect.objectContaining({ id: 'atlas-beacon', visible: true })
+        ])
+    );
     await expect.poll(async () => (await readSceneCanvasMetrics(page)).materialCount)
         .toBeGreaterThan(8);
     await expect.poll(async () => (await readSceneCanvasMetrics(page)).lightingPreset)

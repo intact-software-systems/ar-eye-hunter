@@ -1,5 +1,3 @@
-import { SessionChangeReview } from './session-change-review.ts';
-import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type {
@@ -9,11 +7,13 @@ import type {
     GroupSessionPreview
 } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
 import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
 import { SelectedViewWatch } from '../../api/selected-view-watch.ts';
@@ -28,7 +28,13 @@ import type { RallarUnsubscribe } from '../../rallar-shared-contracts.ts';
 import type { RallarRoomEntry } from '../entry/rallar-room-entry.ts';
 import { requireOwnWsConnectionGenerationId } from '../require-own-ws-connection-generation-id.ts';
 import { scheduledSessionHttpApi } from './scheduled-session-http-api.ts';
-import { earliestSessionDeadline, ScheduledSessionViewReader } from './scheduled-session-view-reader.ts';
+import {
+    earliestSessionDeadline,
+    isRetryableSessionReadFailure,
+    previewReadFailure,
+    ScheduledSessionViewReader
+} from './scheduled-session-view-reader.ts';
+import { SessionChangeReview } from './session-change-review.ts';
 
 export namespace RallarScheduledSessions {
     export interface State {
@@ -96,7 +102,7 @@ interface ScheduledSessionsView {
     readonly hasMore: boolean;
     readonly selectedRef: GroupRef | null;
     readonly selected: GroupSessionPreview | null;
-    readonly previewError: string | null;
+    readonly previewError: ScheduledSessionViewReader.PreviewFailure | null;
     readonly deadlineAtEpochMs: number | null;
 }
 
@@ -161,7 +167,12 @@ export class RallarScheduledSessions {
         this.resource = new AuthenticatedResource(
             dependencies,
             { scope: config.scope, changeResult: 'read', subscribeRefresh: dependencies.onChanged },
-            { read: (attempt) => this.readView(attempt), change: (input) => this.writeRequest(input) }
+            {
+                read: (attempt) => this.readView(attempt),
+                shouldRetryRead: isRetryableSessionReadFailure,
+                shouldRetryPartialRead: ({ previewError }) => previewError?.retryable ?? false,
+                change: (input) => this.writeRequest(input)
+            }
         );
         this.resource.onChange(() => this.publish());
     }
@@ -267,7 +278,11 @@ export class RallarScheduledSessions {
         return this.resource.act({ kind: 'create', groupId: this.dependencies.createId(), create: input });
     }
 
-    public act(action: GroupSessionChange['action'], startsAtEpochMs: number | null = null, selected = this.state.selected): Promise<void> {
+    public act(
+        action: GroupSessionChange['action'],
+        startsAtEpochMs: number | null = null,
+        selected = this.state.selected
+    ): Promise<void> {
         if (!selected || this.operationPending) {
             return Promise.resolve();
         }
@@ -277,13 +292,25 @@ export class RallarScheduledSessions {
 
     public async setAlerts(subscription: EventPushSubscription | null): Promise<void> {
         const selected = this.state.selected;
-        if (!selected || this.operationPending) throw new Error('The selected session is unavailable or busy.');
+        if (!selected || this.operationPending) {
+            throw new Error('The selected session is unavailable or busy.');
+        }
         const selection = this.selectedRef;
         const account = this.accountKey;
         const expectedScheduleRevision = selected.schedule.revision;
-        await this.resource.act({ kind: 'change', roomRef: selected.roomRef, change: { action: subscription ? 'enable-seat-alerts' : 'disable-seat-alerts',
-            expectedScheduleRevision, startsAtEpochMs: null, ...(subscription && { subscription }) } });
-        if (this.state.error || this.state.retryPending || this.selectedRef !== selection || this.accountKey !== account) {
+        await this.resource.act({
+            kind: 'change',
+            roomRef: selected.roomRef,
+            change: {
+                action: subscription ? 'enable-seat-alerts' : 'disable-seat-alerts',
+                expectedScheduleRevision,
+                startsAtEpochMs: null,
+                ...(subscription && { subscription })
+            }
+        });
+        if (
+            this.state.error || this.state.retryPending || this.selectedRef !== selection || this.accountKey !== account
+        ) {
             throw new Error(this.state.error ?? 'Seat alert consent was not confirmed.');
         }
     }
@@ -302,7 +329,7 @@ export class RallarScheduledSessions {
         };
         const page = await this.reader.readPages({ ...read, pageCount });
         let selected: ScheduledSessionViewReader.Preview = { preview: null, deadlineAtEpochMs: null };
-        let previewError: string | null = null;
+        let previewError: ScheduledSessionViewReader.PreviewFailure | null = null;
         try {
             if (selectedRef === null) {
                 this.releasePreviewWatch();
@@ -312,7 +339,7 @@ export class RallarScheduledSessions {
             }
         }
         catch (error) {
-            previewError = toError(error).message;
+            previewError = previewReadFailure(toError(error));
         }
         review.observe(page.sessions, selected.preview);
         return {
@@ -372,8 +399,12 @@ export class RallarScheduledSessions {
                 (entry.principalId === null || entry.principalId === principalId)
             ? entry.destination.roomRef
             : null;
-        if (ref !== null) this.assertScope(ref);
-        if (ref?.groupId === this.selectedRef?.groupId) return;
+        if (ref !== null) {
+            this.assertScope(ref);
+        }
+        if (ref?.groupId === this.selectedRef?.groupId) {
+            return;
+        }
         this.selectedRef = ref;
         this.publish();
         void this.resource.refreshForNewInput();
@@ -421,7 +452,7 @@ export class RallarScheduledSessions {
             hasMore: view?.hasMore ?? false,
             busy,
             retryPending,
-            error: error ?? selection?.previewError ?? null
+            error: error ?? selection?.previewError?.message ?? null
         };
         this.notifications.publishLatest(this.state);
     }

@@ -199,6 +199,7 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
  * send was held, sent or handed to WS before the page read its leave, or an earlier origin refusal answers it first.
  */
 describe('a left member\'s room send the origin\'s own refusal does not reach (T6)', () => {
+    // Advancing fake time cannot complete a WebCrypto signature. Wait for admission on signed sends.
     useFakeClock();
 
     /**

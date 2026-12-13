@@ -1,10 +1,12 @@
-import type { ArenaEvent, EyeAttackCue, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
-import { clamp } from '@ar-eye-hunter/arena-math.ts';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
+
+import type { ArenaEvent, EyeAttackCue, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import { clamp } from '@ar-eye-hunter/arena-math.ts';
+
 import type { TransientEffect } from './arena-scene-contracts.ts';
 import { vector3 } from './arena-scene-geometry.ts';
 import type { ArenaSceneRuntime } from './arena-scene-runtime.ts';
@@ -64,9 +66,9 @@ export function createEyeBeamWindup(
             beam.scaling.y = 0.45 + windupProgress * 1.7;
             beam.visibility = Math.max(0, 0.72 - progress * 0.62);
             reticle.scaling.set(pulse, pulse, pulse);
-            reticle.rotation.z += 0.075 + windupProgress * 0.045;
-            warning.scaling.set(1 + windupProgress * 0.85, 1 + windupProgress * 0.85, 1);
-            warning.rotation.z -= 0.12;
+            reticle.rotation.y += 0.075 + windupProgress * 0.045;
+            warning.scaling.set(1 + windupProgress * 0.85, 1, 1 + windupProgress * 0.85);
+            warning.rotation.y -= 0.12;
             material.alpha = Math.max(0, 0.56 - progress * 0.48);
             label.position.y += Math.sin(ageMs / 64) * 0.002;
             labelMaterial.alpha = Math.max(0, 1 - Math.max(0, ageMs - windupMs) / 320);
@@ -84,10 +86,12 @@ function createEyeBeamMeshes(runtime: ArenaSceneRuntime, cue: EyeAttackCue): Eye
     const scene = runtime.scene;
     const origin = vector3(cue.origin);
     const aimPoint = vector3(cue.aimPoint);
-    const midpoint = Vector3.Center(origin, aimPoint);
-    const length = Vector3.Distance(origin, aimPoint);
+    // The cue can end at the first-person camera. Leave its last metres clear for aiming.
+    const distance = Vector3.Distance(origin, aimPoint);
+    const length = Math.max(0, distance - 2);
+    const midpoint = Vector3.Lerp(origin, aimPoint, length / Math.max(2 * distance, 0.001));
     const material = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `eye-attack-beam-mat-${cue.id}`,
         diffuseHex: ARENA_SCENE_THEME.danger,
         emissiveHex: ARENA_SCENE_THEME.magenta,
@@ -100,6 +104,7 @@ function createEyeBeamMeshes(runtime: ArenaSceneRuntime, cue: EyeAttackCue): Eye
         height: 0.12,
         depth: length
     }, scene);
+    beam.setEnabled(length > 0);
     beam.position = midpoint;
     beam.lookAt(aimPoint);
     beam.material = material;
@@ -110,8 +115,7 @@ function createEyeBeamMeshes(runtime: ArenaSceneRuntime, cue: EyeAttackCue): Eye
         tessellation: 52
     }, scene);
     reticle.position = aimPoint.clone();
-    reticle.position.y = Math.max(0.12, reticle.position.y - 0.75);
-    reticle.rotation.x = Math.PI / 2;
+    reticle.position.y = 0.12;
     reticle.material = material;
 
     const warning = MeshBuilder.CreateTorus(`eye-attack-warning-${cue.id}`, {
@@ -120,8 +124,7 @@ function createEyeBeamMeshes(runtime: ArenaSceneRuntime, cue: EyeAttackCue): Eye
         tessellation: 28
     }, scene);
     warning.position = aimPoint.clone();
-    warning.position.y += 0.72;
-    warning.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    warning.position.y = 0.18;
     warning.material = material;
 
     return { beam, reticle, warning, material, aimPoint };
@@ -138,7 +141,7 @@ interface CreateTracerInput {
 export function createTracer({ runtime, origin, direction, color, hit }: CreateTracerInput): void {
     const scene = runtime.scene;
     const length = hit ? 42 : 28;
-    const end = origin.add(direction.normalize().scale(length));
+    const end = origin.add(direction.normalizeToNew().scale(length));
     const tracer = MeshBuilder.CreateLines(`shot-tracer-${runtime.clock.nowEpochMs()}-${runtime.createdEffectCount}`, {
         points: [
             origin,
@@ -148,7 +151,7 @@ export function createTracer({ runtime, origin, direction, color, hit }: CreateT
     tracer.color = Color3.FromHexString(hit ? ARENA_SCENE_THEME.amber : color);
 
     const packetMaterial = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `shot-packet-mat-${runtime.clock.nowEpochMs()}-${runtime.createdEffectCount}`,
         diffuseHex: hit ? ARENA_SCENE_THEME.amber : ARENA_SCENE_THEME.cyan,
         emissiveHex: hit ? ARENA_SCENE_THEME.amber : ARENA_SCENE_THEME.cyan,
@@ -220,7 +223,7 @@ function createImpactMeshes(input: CreateImpactInput): ImpactMeshes {
     const { runtime, point, color, combo } = input;
     const scene = runtime.scene;
     const material = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `impact-mat-${runtime.clock.nowEpochMs()}`,
         diffuseHex: color,
         emissiveHex: color,
@@ -283,7 +286,7 @@ function createImpactShards(input: CreateImpactInput, material: StandardMaterial
 export function createScanPulse(runtime: ArenaSceneRuntime, position: Vec3Tuple, color: string): void {
     const scene = runtime.scene;
     const material = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `scan-pulse-mat-${runtime.clock.nowEpochMs()}`,
         diffuseHex: color,
         emissiveHex: color,
@@ -330,7 +333,7 @@ export function createArenaEventEffect(runtime: ArenaSceneRuntime, event: ArenaE
     const scene = runtime.scene;
     const color = EVENT_ACCENTS[event.kind] ?? ARENA_SCENE_THEME.acid;
     const material = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `event-mat-${event.id}`,
         diffuseHex: color,
         emissiveHex: color,
@@ -358,7 +361,7 @@ export function createArenaEventEffect(runtime: ArenaSceneRuntime, event: ArenaE
     drawMatrixPanel({
         texture: labelTexture,
         title: event.kind.toUpperCase(),
-        detail: getArenaEventJoke(event.kind),
+        detail: resolveArenaEventJoke(event.kind),
         accent: color
     });
 
@@ -417,7 +420,7 @@ function disposeTransientEffect(effect: TransientEffect): void {
     }
 }
 
-function getArenaEventJoke(kind: ArenaEvent['kind']): string {
+function resolveArenaEventJoke(kind: ArenaEvent['kind']): string {
     if (kind === 'wave-start') {
         return 'compliance lasers armed';
     }
