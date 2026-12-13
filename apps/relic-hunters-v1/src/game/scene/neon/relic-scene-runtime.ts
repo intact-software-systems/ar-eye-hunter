@@ -163,6 +163,7 @@ export class RelicSceneRuntime {
             fetch: globalThis.fetch,
             requestRedraw: () => this.modelRedraw.notifyObservers()
         });
+        this.models.setEnvironment(this.vaultBay?.environment);
         this.snapshot = { value: input.snapshot };
         this.localPlayerId = { value: input.localPlayerId };
         this.selectedRoomId = { value: input.selectedRoomId };

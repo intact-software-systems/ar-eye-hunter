@@ -4,9 +4,11 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 
+import { EnvironmentReflections } from './apply-environment.ts';
 import {
     computeLayoutTranslation,
     type GameLayout,
+    type LayoutEnvironment,
     type LayoutPlacement
 } from './layout.ts';
 import {
@@ -56,6 +58,9 @@ export class AdaptiveModels {
     private readonly layoutFailures = new Set<string>();
     private readonly onSceneDisposed = () => this.dispose();
     private shadows: ModelShadows | undefined;
+    private environment: LayoutEnvironment | undefined;
+    private reflections: EnvironmentReflections | undefined;
+    private environmentChanged = false;
     private choice: ModelQuality;
     private disposed = false;
 
@@ -80,7 +85,17 @@ export class AdaptiveModels {
     }
 
     setQuality(choice: ModelQuality): void {
-        this.choice = choice;
+        if (this.choice !== choice) {
+            this.choice = choice;
+            this.environmentChanged = true;
+        }
+    }
+
+    setEnvironment(environment: LayoutEnvironment | undefined): void {
+        if (this.environment !== environment) {
+            this.environment = environment;
+            this.environmentChanged = true;
+        }
     }
 
     /** The scene's first directional light is the key. Register each floor after creating it. */
@@ -151,14 +166,26 @@ export class AdaptiveModels {
     }
 
     update(camera: Camera, elapsedSeconds: number): void {
+        if (this.disposed) {
+            return;
+        }
+        const quality = this.quality;
+        const explicitUltra = this.choice === 'ultra' && quality === 'ultra';
+        if (this.environmentChanged) {
+            this.environmentChanged = false;
+            this.reflections?.dispose();
+            this.reflections = explicitUltra && this.environment
+                ? EnvironmentReflections.start(this.scene, this.environment)
+                : undefined;
+        }
         if (!this.placements.size && !this.shadows) {
             return;
         }
-        const frame = computeModelProjection(camera, this.quality, this.device.maxTextureSize);
+        const frame = computeModelProjection(camera, quality, this.device.maxTextureSize);
         for (const placement of this.placements) {
             placement.draw(frame, elapsedSeconds);
         }
-        this.shadows?.update(camera, this.choice === 'ultra' && frame.quality === 'ultra', this.placements);
+        this.shadows?.update(camera, explicitUltra, this.placements);
     }
 
     diagnostics(): AdaptiveModels.Diagnostics {
@@ -183,6 +210,8 @@ export class AdaptiveModels {
         }
         this.shadows?.dispose();
         this.shadows = undefined;
+        this.reflections?.dispose();
+        this.reflections = undefined;
         this.cache.dispose();
     }
 }

@@ -43,6 +43,7 @@ export function createArenaWorld({ scene, layout, lanes, models, nowMs }: ArenaW
     const shadows = new ArenaShadows(scene);
     const size = layout.halfSize * 2;
     createArenaLights(scene, lanes?.environment);
+    models.setEnvironment(lanes?.environment);
     createArenaFloor(scene, size, models);
     createArenaWalls(scene, layout.halfSize);
     const root = new TransformNode('arena-lanes', scene);
