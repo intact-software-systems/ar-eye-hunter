@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 import { button } from './studio-controls.ts';
@@ -65,7 +69,14 @@ test(
         await button(page, 'Save world').click();
         await login(page, { username, password }, true);
         await expect(page.getByText('Sync is off')).toBeVisible();
+        const ownerRead = page.waitForResponse('**/api/crdt/catch-up');
         await button(page, 'Enable sync').click();
+        const response = await ownerRead;
+        const { document } = response.request().postDataJSON();
+        expect(document.scope).toBe('principal');
+        expect(document.principalId).toBeTruthy();
+        expect(document.principalId).not.toBe(username);
+        expect(response.status()).toBe(200);
         await expect(page.getByText('Account is empty')).toBeVisible();
         await page.route('**/api/crdt/catch-up', (route) => route.abort('internetdisconnected'), { times: 1 });
         await button(page, 'Sync this version').click();
