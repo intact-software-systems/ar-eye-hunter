@@ -1,0 +1,94 @@
+.presets, .orientation, .forward-tools {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    border-radius: 12px;
+    background: #0c1d30eb;
+    padding: 4px;
+    box-shadow: 0 3px 12px #0e1b3033;
+}
+.presets { top: 12px; left: 12px; }
+.workshop .view-tools { inset: auto auto 12px 12px; }
+.forward-tools { bottom: 12px; right: 12px; }
+.orientation {
+    top: 12px;
+    right: 12px;
+    flex-direction: column;
+    background: transparent;
+    box-shadow: none;
+}
+.orientation output {
+    color: white;
+    background: #142437e6;
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: 9px;
+}
+.orientation select {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.orientation:focus-within output { outline: 3px solid var(--mint); }
+.cube-zone {
+    --half: 27px;
+    width: 96px;
+    height: 96px;
+    touch-action: none;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+}
+.angle-cube {
+    width: calc(2 * var(--half));
+    height: calc(2 * var(--half));
+    transform-style: preserve-3d;
+    position: relative;
+}
+.angle-cube button {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    min-width: 0;
+    min-height: 0;
+    backface-visibility: hidden;
+    font-weight: 750;
+    font-size: 11px;
+    color: #152335;
+    background: linear-gradient(155deg,#f3f8ff,#a3c3dd);
+    border: 1px solid #294360;
+    border-radius: 4px;
+}
+.angle-cube button:hover { background: var(--mint); }
+.angle-cube .corner {
+    inset: calc(50% - 7px);
+    border-radius: 50%;
+    background: #7af8db;
+    border-color: #295561;
+}
+@media(max-width: 1150px) {
+    .presets button, .forward-tools button, .workshop .view-tools button { font-size: 13px; padding: 5px; }
+    .presets { left: 6px; top: 6px; }
+    .orientation { right: 6px; top: 6px; }
+    .cube-zone { --half: 21px; width: 74px; height: 74px; }
+    .angle-cube button { font-size: 10px; }
+    .forward-tools { right: 6px; bottom: 6px; }
+    .workshop .view-tools { gap: 1px; inset: auto auto 6px 6px; }
+}
+@media(max-width: 370px), (min-width:701px) and (max-width:760px) {
+    .workshop .view-tools button, .forward-tools button { padding-inline: 2px; font-size: 11px; }
+    .forward-tools { right: 2px; padding: 2px; }
+    .workshop .view-tools { left: 2px; padding: 2px; }
+    .workshop header .primary { font-size: 0; padding: 6px; gap: 0; }
+    .workshop header .brand svg:last-child { display: none; }
+    .orientation output { font-size: 11px; max-width: 80px; padding: 3px; }
+    .orientation { padding: 0; }
+    .cube-zone { --half: 17px; height: 56px; width: 64px; }
+    .angle-cube button { font-size: 8px; }
+}
+@media(max-width:700px) and (orientation:portrait) {
+    .workshop .stage:has(.presets) canvas { top: 61px; height: calc(100% - 122px); }
+    .workshop .stage:has(.presets) { background: #21364c; }
+}

@@ -49,3 +49,70 @@ test('draft tools and the source drawing survive a cancelled placement', async (
     expect(world.objects).toHaveLength(0);
     expect(world.sketch.grid.some(Boolean)).toBe(true);
 });
+
+test('inspect all six workshop faces, choose a front and restore the camera after reload', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const cube = page.getByRole('group', { name: 'View cube' });
+    await expect(cube).toBeVisible();
+    const view = page.getByLabel('Camera view', { exact: true });
+    await expect(view).toHaveText('3D');
+    await button(page, 'Side').click();
+    await expect(view).toHaveText('Right');
+    await button(page, 'Set as front').click();
+    await expect(view).toHaveText('Front');
+    for (const face of ['Left', 'Back', 'Right', 'Front', 'Bottom', 'Top']) {
+        await page.getByLabel('Choose angle').selectOption(face);
+        await expect(view).toHaveText(face);
+    }
+    await page.getByLabel('Choose angle').selectOption('Front top left');
+    await expect(view).toHaveText('Front top left');
+    await button(page, 'Focus').click();
+    await button(page, 'Front').click();
+    await expect(view).toHaveText('Front');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(view).toHaveText('Front');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].forward).toBe(1);
+});
+
+test('reduced motion reveals a pickable 3D shape and orthographic editing uses its visible face', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.getByLabel('Drawing canvas').click();
+    await button(page, 'Make 3D').click();
+    const stage = page.getByLabel('Creation workshop', { exact: true });
+    await expect(stage).toBeVisible();
+    await button(page, 'Top').click();
+    await button(page, 'Paint').click();
+    await button(page, 'Colour #ffad3c').click();
+    await stage.click();
+    await expect(button(page, 'Reset blocks')).toBeAttached();
+    await button(page, 'Orbit').click();
+    await page.keyboard.press('f');
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('3D');
+});
+
+test('the navigation cube and controls leave the model centre clear on resize', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await expect(canvas).toBeVisible();
+    for (const [width, height] of [[1366, 768], [820, 1180], [390, 844], [844, 390], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        await expect.poll(() => canvas.evaluate(centerIsClear)).toBe(true);
+        await button(page, 'Focus').click();
+        await button(page, '3D').click();
+    }
+});
+
+function centerIsClear(element: Element) {
+    const box = element.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element;
+}

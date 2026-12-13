@@ -64,8 +64,10 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
     const controller = new AbortController();
     const options = { signal: controller.signal };
     let distance = 0;
+    let lastTap: PointerEvent | undefined;
     let stroke: FaceStroke | undefined;
     canvas.addEventListener('pointerdown', (event) => {
+        scene.finishMotion();
         canvas.setPointerCapture(event.pointerId);
         contacts.set(event.pointerId, event);
         distance = contacts.size === 1 ? 0 : Infinity;
@@ -105,6 +107,19 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
             studio.partTool({ ...stroke.tool, blocks: computeFaceSelection(item, stroke.tool, stroke.hits) });
         }
         else if (!stroke && distance <= 4) {
+            const view = studio.snapshot();
+            if (view.tool === 'Orbit' && !view.target && !view.terrainTool && !view.partTool) {
+                if (
+                    lastTap && event.timeStamp - lastTap.timeStamp < 360 &&
+                    Math.hypot(lastTap.clientX - event.clientX, lastTap.clientY - event.clientY) < 16 &&
+                    studio.selection
+                ) {
+                    scene.focus(studio.selection);
+                    lastTap = undefined;
+                    return;
+                }
+                lastTap = event;
+            }
             tap(event, scene, studio);
         }
         stroke = undefined;

@@ -9,11 +9,12 @@ import type { PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
-import { BuildCamera } from './build-camera.ts';
+import { BuildCamera, type CameraView } from './build-camera.ts';
 import { CreationMesh } from './creation-mesh.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import { PlayerAvatars } from './player-avatars.ts';
 import { createAtlas } from './voxel-mesh.ts';
+import { Workshop } from './workshop.ts';
 export class FjordScene {
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
@@ -28,6 +29,20 @@ export class FjordScene {
     private readonly objects = new Map<string, CreationMesh>();
     private readonly material = createAtlas();
     private readonly build = new BuildCamera(this.camera);
+    private workshop?: Workshop;
+    private playing = false;
+    private animation = 0;
+    private settle?: () => void;
+    onView?: () => void;
+    get view() {
+        return this.build.view;
+    }
+    get angles() {
+        return this.build.angles;
+    }
+    private get lens() {
+        return this.playing ? this.camera : this.build.camera;
+    }
     private fog: THREE.Scene['fog'] = null;
     private slowFrames = 0;
     private disposed = false;
@@ -48,6 +63,10 @@ export class FjordScene {
         }
     }
     environment(terrain?: Terrain, tool?: TerrainTool) {
+        this.finishMotion();
+        if (this.workshop) {
+            this.workshop.visible = false;
+        }
         this.terrain = terrain;
         for (const child of this.scene.children) {
             if (child instanceof THREE.Mesh) {
@@ -64,6 +83,7 @@ export class FjordScene {
             !terrain ? 0xffdec1 : terrain.night ? 0x172437 : terrain.weather === 'Clear' ? 0x98c6e5 : 0x8697ac
         );
         this.fog = new THREE.FogExp2(terrain?.night ? 0x172437 : 0xb2cee5, terrain ? terrain.fog / 1000 : 0.012);
+        this.scene.fog = this.fog;
         this.brush.visible = !!terrain && !!tool;
         if (terrain) {
             if (!this.chunks) {
@@ -113,7 +133,7 @@ export class FjordScene {
         this.renderer.setSize(clientWidth, clientHeight, false);
         this.camera.aspect = clientWidth / clientHeight;
         this.camera.updateProjectionMatrix();
-        if (!this.scene.fog) {
+        if (!this.playing) {
             this.build.resize();
         }
     }
@@ -148,7 +168,6 @@ export class FjordScene {
                 this.showSelection(mesh, invalid);
             }
         }
-        this.orbit(0, 0, 1);
     }
 
     private showSelection(mesh: THREE.Object3D, invalid: boolean) {
@@ -169,17 +188,81 @@ export class FjordScene {
         this.objects.set(item.id, entry);
         return entry;
     }
+    edit(options: BuildCamera.Workspace) {
+        this.playing = false;
+        const { item, mode } = options;
+        const floor = item && this.terrain ? groundLevel(this.terrain, item) : 0;
+        const opened = this.build.open({ ...options, floor });
+        if (mode === 'Create' && item) {
+            if (!this.workshop) {
+                this.workshop = new Workshop();
+                this.scene.add(this.workshop);
+            }
+            for (const node of this.scene.children) {
+                if (node instanceof THREE.Mesh) {
+                    node.visible = false;
+                }
+            }
+            this.selection.visible = false;
+            this.scene.background = this.workshop.sky;
+            this.scene.fog = null;
+            this.workshop.frame(item);
+            const mesh = this.objects.get(item.id)?.root;
+            if (opened === 'fresh' && mesh) {
+                this.animate(800, (progress) => {
+                    mesh.scale.z = Math.max(0.015, progress);
+                    this.build.reveal(progress);
+                });
+            }
+        }
+        this.stream(this.build.center);
+        if (opened !== 'fresh' || mode !== 'Create') {
+            this.draw();
+        }
+        return opened;
+    }
+
+    finishMotion() {
+        cancelAnimationFrame(this.animation);
+        this.settle?.();
+        this.settle = undefined;
+    }
+
+    private animate(duration: number, apply: (progress: number) => void) {
+        this.finishMotion();
+        const start = performance.now();
+        const frame = (time: number) => {
+            const t = this.reducedMotion.matches ? 1 : Math.min(1, Math.max(0, time - start) / duration);
+            apply(t * t * (3 - 2 * t));
+            this.draw();
+            if (t < 1) {
+                this.animation = requestAnimationFrame(frame);
+            }
+            else {
+                this.settle = undefined;
+            }
+        };
+        this.settle = () => frame(start + duration);
+        frame(start);
+    }
+    snap(view: CameraView) {
+        this.animate(300, (progress) => this.build.snap(view, progress));
+    }
     focus(item: WorldObject | undefined) {
-        this.build.focus(item);
-        this.scene.fog = item ? this.fog : null;
+        this.finishMotion();
+        this.build.focus(item, item && this.terrain ? groundLevel(this.terrain, item) : 0);
+        this.stream(this.build.center);
+        this.scene.fog = item && this.scene.background !== this.workshop?.sky ? this.fog : null;
         this.draw();
     }
     orbit(horizontal: number, vertical: number, zoom: number) {
+        this.finishMotion();
         this.build.orbit(horizontal, vertical, zoom);
         this.stream(this.build.center);
         this.draw();
     }
     pinch(dx: number, dy: number, zoom: number) {
+        this.finishMotion();
         this.build.pan(dx, dy, this.renderer.domElement.clientHeight);
         this.orbit(0, 0, zoom);
     }
@@ -188,7 +271,7 @@ export class FjordScene {
         const ray = new THREE.Raycaster();
         ray.setFromCamera(
             new THREE.Vector2((point.x - rect.left) / rect.width * 2 - 1, 1 - (point.z - rect.top) / rect.height * 2),
-            this.camera
+            this.lens
         );
         return ray;
     }
@@ -235,6 +318,7 @@ export class FjordScene {
                 this.slowFrames = 0;
             }
         }
+        this.playing = true;
         this.scene.fog = this.fog;
         this.selection.visible = false;
         this.avatars.show(frame.players);
@@ -282,7 +366,7 @@ export class FjordScene {
         }
         const { from, to, overlay } = this.link;
         const { clientWidth, clientHeight } = this.renderer.domElement;
-        const points = [from, to].map((item) => new THREE.Vector3(item.x, 1, item.z).project(this.camera));
+        const points = [from, to].map((item) => new THREE.Vector3(item.x, 1, item.z).project(this.lens));
         const line = overlay.querySelector('line')!;
         const labels = overlay.querySelectorAll('text');
         points.forEach((point, index) => {
@@ -295,7 +379,14 @@ export class FjordScene {
     }
     draw() {
         if (!this.disposed) {
-            this.renderer.render(this.scene, this.camera);
+            if (this.workshop) {
+                this.workshop.visible = this.scene.background === this.workshop.sky &&
+                    this.build.angles.elevation > 0.01;
+            }
+            this.renderer.render(this.scene, this.lens);
+            if (!this.playing) {
+                this.onView?.();
+            }
             this.drawLink();
         }
     }
@@ -305,6 +396,9 @@ export class FjordScene {
         }
         this.disposed = true;
         cancelAnimationFrame(this.pendingChunk);
+        cancelAnimationFrame(this.animation);
+        this.build.flush();
+        this.workshop?.sky.dispose();
         this.chunks?.dispose();
         disposeTree(this.scene, this.material.map);
         this.avatars.clear();

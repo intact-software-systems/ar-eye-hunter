@@ -1,0 +1,58 @@
+import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
+
+export const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
+const coverage = 0.7;
+
+export function cameraBounds(item: WorldObject) {
+    const size = computeSize(computeVolume(item.sketch));
+    return item.turns % 2 ? { width: size.depth, height: size.height, depth: size.width } : size;
+}
+
+interface Projection {
+    readonly yaw: number;
+    readonly elevation: number;
+    readonly aspect: number;
+}
+
+// Rotate the eight occupied bounds corners into camera space, before the camera backs away.
+export function fitFrame(bounds: ReturnType<typeof cameraBounds>, { yaw, elevation, aspect }: Projection) {
+    const corners = [];
+    let halfHeight = 0;
+    let closest = 0;
+    for (const x of [-bounds.width / 2, bounds.width / 2]) {
+        for (const z of [-bounds.depth / 2, bounds.depth / 2]) {
+            const right = (x * Math.cos(yaw) - z * Math.sin(yaw)) / aspect;
+            const forward = x * Math.sin(yaw) + z * Math.cos(yaw);
+            for (const y of [-bounds.height / 2, bounds.height / 2]) {
+                const up = y * Math.cos(elevation) - forward * Math.sin(elevation);
+                const depth = forward * Math.cos(elevation) + y * Math.sin(elevation);
+                halfHeight = Math.max(halfHeight, Math.abs(right), Math.abs(up));
+                closest = Math.max(closest, depth);
+                corners.push({ right, up, depth });
+            }
+        }
+    }
+    // Perspective magnifies nearer corners. Solve for the projected span and keep every edge on screen.
+    let near = closest + nearClip;
+    let far = near + halfHeight / (tangent * coverage);
+    for (let iteration = 0; iteration < 18; iteration++) {
+        const distance = (near + far) / 2;
+        let left = 0, right = 0, bottom = 0, top = 0;
+        for (const corner of corners) {
+            const scale = 1 / ((distance - corner.depth) * tangent);
+            left = Math.min(left, corner.right * scale);
+            right = Math.max(right, corner.right * scale);
+            bottom = Math.min(bottom, corner.up * scale);
+            top = Math.max(top, corner.up * scale);
+        }
+        if (Math.max(right - left, top - bottom) > 2 * coverage || Math.max(right, -left, top, -bottom) > 0.96) {
+            near = distance;
+        }
+        else {
+            far = distance;
+        }
+    }
+    return { distance: far, minimum: closest + nearClip, halfHeight: halfHeight / coverage };
+}
