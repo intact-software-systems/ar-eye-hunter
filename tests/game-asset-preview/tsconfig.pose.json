@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["pose*.ts"],
+  "include": ["pose*.ts", "*route*.ts"],
   "exclude": []
 }

@@ -495,8 +495,10 @@ are visual only. See [GA10](../../docs/decisions/game-assets/ga10.md#ga10).
 
 Have `requestRedraw` schedule a draw when a load finishes. Use zero elapsed time for a
 camera-only redraw. Dispose each placement when it leaves and dispose the collection at scene
-teardown. Each requested source stays cached until teardown, including previously used levels.
-Changing quality constrains subsequent display and downloads. It does not reclaim that cache.
+teardown. Live instances keep their source even while hidden. The final cancelled
+caller releases an unfinished download. A later request may fetch it again.
+The loader admits four downloads or decodes at once and evicts the oldest idle
+sources when the scene exceeds its source estimate.
 
 `models.setQuality(choice)` accepts auto, low, medium, high or ultra. Auto uses GPU texture limits
 and available processor and memory hints. From low to ultra the maximum texture edges are 512,
@@ -504,6 +506,25 @@ and available processor and memory hints. From low to ultra the maximum texture 
 also caps geometry. Camera coverage chooses among eligible levels with a 10% margin around
 240, 110 and 45 pixels. Distant actors sample poses less often while their clocks continue.
 Use `models.diagnostics()` to inspect actual levels, projected sizes, sample counts and errors.
+
+### Cross connected areas
+
+Open **World route** in Asset studio. Choose 1, 10, 50 or 100 actors.
+Pause and drag the time slider from the west arena through the vault to
+the east arena and back. Watch active areas, visible actors and pending
+loads. Changing population rebuilds this inspection scene.
+
+Use [WorldRoute](../../tests/game-asset-preview/world-route.ts) as the example.
+Keep a single AdaptiveModels for the scene. Put local visuals under each
+area root so departure releases them. Update the camera and actor poses before calling
+`models.update(camera, elapsedSeconds, areas)` each frame. Keep authoritative
+objects outside these disposable roots. Existing single-room games use the
+same cache without a route.
+
+Set `sourceBudgetBytes` on the collection to tune the 16 MiB soft target.
+Read `models.diagnostics().sources` for idle and retained counts, pending
+work, evictions and estimated bytes. The estimate covers GLBs and texture
+mips. Live models take priority over the target. See [GA14](../../docs/decisions/game-assets/ga14.md#ga14).
 
 ### Local floor shadows
 

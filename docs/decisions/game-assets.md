@@ -15,3 +15,4 @@
 | [GA11](game-assets/ga11.md#ga11) | Transfer compatible motion and dress a live actor | In force                 |
 | [GA12](game-assets/ga12.md#ga12) | Preserve opacity and offer local floor shadows | In force                 |
 | [GA13](game-assets/ga13.md#ga13) | Author light and reflection colours per layout | In force                 |
+| [GA14](game-assets/ga14.md#ga14) | Bound source lifetime and stream connected layouts | In force                 |

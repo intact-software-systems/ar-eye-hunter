@@ -11,5 +11,5 @@
     "noEmit": true
   },
   "include": ["*.ts"],
-  "exclude": ["pose*.ts"]
+  "exclude": ["pose*.ts", "*route*.ts"]
 }

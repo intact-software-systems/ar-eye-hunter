@@ -32,7 +32,7 @@ export default defineConfig(async ({ command }) => {
     const build = {
         outDir: '../../tmp/game-asset-studio',
         emptyOutDir: true,
-        rolldownOptions: { input: ['index.html', 'pose.html'] }
+        rolldownOptions: { input: ['index.html', 'pose.html', 'route.html'] }
     };
     if (command !== 'build') {
         return { build, appType: 'mpa' as const };
