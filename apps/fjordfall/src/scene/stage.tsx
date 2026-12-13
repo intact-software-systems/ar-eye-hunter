@@ -13,7 +13,7 @@ interface StageProps {
     readonly view: StudioView;
     readonly audio: SoundBank;
 }
-function useScene() {
+function useScene(studio: Studio) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [scene, setScene] = useState<FjordScene>();
     const [issue, setIssue] = useState('');
@@ -22,7 +22,7 @@ function useScene() {
         const surface = canvas.current!;
         let renderer: FjordScene;
         try {
-            renderer = new FjordScene(surface);
+            renderer = new FjordScene(surface, studio.graphics);
         }
         catch {
             setIssue('3D unavailable. Check WebGL and retry.');
@@ -37,6 +37,8 @@ function useScene() {
         observer.observe(surface);
         const lost = (event: Event) => {
             event.preventDefault();
+            studio.graphics.recover();
+            renderer.dispose();
             setIssue('Graphics paused.');
             setScene(undefined);
         };
@@ -49,11 +51,13 @@ function useScene() {
             surface.removeEventListener('webglcontextrestored', restore);
             renderer.dispose();
         };
-    }, [generation]);
+    }, [generation, studio]);
     return { canvas, scene, issue, generation, retry: () => reset(generation + 1) };
 }
 export function Stage({ studio, view, audio }: StageProps) {
-    const { canvas, scene, issue, generation, retry } = useScene();
+    const { canvas, scene, issue, generation, retry } = useScene(studio);
+    const choice = studio.graphics.choice;
+    useEffect(() => scene?.draw(), [choice, scene]);
     const { mode, selected, pending, invalid, target } = view;
     const world = view.testing?.world ?? view.world;
     const highlight = world.objects.find((item) => item.id === target?.candidate)?.id;

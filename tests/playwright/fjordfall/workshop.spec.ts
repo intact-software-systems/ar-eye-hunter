@@ -348,3 +348,36 @@ test('return from Try it with the unsaved part selection intact', async ({ page 
     await expect(page.getByLabel('Part name')).toHaveValue('Rotor');
     await expect(button(page, 'Create part')).toBeEnabled();
 });
+
+test('switch graphics quality without moving the workshop camera', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Front').click();
+    await button(page, 'Worlds').click();
+    const quality = page.getByLabel('Graphics quality');
+    for (const option of ['Low', 'Medium', 'High', 'Ultra', 'Automatic', 'Low']) {
+        await quality.selectOption(option);
+    }
+    await button(page, 'Close').click();
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Front');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await button(page, 'Worlds').click();
+    await expect(quality).toHaveValue('Low');
+    const canvas = page.getByLabel('Fjordfall landscape');
+    const scale = () => canvas.evaluate((node) => (node as HTMLCanvasElement).width / node.clientWidth);
+    await expect.poll(scale).toBeCloseTo(.7, 1);
+    const errors: string[] = [];
+    page.on('console', (message) => {
+        if (message.type() === 'error' && /shader|WebGL/i.test(message.text())) {
+            errors.push(message.text());
+        }
+    });
+    await quality.selectOption('Ultra');
+    await expect.poll(scale).toBeGreaterThan(.9);
+    await button(page, 'Close').click();
+    await button(page, 'Map').click();
+    await canvas.screenshot({ path: test.info().outputPath('ultra-cove.png') });
+    expect(errors).toEqual([]);
+});

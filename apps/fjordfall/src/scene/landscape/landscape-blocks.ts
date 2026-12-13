@@ -21,7 +21,7 @@ export class LandscapeBlocks {
         this.colors.push(color);
     }
 
-    createMesh(map: THREE.DataTexture): THREE.InstancedMesh {
+    createMesh(map: THREE.DataTexture | null): THREE.InstancedMesh {
         const mesh = new THREE.InstancedMesh(
             new THREE.BoxGeometry(),
             new THREE.MeshLambertMaterial({ map }),

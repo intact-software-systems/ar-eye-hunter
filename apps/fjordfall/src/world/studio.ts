@@ -13,6 +13,7 @@ import type { RoomSession } from '../multiplayer/room-session.ts';
 import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
 import { createTestCourse } from '../play/test-course.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
+import { GraphicsQuality, type Quality } from '../scene/graphics-quality.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import {
     collectionPlacement,
@@ -69,6 +70,7 @@ export class Studio {
     private draftSave?: Promise<string>;
     readonly files: StudioFiles;
     private disposed = false;
+    readonly graphics = new GraphicsQuality();
     private requesting = false;
     constructor(dependencies: Studio.Dependencies) {
         this.dependencies = dependencies;
@@ -224,6 +226,10 @@ export class Studio {
     }
     nextId() {
         return this.dependencies.nextId();
+    }
+    quality(choice: Quality) {
+        this.graphics.choose(choice);
+        this.publish({});
     }
     message(notice: string) {
         this.publish({ notice });

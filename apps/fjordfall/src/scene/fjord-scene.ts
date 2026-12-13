@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Terrain } from '../terrain/landscapes.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
+import { observePower, type GraphicsQuality } from './graphics-quality.ts';
+import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
 
 import { type SceneHit } from '../drawing/extrusion.ts';
@@ -44,14 +46,21 @@ export class FjordScene {
         return this.playing ? this.camera : this.build.camera;
     }
     private fog: THREE.Scene['fog'] = null;
-    private slowFrames = 0;
+    private level = -1;
+    private readonly graphics: GraphicsQuality;
+    private effects?: LandscapeEffects;
+    private stopPower?: () => void;
+    private readonly refresh = () => this.draw();
     private disposed = false;
     private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    constructor(canvas: HTMLCanvasElement) {
+    constructor(canvas: HTMLCanvasElement, graphics: GraphicsQuality) {
+        this.graphics = graphics;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
-            this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
             createLandscape(this.scene);
+            this.effects = new LandscapeEffects(this.scene);
+            this.stopPower = observePower(graphics, this.refresh);
+            this.reducedMotion.addEventListener('change', this.refresh);
             this.fog = this.scene.fog;
             this.scene.add(this.selection, this.avatars, this.brush);
             this.brush.visible = false;
@@ -68,6 +77,7 @@ export class FjordScene {
             this.workshop.visible = false;
         }
         this.terrain = terrain;
+        this.level = -1;
         for (const child of this.scene.children) {
             if (child instanceof THREE.Mesh) {
                 child.visible = !terrain;
@@ -116,6 +126,7 @@ export class FjordScene {
             this.pendingChunk = requestAnimationFrame(() => {
                 this.pendingChunk = 0;
                 if (this.chunks?.buildNext()) {
+                    this.level = -1;
                     this.draw();
                     this.scheduleChunk();
                 }
@@ -362,13 +373,7 @@ export class FjordScene {
         if (this.disposed) {
             return;
         }
-        if (this.renderer.getPixelRatio() > 0.65) {
-            this.slowFrames = elapsed > 0.04 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
-            if (this.slowFrames >= 20) {
-                this.renderer.setPixelRatio(Math.max(0.65, this.renderer.getPixelRatio() * 0.8));
-                this.slowFrames = 0;
-            }
-        }
+        this.graphics.frame(elapsed);
         this.playing = true;
         this.scene.fog = this.fog;
         this.selection.visible = false;
@@ -428,12 +433,53 @@ export class FjordScene {
             labels[index].setAttribute('y', String(y + (index ? -16 : 24)));
         });
     }
+    private applyQuality() {
+        const level = this.graphics.level;
+        const reduced = this.reducedMotion.matches;
+        const cove = !this.terrain && this.scene.background !== this.workshop?.sky;
+        this.effects?.configure(level, cove, reduced);
+        this.effects?.animate(performance.now() / 1000);
+        if (this.level === level) {
+            return;
+        }
+        this.level = level;
+        const ratio = Math.min(devicePixelRatio, [.7, 1, 1.5, 2][level]);
+        if (this.renderer.getPixelRatio() !== ratio) {
+            this.renderer.setPixelRatio(ratio);
+        }
+        this.renderer.shadowMap.enabled = level >= 2;
+        if (this.fog instanceof THREE.FogExp2) {
+            this.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
+        }
+        this.scene.traverse((node) => {
+            if (node instanceof THREE.DirectionalLight) {
+                node.intensity = this.terrain?.night ? 0.3 : [2.46, 2.76, 2.86, 3.05][level];
+                node.castShadow = level >= 2;
+                const shadow = node.shadow;
+                const size = level === 3 ? 2048 : 1024;
+                if (shadow.map && (level < 2 || shadow.mapSize.width !== size)) {
+                    shadow.map.dispose();
+                    shadow.map = null;
+                }
+                shadow.mapSize.set(size, size);
+                shadow.normalBias = .03;
+                Object.assign(shadow.camera, { left: -24, right: 24, bottom: -24, top: 24, near: .1, far: 110 });
+                shadow.camera.updateProjectionMatrix();
+                node.position.set(40, 35, 25);
+            }
+            if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
+                node.castShadow = level >= 2;
+                node.receiveShadow = level >= 2;
+            }
+        });
+    }
     draw() {
         if (!this.disposed) {
             if (this.workshop) {
                 this.workshop.visible = this.scene.background === this.workshop.sky &&
                     this.build.angles.elevation > 0.01;
             }
+            this.applyQuality();
             this.renderer.render(this.scene, this.lens);
             if (!this.playing) {
                 this.onView?.();
@@ -448,6 +494,14 @@ export class FjordScene {
         this.disposed = true;
         cancelAnimationFrame(this.pendingChunk);
         cancelAnimationFrame(this.animation);
+        this.stopPower?.();
+        this.reducedMotion.removeEventListener('change', this.refresh);
+        this.effects?.dispose();
+        for (const node of this.scene.children) {
+            if (node instanceof THREE.DirectionalLight) {
+                node.shadow.dispose();
+            }
+        }
         this.build.flush();
         this.workshop?.sky.dispose();
         this.chunks?.dispose();

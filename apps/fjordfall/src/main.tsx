@@ -17,6 +17,7 @@ import {
     useSyncExternalStore
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import { qualities } from './scene/graphics-quality.ts';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
@@ -61,6 +62,20 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
                         <X />
                     </button>
                 </div>
+                <label>
+                    Graphics quality
+                    <select
+                        value={studio.graphics.choice}
+                        onChange={(event) => {
+                            const choice = qualities.find((value) => value === event.target.value);
+                            if (choice) {
+                                studio.quality(choice);
+                            }
+                        }}
+                    >
+                        {qualities.map((value) => <option key={value}>{value}</option>)}
+                    </select>
+                </label>
                 {room
                     ? (
                         <>
