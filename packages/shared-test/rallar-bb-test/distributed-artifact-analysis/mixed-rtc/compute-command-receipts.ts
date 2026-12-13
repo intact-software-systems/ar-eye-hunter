@@ -1,15 +1,14 @@
 import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
 
 import type { FleetEvidence, FleetIndex } from './compute-participants.ts';
-import { matchesIfRecorded } from './decode-fleet-command-envelope.ts';
-import type { FleetCommandRuntime } from './decode-fleet-command-runtime.ts';
+import { matchesIfRecorded, type FleetChildScope } from './decode-fleet-command-envelope.ts';
 import { decodeReceipt, isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
 
 export interface CommandPeer {
     readonly agentId: string;
     readonly session: string;
     readonly client: string;
-    readonly runtime: FleetCommandRuntime | undefined;
+    readonly runtime: FleetChildScope['runtime'];
     readonly sent: ReadonlySet<string> | undefined;
 }
 
@@ -43,7 +42,7 @@ export function computeCommandReceipts(
                 agentId: agent.id,
                 session: agent.session,
                 client: agent.client,
-                runtime: undefined,
+                runtime: agent.scopedConnection.runtime,
                 sent: agent.verifiedSend ? agent.sent : undefined
             });
         }
@@ -60,7 +59,8 @@ export function computeCommandReceipts(
         const sender = peers.get(receipt.remotePeerId);
         const receiver = peers.get(receipt.peerId);
         if (
-            !sender || !receiver || sender === receiver || (!sender.runtime && !receiver.runtime) ||
+            !sender || !receiver || sender === receiver ||
+            (index.byId.has(sender.agentId) && index.byId.has(receiver.agentId)) ||
             sender.client !== receipt.actor || !sender.sent?.has(receiver.session) ||
             !matchesReceiver(row, receiver, evidence.runId)
         ) {
@@ -77,8 +77,8 @@ export function computeCommandReceipts(
             outboundReceipts: outbound.length,
             inboundReceipts: inbound.length,
             commandPeerReceipts: {
-                outbound: outbound.filter((edge) => edge?.receiver.runtime).length,
-                inbound: inbound.filter((edge) => edge?.sender.runtime).length
+                outbound: outbound.filter((edge) => edge && !index.byId.has(edge.receiver.agentId)).length,
+                inbound: inbound.filter((edge) => edge && !index.byId.has(edge.sender.agentId)).length
             }
         });
     }

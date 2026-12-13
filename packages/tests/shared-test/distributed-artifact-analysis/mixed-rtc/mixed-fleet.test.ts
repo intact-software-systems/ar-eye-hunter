@@ -1420,3 +1420,39 @@ it('does not attribute diagnostic receipts to colliding final connections or con
         expect(report.commandOnly[0]).toMatchObject({ sent: 0, inboundReceipts: 1, outboundReceipts: 0 });
     }
 });
+
+const foreignScope = [{ runId: 'foreign' }, { agentId: 'foreign' }, { rootCommandId: 'foreign' }, { capture: { rootCommandId: 'foreign' } }];
+
+it.each(foreignScope.flatMap((fields) =>
+    [
+        { fields, subject: 'connect', outboundReceipts: 0 },
+        { fields, subject: 'connectValue', outboundReceipts: 0 },
+        { fields, subject: 'send', outboundReceipts: 1 },
+        { fields, subject: 'sendValue', outboundReceipts: 1 }
+    ] as const
+))('withholds diagnostic receipts on conflicting final child scope $subject $fields', ({ fields, subject, outboundReceipts }) => {
+    const trial = createTrial();
+    const [connect, send] = trial.rows[1].fullResult.value.results;
+    const partial = { ...trial, rows: trial.rows.slice(0, 2), events: createPartialTrial().events };
+    expect(computeFleetReceipts(partial).commandOnly[0]).toMatchObject({ inboundReceipts: 1, outboundReceipts: 1 });
+    const children = { connect, send, connectValue: connect.value, sendValue: send.value };
+    Object.assign(children[subject], fields);
+    expect(computeFleetReceipts(partial).commandOnly[0]).toMatchObject({ sent: 1, inboundReceipts: 0, outboundReceipts });
+    expect(computeFleetReceipts(trial).passed).toBe(true);
+});
+
+it.each([
+    { history: { runtimeId: 'private-final', generation: 1 }, outboundReceipts: 1 },
+    { history: { runtimeId: 'other', generation: 1 }, outboundReceipts: 0 },
+    { history: { runtimeId: 'private-final', generation: 2 }, outboundReceipts: 0 }
+])('checks final connection capture against recipient history %#', ({ history, outboundReceipts }) => {
+    const trial = createTrial();
+    const final = trial.rows[1];
+    const capture = { runtimeId: 'private-final', generation: 1, rootCommandId: final.commandId, assignment: 0, ordinal: 3 };
+    Object.assign(final.fullResult.value.results[0], { capture });
+    Object.assign(trial.events[3].value, { history: { ...history, ordinal: 10 } });
+    const report = computeFleetReceipts({ ...trial, rows: trial.rows.slice(0, 2), events: [...createPartialTrial().commands, ...trial.events] });
+    expect(report.commandOnly[0]).toMatchObject({ inboundReceipts: 1, outboundReceipts, commandPeerReceipts: { inbound: 0, outbound: 0 } });
+    expect(computeFleetReceipts(trial).passed).toBe(true);
+    expect(JSON.stringify(report)).not.toContain('private-final');
+});

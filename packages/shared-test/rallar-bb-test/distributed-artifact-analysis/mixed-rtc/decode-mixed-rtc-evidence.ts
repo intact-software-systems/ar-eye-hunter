@@ -12,6 +12,7 @@ export interface Receipt {
 }
 
 interface Connection {
+    readonly command: MixedCommand;
     readonly scoped: boolean;
     readonly clientId: string;
     readonly sessionId: string;
@@ -98,6 +99,7 @@ export function decodeConnection(runId: string, results: readonly JsonComparison
         return undefined;
     }
     return {
+        command,
         scoped: matchesMixedConnection(connection) &&
             (record.actor === undefined || record.actor === connection.clientId) &&
             (connection.laneId === undefined || connection.laneId === 'realtime'),

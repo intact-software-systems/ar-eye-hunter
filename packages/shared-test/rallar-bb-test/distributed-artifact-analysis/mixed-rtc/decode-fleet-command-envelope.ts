@@ -1,4 +1,5 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
+import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isRallarBlackBoxTestResult } from '../../composite-results.ts';
 import type { RallarBlackBoxTestCommandKind } from '../../rallar-black-box-test-contracts.ts';
 
@@ -8,7 +9,7 @@ import {
     type FleetCommandScope
 } from './decode-fleet-command-runtime.ts';
 import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
-import { isJsonObject, MIXED_RECIPE_ID } from './decode-mixed-rtc-evidence.ts';
+import { isJsonObject, MIXED_RECIPE_ID, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export const FLEET_COMMANDS = [
@@ -28,6 +29,10 @@ export const FLEET_RECIPE_COMMANDS = [
 ] as const satisfies readonly { commandId: string; kind: RallarBlackBoxTestCommandKind; }[];
 
 export type FleetCommandId = typeof FLEET_COMMANDS[number]['commandId'];
+
+export interface FleetChildScope {
+    readonly runtime: Pick<FleetCommandRuntime, 'runtimeId' | 'generation'> | undefined;
+}
 
 export interface FleetCommandEnvelope {
     readonly runtime: FleetCommandRuntime;
@@ -125,6 +130,39 @@ export function decodeFleetCommandEnvelope(
         return undefined;
     }
     return { runtime, payload, value };
+}
+
+// A missing capture leaves runtime unknown. A conflicting capture invalidates diagnostic attribution.
+export function decodeFleetChildScope(
+    command: MixedCommand,
+    scope: FleetCommandScope,
+    connection: FleetChildScope['runtime']
+): FleetChildScope | undefined {
+    let runtime = connection;
+    for (const record of [command.record, command.value]) {
+        if (!matchesCommandScope(record, scope)) {
+            return undefined;
+        }
+        const { capture } = record;
+        if (capture === undefined) {
+            continue;
+        }
+        if (!isJsonObject(capture) || !matchesIfRecorded(capture.rootCommandId, scope.rootCommandId)) {
+            return undefined;
+        }
+        const { runtimeId, generation } = capture;
+        if (runtimeId === undefined && generation === undefined) {
+            continue;
+        }
+        if (
+            typeof runtimeId !== 'string' || !runtimeId.trim() || !isNonnegativeInteger(generation) ||
+            runtime && (runtime.runtimeId !== runtimeId || runtime.generation !== generation)
+        ) {
+            return undefined;
+        }
+        runtime = { runtimeId, generation };
+    }
+    return { runtime };
 }
 
 function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {

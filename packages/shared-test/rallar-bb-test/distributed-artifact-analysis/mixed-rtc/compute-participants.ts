@@ -2,6 +2,7 @@ import type { JsonComparisonObject, JsonValue } from '../../../json-compare/comp
 import { decodeRtcPeerSendStatus, isRtcPeerSendFailure } from '../../runtime/decode-rtc-peer-send-status.ts';
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
+import { decodeFleetChildScope, type FleetChildScope } from './decode-fleet-command-envelope.ts';
 import { decodeFleetPeerIds, matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import {
     decodeCommand,
@@ -10,6 +11,7 @@ import {
     decodeReceipt,
     isJsonObject,
     resolveMixedStarts,
+    toMixedStartCommandId,
     type Receipt
 } from './decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope, validateMixedRtcRunId } from './mixed-rtc-pair.ts';
@@ -24,7 +26,7 @@ export interface FleetEvidence {
 
 export interface Agent {
     readonly selectionEvidence: FleetSelectionEvidence;
-    readonly scopedConnection: boolean;
+    readonly scopedConnection: FleetChildScope | undefined;
     readonly verifiedSend: boolean;
     readonly id: string;
     readonly github: boolean;
@@ -111,9 +113,14 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
     const sendSucceeded = targetsConsistent && send.ok && targets.peers.length > 0 &&
         targets.sent.size === targets.peers.length;
     const ready = decodeFleetPeerIds(connection.readyPeerIds);
+    const scope = { runId, agentId: id, rootCommandId: toMixedStartCommandId(runId, id) };
+    const scopedConnection = start.scoped && connection.scoped
+        ? decodeFleetChildScope(connection.command, scope, undefined)
+        : undefined;
+    const scopedSend = send && scopedConnection && decodeFleetChildScope(send, scope, scopedConnection.runtime);
     return {
-        scopedConnection: start.scoped && connection.scoped,
-        verifiedSend: targetsConsistent && send.ok && targets.commandSucceeded &&
+        scopedConnection,
+        verifiedSend: targetsConsistent && send.ok && targets.commandSucceeded && scopedSend !== undefined &&
             !targets.peers.includes(connection.sessionId),
         selectionEvidence: computeFleetSelection({
             send,
