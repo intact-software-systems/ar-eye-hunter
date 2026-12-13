@@ -1,12 +1,10 @@
+import type { Drawing } from '../layers/drawing-layers.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
 import { SELF } from '../rules/object-rule.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import {
-    AREA,
-    computeVolume,
-    type Sketch
-} from './extrusion.ts';
+import { computeVolume } from './extrusion.ts';
+import { reshapeSketch } from './reshape-sketch.ts';
 
 export interface CreationRevision {
     readonly kind: 'Redraw' | 'Depth';
@@ -15,56 +13,6 @@ export interface CreationRevision {
     readonly details: readonly string[];
     readonly blocked: string;
     readonly destructive: boolean;
-}
-
-// Keep both ends fixed. An odd spare slice belongs to the illustrated (+Z) face.
-function movedBlock(block: number, from: number, to: number) {
-    const layer = Math.floor(block / AREA);
-    const kept = Math.min(from, to);
-    if (layer >= from || layer < Math.floor(kept / 2) || (to === 1 && layer === 0)) {
-        return block;
-    }
-    if (layer >= from - Math.ceil(kept / 2)) {
-        return block + (to - from) * AREA;
-    }
-    return -1;
-}
-
-function reshape(before: Sketch, change: number | Sketch) {
-    const depth = typeof change === 'number' ? change : before.depth;
-    const grid = typeof change === 'number' ? before.grid : change.grid;
-    const overrides: Record<number, number> = {};
-    const move = (block: number) => movedBlock(block, before.depth, depth);
-    let lost = 0;
-    for (const [key, ink] of Object.entries(before.overrides)) {
-        const index = Number(key);
-        const column = index % AREA;
-        const target = move(index);
-        if (target < 0 || (before.grid[column] && !grid[column])) {
-            lost++;
-            continue;
-        }
-        if (depth === 1 && before.depth > 1 && target < AREA && !ink) {
-            const opposite = index === column ? (before.depth - 1) * AREA + column : column;
-            if (before.overrides[opposite] ?? before.grid[column]) {
-                lost++;
-                continue;
-            }
-        }
-        if (target in overrides && overrides[target] !== ink) {
-            lost++;
-            // Hidden edits from older saves cannot displace the visible face on expansion.
-            if (index >= before.depth * AREA) {
-                continue;
-            }
-        }
-        overrides[target] = ink;
-        if (before.depth === 1 && depth > 1 && index < AREA) {
-            overrides[index] = ink;
-        }
-    }
-    const sketch = { ...before, depth, grid, overrides };
-    return { sketch, move, lost };
 }
 
 export function protectedPartIssue(before: WorldObject, after: WorldObject) {
@@ -168,8 +116,9 @@ function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], detai
     return rules;
 }
 
-export function reconcileCreation(before: WorldObject, change: number | Sketch): CreationRevision {
-    const { sketch, move, lost } = reshape(before.sketch, change);
+export function reconcileCreation(before: WorldObject, change: number | Drawing, source?: Drawing): CreationRevision {
+    const layered = typeof change !== 'number' && (change.layers || source?.layers);
+    const { sketch, move, lost } = reshapeSketch(before.sketch, change, source);
     const volume = computeVolume(sketch);
     const { parts, blocked: pivotIssue, details } = reconcileParts(before, volume.cells, move);
     if (lost) {
@@ -182,11 +131,18 @@ export function reconcileCreation(before: WorldObject, change: number | Sketch):
         details.push('The camera mount will be removed.');
     }
     const rules = reconcileRules(before, parts, details);
+    if (layered && before.sketch.depth !== sketch.depth) {
+        details.push('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
+    }
     const destructive = details.length > 0;
     const redraw = typeof change !== 'number';
     if (redraw) {
         const changed = sketch.grid.filter((ink, index) => ink !== before.sketch.grid[index]).length;
-        details.unshift(changed + ' drawing pixels changed. The depth stays at ' + sketch.depth + '.');
+        details.unshift(
+            change.layers || source?.layers
+                ? 'Rebuild the drawing at ' + sketch.depth + ' blocks deep.'
+                : changed + ' drawing pixels changed. The depth stays at ' + sketch.depth + '.'
+        );
     }
     else {
         details.unshift('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');

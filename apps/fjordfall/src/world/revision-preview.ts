@@ -1,5 +1,6 @@
-import { computeVolume, type Sketch } from '../drawing/extrusion.ts';
+import { computeVolume } from '../drawing/extrusion.ts';
 import { reconcileCreation, type CreationRevision } from '../drawing/reconcile-creation.ts';
+import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import { duplicateCreations, placementWorld } from './collection.ts';
 import {
@@ -16,8 +17,8 @@ export interface RevisionPreview extends CreationRevision {
     readonly saving: boolean;
 }
 
-export function previewRevision(view: StudioView, before: WorldObject, change: number | Sketch): RevisionPreview {
-    const edit = reconcileCreation(before, change);
+export function previewRevision(view: StudioView, before: WorldObject, change: number | Drawing): RevisionPreview {
+    const edit = reconcileCreation(before, change, view.draftSource);
     const privateDraft = view.draft?.id === before.id;
     const candidate = view.pending
         ? placementWorld(view.world, view.placement, { pending: edit.after, companions: view.companions })

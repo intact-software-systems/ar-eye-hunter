@@ -4,6 +4,7 @@ import { computeSketchEdit } from '../parts/part-selection.ts';
 import type { Terrain, TerrainMaterial } from '../terrain/landscapes.ts';
 
 import type { Sketch } from '../drawing/extrusion.ts';
+import { composeDrawing, type Drawing } from '../layers/drawing-layers.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 
@@ -32,6 +33,34 @@ class Merge {
             }
         }
         return { ...settings, edits };
+    }
+    drawing(base: Drawing, current: Drawing, next: Drawing): Drawing {
+        if (!base.layers && !current.layers && !next.layers) {
+            return this.sketch(base, current, next);
+        }
+        const a = base.layers, b = current.layers, c = next.layers;
+        if (
+            !a || !b || !c || a.length !== b.length || a.length !== c.length ||
+            a.some((l, i) => l.id !== b[i].id || l.id !== c[i].id)
+        ) {
+            return this.choose(base, current, next);
+        }
+        return composeDrawing(a.map((layer, i) => {
+            const now = b[i], proposed = c[i];
+            if (
+                layer.locked !== now.locked || layer.locked !== proposed.locked || layer.visible !== now.visible ||
+                layer.visible !== proposed.visible
+            ) {
+                return this.choose(layer, now, proposed);
+            }
+            const { grid: old, ...before } = layer,
+                { grid: live, ...accepted } = now,
+                { grid: edits, ...after } = proposed;
+            return {
+                ...this.choose(before, accepted, after),
+                grid: old.map((ink, j) => this.choose(ink, live[j], edits[j]))
+            };
+        }));
     }
     sketch(base: Sketch, current: Sketch, next: Sketch): Sketch {
         if (jsonEquals(base, next)) {
@@ -95,7 +124,7 @@ export function mergeWorld(base: FjordWorld, current: FjordWorld, next: FjordWor
         ...((base.terrain || current.terrain || next.terrain)
             ? { terrain: merge.terrain(base.terrain, current.terrain, next.terrain) }
             : {}),
-        sketch: merge.sketch(base.sketch, current.sketch, next.sketch),
+        sketch: merge.drawing(base.sketch, current.sketch, next.sketch),
         name: merge.choose(base.name, current.name, next.name)
     };
     if (merge.conflict) {

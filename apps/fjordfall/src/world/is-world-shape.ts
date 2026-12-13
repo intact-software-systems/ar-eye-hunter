@@ -1,5 +1,6 @@
 import Ajv from 'ajv';
 import { objectives } from '../games/game-definition.ts';
+import { directions, layerLimit } from '../layers/drawing-layers.ts';
 import { partIdSchema, partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
@@ -50,6 +51,22 @@ export const sketch = record({
         additionalProperties: ink,
         maxProperties: AREA * MAX_DEPTH
     }
+});
+export const drawing = record(sketch.properties, {
+    layers: list(
+        record({
+            id,
+            name,
+            grid: list(ink, AREA, AREA),
+            depth: integer(1, MAX_DEPTH),
+            direction: { enum: directions },
+            offset: integer(-MAX_DEPTH, MAX_DEPTH),
+            locked: { type: 'boolean' },
+            visible: { type: 'boolean' }
+        }),
+        layerLimit,
+        1
+    )
 });
 const target = { anyOf: [id, { const: SELF }] };
 const seconds = integer(1, 3600);
@@ -145,7 +162,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
     landscape: { const: 'cove' },
     id,
     name,
-    sketch,
+    sketch: drawing,
     objects: list(worldObject, 64)
 }, {
     game: record({

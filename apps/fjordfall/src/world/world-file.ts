@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { gameIssues } from '../games/game-definition.ts';
+import { validDrawing } from '../layers/drawing-layers.ts';
 import { materialFor } from '../play/material-physics.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
 import { groupIssue } from './collection.ts';
@@ -83,6 +84,9 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
     const world = slotId ? { ...value, id: slotId } : value;
     if (encoder.encode(JSON.stringify(world)).length > FILE_LIMIT) {
         return { world: undefined, issues: ['World exceeds 4 MiB. Remove a creation.'] };
+    }
+    if (!validDrawing(world.sketch)) {
+        return { world: undefined, issues: ['Invalid drawing layers.'] };
     }
     const issues: string[] = [];
     if (world.terrain) {

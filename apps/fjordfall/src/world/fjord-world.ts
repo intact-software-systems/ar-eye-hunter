@@ -1,6 +1,7 @@
 import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
+import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
@@ -41,7 +42,7 @@ export interface FjordWorld {
     readonly landscape: 'cove';
     readonly id: string;
     readonly name: string;
-    readonly sketch: Sketch;
+    readonly sketch: Drawing;
     readonly objects: readonly WorldObject[];
 }
 export function projectName(landscape: string, worlds: readonly FjordWorld[]) {
@@ -61,7 +62,7 @@ export function createObject(world: FjordWorld, id: string, point: GroundPoint):
         ...point,
         id,
         name: 'Creation ' + (world.objects.length + 1),
-        sketch: world.sketch,
+        sketch: bakedSketch(world.sketch),
         turns: 0,
         forward: 0,
         speed: 8,

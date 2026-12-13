@@ -1,6 +1,7 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
 import { useState } from 'react';
 
+import { LayerPanel } from '../layers/layer-panel.tsx';
 import type { Studio } from '../world/studio.ts';
 import { createTrout } from './create-trout.ts';
 import { DrawingBoard } from './drawing-board.tsx';
@@ -43,7 +44,10 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
     const [start, setStart] = useState<{ world: string; trace: boolean; }>();
     const world = studio.snapshot().world.id;
     const tracing = start?.world === world && start.trace && !studio.selection;
-    const empty = !sketch.grid.some(Boolean);
+    const [selected, select] = useState('');
+    const layers = studio.selection ? undefined : studio.snapshot().world.sketch.layers;
+    const active = layers?.find((l) => l.id === selected) ?? layers?.at(-1);
+    const empty = !layers && !sketch.grid.some(Boolean);
     return (
         <main className="drawing">
             <nav className="tools">
@@ -58,7 +62,12 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 })}
             </nav>
             <div className="board">
-                <DrawingBoard studio={studio} tool={tool} guide={tracing ? troutGuide : undefined} />
+                <DrawingBoard
+                    layer={active?.id ?? ''}
+                    studio={studio}
+                    tool={tool}
+                    guide={tracing ? troutGuide : undefined}
+                />
                 {tracing && <button className="hide-guide" onClick={() => setStart(undefined)}>Hide guide</button>}
                 {empty && start?.world !== world && (
                     <div className="guide">
@@ -73,8 +82,11 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 )}
             </div>
             <div className="drawing-actions">
-                <span>{studio.selection?.name ?? 'New sketch'} · 64 × 64</span>
-                {!studio.selection && !empty && <button onClick={() => studio.paint(createSketch())}>Clear</button>}
+                <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>
+                {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
+                {!studio.selection && !empty && !layers && (
+                    <button onClick={() => studio.paint(createSketch())}>Clear</button>
+                )}
                 <button
                     className="primary"
                     onClick={() => studio.create()}

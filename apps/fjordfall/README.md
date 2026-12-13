@@ -53,6 +53,14 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 ## From drawing to workshop
 
+Choose **Layers** under the drawing to add a detail on a separate sheet. Select the layer you want to paint, then choose **Done**. You can duplicate, reorder, lock, hide or clear each layer. Undo reverses one change at a time. A drawing holds up to eight layers.
+
+For a coloured eye, give the body six blocks of depth and draw the eye on a new layer. Set the eye to **Front**, depth two and offset zero. Choose **Back** for the other face or **Centre** for a slice through the middle. Offset moves inward from either face. From the centre, positive values move forward and negative values move back. Visible painted layers share up to 16 blocks of depth. The higher layer wins where blocks overlap. Empty and hidden layers leave the model unchanged.
+
+[Desktop layers](first-play/desktop-drawing-layers.png) · [Phone layers](first-play/phone-drawing-layers.png)
+
+**Make 3D** turns the visible layers into blocks. Return to **Draw** before placement to revise the layers and preview the updated model. Export the world before placement to keep the layered drawing for reuse. A placed creation stores the finished blocks, and placing a new creation clears its source drawing.
+
 **Make 3D** opens a private, fitted view. Drag empty space to orbit, pinch to zoom and slide two fingers to pan. On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find the creation. The cube selects faces and corners. **Set as front** changes travel direction. It leaves the blocks intact.
 
 In a new solo draft, **Bring to life** opens the motion picker. **Place in world** skips motion and goes straight to placement. Both stay visible while you scroll through tools. **Hide tools** gives the model more room. **Show tools** restores the same tool and edits. On phones in portrait, **Expand tools** makes more room for settings.

@@ -1,9 +1,9 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import Ajv from 'ajv';
 import { mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
-import type { Sketch } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
 import { tools, type Stroke } from '../drawing/stroke.ts';
+import { validDrawing, type Drawing } from '../layers/drawing-layers.ts';
 import { moveSource, placementWorld } from './collection.ts';
 import {
     placeObject,
@@ -12,8 +12,8 @@ import {
     type WorldObject
 } from './fjord-world.ts';
 import {
+    drawing,
     record,
-    sketch,
     worldObject
 } from './is-world-shape.ts';
 import {
@@ -31,11 +31,11 @@ export interface WorkspaceState {
     readonly createInk: number;
     readonly createTool: BuildTool;
     readonly draft: WorldObject | null;
-    readonly draftSource: Sketch | null;
+    readonly draftSource: Drawing | null;
     readonly editing?: WorldObject;
     readonly parked?: {
         readonly draft: WorldObject;
-        readonly draftSource: Sketch;
+        readonly draftSource: Drawing;
         readonly ink: number;
         readonly tool: BuildTool;
     };
@@ -68,7 +68,7 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     createInk: ink,
     createTool: { enum: buildTools },
     draft: object,
-    draftSource: { anyOf: [sketch, { type: 'null' }] },
+    draftSource: { anyOf: [drawing, { type: 'null' }] },
     buildInk: ink,
     buildTool: { enum: buildTools },
     selected: { type: 'string', maxLength: 64 },
@@ -80,12 +80,17 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     }),
     editing: worldObject,
     companions: { type: 'array', items: worldObject, minItems: 1, maxItems: 63 },
-    parked: record({ draft: worldObject, draftSource: sketch, ink, tool: { enum: buildTools } })
+    parked: record({ draft: worldObject, draftSource: drawing, ink, tool: { enum: buildTools } })
 }));
 
 export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {
     if (
         !valid(slot) || slot.worldId !== world.id || new TextEncoder().encode(JSON.stringify(slot)).length > FILE_LIMIT
+    ) {
+        return false;
+    }
+    if (
+        (slot.draftSource && !validDrawing(slot.draftSource)) || (slot.parked && !validDrawing(slot.parked.draftSource))
     ) {
         return false;
     }

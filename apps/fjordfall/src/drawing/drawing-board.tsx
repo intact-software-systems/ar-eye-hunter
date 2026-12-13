@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 
+import { drawOnLayer, type Drawing } from '../layers/drawing-layers.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
 import { replaceObject, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { GRID_SIZE, type Sketch } from './extrusion.ts';
-import { computeStroke, type Stroke } from './stroke.ts';
+import type { Stroke } from './stroke.ts';
 
 interface BoardProps {
+    readonly layer: string;
     readonly guide?: Sketch;
     readonly studio: Studio;
     readonly tool: Stroke['tool'];
@@ -108,6 +110,7 @@ function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colour: stri
 class BoardGesture {
     private readonly canvas: HTMLCanvasElement;
     private readonly view: View;
+    private readonly layer: string;
     private readonly guide?: Sketch;
     private readonly studio: Studio;
     private readonly tool: Stroke['tool'];
@@ -117,12 +120,13 @@ class BoardGesture {
     private points: number[] = [];
     private base: FjordWorld | undefined;
 
-    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide }: BoardProps) {
+    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer }: BoardProps) {
         this.canvas = canvas;
         this.view = view;
         this.studio = studio;
         this.tool = tool;
         this.guide = guide;
+        this.layer = layer;
         this.object = studio.snapshot().selected;
         this.pointers = studio.room?.pointers;
     }
@@ -158,6 +162,13 @@ class BoardGesture {
         this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
         const index = cell(this.canvas, this.view, event);
         this.points = this.contacts.size === 1 && index >= 0 ? [index] : [];
+        const active = this.studio.snapshot().world.sketch.layers?.find((l) => l.id === this.layer);
+        if (!this.object && active && (active.locked || !active.visible)) {
+            this.points = [];
+            this.studio.message(
+                active.locked ? 'Unlock this layer before drawing.' : 'Show this layer before drawing.'
+            );
+        }
         this.base = this.points.length ? this.studio.snapshot().world : undefined;
         this.pointers?.point(this.object, this.points[0] ?? -1);
         this.redraw();
@@ -202,9 +213,9 @@ class BoardGesture {
         this.redraw();
     };
 
-    private preview(sketch: Sketch): Sketch {
+    private preview(sketch: Drawing): Drawing {
         const stroke = { tool: this.tool, ink: this.studio.snapshot().ink, points: this.points };
-        return { ...sketch, grid: computeStroke(sketch.grid, stroke) };
+        return drawOnLayer(sketch, this.layer, stroke);
     }
 
     private commit(base: FjordWorld) {
@@ -244,14 +255,15 @@ class BoardGesture {
     };
 }
 
-export function DrawingBoard({ studio, tool, guide }: BoardProps) {
+export function DrawingBoard({ studio, tool, guide, layer }: BoardProps) {
     const board = useRef<HTMLCanvasElement>(null);
     const view = useRef<View>({ x: 0, y: 0, zoom: 1 });
     const { selected, world, ink } = studio.snapshot();
-    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool, guide }).bind(), [
+    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool, guide, layer }).bind(), [
         studio,
         tool,
         selected,
+        layer,
         guide,
         world.id,
         ink,

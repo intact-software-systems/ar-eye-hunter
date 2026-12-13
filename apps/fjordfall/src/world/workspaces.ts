@@ -1,5 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import type { Sketch } from '../drawing/extrusion.ts';
+import type { Drawing } from '../layers/drawing-layers.ts';
 import { moveSource } from './collection.ts';
 import {
     placeObject,
@@ -41,12 +41,12 @@ class History<T> {
 
 interface WorldEdit {
     readonly world: FjordWorld;
-    readonly replacedSketch?: Sketch;
+    readonly replacedSketch?: Drawing;
 }
 
 interface DraftEdit {
     readonly draft: WorldObject;
-    readonly draftSource: Sketch;
+    readonly draftSource: Drawing;
 }
 
 export function withPlacement(item: WorldObject, source: WorldObject): WorldObject {
@@ -69,7 +69,7 @@ export class Workspaces {
     submittedDraft?: WorldObject;
     private parked?: WorkspaceState['parked'];
     private parkedHistory?: History<DraftEdit>;
-    drawing = new History<Sketch>();
+    drawing = new History<Drawing>();
     private creation = new History<DraftEdit>();
     building = new History<WorldEdit>();
 

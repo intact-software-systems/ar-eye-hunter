@@ -1,0 +1,21 @@
+.layer-panel[open] {
+    width: min(410px, 94vw);
+    max-height: 92dvh;
+    font-size: 15px;
+    gap: 9px;
+}
+.layer-panel > * { flex-shrink: 0; }
+.layer-panel > .row {
+    position: sticky;
+    top: -16px;
+    background: var(--panel);
+    padding-block: 6px;
+    justify-content: space-between;
+}
+.layer-panel small { color: var(--soft); }
+.layer-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.layer-panel button { font-size: 14px; padding: 6px; }
+.layer-list { display: grid; gap: 4px; max-height: 146px; overflow: auto; }
+.layer-list button { justify-content: space-between; padding-inline: 12px; }
+.layer-list button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
+@media(max-width: 550px) { .drawing-actions > span { display: none; } }

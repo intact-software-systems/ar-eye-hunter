@@ -1,7 +1,7 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { allowsShape, type Brush } from '../drawing/block-stroke.ts';
-import type { Sketch } from '../drawing/extrusion.ts';
 import type { Stroke } from '../drawing/stroke.ts';
+import type { Drawing } from '../layers/drawing-layers.ts';
 import type { PartTool } from '../parts/part-selection.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import type { RevisionPreview } from './revision-preview.ts';
@@ -40,7 +40,7 @@ export interface StudioView {
     readonly draftCopyOf?: string;
     readonly editing?: WorldObject;
     readonly revision?: RevisionPreview;
-    readonly draftSource?: Sketch;
+    readonly draftSource?: Drawing;
     readonly draftNotice: string;
     readonly draftSaving: boolean;
     readonly terrainTool?: TerrainTool;
