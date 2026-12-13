@@ -12,35 +12,9 @@ import { expect, it } from 'vitest';
 
 import { parseAssetKey, readAssetConsumers } from '../../../../scripts/prepare-game-assets/read-game-selection.ts';
 
-const arena = 'ar-eye-hunter-v1';
-const relic = 'relic-hunters-v1';
-const vault = {
-    id: 'vault-bay',
-    placements: [
-        { id: 'east', anchor: 'PillarEast', model: 'signal-pillar' },
-        { id: 'west', anchor: 'PillarWest', model: 'signal-pillar' }
-    ]
-};
-
-it('lists only matching placements in deterministic app and binding order', async () => {
+it('finds both games selecting the shared pillar', async () => {
     const result = await readAssetConsumers(process.cwd(), { kind: 'model', id: 'signal-pillar' });
-    expect(result.right).toEqual([
-        { app: arena, layouts: [{ id: 'arena-lanes', placements: expect.any(Array) }] },
-        { app: relic, layouts: [vault] }
-    ]);
-    const pillars = result.right?.[0].layouts[0].placements;
-    expect(pillars).toHaveLength(12);
-    expect(pillars?.every(({ model }) => model === 'signal-pillar')).toBe(true);
-});
-
-it('distinguishes a layout key from a model with the same name', async () => {
-    expect((await readAssetConsumers(process.cwd(), { kind: 'layout', id: 'vault-bay' })).right).toEqual([{ app: relic, layouts: [vault] }]);
-    expect((await readAssetConsumers(process.cwd(), { kind: 'model', id: 'vault-bay' })).right).toEqual([]);
-});
-
-it('reports selection even when the model is placed only by game code', async () => {
-    const result = await readAssetConsumers(process.cwd(), { kind: 'model', id: 'atlas-beacon' });
-    expect(result.right?.[1]).toEqual({ app: relic, layouts: [{ id: 'vault-bay', placements: [] }] });
+    expect(result.right?.map(({ app }) => app)).toEqual(expect.arrayContaining(['ar-eye-hunter-v1', 'relic-hunters-v1']));
 });
 
 it('reads current selections without preparing models or emitting game files', async ({ onTestFinished }) => {

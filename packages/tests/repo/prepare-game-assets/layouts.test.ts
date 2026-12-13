@@ -21,6 +21,7 @@ import {
 
 import { createGameAssetPlugin } from '../../../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 import { prepareGameAssets } from '../../../../scripts/prepare-game-assets/prepare-game-assets.ts';
+import { readAssetConsumers } from '../../../../scripts/prepare-game-assets/read-game-selection.ts';
 
 const io = new NodeIO();
 const model = 'signal-pillar';
@@ -62,6 +63,27 @@ beforeEach(() => {
     writeFileSync(sidecar, JSON.stringify(description));
     writeLayout([{ name: 'East' }, { name: 'West' }]);
     return () => rmSync(root, { recursive: true, force: true });
+});
+
+it('distinguishes model bindings from all placements of a layout with the same name', async () => {
+    const door = { id: 'door', anchor: 'Door', model: 'gate' };
+    const budget = { bytes: 1, materials: 1, triangles: 1 };
+    const selected = [model, door.model, 'hall'].map((id) => ({ id, budget }));
+    writeFileSync(join(root, 'apps', app, 'game-assets.json'), JSON.stringify(selected));
+    writeFileSync(sidecar, JSON.stringify({ ...description, placements: [west, door, east] }));
+    writeLayout([{ name: 'West' }, { name: 'Door' }, { name: 'East' }]);
+    mkdirSync(join(root, 'apps/arena'));
+    writeFileSync(join(root, 'apps/arena/game-assets.json'), JSON.stringify([{ id: model, budget }]));
+
+    const pillars = await readAssetConsumers(root, { kind: 'model', id: model });
+    expect(pillars.right).toEqual([
+        { app: 'arena', layouts: [] },
+        { app, layouts: [{ id: 'hall', placements: [east, west] }] }
+    ]);
+    const layout = await readAssetConsumers(root, { kind: 'layout', id: 'hall' });
+    expect(layout.right).toEqual([{ app, layouts: [{ id: 'hall', placements: [door, east, west] }] }]);
+    const unplaced = await readAssetConsumers(root, { kind: 'model', id: 'hall' });
+    expect(unplaced.right).toEqual([{ app, layouts: [{ id: 'hall', placements: [] }] }]);
 });
 
 it.each(['serve', 'build'] as const)('embeds the selected layout with base-relative model URLs for %s', async (command) => {
