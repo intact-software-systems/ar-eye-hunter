@@ -20,12 +20,13 @@ test('temporary poses move only the selected model and expire on reopening the l
     const originalX = await x.inputValue();
     const bounds = await scene.getAttribute('data-bounds');
 
-    await x.fill('-3.5');
+    const editedX = Number(originalX) < -4.5 ? -3.5 : -5.5;
+    await x.fill(String(editedX));
     await page.getByLabel('World Y (m)').fill('1.25');
     await page.getByLabel('World Z (m)').fill('4.25');
     await page.getByLabel('Yaw (°)').fill('35');
     await scale.fill('1.4');
-    await expect(page.getByText('-3.500, 1.250, 4.250 m', { exact: true })).toBeVisible();
+    await expect(page.getByText(editedX.toFixed(3) + ', 1.250, 4.250 m', { exact: true })).toBeVisible();
     await expect(page.getByText('35.0°', { exact: true })).toBeVisible();
     await expect(page.getByText('1.400', { exact: true })).toBeVisible();
     await expect.poll(async () => (await scene.screenshot()).equals(authored)).toBe(false);
@@ -46,7 +47,7 @@ test('temporary poses move only the selected model and expire on reopening the l
     expect((await scene.screenshot()).equals(guides)).toBe(true);
     await models.check();
     await inspect.selectOption({ label: 'PillarWest' });
-    await expect(x).toHaveValue('-3.5');
+    await expect(x).toHaveValue(String(editedX));
     await expect(scale).toHaveValue('1.4');
     expect((await scene.screenshot()).equals(edited)).toBe(true);
 
@@ -57,7 +58,7 @@ test('temporary poses move only the selected model and expire on reopening the l
     await expect(x).toHaveValue(originalX);
     await expect(scene).toHaveAttribute('data-bounds', bounds!);
     expect((await scene.screenshot()).equals(authored)).toBe(true);
-    await x.fill('15');
+    await x.fill(String(editedX));
     await page.getByRole('button', { name: 'Signal pillar' }).click();
     await expect(x).toBeHidden();
     await bay.click();
