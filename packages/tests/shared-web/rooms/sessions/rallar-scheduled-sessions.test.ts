@@ -148,6 +148,14 @@ class ScheduleBrowserFixture {
         this.changes.publishLatest(undefined);
     }
 
+    useHttpWatch(): void {
+        const watch = new SelectedViewWatch({
+            createId: () => crypto.randomUUID(),
+            change: (input) => writeSelectedViewWatch({ ...scope, family: 'session-preview' }, input)
+        });
+        this.watch.select.mockImplementation((input) => watch.select(input));
+    }
+
     changeActivity(value: boolean): void {
         this.active = value;
         this.activity.publishLatest(undefined);
@@ -328,11 +336,7 @@ describe('scheduled-session browser ownership', () => {
         await test.owner.start();
         await test.owner.select(ref);
         if (operation === 'watch') {
-            const watch = new SelectedViewWatch({
-                createId: () => crypto.randomUUID(),
-                change: (input) => writeSelectedViewWatch({ ...scope, family: 'session-preview' }, input)
-            });
-            test.watch.select.mockImplementation((input) => watch.select(input));
+            test.useHttpWatch();
         }
         else {
             test.api.read.mockImplementation(scheduledSessionHttpApi.read);
@@ -417,6 +421,78 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [], retryPending: false });
         await test.owner.retry();
         expect(submitted).toEqual([expect.objectContaining(session)]);
+    });
+
+    it.each(['watch', 'create', 'change'])('clears private state on a %s 401 without resubmitting the refused request', async (operation) => {
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const session = { displayName: 'Friday', startsAtEpochMs: schedule.startsAtEpochMs, maxPlayers: 4 };
+        if (operation === 'watch') {
+            test.useHttpWatch();
+            test.api.create.mockRejectedValueOnce(new Error('Response lost'));
+            await test.owner.create(session);
+            expect(test.owner.getState().retryPending).toBe(true);
+        }
+        test.api.create.mockImplementation(scheduledSessionHttpApi.create);
+        test.api.change.mockImplementation(scheduledSessionHttpApi.change);
+        const responses: number[] = [];
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+            const status = responses.length === 0 ? 401 : 503;
+            responses.push(status);
+            return new Response(null, { status });
+        });
+        cleanups.push(() => requests.mockRestore());
+        if (operation === 'watch') {
+            await test.owner.refresh();
+        }
+        else if (operation === 'create') {
+            await test.owner.create(session);
+        }
+        else {
+            await test.owner.act('reserve');
+        }
+        const refused = test.owner.getState();
+        await test.owner.retry();
+        expect(refused).toMatchObject({ selected: null, sessions: [], retryPending: false });
+        expect(responses).toEqual([401]);
+    });
+
+    it.each([
+        { problem: 'malformed page', page: {} },
+        { problem: 'wrong scope', page: { sessions: [{ ...preview, roomRef: { ...ref, workspaceId: 'another' } }], nextKey: null } },
+        { problem: 'repeated cursor', page: { sessions: [preview], nextKey: 'again' } }
+    ])('stops automatic directory reads after a $problem', async ({ page }) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        test.api.list.mockResolvedValueOnce({ sessions: [preview], nextKey: 'next' });
+        await test.owner.start();
+        test.api.list.mockImplementation(scheduledSessionHttpApi.list);
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(page));
+        cleanups.push(() => requests.mockRestore());
+        await test.owner.loadMore();
+        const failed = test.owner.getState();
+        expect(failed).toMatchObject({ sessions: [], error: expect.any(String) });
+        requests.mockImplementation(async () => Response.json({ sessions: [preview], nextKey: null }));
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(test.owner.getState()).toEqual(failed);
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ sessions: [preview], error: null });
+    });
+
+    it('automatically recovers the directory after transport retries run out', async () => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        test.api.list.mockImplementation(scheduledSessionHttpApi.list);
+        const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(offlineResponse);
+        cleanups.push(() => requests.mockRestore());
+        const start = test.owner.start();
+        await vi.advanceTimersByTimeAsync(1_500);
+        await start;
+        expect(test.owner.getState()).toMatchObject({ sessions: [], error: expect.any(String) });
+        requests.mockImplementation(async () => Response.json({ sessions: [preview], nextKey: null }));
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ sessions: [preview], error: null });
     });
 
     it('does not postpone the lobby boundary when a local command fails just before it', async () => {
