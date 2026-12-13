@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { LandscapePreview } from './landscape-preview.tsx';
-import { landscapes, starterTerrain, type Terrain } from './landscapes.ts';
+import { landscapes, starterTerrain, swimStarter, type Terrain } from './landscapes.ts';
 import './world-choices.css';
 
 const allLandscapes = landscapes.map(starterTerrain);
-const swimmingLandscapes = [starterTerrain('Archipelago'), starterTerrain('Fjordfall')];
+const swimmingLandscapes = (['Archipelago', 'Fjordfall', 'Snowlands', 'Sky Islands'] as const).map(swimStarter);
 
 interface ChoiceProps {
     readonly label: string;

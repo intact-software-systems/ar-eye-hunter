@@ -177,11 +177,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                                 current={view.world.id}
                                 locked={false}
                                 open={choose}
-                                create={(name) => {
-                                    if (name === 'Fjordfall' || name === 'Archipelago') {
-                                        choose(name);
-                                    }
-                                }}
+                                create={choose}
                                 checkWater={checkWater}
                             />
                         )}

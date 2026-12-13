@@ -1,10 +1,10 @@
 import { copyWorld } from '../library/copy-world.ts';
 import { swimClearance } from '../play/swim.ts';
-import { starterTerrain } from '../terrain/landscapes.ts';
+import { swimStarter, type Terrain } from '../terrain/landscapes.ts';
 import { lagoonSites } from '../terrain/swimming-water.ts';
 import { createWorld, projectName, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-export type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
+export type Destination = Terrain['landscape'] | FjordWorld;
 export function releaseDestinations(worlds: readonly FjordWorld[], current: FjordWorld, allowCurrent: boolean) {
     const saved = worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== current.id);
     if (allowCurrent && current.terrain && !current.game) {
@@ -24,7 +24,7 @@ function occupiedSpace(world: FjordWorld) {
 }
 export function prepareIsland({ studio, item }: { studio: Studio; item: WorldObject; }, destination: Destination) {
     const terrain = typeof destination === 'string'
-        ? starterTerrain(destination)
+        ? swimStarter(destination)
         : destination.terrain;
     if (!terrain) {
         return { error: 'Choose a landscape with water.' };

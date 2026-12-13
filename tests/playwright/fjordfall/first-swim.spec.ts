@@ -751,3 +751,23 @@ test('the orange trout stays vivid against blue-green water in a paused preview'
     }, { timeout: 6000 }).toBe(true);
     await picture(page, 'water-colour');
 });
+
+for (const landscape of ['Snowlands', 'Sky Islands']) {
+    test('release a trout in ' + landscape + ' and reopen the saved water', async ({ page }) => {
+        await page.goto('/#studio');
+        for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world']) {
+            await button(page, action).click();
+        }
+        await expect(button(page, landscape)).toBeVisible({ timeout: 2500 });
+        await picture(page, 'swim-worlds');
+        await button(page, landscape).click();
+        await button(page, 'Release fish').click();
+        await expect(button(page, 'Follow fish')).toBeVisible();
+        await picture(page, landscape.replace(' ', '-'));
+        await button(page, 'Edit world').click();
+        await page.reload();
+        const { world } = await worldFile(page);
+        expect(world.terrain?.landscape).toBe(landscape);
+        expect(world.objects[0].swim?.mode).toBe('Free swim');
+    });
+}

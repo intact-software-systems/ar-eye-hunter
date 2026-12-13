@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createTerrain, starterTerrain, swimStarter } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
-import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { terrainCell, validateTerrain } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 
 const island = createTerrain('Archipelago', 256, 715);
 const fish = { radius: 2.3, height: 1.6 };
@@ -60,4 +60,14 @@ it('skips a release when a creation hides the fish from shore', () => {
     const [first] = lagoonSites(island, fish);
     const obstacle = { ...first.shore, z: first.shore.z - 5, radius: .5 };
     expect(lagoonSites(island, fish, [obstacle])).not.toContainEqual(first);
+});
+
+it('provides a contained four-block pond only in the swimming version of Sky Islands', () => {
+    const sky = swimStarter('Sky Islands');
+    expect(validateTerrain(sky)).toBe('');
+    expect(terrainCell(sky, { x: 0, z: 10, y: -1 })).toBe('Grass');
+    expect(terrainCell(sky, { x: 0, z: 0, y: -5 })).toBe('Rock');
+    expect(terrainCell(sky, { x: 0, z: 0, y: -4 })).toBe('Water');
+    expect(lagoonSites(sky, fish).length).toBeGreaterThan(1);
+    expect(starterTerrain('Sky Islands').edits).toEqual({});
 });
