@@ -95,6 +95,80 @@ per step down to one pixel. Preparation skips optional levels outside the declar
 file budget and levels that save neither triangles nor texture memory. A tiny untextured mesh
 can have just one level. Check silhouettes, UV seams and animated poses at every available level.
 
+## Check or replace an artist export
+
+Use the author command to update a selected model or layout with a
+checked-in GLB. For a new item, create the first portable export and add
+the selection using the recipes below. The command needs the existing
+export as a comparison point and at least one consumer for validation.
+
+Start with a clean copy or a local commit that keeps the original scene,
+description and export together. Keep your own work separate from the
+change you want to compare. Find the consumers before editing.
+
+```sh
+npm run assets:author -- inspect signal-pillar
+npm run assets:author -- inspect layouts/vault-bay
+```
+
+A key names a folder under `assets/3d`. The pillar is selected by both games.
+Its authored placements include twelve anchors in Arena lanes and two in
+Vault bay. Selection means the game can use the model. Code may place other
+instances at runtime, such as the hunters. No authored placement is required.
+
+### Configure Blender once
+
+Inspection, preparation, game builds and normal CI need no Blender.
+For author checks and exports, put `blender` on PATH and set
+`RALLAR_BLENDER_EXPORTER` to the absolute path of your trusted local
+export driver outside this checkout. Blender executes that file with
+your permissions. Use only trusted drivers and editable sources.
+
+For example, if your driver is installed under your home directory, set
+its location in the same shell as the npm command.
+
+```sh
+export RALLAR_BLENDER_EXPORTER="$HOME/blender-tools/export-glb.py"
+```
+
+The driver runs inside Blender after loading the selected scene with
+automatic script execution disabled. It receives two arguments after
+`--`, the absolute output GLB path and the mode. The portable preset
+tested with Blender 5.3.1 uses binary glTF, +Y up, active vertex colour
+and tangents with no cameras or lights.
+
+| Mode | What to export |
+| --- | --- |
+| `static` | The model scene without animations or skins |
+| `animated` | The model scene with skins enabled and animation mode Actions |
+| `layout` | Select the root and descendant empties only. Exclude reference guides, animations and skins. |
+
+Write only the requested GLB. Exit with an error on failure. The driver
+is a local prerequisite and is absent from this repository and game builds. Keep its
+version and settings consistent across contributors.
+
+### Edit and check
+
+1. Save the change in the editable Blender scene. Keep the description,
+   source revision and rights current. Map any new leaf in the layout description.
+2. Use `check` to diagnose a stale export. A mismatch means a new export
+   differs in bytes. Check the Blender version and options as well as the art.
+3. Use `export` when the change is intentional. It validates the staged
+   file against the affected selections before replacing the GLB. An invalid
+   edit leaves the editable work in place for correction.
+4. Restart Studio or the game to rebuild the selected content. Inspect the
+   same quality, camera and pose before committing the source set together.
+
+```sh
+npm run assets:author -- check signal-pillar
+npm run assets:author -- export signal-pillar
+npm run assets:author -- check signal-pillar
+```
+
+For placement changes, use `layouts/vault-bay` or `layouts/arena-lanes`
+in place of the model key. See [GA16](../../docs/decisions/game-assets/ga16.md#ga16)
+for the consistency check and authoring measurements.
+
 ## Inspect the prepared models
 
 Run the studio from the repository root. It prepares both game selections and serves a local
