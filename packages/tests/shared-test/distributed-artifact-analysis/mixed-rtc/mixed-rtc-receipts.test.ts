@@ -123,3 +123,33 @@ it('preserves the confirmed direction when the opposite wait times out', () => {
         passed: false
     });
 });
+
+it.each([
+    { replayed: true },
+    { workspaceId: 'foreign' },
+    { payload: { replayed: true } },
+    { payload: { roomRef: { applicationId: 'rallar-server', workspaceId: 'foreign', groupId: 'trial' } } }
+])('withholds only the affected direction for a replayed or foreign control %j', ({ payload, ...event }) => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    Object.assign(cloudflare.event, event);
+    Object.assign(cloudflare.event.payload, payload);
+    expect(computeMixedRtcReceipts('trial', [github.row, cloudflare.row], [])).toMatchObject({
+        githubToCloudflare: false,
+        cloudflareToGithub: true,
+        passed: false
+    });
+});
+
+it.each([{ status: 'failed' }, { replayed: true }, { recipeId: 'different' }])(
+    'disqualifies a contradictory recorded recipe %j',
+    ({ recipeId, ...result }) => {
+        const github = createStart('github-01', 'a', 'b');
+        const cloudflare = createStart('cloudflare-02', 'b', 'a');
+        Object.assign(github.row.fullResult, result);
+        if (recipeId) {
+            Object.assign(github.row.fullResult.value, { recipeId });
+        }
+        expect(computeMixedRtcReceipts('trial', [github.row, cloudflare.row], []).passed).toBe(false);
+    }
+);

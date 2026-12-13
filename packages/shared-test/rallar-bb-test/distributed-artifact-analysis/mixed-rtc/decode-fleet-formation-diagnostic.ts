@@ -1,10 +1,9 @@
+import { isApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { isSameGroupRef } from '../../../../shared/api/api-type-utils.ts';
 import type { GroupRef } from '../../../../shared/api/group-types.ts';
 import { decodeExactGroupRef } from '../../../../shared/encoding/decode-exact-group-ref.ts';
 
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
-
-import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
 
 export const FORMATION_CHANGED = 'rallar.browser.formation.changed';
 export const REALTIME_SEND_STARTED = 'rallar.browser.realtime.send_started';
@@ -35,22 +34,21 @@ export interface DecodedFleetFormationDiagnostic {
 
 interface FleetPeerIds {
     readonly listed: readonly string[];
-    readonly unique: boolean;
     readonly strictSet: ReadonlySet<string> | undefined;
 }
 
 export function isFleetFormationCandidate(event: JsonComparisonObject, roomRef: GroupRef): boolean {
-    const payload = isJsonObject(event.payload) ? event.payload : undefined;
+    const payload = isApiJsonObject(event.payload) ? event.payload : undefined;
     return resolveFleetFormationTopic(event.topic, payload?.topic) !== undefined &&
         resolveFleetFormationDetails(event, payload, roomRef) !== 'foreign';
 }
 
 export function toFleetFormationDiagnostic(row: JsonComparisonObject): FleetFormationDiagnostic | undefined {
     const { value: event, agentId } = row;
-    if (!isJsonObject(event) || typeof agentId !== 'string') {
+    if (!isApiJsonObject(event) || typeof agentId !== 'string') {
         return undefined;
     }
-    const payload = isJsonObject(event.payload) ? event.payload : undefined;
+    const payload = isApiJsonObject(event.payload) ? event.payload : undefined;
     const topic = resolveFleetFormationTopic(event.topic, payload?.topic);
     if (!topic) {
         return undefined;
@@ -100,7 +98,7 @@ function resolveFleetFormationDetails(
     expectedRoom: GroupRef
 ): JsonComparisonObject | 'foreign' | undefined {
     const details = payload?.data;
-    if (!payload || !isJsonObject(details)) {
+    if (!payload || !isApiJsonObject(details)) {
         return undefined;
     }
     const roomRef = toRoomRef(details.roomRef);
@@ -129,7 +127,7 @@ export function decodeFleetPeerIds(peerIds: JsonValue | undefined): FleetPeerIds
         distinct.add(peerId);
     }
     const unique = distinct.size === listed.length;
-    return { listed, unique, strictSet: unique && allNonblank ? distinct : undefined };
+    return { listed, strictSet: unique && allNonblank ? distinct : undefined };
 }
 
 export function matchesFleetRoom(record: JsonComparisonObject, roomRef: GroupRef): boolean {
@@ -161,7 +159,7 @@ function matchesRoomFields(record: JsonComparisonObject, roomRef: GroupRef): boo
         (groupId === undefined || groupId === roomRef.groupId) &&
         (applicationId === undefined || applicationId === roomRef.applicationId) &&
         (workspaceId === undefined || workspaceId === roomRef.workspaceId) &&
-        (scope === undefined || isJsonObject(scope) &&
+        (scope === undefined || isApiJsonObject(scope) &&
                 scope.applicationId === roomRef.applicationId && scope.workspaceId === roomRef.workspaceId);
 }
 

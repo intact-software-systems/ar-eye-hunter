@@ -1,4 +1,4 @@
-import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
+import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
 
 import { decodeTargets, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
 import { FLEET_COMMANDS, type FleetCommandId } from './decode-fleet-command-envelope.ts';
@@ -7,9 +7,7 @@ import {
     type FleetCommandResult,
     type FleetCommands
 } from './decode-fleet-commands.ts';
-import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import { decodeConnection, decodeReceipt, isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
-import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export interface CommandObservation {
     readonly agentId: string;
@@ -130,7 +128,7 @@ function matchesSuccessfulStep(
         case 'rtc-absence-send-control':
             return identity.sent !== undefined;
         case 'rtc-absence-positive-control': {
-            const receipt = decodeCommandReceipt(identity.runId, value.event);
+            const receipt = decodeReceipt(identity.runId, value.event);
             return value.matched === true && value.absent === undefined && receipt?.peerId === identity.session &&
                 receipt.remotePeerId !== identity.session && receipt.actor !== identity.client &&
                 receipt.actor.trim().length > 0;
@@ -141,18 +139,6 @@ function matchesSuccessfulStep(
     }
 }
 
-function decodeCommandReceipt(runId: string, event: JsonValue | undefined) {
-    const roomRef = { ...mixedRtcRoomScope, groupId: runId };
-    if (
-        !isJsonObject(event) || !isJsonObject(event.payload) || event.replayed === true ||
-        event.payload.replayed === true ||
-        !matchesFleetRoom(event, roomRef) || !matchesFleetRoom(event.payload, roomRef)
-    ) {
-        return undefined;
-    }
-    return decodeReceipt(runId, event);
-}
-
 function matchMessages(
     evidence: FleetEvidence,
     index: FleetIndex,
@@ -161,10 +147,10 @@ function matchMessages(
     const outbound = new Set<string>();
     const inbound = new Set<string>();
     for (const row of evidence.events) {
-        if (!isJsonObject(row) || row.replayed === true) {
+        if (!isJsonObject(row)) {
             continue;
         }
-        const receipt = decodeCommandReceipt(evidence.runId, row.value);
+        const receipt = decodeReceipt(evidence.runId, row.value, row);
         if (!receipt) {
             continue;
         }

@@ -158,7 +158,7 @@ function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {
             valid = false;
             continue;
         }
-        const receipt = decodeReceipt(evidence.runId, row.value);
+        const receipt = decodeReceipt(evidence.runId, row.value, row);
         if (!receipt) {
             continue;
         }

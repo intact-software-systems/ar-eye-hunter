@@ -1,5 +1,8 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
+import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
+import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
+
 export const MIXED_RECIPE_ID = 'rtc-absence-wait-recipe';
 
 export interface Receipt {
@@ -59,10 +62,13 @@ export function decodeMixedStart(
     ) {
         return undefined;
     }
+    const { status = 'ok', replayed = false } = full;
+    const { recipeId = MIXED_RECIPE_ID } = full.value;
     const results = full.value.results.filter(isJsonObject);
     return {
         results,
         succeeded: start.ok === true && start.status === 'SUCCESS' && full.ok === true &&
+            status === 'ok' && replayed === false && recipeId === MIXED_RECIPE_ID &&
             results.length === full.value.results.length && results.every((result) => result.ok === true)
     };
 }
@@ -83,16 +89,29 @@ export function decodeConnection(runId: string, results: readonly JsonComparison
     };
 }
 
-export function decodeReceipt(runId: string, event: JsonValue | undefined): Receipt | undefined {
+export function decodeReceipt(
+    runId: string,
+    event: JsonValue | undefined,
+    row?: JsonComparisonObject
+): Receipt | undefined {
     if (!isJsonObject(event) || !isJsonObject(event.payload)) {
         return undefined;
+    }
+    const roomRef = { ...mixedRtcRoomScope, groupId: runId };
+    for (const record of [row, event, event.payload]) {
+        if (
+            record &&
+            ((record.replayed !== undefined && record.replayed !== false) || !matchesFleetRoom(record, roomRef))
+        ) {
+            return undefined;
+        }
     }
     const { peerId, remotePeerId, data, roomId } = event.payload;
     if (typeof peerId !== 'string' || !peerId.trim() || typeof remotePeerId !== 'string' || !remotePeerId.trim()) {
         return undefined;
     }
     const received = event.kind === 'message' && event.connection === 'absenceRtc' && event.transport === 'realtime' &&
-        event.topic === 'rallar.browser.realtime.message' && roomId === runId && isJsonObject(data) &&
+        event.topic === 'rallar.browser.realtime.message' && roomId !== undefined && isJsonObject(data) &&
         data.topic === 'black-box.absence.control' && data.marker === 'same-room-positive-control';
     return received && typeof data.actor === 'string' ? { peerId, remotePeerId, actor: data.actor } : undefined;
 }

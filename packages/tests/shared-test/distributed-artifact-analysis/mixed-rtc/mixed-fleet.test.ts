@@ -153,6 +153,25 @@ it('never lets a duplicate mask a missing receipt, a failed send or a different 
     expect(computeFleetReceipts(trial).passed).toBe(false);
 });
 
+it.each([
+    { row: { replayed: true } },
+    { event: { replayed: true } },
+    { payload: { replayed: true } },
+    { row: { workspaceId: 'foreign' } },
+    { event: { workspaceId: 'foreign' } },
+    { payload: { applicationId: 'foreign' } }
+])('excludes a replayed or foreign streamed receipt %j from delivery', ({ row, event, payload }) => {
+    const trial = createTrial();
+    const receipt = trial.events[2];
+    Object.assign(receipt, row);
+    Object.assign(receipt.value, event);
+    Object.assign(receipt.value.payload, payload);
+    expect(computeFleetReceipts(trial)).toMatchObject({
+        passed: false,
+        delivery: { githubToCloudflare: { received: 0, missing: 1 }, cloudflareToGithub: { received: 1 } }
+    });
+});
+
 it('rejects disconnected reciprocal pairs even when both provider directions pass', () => {
     const trial = createTrial([[2], [3], [0], [1]]);
     const report = computeFleetReceipts(trial);
@@ -379,9 +398,9 @@ it('reports unknown for absent, inconsistent, foreign, malformed or ambiguous ob
 
     const send = trial.rows[1].fullResult.value.results[1].value;
     Object.assign(send, { workspaceId: 'foreign' });
-    expect(
-        computeFleetReceipts({ ...trial, events: [...trial.events, sendStarted, snapshot] }).agents[1]
-    ).toMatchObject({ formation: { status: 'unknown' } });
+    const foreign = computeFleetReceipts({ ...trial, events: [...trial.events, sendStarted, snapshot] });
+    expect(foreign.agents[1].formation).toEqual({ status: 'unknown' });
+    expect(foreign).toMatchObject({ passed: false, invalidParticipants: 1 });
     Object.assign(send, { workspaceId: 'default' });
     const results = send.results;
     if (!results?.[0]) {

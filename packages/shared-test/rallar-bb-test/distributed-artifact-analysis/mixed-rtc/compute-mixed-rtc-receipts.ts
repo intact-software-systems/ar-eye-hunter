@@ -38,7 +38,7 @@ export function computeMixedRtcReceipts(
 
 function computeDelivery(sender: Agent, receiver: Agent): boolean {
     const receipt = receiver.positiveControl;
-    return sender.sendSucceeded && sender.targetsConsistent && sender.targets.length === 1 &&
+    return sender.sendSucceeded && sender.targets.length === 1 &&
         sender.sent.has(receiver.session) &&
         receipt?.actor === sender.client && receipt.peerId === receiver.session &&
         receipt.remotePeerId === sender.session;
