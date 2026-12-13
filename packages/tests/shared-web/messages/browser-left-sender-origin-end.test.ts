@@ -332,6 +332,7 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
             const fixture = createLeftSenderFixture(before);
             fixture.afterLegAdmitted(() => fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a')));
             const handle = fixture.send(createRoomSend(`admitted-${receipt}-${strategy}`, receipt), strategy);
+            await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
             await vi.advanceTimersByTimeAsync(TTL_MS);
 
             expect(handle.lifecycle()).toMatchObject({
