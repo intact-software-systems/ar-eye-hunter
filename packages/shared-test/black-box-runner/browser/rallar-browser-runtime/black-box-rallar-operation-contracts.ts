@@ -284,11 +284,18 @@ export interface BlackBoxRallarSendScopeDiagnostics {
     readonly workspaceId?: string;
 }
 
+export interface BlackBoxRallarRealtimeSelection {
+    readonly source: 'explicit' | 'room-ready' | 'global-ready';
+    /** Absent for unscoped sends or when an explicit send could not observe the room. */
+    readonly room?: Pick<RallarRtcRoomTransportStatus, 'state' | 'desiredPeerIds' | 'readyPeerIds'>;
+}
+
 export interface BlackBoxRallarRealtimeSendDiagnostics extends BlackBoxRallarSendScopeDiagnostics {
     readonly status: 'sent' | 'no-peers';
     readonly transport: Exclude<BlackBoxRallarTransport, 'messages.rtc'>;
     readonly laneId: string;
     readonly peerIds: readonly string[];
+    readonly selection: BlackBoxRallarRealtimeSelection;
     readonly results: readonly RallarRealtimeSendResult[];
     readonly health: readonly RallarRealtimeLaneHealth[];
 }

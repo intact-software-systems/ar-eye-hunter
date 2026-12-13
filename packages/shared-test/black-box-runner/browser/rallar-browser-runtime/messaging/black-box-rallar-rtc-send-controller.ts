@@ -130,14 +130,11 @@ export class BlackBoxRallarRtcSendController {
     ): Promise<BlackBoxRallarRealtimeSendDiagnostics> {
         const { config, context, lease } = target;
         const { roomId, roomRef, laneId } = context;
-        const room = roomRef ?? roomId;
-        const scoped = room !== undefined;
-        const peerIds = resolveExplicitRealtimePeerIds(normalized, config) ??
-            (scoped
-                ? this.#input.health.readRoomReadyPeerIds(room, laneId)
-                : this.#input.health.getRtcStatus(config).readyPeerIds);
+        const scoped = roomRef !== undefined || roomId !== undefined;
+        const explicit = resolveExplicitRealtimePeerIds(normalized, config);
+        const { peerIds, selection } = this.#input.health.readRealtimeSelection(config, context, explicit);
         const destination = { roomId, roomRef, laneId, peerIds };
-        const details = { ...context, peerIds };
+        const details = { ...context, peerIds, selection };
 
         this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.send_started', details);
         const results = await this.#input.realtime.sendJson({

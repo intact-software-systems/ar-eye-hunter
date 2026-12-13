@@ -1,6 +1,5 @@
 import type { RallarRealtimeLaneHealth } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarRtcDiagnostics, RallarRtcDiagnosticsOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
@@ -70,8 +69,34 @@ export class BlackBoxRallarHealthReader {
 
     getWsStatus = (): ReturnType<BlackBoxBrowserRallarRuntimeDependency['ws']['status']> => this.#rallar.ws.status();
 
-    readRoomReadyPeerIds(room: GroupRef | string, laneId: string): readonly string[] {
-        return this.#rallar.rtc.roomStatus(room, { laneId }).rtc.readyPeerIds;
+    readRealtimeSelection(
+        config: BlackBoxRallarConnectionConfig,
+        context: BlackBoxRallarRuntimeDiagnostics.Context,
+        explicit: readonly string[] | undefined
+    ): Pick<BlackBoxRallarRealtimeSendDiagnostics, 'peerIds' | 'selection'> {
+        const room = context.roomRef ?? context.roomId;
+        if (room === undefined) {
+            return {
+                peerIds: [...(explicit ?? this.getRtcStatus(config).readyPeerIds)],
+                selection: { source: explicit === undefined ? 'global-ready' : 'explicit' }
+            };
+        }
+
+        try {
+            const { state, desiredPeerIds, readyPeerIds } =
+                this.#rallar.rtc.roomStatus(room, { laneId: context.laneId }).rtc;
+            const snapshot = { state, desiredPeerIds: [...desiredPeerIds], readyPeerIds: [...readyPeerIds] };
+            return {
+                peerIds: explicit === undefined ? snapshot.readyPeerIds : [...explicit],
+                selection: { source: explicit === undefined ? 'room-ready' : 'explicit', room: snapshot }
+            };
+        }
+        catch (error) {
+            if (explicit === undefined) {
+                throw error;
+            }
+            return { peerIds: [...explicit], selection: { source: 'explicit' } };
+        }
     }
 
     getRtcStatus = (
@@ -107,9 +132,9 @@ export class BlackBoxRallarHealthReader {
                 const error = toError(caught);
                 rtcDiagnosticsError = toBlackBoxRallarSerializedError(error);
                 this.#runtimeDiagnostics.emitError({
-                    config: config,
+                    config,
                     topic: 'rallar.browser.rtc.diagnostics_failed',
-                    error: error
+                    error
                 });
             }
         }

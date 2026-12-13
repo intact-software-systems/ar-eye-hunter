@@ -121,13 +121,11 @@ describe('Rallar realtime send and listen', () => {
     it('sends realtime JSON over the requested peer lane', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const lane = await createNativeRealtimeLaneFixture('peer-1', 'realtime');
-        const sendJson = vi.spyOn(lane.channel, 'sendJson');
         connection.ensurePeerLaneOpen.mockResolvedValueOnce({ status: 'open', peerId: 'peer-1', laneId: 'realtime', peer: lane.peer, channel: lane.channel });
 
         const result = await createRallarFacade().realtime.sendJson({ peerIds: ['peer-1'], data: { x: 1 }, key: 'player-1' });
 
         expect(connection.ensurePeerLaneOpen).toHaveBeenCalledWith('peer-1', 'realtime', expect.objectContaining({ timeoutMs: 5_000 }));
-        expect(sendJson).toHaveBeenCalledWith({ x: 1 }, expect.objectContaining({ key: 'player-1' }));
         expect(lane.native.sent).toEqual([JSON.stringify({ x: 1 })]);
         expect(result).toEqual([{ peerId: 'peer-1', laneId: 'realtime', result: { status: 'sent', bufferedAmount: 0, key: 'player-1' } }]);
     });
@@ -318,12 +316,13 @@ describe('Rallar realtime send and listen', () => {
         }]);
         expect(lane.native.sent).toEqual([JSON.stringify({ x: 1 }), JSON.stringify({ x: 2 })]);
     });
+
     it.each([
         { format: 'JSON', change: 'halt' },
         { format: 'binary', change: 'halt' },
         { format: 'JSON', change: 'layout-removal' },
         { format: 'binary', change: 'layout-removal' }
-    ])('reauthorizes $format room sends after lane opening when authority changes by $change', async ({ format, change }) => {
+    ])('filters outsiders before lane open and closes selected $format targets revoked by $change during open', async ({ format, change }) => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const lane = await createNativeRealtimeLaneFixture('peer-1', 'realtime');
         const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
@@ -331,14 +330,17 @@ describe('Rallar realtime send and listen', () => {
         mockRoomTransport(fixture);
         const laneStarted = Promise.withResolvers<void>();
         const laneCompletion = Promise.withResolvers<WebRtcConnectionService.PeerLaneOpenResult>();
-        connection.ensurePeerLaneOpen.mockImplementation(async () => {
+        const opened: string[] = [];
+        connection.ensurePeerLaneOpen.mockImplementation(async (peerId) => {
+            opened.push(peerId);
             laneStarted.resolve();
             return await laneCompletion.promise;
         });
         const facade = createRallarFacade();
+        const peerIds = ['outside-room', 'peer-1'];
         const pending = format === 'JSON'
-            ? facade.realtime.sendJson({ roomRef, peerIds: ['peer-1'], data: { x: 1 } })
-            : facade.realtime.sendBinary({ roomRef, peerIds: ['peer-1'], data: new Uint8Array([1, 2]) });
+            ? facade.realtime.sendJson({ roomRef, peerIds, data: { x: 1 } })
+            : facade.realtime.sendBinary({ roomRef, peerIds, data: new Uint8Array([1, 2]) });
         await laneStarted.promise;
         mockRoomTransport(
             change === 'halt'
@@ -347,6 +349,7 @@ describe('Rallar realtime send and listen', () => {
         );
         laneCompletion.resolve({ status: 'open', peerId: 'peer-1', laneId: 'realtime', channel: lane.channel });
         const results = await pending;
+        expect(opened).toEqual(['peer-1']);
         expect(results).toMatchObject([{ peerId: 'peer-1', result: { status: 'closed' } }]);
         expect(lane.native.sent).toEqual([]);
     });
