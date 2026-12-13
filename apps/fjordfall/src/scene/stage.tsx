@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
 import { CreationActions } from '../controls/creation-actions.tsx';
@@ -6,7 +6,7 @@ import { PlayControls, PlaySession } from '../controls/play-session.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
-import { FjordScene } from './fjord-scene.ts';
+import { useStageScene } from './use-stage-scene.ts';
 import { ViewTools } from './view-tools.tsx';
 
 interface StageProps {
@@ -14,113 +14,11 @@ interface StageProps {
     readonly view: StudioView;
     readonly audio: SoundBank;
 }
-function useScene(studio: Studio) {
-    const canvas = useRef<HTMLCanvasElement>(null);
-    const [scene, setScene] = useState<FjordScene>();
-    const [issue, setIssue] = useState('');
-    const [generation, reset] = useState(0);
-    useEffect(() => {
-        const surface = canvas.current!;
-        let renderer: FjordScene;
-        try {
-            renderer = new FjordScene(surface, studio.graphics);
-        }
-        catch {
-            setIssue('3D unavailable. Check WebGL and retry.');
-            return;
-        }
-        setScene(renderer);
-        setIssue('');
-        const observer = new ResizeObserver(() => {
-            renderer.resize();
-            renderer.draw();
-        });
-        observer.observe(surface);
-        const lost = (event: Event) => {
-            event.preventDefault();
-            studio.graphics.recover();
-            renderer.dispose();
-            setIssue('Graphics paused.');
-            setScene(undefined);
-        };
-        const restore = () => reset((value) => value + 1);
-        surface.addEventListener('webglcontextlost', lost);
-        surface.addEventListener('webglcontextrestored', restore);
-        return () => {
-            observer.disconnect();
-            surface.removeEventListener('webglcontextlost', lost);
-            surface.removeEventListener('webglcontextrestored', restore);
-            renderer.dispose();
-        };
-    }, [generation, studio]);
-    return { canvas, scene, issue, generation, retry: () => reset(generation + 1) };
-}
 export function Stage({ studio, view, audio }: StageProps) {
-    const { canvas, scene, issue, generation, retry } = useScene(studio);
-    const choice = studio.graphics.choice;
-    useEffect(() => scene?.draw(), [choice, scene]);
-    const { mode, selected, pending, invalid, target } = view;
-    const [actions, setActions] = useState('');
+    const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(studio, view);
+    const { mode } = view;
     const editable = mode === 'Build' || mode === 'Create';
-    const world = view.testing?.world ?? view.world;
-    const highlight = world.objects.find((item) => item.id === target?.candidate)?.id;
-    const overlay = useRef<SVGSVGElement>(null);
-    const from = studio.selection;
-    const draft = mode === 'Create' && !target ? from : undefined;
-    const to = world.objects.find((item) => item.id === highlight);
-    useEffect(() => {
-        if (scene && overlay.current && from && to) {
-            scene.link = { from, to, overlay: overlay.current };
-            scene.draw();
-            return () => {
-                scene.link = undefined;
-            };
-        }
-    }, [scene, from, to]);
-    const picking = !!target;
-    useEffect(() => {
-        if (!scene) {
-            return;
-        }
-        const moving = pending ? [pending, ...(view.companions ?? [])] : [];
-        const ids = moving.map((item) => item.id);
-        const items = pending ? [...world.objects.filter((item) => !ids.includes(item.id)), ...moving] : world.objects;
-        scene.environment(draft ? undefined : world.terrain, view.terrainTool);
-        scene.partTool = view.testing ? undefined : view.partTool;
-        scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid, ids, !!draft, view.multi);
-        if (mode === 'Build' || mode === 'Create') {
-            const purpose = picking ? 'target' : pending ? 'placement' : undefined;
-            const opened = scene.edit({
-                purpose,
-                mode: picking ? 'Build' : mode,
-                worldId: world.id,
-                room: studio.room?.code,
-                item: picking ? undefined : pending ?? from
-            });
-            if (purpose === 'placement' && opened === 'fresh') {
-                scene.orbit(0, 0.35, 2.5);
-            }
-            if (picking && opened === 'fresh') {
-                scene.focus(undefined);
-            }
-        }
-    }, [
-        scene,
-        studio,
-        from,
-        picking,
-        draft,
-        world,
-        mode,
-        selected,
-        pending,
-        highlight,
-        invalid,
-        view.multi,
-        view.companions,
-        view.partTool,
-        view.terrainTool
-    ]);
+    const [actions, setActions] = useState('');
     useEffect(() => {
         setActions('');
         if (scene && editable) {
@@ -155,15 +53,7 @@ export function Stage({ studio, view, audio }: StageProps) {
                     <text>{to.name}</text>
                 </svg>
             )}
-            {issue && (
-                <div className="failure">
-                    {issue}
-                    <button onClick={retry}>Retry graphics</button>
-                    {mode === 'Play' || (studio.room && !studio.room.host)
-                        ? <PlayControls studio={studio} />
-                        : <button onClick={() => studio.mode('Draw')}>Draw</button>}
-                </div>
-            )}
+            {issue && <GraphicsFailure studio={studio} issue={issue} retry={retry} />}
             {scene && mode === 'Play' && canvas.current && (
                 <PlaySession
                     key={view.testing ? 'private' : studio.room?.round}
@@ -174,6 +64,19 @@ export function Stage({ studio, view, audio }: StageProps) {
                 />
             )}
             {scene && (mode === 'Build' || mode === 'Create') && <ViewTools scene={scene} studio={studio} />}
+        </div>
+    );
+}
+
+function GraphicsFailure({ studio, issue, retry }: { studio: Studio; issue: string; retry: () => void; }) {
+    const { mode } = studio.snapshot();
+    return (
+        <div className="failure">
+            {issue}
+            <button onClick={retry}>Retry graphics</button>
+            {mode === 'Play' || (studio.room && !studio.room.host)
+                ? <PlayControls studio={studio} />
+                : <button onClick={() => studio.mode('Draw')}>Draw</button>}
         </div>
     );
 }

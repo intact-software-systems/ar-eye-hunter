@@ -1,0 +1,148 @@
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+import type { StudioView } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
+import { FjordScene } from './fjord-scene.ts';
+
+interface SceneSurface {
+    readonly canvas: RefObject<HTMLCanvasElement | null>;
+    readonly scene: FjordScene | undefined;
+    readonly issue: string;
+    readonly generation: number;
+    readonly retry: () => void;
+}
+
+interface StageScene extends SceneSurface {
+    readonly overlay: RefObject<SVGSVGElement | null>;
+    readonly from: Studio['selection'];
+    readonly to: Studio['selection'];
+    readonly draft: StudioView['draft'];
+    readonly world: StudioView['world'];
+}
+
+function useScene(studio: Studio): SceneSurface {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const [scene, setScene] = useState<FjordScene>();
+    const [issue, setIssue] = useState('');
+    const [generation, reset] = useState(0);
+    useLayoutEffect(() => {
+        const surface = canvas.current!;
+        let renderer: FjordScene;
+        try {
+            renderer = new FjordScene(surface, studio.graphics);
+        }
+        catch {
+            setIssue('3D unavailable. Check WebGL and retry.');
+            return;
+        }
+        setScene(renderer);
+        setIssue('');
+        const observer = new ResizeObserver(() => {
+            renderer.resize();
+            renderer.draw();
+        });
+        observer.observe(surface);
+        const lost = (event: Event) => {
+            event.preventDefault();
+            studio.graphics.recover();
+            renderer.dispose();
+            setIssue('Graphics paused.');
+            setScene(undefined);
+        };
+        const restore = () => reset((value) => value + 1);
+        surface.addEventListener('webglcontextlost', lost);
+        surface.addEventListener('webglcontextrestored', restore);
+        return () => {
+            observer.disconnect();
+            surface.removeEventListener('webglcontextlost', lost);
+            surface.removeEventListener('webglcontextrestored', restore);
+            renderer.dispose();
+        };
+    }, [generation, studio]);
+    return { canvas, scene, issue, generation, retry: () => reset(generation + 1) };
+}
+
+export function useStageScene(studio: Studio, view: StudioView): StageScene {
+    const surface = useScene(studio);
+    const { scene } = surface;
+    const { mode, selected, pending, invalid, target } = view;
+    const world = view.testing?.world ?? view.world;
+    const to = world.objects.find((item) => item.id === target?.candidate);
+    const highlight = to?.id;
+    const overlay = useRef<SVGSVGElement>(null);
+    const from = studio.selection;
+    const draft = mode === 'Create' && !target ? from : undefined;
+    const picking = !!target;
+    const room = studio.room?.code;
+    // Configure the workshop before resize, quality or power changes can draw the default landscape.
+    useLayoutEffect(() => {
+        if (!scene) {
+            return;
+        }
+        const moving = pending ? [pending, ...(view.companions ?? [])] : [];
+        const ids = moving.map((item) => item.id);
+        const items = pending ? [...world.objects.filter((item) => !ids.includes(item.id)), ...moving] : world.objects;
+        scene.environment(draft ? undefined : world.terrain, view.terrainTool);
+        scene.partTool = view.testing ? undefined : view.partTool;
+        scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid, ids, !!draft, view.multi);
+        openCamera(scene, { mode, pending, picking, worldId: world.id, room, from });
+    }, [
+        scene,
+        room,
+        from,
+        picking,
+        draft,
+        world,
+        mode,
+        selected,
+        pending,
+        highlight,
+        invalid,
+        view.multi,
+        view.companions,
+        view.testing,
+        view.partTool,
+        view.terrainTool
+    ]);
+
+    const choice = studio.graphics.choice;
+    useEffect(() => scene?.draw(), [choice, scene]);
+    useEffect(() => {
+        if (scene && overlay.current && from && to) {
+            scene.link = { from, to, overlay: overlay.current };
+            scene.draw();
+            return () => {
+                scene.link = undefined;
+            };
+        }
+    }, [scene, from, to]);
+    return { ...surface, overlay, from, to, draft, world };
+}
+
+interface CameraSelection {
+    readonly mode: StudioView['mode'];
+    readonly pending: StudioView['pending'];
+    readonly picking: boolean;
+    readonly worldId: string;
+    readonly room: string | undefined;
+    readonly from: Studio['selection'];
+}
+
+function openCamera(scene: FjordScene, { mode, pending, picking, worldId, room, from }: CameraSelection) {
+    if (mode === 'Build' || mode === 'Create') {
+        const purpose = picking ? 'target' : pending ? 'placement' : undefined;
+        const opened = scene.edit({
+            purpose,
+            mode: picking ? 'Build' : mode,
+            worldId,
+            room,
+            item: picking ? undefined : pending ?? from
+        });
+        if (purpose === 'placement' && opened === 'fresh') {
+            scene.orbit(0, 0.35, 2.5);
+        }
+        if (picking && opened === 'fresh') {
+            scene.focus(undefined);
+        }
+    }
+}

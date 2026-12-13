@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+
+import { button } from './studio-controls.ts';
+
+test('Make 3D starts with the workshop backdrop even on the first frame', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await page.evaluate(() => {
+        // Read the first rendered sky before another draw or browser compositing discards it.
+        const clear = WebGL2RenderingContext.prototype.clear;
+        let started = false;
+        function sample(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) {
+            if (canvas.dataset.firstSky) {
+                return;
+            }
+            const pixel = new Uint8Array(4);
+            gl.readPixels(4, gl.drawingBufferHeight - 5, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            if (pixel[0] || pixel[1] || pixel[2]) {
+                canvas.dataset.firstSky = Array.from(pixel).join(',');
+                WebGL2RenderingContext.prototype.clear = clear;
+            }
+        }
+        WebGL2RenderingContext.prototype.clear = function (mask) {
+            const canvas = this.canvas;
+            if (
+                canvas instanceof HTMLCanvasElement && canvas.isConnected &&
+                !this.getParameter(this.FRAMEBUFFER_BINDING)
+            ) {
+                if (started) {
+                    sample(this, canvas);
+                }
+                started = true;
+                queueMicrotask(() => sample(this, canvas));
+            }
+            clear.call(this, mask);
+        };
+    });
+    await button(page, 'Make 3D').click();
+    const workshop = page.getByLabel('Creation workshop', { exact: true });
+    await expect(workshop).toHaveAttribute('data-first-sky', /.+/);
+    const sky = await workshop.getAttribute('data-first-sky');
+    const [red, , blue] = sky!.split(',').map(Number);
+    expect(blue, 'Workshop blue sky instead of the orange world horizon ' + sky).toBeGreaterThan(red);
+});
