@@ -138,7 +138,7 @@ export class FjordScene {
         }
     }
     partTool?: PartTool;
-    show(objects: readonly WorldObject[], selected: string, invalid: boolean) {
+    show(objects: readonly WorldObject[], selected: string, invalid: boolean, preview?: string, isolated = false) {
         for (const lamp of this.lamps) {
             lamp.intensity = 0;
         }
@@ -159,7 +159,12 @@ export class FjordScene {
             const entry = this.objects.get(item.id) ?? this.add(item);
 
             const mesh = entry.root;
-            mesh.position.set(item.x, this.terrain ? groundLevel(this.terrain, item) : 0, item.z);
+            mesh.position.set(item.x, isolated ? 0 : this.base(item), item.z);
+            for (const { surface } of entry.pieces) {
+                const material = surface.mesh.material;
+                material.transparent = preview === item.id;
+                material.opacity = material.transparent ? 0.62 : 1;
+            }
             mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
             mesh.visible = true;
             entry.build(this.partTool?.object === item.id ? this.partTool : undefined);
@@ -188,10 +193,13 @@ export class FjordScene {
         this.objects.set(item.id, entry);
         return entry;
     }
+    private base(item: WorldObject) {
+        return (this.terrain ? groundLevel(this.terrain, item) : 0) + (item.height ?? 0);
+    }
     edit(options: BuildCamera.Workspace) {
         this.playing = false;
         const { item, mode } = options;
-        const floor = item && this.terrain ? groundLevel(this.terrain, item) : 0;
+        const floor = item && mode !== 'Create' ? this.base(item) : 0;
         const opened = this.build.open({ ...options, floor });
         if (mode === 'Create' && item) {
             if (!this.workshop) {
@@ -250,7 +258,7 @@ export class FjordScene {
     }
     focus(item: WorldObject | undefined) {
         this.finishMotion();
-        this.build.focus(item, item && this.terrain ? groundLevel(this.terrain, item) : 0);
+        this.build.focus(item, item && this.scene.background !== this.workshop?.sky ? this.base(item) : 0);
         this.stream(this.build.center);
         this.scene.fog = item && this.scene.background !== this.workshop?.sky ? this.fog : null;
         this.draw();
@@ -274,6 +282,22 @@ export class FjordScene {
             this.lens
         );
         return ray;
+    }
+    placement(point: GroundPoint, pending: WorldObject, grid: boolean) {
+        this.build.releaseFrame();
+        const ray = this.ray(point);
+        const surfaces = [...this.objects.values()].filter((entry) => entry.item.id !== pending.id)
+            .flatMap((entry) => entry.pieces.map((piece) => piece.surface.mesh));
+        const hit = ray.intersectObjects(surfaces, false)[0];
+        const ground = hit ? { x: hit.point.x, z: hit.point.z } : this.ground(point);
+        if (!ground) {
+            return;
+        }
+        const unit = grid ? 1 : 10;
+        const x = Math.round(ground.x * unit) / unit, z = Math.round(ground.z * unit) / unit;
+        const level = this.terrain ? groundLevel(this.terrain, { x, z }) : 0;
+        const top = hit ? new THREE.Box3().setFromObject(hit.object.parent ?? hit.object).max.y : level;
+        return { ...pending, x, z, height: Math.min(64, Math.max(0, Math.round((top - level) * 1000) / 1000)) };
     }
     ground(point: GroundPoint): GroundPoint | undefined {
         if (this.chunks) {

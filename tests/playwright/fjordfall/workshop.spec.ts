@@ -220,3 +220,28 @@ test('drag depth in one undo step', async ({ page }) => {
     await button(page, 'Undo').click();
     await expect(depth).toHaveValue('6');
 });
+
+test('place above ground, revise privately and apply in place', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await page.getByRole('checkbox', { name: 'Grid snap' }).check();
+    const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+    await x.fill('3.3');
+    await expect(x).toHaveValue('3');
+    await page.getByRole('spinbutton', { name: 'Height' }).fill('2');
+    await button(page, 'Place').click();
+    const before = (await worldFile(page)).world.objects[0];
+    await button(page, 'Close').click();
+    expect(before).toMatchObject({ height: 2, x: 3 });
+    await button(page, 'Edit creation').click();
+    await page.getByRole('slider', { name: /Depth/ }).press('End');
+    await button(page, 'Apply changes').click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{
+        id: before.id,
+        height: 2,
+        x: 3,
+        sketch: { depth: 16 }
+    }]);
+});

@@ -417,6 +417,125 @@ async function joinRoom(studio: Studio, world: FjordWorld) {
     return attached.promise;
 }
 
+async function openWorkshop() {
+    const studio = await openStudio();
+    const world = studio.snapshot().world;
+    const gate = {
+        ...createObject(world, 'gate', { x: 3, z: 2 }),
+        turns: 1,
+        rules: [{ id: 'ring', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: 'gate' }] }] as const
+    };
+    const button = {
+        ...createObject(world, 'button', { x: 3.65, z: 2 }),
+        rules: [{ id: 'open', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: gate.id }] }] as const
+    };
+    expect(studio.commit({ ...world, objects: [gate, button] })).toBe(true);
+    studio.mode('Build');
+    studio.select(gate.id);
+    studio.editCreation();
+    return { studio, gate, button };
+}
+
+it('applies an isolated edit once, preserving both directions of links and the world transform', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    const before = studio.snapshot().world;
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', editing: gate });
+    expect(studio.canUndo).toBe(false);
+    expect(studio.update({ ...studio.selection!, name: 'Open gate', x: 7, turns: 3 })).toBe(true);
+    studio.depth(4);
+    expect(studio.snapshot().world).toBe(before);
+    studio.applyChanges();
+    expect(studio.snapshot().editing).toBeUndefined();
+    expect(studio.snapshot().mode).toBe('Build');
+    const changed = { ...gate, name: 'Open gate', sketch: { ...gate.sketch, depth: 4 } };
+    expect(studio.selection).toEqual(changed);
+    expect(studio.snapshot().world.objects).toEqual([changed, button]);
+    expect(studio.snapshot().world.sketch).toEqual(before.sketch);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(before);
+    studio.history(true);
+    expect(studio.selection).toEqual(changed);
+    await studio.dispose();
+});
+
+it('leaves the working copy intact when a Build depth edit targets its original', async () => {
+    const { studio, gate } = await openWorkshop();
+    studio.update({ ...gate, name: 'Unfinished work' });
+    studio.mode('Build');
+    studio.depth(5);
+    expect(studio.snapshot().draft?.name).toBe('Unfinished work');
+    expect(studio.snapshot().world.objects[0]).toEqual(gate);
+    expect(studio.snapshot().notice).toMatch(/editing/);
+    studio.mode('Create');
+    studio.cancelEdit();
+    expect(studio.selection).toEqual(gate);
+    await studio.dispose();
+});
+
+it('repositions a larger revision before applying it and permits returning to its private edit', async () => {
+    const { studio, gate } = await openWorkshop();
+    studio.depth(16);
+    studio.applyChanges();
+    expect(studio.snapshot()).toMatchObject({ mode: 'Build', pending: { id: gate.id }, placement: 'move' });
+    expect(studio.snapshot().invalid).toMatch(/overlap/);
+    studio.place();
+    expect(studio.snapshot().world.objects[0]).toEqual(gate);
+    studio.cancelPlacement();
+    expect(studio.snapshot().mode).toBe('Create');
+    expect(studio.sketch.depth).toBe(16);
+    studio.applyChanges();
+    studio.placeAt({ x: 5, z: 2 });
+    studio.place();
+    expect(studio.snapshot().editing).toBeUndefined();
+    expect(studio.selection).toMatchObject({ id: gate.id, x: 5, sketch: { depth: 16 } });
+    studio.history(false);
+    expect(studio.selection).toEqual(gate);
+    await studio.dispose();
+});
+
+it('places an independent revision with new self references and leaves the source alone', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    studio.update({ ...studio.selection!, name: 'Side door' });
+    studio.saveAsNew();
+    expect(studio.snapshot().placement).toBe('copy');
+    studio.placeAt({ x: 7, z: 2 });
+    studio.place();
+    const copy = studio.selection!;
+    expect(copy.id).not.toBe(gate.id);
+    expect(copy.name).toBe('Side door');
+    expect(copy.rules[0].actions[0].target).toBe(copy.id);
+    expect(studio.snapshot().world.objects).toEqual([gate, button, copy]);
+    expect(studio.snapshot().editing).toBeUndefined();
+    await studio.dispose();
+});
+
+it('retains an edit when the room refuses it and never applies over a remote revision', async () => {
+    const studio = await openStudio();
+    const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
+    const world = { ...createWorld('shared'), objects: [gate] };
+    const report = await joinRoom(studio, world);
+    studio.select(gate.id);
+    studio.editCreation();
+    studio.update({ ...gate, name: 'My gate' });
+    studio.applyChanges();
+    report({ world, resetHistory: true, notice: 'Editing is paused.' });
+    studio.mode('Create');
+    expect(studio.selection?.name).toBe('My gate');
+    const theirs = { ...gate, name: 'Remote gate' };
+    report({ world: { ...world, objects: [theirs] }, resetHistory: true });
+    studio.applyChanges();
+    expect(studio.snapshot().notice).toMatch(/changed/i);
+    expect(studio.snapshot().world.objects).toEqual([theirs]);
+    studio.saveAsNew();
+    studio.placeAt({ x: 5, z: 2 });
+    studio.place();
+    report({ world: structuredClone(studio.snapshot().world), resetHistory: false });
+    expect(studio.snapshot().editing).toBeUndefined();
+    expect(studio.snapshot().world.objects[0]).toEqual(theirs);
+    expect(studio.selection?.name).toBe('My gate');
+    await studio.dispose();
+});
+
 it('keeps private edits and history when the room refuses a placement, then consumes them on acceptance', async () => {
     const studio = await openStudio();
     const world = { ...createWorld('shared'), sketch: studio.sketch };

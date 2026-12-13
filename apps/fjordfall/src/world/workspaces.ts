@@ -48,13 +48,26 @@ interface DraftEdit {
     readonly draftSource: Sketch;
 }
 
+export function withPlacement(item: WorldObject, source: WorldObject): WorldObject {
+    const { height, ...rest } = item;
+    return {
+        ...rest,
+        x: source.x,
+        z: source.z,
+        turns: source.turns,
+        ...(source.height === undefined ? {} : { height: source.height })
+    };
+}
+
 export class Workspaces {
     private active: WorkspaceState['mode'] = 'Draw';
     private drawInk = 3;
     private create: Partial<StudioView> = {};
     private build: Partial<StudioView> = {};
     private moveSource?: WorldObject;
-    submittedDraft?: string;
+    submittedDraft?: WorldObject;
+    private parked?: WorkspaceState['parked'];
+    private parkedHistory?: History<DraftEdit>;
     drawing = new History<Sketch>();
     private creation = new History<DraftEdit>();
     building = new History<WorldEdit>();
@@ -66,6 +79,7 @@ export class Workspaces {
 
     restore(view: StudioView, state: WorkspaceState): StudioView {
         this.drawInk = state.drawInk;
+        this.parked = state.parked;
         this.create = { ink: state.createInk, tool: state.createTool };
         this.remember({
             ...view,
@@ -81,6 +95,7 @@ export class Workspaces {
             brush: state.brush ?? view.brush,
             drawTool: state.drawTool,
             draft: state.draft ?? undefined,
+            editing: state.editing,
             draftSource: state.draftSource ?? undefined
         };
         return { ...restored, ...this.open(state.mode, restored) };
@@ -100,6 +115,8 @@ export class Workspaces {
             placement: this.build.placement ?? 'new',
             pending: this.build.pending ?? null,
             draft: view.draft ?? null,
+            ...(view.editing ? { editing: view.editing } : {}),
+            ...(this.parked ? { parked: this.parked } : {}),
             draftSource: view.draftSource ?? null
         };
     }
@@ -132,8 +149,21 @@ export class Workspaces {
         if (issue || !view.draft) {
             return issue;
         }
-        const { draft, pending } = view;
-        if ((pending?.id === draft.id && world.objects.includes(pending)) || this.submittedDraft === draft.id) {
+        const { draft, pending, editing } = view;
+        if (this.parked && !inspectWorld(placeObject(world, this.parked.draft, 'new')).world) {
+            return 'This change would break a link in your other draft.';
+        }
+        if (pending && (editing || pending.id === draft.id) && world.objects.includes(pending)) {
+            return;
+        }
+        if (editing) {
+            const current = world.objects.find((item) => item.id === editing.id);
+            if (!jsonEquals(current, editing) || !inspectWorld(placeObject(world, draft, 'move')).world) {
+                return 'Finish editing this creation in Create first.';
+            }
+            return;
+        }
+        if (this.submittedDraft?.id === draft.id) {
             return;
         }
         const preview = inspectWorld(placeObject(world, draft, 'new'));
@@ -149,7 +179,7 @@ export class Workspaces {
             if (!edit) {
                 return;
             }
-            const preview = inspectWorld(placeObject(world, edit.draft, 'new'));
+            const preview = inspectWorld(placeObject(world, edit.draft, view.editing ? 'move' : 'new'));
             if (!preview.world) {
                 return {
                     notice: 'Restore the missing target in Build before restoring this draft. ' + preview.issues[0]
@@ -215,6 +245,38 @@ export class Workspaces {
         }
     }
 
+    editCreation(view: StudioView, original: WorldObject): Partial<StudioView> {
+        if (view.draft && view.draftSource) {
+            this.parked = {
+                draft: view.draft,
+                draftSource: view.draftSource,
+                ink: this.create.ink ?? this.drawInk,
+                tool: this.create.tool ?? 'Orbit'
+            };
+            this.parkedHistory = this.creation;
+        }
+        this.resetCreation();
+        return {
+            ...this.open('Create', view),
+            selected: original.id,
+            editing: original,
+            draft: original,
+            draftSource: original.sketch
+        };
+    }
+
+    finishCreation(): Partial<StudioView> {
+        const parked = this.parked;
+        this.resetCreation();
+        if (parked) {
+            this.creation = this.parkedHistory ?? new History();
+            this.create = { ink: parked.ink, tool: parked.tool };
+            this.parked = undefined;
+            this.parkedHistory = undefined;
+        }
+        return { editing: undefined, draft: parked?.draft, draftSource: parked?.draftSource };
+    }
+
     beginPlacement(view: StudioView): Partial<StudioView> {
         const { world, draft, draftSource } = view;
         if (!draft || !jsonEquals(world.sketch, draftSource)) {
@@ -266,7 +328,7 @@ export class Workspaces {
             };
         }
         const item = draft?.id === pending.id
-            ? { ...draft, x: pending.x, z: pending.z, turns: pending.turns }
+            ? withPlacement(draft, pending)
             : pending;
         const preview = computePlacementPreview(world, placement, item);
         return { ...build, pending: undefined, ...preview, tool: preview.pending ? 'Move' : 'Orbit' };

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-space.ts';
 
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { FILE_LIMIT, readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -49,4 +50,21 @@ it('applies the file budget with the new slot ID before transfer', async () => {
     const file = JSON.stringify(transfer);
     expect((await decode(file)).right).toBeDefined();
     expect((await decode(file, 'a'.repeat(36))).left).toContain('4 MiB');
+});
+
+it('accepts stacked creations at the exact top and preserves height at play and transfer', async () => {
+    const upper = { ...tower, id: 'upper', height: 6.4 };
+    const stack = { ...document, objects: [tower, upper] };
+    expect(validateWorld(stack)).toEqual([]);
+    expect((await decode(JSON.stringify(stack))).right).toEqual(stack);
+    expect(new PlayObject(upper).elevation).toBe(6.4);
+    expect(validateWorld({ ...stack, objects: [tower, { ...upper, height: 6.39 }] })).toContain('Objects cannot overlap.');
+    for (const height of [-1, 65]) {
+        expect(validateWorld({ ...stack, objects: [{ ...tower, height }] })).not.toEqual([]);
+    }
+});
+it('allows a wood creation to float within cove limits', () => {
+    const boat = { ...tower, material: 'Wood' as const, x: 9, z: -14 };
+    expect(validateWorld({ ...document, objects: [boat] })).toEqual([]);
+    expect(validateWorld({ ...document, objects: [{ ...boat, x: 18 }] })).not.toEqual([]);
 });

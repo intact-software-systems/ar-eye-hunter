@@ -24,6 +24,7 @@ import {
     type WorldObject
 } from './fjord-world.ts';
 import {
+    duplicateCreation,
     prepareCopy,
     previewRevision,
     type RevisionPreview
@@ -40,7 +41,7 @@ import {
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
-import { Workspaces } from './workspaces.ts';
+import { withPlacement, Workspaces } from './workspaces.ts';
 import { inspectWorld, validateWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
@@ -55,6 +56,7 @@ export class Studio {
     private readonly listeners = new Set<() => void>();
     private view: StudioView;
     room?: RoomSession;
+    gridSnap = false;
     private solo?: { view: StudioView; tabs: Workspaces; };
     private tabs = new Workspaces();
     private draftSave?: Promise<string>;
@@ -167,12 +169,11 @@ export class Studio {
             this.tabs.resetSharedHistory();
         }
         const next = receiveRoomView(this.view, change);
-        const id = this.tabs.submittedDraft;
-        if (id && change.world && !this.room?.edits.saving) {
+        const submitted = this.tabs.submittedDraft;
+        if (submitted && change.world && !this.room?.edits.saving) {
             this.tabs.submittedDraft = undefined;
-            if (change.world.objects.some((item) => item.id === id)) {
-                this.tabs.resetCreation();
-                this.publish({ ...next, draft: undefined, draftSource: undefined });
+            if (change.world.objects.some((item) => jsonEquals(item, submitted))) {
+                this.publish({ ...next, ...this.tabs.finishCreation() });
                 return;
             }
         }
@@ -252,6 +253,9 @@ export class Studio {
             this.create();
             return;
         }
+        if (this.view.editing && this.view.pending && mode !== 'Build') {
+            this.select(this.view.selected);
+        }
         if (mode === 'Play') {
             const issues = validateWorld(this.view.world);
             if (issues.length) {
@@ -271,6 +275,11 @@ export class Studio {
     create() {
         if (this.tabs.submittedDraft) {
             this.message('Waiting for the room to confirm placement.');
+            return;
+        }
+        if (this.view.editing) {
+            this.mode('Create');
+            this.message('Finish editing this creation before making a new drawing 3D.');
             return;
         }
         const { world, draft, draftSource } = this.view;
@@ -376,7 +385,7 @@ export class Studio {
     }
     private writeItem(item: WorldObject) {
         if (this.view.mode === 'Create') {
-            const preview = inspectWorld(placeObject(this.view.world, item, 'new'));
+            const preview = inspectWorld(placeObject(this.view.world, item, this.view.editing ? 'move' : 'new'));
             if (!preview.world || !computeVolume(item.sketch).count) {
                 this.message(preview.issues[0] ?? 'Keep at least one block.');
                 return false;
@@ -449,7 +458,7 @@ export class Studio {
             this.preview(after);
             return;
         }
-        if (draft && draft.id === after.id) {
+        if (draft && draft.id === after.id && (kind === 'Redraw' || this.view.mode === 'Create')) {
             this.tabs.recordCreation(this.view);
             this.publish({
                 ...this.tabs.open('Create', this.view),
@@ -484,7 +493,83 @@ export class Studio {
     remove() {
         this.commit(deleteObject(this.view.world, this.view.selected));
     }
+    editCreation() {
+        const item = this.selection;
+        if (!item || this.view.mode !== 'Build' || this.view.pending || this.tabs.submittedDraft) {
+            return;
+        }
+        if (this.view.editing) {
+            this.mode('Create');
+            this.message('Finish the current edit first.');
+            return;
+        }
+        this.publish(this.tabs.editCreation(this.view, item));
+    }
+    cancelEdit() {
+        const { editing, world } = this.view;
+        if (!editing || this.tabs.submittedDraft) {
+            return;
+        }
+        this.publish({
+            ...this.tabs.open('Build', this.view),
+            ...this.tabs.finishCreation(),
+            pending: undefined,
+            selected: world.objects.some((item) => item.id === editing.id) ? editing.id : '',
+            tool: 'Orbit',
+            invalid: ''
+        });
+    }
+    applyChanges() {
+        const { editing, draft, world, mode } = this.view;
+        if (!editing || !draft || mode !== 'Create') {
+            return;
+        }
+        const current = world.objects.find((item) => item.id === editing.id);
+        if (!current || !jsonEquals(current, editing)) {
+            this.message('The original changed or was removed. Save as new or cancel this edit.');
+            return;
+        }
+        this.placeRevision(withPlacement(draft, editing), 'move');
+    }
+    saveAsNew() {
+        const { editing, draft, world, mode } = this.view;
+        if (!editing || !draft || mode !== 'Create') {
+            return;
+        }
+        const copy = duplicateCreation(world.id, draft, this.dependencies.nextId);
+        if (!copy.right) {
+            this.message(copy.left!);
+            return;
+        }
+        this.placeRevision(copy.right.objects[0], 'copy');
+    }
+    private placeRevision(item: WorldObject, placement: 'copy' | 'move') {
+        if (this.room?.offline || this.view.busy || this.tabs.submittedDraft) {
+            this.message('Wait for the connection before placing your changes.');
+            return;
+        }
+        const preview = computePlacementPreview(this.view.world, placement, item);
+        if (!preview.pending) {
+            this.publish(preview);
+            return;
+        }
+        this.publish({
+            ...this.tabs.open('Build', this.view),
+            ...preview,
+            selected: placement === 'move' ? item.id : '',
+            placement,
+            tool: 'Move',
+            partTool: undefined
+        });
+        if (placement === 'move' && !preview.invalid) {
+            this.place();
+        }
+    }
     beginCopy(item: WorldObject) {
+        if (this.view.editing) {
+            this.message('Finish editing in Create before starting another placement.');
+            return;
+        }
         const preview = computePlacementPreview(this.view.world, 'copy', item);
         if (!preview.pending) {
             this.publish(preview);
@@ -493,6 +578,10 @@ export class Studio {
         this.publish({ ...this.tabs.open('Build', this.view), placement: 'copy', tool: 'Move', ...preview });
     }
     beginPlacement(kind: PlacementKind) {
+        if (this.view.editing) {
+            this.message('Finish editing in Create before starting another placement.');
+            return;
+        }
         if (kind === 'new') {
             if (this.view.mode !== 'Create') {
                 this.create();
@@ -524,7 +613,7 @@ export class Studio {
         const preview = computePlacementPreview(world, placement, pending);
         if (preview.pending && draft?.id === pending.id && draft.sketch !== pending.sketch) {
             this.tabs.recordCreation(this.view);
-            this.publish({ ...preview, draft: { ...pending, x: draft.x, z: draft.z, turns: draft.turns } });
+            this.publish({ ...preview, draft: withPlacement(pending, draft) });
             return;
         }
         this.publish(preview);
@@ -532,7 +621,7 @@ export class Studio {
     cancelPlacement() {
         const { draft, pending, selected } = this.view;
         this.select(selected);
-        if (draft && draft.id === pending?.id) {
+        if (this.view.editing || (draft && draft.id === pending?.id)) {
             this.mode('Create');
         }
     }
@@ -542,16 +631,25 @@ export class Studio {
         }
     }
     place() {
-        const { pending } = this.view;
-        if (pending && this.commit(placeObject(this.view.world, pending, this.view.placement))) {
-            if (this.room && this.view.draft?.id === pending.id) {
-                this.tabs.submittedDraft = pending.id;
-            }
-            else if (this.view.draft?.id === pending.id) {
-                this.tabs.resetCreation();
-                this.publish({ draft: undefined, draftSource: undefined });
-            }
-            this.select(pending.id);
+        const { pending, editing, draft, world, placement } = this.view;
+        if (!pending) {
+            return;
         }
+        if (editing && placement === 'move' && !world.objects.some((item) => jsonEquals(item, editing))) {
+            this.message('The original changed. Return to Create to save as new.');
+            return;
+        }
+        if (!this.commit(placeObject(world, pending, placement))) {
+            return;
+        }
+        if (editing || draft?.id === pending.id) {
+            if (this.room) {
+                this.tabs.submittedDraft = pending;
+            }
+            else {
+                this.publish(this.tabs.finishCreation());
+            }
+        }
+        this.select(pending.id);
     }
 }

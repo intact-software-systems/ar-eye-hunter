@@ -79,6 +79,65 @@ class Device {
     }
 }
 
+it('reloads an isolated edit and restores the separate drawn creation when cancelled', async () => {
+    const device = new Device();
+    const { studio, target } = await device.linkedDraft();
+    const draft = studio.selection;
+    studio.mode('Build');
+    studio.editCreation();
+    studio.update({ ...studio.selection!, name: 'Edited fish' });
+    await studio.dispose();
+    const restored = await device.open();
+    expect(restored.snapshot()).toMatchObject({ mode: 'Create', editing: target });
+    expect(restored.selection?.name).toBe('Edited fish');
+    restored.cancelEdit();
+    expect(restored.selection).toEqual(target);
+    expect(restored.snapshot().world.objects).toEqual([target]);
+    restored.mode('Create');
+    expect(restored.selection).toEqual(draft);
+    await restored.dispose();
+});
+
+it('restores a pending elevated transform and preserves it through editing and apply', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    studio.beginPlacement('new');
+    studio.preview({ ...studio.snapshot().pending!, x: 5, height: 2, turns: 1 });
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot().pending).toMatchObject({ height: 2, turns: 1 });
+    expect(reopened.snapshot().invalid).toBe('');
+    reopened.place();
+    const original = reopened.selection!;
+    reopened.editCreation();
+    reopened.update({ ...reopened.selection!, height: 0, turns: 0, name: 'Cloud fish' });
+    reopened.applyChanges();
+    expect(reopened.selection).toEqual({ ...original, name: 'Cloud fish' });
+    await reopened.dispose();
+});
+
+it('keeps drawing undo separate from an applied edit to another creation', async () => {
+    const device = new Device();
+    const { studio, target } = await device.linkedDraft();
+    const draft = studio.selection;
+    studio.mode('Build');
+    studio.editCreation();
+    studio.update({ ...target, name: 'Edited fish' });
+    studio.applyChanges();
+    expect(studio.selection?.name).toEqual('Edited fish');
+    studio.mode('Create');
+    expect(studio.selection).toEqual(draft);
+    studio.history(false);
+    expect(studio.selection?.rules).toEqual([]);
+    studio.history(true);
+    expect(studio.selection).toEqual(draft);
+    await studio.dispose();
+    const restored = await device.open();
+    expect(restored.selection).toEqual(draft);
+    expect(restored.snapshot().world.objects[0].name).toEqual('Edited fish');
+    await restored.dispose();
+});
+
 it('restores a library copy started from Create with the previous Build selection', async () => {
     const device = new Device();
     const { studio, target } = await device.linkedDraft();

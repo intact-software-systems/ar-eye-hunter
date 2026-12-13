@@ -4,7 +4,7 @@ import { gameIssues } from '../games/game-definition.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
 import { objectIssues } from './object-issues.ts';
 
-import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
+import { AREA, computeSize, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { computeFootprint, onGround, overlaps, projectedRadius, spawnPad, type Footprint } from './footprint.ts';
 import { isWorldShape } from './is-world-shape.ts';
@@ -45,17 +45,27 @@ function supported(terrain: FjordWorld['terrain'], box: Footprint) {
     }
     return true;
 }
-function placementIssue(box: Footprint, bounds: readonly Footprint[], terrain?: FjordWorld['terrain']) {
+interface PlacementBounds extends Footprint {
+    readonly bottom: number;
+    readonly top: number;
+    readonly floats: boolean;
+}
+
+function placementIssue(box: PlacementBounds, bounds: readonly PlacementBounds[], terrain?: FjordWorld['terrain']) {
     if (box.width <= 0) {
         return 'Draw some blocks first.';
     }
-    if (!supported(terrain, box)) {
+    const afloat = !terrain && box.floats && Math.abs(box.x) + projectedRadius(box, 0) <= 18 &&
+        box.z - projectedRadius(box, Math.PI / 2) >= -42 && box.z + projectedRadius(box, Math.PI / 2) <= 18;
+    if (!afloat && !supported(terrain, box)) {
         return 'Place entirely on the banks or bridge.';
     }
     if (overlaps(box, spawnPad)) {
         return 'Keep the spawn pad clear.';
     }
-    if (bounds.some((other) => overlaps(other, box))) {
+    if (
+        bounds.some((other) => other.bottom < box.top - 1e-8 && box.bottom < other.top - 1e-8 && overlaps(other, box))
+    ) {
         return 'Objects cannot overlap.';
     }
 }
@@ -89,7 +99,7 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
     if (ids.size !== world.objects.length) {
         issues.push('Object IDs must be unique.');
     }
-    const bounds: Footprint[] = [];
+    const bounds: PlacementBounds[] = [];
     let blocks = 0, faces = 0;
     for (const item of [...world.objects, undefined]) {
         const sketch = item?.sketch ?? world.sketch;
@@ -108,13 +118,19 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
         }
         if (item) {
             issues.push(...objectIssues(item, volume.cells, world));
-            bounds.push(computeFootprint(item, volume));
+            const bottom = (world.terrain ? groundLevel(world.terrain, item) : 0) + (item.height ?? 0);
+            bounds.push({
+                ...computeFootprint(item, volume),
+                bottom,
+                top: bottom + computeSize(volume).height,
+                floats: item.material === 'Wood' || item.abilities?.enabled.includes('Float') === true
+            });
         }
     }
     if (issues.length) {
         return { world: undefined, issues };
     }
-    const placed: Footprint[] = [];
+    const placed: PlacementBounds[] = [];
     for (const box of bounds) {
         const issue = placementIssue(box, placed, world.terrain);
         if (issue) {

@@ -93,6 +93,7 @@ export const worldObject = record({
     light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     rules: list(rule, 8)
 }, {
+    height: { type: 'number', minimum: 0, maximum: 64 },
     material: { enum: Object.keys(materials) },
     camera: record({ block: integer(0, AREA * MAX_DEPTH - 1), yaw: integer(-180, 180), pitch: integer(-85, 85) }),
     physics: record({

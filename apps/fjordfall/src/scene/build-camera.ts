@@ -212,6 +212,12 @@ export class BuildCamera {
         this.project();
         this.flush();
     }
+    releaseFrame() {
+        if (this.mode === 'Build' && this.camera === this.perspective) {
+            this.bounds = undefined;
+            this.view = 'Free';
+        }
+    }
     focus(item: WorldObject | undefined, floor = 0) {
         if (item) {
             this.item = item;

@@ -15,6 +15,7 @@ export interface WorldObject extends GroundPoint {
     readonly id: string;
     readonly name: string;
     readonly sketch: Sketch;
+    readonly height?: number;
     readonly turns: number;
     readonly forward: number;
     readonly speed: number;

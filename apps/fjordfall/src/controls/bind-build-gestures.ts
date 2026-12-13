@@ -43,9 +43,9 @@ function tap(event: PointerEvent, scene: FjordScene, studio: Studio) {
         return;
     }
     if (view.pending) {
-        const ground = scene.ground(point);
+        const ground = scene.placement(point, view.pending, studio.gridSnap);
         if (ground) {
-            studio.placeAt(ground);
+            studio.preview(ground);
         }
         return;
     }
@@ -127,6 +127,9 @@ export function bindBuildGestures(canvas: HTMLCanvasElement, scene: FjordScene, 
         }
         else if (distance > 4 && (studio.snapshot().tool === 'Pan' || event.shiftKey)) {
             scene.pinch(dx, dy, 1);
+        }
+        else if (distance > 4 && distance !== Infinity && studio.snapshot().pending) {
+            tap(event, scene, studio);
         }
         else if (distance > 4) {
             scene.orbit(-dx / 150, dy / 150, 1);

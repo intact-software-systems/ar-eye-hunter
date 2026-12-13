@@ -87,7 +87,7 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
     return (
         <>
             <h2>Place {item.name}</h2>
-            <p>Tap the ground or adjust the position. Keep the spawn pad clear.</p>
+            <p>Drag to position. Tap a creation to stack. Keep the spawn pad clear.</p>
             <div className="row">
                 {(['x', 'z'] as const).map((axis) => (
                     <label key={axis}>
@@ -96,7 +96,13 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                             type="number"
                             value={item[axis]}
                             step="0.1"
-                            onChange={(event) => studio.placeAt({ ...item, [axis]: Number(event.target.value) })}
+                            onChange={(event) =>
+                                studio.placeAt({
+                                    ...item,
+                                    [axis]: studio.gridSnap
+                                        ? Math.round(event.target.valueAsNumber || 0)
+                                        : Number(event.target.value)
+                                })}
                         />
                     </label>
                 ))}
@@ -104,6 +110,29 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                     <RotateCw />
                 </button>
             </div>
+            <label>
+                Height (m)<input
+                    type="number"
+                    min="0"
+                    max="64"
+                    step="0.1"
+                    value={item.height ?? 0}
+                    onChange={(event) =>
+                        studio.preview({ ...item, height: Math.min(64, Math.max(0, Number(event.target.value))) })}
+                />
+            </label>
+            <label>
+                <input
+                    type="checkbox"
+                    checked={studio.gridSnap}
+                    onChange={(event) => {
+                        studio.gridSnap = event.target.checked;
+                        studio.preview(
+                            studio.gridSnap ? { ...item, x: Math.round(item.x), z: Math.round(item.z) } : item
+                        );
+                    }}
+                />Grid snap
+            </label>
             <Depth studio={studio} item={item} />
             {invalid && <p className="warning">{invalid}</p>}
             <div className="row">
@@ -277,8 +306,16 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
                     <strong>Workshop</strong>
                     <small>Private draft</small>
                 </div>
-                <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>
-                <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
+                {studio.snapshot().editing
+                    ? (
+                        <div className="row">
+                            <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
+                            <button onClick={() => studio.saveAsNew()}>Save as new</button>
+                            <button onClick={() => studio.cancelEdit()}>Cancel</button>
+                        </div>
+                    )
+                    : <button className="primary" onClick={() => studio.beginPlacement('new')}>Place in world</button>}
+                <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
             </>
         );
     }
@@ -312,8 +349,9 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
                     </button>
                 ))}
             </div>
+            {item && <button onClick={() => studio.editCreation()}>Edit creation</button>}
             {item
-                ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
+                ? <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
         </>
     );

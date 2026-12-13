@@ -47,6 +47,7 @@ export class PlayObject {
     }
 
     constructor(item: WorldObject) {
+        this.altitude = item.height ?? 0;
         this.item = { ...item, rules: structuredClone([...item.rules, ...abilityRules(item)]) };
         const volume = computeVolume(item.sketch);
         this.material = materialFor(item);

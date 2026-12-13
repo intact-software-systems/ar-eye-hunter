@@ -78,7 +78,7 @@ export function Stage({ studio, view, audio }: StageProps) {
         const items = pending ? [...world.objects.filter((item) => item.id !== pending.id), pending] : world.objects;
         scene.environment(draft ? undefined : world.terrain, view.terrainTool);
         scene.partTool = view.partTool;
-        scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid);
+        scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid, pending?.id, !!draft);
         if (mode === 'Build' || mode === 'Create') {
             const purpose = picking ? 'target' : pending ? 'placement' : undefined;
             const opened = scene.edit({
@@ -88,7 +88,10 @@ export function Stage({ studio, view, audio }: StageProps) {
                 room: studio.room?.code,
                 item: picking ? undefined : pending ?? from
             });
-            if (purpose && opened === 'fresh') {
+            if (purpose === 'placement' && opened === 'fresh') {
+                scene.orbit(0, 0.35, 2.5);
+            }
+            if (picking && opened === 'fresh') {
                 scene.focus(undefined);
             }
         }

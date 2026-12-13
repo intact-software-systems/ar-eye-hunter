@@ -30,6 +30,7 @@ export interface StudioView {
     readonly brush: Brush;
     readonly drawTool: Stroke['tool'];
     readonly draft?: WorldObject;
+    readonly editing?: WorldObject;
     readonly revision?: RevisionPreview;
     readonly draftSource?: Sketch;
     readonly draftNotice: string;
@@ -57,6 +58,7 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         brush: { shape: 'Brush', size: 1, mirror: 'Off' },
         drawTool: 'Pencil',
         draft: undefined,
+        editing: undefined,
         revision: undefined,
         draftSource: undefined,
         draftNotice: '',
