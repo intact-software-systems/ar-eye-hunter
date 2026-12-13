@@ -303,3 +303,17 @@ test('a private workshop link is protected when deleting its destination', async
     await button(page, 'Abilities').click();
     await expect(button(page, 'Teleport')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('reject a mismatched index during an offline install', async ({ page, context }) => {
+    let mismatch = false;
+    await context.route('**/index.html', async (route) => {
+        mismatch = true;
+        await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>different build</title>' });
+    });
+    await page.goto('/');
+    await expect(button(page, 'Start drawing')).toBeVisible();
+    await expect.poll(() => mismatch).toBe(true);
+    await expect.poll(() => page.evaluate(async () => !(await navigator.serviceWorker.getRegistration()))).toBe(true);
+    await button(page, 'Start drawing').click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
+});

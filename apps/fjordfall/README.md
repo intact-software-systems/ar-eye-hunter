@@ -5,6 +5,12 @@ Run `npm --workspace fjordfall run dev` from the repository root and open
 Worlds are local to the browser profile. Use **Worlds → Export** to take an editable
 copy elsewhere. **Import** creates a separate slot. A failed save leaves export available.
 
+## Offline solo play
+
+Open the production build over HTTPS or localhost once while connected. After the browser finishes installing the game, reopen the same address or `/#studio` in the same browser profile. You can draw, release, play, edit and export offline. Multiplayer needs a connection. The development server leaves offline installation off.
+
+The service worker caches only the built page and its static assets. A failed download or a file from another build prevents installation. Close all Fjordfall tabs to let a downloaded update take over. Clearing site data removes the offline game and local saves. Export worlds first.
+
 ## From Home
 
 Choose **Start drawing** to open your canvas or **Continue** to resume. **Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio). Select a recent project or use **Choose world** to see saved worlds and start a new landscape. Each new landscape has its own save. The small illustrations sample terrain heights and surface colours. Trees and sky are decorative. [Compare the seven landscapes](first-play/desktop-landscapes.png)

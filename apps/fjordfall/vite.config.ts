@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -6,7 +7,29 @@ const proxy = {
     '/api': { target: process.env.FJORDFALL_API_TARGET || 'http://127.0.0.1:18189', changeOrigin: true, ws: true }
 };
 export default defineConfig({
-    plugins: [react()],
+    plugins: [react(), {
+        name: 'fjordfall-offline',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_, bundle) {
+            const worker = bundle['offline.js'];
+            const html = bundle['index.html'];
+            if (worker?.type !== 'chunk' || html?.type !== 'asset') {
+                throw new Error('Missing Fjordfall build entry');
+            }
+            const files = Object.keys(bundle).filter((file) =>
+                file === 'index.html' || file.startsWith('assets/') && !file.endsWith('.map')
+            ).sort();
+            const manifest = JSON.stringify(files.map((path) => {
+                const file = bundle[path];
+                const content = file.type === 'asset' ? file.source : file.code;
+                return { path, integrity: 'sha256-' + createHash('sha256').update(content).digest('base64') };
+            }));
+            const version = createHash('sha256').update(manifest).update(worker.code).digest('hex');
+            worker.code = 'const fjordfallAssets=' + manifest + ', fjordfallVersion=' + JSON.stringify(version) +
+                ';\n' + worker.code;
+        }
+    }],
     resolve: {
         alias: Object.fromEntries(
             ['shared', 'shared-web', 'shared-graph'].map(
@@ -20,5 +43,11 @@ export default defineConfig({
         proxy
     },
     preview: { proxy },
-    build: { target: 'es2023' }
+    build: {
+        target: 'es2023',
+        rolldownOptions: {
+            input: { index: 'index.html', offline: 'offline.ts' },
+            output: { entryFileNames: (entry) => entry.name === 'offline' ? 'offline.js' : 'assets/[name]-[hash].js' }
+        }
+    }
 });
